@@ -12,7 +12,7 @@ const pigment=hex=>{
 };
 // Ship space uses +X for the bow and +Y for the dorsal surface.
 class Yard{
-  p=[];n=[];c=[];zone=[];engines=[];mounts=[];
+  p=[];n=[];c=[];zone=[];engines=[];mounts=[];solids=[];
   constructor(layout){this.layout=layout;}
   poly(vertices,mat,id=0,interior=false){
     const c=pigment(mat),first=vertices[0],normal=vec(),edge=vec();
@@ -29,7 +29,7 @@ class Yard{
   }
   // Loft polygonal stations along a spine. A station can bank around the keel.
   loft(stations,mat,bevel=.61,segments=8){
-    let prev;const faces=[];
+    let prev;const faces=[],box=new T.Box3(),start=this.p.length/3;
     for(let i=0;i<stations.length;i++){
       const [x,y,z,h,w,bank=0]=stations[i],ring=[];
       const cos=Math.cos(bank),sin=Math.sin(bank);
@@ -41,6 +41,7 @@ class Yard{
         dy*=h*.5;dz*=w*.5;
         ring.push(vec(x,y+dy*cos-dz*sin,z+dz*cos+dy*sin));
       }
+      for(const p of ring)box.expandByPoint(p);
       if(!prev)faces.push([...ring].reverse());
       else for(let j=0;j<segments;j++){
         const k=(j+1)%segments;
@@ -51,6 +52,7 @@ class Yard{
     }
     if(this.layout)partition(this,faces,mat,stations);
     else for(const face of faces)this.poly(face,mat);
+    this.solids.push({box,start,end:this.p.length/3});
   }
   box(x,y,z,l,h,w,c,ch=0){
     this.loft([[x-l*.5,y,z,h,w],[x+l*.5,y,z,h,w]],c,ch,ch?8:4);
@@ -74,7 +76,7 @@ class Yard{
     const geo=new T.BufferGeometry();
     for(const [key,a] of [['position',this.p],['normal',this.n],['color',this.c]])geo.setAttribute(key,new T.Float32BufferAttribute(a,3));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
-    return {geo,engines:this.engines,mounts:this.mounts};
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids};
   }
 }
 function human(yard,f,rank,r){
@@ -170,13 +172,23 @@ function human(yard,f,rank,r){
     if(i%3===0)box(x,y+dy*.5,z,dx*.79,.0035,dz*.46,i%6?armor:shadow);
     if(i%5===0)box(x,-y,z,dx,.016,dz,steel);
   }
-  for(let j=0;j<3;j++){
-    const x=.033+j*.119,h=height(x)*.93;
-    box(x,h-.005,0,.087,.024,.069,iron,.46);
-    box(x,h+.004,0,.076,.02,.062,steel,.49);
-    yard.mounts.push([x,h+.019,0]);
+  // Three non-overlapping traverse circles on each side of the keel.
+  // The aft pair sit out on reinforced shoulders, clear of the bow gun.
+  for(const s of [1,-1]){
+    const z=rank===4?.135:rank===3?.128:.103;
+    const h=rank===3?.107:rank===4?.098:.085;
+    for(const side of [1,-1]){
+      const arm=z*side;
+      box(.017,s*(h-.055),arm*.72,.087,.031,z*.95,iron,.6);
+      box(.017,s*(h-.045),arm,.077,.055,.07,paint,.47);
+      box(.017,s*(h-.023),arm,.067,.012,.063,carbon,.39);
+      yard.mounts.push([.017,s*h,arm]);
+    }
+    const fore=height(.29)*.96+.031;
+    box(.283,s*(fore-.042),0,.113,.052,.082,iron,.48);
+    box(.283,s*(fore-.026),0,.079,.019,.071,paint,.55);
+    yard.mounts.push([.283,s*fore,0]);
   }
-  yard.mounts.push([.134,-H-.006,0]);
 }
 function alien(yard,f,rank,r){
   const loft=yard.loft.bind(yard);
@@ -277,11 +289,19 @@ function alien(yard,f,rank,r){
         loft([a,b],i%4?iron:brass,.45,4);
       }
     }
-    const mount=wing(.62);
-    yard.mounts.push([mount[0],mount[1]+mount[3]*.47,mount[2]]);
   }
   yard.engine(-.428,0,0,height*.88,f.color,true);
-  yard.mounts.push([-.066,.073,0],[.005,-height,0]);
+  for(const up of [1,-1]){
+    for(const s of [1,-1]){
+      const z=s*Math.max(.108,W*.73),h=height*1.41+.021;
+      loft([[-.074,-.005,z*.84,.055,.058],[-.011,up*(h*.39),z,.101,.082],
+        [.057,up*(h*.47),z,.095,.064],[.149,-.033,z*.82,.023,.039]],hull,.47,10);
+      yard.box(.019,up*(h-.03),z,.071,.036,.059,iron,.49);
+      yard.mounts.push([.019,up*h,z]);
+    }
+    loft([[.186,.002,0,.026,.13],[.274,up*.016,0,.076,.124],[.34,.005,0,.024,.092]],ribs,.41,10);
+    yard.mounts.push([.268,up*.071,0]);
+  }
 }
 function fighter(yard,f,distant){
   const loft=yard.loft.bind(yard),c=f.family?warm:armor;
@@ -313,17 +333,29 @@ export function design(w,f,rank,distant=false){
   return yard.finish();
 }
 export function cannon(f){
-  const y=new Yard(false);
-  const barrel=f.family?.101:.087;
-  y.loft([[-.025,0,0,.028,.051],[-.012,.003,0,.039,.056],[.016,.002,0,.033,.049],[.029,0,0,.021,.038]],
-    f.family?warm:steel,.49,f.family?12:8);
-  for(const side of [-1,1]){
-    const z=side*.0105;
-    y.tube(.027,0,z,.042,.013,carbon,8);
-    y.tube(.045,0,z,.019,.014,f.family?brass:armor,8);
-    y.tube((barrel+.035)/2,0,z,barrel-.035,.008,iron,8);
-    y.tube(barrel-.008,0,z,.016,.011,steel,8);
-    y.tube(barrel,0,z,.003,.007,shadow,8);
+  const base=new Yard(false),y=new Yard(false);
+  const barrel=f.family?.079:.072;
+  const c=f.family?warm:steel;
+  // A low rotating race, two trunnion cheeks and an open elevation slot.
+  function race(y,r,h,mat){
+    for(let i=0;i<20;i++){
+      const segment=(j,b)=>vec(r*Math.cos(j*TAU/20),y+b*h,r*Math.sin(j*TAU/20));
+      base.poly([segment(i,0),segment(i,1),segment(i+1,1),segment(i+1,0)],mat);
+      base.poly([vec(0,y+h,0),segment(i+1,1),segment(i,1)],mat);
+    }
   }
-  return {...y.finish(),barrel};
+  race(-.022,.031,.009,iron);race(-.013,.028,.005,c);race(-.008,.026,.003,carbon);
+  base.box(-.012,-.003,0,.025,.02,.048,c,.47);
+  for(const side of [-1,1]){
+    base.loft([[-.02,-.002,side*.022,.018,.009],[.002,0,side*.022,.031,.012],
+      [.016,-.003,side*.022,.018,.009]],c,.6,8);
+    base.box(-.014,.008,side*.019,.016,.004,.008,iron);
+    const z=side*.0097;
+    y.tube(.012,0,z,.036,.014,carbon,10);
+    y.tube(.026,0,z,.021,.015,f.family?brass:armor,10);
+    y.tube((barrel+.032)/2,0,z,barrel-.032,.008,iron,10);
+    y.tube(barrel-.006,0,z,.012,.011,steel,10);
+    y.tube(barrel,0,z,.003,.008,shadow,10);
+  }
+  return {...y.finish(),base:base.finish(),barrel};
 }

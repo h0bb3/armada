@@ -369,7 +369,10 @@ function batteries(w){
   const r=random(w.seed+'/batteries');
   const gun=w.fleets.find(f=>!f.family).ships[0],target=w.fleets[1-gun.f.side].ships[0];
   const shots=w.events.filter(e=>e.kill||e.gun!==gun||e.t<13.75||e.t>24);
-  shots.push({t:18.46,end:19.44,gun,target,kind:'cannon',at:.22,bias:.5,side:1,featured:true},
+  // A clear upward intercept showcases the dorsal battery on the first pass.
+  const highTarget=w.fleets[1-gun.f.side].ships.filter(u=>u.rank>=2&&u.die>26)
+    .sort((a,b)=>b.origin.y-a.origin.y)[0];
+  shots.push({t:18.46,end:19.44,gun,target:highTarget,kind:'cannon',at:.22,bias:.5,side:1,featured:true},
     {t:20.81,end:24.77,gun,target,kind:'missile',at:-.14,bias:.4,side:-1});
   for(const e of [...shots]){
     if(e.gun.rank<2||e.kill||!['plasma','cannon','rail'].includes(e.kind)||(!e.featured&&r()>.72))continue;

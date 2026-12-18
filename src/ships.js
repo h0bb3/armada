@@ -7,6 +7,7 @@ import {layGun} from './fireControl.js';
 
 export function armada(scene,w,renderer){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
+  const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   const frustum=new T.Frustum(),sphere=new T.Sphere(),viewProjection=new T.Matrix4();
   function visible(position,radius){
     sphere.center.copy(position);sphere.radius=radius;
@@ -34,7 +35,7 @@ export function armada(scene,w,renderer){
   for(const f of w.fleets){
     f.color=new T.Color(f.light);
     const battery=cannon(f);
-    guns.push({...batch(f,battery,150,null,true),f});
+    guns.push({...batch(f,battery,150,null,true),race:batch(f,battery.base,150,null,true),f});
     for(let i=-1;i<=4;i++){
       const rank=Math.max(i,0),distant=i===-1;
       const units=rank?f.ships.filter(s=>s.rank===rank):f.wings;
@@ -100,7 +101,7 @@ export function armada(scene,w,renderer){
         upload(b);
       }
       for(const b of guns){
-        b.mesh.count=0;
+        b.mesh.count=b.race.mesh.count=0;
         for(const u of b.f.ships){
           if(t<u.arrive-warpDuration||t>u.depart+warpDuration)continue;
           for(let i=0;i<u.model.pivots.length;i++){
@@ -109,18 +110,26 @@ export function armada(scene,w,renderer){
               if(piece.dead)continue;
               p.copy(base).applyQuaternion(piece.q).add(piece.offset).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
               rot.copy(u.rot).multiply(piece.q);
-            }else layGun(u,i,t,p,rot);
-            if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
+              if(base.y<0)rot.multiply(flip);
+              racePoint.copy(p);raceQ.copy(rot);
+            }else{
+              racePoint.copy(u.model.pivots[i]).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+              layGun(u,i,t,p,rot,raceQ);
+            }
+            if(t<u.arrive||t>u.depart){
+              offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot);
+              p.add(offset);racePoint.add(offset);
+            }
             if(!xr&&!visible(p,u.length*.137))continue;
-            submit(b,u,p,rot,0);
+            submit(b.race,u,racePoint,raceQ,0);submit(b,u,p,rot,0);
           }
         }
-        upload(b);
+        upload(b.race);upload(b);
       }
     },
     dispose(){
       common.atlas.value.dispose();transforms.dispose();
-      for(const {mesh,shadow} of [...batches,...guns]){
+      for(const {mesh,shadow} of [...batches,...guns,...guns.map(g=>g.race)]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();
       }
     }

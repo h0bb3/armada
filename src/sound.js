@@ -141,6 +141,17 @@ export function soundscape(){
     const t=now+Math.min(.22,s.dist*.00053),dest=pan(out,s.pan);
     const len=.63+u.rank*.76;
     if(u.rank>=2)shock(dest,t,power*(u.rank===4?1.86:1.04),Math.abs(Math.sin(u.id)));
+    if(u.rank>=2){
+      const crack=pan(out,s.pan*.84);
+      // Bolt failures precede the bulk of the low-frequency pressure front.
+      const stress=filter(env(crack,t,power*1.53,.002,.048,.5),'bandpass',1180,.73);
+      wash(stress,t,.58,u.id*.37);
+      for(const g of u.breakup.parts){
+        if(!g.impulse)continue;
+        impact(crack,t+g.start,3,power*.3,1+g.spin*.57);
+        impact(crack,t+g.after,2,power*Math.min(.67,g.impulse*5),.67+g.spin*.46);
+      }
+    }
     if(u.rank===4){
       const crack=pan(transient,s.pan*.45);
       shock(crack,t+1.12,1.09,.21);
@@ -235,6 +246,7 @@ export function soundscape(){
     }
     for(let i=eventIndex(w.events,old-5);i<w.events.length&&w.events[i].t<t;i++){
       const e=w.events[i];
+      if(e.blocked)continue;
       if(e.t>=old&&(now>lastSfx+.071||e.kill)){
         weapon(e,eye,now,false);lastSfx=now;
       }

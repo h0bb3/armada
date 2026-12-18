@@ -215,6 +215,83 @@ export function effects(scene,w,randomMap) {
       }
     }
   }
+  const source=vec(),nozzle=vec(),jet=vec(),wake=vec();
+  const shockwave={p:vec(),radius:0,age:0};
+  function tearApart(u,age,low){
+    const L=u.length,{parts,core,source:focus,energy}=u.breakup;
+    transform(u,focus,source);
+    const t=Math.max(0,age-.074),front=1-Math.exp(-t*8);
+    const strike=Math.exp(-Math.abs(age-.122)*14.4);
+    if(u.rank>=2&&age<1.38&&L>shockwave.radius){
+      shockwave.p.copy(source);shockwave.radius=L;shockwave.age=age;
+    }
+    if(age<1.8){
+      // A near-white pressure front, then incandescent material driven
+      // along the longitudinal galleries. Leave the eye of the collapse clear.
+      flash(source,L*L*(strike*1.35+.068*Math.exp(-t*3)));
+      dot(source,L*(.23+front*.59),white,4.35*strike);
+      dot(source,L*1.54,white,3.8*strike,6);
+      if(t>0&&t<.84&&u.rank!==4){
+        const q=t/.84;
+        dot(source,L*(.11+Math.sqrt(q)*1.23),core?ice:white,1.22*(1-q)**3,2);
+      }
+      const n=(low?9:17)+u.rank*4;
+      for(let j=0;j<n;j++){
+        const d=shards[(u.id*7+j)%shards.length];
+        const sec=age-.071-d.delay*.22;if(sec<=0)continue;
+        const f=clamp(sec/1.49,0,1);
+        jet.copy(d.dir).normalize();
+        jet.y*=1.33;jet.z*=1.19;
+        jet.applyQuaternion(u.rot);
+        const speed=L*energy*(.16+.42*d.power);
+        const reach=speed*(1-Math.exp(-sec*4.76)+sec*.49);
+        a.copy(source).addScaledVector(jet,reach);
+        b.copy(a).addScaledVector(jet,-speed*(.034+.126*Math.exp(-sec*3.1)));
+        line(a,b,L*(j%5?.0017:.0051),core?ice:j%3?gold:white,4.3*(1-f)**2,1);
+        dot(a,L*.014*d.power,j%3?gold:ice,3.17*(1-f));
+        if(j%3===0){
+          wake.copy(source).lerp(a,.61);
+          dot(wake,L*(.024+.11*f)*d.power,soot,1.18,7,f,d.spin);
+          dot(wake,L*(.017+.046*f)*d.power,white,1.34*(1-f)**3,1,f,d.spin);
+        }
+      }
+    }
+    // A structural joint lets go under load. Vents and secondary fires
+    // are attached to the tumbling section, not the ship's old centre.
+    for(const g of parts){
+      if(g.dead||age<g.start)continue;
+      nozzle.copy(g.fire).applyQuaternion(g.q).add(g.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
+      jet.copy(g.jet).applyQuaternion(g.q).applyQuaternion(u.rot);
+      const sec=age-g.start;
+      if(sec<.87){
+        const power=(1-sec/.87)**2;
+        dot(nozzle,L*.116,white,1.54*power,1,sec/.87,g.id);
+        for(let i=0;i<5;i++){
+          const d=shards[(g.id*5+i+u.id)%shards.length];
+          a.copy(nozzle).addScaledVector(d.dir,Math.sqrt(sec)*L*.59);
+          b.copy(a).addScaledVector(d.dir,-L*.083);
+          line(a,b,.19,gold,4.8*power,1);
+        }
+      }
+      const after=age-g.after;
+      if(!g.impulse||after<0||after>4.7)continue;
+      const power=Math.exp(-after*1.58);
+      const R=L*Math.min(.16,.047+g.impulse);
+      if(after<1.17){
+        dot(nozzle,R*1.6,white,1.87*power,1,after/1.17,g.id);
+        dot(nozzle,R*2.7,gold,2.1*power,6);
+        flash(nozzle,R*R*4.6*power);
+      }
+      for(let j=0;j<(low?4:8);j++){
+        const k=(after*1.32+j/8)%1,d=shards[g.id+j];
+        a.copy(nozzle).addScaledVector(jet,-R*(.1+k*2.7)).addScaledVector(d.dir,R*k*.72);
+        b.copy(a).addScaledVector(jet,R*.42);
+        line(a,b,R*.057,j%4?gold:white,power*(1-k)*2.7,1);
+        dot(a,R*(.14+k*.47),soot,.93,7,Math.min(1,k*.76+after*.12),d.spin);
+        if(j%2===0)dot(a,R*(.12+k*.34),white,power*1.86,1,k,d.spin);
+      }
+    }
+  }
   function detonate(u,age,low) {
     const p=u.pos,L=u.length,large=u.rank>0;
     const rate=large?1:3.4,time=age*rate;
@@ -223,23 +300,25 @@ export function effects(scene,w,randomMap) {
     const f=clamp(time/end,0,1);
     const radius=L*(large?.34:1.04);
     const power=(1-f)**2;
+    if(large&&time<7.4)tearApart(u,time,low);
     if(large&&time<4.2)rupture(u,time,radius,low);
     if(u.rank===4&&time<3.8){
       const q=clamp((time-.37)/3.43,0,1);
       const power=Math.exp(-Math.abs(time-.53)*6);
       dot(p,L*2.32,white,power*4.6,6);dot(p,L*1.75,white,power*2.31);
-      dot(p,L*(.12+Math.sqrt(q)*2.1),white,(1-q)**3*1.95,2);
+      dot(p,L*(.12+Math.sqrt(q)*2.1),white,(1-q)**3*1.38,2);
       flash(p,L*L*power*1.62);
     }
     if(time<end){
       if(large)onHull(u,core?-.19:drive?-.34:fuel?.09:.18,0,0,origin);
       else origin.copy(p);
-      const size=radius*(.21+Math.sqrt(time)*.78)*(core?.52:drive?.81:1);
+      const surge=large?.48*(1-Math.exp(-Math.max(0,time-.056)*13))*Math.exp(-time*.9):0;
+      const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:1);
       dot(origin,size*2.28,core?ice:fuel?ember:gold,power*.89);
       dot(origin,size,core?ice:white,power*1.45,1,f,u.id);
       if(time<1.6){
         const shock=core?1-smoothstep(time,0,1.24):Math.sqrt(time+.01);
-        dot(origin,radius*2.73*shock,core?ice:white,(1-time/1.6)**2*.67,2);
+        if(!large)dot(origin,radius*2.73*shock,white,(1-time/1.6)**2*.67,2);
         dot(origin,radius*1.23,white,3*Math.exp(-time*4.3));
       }
       flash(origin,power*radius*radius*2.9);
@@ -346,7 +425,7 @@ export function effects(scene,w,randomMap) {
     const scale=e.kill?1.64:bolt?.33:rocket?1.34:rail?1.14:1;
     const aim=e.target;
     if(!e.hit)return;
-    start.copy(e.hit.launch);aimAt(e,t,end);
+    start.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);aimAt(e,t,end);
     if(rocket&&impact<1.6){
       const count=low?18:32;
       for(let j=0;j<(e.gun.rank>=3?5:3);j++){
@@ -369,7 +448,7 @@ export function effects(scene,w,randomMap) {
     }
     if(impact<0) {
       if(laser){
-        muzzle(e,t,start);
+        muzzle(e,t,start,e.side);
         const power=Math.min(1,age*14,-impact*14)*(.86+.14*Math.sin(age*87));
         line(start,end,.285*scale,c,power*4.1);
         line(start,end,.077*scale,white,power*1.25);
@@ -403,7 +482,8 @@ export function effects(scene,w,randomMap) {
         for(let i=0;i<count;i++){
           const frac=q-i*(bolt?.115:.077);
           if(frac<0)continue;
-          a.lerpVectors(start,end,frac);b.lerpVectors(start,end,Math.max(0,frac-(rail?.154:bolt?.047:.039)));
+          const barrel=prev.copy(e.hit.launch).addScaledVector(e.hit.twin,i%2?-e.side:e.side);
+          a.lerpVectors(barrel,end,frac);b.lerpVectors(barrel,end,Math.max(0,frac-(rail?.154:bolt?.047:.039)));
           line(a,b,(rail?.42:.31)*scale,rail?white:c,rail?5.4:4.7,1);
           dot(a,(rail?2.45:.73)*scale,white,1.96);
         }
@@ -539,7 +619,7 @@ export function effects(scene,w,randomMap) {
     }
   }
   function update(t,camera,height,low,xr) {
-    lines.n=dots.n=clouds.n=debris.count=0;
+    lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
     sphere.visible=false;
@@ -594,5 +674,5 @@ export function effects(scene,w,randomMap) {
     debris.instanceMatrix.needsUpdate=true;lines.upload();dots.upload();clouds.upload();
     return flashes;
   }
-  return {update,dispose(){lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,sphere);sphere.geometry.dispose();sphere.material.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
+  return {update,shockwave,dispose(){lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,sphere);sphere.geometry.dispose();sphere.material.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
 }

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
-const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion(),aimQ=new T.Quaternion();
+const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
 export function transform(u,point,out){
   return out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
@@ -20,7 +20,9 @@ function trace(target,source,at,bias,hit){
     dest.set(x,target.f.family?-.003:.001,bias*.019);
     ray.direction.subVectors(dest,ray.origin).normalize();
     let best=Infinity;
-    for(let i=0;i<position.count;i+=3){
+    for(const solid of target.model.solids){
+      if(!ray.intersectsBox(solid.box))continue;
+      for(let i=solid.start;i<solid.end;i+=3){
       a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1);c.fromBufferAttribute(position,i+2);
       if(!ray.intersectTriangle(a,b,c,false,p))continue;
       const d=p.distanceToSquared(ray.origin);
@@ -29,42 +31,136 @@ function trace(target,source,at,bias,hit){
         T.Triangle.getNormal(a,b,c,hit.normal);
         if(hit.normal.dot(ray.direction)>0)hit.normal.negate();
       }
+      }
     }
     if(isFinite(best))return;
   }
   hit.local.copy(dest);hit.normal.copy(ray.direction).negate();
 }
+// The race has a hard stop aft. Only the tubes can elevate. Ventral
+// batteries have their own outward normal, with the same local stops.
+const up=vec(0,1,0),xAxis=vec(1,0,0),zAxis=vec(0,0,1);
+const rollQ=new T.Quaternion(),yawQ=new T.Quaternion(),pitchQ=new T.Quaternion();
+const sight=vec(),lateral=vec(),relative=vec(),shot=vec(),inverted=new T.Quaternion();
+function angles(base,vector){
+  const sign=base.y<0?-1:1;
+  return {yaw:Math.atan2(-sign*vector.z,vector.x),pitch:Math.atan2(sign*vector.y,Math.hypot(vector.x,vector.z))};
+}
+function attitude(ship,base,yaw,pitch,cradle,tube){
+  cradle.copy(ship.rot);
+  if(base.y<0)cradle.multiply(rollQ.setFromAxisAngle(xAxis,Math.PI));
+  cradle.multiply(yawQ.setFromAxisAngle(up,yaw));
+  tube.copy(cradle).multiply(pitchQ.setFromAxisAngle(zAxis,pitch));
+}
+// Test both bore axes against the actual 3D plating. Bounding boxes reject
+// most solid modules before we visit the triangles. A conservative envelope
+// reserves the full moving/swept volume of every other gun on that deck.
+export function clearShot(model,index,vector){
+  const base=model.pivots[index];
+  const {yaw,pitch}=angles(base,vector);
+  if(Math.abs(yaw)>2.24||pitch<-.17||pitch>1.31)return false;
+  lateral.set(-vector.z,0,vector.x).normalize();
+  const attr=model.geo.attributes.position;
+  ray.direction.copy(vector).normalize();
+  for(const bore of [-.01,0,.01]){
+    ray.origin.copy(base).addScaledVector(lateral,bore);
+    for(let i=0;i<model.pivots.length;i++){
+      const other=model.pivots[i];
+      if(i!==index&&ray.distanceSqToPoint(other)<(model.barrel+.019)**2)return false;
+    }
+    for(const solid of model.solids){
+      if(!ray.intersectsBox(solid.box))continue;
+      for(let j=solid.start;j<solid.end;j+=3){
+        a.fromBufferAttribute(attr,j);b.fromBufferAttribute(attr,j+1);c.fromBufferAttribute(attr,j+2);
+        if(ray.intersectTriangle(a,b,c,false,p))return false;
+      }
+    }
+  }
+  return true;
+}
 function resolve(e){
+  if(e.hit||e.blocked)return;
+  for(const previous of e.overlap||[])resolve(previous);
   const from=pose(e.gun,e.t),target=pose(e.target,e.end);
   const local=vec(),normal=vec(),normalB=vec(),localB=vec();
-  let mount=-1,best=-Infinity;
-  if(e.gun.rank){
-    const toward=dir.subVectors(target.pos,from.pos).normalize().applyQuaternion(inv.copy(from.rot).invert());
-    for(const [i,base] of e.gun.model.pivots.entries()){
-      const weight=base.y*toward.y*1.6+base.z*toward.z+base.x*toward.x*.22;
-      if(weight>best){mount=i;best=weight;}
-    }
-    mount=e.mount??mount;
-    transform(from,e.gun.model.pivots[mount],pivot);
-  }else transform(from,nose,pivot);
+  const rocket=e.kind==='missile'||e.kind==='gravity';
+  let mount=-1;
+  if(e.gun.rank)pivot.copy(from.pos);
+  else transform(from,nose,pivot);
   if(e.kind==='flak'||e.intercept){
     local.set(0,e.intercept?0:.35,0);normal.set(0,1,0);
   }else trace(target,pivot,e.at,e.bias,{local,normal});
   if(e.kind==='lance')trace(target,pivot,clamp(e.at+e.side*.154,-.33,.33),e.bias,{local:localB,normal:normalB});
   else {localB.copy(local);normalB.copy(normal);}
   const end=e.field?.clone()||transform(target,localB,vec());
-  const length=e.gun.length*(from.model?.barrel||.3);
-  const launch=pivot.clone().addScaledVector(dir.subVectors(end,pivot).normalize(),length);
-  e.hit={local,normal,localB,normalB,end,launch,mount};
+  let launch;
+  if(rocket){
+    // Missiles clear the outboard launch bay before turning to acquire.
+    launch=transform(from,vec(.16,.045,e.side*(from.f.family?.279:.191)),vec());
+  }else if(from.rank){
+    const model=from.model;
+    inverted.copy(from.rot).invert();
+    relative.subVectors(end,from.pos).applyQuaternion(inverted).divideScalar(from.length);
+    const candidates=[];
+    for(const [i,base] of model.pivots.entries()){
+      if(e.overlap.some(other=>other.hit?.mount===i))continue;
+      sight.subVectors(relative,base).normalize();
+      const {yaw,pitch}=angles(base,sight);
+      const priority=(e.mount===i%3?4:0)+pitch-Math.abs(yaw)*.24+base.z*sight.z;
+      candidates.push({i,priority});
+    }
+    candidates.sort((a,b)=>b.priority-a.priority);
+    for(const {i} of candidates){
+      const base=model.pivots[i];
+      sight.subVectors(relative,base).normalize();
+      if(!clearShot(model,i,sight))continue;
+      if(e.kind==='lance'){
+        let blocked=false;
+        for(const phase of [0,.5,1]){
+          const at=e.t+(e.end-e.t)*phase;
+          const source=pose(e.gun,at),victim=pose(e.target,at);
+          transform(victim,dir.lerpVectors(local,localB,phase),shot);
+          transform(source,base,pivot);
+          sight.subVectors(shot,pivot).applyQuaternion(inv.copy(source.rot).invert()).normalize();
+          if(!clearShot(model,i,sight)){blocked=true;break;}
+        }
+        if(blocked)continue;
+      }
+      mount=i;break;
+    }
+    if(mount<0){e.blocked=true;return;}
+    transform(from,model.pivots[mount],pivot);
+    launch=pivot.clone().addScaledVector(dir.subVectors(end,pivot).normalize(),from.length*model.barrel);
+  }else launch=pivot.clone();
+  const twin=vec();
+  if(mount>=0){
+    const base=from.model.pivots[mount];
+    const aim=angles(base,dir.subVectors(end,pivot).applyQuaternion(inv.copy(from.rot).invert()));
+    attitude(from,base,aim.yaw,aim.pitch,race,tubeQ);
+    twin.set(0,0,.0097*from.length).applyQuaternion(tubeQ);
+  }
+  e.hit={local,normal,localB,normalB,end,launch,mount,twin};
+}
+function reserve(w){
+  const log=new Map();
+  for(const e of w.events){
+    if(!e.gun.rank)continue;
+    const pending=(log.get(e.gun)||[]).filter(o=>o.end+3.1>=e.t);
+    e.overlap=pending;
+    log.set(e.gun,[...pending,e]);
+  }
+  w.reserved=true;
 }
 export function prepareFire(w,t){
+  if(!w.reserved)reserve(w);
   for(const u of w.ships){u.ion=0;u.orders.length=0;u.strikes.length=0;(u.wounds??=[]).length=0;}
   for(let i=eventIndex(w.events,t-24);i<w.events.length;i++){
     const e=w.events[i];
     if(e.t>t+1.6)break;
     if(e.end+18<t||e.gun.die<e.t||e.target.die<e.end)continue;
     if(!e.hit)resolve(e);
-    if(e.gun.rank&&e.t-1.6<=t&&t<=e.end+.91)e.gun.orders.push(e);
+    if(e.blocked)continue;
+    if(e.gun.rank&&e.hit.mount>=0&&e.t-1.6<=t&&t<=e.end+1.48)e.gun.orders.push(e);
     if(e.kind==='ion'&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
     if(!e.field&&e.target.rank&&t>=e.end){
       if(t<e.end+7.5)e.target.strikes.push(e);
@@ -80,28 +176,31 @@ export function aimAt(e,t,out){
   const q=smoothstep(t,e.t,e.end);
   return transform(e.target,dir.lerpVectors(e.hit.local,e.hit.localB,q),out);
 }
-// Trunnions traverse during the 1.4 seconds before a shot. The orientation
-// used by the barrel instance also determines the launch point of a beam.
-export function layGun(u,index,t,point,rot){
-  const m=u.model;
-  transform(u,m.pivots[index],point);
+const race=new T.Quaternion(),tubeQ=new T.Quaternion();
+export function layGun(u,index,t,point,tube,baseRot=race){
+  const base=u.model.pivots[index];
+  transform(u,base,point);
   const order=u.orders.find(e=>e.hit.mount===index);
-  rot.copy(u.rot);
-  if(!order)return;
-  aimAt(order,t,dest);
-  dir.subVectors(dest,point).normalize();
-  aimQ.setFromUnitVectors(forward,dir);
-  const step=smoothstep(t,order.t-1.5,order.t-.07)*(1-smoothstep(t,order.end+.12,order.end+.9));
-  rot.slerp(aimQ,step);
-  if(t>order.t&&order.kind!=='lance'){
+  const restYaw=-Math.sign(base.z*base.y)*.48;
+  let yaw=restYaw,pitch=.105;
+  if(order){
+    aimAt(order,t,dest);
+    sight.subVectors(dest,point).applyQuaternion(inv.copy(u.rot).invert()).normalize();
+    const aim=angles(base,sight);
+    const progress=smoothstep(t,order.t-1.57,order.t-.08)*(1-smoothstep(t,order.end+.09,order.end+1.47));
+    yaw+=(clamp(aim.yaw,-2.24,2.24)-restYaw)*progress;
+    pitch+=(clamp(aim.pitch,-.17,1.31)-pitch)*progress;
+  }
+  attitude(u,base,yaw,pitch,baseRot,tube);
+  if(order&&t>order.t&&order.kind!=='lance'){
     const dt=t-order.t;
-    const recoil=.014*u.length*Math.min(1,dt*34)*Math.exp(-dt*6.2);
-    point.addScaledVector(dir,-recoil);
+    const recoil=.014*u.length*Math.min(1,dt*38)*Math.exp(-dt*6.2);
+    point.addScaledVector(dir.copy(forward).applyQuaternion(tube),-recoil);
   }
 }
-export function muzzle(e,t,out){
+export function muzzle(e,t,out,side=0){
   const u=e.gun;
   if(!u.rank)return transform(u,nose,out);
-  layGun(u,e.hit.mount,t,out,inv);
-  return out.addScaledVector(dir.copy(forward).applyQuaternion(inv),u.model.barrel*u.length);
+  layGun(u,e.hit.mount,t,out,tubeQ);
+  return out.add(dir.set(u.model.barrel,0,.0097*side).applyQuaternion(tubeQ).multiplyScalar(u.length));
 }

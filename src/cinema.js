@@ -24,7 +24,7 @@ uniform sampler2D frame,halo0,halo1,halo2,halo3,halo4;
 uniform vec2 sunUv;
 uniform float aspect,strength,fade;
 uniform sampler2D sceneDepth;
-uniform vec4 well,flashA,flashB;
+uniform vec4 well,flashA,flashB,pressure;
 uniform float spin,frontDepth;
 varying vec2 vUv;
 vec3 film(vec3 x){
@@ -49,6 +49,12 @@ vec3 lens(vec4 source){
 }
 void main(){
   vec2 p=vUv-.5,uv=vUv;
+  if(pressure.w > .0001){
+    vec2 d=(uv-pressure.xy)*vec2(aspect,1.);
+    float r=length(d),delta=r-pressure.z;
+    float wave=exp(-abs(delta)*64.)*sin(delta*125.);
+    uv+=d/max(.002,r)/vec2(aspect,1.)*wave*pressure.w;
+  }
   float horizon=0.;
   vec3 disk=vec3(0.);
   if(well.z>.0001){
@@ -95,7 +101,7 @@ export function cinema(renderer){
   const bu={source:{value:null},pixel:{value:new T.Vector2()},first:{value:false}};
   const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1}};
   fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};fu.frontDepth={value:0};
-  for(const name of ['well','flashA','flashB'])fu[name]={value:new T.Vector4(0,0,0,0)};
+  for(const name of ['well','flashA','flashB','pressure'])fu[name]={value:new T.Vector4(0,0,0,0)};
   for(const [i,l] of levels.entries())fu['halo'+i]={value:l.texture};
   function pass(fragmentShader,uniforms){
     const q=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader:quadVert,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
@@ -110,7 +116,7 @@ export function cinema(renderer){
       fu.aspect.value=w/h;
       for(const level of levels)level.setSize(w=Math.max(2,w>>1),h=Math.max(2,h>>1));
     },
-    render(scene,eye,sun,fade,field,flashes,t){
+    render(scene,eye,sun,fade,field,flashes,t,shock){
       renderer.setRenderTarget(beauty);renderer.render(scene,eye);
       let src=beauty;
       for(const target of levels){
@@ -129,6 +135,13 @@ export function cinema(renderer){
       for(const [i,name] of ['flashA','flashB'].entries()){
         const f=flashes[i],v=fu[name].value;
         if(project(f.p,v))v.w=clamp(2.3*Math.sqrt(f.power)/eye.position.distanceTo(f.p),0,1.27);
+      }
+      const ripple=fu.pressure.value;ripple.w=0;
+      if(shock.radius>0&&project(shock.p,ripple)){
+        const q=smoothstep(shock.age,.059,1.37),distance=eye.position.distanceTo(shock.p);
+        const size=shock.radius*eye.projectionMatrix.elements[5]/(2*distance);
+        ripple.z=size*(.032+Math.sqrt(q)*1.9);
+        ripple.w=Math.min(.034,size*.066)*(1-q)**2*smoothstep(shock.age,.052,.095);
       }
       const v=fu.well.value;v.z=0;fu.spin.value=t;
       if(field&&project(field.p,v)){
@@ -231,8 +244,8 @@ export function director(w) {
       const target=w.fleets[1-ship.f.side].ships[0];
       if(t<20.38){
         const x=(t-16)/4.38;
-        onHull(ship,-.084+.139*x,.145+narrow*.09,.13+.07*narrow-.047*x,p);
-        onHull(ship,.117+.093*x,.076,.008,look);
+        onHull(ship,-.155+.113*x,.177+narrow*.082,.22+.08*narrow-.043*x,p);
+        onHull(ship,.072+.138*x,.084,.085,look);
         look.lerp(target.pos,.037*smoothstep(x,.19,.76));
         fov=58+narrow*16;roll=-.04+.08*x;mode='guns';
       }else{
@@ -364,7 +377,7 @@ export function director(w) {
       for(const m of w.kills){
         const age=t-m.die;
         if(age<0||age>1.8||m.rank<3)continue;
-        const force=Math.exp(-age*2.7)*m.length*.008;
+        const force=Math.exp(-Math.max(0,age-.13)*5.4)*smoothstep(age,.045,.147)*m.length*.022;
         camera.position.x+=Math.cos(age*46)*force;
         camera.position.y+=Math.sin(age*58)*force;
       }
@@ -377,7 +390,7 @@ export function director(w) {
     for(const m of w.kills){
       if(m.rank<3)continue;
       const dt=t-m.die;
-      if(dt>-.3&&dt<1.53) return 1-.66*smoothstep(dt,-.3,.16)*(1-smoothstep(dt,.85,1.53));
+      if(dt>.19&&dt<1.84) return 1-.58*smoothstep(dt,.19,.42)*(1-smoothstep(dt,1.19,1.84));
     }
     return 1;
   }

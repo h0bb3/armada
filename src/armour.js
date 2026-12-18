@@ -74,6 +74,13 @@ void main(){
     ivec2 tile=ivec2(int(mod(zone,32.))*2,int(rowId));
     vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
     if(shift.w<0.){gl_Position=vec4(0.,0.,2.,1.);return;}
+    // Thin plating buckles as the pressure front passes. The large
+    // sections retain their mass, and exposed edges curl around the gap.
+    float fold=smoothstep(.04,.31,wreck);
+    vec3 sheet=vec3(sin(29.*p.z+46.*p.y),sin(32.*p.x+19.*p.z),cos(p.y*18.-p.x*41.));
+    float strain=sin(10.*p.x-.65)*.012*fold;
+    p.y+=strain;
+    p+=sheet*(.0045+.006*internalFace)*fold;
     p=rotateChunk(p,quat)+shift.xyz;
     n=rotateChunk(n,quat);
     if(shift.w>0.)collapse=smoothstep(.6,1.44,wreck)*(1.-smoothstep(3.65,4.96,wreck));
@@ -158,11 +165,15 @@ void main(){
     color+=(fire(burstA,wattA,n)+fire(burstB,wattB,n))*(base+.13);
     if(damage>0.){
       float burn=internalFace;
+      float rack=vLocal.x+vLocal.y*.23-.14*vLocal.z;
+      float tear=min(min(abs(rack+.3),abs(rack+.074)),min(abs(rack-.119),abs(rack-.306)));
+      float fissure=exp(-tear*116.)*smoothstep(.06,.23,damage)*exp(-damage*.67);
+      color+=vec3(2.25,.4,.037)*fissure*smoothstep(.28,.65,fine.g+plate.a*.44);
       color*=1.-.71*burn;
       float molten=pow(max(0.,fine.r*1.53-plate.g*.92),3.);
       molten*=smoothstep(.34,.72,plate.g)+.24;
       molten+=smoothstep(.64,.99,fine.a)*3.;
-      color+=vec3(1.,.139,.008)*burn*(.036+exp(-damage*.139))*molten*1.95;
+      color+=vec3(1.,.139,.008)*burn*(.036+exp(-damage*.139))*molten*2.24;
       color+=vec3(1.43,.34,.074)*collapse*exp(-abs(wellDist)*22.)*(plate.g+.31);
     }else if(shadowed){
       color=wound(wound(color,scarsA,plate),scarsB,fine);
