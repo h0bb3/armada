@@ -634,7 +634,7 @@ export function effects(scene,w,randomMap) {
         const {x,y,z,size}=nozzle;
         onHull(u,x,y,z,a);onHull(u,x-size*.71,y,z,b);
         const radius=u.length*size;
-        dot(a,radius*.74,u.f.color,.53);line(a,b,radius*.35,u.f.color,.76,1);
+        dot(a,radius*.6,u.f.color,.21);line(a,b,radius*.285,u.f.color,.45,1);
       }
       for(const e of u.strikes)scorch(e,t);
       if(age> -5.3){

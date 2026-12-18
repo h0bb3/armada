@@ -12,7 +12,7 @@ const pigment=hex=>{
 };
 // Ship space uses +X for the bow and +Y for the dorsal surface.
 class Yard{
-  p=[];n=[];c=[];zone=[];engines=[];mounts=[];solids=[];
+  p=[];n=[];c=[];zone=[];nozzle=[];engines=[];mounts=[];solids=[];
   constructor(layout){this.layout=layout;}
   poly(vertices,mat,id=0,interior=false){
     const c=pigment(mat),first=vertices[0],normal=vec(),edge=vec();
@@ -24,6 +24,9 @@ class Yard{
       for(const a of [first,b,d]){
         this.zone.push(id+(interior?32:0));this.p.push(a.x,a.y,a.z);this.n.push(normal.x,normal.y,normal.z);
         this.c.push(c.r,c.g,c.b);
+        const port=this.port;
+        if(port)this.nozzle.push((a.y-port.y)/port.r,(a.z-port.z)/port.r);
+        else this.nozzle.push(4,4);
       }
     }
   }
@@ -68,13 +71,15 @@ class Yard{
     for(let i=0;i<4;i++)ring(.13+.22*i,.071,1.022-i*.016,i%2?steel:carbon);
     ring(0,.086,1.052,alien?brass:armor);
     ring(-.032,.053,.91,shadow);
-    ring(-.053,.035,.76,color.clone().multiplyScalar(2.16));
-    ring(-.069,.023,.44,color.clone().lerp(new T.Color(.31,.77,1),.49).multiplyScalar(3.21));
+    this.port={y,z,r:.384*size};
+    ring(-.053,.035,.768,color.clone().multiplyScalar(1.33));
+    this.port=null;
     this.engines.push({x:x-.08*size,y,z,size});
   }
   finish(){
     const geo=new T.BufferGeometry();
     for(const [key,a] of [['position',this.p],['normal',this.n],['color',this.c]])geo.setAttribute(key,new T.Float32BufferAttribute(a,3));
+    geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids};
   }

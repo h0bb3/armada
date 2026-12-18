@@ -23,6 +23,7 @@ export function random(str) {
   return r;
 }
 export const sectors = ['Vesper','Arcadia','Kepler','Thalos','Sable','Tycho','Eidolon','Orion','Helion','Nereid','Kestrel','Aster','Oberon','Lysara','Varuna','Io','Rhea','Dione','Cygnus','Sirius','Selene','Altair','Lyra','Aurelia','Caelum','Bellatrix'];
+const outerSectors=['Alcyone','Antares','Carina','Eos','Hadar','Hesperus','Sadr','Mirach','Nashira','Calypso','Castor','Pollux','Draco','Bellona','Carme','Elara','Cressida','Nysa','Hydrus','Zosma','Ishtar','Galatea','Tethys','Ariel','Umbriel','Rigel','Praxis','Talitha','Alcor','Athena','Canopus','Rigelus','Atlas','Acheron','Miranda','Charon','Artemis','Mizar','Triton','Halcyon','Achernar','Metis','Nix','Deneb','Cetus','Maia','Eris','Ioannes','Proteus','Hyperion','Ceres','Fornax','Perseus','Andromeda'];
 const regions = ['Reach','Rift','Prime','Gate','Expanse','Drift','Minor','Strait','Pass','Veil','Belt','IX','Rise','IV','Deep','Terminus'];
 const houses = ['Valkyr','Aquila','Solis','Lyrian','Orion','Argent','Cygnus','Axiom','Corvus','Altair','Pavo','Atlas','Nadir','Oryn','Hydra','Hyperion','Vega','Nova','Arcturus','Vesta'];
 const cold=['#86c6f4','#85b6ff','#80d7e5','#85ceee','#93afff'];
@@ -43,7 +44,8 @@ export function warpOffset(u,t){
 }
 export function makeWorld(seed) {
   const r = random(seed), formation=random(seed+'/layout');
-  const name = r.pick(sectors)+' '+r.pick(regions);
+  const catalog=random(seed+'/names'),inner=r.pick(sectors);
+  const name=(catalog()<.34?inner:catalog.pick(outerSectors))+' '+r.pick(regions);
   const first = r.pick(houses);
   const winner = r()<.5?0:1, family = r()<.5?1:0;
   const fleets = [0,1].map(side=>({

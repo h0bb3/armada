@@ -55,6 +55,8 @@ export function shadowAtlas(renderer,geo,rank,f,light){
 }
 const vertexShader=`
 attribute float wreck,zone,rowId;
+attribute vec2 nozzle;
+varying vec2 vent;
 attribute vec4 hitA,hitB;
 uniform sampler2D pieces;
 varying vec4 scarsA,scarsB;
@@ -65,6 +67,7 @@ attribute float ion;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
 void main(){
+  vent=nozzle;
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
   damage=wreck;blackout=ion;
@@ -92,6 +95,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*world;
 }`;
 const fragmentShader=`
+varying vec2 vent;
 varying vec4 scarsA,scarsB;
 varying float internalFace,collapse;
 varying vec3 fractured;
@@ -135,7 +139,19 @@ void main(){
   vec3 base=vColor2;
   float lamp=step(1.17,max(base.x,max(base.y,base.z)));
   vec3 color=base;
-  if(lamp<.5){
+  if(vent.x<2.){
+    float r=length(vent),phi=atan(vent.y,vent.x);
+    float vane=.5+.5*cos(phi*30.+r*8.);
+    float casing=smoothstep(.43,.64,r)*(.18+.82*smoothstep(.27,.38,vane));
+    float glow=.09+1.36*exp(-abs(r-.53)*18.)+.57*exp(-r*r*7.);
+    glow+=casing*(.82*exp(-abs(r-.74)*8.)+.22*exp(-abs(r-.92)*22.));
+    float ready=(1.-smoothstep(.85,1.,r))*exp(-damage*5.);
+    if(blackout>0.)ready*=.038;
+    vec3 ionHue=sideColor.r>sideColor.b?vec3(1.,.165,.026):vec3(.023,.361,1.);
+    color=vec3(.016,.023,.029)+vec3(.046,.052,.059)*casing;
+    color+=ready*(ionHue*glow+vec3(.21,.42,.56)*exp(-r*r*18.)+vec3(.29,.34,.39)*exp(-abs(r-.49)*71.));
+    lamp=1.;
+  }else if(lamp<.5){
     vec3 absN=abs(rawNormal);
     vec2 uv=absN.x>max(absN.y,absN.z)?vLocal.zy:absN.y>absN.z?vLocal.xz:vLocal.xy;
     uv*=small?.61:3.47;
