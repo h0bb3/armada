@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera,Quaternion,Vector3} from 'three';
 import {makeWorld,stepWorld,finale,timeEnd} from '../src/world.js';
 import {director} from '../src/cinema.js';
-import {design} from '../src/ships.js';
+import {design} from '../src/hulls.js';
+import {Color} from 'three';
 
 function snapshot(w,t){
   const camera=new PerspectiveCamera(50,1.8,.16,9000);
@@ -40,6 +41,7 @@ test('both fleets have five classes, distinct designs and a single victor',()=>{
 test('camera, trajectories and model buffers remain finite through the full battle',()=>{
   const w=makeWorld('rhea'),d=director(w);
   for(const f of w.fleets)for(let rank=0;rank<=4;rank++){
+    f.color=new Color(f.light);
     const {geo}=design(w,f,rank);
     for(const a of Object.values(geo.attributes))assert.ok(a.array.every(Number.isFinite));
     geo.dispose();

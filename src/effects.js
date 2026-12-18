@@ -1,5 +1,7 @@
 import * as T from 'three';
-import {vec,random,fly,onHull,clamp,smoothstep,eventIndex} from './world.js';
+import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration} from './world.js';
+import {muzzle,aimAt,transform} from './fireControl.js';
+import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
 
 const ribbonVert=`
@@ -59,7 +61,22 @@ void main(){
   if(d>1.)discard;
   float k=kind.x,life=kind.y;
   vec3 col;
-  if(k<.5){
+  if(k>6.5){
+    float air=noise3(vec3(point*3.1,kind.z+life));
+    float speck=noise3(vec3(point*10.,kind.z+life*3.));
+    float mist=(.48*air+.31*speck+.21*noise3(vec3(point*22.,kind.z)))-d*.74;
+    gl_FragColor=vec4(vInk,smoothstep(-.16,.63,mist)*(1.-life)*(1.-smoothstep(.59,.98,d))*.67);
+    return;
+  }else if(k>5.5){
+    float z=abs(point.y);
+    float v=.019/(.018+z*13.)*exp(-abs(point.x)*3.1);
+    col=vInk*(v+exp(-d*d*42.)*.52)*(1.-smoothstep(.76,1.,d));
+  }else if(k>4.5){
+    float f=noise3(vec3(point*5.,life*2.7+kind.z));
+    float g=noise3(vec3(point*14.,life*1.1));
+    float r=abs(d-.66+f*.115);
+    col=vInk*(.41*exp(-r*22.)+.088*exp(-d*d*4.))*(f*g*4.);
+  }else if(k<.5){
     float flare=exp(-d*d*72.)*1.8+.35*exp(-d*d*9.);
     col=vInk*(flare+.185*exp(-abs(point.y)*49.-abs(point.x)*3.3));
   } else if(k<1.5){
@@ -69,7 +86,7 @@ void main(){
     col=vInk*vec3(3.9*f,2.1*f*f,.98*f*f*f)*(1.-smoothstep(.65,1.,d));
   } else if(k<2.5){
     float ring=abs(d-.78);
-    col=vInk*(exp(-ring*38.)*.69+exp(-ring*9.)*.13);
+    col=vInk*(exp(-ring*77.)*.34+exp(-ring*14.)*.13)*(1.-smoothstep(.86,1.,d));
   } else if(k<3.5){
     vec3 p=vec3(point*5.,kind.z);
     float a=noise3(p)*.73+noise3(p*2.7)*.27;
@@ -79,7 +96,7 @@ void main(){
     vec2 g=point*15.;
     vec2 tri=abs(fract(vec2(g.x+g.y*.57,g.y*1.15))-.5);
     float grid=smoothstep(.43,.5,max(tri.x,tri.y));
-    col=vInk*(exp(-ring*22.)*.64+.25*grid+.17)*(1.-smoothstep(.26,1.,d));
+    col=vInk*(exp(-ring*28.)*.54+.07*grid+.13)*(1.-smoothstep(.26,1.,d));
   }
   gl_FragColor=vec4(col,1.);
 }`;
@@ -96,7 +113,7 @@ function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
   const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,transparent:true,
     depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.Mesh(geo,material);mesh.frustumCulled=false;mesh.renderOrder=10;scene.add(mesh);
-  return {fields,n:0,capacity,upload(){geo.instanceCount=this.n;
+  return {fields,n:0,capacity,mesh,upload(){geo.instanceCount=this.n;
     for(const a of Object.values(fields)){
       a.clearUpdateRanges();a.addUpdateRange(0,this.n*a.itemSize);a.needsUpdate=true;
     }
@@ -107,6 +124,8 @@ export function effects(scene,w,randomMap) {
   const uniforms={randomMap:{value:randomMap},height:{value:800}};
   const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400);
   const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,5900);
+  const clouds=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,1600);
+  clouds.mesh.material.blending=T.NormalBlending;clouds.mesh.renderOrder=9;
   function line(a,b,width,c,br=1,taper=0){
     if(lines.n>=lines.capacity)return;
     const i=lines.n++,f=lines.fields;
@@ -114,8 +133,9 @@ export function effects(scene,w,randomMap) {
     f.props.setXY(i,width,taper);f.ink.setXYZ(i,br*c.r,br*c.g,br*c.b);
   }
   function dot(p,r,c,br=1,kind=0,age=0,id=0){
-    if(dots.n>=dots.capacity || r<.0001)return;
-    const i=dots.n++,f=dots.fields;
+    const batch=kind===7?clouds:dots;
+    if(batch.n>=batch.capacity || r<.0001)return;
+    const i=batch.n++,f=batch.fields;
     f.center.setXYZ(i,p.x,p.y,p.z);f.props.setXYZW(i,r,kind,age,id);
     f.ink.setXYZ(i,br*c.r,br*c.g,br*c.b);
   }
@@ -133,50 +153,163 @@ export function effects(scene,w,randomMap) {
     return {dir:vec(rng()-.5,rng()-.5,rng()-.5).normalize().multiplyScalar(speed),
       spin:rng()*6,power:rng.range(.45,1.52),delay:rng.range(0,.64)};
   });
-  const debris=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0x394252}),1300);
+  const soot=new T.Color(.012,.017,.024),ember=new T.Color(1,.21,.023);
+  const debris=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.ShaderMaterial({
+    vertexShader:`varying vec3 n;
+    void main(){n=normalize(mat3(instanceMatrix)*normal);
+      gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 n;void main(){gl_FragColor=vec4(vec3(.016,.022,.031)+vec3(.18,.15,.116)*max(0.,dot(n,vec3(.51,.68,-.52))),1.);}`
+  }),6600);
   debris.frustumCulled=false;scene.add(debris);
-  const model=new T.Object3D();
+  const model=new T.Object3D(),origin=vec(),lilac=new T.Color(.53,.58,1);
+  debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  function fragment(p,d,sec,scale){
+    const i=debris.count;
+    if(i>=debris.instanceMatrix.count)return;
+    const spin=Math.log1p(sec);
+    model.position.copy(p);model.rotation.set(d.power*spin,d.spin*spin,d.spin+sec*.063);
+    model.scale.set(scale*2.1,scale,.65*scale);model.updateMatrix();
+    debris.setMatrixAt(i,model.matrix);debris.count++;
+  }
+  const rackDelays=[.23,.47,.86,1.14];
+  function rupture(u,time,R,low){
+    const type=u.failure;
+    if(type==='drive'&&time<4.2){
+      onHull(u,-.46,0,.03,anchor);
+      axis.set(-1,0,0).applyQuaternion(u.rot);
+      const power=(1-time/4.2)**2;
+      dot(anchor,R*1.12,ice,power*4.8);dot(anchor,R*2.48,white,power*1.28,6);
+      for(let j=0;j<(low?14:28);j++){
+        const d=shards[j+u.id%140],q=(time*.78+d.delay*1.8)%1;
+        a.copy(anchor).addScaledVector(axis,q*R*3.2).addScaledVector(d.dir,R*(q+.12));
+        b.copy(a).addScaledVector(axis,-R*(.22+d.delay*.4));
+        line(a,b,R*(j%3?.028:.096),j%4?ice:white,power*(1-q)*3.3,1);
+        if(j%3===0)dot(a,R*(.25+q*.5),smoke,1.03,7,q,d.spin);
+      }
+    }else if(type==='magazine'&&time<4){
+      for(const [i,delay] of rackDelays.entries()){
+        const dt=time-delay;if(dt<0||dt>2.42)continue;
+        onHull(u,.34-i*.171,.058,i%2?.055:-.055,anchor);
+        const q=dt/2.42,power=(1-q)**2,r=R*(.18+.85*Math.sqrt(q));
+        dot(anchor,r,white,3*power,1,q,u.id+i);
+        dot(anchor,r*2.14,gold,2.1*power,6);
+        flash(anchor,R*R*3.62*power);
+        for(let j=0;j<12;j++){
+          const d=shards[13*i+j];
+          v.set(d.dir.x,.61+Math.abs(d.dir.y),d.dir.z).applyQuaternion(u.rot);
+          a.copy(anchor).addScaledVector(v,R*Math.log1p(dt*4)*d.power);
+          b.copy(a).addScaledVector(v,-R*.126);
+          line(a,b,.19,white,2.84*power,1);dot(a,R*.084,gold,1.8*power);
+        }
+      }
+    }else if(type==='core'&&time<2.2){
+      onHull(u,-.19,0,0,anchor);
+      const q=time/2.2,collapse=1-smoothstep(time,.12,1.48);
+      dot(anchor,R*(.47+collapse),lilac,2.71*collapse,5,q,u.id);
+      dot(anchor,R*2.8,ice,collapse*1.34,6);
+      for(let j=0;j<34;j++){
+        const d=shards[j+u.id%140];
+        a.copy(anchor).addScaledVector(d.dir,R*(.16+collapse*2.1)*d.power);
+        b.lerpVectors(a,anchor,.36);
+        line(a,b,.28,lilac,(1-q)*4.2,1);
+      }
+    }
+  }
   function detonate(u,age,low) {
     const p=u.pos,L=u.length,large=u.rank>0;
-    const time=large?age:age*3.4;
-    const f=clamp(time/4.6,0,1);
+    const rate=large?1:3.4,time=age*rate;
+    const core=u.failure==='core',fuel=u.failure==='fuel',drive=u.failure==='drive';
+    const end=core?1.32:fuel?6.6:large?3.7:4.6;
+    const f=clamp(time/end,0,1);
     const radius=L*(large?.34:1.04);
     const power=(1-f)**2;
-    if(time<4.6){
-      const size=radius*(.21+Math.sqrt(time)*.78);
-      dot(p,size*2.28,gold,power*.89);
-      dot(p,size,white,power*1.45,1,f,u.id);
+    if(large&&time<4.2)rupture(u,time,radius,low);
+    if(time<end){
+      if(large)onHull(u,core?-.19:drive?-.34:fuel?.09:.18,0,0,origin);
+      else origin.copy(p);
+      const size=radius*(.21+Math.sqrt(time)*.78)*(core?.52:drive?.81:1);
+      dot(origin,size*2.28,core?ice:fuel?ember:gold,power*.89);
+      dot(origin,size,core?ice:white,power*1.45,1,f,u.id);
       if(time<1.6){
-        dot(p,radius*2.73*Math.sqrt(time+.01),white,(1-time/1.6)**2*.67,2);
-        dot(p,radius*1.23,white,3*Math.exp(-time*4.3));
+        const shock=core?1-smoothstep(time,0,1.24):Math.sqrt(time+.01);
+        dot(origin,radius*2.73*shock,core?ice:white,(1-time/1.6)**2*.67,2);
+        dot(origin,radius*1.23,white,3*Math.exp(-time*4.3));
       }
-      flash(p,power*radius*radius*2.9);
+      flash(origin,power*radius*radius*2.9);
       const n=large?(low?14:27):4;
       for(let j=0;j<n;j++){
         const d=shards[(u.id+j)%shards.length];
         const sec=time-d.delay*(j?1.32:0);
         if(sec<0)continue;
-        a.copy(p).addScaledVector(d.dir,radius*(.81+sec*.73));
-        dot(a,size*.62*d.power,white,power,1,f,d.spin*5);
+        a.copy(origin).addScaledVector(d.dir,radius*(.81+sec*.73)*(core?.63:1));
+        dot(a,size*.62*d.power,core?lilac:fuel?gold:white,power,1,f,d.spin*5);
       }
     }
-    const n=large?(low?49:124):8;
+    const smokeLife=fuel?15:core?2.36:9;
+    if(time<smokeLife&&large){
+      for(let j=0;j<(fuel?22:12);j++){
+        const d=shards[(u.id+j)%shards.length];
+        a.copy(p).addScaledVector(d.dir,radius*(1.14+time*.54));
+        dot(a,radius*(.16+Math.sqrt(time)*.29)*d.power,core?smoke:soot,1,7,time/smokeLife,d.spin);
+      }
+    }
+    const n=large?([0,24,52,81,138][u.rank]):3;
     for(let i=0;i<n;i++){
       const d=shards[(u.id+i)%shards.length];
       const sec=time-d.delay*.39;
       if(sec<0)continue;
-      a.copy(p).addScaledVector(d.dir,radius*(.25+2.6*Math.log(1+sec*1.3)));
-      if(time<3.3){
+      if(!fragmentPosition(a,w.wells,u.die+age,u.die+d.delay*.39/rate,p,d.dir,radius,rate,d.spin))continue;
+      if(time<3.3&&power>0){
         b.copy(a).addScaledVector(d.dir,-radius*(.15+.21*power));
-        line(a,b,large?.32:.12,i%3?gold:white,6.6*power,1);
-        dot(a,(large?1.7:.62)*d.power,gold,2.6*power);
+        line(a,b,large?.32:.12,core?ice:i%3?gold:white,6.6*power,1);
+        dot(a,(large?1.7:.62)*d.power,core?ice:gold,2.6*power);
       }
-      if(large&&debris.count<debris.instanceMatrix.count) {
-        model.position.copy(a);model.rotation.set(sec*d.power,d.spin*sec,d.spin);
-        const scale=radius*.015*d.power*(1-smoothstep(time,5,8));
-        model.scale.set(scale*2.1,scale,.65*scale);model.updateMatrix();
-        debris.setMatrixAt(debris.count++,model.matrix);
+      fragment(a,d,sec,(large?radius*.014+.051:.22)*d.power);
+    }
+  }
+  // Peel material from the facing armour and carry it into the field.
+  // Stereo uses a world-space dark sphere and corona instead of screen UVs.
+  const sphere=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshBasicMaterial({color:0}));
+  sphere.visible=false;scene.add(sphere);
+  function pull(field,t,xr){
+    const age=t-field.t,R=field.radius;
+    if(age<0||age>=fieldDuration)return;
+    const strength=fieldStrength(age);
+    if(xr){
+      sphere.visible=true;sphere.position.copy(field.p);sphere.scale.setScalar(R*.164*strength);
+      dot(field.p,R*.34*strength,gold,1.93,5,age,field.source.id);
+    }
+    if(!field.weapon)return;
+    for(let i=0;i<136;i++){
+      const d=shards[i],birth=field.t+d.delay*1.57;
+      if(t<birth)continue;
+      origin.copy(field.p);
+      v.set(d.dir.x*.9,-.185+d.dir.y*.04,-.29+d.dir.z*.11).applyQuaternion(field.source.rot);
+      origin.add(v.multiplyScalar(field.source.length).clampLength(0,R*.87));
+      if(!fragmentPosition(a,w.wells,t,birth,origin,d.dir,R*.04,1,d.spin))continue;
+      fragment(a,d,t-birth,.43*d.power);
+      if(age<3.4){
+        b.lerpVectors(a,field.p,.085);line(a,b,.142,i%2?gold:ice,1.27,1);
+        dot(a,1.08,gold,1.8);
       }
+    }
+  }
+  function crash(hit,t){
+    const age=t-hit.t;
+    if(age<0||age>4.4)return;
+    const q=age/4.4;
+    axis.copy(hit.velocity).normalize();
+    a.copy(hit.pos).addScaledVector(axis,Math.sqrt(age)*3);
+    dot(a,12*(.33+q),soot,1,7,q,hit.u.id);
+    if(age>1.8)return;
+    const power=(1-age/1.8)**2;
+    dot(hit.pos,12,white,power*2.2,1,age/1.8,hit.u.id);
+    flash(hit.pos,450*power);
+    for(let j=0;j<38;j++){
+      const d=shards[j+hit.u.id%140];
+      v.copy(axis).multiplyScalar(d.power*11).addScaledVector(d.dir,28);
+      a.copy(hit.pos).addScaledVector(v,age);b.copy(a).addScaledVector(v,-.094);
+      line(a,b,.132,j%3?gold:white,3.8*power,1);
     }
   }
   function missile(e,frac,p){
@@ -185,100 +318,240 @@ export function effects(scene,w,randomMap) {
     p.y+=h*(e.bias*53+7*Math.sin(frac*10));
     p.z+=h*(e.side*38+5*Math.sin(frac*17));return p;
   }
+  const normal=vec(),axis=vec(),anchor=vec(),tangent=vec(),prev=vec(),scratch=vec();
   function fire(e,t,low){
     const c=e.gun.f.color,dur=e.end-e.t,age=t-e.t,q=age/dur,impact=t-e.end;
-    const ray=e.kind==='ray',rocket=e.kind==='missile',bolt=e.kind==='bolt';
-    const scale=e.kill?2.45:bolt?.44:rocket?1.46:1;
+    const laser=e.kind==='lance',rocket=e.kind==='missile',bolt=e.kind==='bolt';
+    const rail=e.kind==='rail',flak=e.kind==='flak',ion=e.kind==='ion',plasma=e.kind==='plasma';
+    const scale=e.kill?1.64:bolt?.33:rocket?1.34:rail?1.14:1;
     const aim=e.target;
-    onHull(e.gun,e.gun.rank?.17:.52,.064,e.side*.026,start);
-    onHull(aim,e.at,.046+e.bias*.024,e.side*.082,end);
+    if(!e.hit)return;
+    start.copy(e.hit.launch);aimAt(e,t,end);
     if(impact<0) {
-      if(ray){
-        const power=Math.min(1,age*10,-impact*9)*(.93+.07*Math.sin(age*82));
-        line(start,end,.49*scale,c,power*4.4);
-        line(start,end,.12*scale,white,power*1.47);
-        dot(start,5*scale,c,power*2.01);dot(end,6*scale,c,power*2.26);
+      if(laser){
+        muzzle(e,t,start);
+        const power=Math.min(1,age*14,-impact*14)*(.86+.14*Math.sin(age*87));
+        line(start,end,.285*scale,c,power*4.1);
+        line(start,end,.077*scale,white,power*1.25);
+        dot(start,4*scale,c,power*1.23);dot(end,6*scale,white,power*2.26);
+        dot(end,17*scale,gold,power*1.45,6);
+        for(let i=0;i<8;i++){
+          const phase=(age*3.1+i*.127)%1;
+          a.copy(end).addScaledVector(shards[i].dir,phase*18*scale);
+          b.copy(a).addScaledVector(shards[i].dir,-2.83);
+          line(a,b,.12,gold,2*(1-phase),1);
+        }
+        flash(end,240*power);
       }else if(rocket){
-        missile(e,q,a);dot(a,3.8,gold,2.6);dot(a,1.6,white,3.3);
-        const count=low?10:21;
+        missile(e,q,a);dot(a,2.4,gold,1.6);dot(a,.89,white,3.3);
+        const count=low?13:27;
         for(let i=1;i<=count;i++){
-          const frac=q-i*.0105*(low?2:1);
+          const frac=q-i*.008*(low?2:1);
           if(frac<0)break;
           missile(e,frac,b);
           const u=i/count;
-          line(a,b,.72+u*1.26,smoke,(1-u)*.58);
-          dot(b,1.1+2.3*u,smoke,.54*(1-u),3,u,e.bias*72+i);
+          line(a,b,.47+u*1.36,smoke,(1-u)*.13);
+          dot(b,.9+1.79*u,smoke,.18,7,u,e.bias*72+i);
           a.copy(b);
         }
-      } else {
-        for(let i=0;i<(bolt?2:3);i++){
-          const frac=q-i*.052;
-          if(frac<0)continue;
-          a.lerpVectors(start,end,frac);b.lerpVectors(start,end,Math.max(0,frac-.031));
-          line(a,b,.38*scale,c,6,1);dot(a,1.36*scale,c,1.83);
+      }else if(e.field){
+        a.lerpVectors(start,end,q);b.lerpVectors(start,end,Math.max(0,q-.073));
+        line(a,b,1.08,lilac,.92,1);
+        dot(a,12,lilac,2.1,5,age,aim.id);dot(a,5,ice,1.74,2);
+        for(let i=0;i<15;i++){
+          const d=shards[i];
+          prev.lerpVectors(a,b,(age*1.6+d.delay)%1).addScaledVector(d.dir,8);
+          dot(prev,1.39,lilac,1.2);
         }
-        if(age<.17)dot(start,4.2*scale,c,1.3);
+      }else if(ion||plasma){
+        a.lerpVectors(start,end,q);b.lerpVectors(start,end,Math.max(0,q-.049));
+        line(a,b,ion?.61:.3,c,1.8,1);
+        dot(a,ion?6.6:2.4,c,1.49);
+        dot(a,ion?9:3.1,c,1.68,5,age,e.bias);
+      }else{
+        const count=bolt?2:rail||flak?1:3;
+        for(let i=0;i<count;i++){
+          const frac=q-i*.062;
+          if(frac<0)continue;
+          a.lerpVectors(start,end,frac);b.lerpVectors(start,end,Math.max(0,frac-(rail?.132:.024)));
+          line(a,b,(rail?.33:.235)*scale,rail?white:c,rail?4.8:3.4,1);
+          dot(a,(rail?2.45:.73)*scale,white,1.96);
+        }
+        if(age<.12){
+          dot(start,(rail?13:3)*scale,gold,1.33);
+          if(rail)dot(start,36,white,1.21,6);
+          flash(start,rail?157:12);
+        }
       }
     }
-    if(impact>=0 && impact<.69){
-      const u=impact/.69;
+    if(flak&&impact>=0&&impact<1.6){
+      const u=impact/1.6;
+      for(let j=0;j<16;j++){
+        const d=shards[j+aim.k];
+        const sec=impact-d.delay;
+        if(sec<0)continue;
+        a.copy(end).addScaledVector(d.dir,24);
+        dot(a,4+sec*4,soot,1,7,u,d.spin);
+        if(sec<.29)dot(a,5,white,2.75*(1-sec/.29),1,sec*3.2,d.spin);
+        b.copy(a).addScaledVector(d.dir,sec*26);line(a,b,.085,gold,1-u,1);
+      }
+    }else if(impact>=0&&impact<.93){
+      const u=impact/.93;
       const power=(1-u)**2;
-      dot(end,10*scale,gold,1.8*power);
-      dot(end,(4+7*u)*scale,white,1.8*power,1,u,aim.id);
-      dot(end,scale*(10+7*u),aim.f.color,power*.96,4,Math.sqrt(u));
-      if(!bolt)flash(end,140*scale*power);
-      for(let j=0;j<(bolt?3:9);j++){
-        v.copy(shards[(aim.id+j)%shards.length].dir);
-        a.copy(end).addScaledVector(v,impact*47*scale);b.copy(a).addScaledVector(v,-3.3);
-        line(a,b,.16,gold,4*power,1);
+      dot(end,8*scale,ion?ice:gold,2.14*power);
+      if(!ion)dot(end,(3+7*u)*scale,white,1.75*power,1,u,aim.id);
+      if(rail||rocket)dot(end,21*scale,white,power,6);
+      if(ion||bolt)dot(end,scale*(9+14*u),aim.f.color,power*.94,4,Math.sqrt(u));
+      if(!bolt)flash(end,260*scale*power);
+    }
+  }
+  function scorch(e,t){
+    const u=e.target,age=t-e.end;
+    if(t>u.die||e.kind==='flak')return;
+    const size=e.kind==='bolt'?.55:e.kind==='missile'?1.45:1;
+    transform(u,e.hit.localB,anchor);
+    normal.copy(e.hit.normalB).applyQuaternion(u.rot);
+    anchor.addScaledVector(normal,.12);
+    const x=e.hit.localB.x;
+    if(x<-.25&&age<3.1){
+      axis.set(-1,0,0).applyQuaternion(u.rot).addScaledVector(normal,.52);
+      const power=1-age/3.1;
+      for(let j=0;j<8;j++){
+        const d=shards[j+u.id%140],q=(age*1.54+d.delay*2)%1;
+        a.copy(anchor).addScaledVector(axis,q*14*size).addScaledVector(d.dir,q*4);
+        b.copy(a).addScaledVector(axis,-1.7);
+        line(a,b,.56,ice,power*(1-q)*3.2,1);
+      }
+    }else if(x>.19&&age<1.6){
+      for(let j=0;j<4;j++){
+        const dt=age-j*.22;if(dt<0||dt>.85)continue;
+        axis.set(-1,0,0).applyQuaternion(u.rot);
+        a.copy(anchor).addScaledVector(axis,j*u.length*.027).addScaledVector(normal,dt*2);
+        dot(a,(1.6+dt*4)*size,white,2.5*(1-dt/.85),1,dt/.85,u.id+j);
+      }
+    }
+    if(e.kind==='ion'||(e.kind==='plasma'&&Math.abs(x)<.1)){
+      for(let j=0;j<6&&age<1.46;j++){
+        prev.copy(anchor);
+        for(let k=1;k<=8;k++){
+          a.copy(anchor).addScaledVector(shards[j].dir,k*3.8).addScaledVector(shards[(k+j+Math.floor(age*22))%73].dir,2.3);
+          line(prev,a,.091,ice,(1.46-age)*2.1);prev.copy(a);
+        }
+      }
+      return;
+    }
+    const heat=Math.exp(-age*.59);
+    if(e.kind==='lance'){
+      transform(u,e.hit.local,b);
+      line(b,anchor,.59,ember,heat*2.2);
+      for(let i=0;i<6;i++){
+        a.lerpVectors(b,anchor,i/5);dot(a,1.4,ember,heat*1.86);
+      }
+    }
+    dot(anchor,2.2*size,red,heat*2.5);
+    for(let i=0;i<6;i++){
+      const d=shards[(i+u.id)%105];
+      a.copy(anchor).addScaledVector(normal,age*size*(.6+i*.29)).addScaledVector(d.dir,age*.48);
+      dot(a,(1+Math.sqrt(age)*2.42)*size,soot,1,7,age/7.5,d.spin);
+      if(i<3)dot(a,2*size,white,heat*.69,1,(age*.7+d.delay)%.75,d.spin);
+    }
+    if(age>1.92)return;
+    for(let i=0;i<(e.kind==='bolt'?6:23);i++){
+      const d=shards[(u.id+i)%shards.length];
+      v.copy(d.dir);
+      if(v.dot(normal)<0)v.reflect(normal);
+      v.addScaledVector(normal,.15);
+      a.copy(anchor).addScaledVector(v,age*26*d.power*size);b.copy(a).addScaledVector(v,-1.23*size);
+      line(a,b,.085*size,i%3?gold:white,heat*2.7*(1-age/1.92),1);
+    }
+  }
+  function arrival(u,t){
+    const age=t-u.arrive,L=u.length,c=u.f.color;
+    if(age< -1.15||age>2.8)return;
+    axis.set(1,0,0).applyQuaternion(u.rot);
+    onHull(u,-.28,0,0,anchor);
+    const flare=Math.exp(-Math.abs(age)*5.8);
+    if(age<0){
+      const pre=1-smoothstep(-age,0,1.16);
+      dot(anchor,L*(.039+pre*.25),c,.87*pre);
+      dot(anchor,L*.72,c,pre*.65,6);
+    }
+    if(age>=-warpDuration&&age<.55){
+      a.copy(u.pos).addScaledVector(axis,warpOffset(u,t));
+      const d=1-smoothstep(age,.03,.55);
+      for(let j=0;j<(u.rank>=3?22:6);j++){
+        const s=shards[u.id%81+j];
+        b.copy(a).addScaledVector(s.dir,L*.29).addScaledVector(axis,-L*(.04+s.delay*.59));
+        prev.copy(b).addScaledVector(axis,-d*(87+L*1.21)*s.power);
+        line(b,prev,.19+L*.0032,c,1.16*d,1);
+      }
+    }
+    if(age>-.2){
+      dot(anchor,L*.54,white,flare*2.8);dot(anchor,L*1.93,c,flare*2.25,6);
+      const shock=clamp((age+.19)/2.98,0,1);
+      dot(anchor,L*(.27+Math.sqrt(shock)*.72),c,1.35*(1-shock)**3,5,shock,u.id);
+      flash(anchor,flare*L*L*.17);
+      for(let i=0;i<9;i++){
+        const s=shards[i+u.id%154];a.copy(anchor).addScaledVector(s.dir,L*(.23+shock*.7));
+        dot(a,L*(.09+shock*.19),c,.22,7,shock,s.spin);
       }
     }
   }
-  function update(t,camera,height,low) {
-    lines.n=dots.n=debris.count=0;
+  function update(t,camera,height,low,xr) {
+    lines.n=dots.n=clouds.n=debris.count=0;
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
+    sphere.visible=false;
+    for(const field of w.wells)pull(field,t,xr);
+    for(const hit of w.collisions)crash(hit,t);
     for(const u of w.ships){
       const age=t-u.die;
-      if(age>=0){if(age<8)detonate(u,age,low);continue;}
+      if(age>=0){detonate(u,age,low);continue;}
+      if(t<u.arrive+2.8)arrival(u,t);
+      if(t<u.arrive)continue;
       for(const nozzle of u.engines){
         const {x,y,z,size}=nozzle;
-        onHull(u,x,y,z,a);onHull(u,x-size*.83,y,z,b);
+        onHull(u,x,y,z,a);onHull(u,x-size*.71,y,z,b);
         const radius=u.length*size;
-        dot(a,radius*.98,u.f.color,1.47);line(a,b,radius*.39,u.f.color,1.1,1);
+        dot(a,radius*.92,u.f.color,.82);line(a,b,radius*.39,u.f.color,1.1,1);
       }
-      if(age> -8){
-        const heat=1+age/8;
-        for(let i=0;i<6;i++){
+      for(const e of u.strikes)scorch(e,t);
+      if(age> -5.3){
+        const heat=1+age/5.3;
+        for(let i=0;i<5;i++){
           const n=shards[(i+u.id)%shards.length];
-          onHull(u,n.dir.x*.74,.064,n.dir.z*.19,a);
-          dot(a,u.length*.076*heat,white,.84,1,(t*.44+n.spin)%1,n.spin);
+          onHull(u,n.dir.x*.64,.059,n.dir.z*.19,a);
+          dot(a,u.length*.054*heat,white,.77,1,(t*.44+n.spin)%1,n.spin);
         }
       }
     }
     for(const u of w.fighters){
+      if(t<u.arrive)continue;
       const age=t-u.die;
-      if(age>=0){if(age<1.3)detonate(u,age,low);continue;}
+      if(age>=0){detonate(u,age,low);continue;}
       const dist=camera.position.distanceToSquared(u.pos);
       onHull(u,-.447,.02,0,a);
       const c=u.f.color;
-      dot(a,u.length*.37,c,2.61);
-      if(dist<2600){
-        for(const e of u.engines){onHull(u,e.x,e.y,e.z,b);dot(b,.55,c,2.9);}
+      dot(a,u.length*.276,c,1.54);
+      if(dist<2200){
+        for(const e of u.engines){onHull(u,e.x,e.y,e.z,b);dot(b,.34,c,1.9);}
       }
-      const n=low?2:dist>88000?3:6;
+      if(dist>51000&&u.k%4!==0)continue;
+      const n=low?1:3;
       trail.subVectors(a,u.pos);
       for(let i=1;i<=n;i++){
-        fly(u,t-i*.5/n,b).add(trail);
-        line(a,b,.185,c,.95*(1-(i-1)/n),1/(n-i+1));a.copy(b);
+        fly(u,Math.max(u.arrive,t-i*.21/n),b).add(trail);
+        line(a,b,.091,c,.55*(1-(i-1)/n),1/(n-i+1));a.copy(b);
       }
     }
     for(let i=eventIndex(w.events,t-6.6);i<w.events.length;i++){
       const e=w.events[i];if(e.t>t)break;
-      if(e.end+.7>=t)fire(e,t,low);
+      if(e.end+1.61>=t&&e.gun.die>=e.t&&e.target.die>=e.end)fire(e,t,low);
     }
-    debris.instanceMatrix.needsUpdate=true;lines.upload();dots.upload();
+    debris.instanceMatrix.clearUpdateRanges();
+    if(debris.count)debris.instanceMatrix.addUpdateRange(0,debris.count*16);
+    debris.instanceMatrix.needsUpdate=true;lines.upload();dots.upload();clouds.upload();
     return flashes;
   }
-  return {update,dispose(){lines.dispose();dots.dispose();scene.remove(debris);debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
+  return {update,dispose(){lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,sphere);sphere.geometry.dispose();sphere.material.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
 }

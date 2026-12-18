@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,fly,course,smoothstep} from './world.js';
 
@@ -22,22 +23,63 @@ const finish=`
 uniform sampler2D frame,halo0,halo1,halo2,halo3,halo4;
 uniform vec2 sunUv;
 uniform float aspect,strength,fade;
+uniform sampler2D sceneDepth;
+uniform vec4 well,flashA,flashB;
+uniform float spin;
 varying vec2 vUv;
 vec3 film(vec3 x){
   x=max(x,vec3(0.));
   return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
 }
+vec3 lens(vec4 source){
+  if(source.w<.001||any(lessThan(source.xy,vec2(0.)))||any(greaterThan(source.xy,vec2(1.))))return vec3(0.);
+  vec3 sampleLight=texture2D(halo1,source.xy).rgb;
+  float occlusion=texture2D(sceneDepth,source.xy).r+.000006<source.z?.03:1.;
+  float radiance=dot(sampleLight,vec3(.29,.57,.14));
+  float power=source.w*occlusion*smoothstep(.22,2.4,radiance);
+  vec3 hue=mix(vec3(.56,.73,1.),vec3(1.,.64,.36),smoothstep(.0,.8,sampleLight.r-sampleLight.b));
+  vec2 d=(vUv-source.xy)*vec2(aspect,1.);
+  float streak=.46*exp(-abs(d.y)*486.-abs(d.x)*3.9)+.09*exp(-abs(d.y)*54.-abs(d.x)*7.);
+  vec2 a=(source.xy-.5)*vec2(aspect,1.),b=(vUv-.5)*vec2(aspect,1.);
+  float l=length(b+.56*a),h=length(b+1.23*a);
+  float ring=exp(-abs(l-.081)*151.)*.019+.034*exp(-l*l*270.);
+  vec3 ghosts=vec3(.29,.51,.84)*ring+vec3(1.,.51,.21)*.049*exp(-h*h*1200.);
+  ghosts+=vec3(.16,.42,.71)*.066*exp(-94.*length(b-.37*a));
+  return power*(hue*streak+ghosts);
+}
 void main(){
-  vec2 p=vUv-.5;
-  vec3 base=texture2D(frame,vUv).rgb;
-  vec3 bloom=texture2D(halo0,vUv).rgb*.25+texture2D(halo1,vUv).rgb*.28+
-     texture2D(halo2,vUv).rgb*.32+texture2D(halo3,vUv).rgb*.38+texture2D(halo4,vUv).rgb*.42;
-  vec3 c=base+bloom*.84;
-  vec2 d=(vUv-sunUv)*vec2(aspect,1.);
-  float flare=.15*exp(-abs(d.y)*290.-abs(d.x)*2.5)+.07*exp(-abs(d.y)*61.-abs(d.x)*5.);
-  c+=vec3(1.,.55,.29)*flare*strength;
-  c*=1.-.91*dot(p,p);
-  c=pow(film(c*1.03),vec3(.4545));
+  vec2 p=vUv-.5,uv=vUv;
+  float horizon=0.;
+  vec3 disk=vec3(0.);
+  if(well.z>.0001&&texture2D(sceneDepth,uv).r>=well.w-.00003){
+    vec2 delta=(uv-well.xy)*vec2(aspect,1.);
+    float r=length(delta)/well.z;
+    if(r<6.){
+      vec2 n=delta/max(.000001,length(delta));
+      float bend=(1.-smoothstep(3.2,6.,r))*1.56/(.075+r);
+      uv-=bend*well.z*n/vec2(aspect,1.);
+      // Do not lens the foreground a second time around the event horizon.
+      if(texture2D(sceneDepth,uv).r<well.w-.00003)uv=vUv;
+      horizon=1.-smoothstep(.91,1.02,r);
+      vec2 plane=mat2(.965,-.26,.26,.965)*delta/well.z;
+      float discR=length(plane*vec2(1.,5.8));
+      float phi=atan(plane.y*5.8,plane.x);
+      float dust=.7+.22*sin(42.*discR+phi*2.+spin*9.)+.08*sin(157.*discR-phi*7.-spin*16.);
+      float stripe=exp(-abs(discR-1.86)*1.8)*smoothstep(1.,1.36,discR)*(1.-smoothstep(2.4,4.,discR));
+      float lensRing=.26*exp(-abs(r-1.14)*6.)+1.11*exp(-abs(r-1.051)*71.);
+      disk=vec3(1.,.55,.24)*(stripe*dust*(.97-.48*n.x)+lensRing*(1.-n.x*.34));
+      disk+=vec3(.42,.64,1.)*.16*exp(-abs(r-1.22)*18.);
+    }
+  }
+  vec3 base=texture2D(frame,uv).rgb;
+  vec3 bloom=texture2D(halo0,uv).rgb*.24+texture2D(halo1,uv).rgb*.25+
+     texture2D(halo2,uv).rgb*.29+texture2D(halo3,uv).rgb*.34+texture2D(halo4,uv).rgb*.39;
+  vec3 c=(base+bloom*.79+disk)*(1.-horizon);
+  c+=lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB);
+  c*=1.-.93*dot(p,p);
+  float lum=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(c,vec3(lum),.12);
+  c=pow(film(c*1.05),vec3(.456));
   c+=vec3(.002,.003,.012);
   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   c+=(grain-.5)/192.;
@@ -47,9 +89,12 @@ export function cinema(renderer){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
   const target=depthBuffer=>new T.WebGLRenderTarget(1,1,{depthBuffer,type:hdr?T.HalfFloatType:T.UnsignedByteType});
   const beauty=target(true),levels=Array.from({length:5},()=>target(false));
+  beauty.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const camera=new T.Camera();
   const bu={source:{value:null},pixel:{value:new T.Vector2()},first:{value:false}};
   const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1}};
+  fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};
+  for(const name of ['well','flashA','flashB'])fu[name]={value:new T.Vector4(0,0,0,0)};
   for(const [i,l] of levels.entries())fu['halo'+i]={value:l.texture};
   function pass(fragmentShader,uniforms){
     const q=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader:quadVert,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
@@ -64,7 +109,7 @@ export function cinema(renderer){
       fu.aspect.value=w/h;
       for(const level of levels)level.setSize(w=Math.max(2,w>>1),h=Math.max(2,h>>1));
     },
-    render(scene,eye,sun,fade){
+    render(scene,eye,sun,fade,field,flashes,t){
       renderer.setRenderTarget(beauty);renderer.render(scene,eye);
       let src=beauty;
       for(const target of levels){
@@ -76,6 +121,21 @@ export function cinema(renderer){
       sunP.copy(sun).multiplyScalar(2000).add(eye.position).project(eye);
       fu.fade.value=fade;fu.sunUv.value.set(sunP.x*.5+.5,sunP.y*.5+.5);
       fu.strength.value=sunP.z>1?0:1-smoothstep(Math.max(Math.abs(sunP.x),Math.abs(sunP.y)),.96,1.15);
+      function project(point,v){
+        sunP.copy(point).project(eye);v.set(sunP.x*.5+.5,sunP.y*.5+.5,.5+.5*sunP.z,0);
+        return sunP.z<1&&sunP.z>-.99;
+      }
+      for(const [i,name] of ['flashA','flashB'].entries()){
+        const f=flashes[i],v=fu[name].value;
+        if(project(f.p,v))v.w=clamp(2.3*Math.sqrt(f.power)/eye.position.distanceTo(f.p),0,1.27);
+      }
+      const v=fu.well.value;v.z=0;fu.spin.value=t;
+      if(field&&project(field.p,v)){
+        const age=t-field.t;
+        const ramp=fieldStrength(age);
+        const size=.164*field.radius*eye.projectionMatrix.elements[5]/(2*eye.position.distanceTo(field.p));
+        v.w=v.z;v.z=Math.min(.132,size)*ramp;
+      }else v.z=0;
       renderer.setRenderTarget(null);renderer.render(grade,camera);
     }
   };
@@ -87,7 +147,7 @@ function chooseEscort(w,side,start,end){
   const prev=vec(),vel=vec(),axis=vec(),d=vec(),eye=vec();
   let best=-Infinity,lead;
   for(const row of w.fleets[side].squadrons){
-    const u=row.members.find(m=>m.die>end);
+    const u=row.members.find(m=>m.die>end&&m.arrive<start-7);
     if(!u)continue;
     let score=0;prev.setScalar(0);
     for(let t=start;t<end;t+=.42){
@@ -122,8 +182,8 @@ export function director(w) {
   const rand=random(w.seed+'/camera');
   const choices=[];
   for(let i=0;i<24;i++)choices.push({u:rand(),side:rand()<.5?0:1,bank:rand.range(-.085,.085)});
-  const cuts=[0,12,20,30,40,49,60,69,79,90,100,110,121,131,141,151];
-  const shots=['dawn','escort','pass','wide','duel','dawn','pass','escort','wide','duel','escort','pass','wide','dawn','duel','end'];
+  const cuts=[0,16,25,34,43,53,62,70,80,89,99,110,121,131,141,151];
+  const shots=['dawn','pass','escort','wide','duel','dawn','pass','escort','wide','duel','escort','pass','wide','dawn','duel','end'];
   for(const [i,mode] of shots.entries()){
     if(mode==='escort')choices[i].lead=chooseEscort(w,choices[i].side,cuts[i],cuts[i+1]);
   }
@@ -135,9 +195,14 @@ export function director(w) {
     const flagship=fleet.ships[0],foe=enemy.ships[0];
     const narrow=clamp((1.32-camera.aspect)*1.02,0,1);
     let roll=opts.bank,fov=48;
-    const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+3.45);
+    const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+(m.failure==='core'?4.97:3.45));
+    const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+4.8);
     let mode=shot;
-    if(kill || shot==='end'){
+    if(anomaly){
+      const d=t-anomaly.t;
+      look.copy(anomaly.p);p.copy(anomaly.p).add(temp.set(-108+14*d,46+4*d,194+narrow*125));
+      fov=48+narrow*10;roll=.08-d*.018;mode='gravity';
+    }else if(kill || shot==='end'){
       const ship=kill||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
       const len=ship.length*(1+.72*narrow);
@@ -154,10 +219,11 @@ export function director(w) {
       }
     }else if(shot==='dawn'){
       const s=fleet.sign;
-      p.set((-36+u*115-38*narrow)*s,54+23*u+30*narrow,(159-47*u+80*narrow)*s).add(flagship.pos);
-      look.copy(flagship.pos).lerp(foe.pos,.33-.157*narrow+.103*u);
-      look.y+=18;
-      fov=47+narrow*16-u*2;roll=-.044+.053*u;
+      const reveal=smoothstep(t,3.6,10.6);
+      p.set((-99+u*111-38*narrow)*s,40+29*u+30*narrow,(211-55*u+91*narrow)*s).add(flagship.pos);
+      look.copy(flagship.pos).lerp(foe.pos,(.153+.206*reveal)*(1-.46*narrow));
+      look.y+=12;
+      fov=46+narrow*16-u*3;roll=-.032+.053*u;
     }else if(shot==='escort'){
       const lead=opts.lead||flagship;
       ahead.copy(lead.vel).normalize();
@@ -191,13 +257,15 @@ export function director(w) {
   const corrections=new Map(),local=vec(),inv=new T.Quaternion();
   function plan(camera,t,mode){
     const i=cuts.findLastIndex(start=>t>=start);
-    const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+3.45):null;
+    const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;
+    const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
     const final=mode==='fall'&&i===cuts.length-1;
-    const key=final?'end':m?'fall'+m.id:i;
+    const key=well?'gravity':final?'end':m?'fall'+m.id:i;
     const aspect=clamp((1.32-camera.aspect)*1.02,0,1);
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
-    const a=final?cuts.at(-1):m?m.die-2.749:cuts[i],b=final?172:m?m.die+3.45:cuts[i+1];
+    const a=well?well.t-2.199:final?cuts.at(-1):m?m.die-2.749:cuts[i];
+    const b=well?well.t+4.8:final?172:m?m.die+(m.failure==='core'?4.97:3.45):cuts[i+1];
     const barriers=[];
     for(let s=a;s<b;s+=.16){
       for(const u of w.ships)course(u,Math.min(s,u.die));

@@ -51,15 +51,22 @@ def main():
         if gpu:print('GPU ms',round(statistics.mean(gpu),2),'p99',round(sorted(gpu)[int(.99*len(gpu))],2),flush=True)
         print('Performance',len(frames),round(1000/statistics.mean(frames),1),'fps. p50/95/99/max (ms)',[round(frames[int((len(frames)-1)*i)],1) for i in (.5,.95,.99,1)],stats(p),flush=True)
         p.mouse.move(90,60)
-        p.locator('#pause').click()
+        p.locator('#free').click()
+        p.keyboard.press('Space')
         p.wait_for_timeout(200)
+        assert stats(p)['paused'] and stats(p)['mode']=='free'
         frozen=stats(p)['t']
         p.wait_for_timeout(400)
         assert frozen==stats(p)['t']
-        p.locator('#free').click()
+        p.keyboard.press('h')
+        assert p.evaluate("document.body.classList.contains('idle')")
+        p.keyboard.press('h')
+        assert not p.evaluate("document.body.classList.contains('idle')")
+        original=stats(p)['camera']
         p.mouse.move(300,300);p.mouse.down();p.mouse.move(560,330,steps=8);p.mouse.up()
         p.keyboard.down('w');p.wait_for_timeout(850);p.keyboard.up('w')
-        assert stats(p)['mode']=='free'
+        assert stats(p)['mode']=='free' and stats(p)['camera']!=original
+        assert stats(p)['t']==frozen
         p.screenshot(path=out/'free.png')
         p.locator('#director').click();p.locator('#share').click()
         print('Link',p.evaluate('navigator.clipboard.readText()'),flush=True)

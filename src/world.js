@@ -2,7 +2,7 @@ import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
 export const TAU = Math.PI*2;
-export const lengths = [4.6,32,63,118,194];
+export const lengths = [2.85,27,56,112,208];
 export const classes = ['Fighter','Destroyer','Cruiser','Battleship','Carrier'];
 export function hash(str) {
   let a = 0x811c9dc5;
@@ -24,13 +24,21 @@ export function random(str) {
 export const sectors = ['Vesper','Arcadia','Kepler','Thalos','Sable','Tycho','Eidolon','Orion','Helion','Nereid','Kestrel','Aster','Oberon','Lysara','Varuna','Io','Rhea','Dione','Cygnus','Sirius','Selene','Altair','Lyra','Aurelia','Caelum','Bellatrix'];
 const regions = ['Reach','Rift','Prime','Gate','Expanse','Drift','Minor','Strait','Pass','Veil','Belt','IX','Rise','IV','Deep','Terminus'];
 const houses = ['Valkyr','Aquila','Solis','Lyrian','Orion','Argent','Cygnus','Axiom','Corvus','Altair','Pavo','Atlas','Nadir','Oryn','Hydra','Hyperion','Vega','Nova','Arcturus','Vesta'];
-const cold=['#49dfff','#6cafff','#4affde','#40ccff','#65ccff'];
-const hot=['#ff7134','#ff5342','#ffa539','#ff516a','#ff823e'];
+const cold=['#86c6f4','#85b6ff','#80d7e5','#85ceee','#93afff'];
+const hot=['#ff9b60','#ed805d','#ffb46f','#ff7654','#f0844f'];
 export function nextSeed(){
   return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
 export const timeEnd = 172;
 export const finale = 157;
+export const firstShot=12.4;
+export const warpDuration=.72;
+// Ship positions stay at real-space coordinates for targeting and camera
+// blocking. Only the arrival shot traverses the final jump corridor.
+export function warpOffset(u,t){
+  const left=clamp((u.arrive-t)/warpDuration,0,1);
+  return -(left**3)*(1150+u.length*2);
+}
 export function makeWorld(seed) {
   const r = random(seed), formation=random(seed+'/layout');
   const name = r.pick(sectors)+' '+r.pick(regions);
@@ -55,23 +63,23 @@ export function makeWorld(seed) {
       return ship;
     };
     const won = winner===f.side;
-    const carrier=add(4,-144,f.side?22:-6,100,won?Infinity:finale);
-    carrier.yaw=.43; carrier.length=194;
-    add(3,-206,48,-83,won?Infinity:137);
-    add(3,-100,-48,-32,won?118:107);
-    add(3,-280,formation.range(-48,0),172,won?Infinity:144);
+    const carrier=add(4,-181,f.side?21:-12,86,won?Infinity:finale);
+    carrier.yaw=.32; carrier.length=208;
+    add(3,-255,57,-123,won?Infinity:137);
+    add(3,-187,-59,-69,won?118:107);
+    add(3,-325,formation.range(-64,-14),127,won?Infinity:144);
     for(let i=0;i<7;i++){
       const a=i/7*TAU+.6*f.side;
-      add(2,-formation.range(93,260),Math.sin(a)*87+formation.range(-12,12),Math.cos(a)*225,
+      add(2,-formation.range(155,345),Math.sin(a)*98+formation.range(-12,12),Math.cos(a)*241,
           won&&i%3===0?Infinity:27+14*i+formation.range(0,12));
     }
     for(let i=0;i<14;i++){
       const lane = i%2;
-      add(1,-formation.range(55,330),formation.range(-106,103),-250+Math.floor(i/2)*83+lane*45,
-          won&&i%5===0?Infinity:formation.range(7,146));
+      add(1,-formation.range(112,357),formation.range(-105,99),-255+Math.floor(i/2)*87+lane*42,
+          won&&i%5===0?Infinity:formation.range(21,146));
     }
     for(let j=0;j<25;j++) {
-      const row = {f, index:j, phase:formation()*TAU, speed:formation.range(.107,.231),
+      const row = {f, index:j, phase:formation()*TAU, speed:formation.range(.086,.172),
         high:formation.range(24,92), range:formation.range(72,235),
         y:formation.range(-65,67), z:formation.range(-204,204), bank:formation.range(0,TAU),
         x:formation.range(-97,95), cross:formation.range(25,92), members:[]};
@@ -88,9 +96,27 @@ export function makeWorld(seed) {
     Object.assign(f.squadrons[0],{x:-34,y:18,z:159,high:19,phase:-.96,bank:.97,
       speed:.174,range:155,cross:58});
   }
+  const staging=random(seed+'/arrival');
+  for(const f of fleets){
+    for(const [i,u] of f.ships.entries()){
+      const group=i===0?0:1+Math.floor((i-1)/5);
+      u.arrive=(f.side?6.75:1.55)+(group?group*.65+staging.range(-.19,.25):0);
+    }
+    for(const row of f.squadrons){
+      row.launch=10.6+row.index*3.5+staging.range(0,1.1);
+      row.home=f.ships[row.index%4];
+      row.side=row.index%2?1:-1;
+      for(const fighter of row.members){
+        fighter.arrive=row.launch+fighter.k*.17;
+        if(fighter.die!==Infinity)fighter.die=Math.max(fighter.die,fighter.arrive+staging.range(14,32));
+      }
+    }
+  }
   separateFormations(world.ships);
+  planFlights(world);
   world.kills.sort((a,b)=>a.die-b.die);
   world.events=salvos(world);
+  setupFailures(world);
   return world;
 }
 const orientation = new Euler(0,0,0,'YXZ');
@@ -123,10 +149,10 @@ function separateFormations(ships){
     return path;
   });
   for(let i=0;i<fleet.length;i++){
-    const a=fleet[i],ax=.55*a.length,az=.21*a.length;
+    const a=fleet[i],ax=.56*a.length,az=(a.f.family?.35:.205)*a.length;
     clearance.length=0;
     for(let j=0;j<i;j++){
-      const b=fleet[j],bx=.55*b.length,bz=.21*b.length;
+      const b=fleet[j],bx=.56*b.length,bz=(b.f.family?.35:.205)*b.length;
       const margin=.113*(a.length+b.length)+1.5;
       let low=Infinity,high=-Infinity;
       for(let k=0;k<Math.min(tracks[i].length,tracks[j].length);k++){
@@ -150,7 +176,8 @@ function separateFormations(ships){
     for(const v of tracks[i])v.y+=delta;
   }
 }
-export function fly(u,t,p=u.pos) {
+const hangar=vec(),departure=vec();
+function route(u,t,p=u.pos) {
   const {f,phase,row:r,wing}=u, s=f.sign;
   const a = r.phase + t*r.speed - Math.abs(wing)*.055;
   const b = a*1.59+r.bank;
@@ -158,43 +185,191 @@ export function fly(u,t,p=u.pos) {
   p.set((r.x+Math.sin(a)*r.range+Math.sin(wave)*2.6)*s,
     r.y+Math.cos(b)*r.high+wing*1.85+1.6*Math.cos(wave),
     (r.z+r.cross*Math.sin(a*2+r.bank)+wing*6.2+Math.cos(wave)*4)*s);
+  const age=t-u.arrive;
+  if(age<8){
+    const home=r.home;
+    onHull(home,-.06,.018,r.side*(home.f.family?.274:.18),hangar);
+    departure.set(1,.06,r.side*.42).applyQuaternion(home.rot);
+    hangar.addScaledVector(departure,Math.max(0,age)*21);
+    p.lerp(hangar,1-smoothstep(age,1,8));
+  }
   if(p===u.pos){
     const v=u.vel.set(s*(Math.cos(a)*r.range*r.speed+1.196*Math.cos(wave)),
       -Math.sin(b)*r.high*r.speed*1.59-.736*Math.sin(wave),
       s*(r.cross*Math.cos(a*2+r.bank)*2*r.speed-1.84*Math.sin(wave)));
-    u.rot.setFromEuler(orientation.set(.68*Math.sin(b)+.19*Math.sin(wave),
+    if(age<8)v.lerp(departure.multiplyScalar(21),1-smoothstep(age,1,8));
+    u.rot.setFromEuler(orientation.set(.58*Math.sin(b)+.14*Math.sin(wave),
+      Math.atan2(-v.z,v.x),Math.atan2(v.y, Math.hypot(v.x,v.z))));
+  }
+  return p;
+}
+const steps=6;
+const pointA=vec(),pointB=vec(),up=vec(0,1,0);
+// Sample deterministic flight paths with anticipatory separation. The
+// timelines are shared by rendering, targeting, collision and camera replay.
+function planFlights(w){
+  const active=[],spot=vec(),ahead=vec(),d=vec(),forward=vec(),tangent=vec();
+  w.collisions=[];
+  const count=timeEnd*steps+2;
+  for(const u of w.fighters){
+    u.path=new Float32Array(count*3);
+    u.first=Math.ceil(u.arrive*steps);
+    u.avoid=0;u.last=0;u.dodge=0;
+  }
+  for(const ship of w.ships)ship.axis=vec();
+  for(let k=0;k<count;k++){
+    const t=k/steps;
+    for(const s of w.ships){
+      course(s,Math.min(t,s.die));
+      s.axis.set(1,0,0).applyQuaternion(s.rot);
+    }
+    active.length=0;
+    for(const u of w.fighters){
+      if(k<u.first||k>Math.ceil(u.die*steps))continue;
+      route(u,t,spot);
+      if(k===u.first)spot.toArray(u.path,k*3);
+      pointA.fromArray(u.path,Math.max(k-1,u.first)*3);
+      pointB.copy(spot);pointB.y+=u.avoid;
+      forward.subVectors(pointB,pointA).clampLength(0,10);
+      u.avoid*=.93;u.dodge*=.75;
+      let victim=null;
+      for(const s of w.ships){
+        const l=s.length;
+        if(spot.distanceToSquared(s.pos)>(l*.84+36)**2)continue;
+        if(s===u.row.home&&t-u.arrive<1.6)continue;
+        const age=Math.max(0,t-s.die);
+        for(let side=age? -1:1;side<=1;side+=2){
+          const half=age?.245:.49;
+          if(age){
+            const spin=side*(.061*Math.min(age,3)+.014*age);
+            tangent.set(Math.cos(spin),Math.sin(spin),0).applyQuaternion(s.rot);
+            d.set(side*(.243+.035*Math.log(1+age)+age*.0016),side*(.016*Math.min(age,4)+age*.0028),
+              age*(.0017*side-.0009)).multiplyScalar(l).applyQuaternion(s.rot).add(s.pos);
+          }else{tangent.copy(s.axis);d.copy(s.pos);}
+          ahead.subVectors(pointB,d);
+          const along=ahead.dot(tangent);
+          const wide=(s.f.family?.276:.18)*l+2,high=.12*l+2;
+          if(Math.abs(along)>l*half+29)continue;
+          ahead.addScaledVector(tangent,-clamp(along,-l*half,l*half));
+          const lateral=Math.hypot(ahead.x,ahead.z);
+          if(lateral>wide+24||Math.abs(ahead.y)>high+24)continue;
+          const sign=Math.sign(ahead.y)||1;
+          const lift=Math.max(0,high+9-Math.abs(ahead.y))*(1-smoothstep(lateral,wide,wide+24));
+          u.avoid+=sign*Math.min(4.4,lift);
+          if(lateral<wide&&Math.abs(ahead.y)<high){
+            const deficit=high-Math.abs(ahead.y);
+            if(deficit>4.5&&Math.abs(forward.y)>3.6&&t-u.arrive>3&&lateral<wide*.77){
+              victim=s;break;
+            }
+            u.avoid+=sign*deficit;
+          }
+        }
+        if(victim)break;
+      }
+      spot.y+=u.avoid;
+      // Swept closest approach catches head-on crossings between samples.
+      for(const v of active){
+        if(v.die<=t||v.row===u.row)continue;
+        const dx=spot.x-v.pos.x,dy=spot.y-v.pos.y,dz=spot.z-v.pos.z;
+        if(dx*dx+dy*dy+dz*dz>289)continue;
+        const q=3*Math.max(k-1,v.first);
+        d.set(pointA.x-v.path[q],pointA.y-v.path[q+1],pointA.z-v.path[q+2]);
+        ahead.set(dx,dy,dz).sub(d);
+        const rate=ahead.lengthSq(),f=clamp(-d.dot(ahead)/Math.max(.0001,rate),0,1);
+        const near=d.addScaledVector(ahead,f).length();
+        if(near<1.32&&rate>7&&t-u.arrive>1&&t-v.arrive>1){
+          spot.lerp(pointA,1-f);v.die=t;v.pos.copy(spot);spot.toArray(v.path,k*3);
+          victim=v;break;
+        }
+        if(near<5){
+          const step=(dy<0?-1:1)*(5-near)*.65;
+          u.avoid+=step;spot.y+=step;
+        }
+      }
+      if(victim){
+        u.die=t;u.collision=true;
+        w.collisions.push({t,other:victim,u,pos:spot.clone(),velocity:forward.clone().multiplyScalar(steps)});
+      }
+      u.pos.copy(spot);spot.toArray(u.path,k*3);active.push(u);
+    }
+  }
+}
+export function fly(u,t,p=u.pos){
+  if(!u.path)return route(u,t,p);
+  const frame=clamp(t*steps,u.first,Math.ceil(u.die*steps));
+  const i=Math.min(Math.floor(frame),timeEnd*steps);
+  const m=Math.max(u.first,i-1),n=Math.min(i+1,Math.ceil(u.die*steps));
+  pointA.fromArray(u.path,i*3);pointB.fromArray(u.path,n*3);
+  p.lerpVectors(pointA,pointB,frame-i);
+  if(p===u.pos){
+    pointA.fromArray(u.path,m*3);
+    const v=u.vel.subVectors(pointB,pointA).multiplyScalar(steps/Math.max(1,n-m));
+    u.rot.setFromEuler(orientation.set(.53*Math.sin(u.row.bank+t*.29)+.15*Math.sin(u.phase+t*.46),
       Math.atan2(-v.z,v.x),Math.atan2(v.y, Math.hypot(v.x,v.z))));
   }
   return p;
 }
 export function stepWorld(w,t){
   for(const ship of w.ships) course(ship,Math.min(t,ship.die));
-  for(const u of w.fighters) if(t<u.die+2) fly(u,Math.min(t,u.die));
+  for(const u of w.fighters)fly(u,Math.min(t,u.die));
 }
 // Events are a time-indexed score. No random draws during rendering or on frame skips.
 function salvos(w) {
   const r=random(w.seed+'/guns'), events=[];
   for(const f of w.fleets){
     const opponents=w.fleets[1-f.side];
-    for(const gun of [...f.ships,...f.wings.filter(u=>u.k<3)]){
+    for(const gun of [...f.ships,...f.wings.filter(u=>u.k===0)]){
       const large = gun.rank>0;
-      let t = -r()*4;
+      let t = Math.max(firstShot,gun.arrive+4)+(gun.rank===4?f.side*1.52:r()*9.7);
       while(t<Math.min(gun.die,finale)){
-        const target = r.pick(opponents.ships);
-        const kind = !large?'bolt':r()<.21?'missile':r()<.30?'ray':'cannon';
-        const dur=kind==='ray'?.68:kind==='missile'?r.range(2.9,5.8):r.range(.71,1.69);
-        if(t+dur<target.die && (large || (t>0 && r()<.65))){
+        const roll=r();
+        const kind=!large?'bolt':t===firstShot?(f.family?'lance':'rail'):
+          f.family?(roll<.22?'ion':roll<.40?'lance':roll<.49?'missile':'plasma'):
+          roll<.19?'missile':roll<.38?'flak':roll<.6?'rail':'cannon';
+        const dur=kind==='lance'?.82:kind==='missile'?r.range(2.9,4.7):kind==='rail'?.34:r.range(.65,1.17);
+        const targets=kind==='flak'?opponents.wings.filter(m=>m.arrive+3<t&&m.die>t+dur):
+          opponents.ships.filter(m=>m.die>t+dur);
+        const target=r.pick(targets);
+        if(target&&t+dur<gun.die && (large || r()<.51)){
           events.push({t,end:t+dur,gun,target,kind,side:r()<.5?-1:1,at:r.range(-.39,.38),bias:r.range(-1,1)});
         }
-        t+=large?r.range(1.7,5.5)/(1+.18*gun.rank):r.range(1.3,4.7);
+        t+=large?r.range(7.5,15)/(1+.12*gun.rank):r.range(4.5,8.5);
       }
     }
   }
   for(const target of w.kills){
     const gun = w.fleets[1-target.f.side].ships.find(u=>u.die>target.die);
-    if(gun) events.push({t:target.die-1.55,end:target.die,gun,target,kind:'ray',side:1,at:0,bias:.1,kill:true});
+    if(gun) events.push({t:target.die-(gun.f.family?1.31:.56),end:target.die,gun,target,
+      kind:gun.f.family?'lance':'rail',side:1,at:0,bias:.1,kill:true});
   }
-  return events.sort((a,b)=>a.t-b.t);
+  return events.filter(e=>e.kill||!events.some(k=>k.kill&&e.gun===k.gun&&e.end+.55>k.t&&e.t<k.end+.55))
+    .sort((a,b)=>a.t-b.t);
+}
+// A rare gravity torpedo and a collapsing drive use the same local field.
+// Times, centres and capture radii are part of the seeded encounter.
+function setupFailures(w){
+  const r=random(w.seed+'/reactors');
+  w.wells=[];
+  for(const u of w.kills){
+    u.failure=u.rank===4?'magazine':r.pick(['drive','magazine','fuel','core']);
+    if(u.die===107||u.die===137)u.failure='core';
+    if(u.failure==='core'&&u.rank>=3){
+      course(u,u.die);
+      w.wells.push({t:u.die+.6,p:onHull(u,-.19,0,0),radius:u.length*1.28,source:u});
+    }
+  }
+  const f=w.fleets.find(f=>f.family),gun=f.ships[0],target=w.fleets[1-f.side].ships[0];
+  const t=r.range(51,56);
+  course(target,t);
+  const p=onHull(target,.24,.14,.29);
+  w.wells.push({t,p,radius:118,source:target,weapon:true});
+  // Reserve the forward mount without dropping a scripted finishing salvo.
+  for(const e of w.events)if(e.kill&&e.gun===gun&&e.end>t-4&&e.t<t+1){
+    e.gun=f.ships.find(s=>s!==gun&&s.die>e.end);
+  }
+  w.events=w.events.filter(e=>e.gun!==gun||e.end<t-4||e.t>t+1);
+  w.events.push({t:t-3,end:t,gun,target,kind:'gravity',side:1,at:.24,bias:.29,field:p});
+  w.events.sort((a,b)=>a.t-b.t);w.wells.sort((a,b)=>a.t-b.t);
 }
 export function onHull(u,x,y,z,out=vec()){
   return out.set(x,y,z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);

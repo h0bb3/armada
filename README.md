@@ -1,10 +1,10 @@
 # Armada
 
-[Watch a battle](https://h0bb3.github.io/armada/) · [Return to Rhea Prime](https://h0bb3.github.io/armada/?seed=rhea)
+[Watch a battle](https://h0bb3.github.io/armada/) · [Return to Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus)
 
-A self-playing, real-time fleet battle in WebGL 2. Two opposing carriers, 48 escorts and 400 fighters meet above a ringed planet. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
+A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace above a ringed planet and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
-Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. The score starts with the sound button. Controls fade while watching and return on a tap or mouse movement.
+Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Click the sound button for spatial engine noise, weapons, impacts and deep pressure waves. All sound comes from the action. Controls fade while watching and return on a tap or mouse movement.
 
 | Input | Action |
 | --- | --- |
@@ -17,9 +17,15 @@ Every link contains a seed. Copy it with the link beside the system name to repl
 | M | Sound on or off |
 | H | Hide or reveal the controls |
 | N | New battle |
-| ? | Controls and separate music and effects levels |
+| ? | Controls and volume |
 
 On touch devices, use the left stick for movement, drag the view to turn and use the right buttons for altitude. Drag past the stick rim to boost. On compatible WebXR devices an experimental VR button starts a stationary viewpoint with head tracking. Fly with the left thumbstick and change altitude with the right. Headset performance and comfort require testing on physical hardware.
+
+## The encounter
+
+The fleets use different hull construction, armour, gun mounts and weapons. Turrets track their targets. A ray through the plating determines where a shot lands. An ammunition rack can set off a succession of secondary blasts, an engine vents plasma and a failing warp core can collapse into a short-lived gravity well. Fragments keep drifting until the battle ends or a well swallows them.
+
+In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the gravity torpedo around 0:55, a drive collapse around 1:48 and the carrier's magazine at 2:37. The director slows down for major losses. VR uses a physical sphere and glow for the gravity well. Screen views also get gravitational lensing, depth-aware lens flares and a five-level bloom pass.
 
 ## Development
 

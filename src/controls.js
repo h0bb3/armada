@@ -54,9 +54,8 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     catch(e){toast(L('Audio unavailable in this browser','Ljud saknas i den här webbläsaren'));console.warn(e);}
   }
   $('sound').onclick=audioToggle;
-  $('music').oninput=$('sfx').oninput=()=>audio.levels(+$('music').value,+$('sfx').value);
-  $('level').firstElementChild.textContent=L('Music','Musik');
-  $('fxlevel').firstElementChild.textContent=L('Effects','Effekter');
+  $('sfx').oninput=()=>audio.volume(+$('sfx').value);
+  $('fxlevel').firstElementChild.textContent=L('Volume','Volym');
   $('guide').querySelector('h2').textContent=L('Controls and audio','Styrning och ljud');
   $('info').textContent=L('The director follows the battle until one carrier falls. Use the link beside the title to share the same battle from the beginning.',
     'Regissören följer striden tills ett av bärarskeppen faller. Länken vid titeln delar samma slag från början.');
@@ -152,9 +151,16 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     $(id).onlostpointercapture=()=>{rise=0;};
   }
   const motion=['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'];
+  // Pointer activation must not leave the previous action bound to Space.
+  // Keep normal button keyboard activation after explicit Tab navigation.
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('button');
+    if(e.detail>0&&button&&button===document.activeElement)button.blur();
+  });
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.altKey||e.ctrlKey||guide.open)return;
     if(e.code==='Space'&&document.activeElement?.matches('button:focus-visible'))return;
+    if(e.code==='Space')e.preventDefault();
     if(!e.repeat){
       if(e.code==='KeyH'&&!document.body.classList.contains('idle')){
         document.body.classList.add('idle');last=-Infinity;return;
@@ -162,7 +168,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
       wake();
       if(e.code==='KeyF')change(!free);
       if(e.code==='KeyM')audioToggle();
-      if(e.code==='Space'){e.preventDefault();toggle();}
+      if(e.code==='Space')toggle();
       if(e.code==='KeyN')next();
       if(e.code==='Escape')change(false);
       if(e.key==='?')guide.showModal();

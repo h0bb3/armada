@@ -161,11 +161,11 @@ void main(){
   vec3 d=normalize(ray);
   vec2 uv=coord(d);
   vec3 bg=panorama(deepMap,uv);
-  vec3 col=vec3(.0015,.003,.009)+bg*bg;
-  col+=stars(d,156.,.69,.105)+stars(d,395.,.79,.138)*.55+stars(d,78.,.83,.083)*1.85;
+  vec3 col=vec3(.0012,.0023,.0054)+bg*bg*.48;
+  col+=stars(d,156.,.74,.105)*.71+stars(d,395.,.84,.138)*.33+stars(d,78.,.87,.083)*1.24;
   float sd=length(d-sun);
   vec3 warm=vec3(1.,.62,.29);
-  col+=warm*(.018/(.014+sd*sd*3.)+.39*exp(-sd*12.)+4.*exp(-sd*87.));
+  col+=warm*(.008/(.012+sd*sd*3.)+.23*exp(-sd*12.)+3.*exp(-sd*87.));
   col+=vec3(6.,4.7,3.7)*(1.-smoothstep(.013,.015,sd));
   col=satellite(col,d,moonB,moonSize*.58);
   float q=dot(d,planet);

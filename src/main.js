@@ -5,7 +5,9 @@ import {armada} from './ships.js';
 import {effects} from './effects.js';
 import {cinema,director} from './cinema.js';
 import {controls} from './controls.js';
-import {soundtrack} from './sound.js';
+import {soundscape} from './sound.js';
+import {fieldDuration} from './gravity.js';
+import {prepareFire} from './fireControl.js';
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
@@ -27,9 +29,9 @@ async function start(){
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
   const post=cinema(renderer),noise=noiseMap();
-  const audio=soundtrack(), ui=controls({eye,canvas,touch,renderer,audio,next,seek,toggle});
+  const audio=soundscape(), ui=controls({eye,canvas,touch,renderer,audio,next,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
-  let timing=0,average=0,slow=0,fast=0,fullHeight;
+  let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test');
   const stats={};
   function resize(){
@@ -47,18 +49,20 @@ async function start(){
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
-    ships=armada(scene,w);fx=effects(scene,w,noise);dir=director(w);t=0;
+    ships=armada(scene,w,renderer);fx=effects(scene,w,noise);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
-    prev=0;toggle(false);
+    prev=0;warmup=4;timing=frames=0;toggle(false);
   }
   const metrics=[],gpu=[],pending=[],listener=new T.Object3D();
   const timer=query.has('bench')&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
   function adapt(dt){
     if(manual||document.hidden||dt<=0||renderer.xr.isPresenting)return;
+    // Shader compilation and sky generation can dominate the first frames.
+    if(warmup>0){warmup--;return;}
     timing+=Math.min(.55,dt);frames++;
     if(timing>=1.55){
       average=frames/timing;frames=timing=0;
-      slow=average<53?slow+1:0;fast=average>58?fast+1:0;
+      slow=average<53?slow+1:0;fast=average>55?fast+1:0;
       let nextScale=scale;
       if(slow>=2||average<22)nextScale=Math.max(.5,scale*(average<35?.73:.88));
       if(fast>=6)nextScale=Math.min(1,scale+.056);
@@ -74,6 +78,7 @@ async function start(){
     if(!paused)t+=dt*dir.speed(t);
     if(t>=timeEnd)next();
     stepWorld(w,t);
+    prepareFire(w,t);
     mode=ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
     if(!xr)eye.updateWorldMatrix(true,false);
     const low=scale<.83||small||xr;
@@ -83,14 +88,15 @@ async function start(){
       eye.getWorldPosition(listener.position);eye.getWorldQuaternion(listener.quaternion);
     }
     const viewer=xr?listener:eye;
-    const flashes=fx.update(t,viewer,fullHeight,low);
+    const flashes=fx.update(t,viewer,fullHeight,low,xr);
     ships.update(t,xr,flashes,viewer,fullHeight,low);
     if(!paused)audio.update(old,t,viewer,dt,mode);
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }
     if(xr)renderer.render(scene,eye);
-    else post.render(scene,eye,w.sun,1-smoothstep(t,timeEnd-2.2,timeEnd));
+    else post.render(scene,eye,w.sun,1-smoothstep(t,timeEnd-2.2,timeEnd),
+      w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t);
     if(timer){
       if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))gl.endQuery(timer.TIME_ELAPSED_EXT);
       while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){
