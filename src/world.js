@@ -88,6 +88,7 @@ export function makeWorld(seed) {
     Object.assign(f.squadrons[0],{x:-34,y:18,z:159,high:19,phase:-.96,bank:.97,
       speed:.174,range:155,cross:58});
   }
+  separateFormations(world.ships);
   world.kills.sort((a,b)=>a.die-b.die);
   world.events=salvos(world);
   return world;
@@ -106,6 +107,48 @@ export function course(ship,t,p=ship.pos) {
     ship.vel.set(s*(rate+.19*Math.cos(a)),.26*Math.cos(a*1.14),s*(.304*Math.sin(a)-rate*Math.sin(yaw)));
   }
   return p;
+}
+// Reserve altitude corridors in descending order of hull size. Test all
+// four horizontal separating axes, accounting for both ships' changing yaw.
+// The offset is constant for the entire encounter, even when seeking.
+function separateFormations(ships){
+  const fleet=[...ships].sort((a,b)=>b.length-a.length);
+  const keel=vec(),clearance=[];
+  const tracks=fleet.map(u=>{
+    const path=[];
+    for(let i=0;i<=Math.ceil(Math.min(timeEnd,u.die)/3);i++){
+      course(u,Math.min(i*3,u.die));keel.set(1,0,0).applyQuaternion(u.rot);
+      path.push({x:u.pos.x,z:u.pos.z,y:u.pos.y,c:keel.x,s:keel.z});
+    }
+    return path;
+  });
+  for(let i=0;i<fleet.length;i++){
+    const a=fleet[i],ax=.55*a.length,az=.21*a.length;
+    clearance.length=0;
+    for(let j=0;j<i;j++){
+      const b=fleet[j],bx=.55*b.length,bz=.21*b.length;
+      const margin=.113*(a.length+b.length)+1.5;
+      let low=Infinity,high=-Infinity;
+      for(let k=0;k<Math.min(tracks[i].length,tracks[j].length);k++){
+        const u=tracks[i][k],v=tracks[j][k],x=v.x-u.x,z=v.z-u.z;
+        const c=Math.abs(u.c*v.c+u.s*v.s),s=Math.abs(u.c*v.s-u.s*v.c);
+        if(Math.abs(x*u.c+z*u.s)>ax+bx*c+bz*s+3||
+           Math.abs(z*u.c-x*u.s)>az+bz*c+bx*s+3||
+           Math.abs(x*v.c+z*v.s)>bx+ax*c+az*s+3||
+           Math.abs(z*v.c-x*v.s)>bz+az*c+ax*s+3)continue;
+        low=Math.min(low,v.y-u.y-margin);high=Math.max(high,v.y-u.y+margin);
+      }
+      if(low<high)clearance.push([low,high]);
+    }
+    let up=0,down=0;
+    clearance.sort((a,b)=>a[0]-b[0]);
+    for(const [lo,hi] of clearance)if(up>lo&&up<hi)up=hi;
+    clearance.sort((a,b)=>b[1]-a[1]);
+    for(const [lo,hi] of clearance)if(down<hi&&down>lo)down=lo;
+    const delta=up<-down?up:down;
+    a.origin.y+=delta;
+    for(const v of tracks[i])v.y+=delta;
+  }
 }
 export function fly(u,t,p=u.pos) {
   const {f,phase,row:r,wing}=u, s=f.sign;

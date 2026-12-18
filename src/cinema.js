@@ -128,7 +128,7 @@ export function director(w) {
     if(mode==='escort')choices[i].lead=chooseEscort(w,choices[i].side,cuts[i],cuts[i+1]);
   }
   const look=vec(),p=vec(),ahead=vec(),other=vec(),temp=vec();
-  function update(camera,t){
+  function compose(camera,t){
     const i=cuts.findLastIndex(start=>t>=start),shot=shots[i],u=(t-cuts[i])/((cuts[i+1]||172)-cuts[i]);
     const opts=choices[i],viewSide=i?opts.side:0;
     const fleet=w.fleets[viewSide], enemy=w.fleets[1-viewSide];
@@ -184,7 +184,51 @@ export function director(w) {
       look.copy(flagship.pos).lerp(foe.pos,.5);
       fov=56;roll+=.053*u;
     }
-    camera.position.copy(p);camera.lookAt(look);camera.rotateZ(roll);
+    return {mode,roll,fov};
+  }
+  // Sample the dolly before the shot begins. Use a single vertical offset
+  // for the whole shot to avoid a last-moment swerve when passing a hull.
+  const corrections=new Map(),local=vec(),inv=new T.Quaternion();
+  function plan(camera,t,mode){
+    const i=cuts.findLastIndex(start=>t>=start);
+    const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+3.45):null;
+    const final=mode==='fall'&&i===cuts.length-1;
+    const key=final?'end':m?'fall'+m.id:i;
+    const aspect=clamp((1.32-camera.aspect)*1.02,0,1);
+    const old=corrections.get(key);
+    if(old&&old.aspect===aspect)return old.dy;
+    const a=final?cuts.at(-1):m?m.die-2.749:cuts[i],b=final?172:m?m.die+3.45:cuts[i+1];
+    const barriers=[];
+    for(let s=a;s<b;s+=.16){
+      for(const u of w.ships)course(u,Math.min(s,u.die));
+      if(choices[i].lead)fly(choices[i].lead,s);
+      if(compose(camera,s).mode!==mode)continue;
+      for(const ship of w.ships){
+        if(s>ship.die+8)continue;
+        const l=ship.length;
+        local.subVectors(p,ship.pos).applyQuaternion(inv.copy(ship.rot).invert());
+        if(Math.abs(local.x)>l*.57+4||Math.abs(local.z)>l*.255+4)continue;
+        const h=l*.223+4;
+        barriers.push([-local.y-h,-local.y+h]);
+      }
+    }
+    let rise=0,dive=0;
+    barriers.sort((a,b)=>a[0]-b[0]);
+    for(const [lo,hi] of barriers)if(rise>lo&&rise<hi)rise=hi;
+    barriers.sort((a,b)=>b[1]-a[1]);
+    for(const [lo,hi] of barriers)if(dive>lo&&dive<hi)dive=lo;
+    const dy=rise<-dive?rise:dive;
+    corrections.set(key,{dy,aspect});
+    for(const u of w.ships)course(u,Math.min(t,u.die));
+    if(choices[i].lead)fly(choices[i].lead,t);
+    compose(camera,t);
+    return dy;
+  }
+  function update(camera,t){
+    const {mode,roll,fov}=compose(camera,t);
+    const offset=plan(camera,t,mode);
+    camera.position.copy(p);camera.position.y+=offset;
+    camera.lookAt(look);camera.rotateZ(roll);
     if(Math.abs(camera.fov-fov)>.0001){camera.fov=fov;camera.updateProjectionMatrix();}
     return mode;
   }

@@ -93,8 +93,14 @@ function bake(renderer,uniforms,fragmentShader,width) {
     minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms,vertexShader:quadVert,fragmentShader,depthTest:false}));
   quad.frustumCulled=false;
-  renderer.setRenderTarget(target);renderer.render(quad,new T.Camera());renderer.setRenderTarget(null);
-  quad.material.dispose();quad.geometry.dispose();
+  const prev=renderer.getRenderTarget(),stereo=renderer.xr.enabled;
+  try{
+    renderer.xr.enabled=false;
+    renderer.setRenderTarget(target);renderer.render(quad,new T.Camera());
+  }finally{
+    renderer.setRenderTarget(prev);renderer.xr.enabled=stereo;
+    quad.material.dispose();quad.geometry.dispose();
+  }
   return target;
 }
 const skyVert=`varying vec3 ray;
@@ -111,10 +117,10 @@ uniform float size, dustBands, spin,seed,moonSize,ringWidth;
 uniform mat3 tilt;
 uniform bool screenOutput;
 vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
-vec3 globeColor(vec2 uv){
+vec3 panorama(sampler2D map,vec2 uv){
   vec2 dx=dFdx(uv),dy=dFdy(uv);
   dx.x-=round(dx.x);dy.x-=round(dy.x);
-  return textureGrad(globe,uv,dx,dy).rgb;
+  return textureGrad(map,uv,dx,dy).rgb;
 }
 vec3 hash33(vec3 p){
   p=fract(p*vec3(.1031,.1030,.0973));
@@ -145,7 +151,7 @@ vec3 satellite(vec3 col,vec3 d,vec3 center,float radius){
   vec3 delta=d*q-center;float h=length(delta)/radius;
   if(h>1.||q<0.)return col;
   vec3 n=delta/radius-d*sqrt(max(0.,1.-h*h));
-  vec3 tex=globeColor(coord(n));
+  vec3 tex=panorama(globe,coord(n));
   vec3 light=normalize(sun-.74*center+vec3(.03,.27,0.));
   float sunlit=pow(max(0.,dot(n,light)),.84);
   return vec3(.005,.007,.014)+vec3(.76,.67,.59)*sunlit*(.05+tex.x*.33+tex.z*.48)
@@ -154,7 +160,7 @@ vec3 satellite(vec3 col,vec3 d,vec3 center,float radius){
 void main(){
   vec3 d=normalize(ray);
   vec2 uv=coord(d);
-  vec3 bg=texture2D(deepMap,uv).rgb;
+  vec3 bg=panorama(deepMap,uv);
   vec3 col=vec3(.0015,.003,.009)+bg*bg;
   col+=stars(d,156.,.69,.105)+stars(d,395.,.79,.138)*.55+stars(d,78.,.83,.083)*1.85;
   float sd=length(d-sun);
@@ -176,7 +182,7 @@ void main(){
       hit=q-z*size;
       vec3 m=tilt*n;
       vec2 uvP=coord(m)+vec2(spin,0.);
-      vec3 tex=globeColor(uvP);
+      vec3 tex=panorama(globe,uvP);
       vec3 key=normalize(sun-planet*.74+vec3(.04,.19,0.));
       float shade=dot(n,key);
       float lit=smoothstep(-.16,.5,shade);

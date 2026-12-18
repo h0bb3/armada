@@ -51,16 +51,16 @@ async function start(){
     audio.battle(w);ui.battle(w);
     prev=0;toggle(false);
   }
-  const metrics=[],gpu=[],pending=[];
+  const metrics=[],gpu=[],pending=[],listener=new T.Object3D();
   const timer=query.has('bench')&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
   function adapt(dt){
-    if(manual||dt>.2||dt<=0||renderer.xr.isPresenting)return;
-    timing+=dt;frames++;
+    if(manual||document.hidden||dt<=0||renderer.xr.isPresenting)return;
+    timing+=Math.min(.55,dt);frames++;
     if(timing>=1.55){
       average=frames/timing;frames=timing=0;
-      slow=average<51?slow+1:0;fast=average>57?fast+1:0;
+      slow=average<53?slow+1:0;fast=average>58?fast+1:0;
       let nextScale=scale;
-      if(slow>=2)nextScale=Math.max(.56,scale*(average<35?.76:.88));
+      if(slow>=2||average<22)nextScale=Math.max(.5,scale*(average<35?.73:.88));
       if(fast>=6)nextScale=Math.min(1,scale+.056);
       if(nextScale!==scale){scale=nextScale;resize();slow=fast=0;}
     }
@@ -68,7 +68,7 @@ async function start(){
   function draw(now){
     const xr=renderer.xr.isPresenting;
     const elapsed=prev?Math.max(0,(now-prev)/1000):0;prev=now;
-    const dt=Math.min(.09,elapsed);
+    const dt=Math.min(.25,elapsed);
     adapt(elapsed);
     const old=t;
     if(!paused)t+=dt*dir.speed(t);
@@ -79,9 +79,13 @@ async function start(){
     const low=scale<.83||small||xr;
     renderer.info.reset();
     sky.update(t,xr);
-    const flashes=fx.update(t,eye,fullHeight,low);
-    ships.update(t,xr,flashes);
-    if(!paused)audio.update(old,t,eye,dt,mode);
+    if(xr){
+      eye.getWorldPosition(listener.position);eye.getWorldQuaternion(listener.quaternion);
+    }
+    const viewer=xr?listener:eye;
+    const flashes=fx.update(t,viewer,fullHeight,low);
+    ships.update(t,xr,flashes,viewer,fullHeight,low);
+    if(!paused)audio.update(old,t,viewer,dt,mode);
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }
@@ -103,7 +107,7 @@ async function start(){
     }
     Object.assign(stats,{t,mode,paused,scale,average,seed:w.seed,draws:renderer.info.render.calls,
       triangles:renderer.info.render.triangles,hdr:post.hdr,flashes:flashes[0].power+flashes[1].power,
-      audio:audio.status(),camera:eye.position.toArray()});
+      audio:audio.status(),camera:viewer.position.toArray()});
     if(query.has('bench')&&elapsed>0&&metrics.length<36000)metrics.push(elapsed*1000);
   }
   window.addEventListener('resize',resize);

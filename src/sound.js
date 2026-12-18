@@ -4,7 +4,7 @@ import {random,clamp,vec,smoothstep,eventIndex,finale} from './world.js';
 // demand. The score clock runs independently through camera slow motion.
 export function soundtrack(){
   let ctx,bus,master,limiter,music,sfx,space,ir,noise,w,score,root,beat,nextBeat,index;
-  let enabled=false,paused=false,level=.8,effects=.8,cut='',lastSfx=0,fly;
+  let enabled=false,paused=false,level=.8,effects=.8,cut='',lastSfx=0,fly,reset=false,firstNote=true;
   const prev=vec(),velocity=vec(),right=vec(),rel=vec(),motion=vec();
   const note=n=>440*2**((n-69)/12);
   const chords=[[0,7,12,15,22],[-4,3,7,12,19],[-9,-2,3,7,14],[-2,5,10,14,17],
@@ -76,9 +76,8 @@ export function soundtrack(){
   }
   function seek(t){
     index=Math.floor(t/beat*2);
-    if(ctx&&enabled){
-      mix();nextBeat=ctx.currentTime+.06;
-    }
+    // Coalesce all scrub events while paused into one mixer reset on resume.
+    if(ctx&&enabled)reset=true;
   }
   // Detuned string and horn sections. Each attack opens the filter before
   // falling back into the sustained body of the note.
@@ -109,8 +108,9 @@ export function soundtrack(){
     const bar=Math.floor(n/8),i=n%8;
     const end=t>=finale-.7,build=smoothstep(t,0,84),push=smoothstep(t,109,155);
     const chord=chords[end?0:score.form[bar%8]], bass=note(root+chord[0]);
-    if(i===0 || time<ctx.currentTime+.075&&n===0){
-      const len=4*beat;
+    if(i===0 || firstNote){
+      firstNote=false;
+      const len=Math.max(.43,(8-i)*.5*beat);
       for(let j=0;j<chord.length;j++)strings(time,root+chord[j]+(j>2?12:0),len+.18,
         (.049+build*.018)*(j<2?1:.61),[-.22,.39,-.56,.68,-.72][j]);
       tone(env(music,time,.165,.21,len*.78,1.23),time,bass,len+1.54);
@@ -177,6 +177,9 @@ export function soundtrack(){
   function update(old,t,eye,dt,mode){
     if(!enabled||paused||!ctx)return;
     const now=ctx.currentTime;
+    if(reset){
+      mix();nextBeat=now+.06;reset=false;firstNote=true;
+    }
     if(cut!==mode||dt===0)velocity.setScalar(0);
     else velocity.subVectors(eye.position,prev).multiplyScalar(1/dt).clampLength(0,75);
     prev.copy(eye.position);cut=mode;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera} from 'three';
-import {makeWorld,stepWorld,finale,timeEnd,random} from '../src/world.js';
+import {PerspectiveCamera,Quaternion,Vector3} from 'three';
+import {makeWorld,stepWorld,finale,timeEnd} from '../src/world.js';
 import {director} from '../src/cinema.js';
 import {design} from '../src/ships.js';
 
@@ -52,6 +52,26 @@ test('camera, trajectories and model buffers remain finite through the full batt
       assert.ok(camera.position.toArray().every(Number.isFinite));
       assert.ok(camera.quaternion.toArray().every(Number.isFinite));
       assert.ok(d.speed(t)>.29&&d.speed(t)<=1);
+    }
+  }
+});
+
+test('director stays clear of hulls during approaches, passes and explosions',()=>{
+  const p=new Vector3(),rot=new Quaternion();
+  for(const seed of ['sol','g','i','k','l','m']){
+    const w=makeWorld(seed),d=director(w);
+    for(const aspect of [390/844,16/9]){
+      const camera=new PerspectiveCamera(50,aspect,.16,9000);
+      for(let i=0;i<timeEnd*5;i++){
+        const t=i*.2;
+        stepWorld(w,t);d.update(camera,t);
+        for(const u of w.ships){
+          if(u.die+6<t)continue;
+          p.subVectors(camera.position,u.pos).applyQuaternion(rot.copy(u.rot).invert()).divideScalar(u.length);
+          if(Math.abs(p.x)<.54&&Math.abs(p.y)<.13&&Math.abs(p.z)<.18)
+            assert.fail('Camera intersects hull '+u.id+' on '+seed+' at '+t+' s');
+        }
+      }
     }
   }
 });

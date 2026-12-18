@@ -3,7 +3,7 @@ import {random,vec,clamp} from './world.js';
 
 // Geometry is built in ship lengths along +X. Bevelled, tapered sections,
 // decks, mechanisms and navigation lamps share one buffer per design.
-export function design(world,f,rank) {
+export function design(world,f,rank,distant=false) {
   const r=random(world.seed+'/hull/'+f.side+'/'+rank);
   const pos=[],norm=[],paint=[],engines=[];
   const primary=new T.Color(f.light), family=f.family;
@@ -52,7 +52,15 @@ export function design(world,f,rank) {
     box(x-.005,y,z,.005,h*.61,size*.62,core,.46);
     engines.push({x:x-.008,y,z,size});
   }
-  if(rank===0){
+  if(distant){
+    // At a few pixels wide the swept outline and engine colour still read.
+    body([-.44,0,0,.19,.24],[.54,.014,0,.024,.044],steel,1);
+    for(const s of [-1,1]){
+      const tip=(family?.49:.38)*f.arm;
+      body([family?-.31:-.42,0,s*tip*.62,.054,tip],[.23,0,s*.102,.032,.067],color,1);
+      body([-.44,.128,s*.178,.16,.029],[-.06,.04,s*.102,.053,.04],steel,1);
+    }
+  }else if(rank===0){
     // Slender dart and swept interceptor.
     body([-.4,0,0,.16,.245],[.54,.014,0,.032,.038],steel,.6);
     body([-.2,.064,0,.091,.132],[.32,.04,0,.042,.09],trim,.63);
@@ -297,9 +305,10 @@ export function armada(scene,w){
   const common={sun:{value:w.sun},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},screenOutput:{value:false}};
   for(const f of w.fleets){
     f.color=new T.Color(f.light);
-    for(let rank=0;rank<=4;rank++){
+    for(let model=-1;model<=4;model++){
+      const rank=Math.max(model,0),distant=model===-1;
       const units=rank?f.ships.filter(s=>s.rank===rank):f.wings;
-      const {geo,engines}=design(w,f,rank);
+      const {geo,engines}=design(w,f,rank,distant);
       if(rank)split(geo);
       const attr=new T.InstancedBufferAttribute(new Float32Array(units.length),1);
       geo.setAttribute('wreck',attr);
@@ -307,22 +316,27 @@ export function armada(scene,w){
         uniforms:{...common,small:{value:!rank},sideColor:{value:f.color}}});
       const mesh=new T.InstancedMesh(geo,mat,units.length);
       mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      for(const ship of units)ship.engines=engines;
-      batches.push({units,mesh,attr});scene.add(mesh);
+      if(!distant)for(const ship of units)ship.engines=engines;
+      batches.push({units,mesh,attr,distant});scene.add(mesh);
     }
   }
   return {
-    update(t,xr,flashes){
+    update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
       for(const [i,key] of ['A','B'].entries()){
         common['watt'+key].value=flashes[i]?.power||0;
         if(flashes[i])common['burst'+key].value.copy(flashes[i].p);
       }
-      for(const {mesh,units,attr} of batches){
+      const detailRange=height/(low?34:17);
+      for(const {mesh,units,attr,distant} of batches){
         let n=0;
         for(const u of units){
           const wreck=Math.max(0,t-u.die);
           if(wreck>(u.rank?9:0)) continue;
+          if(!u.rank){
+            const far=eye.position.distanceToSquared(u.pos)>(u.length*detailRange)**2;
+            if(far!==distant)continue;
+          }
           const size=u.length*(1-clamp((wreck-6)/3,0,1));
           matrix.compose(u.pos,u.rot,scale.setScalar(size));
           mesh.setMatrixAt(n,matrix);attr.setX(n,wreck);n++;

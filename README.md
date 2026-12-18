@@ -47,6 +47,14 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 python tools/check.py
 ```
 
+The headset smoke test emulates two eye transforms and a thumbstick, using the actual WebGL renderer.
+
+```sh
+python tools/xr_check.py
+```
+
+For a reproducible clip, specify the first second and duration separately.
+
 ```sh
 python tools/capture.py --seed rhea --times 10.5 --video 10
 ```

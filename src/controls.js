@@ -218,7 +218,8 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   let stamp=-1;
   function update(time,stopped,now){
     t=time;
-    if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch))document.body.classList.add('idle');
+    if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
+       !document.querySelector('#hud :focus-visible'))document.body.classList.add('idle');
     if(!scrub){
       $('seek').value=String(t);$('seek').style.setProperty('--elapsed',100*t/timeEnd+'%');
     }
