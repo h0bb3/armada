@@ -113,7 +113,7 @@ const skyFrag=`
 varying vec3 ray;
 uniform sampler2D deepMap, globe;
 uniform vec3 sun,planet,tint,surface,cloud,ringN,moon,moonB;
-uniform float size, dustBands, spin,seed,moonSize,ringWidth;
+uniform float size, dustBands, spin,seed,moonSize,ringWidth,biome;
 uniform mat3 tilt;
 uniform bool screenOutput;
 vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
@@ -141,10 +141,11 @@ float rings(float r){
   float t=(r-1.15)*ringWidth;
   float a=smoothstep(0.,.115,t)*(1.-smoothstep(.84,1.,t));
   float streak=.065*sin(109.*t+seed)+.045*sin(t*377.+sin(t*160.)*2.)+.042*sin(t*721.+seed);
-  a*=.49+.15*sin(21.*t+seed)+.09*sin(43.*t+seed)+streak;
+  float footprint=fwidth(t);
+  a*=.49+.15*sin(21.*t+seed)+.09*sin(43.*t+seed)+streak*(1.-smoothstep(.0012,.008,footprint));
   a*=1.-.94*smoothstep(.49,.5,t)*(1.-smoothstep(.55,.559,t));
   a*=1.-.84*smoothstep(.74,.742,t)*(1.-smoothstep(.751,.754,t));
-  return a+.10*smoothstep(1.02,1.026,t)*(1.-smoothstep(1.028,1.034,t));
+  return (a+.1*smoothstep(1.02,1.026,t)*(1.-smoothstep(1.028,1.034,t)))*(1.-smoothstep(.011,.078,footprint));
 }
 vec3 satellite(vec3 col,vec3 d,vec3 center,float radius){
   float q=dot(d,center);
@@ -188,7 +189,7 @@ void main(){
       float lit=smoothstep(-.16,.5,shade);
       float diff=pow(max(shade,0.),.67);
       float shadow=-dot(n,ringN)/dot(key,ringN);
-      if(shadow>0.)diff*=1.-.72*rings(length(n+key*shadow));
+      if(shadow>0.)diff*=1.-dustBands*.86*rings(length(n+key*shadow));
       vec3 sea=mix(surface,tint,.24)*(.25+.64*tex.b);
       vec3 land=surface*(1.15+tex.b*1.6)+vec3(.16,.095,.044);
       vec3 base=mix(sea,land,tex.r);
@@ -198,6 +199,10 @@ void main(){
       vec3 night=vec3(.002,.004,.013)+tint*.024*(.2+tex.b)+base*.013;
       col=night+base*(.69*diff+.036*lit)+shine*vec3(1.,.72,.45)*.34;
       col+=tint*(.065*lit+.075*pow(1.-abs(shade),5.)+atm*.8*(.06+day));
+      if(biome==2.){
+        float lava=smoothstep(.35,.68,tex.b)*exp(-abs(tex.g*.72+tex.b*.55-.41)*78.);
+        col+=vec3(2.44,.37,.036)*lava*(.35+.65*tex.r);
+      }
       col+=vec3(.74,.86,1.)*pow(1.-z,10.)*(.04+day)*1.7;
     }
   }
@@ -209,7 +214,7 @@ void main(){
       float s=dot(v,sun);
       float light=s<0.?smoothstep(.92,1.08,length(v-s*sun)):1.;
       vec3 c=mix(vec3(.7,.57,.45),tint,.37)*(.07+light*(.38+.14*sin(32.*r)));
-      col=mix(col,c,rings(r)*dustBands);
+      col=mix(col,c,rings(r)*dustBands*smoothstep(.017,.115,abs(dot(d,ringN))));
     }
   }
   col=satellite(col,d,moon,moonSize);
@@ -237,6 +242,39 @@ export function createSky(scene,renderer,world,randomMap,small){
     seed:r()*49,moonSize:r.range(.042,.078),screenOutput:false,
     moon:vec(.62,r.range(.13,.36),-.92).normalize(),moonB:vec(-.35,.028,-.93).normalize(),
     ringWidth:r.range(1.21,2.38)};
+  // Independent system roll keeps the same fleet and shot choreography
+  // when expanding the catalogue of astronomical environments.
+  const orbit=random(world.seed+'/system');
+  const biome=fields.biome=Math.floor(orbit()*5);
+  if(biome===1){ // A pale planet rising from below the orbital plane.
+    planet.set(orbit.range(.11,.37),-.54,-1).normalize();
+    fields.size=.61;fields.dustBands=0;fields.bands=0;fields.moonSize*=.47;
+    tint.setHex(0x56bade);surface.setHex(0x174163);cloud.setHex(0xbde7f0);
+    sun.set(.64,.36,-.77).normalize();
+  }else if(biome===2){ // Hot basalt, fault lines and a low amber sun.
+    planet.set(.22,.15,-1).normalize();fields.size=.357;
+    fields.dustBands=0;fields.bands=0;
+    mist.setHex(0x632923);haze.setHex(0xf29954);tint.setHex(0xdf6025);
+    surface.setHex(0x1d1011);cloud.setHex(0x543b32);
+    sun.set(.85,-.129,-.58).normalize();fields.moon.set(.82,.31,-.86).normalize();
+  }else if(biome===3){ // Turquoise giant in an inclined orbit.
+    fields.bands=1;fields.size=.478;fields.dustBands=.36;
+    planet.set(.76,.19,-1).normalize();ringN.set(-.68,.64,.34).normalize();
+    sun.set(.08,.14,-1).normalize();fields.moon.set(.28,-.04,-.83).normalize();
+    tint.setHex(0x52cfcd);surface.setHex(0x125561);cloud.setHex(0xd0e9ce);
+    mist.setHex(0x164653);dust.setHex(0x24656e);haze.setHex(0x89b89e);
+  }else if(biome===4){ // Ice giant, narrow near-vertical rings.
+    planet.set(.09,.086,-1).normalize();fields.size=.256;fields.bands=1;
+    fields.dustBands=.91;ringN.set(.86,.43,.45).normalize();
+    fields.moon.set(.76,.07,-.76).normalize();sun.set(.55,.38,-.88).normalize();
+    surface.setHex(0x325195);tint.setHex(0x8bc1ed);dust.setHex(0x552f62);
+    haze.setHex(0x8687d9);
+  }
+  if(biome!==0){
+    planet.x+=orbit.range(-.126,.133);planet.normalize();
+    fields.size*=orbit.range(.86,1.17);
+    sun.y+=orbit.range(-.14,.073);sun.normalize();
+  }
   const uniforms=Object.fromEntries(Object.entries(fields).map(([k,value])=>[k,{value}]));
   const deep=bake(renderer,uniforms,bakeFrag,small?2048:4096);
   const globe=bake(renderer,uniforms,planetFrag,small?1024:2048);

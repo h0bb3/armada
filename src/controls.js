@@ -67,7 +67,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   ]:[
     [L('Fly','Flyg'),'W A S D'],[L('Look','Titta'),L('Drag the view','Dra med musen')],
     [L('Ascend / descend','Stig / sjunk'),'Q / E'],[L('Boost','Öka farten'),'Shift'],
-    [L('Change camera','Byt kamera'),'F'],[L('Pause','Paus'),L('Space','Mellanslag')],
+    [L('Change camera','Byt kamera'),'F'],[L('Return to battle','Tillbaka till slaget'),'G'],[L('Pause','Paus'),L('Space','Mellanslag')],
     [L('Sound','Ljud'),'M'],[L('Next battle','Nästa slag'),'N'],[L('Hide controls','Dölj kontroller'),'H']
   ];
   for(const [a,b] of shortcuts){
@@ -96,6 +96,17 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     try{await navigator.clipboard.writeText(url.href);toast(L('Battle link copied','Länk till slaget kopierad'));}
     catch{window.prompt(L('Copy this link','Kopiera länken'),url.href);}
   };
+  const home=$('return'),victory=$('victory'),center=vec(),bearing=vec();
+  home.querySelector('span').textContent=L('Return to battle','Tillbaka till slaget')+(touch?'':'  ·  G');
+  function regroup(){
+    if(!free)return;
+    clear();wake();
+    const ship=w.fleets[w.winner].ships[0];
+    eye.position.copy(ship.pos).multiplyScalar(1.25).add(dir.set(-46,74,158));
+    eye.lookAt(center);angles.setFromQuaternion(eye.quaternion,'YXZ');
+    home.hidden=true;
+  }
+  home.onclick=regroup;
   $('next').onclick=()=>next();
   $('pause').onclick=()=>toggle();
   $('seek').onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
@@ -167,6 +178,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
       }
       wake();
       if(e.code==='KeyF')change(!free);
+      if(e.code==='KeyG')regroup();
       if(e.code==='KeyM')audioToggle();
       if(e.code==='Space')toggle();
       if(e.code==='KeyN')next();
@@ -211,7 +223,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
       }
       rig.updateMatrixWorld(true);return false;
     }
-    if(!free)return true;
+    if(!free){home.hidden=true;return true;}
     eye.quaternion.setFromEuler(angles);
     intent.set(held('KeyD')-held('KeyA')+jx,0,held('KeyS')-held('KeyW')+jy);
     intent.applyQuaternion(eye.quaternion);
@@ -219,8 +231,12 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     intent.clampLength(0,1).multiplyScalar(boost||held('ShiftLeft')||held('ShiftRight')?204:49);
     vel.lerp(intent,1-Math.exp(-7*dt));
     eye.position.addScaledVector(vel,dt).clampLength(0,1650);
+    bearing.copy(center).sub(eye.position).applyQuaternion(homeRotation.copy(eye.quaternion).invert());
+    home.hidden=eye.position.length()<405&&(eye.position.length()<155||bearing.z<-.21*bearing.length());
+    if(!home.hidden)home.firstElementChild.style.transform='rotate('+Math.atan2(bearing.x,bearing.y)+'rad)';
     return false;
   }
+  const homeRotation=new T.Quaternion();
   let stamp=-1;
   function update(time,stopped,now){
     t=time;
@@ -229,11 +245,12 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     if(!scrub){
       $('seek').value=String(t);$('seek').style.setProperty('--elapsed',100*t/timeEnd+'%');
     }
-    const won=t>finale+2.6;
+    const won=t>finale+3.72&&t<168.1;
     if(won!==showEnd){
       showEnd=won;
-      if(won)toast(w.fleets[w.winner].name+L(' wins the battle',' vinner slaget'),6200);
-      else $('toast').classList.remove('show');
+      victory.firstElementChild.textContent=won?w.name:'';
+      victory.lastElementChild.textContent=won?w.fleets[w.winner].name+L(' victorious',' segrar'):'';
+      victory.classList.toggle('show',won);
     }
     if(stamp===Math.floor(t*4))return;
     stamp=Math.floor(t*4);
@@ -246,6 +263,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   }
   function battle(world){
     w=world;t=0;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
+    $('toast').textContent='';victory.classList.remove('show');home.hidden=true;
     $('sector').textContent=w.name;
     document.title=w.name+' · Armada';
     for(const f of w.fleets){

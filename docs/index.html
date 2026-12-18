@@ -104,6 +104,14 @@ dialog input{width:53%}
   #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
   #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
 }
+#return{position:fixed;top:17%;left:50%;transform:translateX(-50%);background:rgba(6,13,22,.84);z-index:2;cursor:pointer}
+#return i{display:block;color:#a7d6ef;font-size:1.32rem;font-style:normal;line-height:1}
+#victory{position:fixed;inset:auto 0 25%;text-align:center;pointer-events:none;color:#f5f8ff;text-shadow:0 2px 9px #040812,0 0 35px #061124;opacity:0;transform:translateY(12px);transition:opacity 1.15s,transform 1.8s}
+#victory.show{opacity:1;transform:none}
+#victory strong,#victory span{display:block;text-transform:uppercase;font-weight:450}
+#victory strong{font-size:clamp(1.34rem,3.35vw,3.25rem);letter-spacing:.24em;text-indent:.24em}
+#victory span{font-size:.77rem;letter-spacing:.35em;color:#dce1ea;margin-bottom:8px}
+@media(max-width:650px){#victory{bottom:33%}#victory strong{letter-spacing:.13em;text-indent:.13em}}
 </style>
 </head>
 <body>
@@ -140,6 +148,8 @@ dialog input{width:53%}
 </footer>
 </div>
 <aside id="toast" role="status"></aside>
+<aside id="victory" role="status"><span></span><strong></strong></aside>
+<button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <dialog id="guide">
 <button id="close" aria-label="Close" data-icon="close"></button>
@@ -148,5 +158,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=154a80025a9f"></script>
+<script type="module" src="./armada.js?v=10e5f6123a1d"></script>
 </body></html>

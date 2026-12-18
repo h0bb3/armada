@@ -54,7 +54,13 @@ export function shadowAtlas(renderer,geo,rank,f,light){
   return {projection,target};
 }
 const vertexShader=`
-attribute float wreck;
+attribute float wreck,zone,rowId;
+attribute vec4 hitA,hitB;
+uniform sampler2D pieces;
+varying vec4 scarsA,scarsB;
+varying vec3 fractured;
+varying float internalFace,collapse;
+vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 attribute float ion;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
@@ -62,25 +68,26 @@ void main(){
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
   damage=wreck;blackout=ion;
+  internalFace=step(31.5,zone);collapse=0.;
+  scarsA=hitA;scarsB=hitB;
   if(wreck>0.){
-    float side=sign(p.x+.037);
-    float a=side*(.061*min(wreck,3.)+.014*wreck);
-    float b=.009*wreck*(1.+side*.55);
-    mat2 roll=mat2(cos(b),sin(b),-sin(b),cos(b));
-    mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));
-    p.x-=side*.243;
-    p.xy=r*p.xy;p.yz=roll*p.yz;
-    n.xy=r*n.xy;n.yz=roll*n.yz;
-    p.x+=side*(.243+.035*log(1.+wreck)+wreck*.0016);
-    p.y+=side*(.016*min(wreck,4.)+wreck*.0028);
-    p.z+=wreck*(.0017*side-.0009);
-  }
+    ivec2 tile=ivec2(int(mod(zone,32.))*2,int(rowId));
+    vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
+    if(shift.w<0.){gl_Position=vec4(0.,0.,2.,1.);return;}
+    p=rotateChunk(p,quat)+shift.xyz;
+    n=rotateChunk(n,quat);
+    if(shift.w>0.)collapse=smoothstep(.6,1.44,wreck)*(1.-smoothstep(3.65,4.96,wreck));
+  }else if(internalFace>.5){gl_Position=vec4(0.,0.,2.,1.);return;}
+  fractured=p;
   vec4 world=instanceMatrix*vec4(p,1.);
   vNormal=normalize(mat3(instanceMatrix)*n);
   vWorld=world.xyz;
   gl_Position=projectionMatrix*viewMatrix*world;
 }`;
 const fragmentShader=`
+varying vec4 scarsA,scarsB;
+varying float internalFace,collapse;
+varying vec3 fractured;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
 uniform vec3 key,sideColor,burstA,burstB;
@@ -102,7 +109,18 @@ vec3 fire(vec3 p,float w,vec3 n){
   vec3 dir=p-vWorld;
   return vec3(1.,.36,.1)*w*(.06+.94*max(dot(normalize(dir),n),0.))/(64.+dot(dir,dir));
 }
+vec3 wound(vec3 color,vec4 mark,vec4 plate){
+  if(mark.w<0.)return color;
+  float r=distance(mark.xyz,vLocal);
+  float edge=r*(.87+.28*plate.g);
+  float size=.028+mark.w*.008;
+  float heat=exp(-abs(edge-size)*287.);
+  color*=1.-.94*(1.-smoothstep(.007,size*2.35,edge));
+  return color+vec3(2.7,.42,.049)*heat*mark.w*(.14+plate.r*2.3);
+}
 void main(){
+  float wellDist=length(fractured-vec3(-.19,0.,0.))-.212*collapse;
+  if(collapse>.0&&wellDist<0.)discard;
   vec3 n=normalize(vNormal);
   vec3 v=cameraPosition-vWorld;
   float dist=length(v);
@@ -139,9 +157,15 @@ void main(){
     color+=plate.a*plate.a*vec3(.09,.1,.11)*diff*direct;
     color+=(fire(burstA,wattA,n)+fire(burstB,wattB,n))*(base+.13);
     if(damage>0.){
-      float burn=exp(-abs(vLocal.x+.037)*20.);
-      color*=1.-.53*burn;
-      color+=vec3(.65,.092,.008)*burn*exp(-damage*.13)*max(0.,fine.g*1.9-.81);
+      float burn=internalFace;
+      color*=1.-.71*burn;
+      float molten=pow(max(0.,fine.r*1.53-plate.g*.92),3.);
+      molten*=smoothstep(.34,.72,plate.g)+.24;
+      molten+=smoothstep(.64,.99,fine.a)*3.;
+      color+=vec3(1.,.139,.008)*burn*(.036+exp(-damage*.139))*molten*1.95;
+      color+=vec3(1.43,.34,.074)*collapse*exp(-abs(wellDist)*22.)*(plate.g+.31);
+    }else if(shadowed){
+      color=wound(wound(color,scarsA,plate),scarsB,fine);
     }
   }else{
     if(blackout>0.)color*=.014+.986*smoothstep(0.,.09,abs(vLocal.x+.5-blackout*.7)-.45);

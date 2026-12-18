@@ -1,0 +1,154 @@
+import {Vector3,Quaternion,MathUtils} from 'three';
+const v=(x,y,z)=>new Vector3(x,y,z);
+const {smoothstep}=MathUtils;
+export const zones=20;
+// Five oblique transverse bulkheads, each with a keel, two lateral
+// compartments and a dorsal compartment. Boundaries are in model space.
+export function bulkheads(f,rank){
+  return {cuts:[-.302,-.074,.119,.306],slope:f.family?-.3:.23,
+    width:(f.family?[0,.052,.064,.08,.096]:[0,.038,.047,.069,.073])[rank],
+    top:[0,.035,.043,.058,.052][rank]};
+}
+const fore=p=>p.x,vertical=p=>p.y,lateral=p=>p.z;
+function divide(faces,axis,at){
+  let below=false,above=false;
+  for(const face of faces)for(const p of face){
+    if(axis(p)<at)below=true;else above=true;
+  }
+  if(!above)return [faces,[]];
+  if(!below)return [[],faces];
+  const lo=[],hi=[],edge=[];
+  for(const face of faces){
+    const l=[],h=[];
+    let a=face.at(-1),d=axis(a)-at;
+    for(const b of face){
+      const e=axis(b)-at;
+      if((d<0)!==(e<0)){
+        const cut=a.clone().lerp(b,d/(d-e));
+        l.push(cut);h.push(cut);edge.push(cut);
+      }
+      (e<0?l:h).push(b);a=b;d=e;
+    }
+    if(l.length>2){l.interior=face.interior;lo.push(l);}
+    if(h.length>2){h.interior=face.interior;hi.push(h);}
+  }
+  // Seal each volume. The caps are hidden until a neighbouring region tears away.
+  if(edge.length>=3){
+    const center=v();
+    for(const p of edge)center.add(p);
+    center.divideScalar(edge.length);
+    const angle=axis===lateral?p=>Math.atan2(p.y-center.y,p.x-center.x):
+      axis===vertical?p=>Math.atan2(p.x-center.x,p.z-center.z):p=>Math.atan2(p.z-center.z,p.y-center.y);
+    edge.sort((a,b)=>angle(a)-angle(b));
+    const reverse=[...edge].reverse();reverse.interior=edge.interior=true;
+    lo.push(edge);hi.push(reverse);
+  }
+  return [lo,hi];
+}
+export function partition(yard,faces,mat,stations){
+  const {cuts,width,top,slope}=yard.layout;
+  const along=p=>fore(p)+slope*p.y-.14*p.z;
+  function emit(list,id){
+    for(const face of list)yard.poly(face,face.interior?0x29272a:mat,id,face.interior);
+  }
+  // Keep small fittings intact and bolted to their parent plate.
+  if(stations.length===2&&stations[1][0]-stations[0][0]<.061&&stations[0][3]<.048&&stations[0][4]<.066){
+    const a=stations[0],b=stations[1],x=(a[0]+b[0])*.5,y=(a[1]+b[1])*.5,z=(a[2]+b[2])*.5;
+    let col=0;while(col<4&&x+slope*y-.14*z>cuts[col])col++;
+    emit(faces,col*4+(z< -width?1:z>width?2:y>top?3:0));return;
+  }
+  for(let col=0;col<5&&faces.length;col++){
+    const [slab,rest]=col===4?[faces,[]]:divide(faces,along,cuts[col]);
+    faces=rest;
+    if(!slab.length)continue;
+    const [port,body]=divide(slab,lateral,-width),[inside,starboard]=divide(body,lateral,width);
+    const [keel,deck]=divide(inside,vertical,top);
+    emit(keel,col*4);emit(port,col*4+1);emit(starboard,col*4+2);emit(deck,col*4+3);
+  }
+}
+function grouping(type,col,band,side,variant){
+  const key=col*4+band;
+  if(type==='core'){
+    if(col===1)return key+1;
+    if(col===0)return band===0?0:band;
+    if(col===2&&band!==0)return key+1;
+    if(col===4&&band===side&&variant)return 17;
+    return 19;
+  }
+  if(type==='drive'){
+    if(col===0)return band===side||variant?key+1:1;
+    if(col===1&&(band===side||band===3))return key+1;
+    return 0;
+  }
+  if(type==='fuel'){
+    if(band===side&&col>=1&&col<=3)return variant?col:1;
+    if(band===3&&col===2)return 12;
+    if(col===4&&variant)return 15;
+    return 0;
+  }
+  if(col<2)return band===3&&variant?5:0;
+  if(col===4)return band===side?17:18;
+  return band===0&&!variant?8:key+1;
+}
+export function makeFracture(u,r){
+  const layout=bulkheads(u.f,u.rank),side=r()<.5?1:2,variant=r()<.5;
+  const groups=new Map(),cells=[];
+  const core=u.failure==='core'&&u.rank>=3;
+  const bounds=[-.514,...layout.cuts,.524];
+  const field=v(-.19,0,0);
+  for(let i=0;i<zones;i++){
+    const col=i>>2,band=i%4,id=grouping(u.failure,col,band,side,variant);
+    let g=groups.get(id);
+    if(!g){
+      g={id,min:v(1,1,1),max:v(-1,-1,-1),center:v(),offset:v(),q:new Quaternion(),fall:core&&col===1};
+      groups.set(id,g);
+    }
+    const width=layout.width,W=u.f.family?width*2.7:width*2.05;
+    g.min.min(v(bounds[col],band===3?layout.top:-.061,band===1?-W:band===2?width:-width));
+    g.max.max(v(bounds[col+1],band===3?.136:layout.top,band===1?-width:band===2?W:width));
+    cells.push(g);
+  }
+  const parts=[...groups.values()];
+  for(const g of parts){
+    const span=v().subVectors(g.max,g.min);
+    g.center.lerpVectors(g.min,g.max,.5);
+    g.radius=.5*span.length();g.half=span.x*.5;g.wide=span.z*.5;g.high=span.y*.5;
+    const mass=Math.max(.12,span.x*.86+span.z*.97);
+    const blast=u.failure==='drive'?-.37:u.failure==='magazine'?.16:core?-.19:.04;
+    const impulse=v(g.center.x-blast,g.center.y*2.4,g.center.z*1.4);
+    impulse.add(v(r.range(-.085,.085),r.range(-.064,.064),r.range(-.062,.062))).normalize();
+    g.drift=impulse.multiplyScalar(r.range(.018,.038)/mass);
+    g.axis=v(r()-.5,r()-.5,r()-.5).normalize();
+    g.spin=r.range(.028,.114)/mass;
+    g.start=r.range(0,.39)+(u.failure==='magazine'?Math.max(0,.34-g.center.x)*1.13:0);
+    g.duration=r.range(1.05,1.8);
+    g.field=field;g.warped=core;g.dead=false;
+  }
+  u.breakup={parts,cells,core};
+}
+// A single set of rigid transforms drives rendering, attached weaponry,
+// flight clearance and playback after a seek. There is no scale animation.
+const pivot=v();
+export function moveParts(u,age){
+  for(const g of u.breakup.parts){
+    const t=Math.max(0,age-g.start);
+    const kick=Math.log1p(t*1.9)+t*.073;
+    g.q.setFromAxisAngle(g.axis,g.spin*(Math.log1p(t*2.2)+t*.19));
+    pivot.copy(g.center).addScaledVector(g.drift,kick);
+    if(g.warped){
+      if(g.fall){
+        const f=smoothstep(t,.38,g.duration);
+        pivot.lerp(g.field,f);g.dead=f>=1;
+      }else{
+        const pull=smoothstep(t,.34,1.7)*(1-smoothstep(t,2.52,4.95));
+        pivot.lerp(g.field,pull*.22);
+      }
+    }
+    g.offset.copy(g.center).applyQuaternion(g.q).negate().add(pivot);
+  }
+}
+export function cellAt(u,p){
+  const {cuts,width,top,slope}=bulkheads(u.f,u.rank);
+  let col=0;while(col<4&&p.x+slope*p.y-.14*p.z>cuts[col])col++;
+  return u.breakup.cells[col*4+(p.z< -width?1:p.z>width?2:p.y>top?3:0)];
+}

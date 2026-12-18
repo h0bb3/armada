@@ -4,6 +4,7 @@ import {random,clamp,vec,eventIndex} from './world.js';
 // filtered turbulence and engine harmonics in the listener's reference frame.
 export function soundscape(){
   let ctx,bus,master,limiter,out,noise,room,w,drive,pass;
+  let transient;
   let enabled=false,paused=false,level=.82,cut='',lastSfx=0,reset=false;
   const prev=vec(),velocity=vec(),right=vec(),rel=vec(),motion=vec();
   const gain=(dest,v=1)=>{const a=ctx.createGain();a.gain.value=v;a.connect(dest);return a;};
@@ -63,11 +64,19 @@ export function soundscape(){
       const a=ir.getChannelData(ch);
       for(let i=0;i<a.length;i++)a[i]=(2*r()-1)*(1-i/a.length)**3.6*Math.min(1,i/1040);
     }
+    // The volume fader sits after dynamics so quiet settings stay quiet.
     master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
+    const saturator=ctx.createWaveShaper();
+    const curve=new Float32Array(4097);
+    for(let i=0;i<curve.length;i++)curve[i]=.92*Math.tanh((i/2048-1)*1.71);
+    saturator.curve=curve;saturator.oversample='2x';saturator.connect(master);
+    const weight=filter(saturator,'lowshelf',111,.7);weight.gain.value=3.4;
+    const body=filter(weight,'peaking',196,.86);body.gain.value=2.2;
+    const subsonic=filter(body,'highpass',24,.66);
     limiter=ctx.createDynamicsCompressor();
-    limiter.threshold.value=-16;limiter.knee.value=12;
-    limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.28;
-    limiter.connect(master);
+    limiter.threshold.value=-14;limiter.knee.value=10;
+    limiter.ratio.value=4.2;limiter.attack.value=.008;limiter.release.value=.24;
+    limiter.connect(subsonic);
     room=ctx.createConvolver();room.buffer=ir;room.connect(gain(limiter,.29));
   }
   function engine(hz,q,offset){
@@ -81,7 +90,7 @@ export function soundscape(){
       setTimeout(()=>old.disconnect(),420);
     }
     bus=gain(limiter);bus.connect(room);
-    out=gain(bus,level);
+    out=gain(bus);transient=gain(bus);
     pass=engine(390,1.35,.8);drive=engine(77,.68,2.1);
     cut='';lastSfx=0;
   }
@@ -90,6 +99,23 @@ export function soundscape(){
     const dist=Math.max(1,rel.length());rel.divideScalar(dist);
     const doppler=clamp(125/(125+motion.subVectors(u.vel,velocity).dot(rel)),.63,1.64);
     return {gain:1/(1+(dist/147)**1.64),pan:rel.dot(right)*.94,doppler,dist};
+  }
+  // Three pressure fronts arrive at the hull. The 130–250 Hz body
+  // and a short shearing transient remain audible on phone speakers.
+  function shock(dest,t,power,variation){
+    impact(dest,t,0,power*1.72,.79+.09*variation);
+    impact(dest,t+.046,2,power*.94,1.02+.18*variation);
+    const front=filter(env(dest,t,power*4.25,.004,.046,1.28),'lowpass',385,1.31);
+    front.frequency.exponentialRampToValueAtTime(82,t+.66);
+    wash(front,t,1.51,variation*2.7);
+    wash(filter(env(dest,t+.036,power*3.1,.12,.19,2.4),'bandpass',153,.89),t+.036,2.89,2.79);
+    for(const side of [-1,1]){
+      const arm=pan(dest,side*.77),delay=side<0?.075:.136;
+      const crush=filter(env(arm,t+delay,power*2.1,.014,.09,1.06),'bandpass',560+side*182,1.1);
+      wash(crush,t+delay,1.24,2.3+side*.42);
+      wash(filter(env(arm,t+delay+.083,power*4.2,.26,.28,4.24),'lowpass',83+side*13,1.14),
+        t+delay+.083,4.86,1.1+side*.51);
+    }
   }
   function jump(u,eye,t,pre){
     const s=spatial(u,eye),dest=pan(out,s.pan*.82);
@@ -106,6 +132,7 @@ export function soundscape(){
       wash(body,t,2.78,.41*u.id);
       wash(filter(env(dest,t,power*.34,.002,0,.29),'highpass',640),t,.33);
       impact(dest,t,0,power*1.54,u.rank===4?.91:1.16);
+      if(major)shock(dest,t,power*1.12,u.f.side);
       if(major)wash(filter(env(dest,t+.12,power*3.1,.19,.04,3.8),'lowpass',112),t+.12,4.14);
     }
   }
@@ -113,6 +140,12 @@ export function soundscape(){
     const s=spatial(u,eye), power=(.17+u.rank*.21)*(.24+.88*s.gain);
     const t=now+Math.min(.22,s.dist*.00053),dest=pan(out,s.pan);
     const len=.63+u.rank*.76;
+    if(u.rank>=2)shock(dest,t,power*(u.rank===4?1.86:1.04),Math.abs(Math.sin(u.id)));
+    if(u.rank===4){
+      const crack=pan(transient,s.pan*.45);
+      shock(crack,t+1.12,1.09,.21);
+      for(let j=0;j<9;j++)impact(crack,t+1.55+j*.193,2,(1-j/10)*.8,.72+.42*Math.abs(Math.sin(j)));
+    }
     const crunch=filter(env(dest,t,power*3.15,.007,.035,len),'lowpass',1700*s.doppler,1.1);
     crunch.frequency.setValueAtTime(1700*s.doppler,t);crunch.frequency.exponentialRampToValueAtTime(88,t+len*.6);
     wash(crunch,t,len+.1,u.id*.17);
@@ -131,7 +164,7 @@ export function soundscape(){
   function weapon(e,eye,now,hit){
     const s=spatial(hit?e.target:e.gun,eye);
     const dest=pan(out,s.pan),t=now+Math.min(.24,s.dist*.00044);
-    const p=.084+.91*s.gain;
+    const p=(.087+.91*s.gain)*(e.broadside?.89:e.kind==='bolt'?.48:.98);
     const shell=e.kind==='rail'||e.kind==='missile';
     const rolloff=filter(dest,'lowpass',Math.max(360,5800/(1+s.dist*.018)),.71);
     if(hit){
@@ -148,6 +181,11 @@ export function soundscape(){
     }else{
       const bolt=e.kind==='bolt';
       impact(rolloff,t,bolt?3:1,p*(bolt?.32:shell?1.36:.82),s.doppler);
+      if(e.kind==='rail'||e.broadside){
+        const kick=filter(env(rolloff,t,p*2.74,.005,.033,1.26),'lowpass',352,1.53);
+        kick.frequency.exponentialRampToValueAtTime(73,t+.71);wash(kick,t,1.43,e.gun.id*.16);
+        impact(rolloff,t+.033,2,p*.78,.81);
+      }
       if(!bolt&&!shell)impact(rolloff,t+.083,1,p*.36,s.doppler*1.16);
     }
   }
@@ -155,6 +193,9 @@ export function soundscape(){
     if(!enabled||paused||!ctx)return;
     const now=ctx.currentTime;
     if(reset){mix();reset=false;}
+    const final=w.kills.at(-1).die,until=final-t;
+    const duck=until>0&&until<.58?.034:1;
+    out.gain.setTargetAtTime(duck,now,duck<1?.06:.012);
     if(cut!==mode||dt===0)velocity.setScalar(0);
     else velocity.subVectors(eye.position,prev).multiplyScalar(1/dt).clampLength(0,75);
     prev.copy(eye.position);cut=mode;
@@ -163,15 +204,17 @@ export function soundscape(){
     for(const u of w.ships){
       if(u.arrive-.67>old&&u.arrive-.67<=t&&(u.rank>=3||u.id%4===0))jump(u,eye,now,true);
       if(u.arrive>old&&u.arrive<=t)jump(u,eye,now,false);
+      if(u.depart-.67>old&&u.depart-.67<=t)jump(u,eye,now,true);
+      if(u.depart>old&&u.depart<=t)jump(u,eye,now,false);
       if(u.die>old&&u.die<=t)explosion(u,eye,now);
-      if(t>=u.arrive&&t<u.die){
+      if(t>=u.arrive&&t<u.die&&t<u.depart){
         const d=eye.position.distanceTo(u.pos)/u.length;
         if(d<near){near=d;ship=u;}
       }
     }
     if(ship){
       const s=spatial(ship,eye);
-      drive.amp.setTargetAtTime(.42+1.65/(1+near*near),now,.32);
+      drive.amp.setTargetAtTime(.23+1.21/(1+near*near),now,.32);
       drive.hz.setTargetAtTime((57+ship.id%19)*s.doppler,now,.21);
       drive.pan.setTargetAtTime(s.pan*.6,now,.43);
     }else drive.amp.setTargetAtTime(0,now,.2);
@@ -187,7 +230,7 @@ export function soundscape(){
         const s=spatial(field.source,eye),dest=pan(out,s.pan);
         const power=.42+s.gain;
         wash(filter(env(dest,now,power*3.5,2.83,.045,.36),'lowpass',118,1.56),now,3.43,2.1);
-        impact(dest,now+3.09,0,power*1.4,.74);
+        shock(dest,now+3.09,power*1.04,.17);
       }
     }
     for(let i=eventIndex(w.events,old-5);i<w.events.length&&w.events[i].t<t;i++){
@@ -209,7 +252,7 @@ export function soundscape(){
     }
     if(nearest){
       const s=spatial(nearest,eye);
-      pass.amp.setTargetAtTime(1.05/(1+d/530),now,.11);
+      pass.amp.setTargetAtTime(.82/(1+d/380),now,.11);
       pass.hz.setTargetAtTime(274*s.doppler,now,.095);
       pass.pan.setTargetAtTime(s.pan,now,.09);
     }else pass.amp.setTargetAtTime(0,now,.17);
@@ -221,13 +264,13 @@ export function soundscape(){
       await ctx.resume();reset=true;
       if(paused)await ctx.suspend();
     }
-    master.gain.setTargetAtTime(enabled?.84:0,ctx.currentTime,.029);
+    master.gain.setTargetAtTime(enabled?level:0,ctx.currentTime,.029);
     if(!enabled)setTimeout(()=>{if(!enabled)ctx.suspend();},240);
     return enabled;
   }
   return {toggle,update,seek(){reset=true;},battle(world){w=world;reset=true;},
     pause(mute){paused=mute;if(enabled){if(mute)ctx.suspend();else ctx.resume();}},
-    volume(v){level=v;if(out)out.gain.setTargetAtTime(level,ctx.currentTime,.04);},
+    volume(v){level=v;if(enabled&&master)master.gain.setTargetAtTime(level,ctx.currentTime,.04);},
     status(){return enabled?ctx.state:'off';},
     record(){const output=ctx.createMediaStreamDestination();master.connect(output);return output.stream;}
   };

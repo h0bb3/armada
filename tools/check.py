@@ -68,6 +68,11 @@ def main():
         assert stats(p)['mode']=='free' and stats(p)['camera']!=original
         assert stats(p)['t']==frozen
         p.screenshot(path=out/'free.png')
+        p.keyboard.down('Shift');p.keyboard.down('s');p.wait_for_timeout(2900)
+        p.keyboard.up('s');p.keyboard.up('Shift')
+        p.keyboard.press('g');p.wait_for_timeout(150)
+        assert stats(p)['mode']=='free' and stats(p)['t']==frozen
+        assert p.locator('#return').is_hidden()
         p.locator('#director').click();p.locator('#share').click()
         print('Link',p.evaluate('navigator.clipboard.readText()'),flush=True)
         p.locator('#help').click()

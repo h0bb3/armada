@@ -2,7 +2,7 @@ import * as T from 'three';
 import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
-const forward=vec(1,0,0),inv=new T.Quaternion(),aimQ=new T.Quaternion();
+const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion(),aimQ=new T.Quaternion();
 export function transform(u,point,out){
   return out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
@@ -44,10 +44,11 @@ function resolve(e){
       const weight=base.y*toward.y*1.6+base.z*toward.z+base.x*toward.x*.22;
       if(weight>best){mount=i;best=weight;}
     }
+    mount=e.mount??mount;
     transform(from,e.gun.model.pivots[mount],pivot);
-  }else transform(from,forward,pivot);
-  if(e.kind==='flak'){
-    local.set(0,.35,0);normal.set(0,1,0);
+  }else transform(from,nose,pivot);
+  if(e.kind==='flak'||e.intercept){
+    local.set(0,e.intercept?0:.35,0);normal.set(0,1,0);
   }else trace(target,pivot,e.at,e.bias,{local,normal});
   if(e.kind==='lance')trace(target,pivot,clamp(e.at+e.side*.154,-.33,.33),e.bias,{local:localB,normal:normalB});
   else {localB.copy(local);normalB.copy(normal);}
@@ -57,15 +58,21 @@ function resolve(e){
   e.hit={local,normal,localB,normalB,end,launch,mount};
 }
 export function prepareFire(w,t){
-  for(const u of w.ships){u.ion=0;u.orders.length=0;u.strikes.length=0;}
-  for(let i=eventIndex(w.events,t-15);i<w.events.length;i++){
+  for(const u of w.ships){u.ion=0;u.orders.length=0;u.strikes.length=0;(u.wounds??=[]).length=0;}
+  for(let i=eventIndex(w.events,t-24);i<w.events.length;i++){
     const e=w.events[i];
     if(e.t>t+1.6)break;
-    if(e.end+8<t||e.gun.die<e.t||e.target.die<e.end)continue;
+    if(e.end+18<t||e.gun.die<e.t||e.target.die<e.end)continue;
     if(!e.hit)resolve(e);
     if(e.gun.rank&&e.t-1.6<=t&&t<=e.end+.91)e.gun.orders.push(e);
     if(e.kind==='ion'&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
-    if(!e.field&&e.target.rank&&t>=e.end&&t<e.end+7.5)e.target.strikes.push(e);
+    if(!e.field&&e.target.rank&&t>=e.end){
+      if(t<e.end+7.5)e.target.strikes.push(e);
+      if(e.kind!=='ion'&&e.kind!=='bolt'){
+        e.heat=Math.exp(-(t-e.end)*.137)*(1-smoothstep(t-e.end,14,18));
+        e.target.wounds.unshift(e);
+      }
+    }
   }
 }
 export function aimAt(e,t,out){
@@ -94,7 +101,7 @@ export function layGun(u,index,t,point,rot){
 }
 export function muzzle(e,t,out){
   const u=e.gun;
-  if(!u.rank)return transform(u,forward,out);
+  if(!u.rank)return transform(u,nose,out);
   layGun(u,e.hit.mount,t,out,inv);
   return out.addScaledVector(dir.copy(forward).applyQuaternion(inv),u.model.barrel*u.length);
 }

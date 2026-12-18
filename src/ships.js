@@ -2,17 +2,27 @@ import * as T from 'three';
 import {vec,warpDuration,warpOffset} from './world.js';
 import {cannon,design} from './hulls.js';
 import {shadowAtlas,hullMaterial,metalAtlas} from './armour.js';
+import {zones,cellAt} from './fracture.js';
 import {layGun} from './fireControl.js';
 
 export function armada(scene,w,renderer){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
+  const frustum=new T.Frustum(),sphere=new T.Sphere(),viewProjection=new T.Matrix4();
+  function visible(position,radius){
+    sphere.center.copy(position);sphere.radius=radius;
+    return frustum.intersectsSphere(sphere);
+  }
+  const records=new Float32Array(w.ships.length*zones*8);
+  const transforms=new T.DataTexture(records,2*zones,w.ships.length,T.RGBAFormat,T.FloatType);
+  w.ships.forEach((s,i)=>s.slot=i);
   const key=w.sun.clone().add(vec(-.29,.87,.23)).normalize();
-  const common={key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
+  const common={pieces:{value:transforms},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
     screenOutput:{value:false},atlas:{value:metalAtlas()}};
   function batch(f,model,capacity,shadow,small){
     const attrs={};
-    for(const key of ['wreck','ion']){
-      const a=new T.InstancedBufferAttribute(new Float32Array(capacity),1);
+    for(const key of ['wreck','ion','rowId','hitA','hitB']){
+      const stride=key.startsWith('hit')?4:1;
+      const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
       a.setUsage(T.DynamicDrawUsage);model.geo.setAttribute(key,a);attrs[key]=a;
     }
     const mat=hullMaterial(common,shadow,small,f.color);
@@ -40,14 +50,33 @@ export function armada(scene,w,renderer){
   function submit(b,u,position,q,age){
     const i=b.mesh.count++;
     b.mesh.setMatrixAt(i,matrix.compose(position,q,scale.setScalar(u.length)));
-    b.attrs.wreck.setX(i,age);b.attrs.ion.setX(i,u.ion||0);
+    b.attrs.wreck.setX(i,age);b.attrs.ion.setX(i,u.ion||0);b.attrs.rowId.setX(i,u.slot||0);
+    for(const [index,key] of ['hitA','hitB'].entries()){
+      const strike=age===0&&u.wounds?.[index];
+      if(strike){
+        const {x,y,z}=strike.hit.localB;
+        b.attrs[key].setXYZW(i,x,y,z,strike.heat);
+      }else b.attrs[key].setXYZW(i,0,0,0,-1);
+    }
   }
   function upload(b){
-    b.mesh.instanceMatrix.needsUpdate=b.attrs.ion.needsUpdate=b.attrs.wreck.needsUpdate=true;
+    b.mesh.instanceMatrix.needsUpdate=true;
+    for(const a of Object.values(b.attrs))a.needsUpdate=true;
   }
   return {
     update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
+      if(!xr)frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+      for(const u of w.kills){
+        if(t<=u.die)break;
+        const {cells,core}=u.breakup;
+        for(let i=0;i<zones;i++){
+          const g=cells[i],offset=(u.slot*zones+i)*8;
+          g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
+          records[offset+7]=g.dead?-1:core?1:0;
+        }
+      }
+      transforms.needsUpdate=true;
       for(const [i,key] of ['A','B'].entries()){
         common['watt'+key].value=flashes[i]?.power||0;
         if(flashes[i])common['burst'+key].value.copy(flashes[i].p);
@@ -57,13 +86,15 @@ export function armada(scene,w,renderer){
         b.mesh.count=0;
         for(const u of b.units){
           const age=Math.max(0,t-u.die);
+          if(t>u.depart+warpDuration)continue;
           if(!u.rank){
             if(t<u.arrive||age>0)continue;
             const far=eye.position.distanceToSquared(u.pos)>(u.length*detailRange)**2;
             if(far!==b.distant)continue;
           }else if(t<u.arrive-warpDuration)continue;
           p.copy(u.pos);
-          if(t<u.arrive)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
+          if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
+          if(!xr&&age===0&&!visible(p,u.length*.69))continue;
           submit(b,u,p,u.rot,age);
         }
         upload(b);
@@ -71,10 +102,16 @@ export function armada(scene,w,renderer){
       for(const b of guns){
         b.mesh.count=0;
         for(const u of b.f.ships){
-          if(t<u.arrive-warpDuration||t>=u.die)continue;
+          if(t<u.arrive-warpDuration||t>u.depart+warpDuration)continue;
           for(let i=0;i<u.model.pivots.length;i++){
-            layGun(u,i,t,p,rot);
-            if(t<u.arrive)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
+            if(t>u.die){
+              const base=u.model.pivots[i],piece=cellAt(u,base);
+              if(piece.dead)continue;
+              p.copy(base).applyQuaternion(piece.q).add(piece.offset).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+              rot.copy(u.rot).multiply(piece.q);
+            }else layGun(u,i,t,p,rot);
+            if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
+            if(!xr&&!visible(p,u.length*.137))continue;
             submit(b,u,p,rot,0);
           }
         }
@@ -82,7 +119,7 @@ export function armada(scene,w,renderer){
       }
     },
     dispose(){
-      common.atlas.value.dispose();
+      common.atlas.value.dispose();transforms.dispose();
       for(const {mesh,shadow} of [...batches,...guns]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();
       }

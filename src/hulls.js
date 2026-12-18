@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {partition,bulkheads} from './fracture.js';
 import {random,vec,TAU,clamp} from './world.js';
 
 const steel=0x5b6268, armor=0x818585, bright=0xa7a8a2, iron=0x30363c, carbon=0x15191e;
@@ -9,13 +10,11 @@ const pigment=hex=>{
   if(!palette.has(hex))palette.set(hex,new T.Color(hex));
   return palette.get(hex);
 };
-// Local axes: +X bow, +Y dorsal. The split is built into the topology so
-// that rigid chunks can separate without stretching a single triangle.
-export const splitX=-.037;
+// Ship space uses +X for the bow and +Y for the dorsal surface.
 class Yard{
-  p=[];n=[];c=[];edges=[];engines=[];mounts=[];
-  constructor(split=true){this.split=split;}
-  poly(vertices,mat){
+  p=[];n=[];c=[];zone=[];engines=[];mounts=[];
+  constructor(layout){this.layout=layout;}
+  poly(vertices,mat,id=0,interior=false){
     const c=pigment(mat),first=vertices[0],normal=vec(),edge=vec();
     for(let i=2;i<vertices.length;i++){
       const b=vertices[i-1],d=vertices[i];
@@ -23,31 +22,14 @@ class Yard{
       if(normal.lengthSq()<1e-22)continue;
       normal.normalize();
       for(const a of [first,b,d]){
-        this.p.push(a.x,a.y,a.z);this.n.push(normal.x,normal.y,normal.z);
+        this.zone.push(id+(interior?32:0));this.p.push(a.x,a.y,a.z);this.n.push(normal.x,normal.y,normal.z);
         this.c.push(c.r,c.g,c.b);
       }
     }
   }
-  face(points,mat){
-    if(!this.split||points.every(p=>p.x>splitX)||points.every(p=>p.x<splitX)){
-      this.poly(points,mat);return;
-    }
-    for(const s of [-1,1]){
-      const list=[];
-      for(let j=0;j<points.length;j++){
-        const a=points[j],b=points[(j+1)%points.length];
-        const d=(a.x-splitX)*s,e=(b.x-splitX)*s;
-        if(d>0)list.push(a);
-        if((d>0)!==(e>0)){
-          const cut=a.clone().lerp(b,d/(d-e));cut.x=splitX+s*.000002;list.push(cut);
-        }
-      }
-      this.poly(list,mat);
-    }
-  }
   // Loft polygonal stations along a spine. A station can bank around the keel.
   loft(stations,mat,bevel=.61,segments=8){
-    let prev;
+    let prev;const faces=[];
     for(let i=0;i<stations.length;i++){
       const [x,y,z,h,w,bank=0]=stations[i],ring=[];
       const cos=Math.cos(bank),sin=Math.sin(bank);
@@ -59,14 +41,16 @@ class Yard{
         dy*=h*.5;dz*=w*.5;
         ring.push(vec(x,y+dy*cos-dz*sin,z+dz*cos+dy*sin));
       }
-      if(!prev)this.face([...ring].reverse(),mat);
+      if(!prev)faces.push([...ring].reverse());
       else for(let j=0;j<segments;j++){
         const k=(j+1)%segments;
-        this.face([prev[j],prev[k],ring[k],ring[j]],mat);
+        faces.push([prev[j],prev[k],ring[k],ring[j]]);
       }
-      if(i===stations.length-1)this.face(ring,mat);
+      if(i===stations.length-1)faces.push(ring);
       prev=ring;
     }
+    if(this.layout)partition(this,faces,mat,stations);
+    else for(const face of faces)this.poly(face,mat);
   }
   box(x,y,z,l,h,w,c,ch=0){
     this.loft([[x-l*.5,y,z,h,w],[x+l*.5,y,z,h,w]],c,ch,ch?8:4);
@@ -75,20 +59,21 @@ class Yard{
     this.loft([[x-length*.5,y,z,diameter,diameter],[x+length*.5,y,z,diameter,diameter]],c,0,n);
   }
   engine(x,y,z,size,color,alien=false){
-    const n=alien?14:12;
+    const n=alien?18:16;
     const ring=(at,k,d,c)=>this.tube(x+size*at,y,z,size*k,size*d,c,n);
     this.loft([[x,y,z,size,size],[x+.54*size,y,z,size*.87,size*.87],
       [x+1.6*size,y,z,size*1.14,size*1.14]],iron,0,n);
     for(let i=0;i<4;i++)ring(.13+.22*i,.071,1.022-i*.016,i%2?steel:carbon);
     ring(0,.086,1.052,alien?brass:armor);
     ring(-.032,.053,.91,shadow);
-    ring(-.053,.035,.76,color.clone().multiplyScalar(5.3));
-    ring(-.069,.023,.55,color.clone().lerp(new T.Color(1,1,1),.47).multiplyScalar(8));
+    ring(-.053,.035,.76,color.clone().multiplyScalar(2.16));
+    ring(-.069,.023,.44,color.clone().lerp(new T.Color(.31,.77,1),.49).multiplyScalar(3.21));
     this.engines.push({x:x-.08*size,y,z,size});
   }
   finish(){
     const geo=new T.BufferGeometry();
     for(const [key,a] of [['position',this.p],['normal',this.n],['color',this.c]])geo.setAttribute(key,new T.Float32BufferAttribute(a,3));
+    geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     return {geo,engines:this.engines,mounts:this.mounts};
   }
 }
@@ -267,6 +252,31 @@ function alien(yard,f,rank,r){
           [x+.123,.035,z,.022,.023]],hull,.43,6);
       }
     }
+    if(rank>=2){
+      // Long dark observation galleries, docking lights and service trunks
+      // break up the curved ceramic plates without repeating the other fleet's deck plan.
+      const rail=(u,lift,edge)=>{
+        const pt=wing(u),angle=pt[5],a=lift*pt[3],b=edge*pt[4]*s;
+        pt[1]+=a*Math.cos(angle)-b*Math.sin(angle);pt[2]+=b*Math.cos(angle)+a*Math.sin(angle);
+        pt[3]=.0068;pt[4]=.0048;return pt;
+      };
+      for(let i=0;i<20;i++){
+        const u=.18+i*.027;
+        const a=rail(u,.23,.47),b=rail(u+.026,.23,.47);
+        loft([a,b],black,.52,4);
+        for(let j=0;j<3;j++){
+          const p=rail(u+j*.006+.003,.23,.489),q=rail(u+j*.006+.006,.23,.489);
+          p[3]=q[3]=.0016;
+          loft([p,q],(i+j)%4?lamp:brass,.58,4);
+        }
+      }
+      for(let i=0;i<13;i++){
+        const u=.22+i*.035;
+        const a=rail(u,.495,.14),b=rail(u+.023,.495,.14);
+        a[4]=b[4]=.015;
+        loft([a,b],i%4?iron:brass,.45,4);
+      }
+    }
     const mount=wing(.62);
     yard.mounts.push([mount[0],mount[1]+mount[3]*.47,mount[2]]);
   }
@@ -296,7 +306,7 @@ function fighter(yard,f,distant){
   if(!distant)loft([[-.154,.071,0,.047,.089],[.025,.086,0,.115,.126],[.258,.037,0,.034,.054]],shadow,.52);
 }
 export function design(w,f,rank,distant=false){
-  const yard=new Yard(rank>0),r=random(w.seed+'/yard/'+f.side+'/'+rank);
+  const yard=new Yard(rank?bulkheads(f,rank):null),r=random(w.seed+'/yard/'+f.side+'/'+rank);
   if(!rank)fighter(yard,f,distant);
   else if(f.family)alien(yard,f,rank,r);
   else human(yard,f,rank,r);

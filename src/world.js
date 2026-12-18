@@ -1,8 +1,9 @@
+import {makeFracture,moveParts} from './fracture.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
 export const TAU = Math.PI*2;
-export const lengths = [2.85,27,56,112,208];
+export const lengths = [1.73,27,56,112,208];
 export const classes = ['Fighter','Destroyer','Cruiser','Battleship','Carrier'];
 export function hash(str) {
   let a = 0x811c9dc5;
@@ -36,6 +37,7 @@ export const warpDuration=.72;
 // Ship positions stay at real-space coordinates for targeting and camera
 // blocking. Only the arrival shot traverses the final jump corridor.
 export function warpOffset(u,t){
+  if(t>u.depart)return clamp((t-u.depart)/warpDuration,0,1)**3*2400;
   const left=clamp((u.arrive-t)/warpDuration,0,1);
   return -(left**3)*(1150+u.length*2);
 }
@@ -112,11 +114,16 @@ export function makeWorld(seed) {
       }
     }
   }
+  const exit=random(seed+'/departure');
+  for(const u of [...world.ships,...world.fighters])u.depart=u.die<timeEnd?Infinity:
+    u.rank===4?168.1:u.rank?exit.range(165.1,167.9):exit.range(164.1,166.4);
   separateFormations(world.ships);
-  planFlights(world);
   world.kills.sort((a,b)=>a.die-b.die);
-  world.events=salvos(world);
   setupFailures(world);
+  planFlights(world);
+  world.events=salvos(world);
+  gravityTorpedo(world);
+  batteries(world);
   return world;
 }
 const orientation = new Euler(0,0,0,'YXZ');
@@ -204,7 +211,7 @@ function route(u,t,p=u.pos) {
   return p;
 }
 const steps=6;
-const pointA=vec(),pointB=vec(),up=vec(0,1,0);
+const pointA=vec(),pointB=vec(),slope=vec();
 // Sample deterministic flight paths with anticipatory separation. The
 // timelines are shared by rendering, targeting, collision and camera replay.
 function planFlights(w){
@@ -222,6 +229,7 @@ function planFlights(w){
     for(const s of w.ships){
       course(s,Math.min(t,s.die));
       s.axis.set(1,0,0).applyQuaternion(s.rot);
+      if(t>=s.die)moveParts(s,t-s.die);
     }
     active.length=0;
     for(const u of w.fighters){
@@ -238,17 +246,18 @@ function planFlights(w){
         if(spot.distanceToSquared(s.pos)>(l*.84+36)**2)continue;
         if(s===u.row.home&&t-u.arrive<1.6)continue;
         const age=Math.max(0,t-s.die);
-        for(let side=age? -1:1;side<=1;side+=2){
-          const half=age?.245:.49;
-          if(age){
-            const spin=side*(.061*Math.min(age,3)+.014*age);
-            tangent.set(Math.cos(spin),Math.sin(spin),0).applyQuaternion(s.rot);
-            d.set(side*(.243+.035*Math.log(1+age)+age*.0016),side*(.016*Math.min(age,4)+age*.0028),
-              age*(.0017*side-.0009)).multiplyScalar(l).applyQuaternion(s.rot).add(s.pos);
+        const parts=age?s.breakup.parts:null;
+        for(let index=0;index<(parts?.length||1);index++){
+          const chunk=parts?.[index];
+          if(chunk?.dead)continue;
+          const half=chunk?chunk.half:.49;
+          if(chunk){
+            tangent.set(1,0,0).applyQuaternion(chunk.q).applyQuaternion(s.rot);
+            d.copy(chunk.center).applyQuaternion(chunk.q).add(chunk.offset).multiplyScalar(l).applyQuaternion(s.rot).add(s.pos);
           }else{tangent.copy(s.axis);d.copy(s.pos);}
           ahead.subVectors(pointB,d);
           const along=ahead.dot(tangent);
-          const wide=(s.f.family?.276:.18)*l+2,high=.12*l+2;
+          const wide=(chunk?chunk.wide:s.f.family?.276:.18)*l+2,high=(chunk?chunk.high:.12)*l+2;
           if(Math.abs(along)>l*half+29)continue;
           ahead.addScaledVector(tangent,-clamp(along,-l*half,l*half));
           const lateral=Math.hypot(ahead.x,ahead.z);
@@ -304,13 +313,22 @@ export function fly(u,t,p=u.pos){
   if(p===u.pos){
     pointA.fromArray(u.path,m*3);
     const v=u.vel.subVectors(pointB,pointA).multiplyScalar(steps/Math.max(1,n-m));
+    if(n>i){
+      const after=Math.min(n+1,Math.ceil(u.die*steps),timeEnd*steps+1);
+      pointA.fromArray(u.path,i*3);pointB.fromArray(u.path,after*3);
+      slope.subVectors(pointB,pointA).multiplyScalar(steps/(after-i));
+      v.lerp(slope,frame-i);
+    }
     u.rot.setFromEuler(orientation.set(.53*Math.sin(u.row.bank+t*.29)+.15*Math.sin(u.phase+t*.46),
       Math.atan2(-v.z,v.x),Math.atan2(v.y, Math.hypot(v.x,v.z))));
   }
   return p;
 }
 export function stepWorld(w,t){
-  for(const ship of w.ships) course(ship,Math.min(t,ship.die));
+  for(const ship of w.ships){
+    course(ship,Math.min(t,ship.die));
+    if(t>=ship.die)moveParts(ship,t-ship.die);
+  }
   for(const u of w.fighters)fly(u,Math.min(t,u.die));
 }
 // Events are a time-indexed score. No random draws during rendering or on frame skips.
@@ -333,7 +351,7 @@ function salvos(w) {
         if(target&&t+dur<gun.die && (large || r()<.51)){
           events.push({t,end:t+dur,gun,target,kind,side:r()<.5?-1:1,at:r.range(-.39,.38),bias:r.range(-1,1)});
         }
-        t+=large?r.range(7.5,15)/(1+.12*gun.rank):r.range(4.5,8.5);
+        t+=large?r.range(5.2,10)/(1+.16*gun.rank):r.range(3.2,6.3);
       }
     }
   }
@@ -345,6 +363,45 @@ function salvos(w) {
   return events.filter(e=>e.kill||!events.some(k=>k.kill&&e.gun===k.gun&&e.end+.55>k.t&&e.t<k.end+.55))
     .sort((a,b)=>a.t-b.t);
 }
+// Staggered mounts give a broadside a readable direction. Reserve a
+// close pass over the guns, followed by counterfire from the opposite ship.
+function batteries(w){
+  const r=random(w.seed+'/batteries');
+  const gun=w.fleets.find(f=>!f.family).ships[0],target=w.fleets[1-gun.f.side].ships[0];
+  const shots=w.events.filter(e=>e.kill||e.gun!==gun||e.t<13.75||e.t>24);
+  shots.push({t:18.46,end:19.44,gun,target,kind:'cannon',at:.22,bias:.5,side:1,featured:true},
+    {t:20.81,end:24.77,gun,target,kind:'missile',at:-.14,bias:.4,side:-1});
+  for(const e of [...shots]){
+    if(e.gun.rank<2||e.kill||!['plasma','cannon','rail'].includes(e.kind)||(!e.featured&&r()>.72))continue;
+    const count=e.gun.rank>=3?3:2;
+    e.mount=0;e.broadside=true;
+    for(let i=1;i<count;i++){
+      const delay=i*(e.featured?.255:.148);
+      if(e.end+delay>=Math.min(e.gun.die,e.target.die))break;
+      shots.push({...e,mount:i,t:e.t+delay,end:e.end+delay,at:clamp(e.at-i*.092,-.421,.424),bias:r.range(-1,1)});
+    }
+  }
+  // Give losses in the fighter screen an incoming round, except for
+  // collisions. Select an interceptor that has the victim in front of it.
+  const destination=vec(),p=vec(),dir=vec();
+  const crashes=new Set(w.collisions.flatMap(c=>[c.u,c.other]));
+  for(const victim of w.fighters){
+    if(!isFinite(victim.die)||crashes.has(victim))continue;
+    const t=victim.die-.59;fly(victim,victim.die,destination);
+    let score=-Infinity,pilot=null;
+    for(const row of w.fleets[1-victim.f.side].squadrons){
+      const fighter=row.members[1+(victim.id%7)];
+      if(fighter.arrive+1>t||fighter.die<victim.die)continue;
+      fly(fighter,t);dir.subVectors(destination,fighter.pos);
+      const distance=dir.length();
+      if(distance<3||distance>275)continue;
+      const weight=p.copy(fighter.vel).normalize().dot(dir.normalize())-distance*.0018;
+      if(weight>score){pilot=fighter;score=weight;}
+    }
+    if(pilot&&score>.06)shots.push({gun:pilot,target:victim,kind:'bolt',t,end:victim.die,at:0,bias:.1,side:1,intercept:true});
+  }
+  w.events=shots.sort((a,b)=>a.t-b.t);
+}
 // A rare gravity torpedo and a collapsing drive use the same local field.
 // Times, centres and capture radii are part of the seeded encounter.
 function setupFailures(w){
@@ -353,13 +410,17 @@ function setupFailures(w){
   for(const u of w.kills){
     u.failure=u.rank===4?'magazine':r.pick(['drive','magazine','fuel','core']);
     if(u.die===107||u.die===137)u.failure='core';
+    makeFracture(u,random(w.seed+'/break/'+u.id));
     if(u.failure==='core'&&u.rank>=3){
       course(u,u.die);
       w.wells.push({t:u.die+.6,p:onHull(u,-.19,0,0),radius:u.length*1.28,source:u});
     }
   }
+  w.torpedoTime=r.range(51,56);
+}
+function gravityTorpedo(w){
   const f=w.fleets.find(f=>f.family),gun=f.ships[0],target=w.fleets[1-f.side].ships[0];
-  const t=r.range(51,56);
+  const t=w.torpedoTime;
   course(target,t);
   const p=onHull(target,.24,.14,.29);
   w.wells.push({t,p,radius:118,source:target,weapon:true});

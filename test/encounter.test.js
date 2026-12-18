@@ -45,3 +45,29 @@ test('seeking into a gravity shot gives the same camera as playing through the c
   stepWorld(w,moment);director(w).update(camera,moment);
   assert.deepEqual(camera.position,before);
 });
+test('fighters can dodge without snapping the chase camera between samples',()=>{
+  for(const seed of ['vesper','rhea','arcturus','sol']){
+    const w=makeWorld(seed),d=director(w),camera=new PerspectiveCamera(50,1.8,.16,9000);
+    for(const start of [25,70,99]){
+      const prev=camera.quaternion.clone();
+      for(let i=0;i<530;i++){
+        const t=start+i/60;stepWorld(w,t);
+        if(d.update(camera,t)!=='escort')continue;
+        if(i)assert.ok(camera.quaternion.angleTo(prev)<.044,seed+' turn at '+t);
+        prev.copy(camera.quaternion);
+      }
+    }
+  }
+});
+test('some wrecks retain their main hull while others shed several independent pieces',()=>{
+  const w=makeWorld('arcturus');
+  const counts=new Set(w.kills.map(u=>u.breakup.parts.length));
+  assert.ok(counts.size>=3);
+  assert.ok(w.kills.some(u=>u.breakup.parts.some(part=>u.breakup.cells.filter(other=>part===other).length>=12)));
+  const core=w.kills.find(u=>u.breakup.core);
+  stepWorld(w,core.die+4);
+  assert.ok(core.breakup.parts.some(g=>g.dead)&&core.breakup.parts.some(g=>!g.dead));
+  for(const g of core.breakup.parts)assert.ok(Math.abs(g.q.length()-1)<1e-6);
+  stepWorld(w,core.die+.04);
+  assert.ok(core.breakup.parts.every(g=>!g.dead));
+});

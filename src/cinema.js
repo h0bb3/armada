@@ -25,7 +25,7 @@ uniform vec2 sunUv;
 uniform float aspect,strength,fade;
 uniform sampler2D sceneDepth;
 uniform vec4 well,flashA,flashB;
-uniform float spin;
+uniform float spin,frontDepth;
 varying vec2 vUv;
 vec3 film(vec3 x){
   x=max(x,vec3(0.));
@@ -51,15 +51,16 @@ void main(){
   vec2 p=vUv-.5,uv=vUv;
   float horizon=0.;
   vec3 disk=vec3(0.);
-  if(well.z>.0001&&texture2D(sceneDepth,uv).r>=well.w-.00003){
+  if(well.z>.0001){
     vec2 delta=(uv-well.xy)*vec2(aspect,1.);
     float r=length(delta)/well.z;
-    if(r<6.){
+    float front=well.w-frontDepth*sqrt(max(0.,1.16-r*r));
+    if(r<6.&&texture2D(sceneDepth,uv).r>=front-.000012){
       vec2 n=delta/max(.000001,length(delta));
       float bend=(1.-smoothstep(3.2,6.,r))*1.56/(.075+r);
       uv-=bend*well.z*n/vec2(aspect,1.);
       // Do not lens the foreground a second time around the event horizon.
-      if(texture2D(sceneDepth,uv).r<well.w-.00003)uv=vUv;
+      if(texture2D(sceneDepth,uv).r<well.w+.4*frontDepth)uv=vUv;
       horizon=1.-smoothstep(.91,1.02,r);
       vec2 plane=mat2(.965,-.26,.26,.965)*delta/well.z;
       float discR=length(plane*vec2(1.,5.8));
@@ -93,7 +94,7 @@ export function cinema(renderer){
   const camera=new T.Camera();
   const bu={source:{value:null},pixel:{value:new T.Vector2()},first:{value:false}};
   const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1}};
-  fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};
+  fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};fu.frontDepth={value:0};
   for(const name of ['well','flashA','flashB'])fu[name]={value:new T.Vector4(0,0,0,0)};
   for(const [i,l] of levels.entries())fu['halo'+i]={value:l.texture};
   function pass(fragmentShader,uniforms){
@@ -135,10 +136,29 @@ export function cinema(renderer){
         const ramp=fieldStrength(age);
         const size=.164*field.radius*eye.projectionMatrix.elements[5]/(2*eye.position.distanceTo(field.p));
         v.w=v.z;v.z=Math.min(.132,size)*ramp;
+        const z=field.p.distanceTo(eye.position),radius=.164*field.radius*ramp;
+        fu.frontDepth.value=(1-v.w)*radius/Math.max(1,z-radius);
       }else v.z=0;
       renderer.setRenderTarget(null);renderer.render(grade,camera);
     }
   };
+}
+
+// Fit a moving camera to just over two seconds of the actual flight.
+// The filtered position and slope depend on battle time alone, including
+// when the pilot dodges a hull or the viewer seeks backwards into a turn.
+const sample=vec();
+function followPath(lead,t,center,heading){
+  center.setScalar(0);heading.setScalar(0);
+  let total=0;
+  for(let i=-8;i<=8;i++){
+    const weight=(1-i*i/81)**2;
+    fly(lead,t+i*.16,sample);
+    center.addScaledVector(sample,weight);
+    heading.addScaledVector(sample,weight*i);
+    total+=weight;
+  }
+  center.divideScalar(total);heading.y*=.77;heading.normalize();
 }
 
 // Prefer a smooth attack run with the battle ahead. Test both the fighter
@@ -147,32 +167,35 @@ function chooseEscort(w,side,start,end){
   const prev=vec(),vel=vec(),axis=vec(),d=vec(),eye=vec();
   let best=-Infinity,lead;
   for(const row of w.fleets[side].squadrons){
-    const u=row.members.find(m=>m.die>end&&m.arrive<start-7);
-    if(!u)continue;
-    let score=0;prev.setScalar(0);
-    for(let t=start;t<end;t+=.42){
-      fly(u,t);vel.copy(u.vel).normalize();
-      eye.copy(u.pos).addScaledVector(vel,-17);eye.y+=4;
-      if(t>start)score-=Math.max(0,.99-vel.dot(prev))*130;
-      prev.copy(vel);
-      score-=u.pos.dot(vel)*.007;
-      score-=Math.max(0,12-u.vel.length())*.35;
-      let near=Infinity;
-      for(const ship of w.ships){
-        if(t>ship.die+5)continue;
-        course(ship,t);axis.set(1,0,0).applyQuaternion(ship.rot);
-        for(const p of [eye,u.pos]){
-          d.subVectors(p,ship.pos);
-          const x=clamp(d.dot(axis),-ship.length*.43,ship.length*.43);
-          d.addScaledVector(axis,-x);
-          const clearance=d.length()-ship.length*.203;
-          near=Math.min(near,clearance);
-          if(clearance<8)score-=45;
+    for(const u of row.members){
+      if(u.die<=end+.92||u.arrive>start-7)continue;
+      let score=0;prev.setScalar(0);
+      for(let t=start;t<end;t+=.31){
+        fly(u,t);followPath(u,t,eye,vel);
+        score-=Math.max(0,eye.distanceTo(u.pos)-1)*2.1;
+        score-=Math.max(0,Math.abs(vel.y)-.67)*42;
+        eye.addScaledVector(vel,-17);eye.y+=4;
+        if(t>start)score-=Math.max(0,.998-vel.dot(prev))*310;
+        prev.copy(vel);
+        score-=u.pos.dot(vel)*.007;
+        score-=Math.max(0,12-u.vel.length())*.35;
+        let near=Infinity;
+        for(const ship of w.ships){
+          if(t>ship.die+5)continue;
+          course(ship,t);axis.set(1,0,0).applyQuaternion(ship.rot);
+          for(const p of [eye,u.pos]){
+            d.subVectors(p,ship.pos);
+            const x=clamp(d.dot(axis),-ship.length*.43,ship.length*.43);
+            d.addScaledVector(axis,-x);
+            const clearance=d.length()-ship.length*.203;
+            near=Math.min(near,clearance);
+            if(clearance<8)score-=45;
+          }
         }
+        score+=Math.max(0,1.3-Math.abs(near-22)/42);
       }
-      score+=Math.max(0,1.3-Math.abs(near-22)/42);
+      if(score>best){lead=u;best=score;}
     }
-    if(score>best){lead=u;best=score;}
   }
   return lead;
 }
@@ -198,7 +221,28 @@ export function director(w) {
     const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+(m.failure==='core'?4.97:3.45));
     const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+4.8);
     let mode=shot;
-    if(anomaly){
+    if(t>=163.8){
+      const ship=w.fleets[w.winner].ships[0],x=(t-163.8)/8.2;
+      onHull(ship,-.68+x*.43,.21+x*.11,.87+narrow*.74,p);
+      onHull(ship,.04+x*.21,.014,0,look);
+      fov=49+narrow*16;roll=.05-.12*x;mode='departure';
+    }else if(i===1){
+      const ship=w.fleets.find(f=>!f.family).ships[0];
+      const target=w.fleets[1-ship.f.side].ships[0];
+      if(t<20.38){
+        const x=(t-16)/4.38;
+        onHull(ship,-.084+.139*x,.145+narrow*.09,.13+.07*narrow-.047*x,p);
+        onHull(ship,.117+.093*x,.076,.008,look);
+        look.lerp(target.pos,.037*smoothstep(x,.19,.76));
+        fov=58+narrow*16;roll=-.04+.08*x;mode='guns';
+      }else{
+        const x=(t-20.38)/4.62;
+        onHull(target,.46-x*.52,.24+x*.1,.49+narrow*.35,p);
+        onHull(target,-.12,.01,.05,look);
+        look.lerp(ship.pos,.119*(1-x));fov=62+narrow*11;roll=.054;
+        mode='incoming';
+      }
+    }else if(anomaly){
       const d=t-anomaly.t;
       look.copy(anomaly.p);p.copy(anomaly.p).add(temp.set(-108+14*d,46+4*d,194+narrow*125));
       fov=48+narrow*10;roll=.08-d*.018;mode='gravity';
@@ -211,7 +255,14 @@ export function director(w) {
       look.copy(ship.pos);
       fov=43+clamp(a,0,8)*2.7;
       roll=.057;mode='fall';
-      if(a>3.45){
+      if(ship.breakup?.core){
+        // The reactor is embedded in the aft keel. View it broadside,
+        // keeping the event horizon between the torn bow and engine bank.
+        onHull(ship,-.39+a*.068,.36+.085*Math.cos(a*.81),ship.f.sign*1.7,p);
+        p.sub(ship.pos).multiplyScalar(1+narrow*.87).add(ship.pos);
+        onHull(ship,-.066-.1*smoothstep(a,-.42,2),0,0,look);
+        fov=44+smoothstep(a,.12,3.8)*7;
+      }else if(a>3.45){
         const winner=w.fleets[w.winner].ships[0];
         const pan=smoothstep(a,3.45,12);
         look.lerp(winner.pos,pan*.88);
@@ -226,10 +277,11 @@ export function director(w) {
       fov=46+narrow*16-u*3;roll=-.032+.053*u;
     }else if(shot==='escort'){
       const lead=opts.lead||flagship;
-      ahead.copy(lead.vel).normalize();
+      if(lead.rank) {other.copy(lead.pos);ahead.copy(lead.vel).normalize();}
+      else followPath(lead,t,other,ahead);
       const side=temp.crossVectors(ahead,camera.up).normalize();
-      look.copy(lead.pos).addScaledVector(ahead,10);look.y+=2.2;
-      p.copy(lead.pos).addScaledVector(ahead,-(14+7*narrow+u*3)).addScaledVector(side,3-5*u);p.y+=5.4;
+      look.copy(other).lerp(lead.pos,.24).addScaledVector(ahead,10);look.y+=2.2;
+      p.copy(other).addScaledVector(ahead,-(14+7*narrow+u*3)).addScaledVector(side,3-5*u);p.y+=5.4;
       fov=59+9*narrow;roll=.08*Math.sin(u*3.1);
     }else if(shot==='pass'){
       const ship=fleet.ships.filter(m=>m.rank>=3&&m.die>cuts[i+1])[0]||flagship;
@@ -254,13 +306,13 @@ export function director(w) {
   }
   // Sample the dolly before the shot begins. Use a single vertical offset
   // for the whole shot to avoid a last-moment swerve when passing a hull.
-  const corrections=new Map(),local=vec(),inv=new T.Quaternion();
+  const corrections=new Map(),local=vec(),sight=vec(),inv=new T.Quaternion();
   function plan(camera,t,mode){
     const i=cuts.findLastIndex(start=>t>=start);
     const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
     const final=mode==='fall'&&i===cuts.length-1;
-    const key=well?'gravity':final?'end':m?'fall'+m.id:i;
+    const key=well?'gravity':final?'end':m?'fall'+m.id:mode+i;
     const aspect=clamp((1.32-camera.aspect)*1.02,0,1);
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
@@ -274,9 +326,21 @@ export function director(w) {
       for(const ship of w.ships){
         if(s>ship.die+8)continue;
         const l=ship.length;
-        local.subVectors(p,ship.pos).applyQuaternion(inv.copy(ship.rot).invert());
+        inv.copy(ship.rot).invert();
+        // Keep a foreground carrier from masking the reactor or the
+        // torpedo. A fixed adjustment for the shot avoids camera bobbing.
+        if((m||well)&&ship!==m&&ship!==well?.source&&ship.rank>=2&&s<ship.die+2){
+          for(let f=.12;f<=.82;f+=.077){
+            sight.lerpVectors(p,look,f).sub(ship.pos).applyQuaternion(inv);
+            if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?.283:.192)+3)continue;
+            const margin=l*.135+4;
+            if(Math.abs(sight.y)>margin+(1-f)*120)continue;
+            barriers.push([(-margin-sight.y)/(1-f),(margin-sight.y)/(1-f)]);
+          }
+        }
+        local.subVectors(p,ship.pos).applyQuaternion(inv);
         if(Math.abs(local.x)>l*.57+4||Math.abs(local.z)>l*.255+4)continue;
-        const h=l*.223+4;
+        const h=l*(mode==='guns'?.115:.223)+4;
         barriers.push([-local.y-h,-local.y+h]);
       }
     }
@@ -296,6 +360,15 @@ export function director(w) {
     const {mode,roll,fov}=compose(camera,t);
     const offset=plan(camera,t,mode);
     camera.position.copy(p);camera.position.y+=offset;
+    if(mode==='fall'){
+      for(const m of w.kills){
+        const age=t-m.die;
+        if(age<0||age>1.8||m.rank<3)continue;
+        const force=Math.exp(-age*2.7)*m.length*.008;
+        camera.position.x+=Math.cos(age*46)*force;
+        camera.position.y+=Math.sin(age*58)*force;
+      }
+    }
     camera.lookAt(look);camera.rotateZ(roll);
     if(Math.abs(camera.fov-fov)>.0001){camera.fov=fov;camera.updateProjectionMatrix();}
     return mode;
