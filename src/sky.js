@@ -1,0 +1,246 @@
+import * as T from 'three';
+import {vec,random} from './world.js';
+
+export const noiseCode = `
+uniform sampler2D randomMap;
+float noise3(vec3 p) {
+  vec3 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  vec2 uv=i.xy+f.xy+vec2(37.,17.)*i.z;
+  vec2 a=textureLod(randomMap,(uv+.5)/256.,0.).rg;
+  return mix(a.x,a.y,f.z);
+}
+float fbm(vec3 p) {
+  float n=0., amp=.52;
+  for(int i=0;i<8;i++){
+    n+=amp*noise3(p); p=p.zxy*2.045+vec3(3.12,11.8,-1.7); amp*=.49;
+  }
+  return n;
+}
+`;
+export function noiseMap(){
+  const data = new Uint8Array(256*256*2), r = random('dust');
+  for(let i=0;i<data.length;i+=2)data[i]=r()*256;
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++)
+    data[2*(256*y+x)+1]=data[2*((x+37)%256+256*((y+17)%256))];
+  const tex=new T.DataTexture(data,256,256,T.RGFormat);
+  tex.minFilter=tex.magFilter=T.LinearFilter;
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  tex.needsUpdate=true;
+  return tex;
+}
+export const quadVert = `varying vec2 vUv;
+void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`;
+const bakeFrag = noiseCode+`
+varying vec2 vUv;
+uniform vec3 offset, dust, mist, haze;
+uniform float angle;
+void main(){
+  vec2 a=(vUv-.5)*vec2(6.2831853,3.14159265);
+  vec3 d=vec3(sin(a.x)*cos(a.y),sin(a.y),-cos(a.x)*cos(a.y));
+  vec3 p=d*3.4+offset;
+  float belt=abs(dot(d,normalize(vec3(angle,1.,.28))));
+  float sheet=exp(-belt*belt*7.5);
+  vec3 warp=vec3(fbm(p),fbm(p+21.4),fbm(p+5.25));
+  vec3 q=p+1.62*warp;
+  float gas=fbm(q*1.63);
+  float veil=fbm(q*3.7+warp*2.7);
+  float grit=fbm(q*14.);
+  float ridges=abs(gas-.48);
+  float cut=fbm(p*2.7+2.7*warp);
+  float band=exp(-belt*belt*2.25)*(.4+.9*warp.z);
+  float fog=pow(clamp((gas-.22)*1.78,0.,1.),2.)*(.25+sheet);
+  float tendril=pow(max(0.,1.-ridges*4.4),5.)*.18;
+  float cloud=(fog+tendril*band)*(.5+grit)*(.7+veil)*(.18+1.24*sheet);
+  vec3 color=mix(mist,dust,smoothstep(.35,.68,warp.y));
+  color=mix(color,haze,smoothstep(.48,.75,veil)*.74);
+  vec3 nebula=color*cloud*mix(.08,1.3,smoothstep(.30,.59,cut));
+  nebula+=mist*pow(veil,4.)*band*.45;
+  nebula+=haze*pow(max(0.,cut-.22),3.)*sheet*.69;
+  float stars=pow(noise3(d*1390.),13.)*.42+pow(noise3(d*794.),12.)*.35;
+  nebula+=vec3(.57,.72,1.)*stars*pow(veil,2.)*(.14+sheet*1.7);
+  // Store dark values with more precision on 8-bit hardware.
+  gl_FragColor=vec4(sqrt(clamp(nebula,0.,1.)),1.);
+}`;
+// The same continuous 3D field is sampled on a sphere, with a second
+// independent atmosphere layer. No seam at the longitude discontinuity.
+const planetFrag=noiseCode+`
+varying vec2 vUv;
+uniform vec3 offset;
+uniform float bands;
+void main(){
+  vec2 a=(vUv-.5)*vec2(6.2831853,3.14159265);
+  vec3 d=vec3(sin(a.x)*cos(a.y),sin(a.y),-cos(a.x)*cos(a.y));
+  vec3 p=d*4.3+offset;
+  float curl=fbm(p*1.35);
+  vec3 q=p+vec3(fbm(p+13.),curl,fbm(p+29.))*1.41;
+  float n=fbm(q*1.87);
+  float terrain=fbm(p*.84+.48*curl);
+  float clouds=fbm(q*3.6+1.28*n);
+  float stria=fbm(vec3(q.x*.74,25.*p.y+curl*6.+n*9.,q.z*.74));
+  float high=fbm(q*15.+clouds);
+  float sea=terrain+.104*(n-.5)+.086*(high-.5);
+  float land=smoothstep(.508,.518,sea);
+  float atmosphere=smoothstep(.49,.74,n*.56+clouds*.32+high*.12);
+  float lat=d.y*22.+curl*1.8+clouds;
+  float jet=.4+.2*sin(lat)+.13*sin(3.2*lat)+.4*(stria-.4);
+  gl_FragColor=vec4(mix(land*(.46+.33*high+.21*clouds),jet,bands),
+    mix(atmosphere,clamp(stria*.9+.24*sin(lat*4.)+.4*clouds-.28,0.,1.),bands),
+    high*.45+clouds*.55,1.);
+}`;
+function bake(renderer,uniforms,fragmentShader,width) {
+  const target=new T.WebGLRenderTarget(width,width/2,{depthBuffer:false,wrapS:T.RepeatWrapping,
+    minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms,vertexShader:quadVert,fragmentShader,depthTest:false}));
+  quad.frustumCulled=false;
+  renderer.setRenderTarget(target);renderer.render(quad,new T.Camera());renderer.setRenderTarget(null);
+  quad.material.dispose();quad.geometry.dispose();
+  return target;
+}
+const skyVert=`varying vec3 ray;
+void main(){
+  ray=position;
+  vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*ray,1.);
+  gl_Position=p.xyww;
+}`;
+const skyFrag=`
+varying vec3 ray;
+uniform sampler2D deepMap, globe;
+uniform vec3 sun,planet,tint,surface,cloud,ringN,moon,moonB;
+uniform float size, dustBands, spin,seed,moonSize,ringWidth;
+uniform mat3 tilt;
+uniform bool screenOutput;
+vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
+vec3 globeColor(vec2 uv){
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  dx.x-=round(dx.x);dy.x-=round(dy.x);
+  return textureGrad(globe,uv,dx,dy).rgb;
+}
+vec3 hash33(vec3 p){
+  p=fract(p*vec3(.1031,.1030,.0973));
+  p+=dot(p,p.yxz+33.33);
+  return fract((p.xxy+p.yxx)*p.zyx);
+}
+vec3 stars(vec3 d,float k,float threshold,float scale){
+  vec3 p=d*k+seed;
+  vec3 c=floor(p),r=hash33(c);
+  float f=length(fract(p)-.12-.76*r);
+  float br=fract(98.32*r.x+65.53*r.y);
+  float v=smoothstep(threshold,1.,br);
+  float sz=scale*(.47+.5*r.z);
+  float l=exp(-f*f/(sz*sz));
+  return mix(vec3(.4,.72,1.3),vec3(1.,.75,.52),r.z)*v*(l*2.4+.064*exp(-f*f/(sz*sz*10.)));
+}
+float rings(float r){
+  float t=(r-1.15)*ringWidth;
+  float a=smoothstep(0.,.115,t)*(1.-smoothstep(.84,1.,t));
+  float streak=.065*sin(109.*t+seed)+.045*sin(t*377.+sin(t*160.)*2.)+.042*sin(t*721.+seed);
+  a*=.49+.15*sin(21.*t+seed)+.09*sin(43.*t+seed)+streak;
+  a*=1.-.94*smoothstep(.49,.5,t)*(1.-smoothstep(.55,.559,t));
+  a*=1.-.84*smoothstep(.74,.742,t)*(1.-smoothstep(.751,.754,t));
+  return a+.10*smoothstep(1.02,1.026,t)*(1.-smoothstep(1.028,1.034,t));
+}
+vec3 satellite(vec3 col,vec3 d,vec3 center,float radius){
+  float q=dot(d,center);
+  vec3 delta=d*q-center;float h=length(delta)/radius;
+  if(h>1.||q<0.)return col;
+  vec3 n=delta/radius-d*sqrt(max(0.,1.-h*h));
+  vec3 tex=globeColor(coord(n));
+  vec3 light=normalize(sun-.74*center+vec3(.03,.27,0.));
+  float sunlit=pow(max(0.,dot(n,light)),.84);
+  return vec3(.005,.007,.014)+vec3(.76,.67,.59)*sunlit*(.05+tex.x*.33+tex.z*.48)
+    +vec3(.064,.12,.19)*pow(h,13.)*max(0.,dot(n,light)+.24);
+}
+void main(){
+  vec3 d=normalize(ray);
+  vec2 uv=coord(d);
+  vec3 bg=texture2D(deepMap,uv).rgb;
+  vec3 col=vec3(.0015,.003,.009)+bg*bg;
+  col+=stars(d,156.,.69,.105)+stars(d,395.,.79,.138)*.55+stars(d,78.,.83,.083)*1.85;
+  float sd=length(d-sun);
+  vec3 warm=vec3(1.,.62,.29);
+  col+=warm*(.018/(.014+sd*sd*3.)+.39*exp(-sd*12.)+4.*exp(-sd*87.));
+  col+=vec3(6.,4.7,3.7)*(1.-smoothstep(.013,.015,sd));
+  col=satellite(col,d,moonB,moonSize*.58);
+  float q=dot(d,planet);
+  vec3 delta=d*q-planet;
+  float h=length(delta)/size;
+  float hit=100.;
+  if(q>0.){
+    vec3 terminator=normalize(delta);
+    float day=clamp(dot(terminator,sun)+.32,.0,1.);
+    col+=tint*pow(day,.74)*(.52*exp(-abs(h-1.)*43.)+.14*exp(-abs(h-1.)*8.));
+    if(h<1.){
+      float z=sqrt(max(0.,1.-h*h));
+      vec3 n=delta/size-d*z;
+      hit=q-z*size;
+      vec3 m=tilt*n;
+      vec2 uvP=coord(m)+vec2(spin,0.);
+      vec3 tex=globeColor(uvP);
+      vec3 key=normalize(sun-planet*.74+vec3(.04,.19,0.));
+      float shade=dot(n,key);
+      float lit=smoothstep(-.16,.5,shade);
+      float diff=pow(max(shade,0.),.67);
+      float shadow=-dot(n,ringN)/dot(key,ringN);
+      if(shadow>0.)diff*=1.-.72*rings(length(n+key*shadow));
+      vec3 sea=mix(surface,tint,.24)*(.25+.64*tex.b);
+      vec3 land=surface*(1.15+tex.b*1.6)+vec3(.16,.095,.044);
+      vec3 base=mix(sea,land,tex.r);
+      base=mix(base,cloud,smoothstep(.04,1.,tex.g)*.93);
+      float shine=pow(max(0.,dot(reflect(-sun,n),-d)),24.)*(1.-tex.r)*(1.-tex.g);
+      float atm=pow(1.-z,3.);
+      vec3 night=vec3(.002,.004,.013)+tint*.024*(.2+tex.b)+base*.013;
+      col=night+base*(.69*diff+.036*lit)+shine*vec3(1.,.72,.45)*.34;
+      col+=tint*(.065*lit+.075*pow(1.-abs(shade),5.)+atm*.8*(.06+day));
+      col+=vec3(.74,.86,1.)*pow(1.-z,10.)*(.04+day)*1.7;
+    }
+  }
+  float dist=dot(planet,ringN)/dot(d,ringN);
+  if(dist>0. && dist<hit){
+    vec3 v=(d*dist-planet)/size;
+    float r=length(v);
+    if(r>1.15 && r<2.1){
+      float s=dot(v,sun);
+      float light=s<0.?smoothstep(.92,1.08,length(v-s*sun)):1.;
+      vec3 c=mix(vec3(.7,.57,.45),tint,.37)*(.07+light*(.38+.14*sin(32.*r)));
+      col=mix(col,c,rings(r)*dustBands);
+    }
+  }
+  col=satellite(col,d,moon,moonSize);
+  if(screenOutput) col=pow(col/(1.+col),vec3(.455));
+  gl_FragColor=vec4(col,1.);
+}`;
+const palettes = [
+  [0x12386a,0x542a55,0xd78d76,0x398fd4,0x16416a,0xb7d7e4],
+  [0x12435c,0x263571,0x6bb2cd,0x4ab6d1,0x174354,0xe9d9b8],
+  [0x1e3663,0x693248,0xce7f5a,0xe58645,0x7f3724,0xffd0a6],
+  [0x293d68,0x2d2860,0x8882d7,0x858df8,0x2b275c,0xcdc4fb],
+  [0x132d61,0x265077,0xb87347,0x42a3ff,0x173b6d,0xc0e2ff]
+];
+export function createSky(scene,renderer,world,randomMap,small){
+  const r=world.r;
+  const [mist,dust,haze,tint,surface,cloud]=r.pick(palettes).map(hex=>new T.Color(hex));
+  const bands=r()<.43?1:0, sun=vec(r.range(.79,.88),r.range(.018,.19),r.range(-.59,-.41)).normalize();
+  const planet=vec(r.range(.06,.34),r.range(.12,.34),-1).normalize();
+  const angle=r.range(-.41,.4);
+  const tilt=new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationZ(angle));
+  const ringN=vec(Math.sin(angle),Math.cos(angle),r.range(.28,.65)).normalize();
+  const size=r.range(.31,.445);
+  const fields={randomMap,mist,dust,haze,tint,surface,cloud,planet,sun,tilt,ringN,angle:r.range(-.53,.61),
+    offset:vec(r()*91,r()*73,r()*63),size,bands,dustBands:r.range(.39,.91),spin:0,
+    seed:r()*49,moonSize:r.range(.042,.078),screenOutput:false,
+    moon:vec(.62,r.range(.13,.36),-.92).normalize(),moonB:vec(-.35,.028,-.93).normalize(),
+    ringWidth:r.range(1.21,2.38)};
+  const uniforms=Object.fromEntries(Object.entries(fields).map(([k,value])=>[k,{value}]));
+  const deep=bake(renderer,uniforms,bakeFrag,small?2048:4096);
+  const globe=bake(renderer,uniforms,planetFrag,small?1024:2048);
+  uniforms.deepMap={value:deep.texture};uniforms.globe={value:globe.texture};
+  const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
+    uniforms,vertexShader:skyVert,fragmentShader:skyFrag,side:T.BackSide,depthWrite:false,depthTest:false}));
+  sky.frustumCulled=false;sky.renderOrder=-9999;scene.add(sky);
+  world.sun=sun;
+  return {
+    update(t,xr){uniforms.spin.value=t*.00012;uniforms.screenOutput.value=xr;},
+    dispose(){scene.remove(sky);sky.geometry.dispose();sky.material.dispose();deep.dispose();globe.dispose();}
+  };
+}

@@ -1,0 +1,123 @@
+import * as T from 'three';
+import {makeWorld,stepWorld,nextSeed,timeEnd,smoothstep,clamp} from './world.js';
+import {createSky,noiseMap} from './sky.js';
+import {armada} from './ships.js';
+import {effects} from './effects.js';
+import {cinema,director} from './cinema.js';
+import {controls} from './controls.js';
+import {soundtrack} from './sound.js';
+
+const $=id=>document.getElementById(id);
+const query=new URLSearchParams(location.search);
+const touch=matchMedia('(pointer:coarse)').matches;
+const small=touch||innerWidth<700;
+const canvas=$('space');
+function fail(message) {
+  $('splash').hidden=true;$('hud').hidden=true;
+  $('error').hidden=false;$('error').textContent=message;
+}
+async function start(){
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  if(!gl){fail('Armada needs WebGL 2. Enable hardware acceleration or try a different browser.');return;}
+  const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false});
+  renderer.info.autoReset=false;
+  renderer.debug.onShaderError=(gl,program,vs,fs)=>{
+    const info=[gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs)].join(' ');
+    console.error(info);fail('Unable to render the scene. '+info);
+  };
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
+  const post=cinema(renderer),noise=noiseMap();
+  const audio=soundtrack(), ui=controls({eye,canvas,touch,renderer,audio,next,seek,toggle});
+  let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
+  let timing=0,average=0,slow=0,fast=0,fullHeight;
+  const manual=query.has('test');
+  const stats={};
+  function resize(){
+    const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
+    eye.aspect=innerWidth/innerHeight;eye.updateProjectionMatrix();
+    fullHeight=Math.max(2,Math.round(innerHeight*base*scale));
+    if(!renderer.xr.isPresenting)post.resize(Math.max(2,Math.round(innerWidth*base*scale)),fullHeight,!small&&scale>.9);
+  }
+  function toggle(value=!paused){
+    paused=value;ui.pause(paused);audio.pause(paused);prev=0;
+  }
+  function seek(value){t=clamp(value,0,timeEnd-.01);audio.seek(t);}
+  function next(seed=nextSeed()){
+    const url=new URL(location.href);url.searchParams.set('seed',seed);
+    history.replaceState(null,'',url);
+    sky?.dispose();ships?.dispose();fx?.dispose();
+    w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
+    ships=armada(scene,w);fx=effects(scene,w,noise);dir=director(w);t=0;
+    audio.battle(w);ui.battle(w);
+    prev=0;toggle(false);
+  }
+  const metrics=[],gpu=[],pending=[];
+  const timer=query.has('bench')&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  function adapt(dt){
+    if(manual||dt>.2||dt<=0||renderer.xr.isPresenting)return;
+    timing+=dt;frames++;
+    if(timing>=1.55){
+      average=frames/timing;frames=timing=0;
+      slow=average<51?slow+1:0;fast=average>57?fast+1:0;
+      let nextScale=scale;
+      if(slow>=2)nextScale=Math.max(.56,scale*(average<35?.76:.88));
+      if(fast>=6)nextScale=Math.min(1,scale+.056);
+      if(nextScale!==scale){scale=nextScale;resize();slow=fast=0;}
+    }
+  }
+  function draw(now){
+    const xr=renderer.xr.isPresenting;
+    const elapsed=prev?Math.max(0,(now-prev)/1000):0;prev=now;
+    const dt=Math.min(.09,elapsed);
+    adapt(elapsed);
+    const old=t;
+    if(!paused)t+=dt*dir.speed(t);
+    if(t>=timeEnd)next();
+    stepWorld(w,t);
+    mode=ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
+    if(!xr)eye.updateWorldMatrix(true,false);
+    const low=scale<.83||small||xr;
+    renderer.info.reset();
+    sky.update(t,xr);
+    const flashes=fx.update(t,eye,fullHeight,low);
+    ships.update(t,xr,flashes);
+    if(!paused)audio.update(old,t,eye,dt,mode);
+    if(timer&&pending.length<20){
+      const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
+    }
+    if(xr)renderer.render(scene,eye);
+    else post.render(scene,eye,w.sun,1-smoothstep(t,timeEnd-2.2,timeEnd));
+    if(timer){
+      if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))gl.endQuery(timer.TIME_ELAPSED_EXT);
+      while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){
+        const q=pending.shift();
+        if(!gl.getParameter(timer.GPU_DISJOINT_EXT)&&gpu.length<36000)gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);
+        gl.deleteQuery(q);
+      }
+    }
+    ui.update(t,paused,now);
+    if(first){
+      $('splash').style.opacity=0;
+      setTimeout(()=>$('splash').hidden=true,550);
+      first=false;
+    }
+    Object.assign(stats,{t,mode,paused,scale,average,seed:w.seed,draws:renderer.info.render.calls,
+      triangles:renderer.info.render.triangles,hdr:post.hdr,flashes:flashes[0].power+flashes[1].power,
+      audio:audio.status(),camera:eye.position.toArray()});
+    if(query.has('bench')&&elapsed>0&&metrics.length<36000)metrics.push(elapsed*1000);
+  }
+  window.addEventListener('resize',resize);
+  document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||paused);});
+  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
+  canvas.addEventListener('webglcontextrestored',()=>location.reload());
+  renderer.xr.addEventListener('sessionend',resize);
+  resize();next(query.get('seed')?.slice(0,64)||nextSeed());
+  if(manual||query.has('bench')){
+    window.armada={stats,metrics,gpu,
+      frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
+      next,get world(){return w;},eye,renderer,audio,ui};
+  }
+  if(manual){draw(0);$('splash').hidden=true;}
+  else renderer.setAnimationLoop(draw);
+}
+start().catch(e=>{console.error(e);fail(String(e));});

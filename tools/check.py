@@ -1,0 +1,105 @@
+"""Exercise the actual page in Chrome, including audio, navigation and touch."""
+import argparse, base64, json, statistics, time
+from capture import launch,handle,sync_playwright,Path
+
+def inspect(page, url, errors):
+    handle(page)
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    page.on('console',lambda msg: errors.append(msg.text) if msg.type=='error' else None)
+    page.goto(url)
+    page.wait_for_function('window.armada?.stats.mode!==undefined')
+    page.wait_for_timeout(650)
+    assert page.locator('#error').is_hidden()
+    assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+    assert page.evaluate('!!new URL(location.href).searchParams.get("seed")')
+
+def stats(p):return p.evaluate('armada.stats')
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--url',default='http://127.0.0.1:8765/')
+    parser.add_argument('--secs',type=int,default=10)
+    parser.add_argument('--size',default='1920x1080')
+    args=parser.parse_args()
+    width,height=map(int,args.size.split('x'))
+    out=Path('review');out.mkdir(exist_ok=True)
+    errors=[]
+    with sync_playwright() as pw:
+        browser=launch(pw)
+        p=browser.new_page(viewport={'width':width,'height':height},locale='sv-SE',permissions=['clipboard-read','clipboard-write'])
+        inspect(p,args.url+'?bench&seed=rhea',errors)
+        print('Start',stats(p),flush=True)
+        assert stats(p)['audio']=='off'
+        p.locator('#sound').click()
+        p.wait_for_function('armada.stats.audio==="running"')
+        p.evaluate("""()=>{
+          const chunks=[];
+          const r=window.rec=new MediaRecorder(armada.audio.record());
+          r.ondataavailable=e=>chunks.push(e.data);
+          window.clip=new Promise(resolve=>r.onstop=()=>{
+            const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
+            reader.readAsDataURL(new Blob(chunks,{type:'audio/webm'}));
+          });
+          r.start();armada.metrics.length=0;
+        }""")
+        p.wait_for_timeout(args.secs*1000)
+        data=p.evaluate('()=>{rec.stop();return clip}')
+        (out/'sound.webm').write_bytes(base64.b64decode(data))
+        frames=p.evaluate('armada.metrics.slice(5)')
+        frames.sort()
+        gpu=p.evaluate('armada.gpu.slice(10)')
+        if gpu:print('GPU ms',round(statistics.mean(gpu),2),'p99',round(sorted(gpu)[int(.99*len(gpu))],2),flush=True)
+        print('Performance',len(frames),round(1000/statistics.mean(frames),1),'fps. p50/95/99/max (ms)',[round(frames[int((len(frames)-1)*i)],1) for i in (.5,.95,.99,1)],stats(p),flush=True)
+        p.mouse.move(90,60)
+        p.locator('#pause').click()
+        p.wait_for_timeout(200)
+        frozen=stats(p)['t']
+        p.wait_for_timeout(400)
+        assert frozen==stats(p)['t']
+        p.locator('#free').click()
+        p.mouse.move(300,300);p.mouse.down();p.mouse.move(560,330,steps=8);p.mouse.up()
+        p.keyboard.down('w');p.wait_for_timeout(850);p.keyboard.up('w')
+        assert stats(p)['mode']=='free'
+        p.screenshot(path=out/'free.png')
+        p.locator('#director').click();p.locator('#share').click()
+        print('Link',p.evaluate('navigator.clipboard.readText()'),flush=True)
+        p.locator('#help').click()
+        assert p.locator('#guide').is_visible()
+        p.locator('#close').click()
+        p.locator('#pause').click()
+        p.locator('#sound').click()
+        p.wait_for_function('armada.stats.audio==="off"')
+        p.evaluate("""()=>{const bar=document.querySelector('#seek');bar.value=171.55;bar.dispatchEvent(new Event('input'))}""")
+        p.wait_for_function('armada.stats.seed!=="rhea"')
+        seed=stats(p)['seed']
+        print('Auto transition',seed,flush=True)
+        p.locator('#next').click()
+        p.wait_for_function('(seed)=>armada.stats.seed!==seed',arg=seed)
+        assert stats(p)['mode']=='dawn'
+        p.close()
+        p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,locale='sv-SE',device_scale_factor=2)
+        inspect(p,args.url+'?bench&seed=sol',errors)
+        p.screenshot(path=out/'touch.png')
+        p.locator('#free').tap()
+        p.wait_for_timeout(150)
+        assert p.locator('#stick').is_visible()
+        p.screenshot(path=out/'touch-fly.png')
+        xy=p.locator('#stick').bounding_box()
+        assert xy['y']>0
+        pos=stats(p)['camera']
+        cdp=p.context.new_cdp_session(p)
+        point={'x':xy['x']+51,'y':xy['y']+14,'id':1}
+        cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[point]})
+        cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[point,{'x':230,'y':280,'id':2}]})
+        p.wait_for_timeout(510)
+        cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        assert stats(p)['camera']!=pos
+        p.locator('#director').tap()
+        p.locator('#next').tap()
+        p.wait_for_function('armada.stats.seed!=="sol"')
+        p.locator('#help').tap();p.screenshot(path=out/'help.png')
+        browser.close()
+        print('errors',errors,flush=True)
+        assert not errors
+
+if __name__=='__main__':main()

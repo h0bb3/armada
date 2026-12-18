@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#030715">
+<meta name="description" content="Drift through a procedural battle in deep space. Two fleets, a cinematic camera and an original score for every encounter.">
+<title>Armada</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%2307101f'/%3E%3Cpath fill='white' d='M20 3 2 35 17 26 20 12 23 26 38 35Z'/%3E%3C/svg%3E">
+<style>/* STYLE */</style>
+</head>
+<body>
+<canvas id="space" aria-label="Armada"></canvas>
+<div id="splash"><i></i><span>ARMADA</span></div>
+<div id="error" hidden role="alert"></div>
+<div id="hud">
+<header>
+  <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
+  <div class="tools">
+    <button id="xr" hidden>VR</button>
+    <button id="sound" class="pill" data-icon="mute"><span>Sound off</span></button>
+    <button id="help" data-icon="help" aria-label="Controls"></button>
+    <button id="full" data-icon="full" aria-label="Fullscreen"></button>
+  </div>
+</header>
+<footer>
+  <div id="location">
+    <div class="title"><h1 id="sector"></h1><button id="share" data-icon="link" aria-label="Copy battle link"></button></div>
+    <div class="names"><span id="one"></span><i></i><span id="two"></span></div>
+  </div>
+  <div id="modes">
+    <div class="switch">
+      <button id="director" data-icon="camera" aria-pressed="true"><span>Director</span></button>
+      <button id="free" data-icon="flight" aria-pressed="false"><span>Free flight</span></button>
+    </div>
+    <button id="next" class="pill" data-icon="next"><span>Next battle</span></button>
+  </div>
+  <div class="scrub">
+    <button id="pause" data-icon="pause" aria-label="Pause"></button>
+    <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
+    <time id="clock">0:00</time>
+  </div>
+</footer>
+</div>
+<aside id="toast" role="status"></aside>
+<div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
+<dialog id="guide">
+<button id="close" aria-label="Close" data-icon="close"></button>
+<h2>Flight controls</h2>
+<p id="info"></p>
+<dl id="shortcuts"></dl>
+<label id="level"><span>Music</span><input type="range" min="0" max="1" step=".01" value=".8" id="music"></label>
+<label id="fxlevel"><span>Effects</span><input type="range" min="0" max="1" step=".01" value=".8" id="sfx"></label>
+</dialog>
+<script type="module" src="./armada.js?v=REVISION"></script>
+</body></html>

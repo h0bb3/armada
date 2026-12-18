@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#030715">
+<meta name="description" content="Drift through a procedural battle in deep space. Two fleets, a cinematic camera and an original score for every encounter.">
+<title>Armada</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%2307101f'/%3E%3Cpath fill='white' d='M20 3 2 35 17 26 20 12 23 26 38 35Z'/%3E%3C/svg%3E">
+<style>*{box-sizing:border-box}
+:root{color-scheme:dark;--glass:rgba(7,14,25,.58);--edge:rgba(221,238,255,.25);--pad:clamp(20px,3.3vw,64px)}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030715;color:#f5f8ff;font:16px/1.35 "Segoe UI",Arial,sans-serif;user-select:none;touch-action:none}
+[hidden]{display:none!important}
+#space,#hud,#splash,#touch{position:fixed;inset:0;width:100%;height:100%;display:block}
+#space{touch-action:none}
+#splash{z-index:10;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;background:#030715;letter-spacing:.55em;font-weight:600;transition:opacity .45s;pointer-events:none}
+#splash i{width:32px;height:32px;border:1px solid #fff4;border-top-color:white;border-radius:50%;animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#error{position:fixed;inset:30% 10%;text-align:center;z-index:20}
+#hud,#touch{pointer-events:none}
+#hud{display:flex;flex-direction:column;justify-content:space-between;transition:opacity .5s}
+.idle #hud{opacity:0}
+.idle,.idle #space{cursor:none}
+.idle #hud button,.idle #hud input{pointer-events:none}
+header,footer,.brand,.tools,.title,.names,#modes,.switch,button,.scrub,#toast{display:flex;align-items:center}
+header,footer{width:100%;padding-inline:max(var(--pad),env(safe-area-inset-left)) max(var(--pad),env(safe-area-inset-right));justify-content:space-between}
+header{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:7vh;background:linear-gradient(#00071799,transparent)}
+.brand{gap:14px;font-weight:600;font-size:1.04rem;letter-spacing:.41em;text-shadow:0 2px 6px #000b}
+.brand svg{width:36px;height:33px;filter:drop-shadow(0 1px 5px #0008)}
+button,input{pointer-events:auto;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{border:1px solid transparent;height:42px;min-width:42px;padding:0 9px;border-radius:50px;background:transparent;justify-content:center;gap:9px;font-weight:500;font-size:.90625rem;white-space:nowrap;transition:background .18s,color .18s,border-color .18s}
+button:hover{background:#b4d7ff21}
+button:focus-visible,input:focus-visible{outline:2px solid #89e0ff;outline-offset:3px}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.tools{gap:7px;filter:drop-shadow(0 2px 4px #0005)}
+.pill,.switch,#xr,.rise button{background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(16px)}
+.pill,#xr{padding-inline:17px}
+.pill:hover,#xr:hover{background:#213146ba;border-color:#ffffff72}
+#sound{margin-right:5px}
+#sound[aria-pressed=true] svg{color:#8ce4ff}
+footer{padding-top:12vh;padding-bottom:max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,5,14,.32) 31%,#010610c9);flex-wrap:wrap;row-gap:15px;align-items:flex-end}
+#location{text-shadow:0 2px 7px #000;min-width:0}
+.title{gap:8px}
+h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-spacing:.012em;margin:0}
+#share{opacity:.74;min-width:36px;padding:0 6px;height:36px}
+#share:hover{opacity:1}
+#share svg{width:18px;height:18px}
+.names{margin-top:9px;gap:13px;font-size:.84375rem;letter-spacing:.11em;text-transform:uppercase;font-weight:500}
+.names span{display:flex;align-items:center;gap:8px}
+.names b{font-weight:400;color:#dce7f1bd;font-size:.8125rem;font-variant-numeric:tabular-nums;letter-spacing:.035em}
+.names svg{width:16px;height:15px;fill:var(--f);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--f) 62%,transparent))}
+.names i{height:13px;width:1px;background:#c8ddf050;transform:rotate(23deg)}
+#modes{gap:14px}
+.switch{border-radius:48px;padding:4px;gap:2px}
+.switch button{padding-inline:16px;height:38px;color:#d1d9e3}
+.switch button[aria-pressed=true]{color:#091322;background:#eef5fb}
+#next{height:48px}
+.scrub{gap:12px;width:100%;height:26px}
+#pause{margin-left:-11px;height:32px;min-width:32px;padding:0 8px}
+#pause svg{width:16px;height:16px}
+input[type=range]{accent-color:#e4f3ff}
+#seek{flex:1;appearance:none;background:transparent;min-width:40px;height:24px;margin:0;border:0}
+#seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,#f3f8ff var(--elapsed,0%),#ebf3ff45 var(--elapsed,0%))}
+#seek::-webkit-slider-thumb{appearance:none;width:8px;height:8px;border-radius:100%;background:#fff;margin-top:-3px}
+#seek::-moz-range-track{height:2px;background:#ebf3ff45}
+#seek::-moz-range-progress{height:2px;background:#f3f8ff}
+#seek::-moz-range-thumb{width:8px;height:8px;border:none;background:#fff}
+time{font-variant-numeric:tabular-nums;font-size:.8125rem;color:#d1dbeb}
+#toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:24%;background:#060d19dd;padding:11px 20px;max-width:95vw;width:max-content;text-align:center;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .22s,transform .25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+dialog{padding:30px;border-radius:22px;color:white;border:1px solid var(--edge);background:#07101dea;backdrop-filter:blur(26px);max-width:min(440px,93vw);max-height:90dvh;touch-action:pan-y}
+dialog::backdrop{background:#0007}
+dialog h2{margin:0;font-weight:500;font-size:1.6rem}
+#close{position:absolute;top:15px;right:15px}
+dialog p,dd{color:#becde0}
+dl{margin-block:20px;border-block:1px solid var(--edge);padding-block:14px}
+dl>div,dialog label{display:flex;align-items:center;justify-content:space-between;margin-block:7px;gap:14px}
+dd{margin:0;text-align:right}
+dialog input{width:53%}
+#stick,.rise{position:absolute;bottom:calc(178px + env(safe-area-inset-bottom));pointer-events:auto;touch-action:none}
+#stick{width:104px;height:104px;border:1px solid #fff6;background:#10253766;border-radius:50%;left:18px;display:grid;place-items:center}
+#stick i{display:block;width:40px;height:40px;background:#fff9;border-radius:50%}
+.rise{right:18px;display:grid;gap:10px}
+.rise button{height:48px;width:48px}
+@media(max-width:800px){
+  .brand{gap:9px;font-size:.875rem;letter-spacing:.31em}.brand svg{width:30px}
+  .tools{gap:2px}.tools button{min-width:38px;padding-inline:8px}#sound{padding-inline:11px}
+  #next span{display:none}#next{width:48px;padding:0}#modes{gap:9px}
+  .switch button{padding-inline:12px}footer{row-gap:11px}
+}
+@media(max-width:650px){
+  :root{--pad:18px}
+  header{padding-top:max(env(safe-area-inset-top),16px)}
+  .brand{font-size:.77rem;letter-spacing:.25em}.brand svg{width:26px}
+  .tools button{height:39px;min-width:36px}#sound{margin-right:1px}#sound span{font-size:.8125rem}
+  footer{padding-bottom:max(12px,env(safe-area-inset-bottom));row-gap:13px}
+  #location{width:100%}.names{margin-top:4px;font-size:.75rem}
+  #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
+  .scrub{height:19px}#toast{bottom:34%}#stick,.rise{bottom:calc(205px + env(safe-area-inset-bottom))}
+}
+@media(max-width:375px){#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
+@media(max-height:520px) and (orientation:landscape){
+  header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
+  #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
+  #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
+}
+</style>
+</head>
+<body>
+<canvas id="space" aria-label="Armada"></canvas>
+<div id="splash"><i></i><span>ARMADA</span></div>
+<div id="error" hidden role="alert"></div>
+<div id="hud">
+<header>
+  <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
+  <div class="tools">
+    <button id="xr" hidden>VR</button>
+    <button id="sound" class="pill" data-icon="mute"><span>Sound off</span></button>
+    <button id="help" data-icon="help" aria-label="Controls"></button>
+    <button id="full" data-icon="full" aria-label="Fullscreen"></button>
+  </div>
+</header>
+<footer>
+  <div id="location">
+    <div class="title"><h1 id="sector"></h1><button id="share" data-icon="link" aria-label="Copy battle link"></button></div>
+    <div class="names"><span id="one"></span><i></i><span id="two"></span></div>
+  </div>
+  <div id="modes">
+    <div class="switch">
+      <button id="director" data-icon="camera" aria-pressed="true"><span>Director</span></button>
+      <button id="free" data-icon="flight" aria-pressed="false"><span>Free flight</span></button>
+    </div>
+    <button id="next" class="pill" data-icon="next"><span>Next battle</span></button>
+  </div>
+  <div class="scrub">
+    <button id="pause" data-icon="pause" aria-label="Pause"></button>
+    <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
+    <time id="clock">0:00</time>
+  </div>
+</footer>
+</div>
+<aside id="toast" role="status"></aside>
+<div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
+<dialog id="guide">
+<button id="close" aria-label="Close" data-icon="close"></button>
+<h2>Flight controls</h2>
+<p id="info"></p>
+<dl id="shortcuts"></dl>
+<label id="level"><span>Music</span><input type="range" min="0" max="1" step=".01" value=".8" id="music"></label>
+<label id="fxlevel"><span>Effects</span><input type="range" min="0" max="1" step=".01" value=".8" id="sfx"></label>
+</dialog>
+<script type="module" src="./armada.js?v=461837f09d0d"></script>
+</body></html>
