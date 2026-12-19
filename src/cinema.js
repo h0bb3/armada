@@ -188,7 +188,11 @@ function chooseEscort(w,side,start,end){
         score-=Math.max(0,eye.distanceTo(u.pos)-1)*2.1;
         score-=Math.max(0,Math.abs(vel.y)-.67)*42;
         eye.addScaledVector(vel,-17);eye.y+=4;
-        if(t>start)score-=Math.max(0,.998-vel.dot(prev))*310;
+        if(t>start){
+          const cosine=vel.dot(prev);
+          score-=Math.max(0,.998-cosine)*310;
+          if(cosine<.91)score-=10000;
+        }
         prev.copy(vel);
         score-=u.pos.dot(vel)*.007;
         score-=Math.max(0,12-u.vel.length())*.35;
@@ -222,6 +226,7 @@ export function director(w) {
   const shots=['dawn','pass','escort','wide','duel','dawn','pass','escort','wide','duel','escort','pass','wide','dawn','duel','end'];
   for(const [i,mode] of shots.entries()){
     if(mode==='escort')choices[i].lead=chooseEscort(w,choices[i].side,cuts[i],cuts[i+1]);
+    choices[i].raid=w.highlights.find(e=>e.end>=cuts[i]&&e.end<cuts[i+1]);
   }
   const look=vec(),p=vec(),ahead=vec(),other=vec(),temp=vec();
   function compose(camera,t){
@@ -285,6 +290,19 @@ export function director(w) {
         look.lerp(winner.pos,pan*.88);
         p.addScaledVector(temp.set(-.39,.24,.46),len*pan);
       }
+    }else if(opts.raid){
+      const {target:ship,system}=opts.raid;
+      const zone=ship.systems[system];
+      const aft=system==='drive',guns=system==='guns',bridge=system==='command';
+      const growth=1+.64*narrow;
+      // Move from the incoming track to the exposed module. For propulsion
+      // keep the camera trailing the rolling engine bank.
+      p.set(aft?-.94+.31*u:guns?.52-.87*u:bridge?-.51+.57*u:.8-.51*u,
+        aft?.31+.24*u:guns?.34:bridge?.72:.50,
+        aft?.45+.37*u:guns?.64:bridge?-.59:.88);
+      p.multiplyScalar(growth*ship.length).applyQuaternion(ship.rot).add(ship.pos);
+      onHull(ship,zone.x*.83,bridge?.08:.048,zone.z*.72,look);
+      fov=(guns?51:48)+narrow*14;roll=(u-.5)*.11;mode='system';
     }else if(shot==='dawn'){
       const s=fleet.sign;
       const reveal=smoothstep(t,3.6,10.6);
@@ -306,6 +324,14 @@ export function director(w) {
       onHull(ship,-.19+.78*u,.037,.008,look);
       look.lerp(foe.pos,.088);
       fov=58+7*narrow;roll=-.09+.13*u;
+    }else if(i===9){
+      // The flagship has lost the network. Hold the line of battle in
+      // frame as the carrier withdraws and its escorts scatter.
+      const ship=w.fleets[1-w.winner].ships[0];
+      p.copy(ship.pos).addScaledVector(temp.set(-.84+u*.88,.55,.98).applyQuaternion(ship.rot),
+        ship.length*(1+.58*narrow));
+      look.copy(ship.pos).lerp(w.fleets[w.winner].ships[0].pos,.19-.12*narrow);
+      fov=56+8*narrow;mode='retreat';
     }else if(shot==='duel'){
       const featured=w.kills.find(s=>s.die>cuts[i]+2 && s.die<cuts[i]+12 && s.rank>=2) || flagship;
       other.copy(w.fleets[1-featured.f.side].ships[0].pos);
@@ -346,7 +372,7 @@ export function director(w) {
         inv.copy(ship.rot).invert();
         // Keep a foreground carrier from masking the reactor or the
         // torpedo. A fixed adjustment for the shot avoids camera bobbing.
-        if((m||well)&&ship!==m&&ship!==well?.source&&ship.rank>=2&&s<ship.die+2){
+        if((m||well||mode==='system')&&ship!==m&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
           for(let f=.12;f<=.82;f+=.077){
             sight.lerpVectors(p,look,f).sub(ship.pos).applyQuaternion(inv);
             if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?.283:.192)+3)continue;
@@ -398,5 +424,9 @@ export function director(w) {
     }
     return 1;
   }
-  return {update,speed};
+  function subject(t){
+    const i=cuts.findLastIndex(start=>t>=start);
+    return choices[i].lead;
+  }
+  return {update,speed,subject};
 }

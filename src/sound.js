@@ -255,6 +255,9 @@ export function soundscape(){
       const loss=e.shield.collapse;
       play(dest,t,loss?'quench':'shield',p*(loss?1.14:.76),r,loss?.92:s.doppler);
       if(loss)sweep(dest,t,r,p*1.85,.16,.12,1.44,r.range(1650,2470),345,1.47);
+    }else if(hit&&e.system==='drive'){
+      play(dest,t,'vent',p*.81,r,.83);
+      sweep(dest,t,r,p*.93,.24,.31,1.8,2310,525,1.16);
     }else if(hit){
       const material=bolt?'arc':energy||e.kind==='flak'?'vent':'steel';
       play(dest,t,material,p*(shell?.87:.42),r,s.doppler);
@@ -360,7 +363,7 @@ export function soundscape(){
         nextShot=now+variation('spacing',e.t).range(.045,.127);
       }
       const impact=e.shield?.at??e.end;
-      if(impact>old&&impact<=t&&(!e.kill||e.shield))weapon(e,eye,now,true);
+      if(!e.miss&&(impact===e.t?impact>=old:impact>old)&&impact<=t&&(!e.kill||e.shield))weapon(e,eye,now,true);
     }
     for(const fighter of w.fighters){
       if(fighter.die>old&&fighter.die<=t&&fighter.pos.distanceToSquared(eye.position)<3900)explosion(fighter,eye,now);

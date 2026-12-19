@@ -69,12 +69,12 @@ varying vec3 breachInfo;
 varying float internalFace,lip;
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
-varying float damage,blackout;
+varying float damage,blackout,faults;
 void main(){
   vent=nozzle;
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
-  damage=wreck;blackout=state.x;
+  damage=wreck;blackout=mod(state.x,4.);faults=floor(state.x*.25);
   float rowId=state.w;
   internalFace=step(31.5,zone);lip=0.;
   cut=cavity;
@@ -128,7 +128,7 @@ varying float internalFace,lip;
 varying vec4 cut;
 varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
-varying float damage,blackout;
+varying float damage,blackout,faults;
 uniform vec3 key,sideColor,burstA,burstB;
 uniform vec3 starColor,nebula,planetLight,planetDir;
 uniform float planetLimb;
@@ -184,6 +184,7 @@ void main(){
     glow+=casing*(.82*exp(-abs(r-.74)*8.)+.22*exp(-abs(r-.92)*22.));
     float ready=(1.-smoothstep(.85,1.,r))*exp(-damage*5.);
     if(blackout>0.)ready*=.038;
+    if(mod(faults,2.)>.5)ready=0.;
     vec3 ionHue=sideColor.r>sideColor.b?vec3(1.,.165,.026):vec3(.023,.361,1.);
     color=vec3(.016,.023,.029)+vec3(.046,.052,.059)*casing;
     color+=ready*(ionHue*glow+vec3(.21,.42,.56)*exp(-r*r*18.)+vec3(.29,.34,.39)*exp(-abs(r-.49)*71.));
@@ -243,6 +244,7 @@ void main(){
     }
   }else{
     if(blackout>0.)color*=.014+.986*smoothstep(0.,.09,abs(vLocal.x+.5-blackout*.7)-.45);
+    if(faults>1.5)color*=.045;
     if(damage>0.)color*=exp(-damage*5.);
   }
   if(cut.w>0.&&cutDist<.071){

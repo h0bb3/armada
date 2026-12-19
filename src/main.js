@@ -105,7 +105,7 @@ async function start(){
         gl.deleteQuery(q);
       }
     }
-    ui.update(t,paused,now);
+    ui.update(t,paused,now,mode,mode==='escort'?dir.subject(t):null);
     if(first){
       $('splash').style.opacity=0;
       setTimeout(()=>$('splash').hidden=true,550);

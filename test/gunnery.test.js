@@ -8,6 +8,7 @@ import {cannon,design} from '../src/hulls.js';
 import {removed} from '../src/breach.js';
 import {bindGuns,looseGun} from '../src/turretDamage.js';
 import {strength} from '../src/shields.js';
+import {deckZone,integrity,disrupted} from '../src/tactics.js';
 
 function equip(w){
   for(const f of w.fleets){
@@ -79,7 +80,8 @@ test('shields stop live rounds on the surface, exhaust, recharge and leave torpe
   const cover=w.events.find(e=>e.cover);
   assert.ok(cover.shield.deflect);
   assert.ok(strength(cover.target,0)>strength(w.ships.find(u=>u.rank===1),0));
-  assert.ok(w.events.filter(e=>e.kind==='missile'||e.blocked).every(e=>!e.shield));
+  assert.ok(w.events.filter(e=>e.kind==='missile').every(e=>!e.shield?.deflect));
+  assert.ok(w.events.filter(e=>e.blocked).every(e=>!e.shield));
   const gravity=w.events.find(e=>e.kind==='gravity');
   assert.equal(strength(gravity.target,gravity.end),0);
   const kinds=new Set();
@@ -104,6 +106,50 @@ test('shields stop live rounds on the surface, exhaust, recharge and leave torpe
   }
   const through=w.events.find(e=>!e.shield&&e.hit&&e.target.rank&&e.kind==='rail'&&!e.kill&&e.end<75);
   seek(through.end+.01);assert.ok(through.target.wounds.includes(through));
+});
+test('guided runs hit independent deck zones and disable the corresponding systems on both hull families',()=>{
+  for(const seed of ['arcturus','vesper','rhea']){
+    const w=makeWorld(seed);equip(w);
+    stepWorld(w,161);prepareFire(w,161);
+    assert.ok(w.ships.filter(u=>u.rank>=3).every(u=>Object.keys(u.systems).length===4));
+    for(const e of w.raids){
+      assert.ok(e.hit&&!e.blocked);
+      const u=e.target;
+      stepWorld(w,e.end);prepareFire(w,e.end);
+      if(e.miss){
+        assert.ok(!u.strikes.includes(e));
+        assert.ok(u.pos.clone().sub(e.miss).distanceTo(e.hit.end)<1e-6);
+        assert.ok(u.pos.distanceTo(e.hit.end)>u.length*.5);
+        continue;
+      }
+      const point=e.hit.localB,zone=u.systems[e.system];
+      assert.ok(point.y>-.14,'intersected the deck');
+      assert.equal(deckZone(u,point.x,point.z),zone);
+      assert.ok(!e.shield?.deflect&&u.strikes.includes(e));
+      assert.ok(integrity(zone,e.end-.001)>integrity(zone,e.end));
+      if(e.end<zone.down)continue;
+      assert.equal(integrity(zone,e.end),0);
+      if(e.system==='guns'){
+        const shots=w.events.filter(a=>a.gun===u&&a.t>e.end);
+        assert.ok(shots.length&&shots.every(a=>a.blocked));
+      }else if(e.system==='shield'){
+        assert.equal(strength(u,e.end+48),0);
+        assert.ok(!w.events.some(a=>a.target===u&&a.shield?.at>e.end));
+      }else if(e.system==='command'){
+        assert.ok(disrupted(u,e.end));
+        if(u.rank===4)assert.ok(u.f.ships.every(s=>disrupted(s,e.end)));
+      }else{
+        const pos=u.pos.clone(),rot=u.rot.clone(),vel=u.vel.clone();
+        stepWorld(w,e.end+9);
+        assert.ok(pos.addScaledVector(vel,9).distanceTo(u.pos)<1e-5);
+        assert.ok(rot.angleTo(u.rot)>.4);
+      }
+    }
+    const loser=w.fleets[1-w.winner];
+    assert.ok(w.events.filter(e=>e.focus&&e.gun.f===loser&&e.hit).length>20);
+    assert.ok(!w.events.some(e=>e.focus&&e.gun.f===loser&&e.t>=loser.blackout));
+    assert.ok(loser.wings.some(u=>u.die>loser.ships[0].die));
+  }
 });
 test('fracture waits for the pressure front and lighter sections accelerate harder',()=>{
   const w=makeWorld('arcturus'),u=w.kills.at(-1),parts=u.breakup.parts;

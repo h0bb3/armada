@@ -511,7 +511,14 @@ export function effects(scene,w,randomMap) {
     p.lerpVectors(start,end,frac);
     const h=Math.sin(frac*Math.PI);
     p.y+=h*(e.bias*47+18+j*10+7*Math.sin(frac*10+j));
-    p.z+=h*(e.side*(38+j*12)+5*Math.sin(frac*17+j*.41));return p;
+    p.z+=h*(e.side*(38+j*12)+5*Math.sin(frac*17+j*.41));
+    if(e.system){
+      // Roll over the target and dive onto the selected deck zone.
+      axis.set(0,1,0).applyQuaternion(e.target.rot);
+      tangent.copy(end).addScaledVector(axis,(1-frac)*e.target.length*2.7);
+      p.lerp(tangent,smoothstep(frac,.63,1));
+    }
+    return p;
   }
   const normal=vec(),axis=vec(),anchor=vec(),tangent=vec(),prev=vec(),scratch=vec();
   const fieldPoint=vec(),fieldNormal=vec(),bounce=vec();
@@ -567,7 +574,7 @@ export function effects(scene,w,randomMap) {
     if(e.shield)ricochet(e,t,low,laser&&e.shield.deflect);
     if(rocket&&impact<1.6){
       const count=low?18:32;
-      for(let j=0;j<(e.gun.rank>=3?5:3);j++){
+      for(let j=0;j<(e.system?1:e.gun.rank>=3?5:3);j++){
         const f=q-j*.043;
         if(f<0)break;
         missile(e,Math.min(f,1),a,j);
@@ -758,6 +765,63 @@ export function effects(scene,w,randomMap) {
       }
     }
   }
+  function failures(u,t,low){
+    const {guns,shield,drive,command}=u.systems,L=u.length;
+    for(const zone of [guns,shield,drive,command]){
+      if(!zone.hits.length||t<zone.hits[0].end)continue;
+      const down=t>=zone.down,age=t-(down?zone.down:zone.hits[0].end);
+      const hit=zone.hits[down?1:0].hit;
+      if(!hit||removed(u,hit.localB,t))continue;
+      transform(u,hit.localB,anchor);
+      const heat=(down?1:.46)*Math.exp(-age*.105),seed=u.id%107;
+      if(heat>.03){
+        dot(anchor,L*.064,ember,heat*(1.3+.39*Math.sin(13*age)),1,(age*.39)%1,seed);
+        for(let i=0;i<(low?3:6);i++){
+          const d=shards[i+seed],q=(age*.53+d.delay*2)%1;
+          a.copy(anchor).addScaledVector(d.dir,L*.12*q);a.y+=L*q*.121;
+          dot(a,L*(.031+q*.079),soot,heat,7,q,d.spin);
+        }
+      }
+      if(!down)continue;
+      if(zone===guns&&age<3.6){
+        for(const [i,pivot] of u.model.pivots.entries()){
+          const dt=age-.27*i;
+          if(dt<0||dt>1.59||removed(u,pivot,t))continue;
+          transform(u,pivot,a);
+          dot(a,L*(.054+.042*dt),gold,2.4*(1-dt/1.59)**2,1,dt/1.59,seed+i);
+          b.copy(a).addScaledVector(axis.set(0,Math.sign(pivot.y),0).applyQuaternion(u.rot),L*.1*dt);
+          line(a,b,.38,ember,1.8-dt,1);
+        }
+      }else if(zone===drive&&age<19){
+        axis.set(-1,0,0).applyQuaternion(u.rot);
+        for(const [i,port] of u.engines.entries()){
+          const noise=.5+.5*Math.sin(14.2*age+i*13+2*Math.sin(age*7.7));
+          const power=noise**3*Math.exp(-age*.18);
+          onHull(u,port.x,port.y,port.z,a);
+          b.copy(a).addScaledVector(axis,L*(.12+power*.27));
+          line(a,b,L*port.size*.48,ice,power*4.7,1);
+          dot(a,L*port.size*1.22,white,power*2.3);
+          for(let j=0;j<4;j++){
+            const d=shards[i*5+j],q=(age*1.36+d.delay*2)%1;
+            b.copy(a).addScaledVector(axis,L*q*.29).addScaledVector(d.dir,L*.11*q);
+            dot(b,L*q*.067,smoke,(1-q)*.96,7,q,d.spin);
+          }
+        }
+      }else if((zone===command||zone===shield)&&age<3.3){
+        const c=zone===command?gold:ice;
+        const fade=1-age/3.3;
+        dot(anchor,L*.33,c,fade,4,Math.sqrt(1-fade));
+        for(let j=0;j<5;j++){
+          prev.copy(anchor);
+          for(let k=1;k<=7;k++){
+            const d=shards[(Math.floor(age*18)+j*13+k)%160];
+            a.copy(anchor).addScaledVector(shards[j+seed].dir,L*k*.052).addScaledVector(d.dir,L*.035);
+            line(prev,a,.16,c,fade*3);prev.copy(a);
+          }
+        }
+      }
+    }
+  }
   function update(t,camera,height,low,xr) {
     field.reset(low);
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
@@ -771,7 +835,8 @@ export function effects(scene,w,randomMap) {
       if(age>=0){detonate(u,age,low);continue;}
       if(t<u.arrive+2.8||t>=u.depart-1.15)arrival(u,t);
       if(t<u.arrive||t>=u.depart)continue;
-      for(const nozzle of u.engines){
+      if(u.systems)failures(u,t,low);
+      if(!u.systems||t<u.systems.drive.down)for(const nozzle of u.engines){
         const {x,y,z,size}=nozzle;
         onHull(u,x,y,z,a);onHull(u,x-size*.71,y,z,b);
         const radius=u.length*size;

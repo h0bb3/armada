@@ -15,6 +15,27 @@ def inspect(page, url, errors):
 
 def stats(p):return p.evaluate('armada.stats')
 
+def check_director(browser,url,errors):
+    for width,height,locale,seed,loss in [(390,844,'sv-SE','vesper','Flottkontakt bruten'),
+                                           (1280,720,'en-GB','arcturus','Fleet link lost')]:
+        p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=width<600)
+        inspect(p,url+'?test&seed='+seed,errors)
+        for t in (85.3,37,39.6,46.6,66.1,83.8,85.3):
+            p.evaluate('t=>armada.frame(t)',t)
+            assert stats(p)['mode']=='system' and p.locator('#intel').is_visible()
+            label=p.locator('#action').bounding_box()
+            assert label and label['x']>=0 and label['x']+label['width']<width
+            assert label['y']>50 and label['y']+label['height']<height-90
+        assert p.locator('#action').text_content()==loss
+        p.keyboard.press('h')
+        p.evaluate('armada.frame(85.3)')
+        assert p.locator('#intel').is_hidden()
+        p.keyboard.press('h')
+        p.keyboard.press('f')
+        p.evaluate('armada.frame(85.3)')
+        assert p.locator('#intel').is_hidden()
+        p.close()
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
@@ -120,6 +141,8 @@ def main():
         p.locator('#next').tap()
         p.wait_for_function('armada.stats.seed!=="sol"')
         p.locator('#help').tap();p.screenshot(path=out/'help.png')
+        p.close()
+        check_director(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)
         assert not errors

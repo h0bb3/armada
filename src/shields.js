@@ -5,6 +5,7 @@ const capacity=[0,35,56,89,138];
 const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39};
 const delay=4.5, refill=25;
 export function strength(u,t){
+  if(t>=u.systems?.shield.down)return 0;
   const max=capacity[u.rank],last=u.shieldLog.findLast(h=>h.at<=t);
   if(!last)return max;
   const charge=Math.min(max,last.left+Math.max(0,t-last.at-delay)*max/refill);
@@ -36,9 +37,10 @@ export function shields(w){
   const at=e=>e.kind==='lance'&&!e.kill?e.t:e.end;
   for(const e of [...w.events].sort((a,b)=>at(a)-at(b))){
     const u=e.target;
-    if(!u.rank||!e.hit||e.kind==='missile'||e.end>u.die||e.t>=e.gun.die)continue;
-    const time=at(e),charge=strength(u,time);
-    const overload=e.kill||e.kind==='gravity';
+    const generator=e.system==='shield'&&e.end===u.systems.shield.down;
+    if(!u.rank||!e.hit||e.kind==='missile'&&!generator||e.end>u.die||e.t>=e.gun.die)continue;
+    const time=at(e),charge=strength(u,generator?time-1e-6:time);
+    const overload=generator||e.kill||e.kind==='gravity';
     if(!charge&&!overload)continue;
     const target={...u,pos:vec(),rot:new T.Quaternion(),vel:vec()};
     course(target,time);

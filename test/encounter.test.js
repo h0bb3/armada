@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeWorld,warpDuration,warpOffset,firstShot,vec,stepWorld} from '../src/world.js';
+import {makeWorld,warpDuration,warpOffset,firstShot,vec,stepWorld,course,fly} from '../src/world.js';
 import {fragmentPosition,fieldStrength,fieldDuration} from '../src/gravity.js';
 import {director} from '../src/cinema.js';
 import {PerspectiveCamera} from 'three';
@@ -35,6 +35,31 @@ test('debris is captured only when in range and rewinding reproduces its orbit',
   assert.equal(flight(15,48),true);
   assert.deepEqual(out,position);
   assert.equal(fieldStrength(0),0);assert.equal(fieldStrength(2),1);assert.equal(fieldStrength(fieldDuration),0);
+});
+test('screen forms wedges and hunting flights pursue the opposing escorts',()=>{
+  const w=makeWorld('vesper');
+  for(const f of w.fleets){
+    const groups=f.ships.filter(u=>u.rank===2);
+    for(const lead of groups){
+      const wing=f.ships.filter(u=>u.maneuver.lead===lead);
+      assert.equal(wing.length,2);
+      assert.ok(wing.every(u=>u.link===lead.link));
+      assert.equal(wing[0].maneuver.flank,wing[1].maneuver.flank);
+    }
+    const hunter=f.squadrons.find(row=>row.mission==='hunt');
+    assert.equal(hunter.prey.mission,'escort');
+    assert.notEqual(hunter.prey.home.f,f);
+    const tracking=hunter.members.filter(u=>{
+      const t=u.arrive+18,foe=hunter.prey.members[u.k];
+      if(t>=u.die||t>=foe.die)return false;
+      return fly(u,t,vec()).distanceTo(fly(foe,t-1.05-Math.abs(u.wing)*.19,vec()))<48;
+    });
+    assert.ok(tracking.length>=3);
+    assert.ok(w.events.some(e=>e.intercept&&e.gun.f===f&&e.gun.row.prey===e.target.row&&e.end<e.target.die));
+    const ship=f.ships[0];
+    course(ship,19);const original=ship.rot.clone();
+    course(ship,48);assert.ok(original.angleTo(ship.rot)>.56);
+  }
 });
 test('seeking into a gravity shot gives the same camera as playing through the cut',()=>{
   const w=makeWorld('sol'),d=director(w),camera=new PerspectiveCamera(50,1.8,.16,9000);

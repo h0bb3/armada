@@ -15,11 +15,13 @@ function pose(u,t){
 }
 // Intersect actual plating in model space. Cache the welded local hit so
 // scorch marks and fragments stay on the same panel as the target moves.
-function trace(target,source,at,bias,hit,t){
+function trace(target,source,at,bias,hit,t,system){
   const position=target.model.geo.attributes.position;
   ray.origin.subVectors(source,target.pos).applyQuaternion(inv.copy(target.rot).invert()).divideScalar(target.length);
+  if(system)ray.origin.set(system.x,.63,system.z);
   for(const x of [at,at*.46,-.17]){
     dest.set(x,target.f.family?-.003:.001,bias*.019);
+    if(system)dest.set(system.x,-.15,system.z);
     ray.direction.subVectors(dest,ray.origin).normalize();
     let best=Infinity;
     for(const solid of target.model.solids){
@@ -83,6 +85,7 @@ export function clearShot(model,index,vector){
 }
 function resolve(e){
   if(e.hit||e.blocked)return;
+  if(e.gun.systems&&(e.kind==='lance'?e.end:e.t)>=e.gun.systems.guns.down){e.blocked=true;return;}
   for(const previous of e.overlap||[])resolve(previous);
   const from=pose(e.gun,e.t),target=pose(e.target,e.end);
   const local=vec(),normal=vec(),normalB=vec(),localB=vec();
@@ -90,12 +93,15 @@ function resolve(e){
   let mount=-1;
   if(e.gun.rank)pivot.copy(from.pos);
   else transform(from,nose,pivot);
-  if(e.kind==='flak'||e.intercept){
+  if(e.miss){
+    local.set(0,0,0);normal.set(0,1,0);
+  }else if(e.kind==='flak'||e.intercept){
     local.set(0,e.intercept?0:.35,0);normal.set(0,1,0);
-  }else trace(target,pivot,e.at,e.bias,{local,normal},e.end);
+  }else trace(target,pivot,e.at,e.bias,{local,normal},e.end,e.deck);
   if(e.kind==='lance')trace(target,pivot,clamp(e.at+e.side*.154,-.33,.33),e.bias,{local:localB,normal:normalB},e.end);
   else {localB.copy(local);normalB.copy(normal);}
   const end=e.field?.clone()||transform(target,localB,vec());
+  if(e.miss)end.sub(e.miss);
   let launch;
   if(rocket){
     // Missiles clear the outboard launch bay before turning to acquire.
@@ -167,7 +173,7 @@ export function prepareFire(w,t){
     if(e.end+18<t||e.gun.die<e.t||e.target.die<e.end)continue;
     if(e.blocked)continue;
     if(e.gun.rank&&e.hit.mount>=0&&e.t-1.6<=t&&t<=e.end+1.48)e.gun.orders.push(e);
-    if(e.shield?.deflect)continue;
+    if(e.shield?.deflect||e.miss)continue;
     if(e.kind==='ion'&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
     if(!e.field&&e.target.rank&&t>=e.end&&!removed(e.target,e.hit.localB,t)){
       if(t<e.end+7.5)e.target.strikes.push(e);
@@ -202,6 +208,10 @@ export function layGun(u,index,t,point,tube,baseRot=race){
   if(damage){
     const train=smoothstep(t,u.breach.time-1.6,u.breach.time);
     yaw+=(damage.yaw-yaw)*train;pitch+=(damage.pitch-pitch)*train;
+  }
+  if(u.systems&&t>=u.systems.guns.down){
+    const limp=smoothstep(t-u.systems.guns.down,0,1.72);
+    pitch+=(-.16-pitch)*limp;
   }
   attitude(u,base,yaw,pitch,baseRot,tube);
   if(order&&t>order.t&&order.kind!=='lance'){

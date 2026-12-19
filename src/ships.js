@@ -71,7 +71,10 @@ export function armada(scene,w,renderer,noise){
     b.mesh.setMatrixAt(i,matrix.compose(position,q,scale.setScalar(u.length)));
     b.attrs.wreck.setX(i,age);
     const cut=u.breach,elapsed=cut?Math.max(0,t-cut.time):0;
-    b.attrs.state.setXYZW(i,u.ion||0,elapsed,half,u.slot||0);
+    // The ion sweep is always shorter than four units. Pack persistent
+    // failures above it without spending another instanced attribute.
+    const faults=u.systems?(t>=u.systems.drive.down?4:0)+(t>=u.systems.command.down?8:0):0;
+    b.attrs.state.setXYZW(i,(u.ion||0)+faults,elapsed,half,u.slot||0);
     if(elapsed){
       const {x,y,z}=cut.center;
       b.attrs.cavity.setXYZW(i,x,y,z,cutRadius(cut,t));

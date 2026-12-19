@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {clamp,timeEnd,vec,finale} from './world.js';
+import {clamp,timeEnd,vec,finale,smoothstep} from './world.js';
+import {integrity} from './tactics.js';
 const $=id=>document.getElementById(id);
 const paths={
   mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',
@@ -242,8 +243,56 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   }
   const homeRotation=new T.Quaternion();
   let stamp=-1;
-  function update(time,stopped,now){
+  const intel=$('intel'),pin=intel.querySelector('circle'),point=vec(),unit=$('unit'),action=$('action');
+  const zones={guns:L('Gunnery','Vapen'),shield:L('Shield generator','Sköldgenerator'),
+    drive:L('Propulsion','Drivning'),command:L('Command','Ledning')};
+  const outcomes={guns:L('Battery silenced','Batteri utslaget'),shield:L('Shields down','Sköld utslagen'),
+    drive:L('Drifting','Driver fritt'),command:L('Fleet link lost','Flottkontakt bruten')};
+  const missions={escort:L('Escort','Eskort'),hunt:L('Pursuit','Förföljande'),strike:L('Attack run','Anfall')};
+  function annotate(mode,pilot){
+    // Keep a single leader line clear of the controls. Explicitly hiding
+    // the interface also hides annotations during a clean screening.
+    if(free||session||last===-Infinity||guide.open){intel.toggleAttribute('hidden',true);return;}
+    let u,caption,from,to;
+    if(mode==='system'){
+      const e=w.highlights.find(h=>t>=h.t&&t<h.end+3.46);
+      if(!e?.hit){intel.toggleAttribute('hidden',true);return;}
+      u=e.target;from=e.t;to=e.end+3.46;
+      const zone=u.systems[e.system],hp=integrity(zone,t);
+      caption=hp?zones[zone.key]+'  ·  '+hp+'%':outcomes[zone.key];
+      point.copy(e.hit.localB).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+    }else if(mode==='retreat'){
+      u=w.fleets[1-w.winner].ships[0];from=89.4;to=94;
+      point.copy(u.pos);caption=L('Withdrawing','Drar sig undan');
+    }else if(pilot){
+      u=pilot;from=t<34?25.5:t<80?70.5:99.5;to=from+3.4;
+      const home=u.row.home;
+      const linked=t<Math.min(home.die,home.link.down,u.f.blackout);
+      caption=linked?missions[u.row.mission]:L('Link lost','Kontakt förlorad');
+      point.copy(u.pos);
+    }else{intel.toggleAttribute('hidden',true);return;}
+    if(t<from||t>to){intel.toggleAttribute('hidden',true);return;}
+    point.project(eye);
+    const x=(point.x+1)*innerWidth/2,y=(1-point.y)*innerHeight/2;
+    if(point.z>1||x<10||x>innerWidth-10||y<30||y>innerHeight-35){intel.toggleAttribute('hidden',true);return;}
+    intel.toggleAttribute('hidden',false);
+    intel.style.opacity=.93*smoothstep(t,from,from+.4)*(1-smoothstep(t,to-.66,to));
+    intel.style.setProperty('--ink',u.f.light);
+    pin.setAttribute('cx',x);pin.setAttribute('cy',y);
+    const left=clamp(x-innerWidth*.235,20,innerWidth-196);
+    const top=clamp(y-Math.min(155,innerHeight*.22),Math.min(88,innerHeight*.21),innerHeight-115);
+    const dx=left+84-x,dy=top+26-y,len=Math.hypot(dx,dy)||1;
+    $('leader').setAttribute('d',`M${x+dx*10/len} ${y+dy*10/len} L${left+84} ${top+26} h-84`);
+    const title=u.f.name+'   /   '+(pilot?L('Wing ','Grupp ')+(pilot.row.index+1):
+      u.rank===4?L('Flagship','Flaggskepp'):L('Battleship','Slagskepp'));
+    if(unit.textContent!==title)unit.textContent=title;
+    if(action.textContent!==caption)action.textContent=caption;
+    unit.setAttribute('x',left);unit.setAttribute('y',top);
+    action.setAttribute('x',left);action.setAttribute('y',top+18);
+  }
+  function update(time,stopped,now,mode,pilot){
     t=time;
+    annotate(mode,pilot);
     if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
        !document.querySelector('#hud :focus-visible'))document.body.classList.add('idle');
     if(!scrub){

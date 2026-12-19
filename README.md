@@ -32,6 +32,10 @@ In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the turret 
 
 At 0:55 a gravity torpedo tears guns off the deck and cuts through the barrels of neighbouring mounts. Watch the bow drift away as the lens fades. A drive collapses around 1:48 and the carrier's magazine detonates at 2:37. In [Vesper](https://h0bb3.github.io/armada/?seed=vesper), a glancing strike at 0:51 exposes a curved wall of molten decks and venting gas. The director slows down for major losses. VR uses a physical sphere and glow for the gravity well. Screen views also get gravitational lensing, depth-aware lens flares and a five-level bloom pass.
 
+Cruisers lead pairs of destroyers around the flanks. Fighters screen the carriers or pursue enemy escorts. Ship sections concentrate fire while their command links hold. Battleships and carriers turn broadside, dodge incoming torpedoes and withdraw after critical damage.
+
+The director briefly marks a targeted subsystem and its remaining integrity. Watch for the shield generator at 0:38, the gun battery at 0:46, the drifting battleship at 1:05 and the loss of flagship communications at 1:24. A broken generator prevents recharging. A severed command link breaks up coordinated fire and formations. Press H for a clean view. Free flight and VR stay clear of tactical overlays.
+
 ## Development
 
 Use a current Node.js release with npm. GitHub Pages serves the committed `docs/` directory on `main`.
