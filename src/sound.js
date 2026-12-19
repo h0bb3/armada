@@ -9,7 +9,7 @@ export function soundscape(){
   let ctx,master,out,noise,w,voices,recording;
   const intakes=new Map();
   let transient;
-  let enabled=false,paused=false,level=.82,cut='',lastSfx=0,reset=false;
+  let enabled=false,paused=false,level=.82,cut='',nextShot=0,reset=false;
   const prev=vec(),velocity=vec(),right=vec(),rel=vec(),motion=vec(),blast=vec();
   function send(node,dest){
     if(voices)voices.route(node,dest);
@@ -29,39 +29,81 @@ export function soundscape(){
     g.setValueAtTime(amp,t+attack+hold);g.exponentialRampToValueAtTime(.00001,t+attack+hold+tail);
     return a;
   }
-  // Noise-driven resonances of a flexing hull. The initial pressure front,
-  // structural slap and long sub tail all have independent decay constants.
-  // Render once into PCM so large salvos never allocate oscillators.
-  const bank=[];
-  function makeImpact(seed,base,seconds,tension){
+  // Swept, noise-excited resonators. Cache several different bends per
+  // material so a salvo needs just one pooled source per moving texture.
+  const bank={};
+  function texture(seed,seconds,attack,from,to,width,metal){
     const rate=ctx.sampleRate,r=random(seed),count=Math.round(seconds*rate);
     const buffer=ctx.createBuffer(1,count,rate),data=buffer.getChannelData(0);
-    let lo=0,mid=0,high=0,phase=0,peak=.1,drift=0,rumble=0;
+    const ratio=r.range(1.38,1.81),bend=r.range(.12,.48),sweep=(to/from)**(1/count);
+    let hz=from,low=0,band=0,air=0,vibration=0,flex=0,phase=0,edge=0,peak=.01;
     for(let i=0;i<count;i++){
-      const t=i/rate,y=2*r()-1;
-      lo+=.009*(y-lo);mid+=.061*(y-mid);high+=.27*(y-high);
-      drift+=.0013*(y-drift);rumble+=.004*(lo-rumble);
-      phase+=Math.PI*2*base*(.79+.76*Math.exp(-32*t)+.21*Math.exp(-4*t)+.74*drift)/rate;
-      const front=Math.tanh((3.41*mid+high+y*.43)*Math.exp(-t*36));
-      const punch=(Math.sin(phase)+.32*Math.sin(phase*1.83+.8)+3.6*lo)*Math.exp(-t*(4.7+tension));
-      const tail=Math.tanh(12*rumble+4.5*lo+mid*.48)*Math.exp(-t*3.86/seconds);
-      const steel=(high-mid)*(.19+.81*Math.sin(t*84)**8)*Math.exp(-t*3.6);
-      data[i]=(front*.46+punch*.74+tail*.85+steel*tension*.24)*Math.min(1,t*640)*(1-i/count);
+      const t=i/rate,x=i/count,y=2*r()-1;
+      // The hull flexes unevenly. Its two modes slide apart as it tears.
+      vibration+=(y-vibration)*85/rate;
+      flex+=(vibration-flex)*36/rate;
+      const step=2*Math.PI*hz/rate*(1+clamp(3*flex,-.17,.17));
+      hz*=sweep;
+      const f=Math.min(.48,step);
+      low+=f*band;
+      band+=f*(y-low-width*band);
+      air+=.39*(y-air);
+      phase+=step;
+      edge+=step*(ratio+bend*x);
+      const ringing=Math.sin(phase)+.47*Math.sin(edge);
+      const strain=metal*(.38+Math.min(.9,Math.abs(22*vibration)))*ringing;
+      const swell=smoothstep(t,0,attack)*(1-x)**2;
+      data[i]=(band+strain+.09*(air-low))*swell;
       peak=Math.max(peak,Math.abs(data[i]));
     }
     for(let i=0;i<count;i++)data[i]/=peak;
     return buffer;
   }
-  function impact(dest,t,which,amp,speed=1){
+  function textures(){
+    bank.arc=[texture('filament',.55,.058,1240,2740,.53,.13),
+      texture('spark',.48,.064,2380,960,.69,.085),
+      texture('bolt',.71,.075,1780,1260,.37,.14)];
+    bank.plasma=[texture('ion',1.06,.127,970,490,.53,.21),
+      texture('plasma',.87,.09,710,1630,.61,.22),
+      texture('lance',1.32,.16,510,1060,.74,.15)];
+    bank.rail=[texture('bore',1.2,.104,385,1240,.68,.054),
+      texture('rail',.79,.084,1580,370,.39,.11),
+      texture('coil',.93,.112,680,284,.83,.079)];
+    bank.steel=[texture('plate',1.13,.098,745,530,.41,.075),
+      texture('hull',1.43,.17,465,830,.47,.057),
+      texture('shear',.83,.086,1140,660,.57,.05)];
+    bank.vent=[texture('gas',1.31,.102,2650,730,1.12,.008),
+      texture('seam',.85,.069,980,3460,.87,.014),
+      texture('jet',1.74,.147,1770,380,1.34,.021)];
+  }
+  // Key the sound to the event, independent of skipped frames and of the
+  // random sequences used by the simulation and the camera.
+  const variation=(id,at)=>random(w.seed+'/audio/'+id+'/'+at);
+  function play(dest,t,material,amp,r,speed=1){
     if(!Number.isFinite(t)||!Number.isFinite(amp))return;
-    const s=voices.source(dest,bank[which],amp);
+    const s=voices.source(dest,r.pick(bank[material]),amp);
     if(!s)return;
-    s.playbackRate.value=clamp(finite(speed,1),.64,1.56);s.start(t);
+    s.playbackRate.value=clamp(finite(speed,1)*r.range(.78,1.26),.65,1.65);
+    s.start(t);
   }
   function wash(dest,t,duration,offset=0){
     const o=voices.source(dest,noise);
     if(!o)return;
     o.loop=true;o.start(t,finite(offset)%4,duration);
+  }
+  // One broad moving band, without a pitched onset. Start at a fresh noise
+  // offset even when two vents open on the same frame.
+  function sweep(dest,t,r,level,attack,hold,tail,from,to,q=.81){
+    const b=filter(env(dest,t,level,attack,hold,tail),'bandpass',from,q);
+    b.frequency.setValueAtTime(from,t);
+    b.frequency.exponentialRampToValueAtTime(to,t+attack+hold+tail*.53);
+    wash(b,t,attack+hold+tail,r()*4);
+  }
+  function rumble(dest,t,r,power){
+    sweep(dest,t,r,power*4.8,r.range(.16,.29),.23,r.range(2.4,3.8),
+      r.range(141,284),r.range(39,70));
+    sweep(dest,t+r.range(.06,.21),r,power*5.4,r.range(.31,.53),.18,4.1,
+      r.range(61,98),r.range(34,48),1.25);
   }
   function setup(){
     ctx=new AudioContext({latencyHint:'interactive'});
@@ -69,8 +111,7 @@ export function soundscape(){
     noise=ctx.createBuffer(1,4*rate,rate);
     const data=noise.getChannelData(0);
     for(let i=0;i<data.length;i++) data[i]=r()*2-1;
-    bank.push(makeImpact('implosion',43,4.7,.6),makeImpact('cannon',63,1.39,3.8),
-      makeImpact('impact',54,2.38,1.7),makeImpact('flak',87,.68,5.1));
+    textures();
     const ir=ctx.createBuffer(2,Math.floor(rate*2.7),rate);
     for(let ch=0;ch<2;ch++){
       const a=ir.getChannelData(ch);
@@ -97,7 +138,7 @@ export function soundscape(){
   }
   function mix(){
     voices.fade();intakes.clear();
-    cut='';lastSfx=0;
+    cut='';nextShot=0;
   }
   function spatial(u,eye,position=u.pos){
     rel.subVectors(position,eye.position);
@@ -124,141 +165,105 @@ export function soundscape(){
     if(t<beat){
       let a=intakes.get(field);
       if(!a){
-        const stereo=pan(transient,s.pan),amp=gain(stereo,0),air=filter(amp,'bandpass',160,2.4);
-        wash(gain(air,2.7),now,4.4,1.3);
-        a={stereo,amp,air,lo:tone(gain(amp,.21),now,62,4.4),hi:tone(gain(amp,.11),now,428,4.4)};
+        const r=variation('intake',field.t),tuning=r.range(.92,1.12);
+        const stereo=pan(transient,s.pan),amp=gain(stereo,0),air=filter(amp,'bandpass',160,r.range(1.9,3.2));
+        wash(gain(air,2.7),now,4.4,r()*4);
+        a={stereo,amp,air,tuning,lo:tone(gain(amp,.21),now,62,4.4),hi:tone(gain(amp,.11),now,428,4.4)};
         intakes.set(field,a);
       }
       const q=(t-start)/(beat-start),rise=q*q;
       a.stereo.pan.setTargetAtTime(s.pan*(1-.78*q),now,.04);
-      a.air.frequency.setTargetAtTime(165+1650*rise,now,.024);
-      a.lo?.setTargetAtTime(62+204*rise,now,.025);
-      a.hi?.setTargetAtTime(428-162*rise,now,.025);
-      a.amp.gain.setTargetAtTime(power*(.11+1.23*rise)*(1-smoothstep(q,.89,.966)),now,.016);
+      a.air.frequency.setTargetAtTime((165+1650*rise)*a.tuning,now,.024);
+      a.lo?.setTargetAtTime((62+204*rise)*a.tuning,now,.025);
+      a.hi?.setTargetAtTime((428-162*rise)*a.tuning,now,.025);
+      a.amp.gain.setTargetAtTime(power*(.11+1.23*rise)*smoothstep(q,0,.24)*(1-smoothstep(q,.89,.966)),now,.036);
       return 1-.97*smoothstep(q,.05,.79);
     }
     intakes.get(field)?.amp.gain.setTargetAtTime(0,now,.009);
     intakes.delete(field);
-    const dest=pan(transient,s.pan*.52);
-    // Pressure drop, octave-rich body for small speakers and two receding
-    // reflections. The stereo room impulse also receives the whole event.
-    for(const [delay,hz,end,amp,tail] of [[0,168,38,1.38,2.95],[.012,311,79,.62,1.86],[.019,446,119,.34,1.21]]){
-      const at=now+delay;
-      const pitch=tone(env(dest,at,power*amp,.009,.061,tail),at,hz,tail+.1);
-      pitch?.exponentialRampToValueAtTime(end,at+.19);
-      pitch?.exponentialRampToValueAtTime(end*.79,at+tail);
-    }
-    impact(dest,now,0,power*1.12,.69);
-    const body=filter(env(dest,now,power*3.7,.006,.02,1.7),'lowpass',880,1.45);
-    body.frequency.setValueAtTime(880,now);body.frequency.exponentialRampToValueAtTime(84,now+.29);
-    wash(body,now,1.8);
+    const dest=pan(transient,s.pan*.52),r=variation('core',field.t);
+    // Keep the moment of silence, then let a slowly drifting sub swell
+    // through the escaping gas. Reflections merge into the same bloom.
+    const hz=r.range(44,55);
+    const pitch=tone(env(dest,now,power*.53,.34,.21,3.8),now,hz,4.36);
+    pitch?.exponentialRampToValueAtTime(hz*.69,now+2.7);
+    rumble(dest,now,r,power);
+    play(dest,now,'vent',power*.54,r,.75);
     for(const side of [-1,1]){
-      const at=now+.46+side*.139,echo=pan(transient,side*.73);
-      impact(filter(echo,'lowpass',247),at,2,power*.57,.76+side*.08);
-      wash(filter(env(echo,at,power*1.59,.18,.08,3.54),'bandpass',94+side*22,1.74),at,3.9);
+      const echo=pan(transient,side*.73);
+      sweep(echo,now+r.range(.16,.52),r,power*2.7,.32,.16,3.7,
+        r.range(110,220),r.range(55,80),1.45);
     }
     return .03;
   }
-  // Three pressure fronts arrive at the hull. The 130–250 Hz body
-  // and a short shearing transient remain audible on phone speakers.
-  function shock(dest,t,power,variation){
-    impact(dest,t,0,power*1.72,.79+.09*variation);
-    impact(dest,t+.046,2,power*.94,1.02+.18*variation);
-    const front=filter(env(dest,t,power*4.25,.004,.046,1.28),'lowpass',385,1.31);
-    front.frequency.exponentialRampToValueAtTime(82,t+.66);
-    wash(front,t,1.51,variation*2.7);
-    wash(filter(env(dest,t+.036,power*3.1,.12,.19,2.4),'bandpass',153,.89),t+.036,2.89,2.79);
-    for(const side of [-1,1]){
-      const arm=pan(dest,side*.77),delay=side<0?.075:.136;
-      const crush=filter(env(arm,t+delay,power*2.1,.014,.09,1.06),'bandpass',560+side*182,1.1);
-      wash(crush,t+delay,1.24,2.3+side*.42);
-      wash(filter(env(arm,t+delay+.083,power*4.2,.26,.28,4.24),'lowpass',83+side*13,1.14),
-        t+delay+.083,4.86,1.1+side*.51);
-    }
-  }
-  function jump(u,eye,t,pre){
-    const s=spatial(u,eye),dest=pan(out,s.pan*.82);
+  function jump(u,eye,t,pre,at){
+    const s=spatial(u,eye),dest=pan(out,s.pan*.82),r=variation(u.id,at);
     const major=u.rank===4;
     const power=(.28+.86*s.gain)*(major?1:u.rank===3?.48:.12);
     if(pre){
-      const b=filter(env(dest,t,power*1.6,.64,0,.25),'bandpass',78,1.6);
-      b.frequency.setValueAtTime(78,t);b.frequency.exponentialRampToValueAtTime(1540,t+.65);
-      wash(b,t,.92,u.id*.37);
-      wash(filter(env(dest,t,power*4.8,.58,.04,.32),'lowpass',118,1.5),t,.97,2.6);
+      sweep(dest,t,r,power*1.6,.64,0,.25,r.range(72,113),r.range(1380,2110),1.6);
+      sweep(dest,t,r,power*4.8,.58,.04,.32,58,r.range(92,161));
     }else{
-      const body=filter(env(dest,t,power*4.2,.009,.03,2.62),'lowpass',2200,1.25);
-      body.frequency.setValueAtTime(2200,t);body.frequency.exponentialRampToValueAtTime(55,t+1.34);
-      wash(body,t,2.78,.41*u.id);
-      wash(filter(env(dest,t,power*.34,.002,0,.29),'highpass',640),t,.33);
-      impact(dest,t,0,power*1.54,u.rank===4?.91:1.16);
-      if(major)shock(dest,t,power*1.12,u.f.side);
-      if(major)wash(filter(env(dest,t+.12,power*3.1,.19,.04,3.8),'lowpass',112),t+.12,4.14);
+      sweep(dest,t,r,power*2.6,r.range(.08,.15),.08,2.4,r.range(870,1940),72);
+      play(dest,t,'vent',power*.56,r);
+      if(major)rumble(dest,t,r,power*1.54);
     }
   }
   function explosion(u,eye,now){
-    const s=spatial(u,eye), power=(.17+u.rank*.21)*(.24+.88*s.gain);
-    const t=now+Math.min(.22,s.dist*.00053),dest=pan(out,s.pan);
-    const len=.63+u.rank*.76;
-    if(u.rank>=2)shock(dest,t,power*(u.rank===4?1.86:1.04),Math.abs(Math.sin(u.id)));
-    if(u.rank>=2){
-      const crack=pan(out,s.pan*.84);
-      // Bolt failures precede the bulk of the low-frequency pressure front.
-      const stress=filter(env(crack,t,power*1.53,.002,.048,.5),'bandpass',1180,.73);
-      wash(stress,t,.58,u.id*.37);
-      for(const g of u.breakup.parts){
-        if(!g.impulse)continue;
-        impact(crack,t+g.start,3,power*.3,1+g.spin*.57);
-        impact(crack,t+g.after,2,power*Math.min(.67,g.impulse*5),.67+g.spin*.46);
-      }
+    const s=spatial(u,eye),power=(.17+u.rank*.21)*(.24+.88*s.gain);
+    const t=now+Math.min(.22,s.dist*.00053),dest=pan(out,s.pan),r=variation(u.id,u.die);
+    const len=.9+u.rank*.64;
+    play(dest,t,'vent',power*.88,r,s.doppler);
+    sweep(dest,t,r,power*2.65,r.range(.106,.21),.09,len,
+      r.range(430,970)*s.doppler,r.range(67,140));
+    if(u.rank<2)return;
+    rumble(dest,t,r,power*(u.rank===4?1.87:1.13));
+    play(dest,t,'steel',power*.81,r,.82);
+    // Each rupture comes from an actual section of hull giving way.
+    // The magazine vents through the gaps instead of firing a timed volley.
+    for(const g of u.breakup.parts){
+      if(!g.impulse)continue;
+      const amp=power*Math.min(.41,g.impulse*4);
+      play(dest,t+g.after,r()<.52?'steel':'vent',amp,r,.83+g.spin);
+      if(u.failure==='magazine'&&r()<.4)play(dest,t+g.start,'vent',amp*.72,r);
     }
+    if(u.failure==='drive')sweep(dest,t,r,power*2.2,.24,.41,2.48,340,r.range(860,1510),1.98);
     if(u.rank===4){
       const crack=pan(transient,s.pan*.45);
-      shock(crack,t+1.12,1.09,.21);
-      for(let j=0;j<9;j++)impact(crack,t+1.55+j*.193,2,(1-j/10)*.8,.72+.42*Math.abs(Math.sin(j)));
-    }
-    const crunch=filter(env(dest,t,power*3.15,.007,.035,len),'lowpass',1700*s.doppler,1.1);
-    crunch.frequency.setValueAtTime(1700*s.doppler,t);crunch.frequency.exponentialRampToValueAtTime(88,t+len*.6);
-    wash(crunch,t,len+.1,u.id*.17);
-    wash(filter(env(dest,t,power*4.2,.05,.06,len*1.62),'lowpass',103),t,len*1.82,.9);
-    impact(dest,t,u.rank>=2?0:2,power*1.84,(1.13-u.rank*.053)*s.doppler);
-    if(u.failure==='magazine')for(const [i,delay] of [.23,.47,.86,1.14].entries())impact(dest,t+delay,1,power*(1.26-i*.16),.84+i*.11);
-    if(u.failure==='drive')wash(filter(env(dest,t,power*2.7,.05,.44,2.37),'lowpass',570),t,3.1,2.4);
-    if(u.rank>=2){
-      for(let i=0;i<u.rank*2;i++){
-        const when=t+.13+i*.18+.075*Math.sin(i+u.id);
-        const crack=filter(env(dest,when,power*(1.1-i*.086),.006,.032,.87),'lowpass',300+750*Math.abs(Math.sin(u.id+i)));
-        wash(crack,when,1.02,i*.39);
-      }
+      rumble(crack,t+r.range(.64,1.08),r,1.29);
+      play(crack,t+r.range(.51,.89),'steel',.68,r,.7);
     }
   }
   function weapon(e,eye,now,hit){
     // Leave room for collapses, hull failures and the finishing salvo.
     if(!e.kill&&voices.size>=64)return;
-    const s=spatial(hit?e.target:e.gun,eye);
-    const dest=pan(out,s.pan),t=now+Math.min(.24,s.dist*.00044);
-    const p=(.087+.91*s.gain)*(e.broadside?.89:e.kind==='bolt'?.48:.98);
-    const shell=e.kind==='rail'||e.kind==='missile';
-    const rolloff=filter(dest,'lowpass',Math.max(360,5800/(1+s.dist*.018)),.71);
+    const s=spatial(hit?e.target:e.gun,eye),r=variation(e.gun.id,hit?e.end:e.t);
+    const bolt=e.kind==='bolt',secondary=e.broadside&&e.mount>0;
+    // Dozens of distant fighters can hit the same plate together. Thin
+    // those layers by distance and salience, not at a fixed clock rate.
+    const detail=bolt?.11+.76*s.gain:secondary?.23+.61*s.gain:.46+.88*s.gain;
+    if(!e.kill&&!e.featured&&e.kind!=='gravity'&&r()>detail)return;
+    const t=now+Math.min(.24,s.dist*.00044);
+    const p=(.048+.95*s.gain)*(secondary?.54:bolt?.43:.98)*r.range(.55,1.11);
+    const shell=e.kind==='rail'||e.kind==='missile',energy=e.kind==='lance'||e.kind==='ion';
+    const dest=filter(pan(out,s.pan),'lowpass',r.range(4100,7600)/(1+s.dist*.012),.71);
     if(hit){
-      impact(rolloff,t,shell?2:3,p*(shell?1.09:.48),s.doppler);
-      if(e.kind==='flak')for(let j=1;j<=6;j++)impact(rolloff,t+j*.047,3,p*.29,.86+j*.089);
+      const material=bolt?'arc':energy||e.kind==='flak'?'vent':'steel';
+      play(dest,t,material,p*(shell?.87:.42),r,s.doppler);
     }else if(e.kind==='missile'||e.kind==='gravity'){
-      wash(filter(env(rolloff,t,p*1.39,.05,.21,1.2),'lowpass',690,1.2),t,1.53);
-      impact(rolloff,t,1,p*.59,.87);
-    }else if(e.kind==='lance'||e.kind==='ion'){
-      const l=e.kind==='lance'?.62:.19;
-      wash(filter(env(rolloff,t,p*1.27,.022,l,.54),'bandpass',291,1.26),t,l+.63);
-      wash(filter(env(rolloff,t,p*2.73,.014,l,.72),'lowpass',139,1.45),t,l+.8);
-      impact(rolloff,t,1,p*.84,.84);
+      play(dest,t,'vent',p*.66,r);
+      sweep(dest,t,r,p*1.73,.19,.28,1.34,r.range(195,330),r.range(790,1670));
+    }else if(energy){
+      const hold=e.kind==='lance'?.62:.19;
+      sweep(dest,t,r,p*1.63,.127,hold,1.1,r.range(330,690),r.range(120,310),1.34);
+      play(dest,t,'plasma',p*.67,r,s.doppler);
     }else{
-      const bolt=e.kind==='bolt';
-      impact(rolloff,t,bolt?3:1,p*(bolt?.32:shell?1.36:.82),s.doppler);
-      if(e.kind==='rail'||e.broadside){
-        const kick=filter(env(rolloff,t,p*2.74,.005,.033,1.26),'lowpass',352,1.53);
-        kick.frequency.exponentialRampToValueAtTime(73,t+.71);wash(kick,t,1.43,e.gun.id*.16);
-        impact(rolloff,t+.033,2,p*.78,.81);
-      }
-      if(!bolt&&!shell)impact(rolloff,t+.083,1,p*.36,s.doppler*1.16);
+      const material=bolt?'arc':e.kind==='flak'?'vent':e.kind==='plasma'?'plasma':'rail';
+      play(dest,t,material,p*(bolt?.49:shell?1.03:.78),r,s.doppler);
+      // A broadside has a single continuous wake under its staggered barrels.
+      if(!secondary&&(e.broadside||shell))
+        sweep(dest,t,r,p*3.4,r.range(.14,.26),r.range(.19,.42),r.range(1.25,2.1),
+          r.range(180,386),r.range(72,145));
     }
   }
   let resuming,retryAt=0,lastDuck;
@@ -291,18 +296,18 @@ export function soundscape(){
     prev.copy(eye.position);cut=mode;
     right.set(1,0,0).applyQuaternion(eye.quaternion);
     for(const u of w.ships){
-      if(u.arrive-.67>old&&u.arrive-.67<=t&&(u.rank>=3||u.id%4===0))jump(u,eye,now,true);
-      if(u.arrive>old&&u.arrive<=t)jump(u,eye,now,false);
-      if(u.depart-.67>old&&u.depart-.67<=t)jump(u,eye,now,true);
-      if(u.depart>old&&u.depart<=t)jump(u,eye,now,false);
+      if(u.arrive-.67>old&&u.arrive-.67<=t&&(u.rank>=3||u.id%4===0))jump(u,eye,now,true,u.arrive-.67);
+      if(u.arrive>old&&u.arrive<=t)jump(u,eye,now,false,u.arrive);
+      if(u.depart-.67>old&&u.depart-.67<=t)jump(u,eye,now,true,u.depart-.67);
+      if(u.depart>old&&u.depart<=t)jump(u,eye,now,false,u.depart);
       if(u.die>old&&u.die<=t&&!u.breakup.core)explosion(u,eye,now);
     }
     for(const hit of w.collisions){
       if(hit.t<=old||hit.t>t)continue;
       const s=spatial(hit.u,eye),dest=pan(out,s.pan),power=.16+.96*s.gain;
-      impact(dest,now,2,power,.78);
-      for(let i=0;i<5;i++)impact(dest,now+.03+i*.047,3,power*(.45-i*.07),.84+i*.12);
-      wash(filter(env(dest,now,power*1.28,.018,.04,1.37),'bandpass',762,.74),now,1.52,hit.u.id*.1);
+      const r=variation(hit.u.id,hit.t);
+      play(dest,now,'steel',power,r,.79);
+      sweep(dest,now,r,power*1.52,.083,.05,1.56,r.range(970,1560),224);
     }
     for(const field of w.wells){
       const cut=field.source.breach;
@@ -319,7 +324,9 @@ export function soundscape(){
           if(part)blast.applyQuaternion(part.q).add(part.offset);
           blast.multiplyScalar(hull.length).applyQuaternion(hull.rot).add(hull.pos);
           const s=spatial(field.source,eye,blast);
-          impact(pan(transient,s.pan),now,3,(.12+.55*s.gain)*site.size,.77+site.size*.63);
+          const r=variation(site.seed,at);
+          play(pan(transient,s.pan),now,r()<.72?'vent':'steel',
+            (.12+.55*s.gain)*site.size,r,.81+site.size*.57);
         }
       }
       if(!field.weapon){
@@ -327,9 +334,10 @@ export function soundscape(){
         if(t>=field.t+.72)duck=Math.min(duck,.03+.97*smoothstep(t-field.t,.91,2.55));
       }else if(field.t>=old&&field.t<t){
         const s=spatial(field.source,eye),dest=pan(out,s.pan);
-        const power=.42+s.gain;
-        wash(filter(env(dest,now,power*3.5,2.83,.045,.36),'lowpass',118,1.56),now,3.43,2.1);
-        shock(dest,now+3.09,power*1.04,.17);
+        const power=.42+s.gain,r=variation('torpedo',field.t);
+        sweep(dest,now,r,power*4.2,2.83,.045,.36,r.range(53,78),r.range(130,192),1.49);
+        rumble(dest,now+3.09,r,power*1.25);
+        play(dest,now+3.09,'steel',power*.68,r,.78);
       }
     }
     if(duck!==lastDuck){
@@ -339,8 +347,9 @@ export function soundscape(){
     for(let i=eventIndex(w.events,old-5);i<w.events.length&&w.events[i].t<t;i++){
       const e=w.events[i];
       if(e.blocked)continue;
-      if(e.t>=old&&(now>lastSfx+.071||e.kill)){
-        weapon(e,eye,now,false);lastSfx=now;
+      if(e.t>=old&&(now>=nextShot||e.kill||e.featured&&e.mount===0)){
+        weapon(e,eye,now,false);
+        nextShot=now+variation('spacing',e.t).range(.045,.127);
       }
       if(e.end>old&&e.end<=t&&!e.kill)weapon(e,eye,now,true);
     }
