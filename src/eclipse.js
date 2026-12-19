@@ -1,5 +1,5 @@
 import {rackDelays,timeEnd,onHull} from './world.js';
-import {fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide} from './fireControl.js';
+import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fieldDecay} from './gravity.js';
 import {removed} from './breach.js';
 
@@ -63,7 +63,10 @@ export function battleEvents(world){
       for(const site of part.breaches)if(site.seed%3)tear(site.point,site.delay);
     }
   }
-  for(const u of world.fighters)if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
+  for(const u of world.fighters){
+    if(u.arrive<Math.min(u.die,u.depart))add(u.arrive,'thrust',u);
+    if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
+  }
   for(const hit of world.collisions)add(hit.t,'collision',hit.u,{position:hit.pos});
   for(const field of world.wells){
     const u=field.source,cut=u.breach;
@@ -82,7 +85,7 @@ export function battleEvents(world){
 
 // Use the actual muzzle, shield skin or armour contact, not the carrier's
 // centre. Local points follow the same moving parts as the flashes.
-export function soundPosition(cue,out){
+export function soundPosition(cue,out,t=cue.t){
   const {kind,unit:u,e,i,part,point}=cue;
   if(cue.position)return cue.position;
   if(cue.field)return cue.field.p;
@@ -92,10 +95,13 @@ export function soundPosition(cue,out){
     return transform(cue.hull??u,out,out);
   }
   switch(kind){
-    case 'shot':return out.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
+    case 'thrust':return onHull(u,-.447,.02,0,out);
+    case 'shot':
+      if(e.kind==='lance')return muzzle(e,Math.min(t,e.end),out,e.side);
+      return out.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
     case 'shield':
     case 'collapse':return transform(u,e.shield.local,out);
-    case 'hit':return e.kind==='lance'?transform(u,e.hit.local,out):e.hit.end;
+    case 'hit':return e.kind==='lance'?aimAt(e,t,out):e.hit.end;
     case 'failure':return transform(u,e.hit.localB,out);
     case 'rack':return onHull(u,u.breach?.bow?-.015-i*.105:.34-i*.171,.058,i%2?.055:-.055,out);
     case 'blast':return u.breach?.bow?onHull(u,-.04,.018,0,out):transform(u,u.breakup.source,out);

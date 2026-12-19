@@ -7,6 +7,17 @@ import {battleEvents,soundPosition} from './eclipse.js';
 import {fieldDecay} from './gravity.js';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
+// Integrate only sustained effects. A time jump and an uninterrupted
+// run must agree on which part of the recording is audible.
+function playbackSeconds(world,start,end){
+  let seconds=0;
+  for(let a=start;a<end;a+=.02){
+    const dt=Math.min(.02,end-a);
+    seconds+=dt/battleSpeed(world,a+dt/2);
+  }
+  return seconds;
+}
+
 // Both groups use the same wideband output. Leave the start of a gunshot
 // untouched, with a soft ceiling for overlapping explosions.
 function mixBus(ctx){
@@ -37,11 +48,11 @@ export function soundscape(){
 
   // Move the scene into listener space, including XR head rotation.
   function position(v,eye,t,now,first=false){
-    const {cue,pan,solo}=v;
-    rel.subVectors(soundPosition(cue,point),eye.position).applyQuaternion(view);
+    const {cue,pan,solo,large}=v;
+    rel.subVectors(soundPosition(cue,point,t),eye.position).applyQuaternion(view);
     if(!Number.isFinite(rel.lengthSq()))rel.set(0,0,-1);
     const dist=Math.max(1,rel.length());
-    const near=1/(1+(dist/128)**1.8);
+    const near=1/(1+(dist/(large?335:128))**1.8);
     const half=finite(eye.fov,60)*Math.PI/360;
     const edge=Math.cos(Math.atan(Math.tan(half)*Math.max(1,finite(eye.aspect,1))));
     const focus=smoothstep(-rel.z/dist,edge-.16,edge+.04);
@@ -52,12 +63,17 @@ export function soundscape(){
       if(first)param.value=value;
       else param.setTargetAtTime(value,now,.012);
     }
-    set(pan.positionX,rel.x);set(pan.positionY,rel.y);set(pan.positionZ,rel.z);
+    set(pan.positionX,rel.x);set(pan.positionY,rel.y);
+    // A pressure wave spans the frame. Preserve its stereo width at
+    // close range instead of landing the whole wave in one ear.
+    set(pan.positionZ,large?Math.sign(rel.z||-1)*(Math.abs(rel.z)+85):rel.z);
     const far=smoothstep(dist,82,560);
     set(v.filter.frequency,Math.min(ctx.sampleRate*.46,18800-13600*far));
     if(cue.track){
       set(v.detune,finite(cue.track.cents));
       amp=cue.track.t===t?1/(1+(dist/45)**2):0;
+    }else if(cue.kind==='thrust'){
+      amp*=t<Math.min(cue.unit.die,cue.unit.depart)?1/(1+(dist/92)**2):0;
     }else if(v.impulse){
       // Cutting from a wide shot to a gun deck must not turn a distant
       // shot's fading tail into a second, apparently late muzzle report.
@@ -70,15 +86,19 @@ export function soundscape(){
   function perform(cue,eye,t,elapsed=0){
     const {kind,unit:u,e,i}=cue;
     if(cue.part?.dead)return;
+    const large=kind==='well'||kind==='implode'||kind==='blast'&&u.rank>=3||kind==='warp'&&u.rank===4;
     const solo=kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
       kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
       e?.featured||e?.system||e?.cover||e?.kill||e?.kind==='gravity';
     if(voices.size>=(solo?96:88))return;
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
-    const rate=kind==='intake'||kind==='well'?1:r.range(.93,1.08);
+    const beam=kind==='shot'&&e.kind==='lance';
+    const seconds=beam?playbackSeconds(world,e.t,e.end):duration;
+    const pitch=kind==='intake'||kind==='well'?1:r.range(.93,1.08);
+    const rate=beam?pitch*duration/seconds:pitch;
     const offset=elapsed*rate;
-    const length=Math.min(duration,buffer.duration/rate)-elapsed;
+    const length=Math.min(seconds,buffer.duration/rate)-elapsed;
     if(!(length>.01))return;
 
     const now=ctx.currentTime;
@@ -87,11 +107,11 @@ export function soundscape(){
     pan.rolloffFactor=0;
     const filter=ctx.createBiquadFilter();
     filter.Q.value=-3;
-    voices.route(pan,solo?bus.solo:bus.battle);
+    voices.route(pan,large?bus.solo:bus.battle);
     voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
     const src=voices.source(env,buffer);
     const impulse=kind==='shot'||kind==='hit'||kind==='shield'||length<.85;
-    const v={cue,solo,impulse,pan,filter,detune:src.detune,gain:gain.gain};
+    const v={cue,solo,large,impulse,pan,filter,detune:src.detune,gain:gain.gain};
     position(v,eye,t,now,true);
     live.add(v);src.addEventListener('ended',()=>live.delete(v));
     const amp=level*r.range(.93,1.04);
@@ -139,7 +159,8 @@ export function soundscape(){
       const beat=f.t+(f.weapon?fieldDecay:.72);
       if(t>=start&&t<beat+1.6){
         const depth=f.weapon?1:smoothstep(t,start,beat-.2);
-        duck=Math.min(duck,1-.78*depth*(1-smoothstep(t,beat,beat+1.6)));
+        const vacuum=smoothstep(t,beat-(f.weapon?.72:.3),beat);
+        duck=Math.min(duck,1-(.71+.25*vacuum)*depth*(1-smoothstep(t,beat,beat+1.6)));
       }
     }
     const final=world.kills.at(-1)?.die;
@@ -155,13 +176,9 @@ export function soundscape(){
     for(let i=eventIndex(events,reset?old-5:old);i<events.length&&events[i].t<=t;i++){
       const cue=events[i];
       if(cue.t>old||reset&&cue.t===old)perform(cue,eye,t);
-      else if(reset&&['intake','crossing','warp','blast','well','implode','failure'].includes(cue.kind)){
-        let elapsed=0;
-        for(let a=cue.t;a<old;a+=.02){
-          const dt=Math.min(.02,old-a);
-          elapsed+=dt/battleSpeed(world,a+dt/2);
-        }
-        perform(cue,eye,t,elapsed);
+      else if(reset&&(['intake','crossing','warp','blast','well','implode','failure'].includes(cue.kind)||
+        cue.kind==='shot'&&cue.e.kind==='lance'&&old<cue.e.end)){
+        perform(cue,eye,t,playbackSeconds(world,cue.t,old));
       }
     }
     reset=false;

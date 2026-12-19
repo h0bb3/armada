@@ -6,7 +6,7 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Controls fade while watching and return on a tap or mouse movement.
 
-Click the sound button or press M to hear the battle. The guns alternate barrels across the deck. A deflected shot rings off the shield, while a torpedo can tear through the hull. A collapsing reactor pulls the battle into a hush before the pressure wave returns. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. All 32 mono effects are bundled with the viewer. Turning sound on or scrubbing takes you straight to the action on screen.
+Click the sound button or press M to hear the battle. Fighter engines flare on launch. Guns alternate barrels across the deck and an electric beam sweeps from the moving muzzle across its target. A deflected shot rings off the shield, while a torpedo can tear through the hull. The sound of a collapsing reactor tightens into a brief hush before the pressure wave returns. The gravity torpedo has its own longer pull and release. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. All 44 effects are bundled with the viewer. Wide stereo blasts carry a centred low end. Turning sound on or scrubbing takes you straight to the action on screen.
 
 | Input | Action |
 | --- | --- |

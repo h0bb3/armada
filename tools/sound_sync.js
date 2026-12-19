@@ -49,7 +49,10 @@ async ({start,end,seek})=>{
       for(const b of g.breaches)if(b.seed%3)flare(b.point,b.delay);
     }
   }
-  for(const u of w.fighters)if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
+  for(const u of w.fighters){
+    if(u.arrive<u.die&&u.arrive<u.depart)add(u.arrive,'thrust',u);
+    if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
+  }
   for(const c of w.collisions)add(c.t,'collision',c.u);
   for(const f of w.wells){
     const u=f.source,cut=u.breach;
@@ -64,17 +67,24 @@ async ({start,end,seek})=>{
   // with the loudest block of the first 120 ms of this same spatial voice.
   if(!window.tapReady){
     const code=`registerProcessor('onset',class extends AudioWorkletProcessor {
-      blocks=[];
+      // Avoid allocating an object for every render quantum on the audio thread.
+      powers=new Float64Array(Math.ceil(sampleRate*.12/128)+1);
+      count=0;
+      peak=0;
       process([input]){
         let power=0;
-        for(const channel of input)for(const x of channel)power+=x*x;
-        if(!this.blocks.length&&!power)return true;
-        this.blocks.push({frame:currentFrame,power});
-        if(currentFrame-this.blocks[0].frame<sampleRate*.12&&input.length)return true;
-        let peak=0;
-        for(const b of this.blocks)peak=Math.max(peak,b.power);
-        const first=this.blocks.find(b=>b.power>=peak*.04);
-        this.port.postMessage(peak>1e-14&&isFinite(peak)?first.frame/sampleRate:null);
+        for(const channel of input)for(let i=0;i<channel.length;i++)power+=channel[i]*channel[i];
+        if(!this.count){
+          if(power===0)return true;
+          this.start=currentFrame;
+        }
+        this.powers[this.count++]=power;
+        this.peak=Math.max(this.peak,power);
+        if(this.count<this.powers.length&&input.length)return true;
+        let i=0;
+        while(i<this.count&&this.powers[i]<this.peak*.04)i++;
+        const onset=(this.start+i*128)/sampleRate;
+        this.port.postMessage(this.peak>1e-14&&isFinite(this.peak)?onset:null);
         return false;
       }
     })`;
@@ -82,10 +92,10 @@ async ({start,end,seek})=>{
     window.tapReady=true;
   }
   const real=audio.update,original=AudioBufferSourceNode.prototype.start;
-  const starts=new Set();
+  const starts=new Map();
   AudioBufferSourceNode.prototype.start=function(...args){
     if(args[0]<clock)errors.push('start scheduled before the frame');
-    starts.add(this);return original.apply(this,args);
+    starts.set(this,args[1]);return original.apply(this,args);
   };
   let clock,first=true,n=0,maxMs=0,layers=0,frames=0;
   let index=expected.findIndex(e=>e.t>=start);
@@ -93,6 +103,7 @@ async ({start,end,seek})=>{
   audio.onstart=(cue,src,pan)=>{
     const id=key(cue.kind,cue.unit,cue.t);
     if(!(pan instanceof PannerNode))errors.push('missing 3D panner '+id);
+    const offset=starts.get(src);
     if(!starts.delete(src))errors.push('no actual start '+id);
     if(seen.has(cue)&&seen.get(cue)!==frames)errors.push('duplicate '+id);
     if(!seen.has(cue)){
@@ -112,7 +123,9 @@ async ({start,end,seek})=>{
         counts[kind]=(counts[kind]??0)+1;
         n++;
       }else if(cue.t<start){
-        if(!first||!['intake','crossing','warp','well','blast','implode','failure'].includes(cue.kind))
+        const beam=cue.kind==='shot'&&cue.e.kind==='lance'&&cue.e.end>start;
+        if(beam&&!(offset>0))errors.push('beam restarted on seek '+id);
+        if(!first||!beam&&!['intake','crossing','warp','well','blast','implode','failure'].includes(cue.kind))
           errors.push('replayed '+id);
         resumed.push(id);
       }else{

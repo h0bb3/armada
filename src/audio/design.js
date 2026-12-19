@@ -6,31 +6,44 @@ export function effect(cue){
     case 'shot': {
       const power=e.featured?.92:e.kill||e.kind==='gravity'?.88:e.cover||e.system?.72:
         e.kind==='bolt'?.21:u.rank>=3?.55:.39;
-      if(i&&e.kind!=='missile')return [e.kind,power*.31,.11];
-      if(e.kind==='bolt')return ['bolt',power,.24];
-      if(e.kind==='lance')return ['lance',power,e.end-e.t];
-      if(e.kind==='missile')return ['missile',power*(i?.54:1),.54];
+      if(e.kind==='bolt'){
+        if(i)return ['needle',power*.54,.116];
+        return [u.f?.family?'bolt2':'bolt',power*1.17,.23];
+      }
+      if(i&&e.kind==='cannon')return ['repeat',power*.38,.134];
+      if(e.kind==='lance')return ['lance',power*1.15,e.end-e.t];
+      if(e.kind==='missile')return ['missile',power*(i?.54:1.15),i?.42:.86];
       return [e.kind,power,e.featured||e.kill||e.kind==='gravity'?1.65:.68];
     }
     case 'hit':
       if(e.kind==='missile'||e.kind==='gravity')return ['torpedo',i?.25:.52,i?.45:1.04];
+      if(e.kind==='rail')return ['railstrike',e.cover||e.kill?.66:.43,.65];
+      if(e.kind==='lance')return ['arc',e.kill?.58:.32,.47];
       if(e.kind==='flak')return ['rack',.32,.46];
-      return [['plasma','lance','ion','bolt'].includes(e.kind)?'scorch':'armor',
+      return [['plasma','ion','bolt'].includes(e.kind)?'scorch':'armor',
         e.system||e.kill||e.featured?.59:e.gun.rank?.36:.14,e.gun.rank?.51:.2];
     case 'burst':return ['fighter',.24,.49];
     case 'shield':return ['shield',e.cover?.83:e.gun.rank?.47:.17,e.cover?.65:.35];
     case 'collapse':return ['collapse',.87];
     case 'failure':return [cue.system==='drive'?'drive':'failure',.92];
     case 'blast':
-      if(u.breakup.core)return ['reactor',1.09];
+      if(u.breakup.core)return ['reactor',1.12,1.98];
+      if(u.rank===3)return ['battlecruiser',1.04];
       return u.rank===4?['flagship',1.36]:['blast',.58+.14*u.rank];
-    case 'well':return ['well',field.weapon?1.06:.84,field.weapon?3.05:1.72];
-    case 'implode':return ['implode',1.25];
+    case 'well':return field.weapon?['well',1.06]:['corewell',.99];
+    case 'implode':return [field.weapon?'implode':'singularity',1.53];
     case 'intake':return ['intake',.83,u.arrive];
     case 'crossing':return ['pass',.76];
     case 'warp':return u.rank===4?['warp',1.18]:['escort',.25,.48];
     case 'exit':return ['exit',u.rank===4?.96:.29,u.rank===4?1.32:.49];
-    case 'pass':return cue.shot?['whiz',.4,.32]:['pass',.64];
+    case 'thrust':return ['thrust',u.k?.17:.37,u.k?.54:1.31];
+    case 'pass': {
+      if(!cue.shot)return u.rank?['cruiser',.93]:['pass',.78];
+      const weapon=cue.shot.e?.kind;
+      if(weapon==='missile'||weapon==='gravity')return ['rocketpass',.74];
+      if(weapon==='rail'||weapon==='cannon')return ['slug',.53,.31];
+      return ['whiz',.44,.32];
+    }
     case 'collision':return ['collision',.59];
     case 'fighter':return ['fighter',.44,.75];
     case 'rack':return ['rack',.46,.65];
