@@ -1,11 +1,13 @@
 import {random,clamp,vec,eventIndex,smoothstep,battleSpeed} from './world.js';
+import {Quaternion} from 'three';
+import {flybys} from './flyby.js';
 import {voicePool} from './voices.js';
 import {decodeClips} from './audio/clips.js';
 import {battleEvents,soundPosition} from './eclipse.js';
 import {fieldDecay} from './gravity.js';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
-const pulses=['pulse0','pulse1','pulse2'],breaches=['breach0','breach1'];
+const weapons={cannon:'pulse0',plasma:'pulse0',lance:'pulse0',rail:'pulse1',bolt:'pulse1',ion:'pulse2',flak:'pulse2'};
 
 // Förmörkelse. The two buses share a soft ceiling. Keep the pressure front
 // in the centre and let the upper part of a passing shot move across it.
@@ -43,7 +45,7 @@ function mixBus(ctx){
 export function soundscape(){
   let ctx,bus,voices,clips,loading,recording,world,events;
   let enabled=false,paused=false,level=.82,reset=true,resuming,retryAt=0,lastDuck;
-  const live=new Set(),right=vec(),forward=vec(),rel=vec(),point=vec();
+  const live=new Set(),passes=flybys(),view=new Quaternion(),rel=vec(),point=vec();
 
   function setup(){
     ctx=new AudioContext({latencyHint:'interactive'});
@@ -52,45 +54,41 @@ export function soundscape(){
     ctx.addEventListener('statechange',wake);
   }
 
-  // Re-evaluate long tails on camera cuts, in free flight and in XR. Keep a
-  // nearby shot audible behind the listener, but favour the action in frame.
-  function locate(cue,eye){
-    rel.subVectors(soundPosition(cue,point),eye.position);
-    const dist=Math.max(1,rel.length());
-    if(!Number.isFinite(dist))return {near:0,pan:0,focus:0};
-    const pan=clamp(finite(rel.dot(right)/dist),-1,1)*.86;
-    const edge=Math.cos(finite(eye.fov,60)*Math.PI/360);
-    const facing=finite(rel.dot(forward)/dist);
-    const focus=smoothstep(facing,edge-.16,edge);
-    const near=1/(1+(dist/125)**1.72);
-    return {near,pan,focus};
-  }
+  // Keep the Web Audio listener at the origin and transform each source
+  // into camera space, including head rotation in XR.
   function position(v,eye,t,now,first=false){
-    const {near,pan,focus}=locate(v.cue,eye);
-    const spatial=v.solo ? (.24+.76*near)*(.82+.18*focus)
+    rel.subVectors(soundPosition(v.cue,point),eye.position).applyQuaternion(view);
+    if(!Number.isFinite(rel.lengthSq()))rel.set(0,0,-1);
+    const dist=Math.max(1,rel.length());
+    const near=1/(1+(dist/125)**1.72);
+    const edge=Math.cos(finite(eye.fov,60)*Math.PI/360);
+    const focus=smoothstep(-rel.z/dist,edge-.16,edge);
+    let amp=v.solo ? Math.sqrt(near)*(.82+.18*focus)
       : near*(.19+.81*focus+.25*near*(1-focus));
-    let amp=spatial;
     // The intake and the return of pressure straddle the director's slow
     // motion. Follow simulation time without bending the recording's pitch.
     if(v.reactor){
       const q=clamp((t-v.cue.unit.die)/1.32,0,1);
       amp*=(.19+.81*q)*(1-smoothstep(q,.87,.96));
     }
-    const balance=pan*v.width;
-    if(first){
-      v.pan.value=balance;
-      v.gain.value=amp;
-    }else{
-      v.pan.setTargetAtTime(balance,now,.012);
-      v.gain.setTargetAtTime(amp,now,.012);
+    function set(param,value){
+      if(first)param.value=value;
+      else param.setTargetAtTime(value,now,.012);
     }
+    const {pan,cutoff,filter,cue}=v;
+    set(pan.positionX,rel.x);set(pan.positionY,rel.y);set(pan.positionZ,rel.z);
+    set(filter.frequency,cutoff*(.34+.66*near));
+    if(cue.track){
+      set(v.detune,finite(cue.track.cents));
+      amp=cue.track.t===t?1/(1+(dist/45)**2):0;
+    }
+    set(v.gain,amp);
   }
 
   function perform(cue,eye,t,elapsed=0){
     const {kind,unit:u,e,i,field}=cue;
     if(cue.part?.dead)return;
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
-    const {near}=locate(cue,eye);
     const solo=kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
       kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
       e?.featured||e?.system||e?.cover||e?.kill||e?.kind==='gravity';
@@ -98,7 +96,7 @@ export function soundscape(){
 
     // Each layer starts on this frame. Offsets cut past silence or a long
     // swell in the source material. Never queue a future impact on audio time.
-    function layer(name,amp,speed,offset,duration,hz,width=1){
+    function layer(name,amp,speed,offset,duration,hz){
       const buffer=clips[name];
       if(!buffer||!Number.isFinite(amp)||amp<=0||!Number.isFinite(offset)||offset>=buffer.duration)return;
       if(voices.size>=(solo?96:80))return;
@@ -107,20 +105,21 @@ export function soundscape(){
       const length=Math.min(duration-elapsed,(buffer.duration-offset)/rate);
       if(!(length>.005))return;
       const now=ctx.currentTime;
-      const stereo=ctx.createStereoPanner(),gain=ctx.createGain(),env=ctx.createGain();
+      const pan=ctx.createPanner(),gain=ctx.createGain(),env=ctx.createGain();
+      pan.panningModel='equalpower';
+      pan.rolloffFactor=0; // distance gain and low-pass are updated together
       const filter=ctx.createBiquadFilter();
       // Dense salvos keep their attacks. When all 16 bright slots are in
       // use, send the next one through the muffled hull band instead.
-      const detail=pulses.includes(name)||name==='transit';
+      const detail=name.startsWith('pulse')||name==='transit';
       const bright=detail&&!voices.brightFull;
-      const cutoff=hz*r.range(.82,1.12)*(.53+.47*near);
-      filter.frequency.value=detail&&!bright?Math.min(290,cutoff):cutoff;
+      const cutoff=detail&&!bright?290:hz*r.range(.9,1.08);
       filter.Q.value=-6;
-      voices.route(stereo,solo?bus.solo:bus.battle);
-      voices.route(gain,stereo);voices.route(filter,gain);voices.route(env,filter);
+      voices.route(pan,solo?bus.solo:bus.battle);
+      voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
       const src=voices.source(env,buffer,Math.SQRT2,bright);
       if(!src)return;
-      const v={cue,solo,width,reactor,pan:stereo.pan,gain:gain.gain};
+      const v={cue,solo,reactor,pan,filter,cutoff,detune:src.detune,gain:gain.gain};
       position(v,eye,t,now,true);
       live.add(v);src.addEventListener('ended',()=>live.delete(v));
       const release=Math.min(length*.6,.22);
@@ -130,20 +129,24 @@ export function soundscape(){
       env.gain.linearRampToValueAtTime(0,now+length);
       src.playbackRate.value=rate;
       src.start(now,offset,length*rate);
-      api.onstart?.(cue,src,stereo);
+      api.onstart?.(cue,src,pan);
     }
 
-    const speed=r.range(.87,1.19);
-    const punch=(power,duration,rate=speed)=>layer(r.pick(breaches),power,rate,r.range(.045,.109),duration,660);
+    const speed=r.range(.94,1.08);
+    const body=kind==='blast'||kind==='rack'||kind==='implode'?'breach1':'breach0';
+    const punch=(power,duration,rate=speed)=>layer(body,power,rate,r.range(.045,.095),duration,660);
     switch(kind){
+      case 'pass':
+        return cue.shot?layer('transit',.32,speed*1.17,.54,.27,1320)
+          :layer('transit',.48,speed*.86,.45,.58,1050);
       case 'intake':
-        return layer('aperture',1.22,1,.12,1.12,1150,.38);
+        return layer('aperture',1.22,1,.12,1.12,1150);
       case 'crossing':
         return layer('transit',.58,.93,.29,1.15,1030);
       case 'warp':
         if(u.rank<4)return layer('transit',.12,speed,.55,r.range(.21,.41),720);
-        if(u.arrive<4)return layer('aperture',1.33,1,1.61,4.22,1170,.38);
-        layer('drift',.095,.94,.46,4.6,235,.16);
+        if(u.arrive<4)return layer('aperture',1.33,1,1.61,4.22,1170);
+        layer('drift',.095,.94,.46,4.6,235);
         return punch(.95,1.6,.74);
       case 'exit':
         return layer('transit',u.rank===4?.65:.14,speed,.34,u.rank===4?1.18:.31,810);
@@ -154,7 +157,7 @@ export function soundscape(){
           return layer('transit',power,speed*.87,r.range(.38,.57),heavy?1.14:.34,1230);
         }
         const light=e.kind==='bolt'||e.kind==='flak';
-        const clip=e.kind==='ion'?'pulse2':e.kind==='rail'?'pulse1':e.kind==='lance'?'pulse0':r.pick(pulses);
+        const clip=weapons[e.kind];
         layer(clip,power,light?r.range(1.09,1.35):speed*.89,r.range(.023,.055),
           light?.14:e.kind==='lance'?.58:.31,light?1100:1580);
         if(heavy||e.kind==='cannon'&&u.rank>=3)punch(power*.35,.27,.87*speed);
@@ -167,25 +170,25 @@ export function soundscape(){
       case 'shield':
         return layer('pulse2',e.cover?.61:.28,speed*1.12,.039,.19,1640);
       case 'collapse':
-        layer('transit',.45,speed*.79,.58,.67,1150);
+        layer('transit',.45,speed*.79,.58,.37,1150);
         return punch(.24,.43,.74);
       case 'failure':
         if(cue.system==='drive'){
-          layer('drift',.34,speed,.92,1.58,230,.38);
+          layer('drift',.34,speed,.92,1.58,230);
           return layer('breach0',.63,.76,.063,1.4,610);
         }
         layer('pulse1',.33,speed,.056,.27,970);
         return layer(cue.system==='shield'?'transit':'breach1',.53,speed,.18,.81,820);
       case 'blast':
-        if(reactor)return layer('well',.9,.63,.36,2.95,830,.47);
-        if(u.rank===4)return layer('collapse',1.14,1,.81,2,1120,.44);
+        if(reactor)return layer('well',.9,.63,.36,2.95,830);
+        if(u.rank===4)return layer('collapse',1.14,1,.81,2,1120);
         if(u.failure==='drive')layer('drift',.21,speed,.87,1.27,221);
         return punch(.48+.15*u.rank,1.38,speed-.065*u.rank);
       case 'well':
-        return layer('well',field.weapon?.91:.45,field.weapon?.64:.84,field.weapon?.41:.87,2.94,790,.54);
+        return layer('well',field.weapon?.91:.45,field.weapon?.64:.84,field.weapon?.41:.87,2.94,790);
       case 'implode':
         if(field.weapon)return punch(1.08,1.64,.72);
-        return layer('collapse',1.12,1,.81,2,1020,.47);
+        return layer('collapse',1.12,1,.81,2,1020);
       case 'collision':return punch(.52,.57);
       case 'fighter':return punch(.29,.29,speed*1.12);
       case 'rack':return punch(.27,.44);
@@ -210,17 +213,17 @@ export function soundscape(){
     }else wake();
   }
   function seek(){
-    reset=true;lastDuck=undefined;
+    reset=true;lastDuck=undefined;passes.clear();
     voices?.fade(paused||ctx.state!=='running'?0:.016);live.clear();
   }
-  function update(old,t,eye){
+  function update(old,t,eye,dt=t-old,mode){
     if(!enabled||paused||!clips||!world||!Number.isFinite(old)||!Number.isFinite(t))return;
     if(ctx.state!=='running'){wake();return;}
     // prepareFire has now resolved turret clearance and shield contacts.
     events??=battleEvents(world);
     if(t<old){seek();old=t;}
-    right.set(1,0,0).applyQuaternion(eye.quaternion);
-    forward.set(0,0,-1).applyQuaternion(eye.quaternion);
+    view.copy(eye.quaternion).invert();
+    passes.update(world,events,eye,t,dt,mode,cue=>perform(cue,eye,t));
     const now=ctx.currentTime;
     for(const v of live)position(v,eye,t,now);
     let duck=1;

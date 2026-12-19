@@ -30,6 +30,7 @@ def main():
                     assert any(x.startswith('blast ') for x in result['resumed'])
                 if start == 0:
                     assert result['counts']['shot'] > 1400 and result['counts']['warp'] == 50
+                    assert result['counts']['projectilePass'] > 0 and result['counts']['shipPass'] > 0
                 page.wait_for_function('armada.stats.paused && armada.audio.status()==="suspended"')
         browser.close()
 

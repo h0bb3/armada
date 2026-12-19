@@ -11,6 +11,20 @@ export function fired(e){
 }
 export const missileCount=e=>e.system?1:e.gun.rank>=3?5:3;
 export const missileSpacing=.043;
+const vertical=vec(),dive=vec();
+// The rendered trail and the moving audio source use the same path.
+export function missilePosition(e,start,end,frac,p,j){
+  p.lerpVectors(start,end,frac);
+  const h=Math.sin(frac*Math.PI);
+  p.y+=h*(e.bias*47+18+j*10+7*Math.sin(frac*10+j));
+  p.z+=h*(e.side*(38+j*12)+5*Math.sin(frac*17+j*.41));
+  if(e.system){
+    vertical.set(0,1,0).applyQuaternion(e.target.rot);
+    dive.copy(end).addScaledVector(vertical,(1-frac)*e.target.length*2.7);
+    p.lerp(dive,smoothstep(frac,.63,1));
+  }
+  return p;
+}
 export function transform(u,point,out){
   return out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }

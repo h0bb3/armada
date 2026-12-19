@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
-import {muzzle,aimAt,transform,fired,missileCount,missileSpacing} from './fireControl.js';
+import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
 import {openingTime,removed} from './breach.js';
@@ -506,19 +506,6 @@ export function effects(scene,w,randomMap) {
       line(a,b,.132,j%3?gold:white,3.8*power,1);
     }
   }
-  function missile(e,frac,p,j){
-    p.lerpVectors(start,end,frac);
-    const h=Math.sin(frac*Math.PI);
-    p.y+=h*(e.bias*47+18+j*10+7*Math.sin(frac*10+j));
-    p.z+=h*(e.side*(38+j*12)+5*Math.sin(frac*17+j*.41));
-    if(e.system){
-      // Roll over the target and dive onto the selected deck zone.
-      axis.set(0,1,0).applyQuaternion(e.target.rot);
-      tangent.copy(end).addScaledVector(axis,(1-frac)*e.target.length*2.7);
-      p.lerp(tangent,smoothstep(frac,.63,1));
-    }
-    return p;
-  }
   const normal=vec(),axis=vec(),anchor=vec(),tangent=vec(),prev=vec(),scratch=vec();
   const fieldPoint=vec(),fieldNormal=vec(),bounce=vec();
   function ricochet(e,t,low,beam){
@@ -575,14 +562,14 @@ export function effects(scene,w,randomMap) {
       for(let j=0;j<missileCount(e);j++){
         const f=q-j*missileSpacing;
         if(f<0)break;
-        missile(e,Math.min(f,1),a,j);
+        missilePosition(e,start,end,Math.min(f,1),a,j);
         if(f<1){dot(a,4.27,gold,2.77);dot(a,1.53,white,4.1);}
         else if(f<1.109)dot(end,6+12*(f-1),white,(1.109-f)*14,1,(f-1)*8,j+aim.id);
         for(let i=1;i<=count;i++){
           const frac=f-i*.483/count;
           if(frac<0)break;
           if(frac>1)continue;
-          missile(e,frac,b,j);
+          missilePosition(e,start,end,frac,b,j);
           const u=i/count;
           line(a,b,.72+u*1.72,smoke,(1-u)*.74);
           if(i%2===0)dot(b,1.63+3.16*u,smoke,.64,7,u,e.bias*72+i+j);

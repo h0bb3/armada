@@ -83,11 +83,26 @@ async ({start,end,seek})=>{
   const resumed=[];
   audio.onstart=(cue,src,pan)=>{
     const id=key(cue.kind,cue.unit,cue.t);
+    if(!(pan instanceof PannerNode))errors.push('missing 3D panner '+id);
     if(!starts.delete(src))errors.push('no actual start '+id);
     if(seen.has(cue)&&seen.get(cue)!==frames)errors.push('duplicate '+id);
     if(!seen.has(cue)){
       seen.set(cue,frames);
-      if(cue.t<start){
+      if(cue.kind==='pass'){
+        // A flyby depends on the viewer. Check proximity at the crossing
+        // and require a live ship or an actual projectile in flight.
+        const u=cue.unit,shot=cue.shot,e=shot?.e;
+        const prev=cue.track.relative,step=cue.position.clone().sub(armada.eye.position).sub(prev);
+        const q=Math.min(1,Math.max(0,-prev.dot(step)/step.lengthSq()));
+        const radius=shot?24:20+.24*u.length;
+        if(first||!(prev.dot(step)<0&&prev.clone().addScaledVector(step,q).length()<=radius))
+          errors.push('no near pass '+id);
+        if(shot?(!e.hit||e.blocked||e.kind==='lance'||cue.t<shot.t||cue.t>=shot.t+e.end-e.t)
+               :(cue.t<u.arrive||cue.t>=Math.min(u.die,u.depart)))errors.push('no moving source '+id);
+        const kind=shot?'projectilePass':'shipPass';
+        counts[kind]=(counts[kind]??0)+1;
+        n++;
+      }else if(cue.t<start){
         if(!first||!['intake','crossing','warp','well','blast','implode','failure'].includes(cue.kind))
           errors.push('replayed '+id);
         resumed.push(id);

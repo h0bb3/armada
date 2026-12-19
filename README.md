@@ -6,7 +6,7 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Controls fade while watching and return on a tap or mouse movement.
 
-Click the sound button or press M to hear **Förmörkelse**. The first jump draws breath, falls silent and hits with a deep pressure wave. Energy pulses cross the field between short hull blasts. A collapsing reactor pulls the battle into a hush before the bass returns. Every shot, shield contact, impact and failure comes from the live simulation. The direction and distance follow the camera. Turning sound on or scrubbing takes you straight to the action at that point in the battle. Ten recordings edited from [CC0 sources](tools/listen/SOURCES.md) travel with the game, so enabling sound needs no extra downloads.
+Click the sound button or press M to hear **Förmörkelse**. The first jump draws breath, falls silent and hits with a deep pressure wave. Energy pulses cross the field between short hull blasts. A collapsing reactor pulls the battle into a hush before the bass returns. Every shot, shield contact, impact and failure comes from the live simulation. Nearby ships and rounds rush past with a slight Doppler shift. Distant sounds get quieter and lose high frequencies as you move away. Turning sound on or scrubbing takes you straight to the action at that point in the battle. Ten recordings edited from [CC0 sources](tools/listen/SOURCES.md) travel with the game, so enabling sound needs no extra downloads.
 
 | Input | Action |
 | --- | --- |
