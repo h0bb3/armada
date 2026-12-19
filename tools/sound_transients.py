@@ -6,6 +6,7 @@ import wave
 
 import numpy as np
 from capture import launch, sync_playwright
+from sound_tonality import tonality
 
 
 # Capture the final fader through the app's recording port. Count PCM samples
@@ -299,6 +300,7 @@ def main():
         check_spectrum(f'seek {start}s', section, rate)
         for side, samples in zip('LR', section.T):
             check_attacks(f'seek {start}s {side}', samples, rate)
+            assert not (hits := tonality(samples, rate)), (start, side, hits)
     print(f'{path}: 60 s stereo, treble within limits, no repeated snare-like bursts')
 
 

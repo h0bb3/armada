@@ -8,6 +8,7 @@ import numpy as np
 from capture import launch, sync_playwright
 from sound_transients import (RECORDER, check_attacks, check_spectrum, check_spectrum_detector,
                               spectrum, window_power)
+from sound_tonality import tonality
 
 
 # Use the production event paths and seeded hulls. Put the listener close
@@ -31,7 +32,7 @@ ISOLATE = """async ([name, seconds]) => {
   } else if (name === 'rim') {
     const field = w.wells.find(a => a.weapon);
     const cut = field.source.breach;
-    const site = cut.sites.find(s => s.seed % 3 === 1 && cut.time + s.delay > field.t + 3.1);
+    const site = cut.sites.find(s => s.seed % 3 === 1 && cut.time + s.delay > field.t + 4.09);
     at = cut.time + site.delay;
     const hull = cut.bow && site.point.x > cut.center.x ? cut.bow : field.source;
     p.copy(site.point).multiplyScalar(hull.length).applyQuaternion(hull.rot).add(hull.pos);
@@ -47,7 +48,7 @@ ISOLATE = """async ([name, seconds]) => {
     at = field.t + .73;
   } else {
     // Cross just the selected shot or impact, never both.
-    const e = {gun: u, target: u, t: 1, end: at, kind: 'rail', featured: true};
+    const e = {gun: u, target: u, t: -1, end: at, kind: 'rail', featured: true};
     if (name === 'drive') e.system = 'drive';
     if (name === 'shield' || name === 'loss') e.shield = {at, collapse: name === 'loss'};
     if (['bolt', 'ion', 'missile', 'flak', 'rail'].includes(name)) {
@@ -58,7 +59,7 @@ ISOLATE = """async ([name, seconds]) => {
     world.events = [e];
   }
   audio.battle(world);
-  audio.update(0, 0, eye, 0, 'free');
+  if (name !== 'warp') audio.update(0, 0, eye, 0, 'free');
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await wait(300);  // let the previous test fade before starting the tap
   const result = recordSection(null, seconds);
@@ -115,19 +116,19 @@ def check_material(name, pcm, rate):
 
 
 def check_arrival(pcm, rate):
-    def peak_hz(start, end):
-        part = pcm[round(start*rate):round(end*rate)].mean(axis=1)
-        return np.argmax(abs(np.fft.rfft(part * np.hanning(len(part)), n=rate)))
+    def level(start, end):
+        return np.std(pcm[round(start*rate):round(end*rate)])
 
-    early = peak_hz(.31, .75)
-    crest = peak_hz(1.18, 1.53)
-    pressure = peak_hz(1.85, 2.45)
-    tail = pcm[4*rate:5*rate]
-    width = np.std(tail[:, 0] - tail[:, 1])
-    print(f'Warp: {early} to {crest} Hz, arrival {pressure} Hz, stereo tail {width:.4f}')
-    assert 24 <= early < crest - 7 and crest < 58 and 28 <= pressure <= 55
-    assert np.std(pcm[rate*2:rate*3]) > .1
-    assert .005 < np.std(tail) < np.std(pcm[rate*2:rate*3]) / 2 and width > .003
+    # Förmörkelse draws breath, cuts to silence, then releases centred
+    # broadband bass. A tonal glide is a regression, even in the sub.
+    intake, gap = level(.5, 1.18), level(1.32, 1.5)
+    body, tail = level(1.8, 2.8), level(4, 5)
+    print(f'Warp RMS: intake {intake:.4f}, gap {gap:.4f}, body {body:.4f}, tail {tail:.4f}')
+    assert intake > .02 and gap < intake/8
+    assert body > .055 and .003 < tail < body*.6
+    assert np.max(abs(pcm[:, 0]-pcm[:, 1])) < .001
+    hz, power = window_power(pcm[rate*2:rate*3, 0], rate)
+    assert power[:, (hz >= 35) & (hz <= 180)].sum() > .5*power.sum()
     assert np.std(pcm[-rate//2:]) < .002
     for label, side in zip('LR', pcm.T):
         check_attacks(f'warp {label}', side, rate)
@@ -161,6 +162,8 @@ def main():
                 wav.setparams((2, 2, rate, 0, 'NONE', ''))
                 wav.writeframes((np.clip(pcm, -1, 1)*32767).astype('<i2').tobytes())
             check_spectrum(name, pcm, rate)
+            for side in pcm.T:
+                assert not (hits := tonality(side, rate)), (name, hits)
             if name in ('rim', 'drive', 'shield', 'loss', 'steel', 'rupture', 'core', 'warp'):
                 check_material(name, pcm, rate)
             if name == 'warp':

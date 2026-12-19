@@ -4,7 +4,9 @@
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
-Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Click the sound button to hear ships jump into formation, guns fire and hulls buckle. A collapsing reactor pulls the sound of battle into a brief hush before a low rumble swells and fades across the stereo field. The background falls silent between events. Controls fade while watching and return on a tap or mouse movement.
+Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Controls fade while watching and return on a tap or mouse movement.
+
+Click the sound button or press M to hear **Förmörkelse**. The first jump draws breath, falls silent and hits with a deep pressure wave. Energy pulses cross the field between short hull blasts. A collapsing reactor pulls the battle into a hush before the bass returns. The mix leaves stretches of silence between exchanges. Ten recordings edited from [CC0 sources](tools/listen/SOURCES.md) travel with the game, so enabling sound needs no extra downloads.
 
 | Input | Action |
 | --- | --- |
@@ -88,16 +90,25 @@ python tools/sound_transients.py
 The spectrum check records 14 isolated events at close range in Chrome. It
 applies the same treble limits and checks the noise floor at 700–3000 Hz
 where filtered noise can still sizzle. It also checks the bass content of
-fracturing hull edges and failing drives, plus the carrier's rising sub-bass,
-arrival pressure and stereo decay. The WAV files are in `review/spectrum/`.
+fracturing hull edges and failing drives. The arrival check measures the intake,
+pause, centred bass impact and decay. The WAV files are in `review/spectrum/`.
 
 ```sh
 python tools/sound_spectrum.py
 ```
 
-The audio soak test runs 12 accelerated battle scores in Chrome. It checks the
-live output near each finale, the voice limit, cleanup after each battle and
-recovery from an interrupted audio clock. It also checks pause and mute.
+Both checks follow pitch sweeps and narrow resonances in each channel. Run
+the detector on reference signals alone, or append paths to continuous
+16-bit PCM WAV recordings at 16 kHz or higher.
+
+```sh
+python tools/sound_tonality.py
+```
+
+The audio soak test runs 12 accelerated battles in Chrome. It checks the
+live output near each finale, late opt-in, battle transitions, pause, mute
+and recovery from an interrupted audio clock. An extra burst after each
+battle exercises the 96-voice limit and node cleanup.
 
 ```sh
 python tools/sound_soak.py

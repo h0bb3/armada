@@ -47,8 +47,10 @@ def main():
         }""")
         print(levels)
         assert levels['quiet']['db'] < -95 and levels['silence']['db'] < -65
-        assert levels['rise']['hz'] > levels['intake']['hz']+45
-        assert 24 < levels['impact']['hz'] < 64
+        # The intake grows in level, with no requirement for rising pitch.
+        assert levels['rise']['db'] > levels['intake']['db']+3
+        assert levels['rise']['db'] > levels['gap']['db']+12
+        assert 32 < levels['impact']['hz'] < 180
         assert levels['impact']['db'] > levels['gap']['db']+12
         assert levels['silence']['db']+12 < levels['decay']['db'] < levels['impact']['db']-6
         browser.close()

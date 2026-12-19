@@ -53,8 +53,15 @@ PLAY = """async seed=>{
       if(t>end*.8)latePeak=Math.max(latePeak,Math.abs(x));
     }
   }
+  // The sparse score should not reach 96 in normal playback, even here.
+  // Replay the final pressure front in one turn, with no chance to collect
+  // ended sources. An off-by-one or a bypass of the pool must fail.
+  const normalPeak=m.peak, events=m.started-before;
+  const endTime=armada.world.kills.at(-1).die;
+  for(let i=0;i<120;i++)audio.update(endTime-1,endTime,eye,1,'free');
+  const saturated=m.sources.size;
   audio.seek();audio.update(0,0,eye,0,'free');
-  return {seed,peak,latePeak,started:m.started-before,seconds:m.ctx.currentTime-start,
+  return {seed,peak,latePeak,events,normalPeak,saturated,started:m.started-before,seconds:m.ctx.currentTime-start,
           voices:m.peak,nodes:m.maxNodes};
 }"""
 
@@ -87,6 +94,15 @@ def main():
           delete ctx.resume;allow();
         }""")
         page.wait_for_function(running, timeout=3000)
+        # First gesture at a busy broadside. The jump and its pause must
+        # remain alone, with no burst of old events after the clock wakes.
+        page.evaluate("""()=>{
+          const {audio,eye}=armada;
+          audio.update(18.45,18.48,eye,.03,'free');
+          const first=[...monitor.sources];
+          if(first.length!==1||Math.abs(first[0].buffer.duration-5.83)>.001)
+            throw Error('late opt-in did not open with the jump alone');
+        }""")
         # User pause and mute must stick.
         page.evaluate('armada.audio.pause(true)')
         page.wait_for_timeout(350)
@@ -118,10 +134,22 @@ def main():
             assert page.evaluate('monitor.nodes.size') == baseline
             assert not errors, errors
         drained()
+        page.evaluate("""()=>{
+          const {audio,eye,world}=armada;
+          audio.battle(world);
+          const before=monitor.started;
+          audio.update(171.99,0,eye,.016,'free');
+          audio.update(0,.01,eye,.01,'free');
+          if(monitor.started-before!==1)throw Error('missing or doubled jump on rollover');
+          audio.seek();audio.update(12,12,eye,0,'free');
+        }""")
+        drained()
         for i in range(12):
             result = page.evaluate(PLAY, 'soak-'+str(i))
             print(result, flush=True)
             assert result['seconds'] > 2 and result['started'] >= 96
+            assert result['events'] >= 30 and result['normalPeak'] < 96
+            assert result['saturated'] == 96
             assert result['peak'] > .01 and result['latePeak'] > .01
             assert result['voices'] == 96 and result['nodes'] <= baseline+6*96
             drained()
