@@ -5,6 +5,7 @@ import {shadowAtlas,hullMaterial,metalAtlas} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
 import {removed,cutRadius,bindRim,openingTime} from './breach.js';
+import {bindGuns,looseGun} from './turretDamage.js';
 
 export function armada(scene,w,renderer,noise){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
@@ -57,7 +58,10 @@ export function armada(scene,w,renderer,noise){
       if(!distant)for(const u of units){
         u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];
         if(u.breakup)bindBreaches(u,random(w.seed+'/breaches/'+u.id));
-        if(u.breach)bindRim(u,random(w.seed+'/cut-rim/'+u.id));
+        if(u.breach){
+          bindRim(u,random(w.seed+'/cut-rim/'+u.id));
+          bindGuns(u,battery);
+        }
       }
       batches.push({...batch(f,model,units.length+(rank===4?1:0),shadow,!rank),units,distant});
     }
@@ -130,14 +134,23 @@ export function armada(scene,w,renderer,noise){
         for(const u of b.f.ships){
           if(t<u.arrive-warpDuration||t>u.depart+warpDuration)continue;
           for(let i=0;i<u.model.pivots.length;i++){
-            if(removed(u,u.model.pivots[i],t))continue;
-            if(t>u.die){
+            const gun=u.breach?.guns[i],loose=gun&&t>=gun.release;
+            if(loose){
+              if(!looseGun(gun,w.wells,t,p,rot,raceQ))continue;
+              racePoint.copy(p);
+            }else if(removed(u,u.model.pivots[i],t))continue;
+            else if(t>u.die){
               const base=u.model.pivots[i],piece=cellAt(u,base);
               if(piece.dead)continue;
               p.copy(base).applyQuaternion(piece.q).add(piece.offset).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
               rot.copy(u.rot).multiply(piece.q);
-              if(base.y<0)rot.multiply(flip);
-              racePoint.copy(p);raceQ.copy(rot);
+              racePoint.copy(p);
+              if(gun){
+                raceQ.multiplyQuaternions(rot,gun.race);rot.multiply(gun.tube);
+              }else{
+                if(base.y<0)rot.multiply(flip);
+                raceQ.copy(rot);
+              }
             }else{
               racePoint.copy(u.model.pivots[i]).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
               layGun(u,i,t,p,rot,raceQ);
@@ -148,6 +161,11 @@ export function armada(scene,w,renderer,noise){
             }
             if(!xr&&!visible(p,u.length*.137))continue;
             submit(b.race,u,racePoint,raceQ,0);submit(b,u,p,rot,0);
+            if(gun&&t>=gun.hit){
+              const {x,y,z}=gun.clip,j=b.mesh.count-1;
+              b.attrs.cavity.setXYZW(j,x,y,z,cutRadius(u.breach,Math.min(t,gun.release)));
+              b.attrs.state.setY(j,t-gun.hit);
+            }
           }
         }
         upload(b.race);upload(b);

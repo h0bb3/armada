@@ -374,6 +374,12 @@ export function cannon(f){
     y.tube((barrel+.032)/2,0,z,barrel-.032,.008,iron,10);
     y.tube(barrel-.006,0,z,.012,.011,steel,10);
     y.tube(barrel,0,z,.003,.008,shadow,10);
+    // A fan per bore. The vertex shader stretches it onto the near side
+    // of a gravity cut only while that sphere crosses the barrel.
+    for(let i=0;i<10;i++){
+      const rim=j=>vec(barrel,Math.cos((j+.5)*TAU/10),Math.sin((j+.5)*TAU/10));
+      y.poly([vec(barrel,0,0),rim(i),rim(i+1)],iron,side<0?-91:-92);
+    }
   }
   return {...y.finish(),base:base.finish(),barrel};
 }

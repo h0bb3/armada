@@ -79,7 +79,18 @@ void main(){
   internalFace=step(31.5,zone);lip=0.;
   cut=cavity;
   bool wall=zone<0.;
-  if(wall&&state.y<${openingTime}){gl_Position=vec4(0.,0.,2.,1.);return;}
+  if(zone< -90.){
+    float z=zone== -91.?-.0097:.0097;
+    vec2 delta=cavity.yz-vec2(0.,z);
+    float h=cavity.w*cavity.w-dot(delta,delta);
+    float x=cavity.x-sqrt(max(0.,h));
+    if(h<=0.||x<-.006||x>position.x+.0015){gl_Position=vec4(0.,0.,2.,1.);return;}
+    float r=x<.0365?.0075:x>position.x-.012?.0055:.004;
+    vec2 yz=position.yz*r+vec2(0.,z);
+    delta=cavity.yz-yz;
+    p=vec3(cavity.x-sqrt(max(0.,cavity.w*cavity.w-dot(delta,delta))),yz);
+    vLocal=p;n=normalize(cavity.xyz-p);rawNormal=n;
+  }else if(wall&&state.y<${openingTime}){gl_Position=vec4(0.,0.,2.,1.);return;}
   breachInfo=vec3(state.yz,wall?1.:0.);
   scarsA=hitA;scarsB=hitB;
   if(wreck>0.){

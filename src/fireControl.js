@@ -106,6 +106,7 @@ function resolve(e){
     const candidates=[];
     for(const [i,base] of model.pivots.entries()){
       if(removed(from,base,e.t))continue;
+      if(from.breach?.guns?.[i]&&e.end>from.breach.time-1.6)continue;
       if(e.overlap.some(other=>other.hit?.mount===i))continue;
       sight.subVectors(relative,base).normalize();
       const {yaw,pitch}=angles(base,sight);
@@ -186,6 +187,7 @@ export function layGun(u,index,t,point,tube,baseRot=race){
   const order=u.orders.find(e=>e.hit.mount===index);
   const restYaw=-Math.sign(base.z*base.y)*.48;
   let yaw=restYaw,pitch=.105;
+  const damage=u.breach?.guns?.[index];
   if(order){
     aimAt(order,t,dest);
     sight.subVectors(dest,point).applyQuaternion(inv.copy(u.rot).invert()).normalize();
@@ -193,6 +195,10 @@ export function layGun(u,index,t,point,tube,baseRot=race){
     const progress=smoothstep(t,order.t-1.57,order.t-.08)*(1-smoothstep(t,order.end+.09,order.end+1.47));
     yaw+=(clamp(aim.yaw,-2.24,2.24)-restYaw)*progress;
     pitch+=(clamp(aim.pitch,-.17,1.31)-pitch)*progress;
+  }
+  if(damage){
+    const train=smoothstep(t,u.breach.time-1.6,u.breach.time);
+    yaw+=(damage.yaw-yaw)*train;pitch+=(damage.pitch-pitch)*train;
   }
   attitude(u,base,yaw,pitch,baseRot,tube);
   if(order&&t>order.t&&order.kind!=='lance'){

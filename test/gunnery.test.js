@@ -6,6 +6,7 @@ import {bindBreaches} from '../src/fracture.js';
 import {clearShot,layGun,prepareFire,aimAt,transform} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 import {removed} from '../src/breach.js';
+import {bindGuns,looseGun} from '../src/turretDamage.js';
 
 function equip(w){
   for(const f of w.fleets){
@@ -16,10 +17,30 @@ function equip(w){
       m.pivots=m.mounts.map(a=>vec(...a));m.barrel=battery.barrel;
       for(const u of [...f.ships,...f.wings].filter(m=>m.rank===i)){
         u.model=m;u.orders=[];u.strikes=[];
+        bindGuns(u,battery);
       }
     }
   }
 }
+test('a grazing bore is cut, a broken race tumbles into the well, both stay silent on seek',()=>{
+  const w=makeWorld('arcturus');equip(w);
+  const {source:u,t}=w.wells.find(f=>f.weapon);
+  const damaged=u.breach.guns.filter(Boolean);
+  const detached=damaged.find(g=>isFinite(g.release)),tube=damaged.find(g=>!isFinite(g.release));
+  assert.ok(detached&&tube);
+  assert.ok(!removed(u,u.model.pivots[tube.index],t+3));
+  const point=vec(),q=new Quaternion(),race=new Quaternion();
+  const sample=at=>looseGun(detached,w.wells,at,point,q,race);
+  assert.ok(sample(detached.release+.28));
+  const before=point.clone(),rotation=q.clone();
+  assert.ok(!sample(t+5));
+  assert.ok(sample(detached.release+.28));
+  assert.deepEqual(point,before);assert.deepEqual(q,rotation);
+  for(const e of w.events.filter(e=>e.gun===u&&e.t>t).reverse()){
+    stepWorld(w,e.t);prepareFire(w,e.t);
+    if(e.hit)assert.ok(!damaged.some(g=>g.index===e.hit.mount));
+  }
+});
 test('rotating races stay level, bores track the target and obstructed turrets hold fire',()=>{
   const mount=vec(),q=new Quaternion(),race=new Quaternion(),inv=new Quaternion();
   const bore=vec(),aim=vec(),pivot=vec();

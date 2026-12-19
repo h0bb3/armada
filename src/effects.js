@@ -414,6 +414,22 @@ export function effects(scene,w,randomMap) {
   const intact={q:new T.Quaternion(),offset:vec()};
   function burnRim(field,t,low){
     const u=field.source,cut=u.breach,age=t-cut.time;
+    if(age>=0&&age<2.4)for(const gun of cut.guns){
+      if(!gun)continue;
+      const dt=t-(isFinite(gun.release)?gun.release:gun.hit);
+      if(dt<0||dt>1.45)continue;
+      const power=(1-dt/1.45)**2,size=u.length*(isFinite(gun.release)?.072:.033);
+      anchor.copy(gun.origin);
+      if(!isFinite(gun.release))anchor.addScaledVector(axis.set(1,0,0).applyQuaternion(gun.tube).applyQuaternion(gun.rotation),u.length*.058);
+      dot(anchor,size*(.54+dt),gold,3.8*power,1,dt/1.45,gun.index);
+      flash(anchor,220*power);
+      for(let j=0;j<(low?9:19);j++){
+        const d=shards[j+gun.index*21];
+        a.copy(anchor).addScaledVector(d.dir,dt*size*4.8);
+        b.copy(a).lerp(field.p,.08*dt).addScaledVector(d.dir,-size*.53);
+        line(a,b,.19,gold,4.2*power,1);
+      }
+    }
     if(age<openingTime||age>10)return;
     for(const site of cut.sites){
       const {point,zone,delay,seed,size}=site;
