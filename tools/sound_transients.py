@@ -1,4 +1,4 @@
-"""Check one minute of the director's stereo mix for pitched drum attacks."""
+"""Check one minute of the director's stereo mix for hiss and drum attacks."""
 import base64
 from pathlib import Path
 import sys
@@ -41,9 +41,11 @@ RECORDER = """async () => {
   ctx.createMediaStreamSource(armada.audio.record()).connect(tap);
   await ctx.resume();
   window.recordSection = (start, seconds) => new Promise(resolve => {
-    const seek = document.querySelector('#seek');
-    seek.value = start;
-    seek.dispatchEvent(new Event('input'));
+    if (start !== null) {
+      const seek = document.querySelector('#seek');
+      seek.value = start;
+      seek.dispatchEvent(new Event('input'));
+    }
     const frames = seconds * ctx.sampleRate, chunks = [];
     const timeout = setTimeout(() => resolve(''), (seconds+10)*1000);
     let count = 0;
@@ -64,6 +66,58 @@ RECORDER = """async () => {
 
 
 STARTS = (12, 51, 104, 154)
+
+# Cutoff, maximum energy relative to the whole passage, and maximum
+# short-term RMS in dBFS. A loud bass layer must not hide a burst of hiss.
+HIGH_BANDS = ((6000, -40, -48), (8000, -50, -58))
+
+
+def spectrum(samples, rate):
+    n = 4096
+    assert rate > 16000 and len(samples) >= n and np.isfinite(samples).all()
+    frames = np.lib.stride_tricks.sliding_window_view(samples, n)[::n//2]
+    window = np.hanning(n)
+    hz = np.fft.rfftfreq(n, 1/rate)
+    # One-sided power, corrected for the Hann window and FFT scaling.
+    power = np.abs(np.fft.rfft(frames * window))**2 * (2 / (n * (window @ window)))
+    power[:, [0, -1]] *= .5
+    total = max(power.sum(), 1e-20)
+    for cutoff, relative_limit, peak_limit in HIGH_BANDS:
+        band = power[:, hz >= cutoff].sum(axis=1)
+        relative = 10*np.log10(max(band.sum()/total, 1e-16))
+        peak = 10*np.log10(max(band.max(), 1e-16))
+        yield cutoff, relative, peak, relative <= relative_limit and peak <= peak_limit
+
+
+def check_spectrum(label, pcm, rate):
+    for side, samples in zip('LR', pcm.T):
+        for cutoff, relative, peak, ok in spectrum(samples, rate):
+            line = (f'{label} {side} above {cutoff} Hz: {relative:.1f} dB relative, '
+                    f'{peak:.1f} dBFS peak window')
+            print(line)
+            assert ok, line
+
+
+def check_spectrum_detector():
+    for rate in (44100, 48000):
+        t = np.arange(rate)/rate
+        low = .4*np.sin(2*np.pi*90*t)
+        assert all(ok for *_, ok in spectrum(low, rate))
+        assert all(ok for *_, ok in spectrum(t*0, rate))
+        tone = .01*np.sin(2*np.pi*7000*t)
+        below, above = spectrum(low + tone, rate)
+        assert not below[-1] and above[-1]
+        assert abs(below[2] + 43.01) < .1  # 0.01 peak, 0.00707 RMS
+        # A short burst under loud bass and continuous low-level hiss test
+        # the absolute and relative limits independently.
+        hiss = .01*low + .0005*np.random.default_rng(699).normal(size=len(t))
+        for i, (cutoff, relative_limit, peak_limit) in enumerate(HIGH_BANDS):
+            amp = 2 * 10**(peak_limit/20)
+            burst = low + amp*np.sin(2*np.pi*(cutoff+1000)*t)*(abs(t-.5) < .03)
+            _, relative, peak, ok = list(spectrum(burst, rate))[i]
+            assert not ok and relative < relative_limit and peak > peak_limit
+            _, relative, peak, ok = list(spectrum(hiss, rate))[i]
+            assert not ok and relative > relative_limit and peak < peak_limit
 
 
 def record(url):
@@ -172,6 +226,7 @@ def check_detector():
 
 def main():
     check_detector()
+    check_spectrum_detector()
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     rate, sections = record(url)
     path = Path('review/transients.wav')
@@ -181,11 +236,13 @@ def main():
         wav.writeframes((np.clip(np.vstack(sections), -1, 1) * 32767).astype('<i2').tobytes())
     failures = []
     for start, section in zip(STARTS, sections):
+        # Never analyse across a seek boundary in the concatenated WAV.
+        check_spectrum(f'seek {start}s', section, rate)
         for side, samples in zip('LR', section.T):
             for offset, attack, pitch, tonal in transients(samples, rate):
                 failures.append(f'seek {start}s + {offset}s {side}: {attack} ms, {pitch} Hz, {tonal:.0%} tonal')
     assert not failures, '\n'.join(failures)
-    print(f'{path}: 60 s stereo, no short pitched bass transients')
+    print(f'{path}: 60 s stereo, treble within limits, no short pitched bass transients')
 
 
 if __name__ == '__main__':

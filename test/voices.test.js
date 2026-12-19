@@ -2,6 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {voicePool} from '../src/voices.js';
 
+test('queued and fading bright sounds count until ended, leaving room for bass',()=>{
+  const node=()=>({connect(){},disconnect(){},stop(){}});
+  const ctx={currentTime:0,createBufferSource:node,createOscillator:node,
+    createGain:()=>({...node(),gain:{cancelScheduledValues(){},setTargetAtTime(){}}})};
+  const pool=voicePool(ctx,3,1),bus=node();
+  const detail=()=>pool.source(bus,{},1,true);
+  const queued=detail();
+  assert.equal(detail(),undefined);
+  const bass=pool.source(bus);
+  pool.fade();
+  assert.equal(detail(),undefined);
+  bass.onended();
+  assert.equal(detail(),undefined);
+  queued.onended();
+  const next=detail();
+  assert.equal(detail(),undefined);
+  next.onended();
+  assert.equal(pool.size,0);
+});
+
 test('voices share a panner, release it on the last ending and reuse their faders',()=>{
   const node=()=>({
     connect(dest){assert.equal(this.dest,undefined);this.dest=dest;},

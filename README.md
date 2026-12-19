@@ -76,11 +76,20 @@ python tools/sound_check.py
 
 The transient check needs NumPy. It records a minute of stereo audio from four
 scenes in Arcturus and saves it to `review/transients.wav`. It flags short,
-pitched bass notes at 35–180 Hz with an attack of 35 ms or less. Listen for
-repeated rhythms and snare-like noise separately.
+pitched bass notes at 35–180 Hz with an attack of 35 ms or less. It also checks
+the energy above 6 and 8 kHz per channel, both across each scene and in short
+windows. Listen for repeated rhythms and snare-like noise separately.
 
 ```sh
 python tools/sound_transients.py
+```
+
+The spectrum check records 13 isolated events at close range in Chrome. It
+applies the same treble limits and checks the carrier's rising sub-bass, arrival
+pressure and stereo decay. The WAV files are in `review/spectrum/`.
+
+```sh
+python tools/sound_spectrum.py
 ```
 
 The audio soak test runs 12 accelerated battle scores in Chrome. It checks the
