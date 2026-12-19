@@ -72,7 +72,7 @@ STARTS = (12, 51, 104, 154)
 HIGH_BANDS = ((6000, -40, -48), (8000, -50, -58))
 
 
-def spectrum(samples, rate):
+def window_power(samples, rate):
     n = 4096
     assert rate > 16000 and len(samples) >= n and np.isfinite(samples).all()
     frames = np.lib.stride_tricks.sliding_window_view(samples, n)[::n//2]
@@ -81,6 +81,11 @@ def spectrum(samples, rate):
     # One-sided power, corrected for the Hann window and FFT scaling.
     power = np.abs(np.fft.rfft(frames * window))**2 * (2 / (n * (window @ window)))
     power[:, [0, -1]] *= .5
+    return hz, power
+
+
+def spectrum(samples, rate):
+    hz, power = window_power(samples, rate)
     total = max(power.sum(), 1e-20)
     for cutoff, relative_limit, peak_limit in HIGH_BANDS:
         band = power[:, hz >= cutoff].sum(axis=1)

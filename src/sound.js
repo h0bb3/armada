@@ -6,7 +6,7 @@ const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 // Only events excite the mix. In particular, flying close to a stationary
 // hull or holding formation with a fighter must not start a noise bed.
 export function soundscape(){
-  let ctx,master,out,noise,w,voices,recording;
+  let ctx,master,out,wave,w,voices,recording;
   const intakes=new Map();
   let transient;
   let enabled=false,paused=false,level=.82,cut='',nextShot=0,reset=false;
@@ -29,59 +29,51 @@ export function soundscape(){
     g.setValueAtTime(amp,t+attack+hold);g.exponentialRampToValueAtTime(.00001,t+attack+hold+tail);
     return a;
   }
-  // Swept, noise-excited resonators. Cache several different bends per
-  // material so a salvo needs just one pooled source per moving texture.
+  // A bending plate has a few unevenly spaced modes. Choose their
+  // frequencies and strain points once, never excite them with noise.
+  // Bake each event into one buffer so modes do not consume extra voices.
   const bank={};
-  function texture(seed,seconds,attack,from,to,width,metal){
+  function flex(seed,seconds,attack,from,to,strain){
     const rate=ctx.sampleRate,r=random(seed),count=Math.round(seconds*rate);
     const buffer=ctx.createBuffer(1,count,rate),data=buffer.getChannelData(0);
-    const ratio=r.range(1.38,1.81),bend=r.range(.12,.48),sweep=(to/from)**(1/count);
-    const rolloff=1-Math.exp(-2*Math.PI*2100/rate);
-    let hz=from,low=0,band=0,damped=0,vibration=0,flex=0,phase=0,edge=0,peak=.01;
-    for(let i=0;i<count;i++){
-      const t=i/rate,x=i/count,y=2*r()-1;
-      // The hull flexes unevenly. Its two modes slide apart as it tears.
-      vibration+=(y-vibration)*85/rate;
-      flex+=(vibration-flex)*36/rate;
-      const step=2*Math.PI*hz/rate*(1+clamp(3*flex,-.17,.17));
-      hz*=sweep;
-      const f=Math.min(.48,step);
-      low+=f*band;
-      band+=f*(y-low-width*band);
-      phase+=step;
-      edge+=step*(ratio+bend*x);
-      const ringing=Math.sin(phase)+.47*Math.sin(edge);
-      const strain=metal*(.38+Math.min(.9,Math.abs(22*vibration)))*ringing;
-      const swell=smoothstep(t,0,attack)*(1-x)**2;
-      // Dampen the resonator itself before normalising and pitching it.
-      // A parallel broadband layer used to follow every material.
-      damped+=rolloff*(band+strain-damped);
-      data[i]=damped*swell;
-      peak=Math.max(peak,Math.abs(data[i]));
+    const slip=r.range(.17,.31),release=r.range(.42,.63);
+    const ratios=[1,r.range(1.05,1.13),r.range(1.42,1.68),r.range(1.92,2.38),r.range(2.69,3.32)];
+    for(const [k,ratio] of ratios.entries()){
+      const gain=[1,.72,.59,.46,.32][k],bend=strain*r.range(-.68,1.2);
+      const delay=k*r.range(.003,.018),decay=1.6+.32*k;
+      const start=2*Math.PI*from*ratio/rate,glide=(to/from)**(1/count);
+      let phase=r()*2*Math.PI,step=start;
+      for(let i=0;i<count;i++){
+        const x=i/count;
+        // The hull gives way under load, then slowly relaxes. Keep the
+        // motion continuous through both bends, including the upper modes.
+        const load=smoothstep(x,slip-.06,slip+.04)-.82*smoothstep(x,release,release+.23);
+        phase+=step*(1+bend*load);
+        step*=glide;
+        data[i]+=gain*Math.sin(phase)*smoothstep(i/rate,delay,delay+attack)*(1-x)**decay;
+      }
     }
-    for(let i=0;i<count;i++)data[i]/=peak;
+    let peak=.01;
+    for(const v of data)peak=Math.max(peak,Math.abs(v));
+    for(let i=0;i<count;i++)data[i]*=.64/peak;
     return buffer;
   }
   function textures(){
-    bank.shield=[texture('refraction',.87,.089,570,1620,.23,.47),
-      texture('ripple',.68,.072,890,1430,.31,.38),texture('deflection',.91,.094,1190,680,.27,.39)];
-    bank.quench=[texture('discharge',1.68,.15,1460,265,.39,.31),
-      texture('field loss',1.94,.18,1020,220,.57,.28)];
-    bank.arc=[texture('filament',.55,.058,820,1710,.53,.13),
-      texture('spark',.48,.064,1410,660,.69,.085),
-      texture('bolt',.71,.075,1150,770,.37,.14)];
-    bank.plasma=[texture('ion',1.06,.127,970,490,.53,.21),
-      texture('plasma',.87,.09,710,1630,.61,.22),
-      texture('lance',1.32,.16,510,1060,.74,.15)];
-    bank.rail=[texture('bore',1.2,.104,385,1240,.68,.054),
-      texture('rail',.79,.084,1580,370,.39,.11),
-      texture('coil',.93,.112,680,284,.83,.079)];
-    bank.steel=[texture('plate',1.13,.098,745,530,.41,.075),
-      texture('hull',1.43,.17,465,830,.47,.057),
-      texture('shear',.83,.086,1140,660,.57,.05)];
-    bank.vent=[texture('gas',1.31,.102,940,285,1.12,.008),
-      texture('seam',.85,.069,430,1380,.87,.014),
-      texture('jet',1.74,.147,710,190,1.34,.021)];
+    bank.shield=[flex('refraction',1.04,.14,278,430,.18),
+      flex('ripple',.82,.12,361,272,.19),flex('deflection',1.12,.13,452,295,.25)];
+    bank.quench=[flex('discharge',1.89,.23,417,216,.31),
+      flex('field loss',2.12,.24,365,204,.36)];
+    bank.arc=[flex('filament',.55,.074,506,803,.17),
+      flex('spark',.48,.082,742,424,.23),flex('bolt',.71,.095,597,411,.29)];
+    bank.plasma=[flex('ion',1.06,.14,426,228,.18),
+      flex('plasma',.87,.11,337,575,.19),flex('lance',1.32,.16,271,369,.24)];
+    bank.rail=[flex('bore',1.2,.15,308,541,.27),
+      flex('rail',.89,.13,534,253,.33),flex('coil',1.06,.16,363,212,.31)];
+    bank.steel=[flex('plate',1.29,.17,297,213,.34),
+      flex('hull',1.57,.22,228,302,.41),flex('shear',1.04,.14,396,201,.37)];
+    bank.fracture=[flex('keel',2.36,.31,92,57,.39),
+      flex('seam',1.82,.26,116,76,.43),flex('brace',2.12,.27,83,105,.38)];
+    bank.drive=[flex('spindle',1.91,.24,184,68,.22),flex('rotor',2.24,.31,153,51,.18)];
   }
   // Key the sound to the event, independent of skipped frames and of the
   // random sequences used by the simulation and the camera.
@@ -94,43 +86,51 @@ export function soundscape(){
     s.playbackRate.value=clamp(finite(speed,1)*ratio,.65,1.65);
     s.start(t);
   }
-  function wash(dest,t,duration,offset=0,bright=false){
-    const o=voices.source(dest,noise,1,bright);
-    if(!o)return;
-    o.loop=true;o.start(t,finite(offset)%4,duration);
+  // A four-second loop of low hull modes. Every frequency completes a
+  // whole number of cycles so a pressure swell can cross the seam freely.
+  function pressureWave(rate){
+    const buffer=ctx.createBuffer(1,4*rate,rate),data=buffer.getChannelData(0);
+    const r=random('armada/pressure');
+    for(const hz of [43.25,57.5,65.75,81.5,93.25,103.75,124,159.5,201.75]){
+      const phase=r()*2*Math.PI,step=2*Math.PI*hz/rate;
+      for(let i=0;i<data.length;i++)data[i]+=.02*Math.sin(phase+i*step);
+    }
+    return buffer;
   }
-  // One broad moving band, without a pitched onset. Start at a fresh noise
-  // offset even when two vents open on the same frame.
-  function sweep(dest,t,r,level,attack,hold,tail,from,to,q=.81){
-    const b=filter(env(dest,t,level,attack,hold,tail),'bandpass',from,q);
-    b.frequency.setValueAtTime(from,t);
-    b.frequency.exponentialRampToValueAtTime(to,t+attack+hold+tail*.53);
-    wash(b,t,attack+hold+tail,r()*4,Math.max(from,to)>=800);
+  function pressure(dest,t,duration,r,level,from,to=from){
+    const offset=r()*4;
+    const o=voices.source(dest,wave,level,Math.max(from,to)>=380);
+    if(!o)return;
+    o.loop=true;
+    o.playbackRate.setValueAtTime(from/96,t);
+    o.start(t,offset,duration);
+    return o.playbackRate;
+  }
+  function sweep(dest,t,r,level,attack,hold,tail,from,to){
+    const a=env(dest,t,level,attack,hold,tail);
+    const speed=pressure(a,t,attack+hold+tail,r,1,from,to);
+    speed?.exponentialRampToValueAtTime(to/96,t+attack+hold+tail*.53);
   }
   function rumble(dest,t,r,power){
     sweep(dest,t,r,power*4.8,r.range(.16,.29),.23,r.range(2.4,3.8),
       r.range(141,284),r.range(39,70));
     sweep(dest,t+r.range(.06,.21),r,power*5.4,r.range(.31,.53),.18,4.1,
-      r.range(61,98),r.range(34,48),1.25);
+      r.range(61,98),r.range(34,48));
   }
   function setup(){
     ctx=new AudioContext({latencyHint:'interactive'});
     const rate=ctx.sampleRate,r=random('armada/reverb');
-    noise=ctx.createBuffer(1,4*rate,rate);
-    const data=noise.getChannelData(0);
-    // Colour the shared excitation once. Even a low bandpass sweep leaks
-    // white noise through its upper skirt when many hulls break together.
-    const cutoff=1-Math.exp(-2*Math.PI*1560/rate);
-    let low=0;
-    for(let i=0;i<data.length;i++){
-      low+=cutoff*(r()*2-1-low);
-      data[i]=low;
-    }
+    wave=pressureWave(rate);
     textures();
+    // Discrete early and late reflections. The impulse response itself
+    // contains no continuous random signal.
     const ir=ctx.createBuffer(2,Math.floor(rate*2.7),rate);
     for(let ch=0;ch<2;ch++){
       const a=ir.getChannelData(ch);
-      for(let i=0;i<a.length;i++)a[i]=(2*r()-1)*(1-i/a.length)**3.6*Math.min(1,i/1040);
+      for(let i=0;i<460;i++){
+        const x=(i+r())/460;
+        a[Math.floor(rate*.025+x*(a.length-rate*.025))]=(i%2?-1:1)*(1-x)**3.6;
+      }
     }
     // The volume fader sits after dynamics so quiet settings stay quiet.
     master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
@@ -186,14 +186,14 @@ export function soundscape(){
       let a=intakes.get(field);
       if(!a){
         const r=variation('intake',field.t),tuning=r.range(.92,1.12);
-        const stereo=pan(transient,s.pan),amp=gain(stereo,0),air=filter(amp,'bandpass',160,r.range(1.9,3.2));
-        wash(gain(air,2.7),now,4.4,r()*4,true);
-        a={stereo,amp,air,tuning,lo:tone(gain(amp,.21),now,62,4.4),hi:tone(gain(amp,.11),now,428,4.4)};
+        const stereo=pan(transient,s.pan),amp=gain(stereo,0);
+        const strain=pressure(amp,now,4.4,r,1.14,98,345);
+        a={stereo,amp,strain,tuning,lo:tone(gain(amp,.21),now,62,4.4),hi:tone(gain(amp,.11),now,428,4.4)};
         intakes.set(field,a);
       }
       const q=(t-start)/(beat-start),rise=q*q;
       a.stereo.pan.setTargetAtTime(s.pan*(1-.78*q),now,.04);
-      a.air.frequency.setTargetAtTime((165+1650*rise)*a.tuning,now,.024);
+      a.strain?.setTargetAtTime((98+247*rise)*a.tuning/96,now,.055);
       a.lo?.setTargetAtTime((62+204*rise)*a.tuning,now,.025);
       a.hi?.setTargetAtTime((428-162*rise)*a.tuning,now,.025);
       a.amp.gain.setTargetAtTime(power*(.11+1.23*rise)*smoothstep(q,0,.24)*(1-smoothstep(q,.89,.966)),now,.036);
@@ -203,16 +203,16 @@ export function soundscape(){
     intakes.delete(field);
     const dest=pan(transient,s.pan*.52),r=variation('core',field.t);
     // Keep the moment of silence, then let a slowly drifting sub swell
-    // through the escaping gas. Reflections merge into the same bloom.
+    // through the buckling hull. Reflections merge into the same bloom.
     const hz=r.range(44,55);
     const pitch=tone(env(dest,now,power*.53,.34,.21,3.8),now,hz,4.36);
     pitch?.exponentialRampToValueAtTime(hz*.69,now+2.7);
     rumble(dest,now,r,power);
-    play(dest,now,'vent',power*.54,r,.75);
+    play(dest,now,'fracture',power*.31,r,.75);
     for(const side of [-1,1]){
       const echo=pan(transient,side*.73);
       sweep(echo,now+r.range(.16,.52),r,power*2.7,.32,.16,3.7,
-        r.range(110,220),r.range(55,80),1.45);
+        r.range(110,220),r.range(55,80));
     }
     return .03;
   }
@@ -227,7 +227,7 @@ export function soundscape(){
       const pitch=tone(env(dest,t,amp,left,.014,1.13),t,start*ratio,left+1.15);
       pitch?.exponentialRampToValueAtTime(end*ratio,t+left);
     }
-    sweep(dest,t,r,3.8,left*.94,.04,1.28,79,375,1.53);
+    sweep(dest,t,r,3.8,left*.94,.04,1.28,79,295);
   }
   function arrive(u,eye,t){
     const s=spatial(u,eye),r=variation(u.id,u.arrive);
@@ -235,7 +235,7 @@ export function soundscape(){
       // The escort folds into the carrier's wake, with no second attack.
       const power=(.24+.76*s.gain)*(u.rank===3?1.86:u.rank===2?.86:.33);
       sweep(pan(out,s.pan),t,r,power,r.range(.19,.42),.07,r.range(1.7,2.9),
-        r.range(157,410),r.range(56,112),1.27);
+        r.range(127,290),r.range(56,112));
       return;
     }
     const hz=r.range(46,51),power=.83+.31*s.gain,dest=pan(out,s.pan*.28);
@@ -243,7 +243,7 @@ export function soundscape(){
     // stretched upper mode gives the wave weight on smaller speakers.
     const sub=tone(env(dest,t,power*.56,.31,.38,5.7),t,hz*.92,6.4);
     sub?.exponentialRampToValueAtTime(hz*.67,t+3.4);
-    sweep(dest,t,r,power*5.7,.28,.26,4.7,198,49,1.36);
+    sweep(dest,t,r,power*5.7,.28,.26,4.7,198,49);
     // Reflections arrive from opposite walls at different times. Their
     // resonances spread as they decay into the shared stereo reverb.
     for(const side of [-1,1]){
@@ -253,7 +253,7 @@ export function soundscape(){
       tail.gain.exponentialRampToValueAtTime(power*.012,at+3.28);
       const pitch=tone(tail,at,mode,6.68);
       pitch?.exponentialRampToValueAtTime(mode*r.range(.73,.85),at+4.9);
-      sweep(echo,at,r,power*3.1,.64,.27,5.7,r.range(221,372),r.range(62,95),2);
+      sweep(echo,at,r,power*3.1,.64,.27,5.7,r.range(191,294),r.range(62,95));
     }
   }
   function depart(u,eye,t,pre,at){
@@ -261,11 +261,11 @@ export function soundscape(){
     const major=u.rank===4;
     const power=(.28+.86*s.gain)*(major?1:u.rank===3?.48:.12);
     if(pre){
-      sweep(dest,t,r,power*1.6,.64,0,.25,r.range(72,113),r.range(670,1120),1.6);
+      sweep(dest,t,r,power*1.6,.64,0,.25,r.range(72,113),r.range(282,454));
       sweep(dest,t,r,power*4.8,.58,.04,.32,58,r.range(92,161));
     }else{
-      sweep(dest,t,r,power*2.6,r.range(.15,.26),.08,2.4,r.range(420,830),72);
-      play(dest,t,'vent',power*.56,r);
+      sweep(dest,t,r,power*2.6,r.range(.15,.26),.08,2.4,r.range(165,316),72);
+      play(dest,t,'drive',power*.38,r);
       if(major)rumble(dest,t,r,power*1.54);
     }
   }
@@ -273,26 +273,26 @@ export function soundscape(){
     const s=spatial(u,eye),power=(.17+u.rank*.21)*(.24+.88*s.gain);
     const t=now+Math.min(.22,s.dist*.00053),dest=pan(out,s.pan),r=variation(u.id,u.die);
     const len=.9+u.rank*.64;
-    play(dest,t,'vent',power*.88,r,s.doppler);
-    sweep(dest,t,r,power*2.65,r.range(.106,.21),.09,len,
-      r.range(430,970)*s.doppler,r.range(67,140));
+    play(dest,t,'fracture',power*.53,r,s.doppler);
+    sweep(dest,t,r,power*2.65,r.range(.21,.32),.14,len,
+      r.range(139,248)*s.doppler,r.range(57,95));
     if(u.rank<2)return;
     rumble(dest,t,r,power*(u.rank===4?1.87:1.13));
-    play(dest,t,'steel',power*.81,r,.82);
+    play(dest,t,'steel',power*.56,r,.82);
     // Each rupture comes from an actual section of hull giving way.
     // The magazine vents through the gaps instead of firing a timed volley.
     for(const g of u.breakup.parts){
       if(!g.impulse)continue;
       const amp=power*Math.min(.41,g.impulse*4);
-      play(dest,t+g.after,r()<.52?'steel':'vent',amp,r,.83+g.spin);
-      if(u.failure==='magazine'&&r()<.4)play(dest,t+g.start,'vent',amp*.72,r);
+      play(dest,t+g.after,r()<.32?'steel':'fracture',amp*.66,r,.73+g.spin*.38);
+      if(u.failure==='magazine'&&r()<.4)play(dest,t+g.start,'fracture',amp*.43,r,.71);
     }
-    if(u.failure==='drive')sweep(dest,t,r,power*2.2,.24,.41,2.48,340,r.range(860,1510),1.98);
+    if(u.failure==='drive')play(dest,t,'drive',power*.45,r);
     if(u.rank===4){
       const crack=pan(transient,s.pan*.45);
       // A second narrow rumble can beat against the first and leave a
       // short pitched pulse in the otherwise quiet tail of the finale.
-      sweep(crack,t+r.range(.64,1.08),r,4.6,.47,.29,3.35,162,63,.74);
+      sweep(crack,t+r.range(.64,1.08),r,4.6,.47,.29,3.35,162,63);
       play(crack,t+r.range(.51,.89),'steel',.68,r,.7);
     }
   }
@@ -315,23 +315,23 @@ export function soundscape(){
       play(dest,t,'plasma',p*.23,r,.76);
     }else if(hit&&e.shield){
       const loss=e.shield.collapse;
-      play(dest,t,loss?'quench':'shield',p*(loss?1.14:.76),r,loss?.92:s.doppler);
-      if(loss)sweep(dest,t,r,p*1.85,.16,.12,1.44,r.range(990,1540),265,1.47);
+      play(dest,t,loss?'quench':'shield',p*(loss?.71:.48),r,loss?.92:s.doppler);
+      if(loss)sweep(dest,t,r,p*1.9,.37,.22,2.6,r.range(78,98),52);
     }else if(hit&&e.system==='drive'){
-      play(dest,t,'vent',p*.81,r,.83);
-      sweep(dest,t,r,p*.93,.24,.31,1.8,890,260,1.16);
+      play(dest,t,'drive',p*.56,r,.83);
+      sweep(dest,t,r,p*1.8,.33,.31,2.4,126,56);
     }else if(hit){
-      const material=bolt?'arc':energy||e.kind==='flak'?'vent':'steel';
+      const material=bolt?'arc':energy||e.kind==='flak'?'fracture':'steel';
       play(dest,t,material,p*(shell?.87:.42),r,s.doppler);
     }else if(e.kind==='missile'||e.kind==='gravity'){
-      play(dest,t,'vent',p*.66,r);
-      sweep(dest,t,r,p*1.73,.19,.28,1.34,r.range(195,330),r.range(790,1670));
+      play(dest,t,'drive',p*.41,r,1.18);
+      sweep(dest,t,r,p*1.73,.24,.28,1.34,r.range(108,150),r.range(341,515));
     }else if(energy){
       const hold=e.kind==='lance'?.62:.19;
-      sweep(dest,t,r,p*1.63,.127,hold,1.1,r.range(330,690),r.range(120,310),1.34);
+      sweep(dest,t,r,p*1.63,.175,hold,1.1,r.range(225,390),r.range(120,235));
       play(dest,t,'plasma',p*.67,r,s.doppler);
     }else{
-      const material=bolt?'arc':e.kind==='flak'?'vent':e.kind==='plasma'?'plasma':'rail';
+      const material=bolt?'arc':e.kind==='flak'?'steel':e.kind==='plasma'?'plasma':'rail';
       play(dest,t,material,p*(bolt?.49:shell?1.03:.78),r,s.doppler);
       // A broadside has a single continuous wake under its staggered barrels.
       if(!secondary&&(e.broadside||shell))
@@ -382,7 +382,7 @@ export function soundscape(){
       const s=spatial(hit.u,eye),dest=pan(out,s.pan),power=.16+.96*s.gain;
       const r=variation(hit.u.id,hit.t);
       play(dest,now,'steel',power,r,.79);
-      sweep(dest,now,r,power*1.52,.083,.05,1.56,r.range(970,1560),224);
+      sweep(dest,now,r,power*2.6,.19,.15,2.01,r.range(220,362),85);
     }
     for(const field of w.wells){
       const cut=field.source.breach;
@@ -400,8 +400,9 @@ export function soundscape(){
           blast.multiplyScalar(hull.length).applyQuaternion(hull.rot).add(hull.pos);
           const s=spatial(field.source,eye,blast);
           const r=variation(site.seed,at);
-          play(pan(transient,s.pan),now,r()<.72?'vent':'steel',
-            (.12+.55*s.gain)*site.size,r,.81+site.size*.57);
+          const dest=pan(transient,s.pan),power=(.16+.58*s.gain)*site.size;
+          play(dest,now,'fracture',power*.72,r,.67+site.size*.38);
+          sweep(dest,now,r,power*2.1,.35,.21,2.6,r.range(79,125),r.range(40,61));
         }
       }
       if(!field.weapon){
@@ -410,7 +411,7 @@ export function soundscape(){
       }else if(field.t>=old&&field.t<t){
         const s=spatial(field.source,eye),dest=pan(out,s.pan);
         const power=.42+s.gain,r=variation('torpedo',field.t);
-        sweep(dest,now,r,power*4.2,2.83,.045,.36,r.range(53,78),r.range(130,192),1.49);
+        sweep(dest,now,r,power*4.2,2.83,.045,.36,r.range(53,78),r.range(130,192));
         rumble(dest,now+3.09,r,power*1.25);
         play(dest,now+3.09,'steel',power*.68,r,.78);
       }

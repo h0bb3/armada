@@ -6,7 +6,8 @@ import wave
 
 import numpy as np
 from capture import launch, sync_playwright
-from sound_transients import RECORDER, check_spectrum, check_spectrum_detector, transients
+from sound_transients import (RECORDER, check_spectrum, check_spectrum_detector,
+                              spectrum, transients, window_power)
 
 
 # Use the production event paths and seeded hulls. Put the listener close
@@ -27,6 +28,15 @@ ISOLATE = """async ([name, seconds]) => {
     p.z += 66;
   } else if (name === 'rupture') {
     world.ships = [{...u, die: at}];
+  } else if (name === 'rim') {
+    const field = w.wells.find(a => a.weapon);
+    const cut = field.source.breach;
+    const site = cut.sites.find(s => s.seed % 3 === 1 && cut.time + s.delay > field.t + 3.1);
+    at = cut.time + site.delay;
+    const hull = cut.bow && site.point.x > cut.center.x ? cut.bow : field.source;
+    p.copy(site.point).multiplyScalar(hull.length).applyQuaternion(hull.rot).add(hull.pos);
+    p.z += 8;
+    world.wells = [field];
   } else if (name === 'collision') {
     world.collisions = [{u, t: at}];
   } else if (name === 'core') {
@@ -68,6 +78,42 @@ ISOLATE = """async ([name, seconds]) => {
 }"""
 
 
+# A low-pass filter alone left the sound of sizzling metal intact. Measure
+# broadband energy between the resonances in isolated events. In a full
+# battle many overlapping pitched sounds can fill those gaps too.
+FLOOR_LIMIT = -40
+
+
+def noise_floor(samples, rate):
+    hz, power = window_power(samples, rate)
+    band = power[:, (hz >= 700) & (hz < 3000)]
+    floor = np.median(band, axis=1) * band.shape[1]
+    return 10*np.log10(max(floor.max(), 1e-16))
+
+
+def check_floor_detector():
+    for rate in (44100, 48000):
+        t = np.arange(rate)/rate
+        bend = .3*np.sin(2*np.pi*(850*t + 250*t*t))
+        assert noise_floor(bend, rate) < FLOOR_LIMIT
+        bins = np.fft.rfft(np.random.default_rng(699).normal(size=rate))
+        bins[3000:] = 0
+        sizzle = bend + .12*np.fft.irfft(bins)*(1 + np.sin(2*np.pi*23*t))
+        assert all(ok for *_, ok in spectrum(sizzle, rate))
+        assert noise_floor(sizzle, rate) > FLOOR_LIMIT
+
+
+def check_material(name, pcm, rate):
+    floor = max(noise_floor(side, rate) for side in pcm.T)
+    print(f'{name} 700–3000 Hz broadband floor: {floor:.1f} dBFS')
+    assert floor <= FLOOR_LIMIT, (name, floor)
+    if name in ('rim', 'drive'):
+        # Silence or a high, thin chime must not pass for a buckling hull.
+        hz, power = window_power(pcm.mean(axis=1), rate)
+        bass = power[:, (hz >= 35) & (hz < 180)].sum()
+        assert bass > .5*power.sum(), name
+
+
 def check_arrival(pcm, rate):
     def peak_hz(start, end):
         part = pcm[round(start*rate):round(end*rate)].mean(axis=1)
@@ -89,6 +135,7 @@ def check_arrival(pcm, rate):
 
 def main():
     check_spectrum_detector()
+    check_floor_detector()
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     out = Path('review/spectrum')
     out.mkdir(parents=True, exist_ok=True)
@@ -103,7 +150,7 @@ def main():
         page.locator('#sound').click()
         page.wait_for_function('armada.audio.status()==="running"')
         rate = page.evaluate(RECORDER)
-        for name in ('drive', 'bolt', 'flak', 'shield', 'loss', 'steel', 'collision',
+        for name in ('rim', 'drive', 'bolt', 'flak', 'shield', 'loss', 'steel', 'collision',
                      'ion', 'missile', 'rail', 'rupture', 'core', 'warp'):
             seconds = 8 if name == 'warp' else 3
             raw = page.evaluate(ISOLATE, [name, seconds])
@@ -114,6 +161,8 @@ def main():
                 wav.setparams((2, 2, rate, 0, 'NONE', ''))
                 wav.writeframes((np.clip(pcm, -1, 1)*32767).astype('<i2').tobytes())
             check_spectrum(name, pcm, rate)
+            if name in ('rim', 'drive', 'shield', 'loss', 'steel', 'rupture', 'core', 'warp'):
+                check_material(name, pcm, rate)
             if name == 'warp':
                 check_arrival(pcm, rate)
         browser.close()

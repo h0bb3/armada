@@ -84,9 +84,11 @@ windows. Listen for repeated rhythms and snare-like noise separately.
 python tools/sound_transients.py
 ```
 
-The spectrum check records 13 isolated events at close range in Chrome. It
-applies the same treble limits and checks the carrier's rising sub-bass, arrival
-pressure and stereo decay. The WAV files are in `review/spectrum/`.
+The spectrum check records 14 isolated events at close range in Chrome. It
+applies the same treble limits and checks the noise floor at 700–3000 Hz
+where filtered noise can still sizzle. It also checks the bass content of
+fracturing hull edges and failing drives, plus the carrier's rising sub-bass,
+arrival pressure and stereo decay. The WAV files are in `review/spectrum/`.
 
 ```sh
 python tools/sound_spectrum.py
