@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armada · Tre ljudbilder</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#14202b;background:#f6f6f2;font:16px/1.36 system-ui,sans-serif}
+main{width:min(100%,660px);margin:auto;padding:16px}
+button,input{font:inherit;cursor:pointer;touch-action:manipulation}
+button{color:inherit;background:none;border:none;padding:0}
+button:focus-visible,input:focus-visible{outline:3px solid #d78020;outline-offset:3px}
+#deck{position:relative;isolation:isolate;overflow:hidden;padding:21px;border-radius:20px;
+  color:#f8fafc;background:linear-gradient(140deg,#172e44,#091520 75%);box-shadow:0 6px 16px #16304016}
+#sky{position:absolute;z-index:-1;right:0;top:0;width:255px}
+header,.transport,.time,.levels,.choices button,.row{display:flex;align-items:center}
+header{gap:9px;letter-spacing:.25em;font-size:12px;font-weight:750;color:#c3dae5}
+h1{font-size:clamp(23px,6.6vw,32px);letter-spacing:-.03em;line-height:1.16;margin:18px 0 11px}
+.time{justify-content:space-between;font:13px ui-monospace,monospace;color:#c4d2df}
+#cue{color:#91ecde;font:600 14px system-ui}
+#scope{position:relative;display:grid;height:66px;margin:6px 0 12px}
+canvas,#seek{position:absolute;width:100%;height:100%;margin:0}
+#seek{opacity:0}
+#scope:focus-within{outline:2px solid #e8ad59;border-radius:5px}
+.transport{gap:10px}
+#toggle{min-width:105px;background:#a5f2e3;color:#0b232a;border-radius:30px;font-weight:680;min-height:46px;
+  display:flex;align-items:center;justify-content:center;gap:8px}
+#reset{display:grid;place-items:center;min-height:44px;width:40px}
+.levels{gap:6px;margin-left:auto;justify-content:end;min-width:0}
+svg{display:block;flex-shrink:0}
+#volume{width:clamp(72px,26vw,118px);margin:0;accent-color:#c1d9e3;min-height:44px;min-width:0}
+.row{margin-top:19px;border-top:1px solid #ffffff29;padding-top:12px;gap:6px;justify-content:space-between}
+.row button{flex:1;font-size:14px;min-height:47px;border-radius:9px}
+.row button[aria-current=true]{background:#8ad8d020;color:#b1f8eb}
+.row small,.choices small{display:block}
+.row small{font-variant-numeric:tabular-nums;color:#afc3d2;font-size:12px;margin-top:3px}
+h2{font-size:19px;letter-spacing:-.025em;margin:19px 0 3px}
+p{margin:0 0 13px;color:#51616d;font-size:14px}
+.choices{display:grid;gap:8px}
+.choices button{gap:13px;text-align:left;border-radius:14px;border:1px solid #d9e0e1;background:white;padding:13px}
+.choices small{margin-top:2px;font-size:14px;color:#425668}
+.choices b{display:grid;place-items:center;border-radius:10px;background:#eef2f3;color:#344958;width:39px;height:42px;flex-shrink:0}
+.choices button[aria-pressed=true]{border-color:#136763;background:#e6f4f0;box-shadow:inset 0 0 0 1px #136763}
+.choices button[aria-pressed=true] b{color:#fff;background:#12675f}
+footer{padding:14px 0 4px;color:#536572;font-size:13px}
+@media(max-width:365px){main{padding:9px}#deck{padding:16px}.row button{font-size:13px}.transport{gap:3px}.choices small{font-size:13px}}
+@media(hover:hover){button:hover{filter:brightness(.93)}.row button:hover,#reset:hover{background:#ffffff18}}
+</style>
+<main>
+<section id="deck" aria-label="Spelare">
+  <svg id="sky" aria-hidden="true" viewBox="0 0 260 155" fill="none">
+    <defs>
+      <radialGradient id="halo"><stop stop-color="#29485b" stop-opacity="0"/><stop offset=".97" stop-color="#6599ab" stop-opacity=".29"/><stop offset="1" stop-color="#a8e7ed" stop-opacity=".56"/></radialGradient>
+      <linearGradient id="shade" x2="0" y2="1"><stop stop-color="#071829"/><stop offset="1" stop-color="#0e2338" stop-opacity="0"/></linearGradient>
+    </defs>
+    <circle cx="244" cy="-40" r="141" fill="url(#halo)"/><circle cx="244" cy="-40" r="139" fill="url(#shade)"/>
+    <path d="M75 5Q83 106 255 148M85 0Q91 112 264 122" stroke="#88abba" opacity=".23"/>
+    <path d="m156 48 21-7-8 7 3 4Z M207 32l10-4-4 5ZM182 64l13-5-5 5Z" fill="#abe1de"/>
+    <path d="M35 28h2M78 52h1M200 84h1M237 19h2M118 17h1M155 97h2M122 59h1M63 9h1" stroke="#add5ed" stroke-width="1.5"/>
+  </svg>
+  <header>
+    <svg aria-hidden="true" viewBox="0 0 28 24" width="25" height="22" fill="#9de9df"><path d="M14 0 28 23 14 16 0 23Zm0 7-5 9 5-3 5 3Z" fill-rule="evenodd"/></svg>
+    ARMADA
+  </header>
+  <h1 id="track">A · Tryckvåg</h1>
+  <div class="time"><span id="cue" role="status">Förbereder ljudet…</span><span id="clock">0:00 / 1:10</span></div>
+  <div id="scope">
+    <canvas aria-hidden="true" width="1060" height="132"></canvas>
+    <input id="seek" type="range" min="0" max="70" value="0" step=".1" aria-label="Spola i ljudprovet">
+  </div>
+  <div class="transport">
+    <button id="toggle"><svg width="15" height="16" viewBox="0 0 15 16" aria-hidden="true"><path fill="currentColor" d="M2 0 15 8 2 16Z"/></svg><span>Spela</span></button>
+    <button id="reset" aria-label="Till början"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M3 3h2v14H3zM17 3 6 10l11 7z"/></svg></button>
+    <label class="levels"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 9v6h4l5 4V5L7 9ZM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+      <input id="volume" aria-label="Volym" type="range" min="0" max="1" step=".01" value=".72">
+    </label>
+  </div>
+  <div class="row" role="group" aria-label="Spela från vald del">
+    <button>Warp-in<small>0:00</small></button>
+    <button>Strid<small>0:06</small></button>
+    <button>Explosion<small>1:06</small></button>
+  </div>
+</section>
+<h2>Jämför tre ljudbilder</h2>
+<p>Byt ljudbild mitt i striden för att höra samma ögonblick. Warp-in och explosion börjar om vid byte.</p>
+<div class="choices" role="group" aria-label="Ljudbild">
+  <button aria-pressed="true"><b>A</b><span><strong>Tryckvåg</strong><small>Bred stereo, tung bas och en lång warp-in.</small></span></button>
+  <button aria-pressed="false"><b>B</b><span><strong>Batteridäck</strong><small>Nära kanonerna. Korta skott och sprickor i skrovet.</small></span></button>
+  <button aria-pressed="false"><b>C</b><span><strong>Vakuum</strong><small>Avlägsna salvor och mer tystnad mellan träffarna.</small></span></button>
+</div>
+<footer>Varje prov har 6 s warp-in, 60 s strid och en slutexplosion. Börja på låg volym, gärna med hörlurar.</footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const bank = /* BANK */;
+  const scores = /* SCORES */;
+  const $ = sel => document.querySelector(sel);
+  const choices = [...document.querySelectorAll('.choices button')];
+  const parts = [...document.querySelectorAll('.row button')];
+  const jumps = [0,6,66], length = 70, rate = 24000;
+  const canvas = $('canvas'), pen = canvas.getContext('2d');
+  const volume = $('#volume'), seek = $('#seek'), toggle = $('#toggle');
+  const takes = [], peaks = [];
+  let ctx, master, current, offset = 0, selected = 0, playing = false, started = 0;
+  let generation = 0, failed = false;
+
+  async function render() {
+    const decoder = new OfflineAudioContext(2, 1, rate);
+    const clips = {};
+    for (const [name, mp3] of Object.entries(bank)) {
+      const bytes = Uint8Array.from(atob(mp3), c => c.charCodeAt(0));
+      clips[name] = await decoder.decodeAudioData(bytes.buffer);
+    }
+    for (const [i, cues] of scores.entries()) {
+      const offline = new OfflineAudioContext(2, rate * length, rate);
+      const bus = offline.createWaveShaper();
+      bus.curve = Float32Array.from({length:4097}, (_, k) => {
+        const x = k/2048-1;
+        if (Math.abs(x) < .55) return x;
+        return Math.sign(x)*(.55+.38*Math.tanh((Math.abs(x)-.55)/.38));
+      });
+      bus.oversample = '2x';
+      let output = bus;
+      for (const q of [-5.33,2.32]) {
+        const rolloff = offline.createBiquadFilter();
+        rolloff.type = 'lowpass';
+        rolloff.frequency.value = 1540;
+        rolloff.Q.value = q;
+        output = output.connect(rolloff);
+      }
+      output.connect(offline.destination);
+      for (const [time, name, level, pan, speed] of cues) {
+        const node = offline.createBufferSource(), gain = offline.createGain();
+        const stereo = offline.createStereoPanner();
+        node.buffer = clips[name];
+        node.playbackRate.value = speed;
+        gain.gain.value = level;
+        stereo.pan.value = pan;
+        node.connect(gain).connect(stereo).connect(bus);
+        node.start(time);
+      }
+      const audio = takes[i] = await offline.startRendering();
+      const left = audio.getChannelData(0), right = audio.getChannelData(1);
+      const bars = peaks[i] = new Float32Array(212);
+      for (let k=0; k<audio.length; k++) {
+        const index = Math.floor(k*bars.length/audio.length);
+        const value = Math.max(Math.abs(left[k]), Math.abs(right[k]));
+        if (!Number.isFinite(value)) throw new Error('Ogiltigt ljudprov');
+        if (value > bars[index]) bars[index] = value;
+      }
+    }
+  }
+
+  function position() {
+    return current ? Math.min(length, offset+Math.max(0, ctx.currentTime-started)) : offset;
+  }
+  const time = t => Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  function paint() {
+    const t = position(), chapter = t < 6 ? 0 : t < 66 ? 1 : 2;
+    const label = failed ? 'Kunde inte spela ljudet. Öppna sidan igen.' :
+      !peaks[2] ? 'Förbereder ljudet…' : ['Warp-in','Strid','Explosion'][chapter];
+    if ($('#cue').textContent !== label) {
+      $('#cue').textContent = label;
+      parts.forEach((b,i) => b.setAttribute('aria-current', i === chapter));
+    }
+    $('#clock').textContent = time(t)+' / 1:10';
+    seek.value = t;
+    seek.setAttribute('aria-valuetext',time(t));
+    const {width:w, height:h} = canvas;
+    const bars = peaks[selected] || new Float32Array(212);
+    pen.clearRect(0,0,w,h);
+    bars.forEach((peak,i) => {
+      const size = 2+Math.sqrt(peak)*(h-6), x=i*w/bars.length;
+      pen.fillStyle = x<w*t/length ? '#8df4dc' : '#829eb0';
+      pen.fillRect(x,(h-size)/2,3,size);
+    });
+    pen.fillStyle = '#ffcb86';
+    pen.fillRect(w*t/length,0,4,h);
+  }
+
+  function controls() {
+    toggle.querySelector('path').setAttribute('d',playing?'M2 1h4v14H2zM9 1h4v14H9z':'M2 0 15 8 2 16Z');
+    toggle.querySelector('span').textContent = playing ? 'Pausa' : 'Spela';
+    choices.forEach((b,i) => b.setAttribute('aria-pressed',i===selected));
+    $('#track').textContent = 'ABC'[selected]+' · '+choices[selected].querySelector('strong').textContent;
+    paint();
+  }
+
+  function release() {
+    if (!current) return;
+    const {source, fader} = current, t = ctx.currentTime;
+    current = null;
+    fader.gain.cancelScheduledValues(t);
+    fader.gain.setTargetAtTime(0,t,.006);
+    source.stop(t+.04);
+  }
+
+  function error() {
+    failed = true;
+    playing = false;
+    release();
+    controls();
+  }
+  const ready = render().then(controls).catch(error);
+
+  async function change(t, play) {
+    const ticket = ++generation;
+    release();
+    offset = Math.min(length,Math.max(0, t));
+    playing = play;
+    controls();
+    if (!play) return;
+    try {
+      if (!ctx) {
+        ctx = new AudioContext();
+        master = ctx.createGain();
+        master.gain.value = Number(volume.value);
+        master.connect(ctx.destination);
+      }
+      await Promise.all([ctx.resume(), ready]);
+      if (ticket !== generation || failed) return;
+      const source = ctx.createBufferSource(), fader = ctx.createGain();
+      source.buffer = takes[selected];
+      source.connect(fader).connect(master);
+      started = ctx.currentTime;
+      fader.gain.setValueAtTime(0,started);
+      fader.gain.linearRampToValueAtTime(1,started+.017);
+      current = {source, fader};
+      source.onended = () => {
+        source.disconnect();
+        fader.disconnect();
+        if (ticket !== generation) return;
+        current = null;
+        playing = false;
+        offset = 0;
+        controls();
+      };
+      source.start(started,offset);
+      function tick() {
+        if (ticket !== generation || !playing) return;
+        paint();
+        requestAnimationFrame(tick);
+      }
+      tick();
+    } catch { if (ticket === generation) error(); }
+  }
+
+  toggle.onclick = () => change(position()>=length ? 0 : position(), !playing);
+  $('#reset').onclick = () => change(0,playing);
+  parts.forEach((button,i) => button.onclick = () => change(jumps[i],true));
+  choices.forEach((button,i) => button.onclick = () => {
+    if (i===selected) return;
+    selected=i;
+    const t=position();
+    change(t<6 ? 0 : t>=66 ? 66 : t, playing);
+  });
+  let dragging = false, resume = false;
+  seek.oninput = () => {
+    if (!dragging) resume = playing;
+    dragging = true;
+    change(Number(seek.value),false);
+  };
+  seek.onchange = () => {
+    dragging = false;
+    const t = Number(seek.value);
+    if (t >= length) change(0,false);
+    else change(t,resume);
+  };
+  volume.oninput = () => master?.gain.setTargetAtTime(Number(volume.value),ctx.currentTime,.02);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      resume = false;
+      change(position(),false);
+    }
+  });
+  controls();
+})();
+</script>
+</html>

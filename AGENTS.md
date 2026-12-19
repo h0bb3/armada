@@ -8,6 +8,12 @@ Tobias eget publika projekt h0bb3/armada. Enligt Tobias beslut för egna projekt
 
 Pages läser /docs på main. Ändra src och kör bygget före commit. Ta med docs och kontrollera att den publicerade HTML-filens skriptrevision stämmer. Three.js följer med bygget och dess MIT-text finns i docs/three-license.txt. Referensen SpaceshipGenerator har olika licenser för kod och genererat material. Armada använder en egen generator utan material från referensen.
 
+## Ljudprov inför ny mix
+
+- Tobias hörde valsång och steel drum även efter godkända mätningar och modellgranskningar. Hans lyssningsval avgör vilken riktning som ska byggas in. Provet i tools/listen är fristående från scenen. A är Tryckvåg, B är Batteridäck och C är Vakuum. Alla använder samma hållpunkter i arcturus 12–72 s. Byt mitt i striden för att jämföra samma tid. Källor, CC0-licenser och bygge finns i tools/listen/SOURCES.md.
+- För den nya mixen ersätter filmisk tyngd från inspelat material de äldre råden nedan om tonade svep, böjda resonanser och stigande subbas. Låt warp-in höras först. Använd korta dova explosioner, glesa dämpade vapen, svagt muller i avgränsade partier och riktig tystnad. Behåll rösttak, nodstädning, ändliga värden och gränserna för trumanslag, brusgolv och diskant.
+- tools/sound_tonality.py följer frekvenstoppar i två tidsfönster. Kör både på isolerade ljud och hela obrutna tagningar, i varje kanal. Det fångar bland annat den gamla ankomstens svep och toner runt 40 och 80 Hz. Använd lyssning för klang, rytm och upprepning även när proven går igenom.
+
 ## Scen och verifiering
 
 - En längdenhet motsvarar tio meter. Lokalt +X är fören, Y är uppåt. Slagets frö styr scen, skeppsformer, inflygning, eldgivning och reaktorhaverier. Använd separata slumpsekvenser för nya system så att gamla länkar förblir reproducerbara. Händelser och rörelser samplas med stridstid så att tidshopp och olika bildfrekvenser ger samma utfall. Tobias vill ha en filmisk stil med en tydlig hyperrymdsankomst före striden. Endast ljud från scenen, ingen musik. Web Audio genererar händelseljud och efterklang på plats.
