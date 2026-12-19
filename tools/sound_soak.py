@@ -1,0 +1,132 @@
+"""Accelerate complete battle scores while Chrome renders real-time Web Audio."""
+import sys
+from capture import launch, sync_playwright
+
+
+# Count actual connections, independently of the mixer's own bookkeeping.
+# Holding a node until disconnect() also makes missing cleanup deterministic.
+MONITOR = """(()=>{
+  const nodes=new Set(), sources=new Set();
+  const m=window.monitor={nodes,sources,peak:0,maxNodes:0,started:0};
+  const {connect,disconnect}=AudioNode.prototype;
+  AudioNode.prototype.connect=function(dest,...args){
+    const result=connect.call(this,dest,...args);
+    nodes.add(this);
+    if(this instanceof AudioScheduledSourceNode){
+      sources.add(this);m.started++;
+      m.peak=Math.max(m.peak,sources.size);
+    }
+    m.maxNodes=Math.max(m.maxNodes,nodes.size);
+    if(dest===this.context.destination){
+      m.ctx=this.context;
+      m.meter=m.ctx.createAnalyser();
+      connect.call(this,m.meter);
+    }
+    return result;
+  };
+  AudioNode.prototype.disconnect=function(...args){
+    const result=disconnect.apply(this,args);
+    if(!args.length){nodes.delete(this);sources.delete(this);}
+    return result;
+  };
+})()"""
+
+PLAY = """async seed=>{
+  const {audio,eye}=armada,m=monitor;
+  armada.next(seed);
+  armada.frame(0);
+  m.maxNodes=m.peak=0;
+  const samples=new Float32Array(m.meter.fftSize);
+  const before=m.started, start=m.ctx.currentTime;
+  let peak=0,latePeak=0;
+  // Keep the listener still and drive the production score faster than
+  // voices can decay. The audio clock and ended events are real.
+  const end=Number(document.querySelector('#seek').max);
+  for(let t=1;t<=end;t++){
+    audio.update(t-1,t,eye,1,'free');
+    await new Promise(resolve=>setTimeout(resolve,25));
+    if(m.ctx.state!=='running')throw Error(m.ctx.state);
+    m.meter.getFloatTimeDomainData(samples);
+    for(const x of samples){
+      if(!Number.isFinite(x))throw Error('non-finite sample');
+      peak=Math.max(peak,Math.abs(x));
+      if(t>end*.8)latePeak=Math.max(latePeak,Math.abs(x));
+    }
+  }
+  audio.seek();audio.update(0,0,eye,0,'free');
+  return {seed,peak,latePeak,started:m.started-before,seconds:m.ctx.currentTime-start,
+          voices:m.peak,nodes:m.maxNodes};
+}"""
+
+
+def main():
+    url = sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8765/'
+    with sync_playwright() as pw:
+        browser = launch(pw)
+        page = browser.new_page(viewport={'width': 640, 'height': 360})
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script(MONITOR)
+        page.goto(url+'?test&seed=arcturus')
+        page.wait_for_function('!!window.armada')
+        assert page.evaluate('!monitor.ctx')
+        page.locator('#sound').click()
+        running = 'armada.audio.status()==="running"'
+        page.wait_for_function(running)
+        baseline = page.evaluate('monitor.nodes.size')
+        # Hold resume() pending while the score advances. No new sources
+        # should queue against the frozen clock or burst out on recovery.
+        page.evaluate("""async()=>{
+          const {ctx}=monitor,{audio,eye}=armada;
+          let allow,attempts=0;
+          const ready=new Promise(resolve=>{allow=resolve;});
+          ctx.resume=()=>{attempts++;return ready.then(()=>AudioContext.prototype.resume.call(ctx));};
+          await ctx.suspend();
+          for(let t=1;t<=9;t++)audio.update(t-1,t,eye,1,'free');
+          if(monitor.started||attempts!==1)throw Error('queued sounds or repeated resume');
+          delete ctx.resume;allow();
+        }""")
+        page.wait_for_function(running, timeout=3000)
+        # User pause and mute must stick.
+        page.evaluate('armada.audio.pause(true)')
+        page.wait_for_timeout(350)
+        assert page.evaluate('monitor.ctx.state==="suspended"')
+        page.evaluate('armada.audio.pause(false)')
+        page.wait_for_function(running)
+        page.evaluate("""()=>{
+          const {audio}=armada;
+          audio.pause(true);audio.pause(false);
+          audio.pause(true);audio.pause(false);
+        }""")
+        page.wait_for_function(running, timeout=3000)
+        page.locator('#sound').click()
+        page.wait_for_timeout(500)
+        assert page.evaluate('monitor.ctx.state==="suspended" && armada.audio.status()==="off"')
+        page.locator('#sound').click()
+        page.wait_for_function(running)
+        page.evaluate("""()=>{
+          const {audio,eye,world}=armada;
+          const bad=eye.clone(), ship=world.ships[0];
+          bad.position.x=NaN;audio.volume(NaN);
+          audio.update(0,ship.arrive,bad,.016,'free');
+          bad.position.copy(eye.position);bad.quaternion.y=Infinity;
+          audio.update(0,ship.arrive,bad,.016,'free');
+        }""")
+        # Let these sounds end naturally, including shared panners.
+        def drained():
+            page.wait_for_function('monitor.sources.size===0', timeout=10000)
+            assert page.evaluate('monitor.nodes.size') == baseline
+            assert not errors, errors
+        drained()
+        for i in range(12):
+            result = page.evaluate(PLAY, 'soak-'+str(i))
+            print(result, flush=True)
+            assert result['seconds'] > 2 and result['started'] >= 96
+            assert result['peak'] > .01 and result['latePeak'] > .01
+            assert result['voices'] == 96 and result['nodes'] <= baseline+6*96
+            drained()
+        browser.close()
+
+
+if __name__ == '__main__':
+    main()

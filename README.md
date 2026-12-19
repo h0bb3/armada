@@ -60,6 +60,14 @@ The audio check isolates a reactor in Chrome and measures the rise, impact and d
 python tools/sound_check.py
 ```
 
+The audio soak test runs 12 accelerated battle scores in Chrome. It checks the
+live output near each finale, the voice limit, cleanup after each battle and
+recovery from an interrupted audio clock. It also checks pause and mute.
+
+```sh
+python tools/sound_soak.py
+```
+
 The headset smoke test emulates two eye transforms and a thumbstick, using the actual WebGL renderer.
 
 ```sh
