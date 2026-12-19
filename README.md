@@ -75,10 +75,11 @@ python tools/sound_check.py
 ```
 
 The transient check needs NumPy. It records a minute of stereo audio from four
-scenes in Arcturus and saves it to `review/transients.wav`. It flags short,
-pitched bass notes at 35–180 Hz with an attack of 35 ms or less. It also checks
-the energy above 6 and 8 kHz per channel, both across each scene and in short
-windows. Listen for repeated rhythms and snare-like noise separately.
+scenes in Arcturus and saves it to `review/transients.wav`. It lists short
+35–180 Hz bass accents for listening. Those can be part of a heavy explosion.
+It flags clusters of fast broadband cracks that may sound like repeated snare
+hits. Check those passages by ear. The energy limits above 6 and 8 kHz apply
+per channel, both across each scene and in short windows.
 
 ```sh
 python tools/sound_transients.py

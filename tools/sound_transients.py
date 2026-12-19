@@ -1,4 +1,4 @@
-"""Check one minute of the director's stereo mix for hiss and drum attacks."""
+"""Check one minute for hiss and repeated snare-like attacks. Note bass hits."""
 import base64
 from pathlib import Path
 import sys
@@ -208,6 +208,39 @@ def transients(samples, rate):
     return hits
 
 
+def snare_runs(samples, rate):
+    """Locate clusters of short broadband cracks, independently of low thumps."""
+    hop = round(.01*rate)
+    window = np.hanning(2*hop)
+    hz = np.fft.rfftfreq(len(window), 1/rate)
+    frames = np.lib.stride_tricks.sliding_window_view(samples, len(window))[::hop]
+    power = np.abs(np.fft.rfft(frames*window))**2 * (2/(len(window)*(window @ window)))
+    # Median power rejects a ringing partial. A snare's noisy edge is
+    # audible well below 6 kHz, even when the treble check is clean.
+    band = power[:, (hz >= 700) & (hz < 3500)]
+    edge = np.median(band, axis=1)*band.shape[1]
+    peaks = np.flatnonzero((edge > 10**(-42/10)) & (edge > .04*power.sum(axis=1)))
+    times = []
+    for i in peaks:
+        if i < 3 or i+1 == len(edge) or (times and i-times[-1] < 9):
+            continue
+        if edge[i] < edge[i-1] or edge[i] <= edge[i+1]:
+            continue
+        # A quick rise and release distinguish individual hits from a roar.
+        if edge[i-3] < edge[i]/16 and np.min(edge[i+1:i+26]) < edge[i]/16:
+            times.append(i)
+    return [round((a+1)*hop/rate, 2) for a, c in zip(times, times[2:]) if c-a <= 250]
+
+
+def check_attacks(label, samples, rate):
+    # An isolated kick-like bass crest can belong to a convincing explosion.
+    bass = sorted({hit[0] for hit in transients(samples, rate)})
+    if bass:
+        print(f'{label} bass accents in seconds (listen only): {bass}')
+    runs = snare_runs(samples, rate)
+    assert not runs, f'{label} check repeated snare-like cracks near {runs} s'
+
+
 def check_detector():
     # Keep silence, upper metallic notes and slow bass swells legal.
     rate = 44100
@@ -227,6 +260,28 @@ def check_detector():
     assert not transients(note(340, .005, .102), rate)
     assert not transients(note(53, .24, .33), rate)
     assert not transients(note(80, .005, .65), rate)
+    # Bass accents or an isolated crack must not count as a snare run.
+    for sr in (24000, 44100, 48000):
+        time = np.arange(sr*4)/sr
+        noise = np.random.default_rng(700).normal(size=len(time))
+
+        def burst(at):
+            return (time >= at)*np.exp(-np.maximum(time-at, 0)/.058)
+
+        def crack(envelope):
+            # Keep even the positive control under the separate treble limits.
+            bins = np.fft.rfft(.2*noise*envelope)
+            bins[np.fft.rfftfreq(len(time), 1/sr) > 3700] = 0
+            return np.fft.irfft(bins)
+
+        one = burst(.2)
+        three = one + burst(.71) + burst(1.37)
+        assert not snare_runs(.45*np.sin(2*np.pi*80*time)*three, sr)
+        assert not snare_runs(crack(one), sr)
+        assert not snare_runs(crack(one+burst(1.7)+burst(3.2)), sr)
+        roll = crack(three)
+        assert all(ok for *_, ok in spectrum(roll, sr))
+        assert snare_runs(roll, sr)
 
 
 def main():
@@ -239,15 +294,12 @@ def main():
     with wave.open(str(path), 'wb') as wav:
         wav.setparams((2, 2, rate, 0, 'NONE', ''))
         wav.writeframes((np.clip(np.vstack(sections), -1, 1) * 32767).astype('<i2').tobytes())
-    failures = []
     for start, section in zip(STARTS, sections):
         # Never analyse across a seek boundary in the concatenated WAV.
         check_spectrum(f'seek {start}s', section, rate)
         for side, samples in zip('LR', section.T):
-            for offset, attack, pitch, tonal in transients(samples, rate):
-                failures.append(f'seek {start}s + {offset}s {side}: {attack} ms, {pitch} Hz, {tonal:.0%} tonal')
-    assert not failures, '\n'.join(failures)
-    print(f'{path}: 60 s stereo, treble within limits, no short pitched bass transients')
+            check_attacks(f'seek {start}s {side}', samples, rate)
+    print(f'{path}: 60 s stereo, treble within limits, no repeated snare-like bursts')
 
 
 if __name__ == '__main__':

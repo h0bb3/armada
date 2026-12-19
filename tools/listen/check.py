@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from capture import launch, sync_playwright
 from sound_spectrum import FLOOR_LIMIT, noise_floor
 from sound_tonality import check_detector, tonality
-from sound_transients import spectrum, transients
+from sound_transients import check_attacks, check_detector as check_attack_detector, spectrum
 
 
 # Capture the full bus before the user fader. This includes MP3 decoding,
@@ -59,7 +59,7 @@ def audio(page):
                     rms = np.mean(x.reshape(-1, rate//5)**2, axis=1)**.5
                     assert np.count_nonzero(rms < .001) >= 5, key
                     assert np.all(rms.reshape(6, -1).max(axis=1) > .02), key
-            assert not (hits := transients(samples, rate)), (label, side, hits)
+            check_attacks(f'{label} ch{side+1}', samples, rate)
             assert not (hits := tonality(samples, rate)), (label, side, hits)
         print(f'{label} passed, 70 s stereo at {rate} Hz', flush=True)
 
@@ -89,6 +89,7 @@ def controls(page):
 
 def main():
     check_detector()
+    check_attack_detector()
     path = Path('review/t700/armada.html').resolve()
     assert path.stat().st_size < 1_000_000
     with sync_playwright() as pw:

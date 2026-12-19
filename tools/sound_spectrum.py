@@ -6,8 +6,8 @@ import wave
 
 import numpy as np
 from capture import launch, sync_playwright
-from sound_transients import (RECORDER, check_spectrum, check_spectrum_detector,
-                              spectrum, transients, window_power)
+from sound_transients import (RECORDER, check_attacks, check_spectrum, check_spectrum_detector,
+                              spectrum, window_power)
 
 
 # Use the production event paths and seeded hulls. Put the listener close
@@ -129,8 +129,8 @@ def check_arrival(pcm, rate):
     assert np.std(pcm[rate*2:rate*3]) > .1
     assert .005 < np.std(tail) < np.std(pcm[rate*2:rate*3]) / 2 and width > .003
     assert np.std(pcm[-rate//2:]) < .002
-    for side in pcm.T:
-        assert not transients(side, rate)
+    for label, side in zip('LR', pcm.T):
+        check_attacks(f'warp {label}', side, rate)
 
 
 def main():
