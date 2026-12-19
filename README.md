@@ -4,7 +4,7 @@
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
-Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Click the sound button for spatial engine noise, weapons, impacts and deep pressure waves. All sound comes from the action. Controls fade while watching and return on a tap or mouse movement.
+Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Click the sound button to hear ships jump into formation, guns fire and hulls buckle. A collapsing reactor pulls the sound of battle into a brief hush before a deep impact and a fading stereo echo. The background falls silent between events. Controls fade while watching and return on a tap or mouse movement.
 
 | Input | Action |
 | --- | --- |
@@ -52,6 +52,12 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 
 ```sh
 python tools/check.py
+```
+
+The audio check isolates a reactor in Chrome and measures the rise, impact and decay at the output of the mixer.
+
+```sh
+python tools/sound_check.py
 ```
 
 The headset smoke test emulates two eye transforms and a thumbstick, using the actual WebGL renderer.

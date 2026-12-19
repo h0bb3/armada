@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {partition,bulkheads} from './fracture.js';
+import {partition,bulkheads,peelPlates} from './fracture.js';
 import {random,vec,TAU,clamp} from './world.js';
 
 const steel=0x5b6268, armor=0x818585, bright=0xa7a8a2, iron=0x30363c, carbon=0x15191e;
@@ -12,8 +12,8 @@ const pigment=hex=>{
 };
 // Ship space uses +X for the bow and +Y for the dorsal surface.
 class Yard{
-  p=[];n=[];c=[];zone=[];nozzle=[];engines=[];mounts=[];solids=[];
-  constructor(layout){this.layout=layout;}
+  p=[];n=[];c=[];zone=[];nozzle=[];engines=[];mounts=[];solids=[];tear=[];edges=[];
+  constructor(layout,pitch){this.layout=layout;this.pitch=pitch;}
   poly(vertices,mat,id=0,interior=false){
     const c=pigment(mat),first=vertices[0],normal=vec(),edge=vec();
     for(let i=2;i<vertices.length;i++){
@@ -22,7 +22,9 @@ class Yard{
       if(normal.lengthSq()<1e-22)continue;
       normal.normalize();
       for(const a of [first,b,d]){
-        this.zone.push(id+(interior?32:0));this.p.push(a.x,a.y,a.z);this.n.push(normal.x,normal.y,normal.z);
+        this.zone.push(id+32*interior);this.p.push(a.x,a.y,a.z);this.n.push(normal.x,normal.y,normal.z);
+        if(a.bend)this.tear.push(a.bend.x,a.bend.y,a.bend.z,a.seam+(a.heat||0)*.5);
+        else this.tear.push(0,0,0,a.seam?a.seam+.5:0);
         this.c.push(c.r,c.g,c.b);
         const port=this.port;
         if(port)this.nozzle.push((a.y-port.y)/port.r,(a.z-port.z)/port.r);
@@ -81,7 +83,8 @@ class Yard{
     for(const [key,a] of [['position',this.p],['normal',this.n],['color',this.c]])geo.setAttribute(key,new T.Float32BufferAttribute(a,3));
     geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
-    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids};
+    geo.setAttribute('tear',new T.Float32BufferAttribute(this.tear,4));
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges};
   }
 }
 function human(yard,f,rank,r){
@@ -331,10 +334,11 @@ function fighter(yard,f,distant){
   if(!distant)loft([[-.154,.071,0,.047,.089],[.025,.086,0,.115,.126],[.258,.037,0,.034,.054]],shadow,.52);
 }
 export function design(w,f,rank,distant=false){
-  const yard=new Yard(rank?bulkheads(f,rank):null),r=random(w.seed+'/yard/'+f.side+'/'+rank);
+  const yard=new Yard(rank?bulkheads(f,rank):null,rank>=3?.009:.016),r=random(w.seed+'/yard/'+f.side+'/'+rank);
   if(!rank)fighter(yard,f,distant);
   else if(f.family)alien(yard,f,rank,r);
   else human(yard,f,rank,r);
+  if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));
   return yard.finish();
 }
 export function cannon(f){

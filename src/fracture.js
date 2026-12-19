@@ -10,7 +10,10 @@ export function bulkheads(f,rank){
     top:[0,.035,.043,.058,.052][rank]};
 }
 const fore=p=>p.x,vertical=p=>p.y,lateral=p=>p.z;
-function divide(faces,axis,at){
+// One bit per physical cut. At a corner keep both bits, including on the
+// reverse cap, so the outside skin and the broken end share a torn rim.
+const portCut=16,starboardCut=32,deckCut=64;
+function divide(faces,axis,at,bit){
   let below=false,above=false;
   for(const face of faces)for(const p of face){
     if(axis(p)<at)below=true;else above=true;
@@ -25,6 +28,7 @@ function divide(faces,axis,at){
       const e=axis(b)-at;
       if((d<0)!==(e<0)){
         const cut=a.clone().lerp(b,d/(d-e));
+        cut.seam=bit|(a.seam&b.seam);
         l.push(cut);h.push(cut);edge.push(cut);
       }
       (e<0?l:h).push(b);a=b;d=e;
@@ -40,16 +44,101 @@ function divide(faces,axis,at){
     const angle=axis===lateral?p=>Math.atan2(p.y-center.y,p.x-center.x):
       axis===vertical?p=>Math.atan2(p.x-center.x,p.z-center.z):p=>Math.atan2(p.z-center.z,p.y-center.y);
     edge.sort((a,b)=>angle(a)-angle(b));
-    const reverse=[...edge].reverse();reverse.interior=edge.interior=true;
+    const reverse=[...edge].reverse();reverse.interior=edge.interior=bit;
     lo.push(edge);hi.push(reverse);
   }
   return [lo,hi];
+}
+function cutNormal(id,bit,slope){
+  const band=id%4;
+  if(bit===deckCut)return v(0,band===3?-1:1,0);
+  if(bit===portCut)return v(0,0,band===1?1:-1);
+  if(bit===starboardCut)return v(0,0,band===2?-1:1);
+  return v(1,slope,-.14).normalize().multiplyScalar(bit===(1<<(id>>2))?1:-1);
+}
+// Sample both sides of each sawn edge at the same intervals. Only vertices
+// on an exposed seam will move. Recess the cap behind a lip of torn armour.
+function rim(yard,face,id){
+  const cap=face.interior;
+  if(!cap&&!face.some((p,i)=>p.seam&face[(i+1)%face.length].seam))return face;
+  const center=v(),points=[center];
+  for(let i=0;i<face.length;i++){
+    const a=face[i],b=face[(i+1)%face.length],bit=a.seam&b.seam;
+    center.add(a);points.push(a);
+    if(!bit)continue;
+    const length=a.distanceTo(b);
+    if(!cap&&length>.009){
+      yard.edges.push({a,b,id,bit,normal:cutNormal(id,bit,yard.layout.slope)});
+    }
+    const n=Math.ceil(length/yard.pitch);
+    for(let j=1;j<n;j++){
+      const p=a.clone().lerp(b,j/n);p.seam=bit;points.push(p);
+    }
+  }
+  center.divideScalar(face.length);
+  if(cap){
+    center.seam=cap;center.bend=cutNormal(id,cap,yard.layout.slope).multiplyScalar(-.018);
+  }
+  points.push(points[1]);
+  return points;
+}
+// A narrow strip lies back against the hull until the cut opens. Unroll it
+// around the torn edge with a changing twist and a shorter, chipped corner.
+// Add these after the solid volumes so they cannot affect firing solutions.
+export function peelPlates(yard,r){
+  for(const {a,b,id,bit,normal} of yard.edges){
+    const length=a.distanceTo(b);
+    if(length<.021||r()>.29)continue;
+    const along=v().subVectors(b,a).normalize(),out=v().crossVectors(normal,along).normalize();
+    const root=v().lerpVectors(a,b,r.range(.31,.69));
+    const reach=r.range(.022,.067),width=Math.min(length*.47,r.range(.007,.022));
+    const twist=r.range(-1.72,1.72),curl=r.range(.81,2.4);
+    let prev;
+    for(let i=0;i<=5;i++){
+      const pair=[];
+      for(const side of [-1,1]){
+        const q=i/5*(side===1?.79:1),angle=q*curl;
+        const dx=side*width*.5*(1-q*.39);
+        const p=root.clone().addScaledVector(along,dx).addScaledVector(normal,-q*.008);
+        p.seam=bit;
+        if(i){
+          p.bend=v().addScaledVector(normal,q*.008+reach*Math.sin(angle)/curl)
+            .addScaledVector(out,reach*(1-Math.cos(angle))/curl+dx*Math.sin(q*twist))
+            .addScaledVector(along,dx*(Math.cos(q*twist)-1));
+          p.heat=i===5?.93:.22;
+        }
+        pair.push(p);
+      }
+      if(prev){
+        const quad=[prev[0],prev[1],pair[1],pair[0]];
+        yard.poly(quad,0x697077,id,bit);yard.poly(quad.reverse(),0x454345,id,bit);
+      }
+      prev=pair;
+    }
+  }
+}
+// Select real breaks in the outer skin, independently of the encounter and
+// flight RNGs. Several points on the same piece can fail in succession.
+export function bindBreaches(u,r){
+  const {parts,cells,open}=u.breakup;
+  for(const g of parts){
+    g.breaches=[];
+    const edges=u.model.edges.filter(e=>cells[e.id]===g&&(open[e.id]&e.bit));
+    for(let j=0;j<u.rank*6&&edges.length&&g.breaches.length<u.rank;j++){
+      const edge=r.pick(edges),point=v().lerpVectors(edge.a,edge.b,r.range(.13,.87));
+      if(g.breaches.some(b=>b.point.distanceTo(point)<.052))continue;
+      const n=edge.normal.clone().addScaledVector(v(r()-.5,r()-.5,r()-.5),.68).normalize();
+      const delay=g.start+g.breaches.length*r.range(.38,.93)+r.range(.03,.29);
+      g.breaches.push({point,n,delay,seed:Math.floor(r()*150),size:r.range(.58,1.37)});
+    }
+    if(g.breaches.length)g.fire.copy(g.breaches[0].point);
+  }
 }
 export function partition(yard,faces,mat,stations){
   const {cuts,width,top,slope}=yard.layout;
   const along=p=>fore(p)+slope*p.y-.14*p.z;
   function emit(list,id){
-    for(const face of list)yard.poly(face,face.interior?0x29272a:mat,id,face.interior);
+    for(const face of list)yard.poly(rim(yard,face,id),face.interior?0x29272a:mat,id,face.interior);
   }
   // Keep small fittings intact and bolted to their parent plate.
   if(stations.length===2&&stations[1][0]-stations[0][0]<.061&&stations[0][3]<.048&&stations[0][4]<.066){
@@ -58,11 +147,11 @@ export function partition(yard,faces,mat,stations){
     emit(faces,col*4+(z< -width?1:z>width?2:y>top?3:0));return;
   }
   for(let col=0;col<5&&faces.length;col++){
-    const [slab,rest]=col===4?[faces,[]]:divide(faces,along,cuts[col]);
+    const [slab,rest]=col===4?[faces,[]]:divide(faces,along,cuts[col],1<<col);
     faces=rest;
     if(!slab.length)continue;
-    const [port,body]=divide(slab,lateral,-width),[inside,starboard]=divide(body,lateral,width);
-    const [keel,deck]=divide(inside,vertical,top);
+    const [port,body]=divide(slab,lateral,-width,portCut),[inside,starboard]=divide(body,lateral,width,starboardCut);
+    const [keel,deck]=divide(inside,vertical,top,deckCut);
     emit(keel,col*4);emit(port,col*4+1);emit(starboard,col*4+2);emit(deck,col*4+3);
   }
 }
@@ -135,7 +224,19 @@ export function makeFracture(u,r){
     g.fire=g.center.clone().addScaledVector(g.jet,-Math.min(.068,g.radius*.41));
     g.field=field;g.warped=core;g.dead=false;
   }
-  u.breakup={parts,cells,core,source,energy};
+  // A bulkhead inside a surviving section must stay cold and welded.
+  const open=new Uint8Array(zones);
+  function join(a,b,bit){
+    if(cells[a]!==cells[b]){open[a]|=bit;open[b]|=bit;}
+  }
+  for(let i=0;i<zones;i++){
+    if(i+4<zones)join(i,i+4,1<<(i>>2));
+    if(i%4===0){
+      join(i,i+1,portCut);join(i,i+2,starboardCut);join(i,i+3,deckCut);
+      join(i+3,i+1,portCut);join(i+3,i+2,starboardCut);
+    }
+  }
+  u.breakup={parts,cells,core,source,energy,open};
 }
 // A single set of rigid transforms drives rendering, attached weaponry,
 // flight clearance and playback after a seek. There is no scale animation.

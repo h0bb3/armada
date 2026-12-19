@@ -163,12 +163,12 @@ export function effects(scene,w,randomMap) {
   debris.frustumCulled=false;scene.add(debris);
   const model=new T.Object3D(),origin=vec(),lilac=new T.Color(.53,.58,1);
   debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  function fragment(p,d,sec,scale){
+  function fragment(p,d,sec,scale,flake=false){
     const i=debris.count;
     if(i>=debris.instanceMatrix.count)return;
     const spin=Math.log1p(sec);
     model.position.copy(p);model.rotation.set(d.power*spin,d.spin*spin,d.spin+sec*.063);
-    model.scale.set(scale*2.1,scale,.65*scale);model.updateMatrix();
+    model.scale.set(scale*(flake?3.7:2.1),scale,(flake?.22:.65)*scale);model.updateMatrix();
     debris.setMatrixAt(i,model.matrix);debris.count++;
   }
   const rackDelays=[.23,.47,.86,1.14];
@@ -216,6 +216,58 @@ export function effects(scene,w,randomMap) {
     }
   }
   const source=vec(),nozzle=vec(),jet=vec(),wake=vec();
+  const ventGas=new T.Color(.46,.61,.72);
+  function vent(u,g,breach,age,low){
+    const {point,n,delay,seed,size}=breach,dt=age-delay;
+    if(dt<0||dt>2.42)return;
+    const L=u.length*size;
+    nozzle.copy(point).applyQuaternion(g.q).add(g.offset);
+    transform(u,nozzle,nozzle);
+    jet.copy(n).applyQuaternion(g.q).applyQuaternion(u.rot);
+    const power=(1-dt/2.42)**2;
+    // Narrow, pale vapour opens into a turbulent cone. Only some vents
+    // ignite, throwing a fan of short-lived sparks across the break.
+    for(let i=0;i<(low?4:8);i++){
+      const d=shards[seed+i],k=(dt*1.72+i*.127)%1;
+      if(k>dt*1.72)continue;
+      a.copy(nozzle).addScaledVector(jet,L*(.014+k*.17))
+        .addScaledVector(d.dir,L*.081*k*k);
+      dot(a,L*(.009+k*.032)*d.power,ventGas,power,7,k*.82,d.spin);
+      if(i%2===0)dot(a,L*(.008+k*.024),ice,.52*power*(1-k),3,k,d.spin);
+    }
+    if(seed%3===0||dt>.97)return;
+    const q=dt/.97,flare=Math.exp(-6*dt),r=L*(.019+.077*Math.sqrt(q));
+    dot(nozzle,r,white,2.4*(1-q)**2,1,q,seed);
+    dot(nozzle,r*2.9,gold,2.16*flare,6);
+    flash(nozzle,L*L*.017*flare);
+    for(let i=0;i<(low?5:12);i++){
+      const d=shards[seed+i],s=dt-d.delay*.21;
+      if(s<=0)continue;
+      v.copy(jet).multiplyScalar(.18).add(d.dir);
+      a.copy(nozzle).addScaledVector(v,L*.26*Math.log1p(5*s));
+      b.copy(a).addScaledVector(v,-L*(.012+.036*flare));
+      line(a,b,L*.00126,i%4?gold:white,5.6*(1-q)**2,1);
+      if(i%3===0)dot(a,L*.004,gold,2.1*(1-q));
+    }
+  }
+  // Flakes leave before the parent starts to rotate. Use the same analytic
+  // flight and horizon crossing as the large debris, even after a seek.
+  function splinters(u,age){
+    for(const g of u.breakup.parts){
+      const sec=age-g.start;
+      if(sec<=0)continue;
+      for(const {point,n,seed,size} of g.breaches){
+        transform(u,point,origin);
+        for(let i=0;i<3;i++){
+          const d=shards[seed+12+i];
+          v.copy(n).multiplyScalar(.24).add(d.dir).applyQuaternion(u.rot);
+          if(!fragmentPosition(a,w.wells,u.die+age,u.die+g.start,origin,v,u.length*.126,1,d.spin))continue;
+          fragment(a,d,sec,u.length*.00167*d.power*size,true);
+          if(sec<1.46)dot(a,u.length*.006,ember,2.1*(1-sec/1.46),0);
+        }
+      }
+    }
+  }
   const shockwave={p:vec(),radius:0,age:0};
   function tearApart(u,age,low){
     const L=u.length,{parts,core,source:focus,energy}=u.breakup;
@@ -259,7 +311,8 @@ export function effects(scene,w,randomMap) {
     // A structural joint lets go under load. Vents and secondary fires
     // are attached to the tumbling section, not the ship's old centre.
     for(const g of parts){
-      if(g.dead||age<g.start)continue;
+      if(g.dead||age<g.start||!g.breaches.length)continue;
+      for(const breach of g.breaches)vent(u,g,breach,age,low);
       nozzle.copy(g.fire).applyQuaternion(g.q).add(g.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
       jet.copy(g.jet).applyQuaternion(g.q).applyQuaternion(u.rot);
       const sec=age-g.start;
@@ -300,6 +353,7 @@ export function effects(scene,w,randomMap) {
     const f=clamp(time/end,0,1);
     const radius=L*(large?.34:1.04);
     const power=(1-f)**2;
+    if(large)splinters(u,age);
     if(large&&time<7.4)tearApart(u,time,low);
     if(large&&time<4.2)rupture(u,time,radius,low);
     if(u.rank===4&&time<3.8){

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,Quaternion} from 'three';
-import {makeWorld,stepWorld,vec} from '../src/world.js';
+import {makeWorld,stepWorld,vec,random} from '../src/world.js';
+import {bindBreaches} from '../src/fracture.js';
 import {clearShot,layGun,prepareFire,aimAt,transform} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 
@@ -59,4 +60,31 @@ test('fracture waits for the pressure front and lighter sections accelerate hard
   assert.ok(Math.max(...first)>.12);
   assert.ok(first.some((d,i)=>d>3*(later[i]-d)));
   assert.ok(Math.max(...first)>2*Math.min(...first));
+});
+test('only separated sections expose torn rims and seed repeatable breach sites',()=>{
+  const w=makeWorld('arcturus');equip(w);
+  for(const u of w.kills){
+    const {open,cells,parts}=u.breakup;
+    for(let i=0;i<cells.length-4;i++){
+      const bit=1<<(i>>2),apart=cells[i]!==cells[i+4];
+      assert.equal(!!(open[i]&bit),apart);
+      assert.equal(!!(open[i+4]&bit),apart);
+    }
+    // The fractional component of the per-zone texture stores release time.
+    assert.ok(parts.every(g=>g.start>0&&g.start<1));
+    const locate=()=>{
+      bindBreaches(u,random(w.seed+'/breaches/'+u.id));
+      return parts.flatMap(g=>g.breaches);
+    };
+    const sites=locate();
+    assert.ok(sites.length);
+    assert.deepEqual(locate(),sites);
+    for(const g of parts)for(const {point,n,delay} of g.breaches){
+      assert.ok(delay>=g.start&&Math.abs(n.length()-1)<1e-6);
+      assert.ok(u.model.edges.some(({a,b,id,bit})=>cells[id]===g&&(open[id]&bit)&&
+        Math.abs(a.distanceTo(point)+b.distanceTo(point)-a.distanceTo(b))<1e-8));
+    }
+    const {solids,geo}=u.model;
+    assert.ok(geo.attributes.tear.count>solids.at(-1).end,'curled plates outside collision mesh');
+  }
 });

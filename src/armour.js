@@ -55,13 +55,14 @@ export function shadowAtlas(renderer,geo,rank,f,light){
 }
 const vertexShader=`
 attribute float wreck,zone,rowId;
+attribute vec4 tear;
 attribute vec2 nozzle;
 varying vec2 vent;
 attribute vec4 hitA,hitB;
 uniform sampler2D pieces;
 varying vec4 scarsA,scarsB;
 varying vec3 fractured;
-varying float internalFace,collapse;
+varying float internalFace,collapse,lip;
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 attribute float ion;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
@@ -71,22 +72,31 @@ void main(){
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
   damage=wreck;blackout=ion;
-  internalFace=step(31.5,zone);collapse=0.;
+  internalFace=step(31.5,zone);collapse=0.;lip=0.;
   scarsA=hitA;scarsB=hitB;
   if(wreck>0.){
     ivec2 tile=ivec2(int(mod(zone,32.))*2,int(rowId));
     vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
-    if(shift.w<0.){gl_Position=vec4(0.,0.,2.,1.);return;}
-    // Thin plating buckles as the pressure front passes. The large
-    // sections retain their mass, and exposed edges curl around the gap.
-    float fold=smoothstep(.04,.31,wreck);
-    vec3 sheet=vec3(sin(29.*p.z+46.*p.y),sin(32.*p.x+19.*p.z),cos(p.y*18.-p.x*41.));
-    float strain=sin(10.*p.x-.65)*.012*fold;
-    p.y+=strain;
-    p+=sheet*(.0045+.006*internalFace)*fold;
+    int seams=int(shift.w);
+    if(shift.w<0.||(internalFace>.5&&(int(zone/32.)&seams)==0)){
+      gl_Position=vec4(0.,0.,2.,1.);return;
+    }
+    float age=wreck-fract(shift.w);
+    float fold=smoothstep(-.04,.29,age);
+    p.y+=sin(10.*p.x-.65)*.012*fold;
+    if((int(tear.w)&seams)!=0){
+      // Low frequency torsion, then individual teeth. Model-space phase
+      // keeps the cap, outer plating and neighbouring triangles stitched.
+      vec3 phase=position.yzx*87.+position.zxy*61.+rowId*2.39;
+      vec3 buckle=sin(phase)+.58*sin(phase.yzx*2.14);
+      vec3 teeth=sin(position*477.+phase.zxy*3.4+rowId);
+      float curl=smoothstep(-.055,.24,age+.072*buckle.z);
+      lip=2.*fract(tear.w)*curl;
+      p+=tear.xyz*curl+lip*(.008*buckle+.0046*teeth);
+    }
     p=rotateChunk(p,quat)+shift.xyz;
     n=rotateChunk(n,quat);
-    if(shift.w>0.)collapse=smoothstep(.6,1.44,wreck)*(1.-smoothstep(3.65,4.96,wreck));
+    if(seams>=128)collapse=smoothstep(.6,1.44,wreck)*(1.-smoothstep(3.65,4.96,wreck));
   }else if(internalFace>.5){gl_Position=vec4(0.,0.,2.,1.);return;}
   fractured=p;
   vec4 world=instanceMatrix*vec4(p,1.);
@@ -97,7 +107,7 @@ void main(){
 const fragmentShader=`
 varying vec2 vent;
 varying vec4 scarsA,scarsB;
-varying float internalFace,collapse;
+varying float internalFace,collapse,lip;
 varying vec3 fractured;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
@@ -158,6 +168,7 @@ void main(){
     vec4 plate=texture2D(atlas,uv);
     vec4 fine=texture2D(atlas,uv.yx*3.1);
     vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
+    if(lip>0.||internalFace>.5)n=normalize(cross(dp1,dp2));
     vec3 p1=cross(dp2,n),p2=cross(n,dp1);
     float det=dot(dp1,p1);
     float relief=plate.r+.3*fine.r;
@@ -180,16 +191,16 @@ void main(){
     color+=plate.a*plate.a*vec3(.09,.1,.11)*diff*direct;
     color+=(fire(burstA,wattA,n)+fire(burstB,wattB,n))*(base+.13);
     if(damage>0.){
-      float burn=internalFace;
-      float rack=vLocal.x+vLocal.y*.23-.14*vLocal.z;
-      float tear=min(min(abs(rack+.3),abs(rack+.074)),min(abs(rack-.119),abs(rack-.306)));
-      float fissure=exp(-tear*116.)*smoothstep(.06,.23,damage)*exp(-damage*.67);
-      color+=vec3(2.25,.4,.037)*fissure*smoothstep(.28,.65,fine.g+plate.a*.44);
-      color*=1.-.71*burn;
-      float molten=pow(max(0.,fine.r*1.53-plate.g*.92),3.);
-      molten*=smoothstep(.34,.72,plate.g)+.24;
-      molten+=smoothstep(.64,.99,fine.a)*3.;
-      color+=vec3(1.,.139,.008)*burn*(.036+exp(-damage*.139))*molten*2.24;
+      // MSAA can sample outside a slender splinter. Bound the interpolant
+      // before exponentiation so one subpixel cannot flood the bloom pass.
+      float rimHeat=clamp(lip,0.,1.);
+      float hot=smoothstep(.28,.66,plate.r*.48+fine.r*.34+fine.a*.61);
+      float vein=.5+.5*sin(dot(vLocal,vec3(117.,82.,62.))+3.1*plate.g);
+      float edgeHeat=pow(rimHeat,7.)*(.11+hot*3.84);
+      float cavities=internalFace*(.021+.69*hot*hot);
+      float heat=(edgeHeat+cavities)*(.21+vein*vein)*exp(-damage*.34);
+      color*=1.-.61*max(internalFace,rimHeat);
+      color+=vec3(2.47,.26,.014)*heat+vec3(.39,.27,.078)*heat*heat;
       color+=vec3(1.43,.34,.074)*collapse*exp(-abs(wellDist)*22.)*(plate.g+.31);
     }else if(shadowed){
       color=wound(wound(color,scarsA,plate),scarsB,fine);

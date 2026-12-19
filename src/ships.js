@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {vec,warpDuration,warpOffset} from './world.js';
+import {vec,warpDuration,warpOffset,random} from './world.js';
 import {cannon,design} from './hulls.js';
 import {shadowAtlas,hullMaterial,metalAtlas} from './armour.js';
-import {zones,cellAt} from './fracture.js';
+import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
 
 export function armada(scene,w,renderer){
@@ -12,6 +12,14 @@ export function armada(scene,w,renderer){
   function visible(position,radius){
     sphere.center.copy(position);sphere.radius=radius;
     return frustum.intersectsSphere(sphere);
+  }
+  function wreckVisible(u){
+    for(const g of u.breakup.parts){
+      if(g.dead)continue;
+      p.copy(g.center).applyQuaternion(g.q).add(g.offset).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+      if(visible(p,(g.radius+.17)*u.length))return true;
+    }
+    return false;
   }
   const records=new Float32Array(w.ships.length*zones*8);
   const transforms=new T.DataTexture(records,2*zones,w.ships.length,T.RGBAFormat,T.FloatType);
@@ -44,6 +52,7 @@ export function armada(scene,w,renderer){
       const shadow=rank?shadowAtlas(renderer,model.geo,rank,f,key):null;
       if(!distant)for(const u of units){
         u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];
+        if(u.breakup)bindBreaches(u,random(w.seed+'/breaches/'+u.id));
       }
       batches.push({...batch(f,model,units.length,shadow,!rank),units,distant});
     }
@@ -70,11 +79,11 @@ export function armada(scene,w,renderer){
       if(!xr)frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
       for(const u of w.kills){
         if(t<=u.die)break;
-        const {cells,core}=u.breakup;
+        const {cells,core,open}=u.breakup;
         for(let i=0;i<zones;i++){
           const g=cells[i],offset=(u.slot*zones+i)*8;
           g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
-          records[offset+7]=g.dead?-1:core?1:0;
+          records[offset+7]=g.dead?-1:open[i]+(core?128:0)+g.start;
         }
       }
       transforms.needsUpdate=true;
@@ -93,6 +102,7 @@ export function armada(scene,w,renderer){
             const far=eye.position.distanceToSquared(u.pos)>(u.length*detailRange)**2;
             if(far!==b.distant)continue;
           }else if(t<u.arrive-warpDuration)continue;
+          if(!xr&&age>0&&!wreckVisible(u))continue;
           p.copy(u.pos);
           if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
           if(!xr&&age===0&&!visible(p,u.length*.69))continue;

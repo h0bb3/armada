@@ -1,9 +1,10 @@
-import {random,clamp,vec,eventIndex} from './world.js';
+import {random,clamp,vec,eventIndex,smoothstep} from './world.js';
 
-// Diegetic sound only. Each source is synthesized from transients,
-// filtered turbulence and engine harmonics in the listener's reference frame.
+// Only events excite the mix. In particular, flying close to a stationary
+// hull or holding formation with a fighter must not start a noise bed.
 export function soundscape(){
-  let ctx,bus,master,limiter,out,noise,room,w,drive,pass;
+  let ctx,bus,master,limiter,out,noise,room,w;
+  const intakes=new Map();
   let transient;
   let enabled=false,paused=false,level=.82,cut='',lastSfx=0,reset=false;
   const prev=vec(),velocity=vec(),right=vec(),rel=vec(),motion=vec();
@@ -49,7 +50,7 @@ export function soundscape(){
   }
   function wash(dest,t,duration,offset=0){
     const o=ctx.createBufferSource();o.buffer=noise;o.loop=true;o.connect(dest);
-    o.start(t,offset%4);if(duration)o.stop(t+duration);return o;
+    o.start(t,offset%4,duration);
   }
   function setup(){
     ctx=new AudioContext({latencyHint:'interactive'});
@@ -79,26 +80,71 @@ export function soundscape(){
     limiter.connect(subsonic);
     room=ctx.createConvolver();room.buffer=ir;room.connect(gain(limiter,.29));
   }
-  function engine(hz,q,offset){
-    const p=pan(out,0),a=gain(p,0),b=filter(a,'bandpass',hz,q);
-    return {pan:p.pan,amp:a.gain,hz:b.frequency,source:wash(b,ctx.currentTime,0,offset)};
-  }
   function mix(){
     if(bus){
       const old=bus;old.gain.setTargetAtTime(0,ctx.currentTime,.033);
-      for(const effect of [drive,pass])effect.source.stop(ctx.currentTime+.3);
+      intakes.clear();
       setTimeout(()=>old.disconnect(),420);
     }
     bus=gain(limiter);bus.connect(room);
     out=gain(bus);transient=gain(bus);
-    pass=engine(390,1.35,.8);drive=engine(77,.68,2.1);
     cut='';lastSfx=0;
   }
-  function spatial(u,eye){
-    rel.subVectors(u.pos,eye.position);
+  function spatial(u,eye,position=u.pos){
+    rel.subVectors(position,eye.position);
     const dist=Math.max(1,rel.length());rel.divideScalar(dist);
     const doppler=clamp(125/(125+motion.subVectors(u.vel,velocity).dot(rel)),.63,1.64);
     return {gain:1/(1+(dist/147)**1.64),pan:rel.dot(right)*.94,doppler,dist};
+  }
+  function tone(dest,t,hz,duration){
+    const osc=ctx.createOscillator();
+    osc.frequency.setValueAtTime(hz,t);osc.connect(dest);
+    osc.start(t);osc.stop(t+duration);
+    return osc.frequency;
+  }
+  // Follow battle time through the director's slow motion. Two resonances
+  // converge on a narrowing intake, then cut out just before full aperture.
+  function collapse(field,eye,old,t,now){
+    const start=field.source.die,beat=field.t+.72;
+    if(t<start||old>=beat)return 1;
+    const s=spatial(field.source,eye,field.p),power=.36+.91*s.gain;
+    if(t<beat){
+      let a=intakes.get(field);
+      if(!a){
+        const stereo=pan(transient,s.pan),amp=gain(stereo,0),air=filter(amp,'bandpass',160,2.4);
+        wash(gain(air,2.7),now,4.4,1.3);
+        a={stereo,amp,air,lo:tone(gain(amp,.21),now,62,4.4),hi:tone(gain(amp,.11),now,428,4.4)};
+        intakes.set(field,a);
+      }
+      const q=(t-start)/(beat-start),rise=q*q;
+      a.stereo.pan.setTargetAtTime(s.pan*(1-.78*q),now,.04);
+      a.air.frequency.setTargetAtTime(165+1650*rise,now,.024);
+      a.lo.setTargetAtTime(62+204*rise,now,.025);
+      a.hi.setTargetAtTime(428-162*rise,now,.025);
+      a.amp.gain.setTargetAtTime(power*(.11+1.23*rise)*(1-smoothstep(q,.89,.966)),now,.016);
+      return 1-.97*smoothstep(q,.05,.79);
+    }
+    intakes.get(field)?.amp.gain.setTargetAtTime(0,now,.009);
+    intakes.delete(field);
+    const dest=pan(transient,s.pan*.52);
+    // Pressure drop, octave-rich body for small speakers and two receding
+    // reflections. The stereo room impulse also receives the whole event.
+    for(const [delay,hz,end,amp,tail] of [[0,168,38,1.38,2.95],[.012,311,79,.62,1.86],[.019,446,119,.34,1.21]]){
+      const at=now+delay;
+      const pitch=tone(env(dest,at,power*amp,.009,.061,tail),at,hz,tail+.1);
+      pitch.exponentialRampToValueAtTime(end,at+.19);
+      pitch.exponentialRampToValueAtTime(end*.79,at+tail);
+    }
+    impact(dest,now,0,power*1.12,.69);
+    const body=filter(env(dest,now,power*3.7,.006,.02,1.7),'lowpass',880,1.45);
+    body.frequency.setValueAtTime(880,now);body.frequency.exponentialRampToValueAtTime(84,now+.29);
+    wash(body,now,1.8);
+    for(const side of [-1,1]){
+      const at=now+.46+side*.139,echo=pan(transient,side*.73);
+      impact(filter(echo,'lowpass',247),at,2,power*.57,.76+side*.08);
+      wash(filter(env(echo,at,power*1.59,.18,.08,3.54),'bandpass',94+side*22,1.74),at,3.9);
+    }
+    return .03;
   }
   // Three pressure fronts arrive at the hull. The 130–250 Hz body
   // and a short shearing transient remain audible on phone speakers.
@@ -205,30 +251,18 @@ export function soundscape(){
     const now=ctx.currentTime;
     if(reset){mix();reset=false;}
     const final=w.kills.at(-1).die,until=final-t;
-    const duck=until>0&&until<.58?.034:1;
-    out.gain.setTargetAtTime(duck,now,duck<1?.06:.012);
+    let duck=until>0&&until<.58?.034:1;
     if(cut!==mode||dt===0)velocity.setScalar(0);
     else velocity.subVectors(eye.position,prev).multiplyScalar(1/dt).clampLength(0,75);
     prev.copy(eye.position);cut=mode;
     right.set(1,0,0).applyQuaternion(eye.quaternion);
-    let ship=null,near=Infinity;
     for(const u of w.ships){
       if(u.arrive-.67>old&&u.arrive-.67<=t&&(u.rank>=3||u.id%4===0))jump(u,eye,now,true);
       if(u.arrive>old&&u.arrive<=t)jump(u,eye,now,false);
       if(u.depart-.67>old&&u.depart-.67<=t)jump(u,eye,now,true);
       if(u.depart>old&&u.depart<=t)jump(u,eye,now,false);
-      if(u.die>old&&u.die<=t)explosion(u,eye,now);
-      if(t>=u.arrive&&t<u.die&&t<u.depart){
-        const d=eye.position.distanceTo(u.pos)/u.length;
-        if(d<near){near=d;ship=u;}
-      }
+      if(u.die>old&&u.die<=t&&!u.breakup.core)explosion(u,eye,now);
     }
-    if(ship){
-      const s=spatial(ship,eye);
-      drive.amp.setTargetAtTime(.23+1.21/(1+near*near),now,.32);
-      drive.hz.setTargetAtTime((57+ship.id%19)*s.doppler,now,.21);
-      drive.pan.setTargetAtTime(s.pan*.6,now,.43);
-    }else drive.amp.setTargetAtTime(0,now,.2);
     for(const hit of w.collisions){
       if(hit.t<=old||hit.t>t)continue;
       const s=spatial(hit.u,eye),dest=pan(out,s.pan),power=.16+.96*s.gain;
@@ -237,13 +271,17 @@ export function soundscape(){
       wash(filter(env(dest,now,power*1.28,.018,.04,1.37),'bandpass',762,.74),now,1.52,hit.u.id*.1);
     }
     for(const field of w.wells){
-      if(field.t>=old&&field.t<t){
+      if(!field.weapon){
+        duck=Math.min(duck,collapse(field,eye,old,t,now));
+        if(t>=field.t+.72)duck=Math.min(duck,.03+.97*smoothstep(t-field.t,.91,2.55));
+      }else if(field.t>=old&&field.t<t){
         const s=spatial(field.source,eye),dest=pan(out,s.pan);
         const power=.42+s.gain;
         wash(filter(env(dest,now,power*3.5,2.83,.045,.36),'lowpass',118,1.56),now,3.43,2.1);
         shock(dest,now+3.09,power*1.04,.17);
       }
     }
+    out.gain.setTargetAtTime(duck,now,duck<1?.06:.012);
     for(let i=eventIndex(w.events,old-5);i<w.events.length&&w.events[i].t<t;i++){
       const e=w.events[i];
       if(e.blocked)continue;
@@ -252,22 +290,9 @@ export function soundscape(){
       }
       if(e.end>old&&e.end<=t&&!e.kill)weapon(e,eye,now,true);
     }
-    let nearest=null,d=Infinity;
     for(const fighter of w.fighters){
-      if(t<fighter.arrive)continue;
-      if(t>=fighter.die){
-        if(fighter.die>old&&fighter.pos.distanceToSquared(eye.position)<3900)explosion(fighter,eye,now);
-        continue;
-      }
-      const dist=fighter.pos.distanceToSquared(eye.position);
-      if(dist<d){nearest=fighter;d=dist;}
+      if(fighter.die>old&&fighter.die<=t&&fighter.pos.distanceToSquared(eye.position)<3900)explosion(fighter,eye,now);
     }
-    if(nearest){
-      const s=spatial(nearest,eye);
-      pass.amp.setTargetAtTime(.82/(1+d/380),now,.11);
-      pass.hz.setTargetAtTime(274*s.doppler,now,.095);
-      pass.pan.setTargetAtTime(s.pan,now,.09);
-    }else pass.amp.setTargetAtTime(0,now,.17);
   }
   async function toggle(){
     if(!ctx)setup();
