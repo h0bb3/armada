@@ -71,13 +71,15 @@ void main(){
 const fragmentShader=`
 varying vec3 vInk,point,impact,axis;
 varying vec4 pulse;
+uniform float intensity;
 void main(){
   vec3 delta=point-impact;
   float d=length(delta),age=pulse.x,broken=pulse.y;
   float reach=.038+sqrt(age)*mix(.44,1.14,broken);
   float tail=1.-smoothstep(.0,.32,reach-d);
-  float edge=1.-smoothstep(.0,.057,abs(reach-d));
-  float field=(1.-smoothstep(reach,reach+.036,d))*(.21+.53*tail+.64*edge);
+  float rim=mix(1.-smoothstep(.12,.36,reach),1.,broken);
+  float edge=(1.-smoothstep(.0,.057,abs(reach-d)))*rim;
+  float field=(1.-smoothstep(reach,reach+.036,d))*(.21+(.14+.39*rim)*tail+.48*edge);
   if(field<.001)discard;
   vec3 ref=abs(axis.y)<.9?vec3(0.,1.,0.):vec3(0.,0.,1.);
   vec3 x=normalize(cross(axis,ref)),y=cross(axis,x);
@@ -95,11 +97,11 @@ void main(){
   float light=field*(.14+.92*seam+.39*edge)*flicker*burn;
   light+=exp(-d*22.)*(.46+.47*pulse.w);
   vec3 col=vInk*(.84+.16*pulse.z)+vec3(.11)*edge;
-  gl_FragColor=vec4(col*light*1.46,1.-smoothstep(.06,mix(.92,1.38,broken),age));
+  gl_FragColor=vec4(col*light*1.46*mix(intensity,1.,broken),1.-smoothstep(.06,mix(.92,1.38,broken),age));
 }`;
 export function shieldSurface(scene){
   const geometry=new T.SphereGeometry(1,40,22),limit=64;
-  const mat=new T.ShaderMaterial({vertexShader,fragmentShader,transparent:true,
+  const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{intensity:{value:1}},transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.InstancedMesh(geometry,mat,limit);
   mesh.frustumCulled=false;mesh.renderOrder=8;scene.add(mesh);
@@ -109,7 +111,7 @@ export function shieldSurface(scene){
     geometry.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(limit*n),n));
   }
   return {
-    reset(){mesh.count=0;},
+    reset(low){mesh.count=0;mat.uniforms.intensity.value=low?.53:.91;},
     add(u,hit,local,age,beam){
       if(mesh.count>=limit||age>1.38)return;
       const i=mesh.count++,c=u.f.color,r=u.fieldSize;

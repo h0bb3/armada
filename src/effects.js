@@ -537,9 +537,14 @@ export function effects(scene,w,randomMap) {
     if(!hit.deflect)return;
     bounce.subVectors(anchor,start).normalize().reflect(fieldNormal);
     const life=beam?0:dt;
-    a.copy(anchor).addScaledVector(bounce,life*207);
-    b.copy(a).addScaledVector(bounce,beam?74:13);
-    line(a,b,beam?.29:.21,c,3.9*pulse,1);
+    const distance=life*247;
+    a.copy(anchor).addScaledVector(bounce,Math.max(0,distance-24));
+    b.copy(anchor).addScaledVector(bounce,beam?74:distance+14);
+    line(a,b,beam?.35:.49,c,5.6*pulse,1);
+    if(!beam){
+      line(a,b,.18,white,3.3*pulse,1);
+      dot(b,1.52,white,3.1*pulse);
+    }
     for(let i=0;i<(low?6:13);i++){
       const d=shards[(e.target.id+i)%shards.length];
       const age=beam&&t<e.end?(dt+d.delay)%.39:dt;
@@ -754,7 +759,7 @@ export function effects(scene,w,randomMap) {
     }
   }
   function update(t,camera,height,low,xr) {
-    field.reset();
+    field.reset(low);
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
