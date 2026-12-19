@@ -33,14 +33,14 @@ export function soundscape(){
   // frequencies and strain points once, never excite them with noise.
   // Bake each event into one buffer so modes do not consume extra voices.
   const bank={};
-  function flex(seed,seconds,attack,from,to,strain){
+  function flex(seed,seconds,attack,from,to,strain,edge){
     const rate=ctx.sampleRate,r=random(seed),count=Math.round(seconds*rate);
     const buffer=ctx.createBuffer(1,count,rate),data=buffer.getChannelData(0);
     const slip=r.range(.17,.31),release=r.range(.42,.63);
     const ratios=[1,r.range(1.05,1.13),r.range(1.42,1.68),r.range(1.92,2.38),r.range(2.69,3.32)];
     for(const [k,ratio] of ratios.entries()){
-      const gain=[1,.72,.59,.46,.32][k],bend=strain*r.range(-.68,1.2);
-      const delay=k*r.range(.003,.018),decay=1.6+.32*k;
+      const gain=[1,.72,.55,.41,.29][k],bend=strain*r.range(-.68,1.2);
+      const delay=k*r.range(.003,.018),decay=1.6+.54*k;
       const start=2*Math.PI*from*ratio/rate,glide=(to/from)**(1/count);
       let phase=r()*2*Math.PI,step=start;
       for(let i=0;i<count;i++){
@@ -53,27 +53,41 @@ export function soundscape(){
         data[i]+=gain*Math.sin(phase)*smoothstep(i/rate,delay,delay+attack)*(1-x)**decay;
       }
     }
+    // At the first flex and the point of slip a few shorter modes peel
+    // away from the hull. Their independent bends distinguish the materials
+    // without holding a high note over the whole pressure wave.
+    for(const at of [attack*.48,seconds*slip]){
+      const first=Math.round(at*rate),length=Math.min(count-first,Math.round(r.range(.14,.34)*rate));
+      const hz=edge*r.range(.72,1.24),fall=r.range(-.34,.27);
+      const amp=r.range(.16,.24);
+      let phase=0;
+      for(let j=0;j<length;j++){
+        const x=j/length;
+        phase+=2*Math.PI*hz/rate*(1+fall*smoothstep(x,0,.81));
+        data[first+j]+=amp*Math.sin(phase)*smoothstep(x,0,.15)*(1-x)**1.7;
+      }
+    }
     let peak=.01;
     for(const v of data)peak=Math.max(peak,Math.abs(v));
     for(let i=0;i<count;i++)data[i]*=.64/peak;
     return buffer;
   }
   function textures(){
-    bank.shield=[flex('refraction',1.04,.14,278,430,.18),
-      flex('ripple',.82,.12,361,272,.19),flex('deflection',1.12,.13,452,295,.25)];
-    bank.quench=[flex('discharge',1.89,.23,417,216,.31),
-      flex('field loss',2.12,.24,365,204,.36)];
-    bank.arc=[flex('filament',.55,.074,506,803,.17),
-      flex('spark',.48,.082,742,424,.23),flex('bolt',.71,.095,597,411,.29)];
-    bank.plasma=[flex('ion',1.06,.14,426,228,.18),
-      flex('plasma',.87,.11,337,575,.19),flex('lance',1.32,.16,271,369,.24)];
-    bank.rail=[flex('bore',1.2,.15,308,541,.27),
-      flex('rail',.89,.13,534,253,.33),flex('coil',1.06,.16,363,212,.31)];
-    bank.steel=[flex('plate',1.29,.17,297,213,.34),
-      flex('hull',1.57,.22,228,302,.41),flex('shear',1.04,.14,396,201,.37)];
-    bank.fracture=[flex('keel',2.36,.31,92,57,.39),
-      flex('seam',1.82,.26,116,76,.43),flex('brace',2.12,.27,83,105,.38)];
-    bank.drive=[flex('spindle',1.91,.24,184,68,.22),flex('rotor',2.24,.31,153,51,.18)];
+    bank.shield=[flex('refraction',1.04,.14,278,430,.18,1480),
+      flex('ripple',.82,.12,361,272,.19,1730),flex('deflection',1.12,.13,452,295,.25,1340)];
+    bank.quench=[flex('discharge',1.89,.23,417,216,.31,1170),
+      flex('field loss',2.12,.24,365,204,.36,1450)];
+    bank.arc=[flex('filament',.55,.074,506,803,.17,1990),
+      flex('spark',.48,.082,742,424,.23,2130),flex('bolt',.71,.095,597,411,.29,1660)];
+    bank.plasma=[flex('ion',1.06,.14,426,228,.18,1310),
+      flex('plasma',.87,.11,337,575,.19,1820),flex('lance',1.32,.16,271,369,.24,1530)];
+    bank.rail=[flex('bore',1.2,.15,308,541,.27,1830),
+      flex('rail',.89,.13,534,253,.33,2170),flex('coil',1.06,.16,363,212,.31,1920)];
+    bank.steel=[flex('plate',1.29,.17,297,213,.34,1950),
+      flex('hull',1.57,.22,228,302,.41,1470),flex('shear',1.04,.14,396,201,.37,2240)];
+    bank.fracture=[flex('keel',2.36,.31,92,57,.39,1030),
+      flex('seam',1.82,.26,116,76,.43,1530),flex('brace',2.12,.27,83,105,.38,1280)];
+    bank.drive=[flex('spindle',1.91,.24,184,68,.22,1130),flex('rotor',2.24,.31,153,51,.18,945)];
   }
   // Key the sound to the event, independent of skipped frames and of the
   // random sequences used by the simulation and the camera.
