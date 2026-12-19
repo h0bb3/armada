@@ -73,6 +73,11 @@ def main():
         p.keyboard.press('g');p.wait_for_timeout(150)
         assert stats(p)['mode']=='free' and stats(p)['t']==frozen
         assert p.locator('#return').is_hidden()
+        p.locator('#help').click()
+        assert p.locator('#guide').is_visible()
+        p.keyboard.press('Escape')
+        p.locator('#guide').wait_for(state='hidden')
+        assert stats(p)['mode']=='free' and stats(p)['t']==frozen
         p.locator('#director').click();p.locator('#share').click()
         print('Link',p.evaluate('navigator.clipboard.readText()'),flush=True)
         p.locator('#help').click()
@@ -94,7 +99,12 @@ def main():
         p.screenshot(path=out/'touch.png')
         p.locator('#free').tap()
         p.wait_for_timeout(150)
-        assert p.locator('#stick').is_visible()
+        assert p.locator('#stick').is_visible() and p.locator('#toast.show').is_visible()
+        gap=p.evaluate("""()=>{
+          const rect=id=>document.getElementById(id).getBoundingClientRect();
+          return Math.min(rect('stick').top,rect('up').top)-rect('toast').bottom;
+        }""")
+        assert gap>=12, f'Free-flight hint too close to controls ({gap:.1f}px)'
         p.screenshot(path=out/'touch-fly.png')
         xy=p.locator('#stick').bounding_box()
         assert xy['y']>0

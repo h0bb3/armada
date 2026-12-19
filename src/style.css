@@ -68,7 +68,8 @@ dl{margin-block:20px;border-block:1px solid var(--edge);padding-block:14px}
 dl>div,dialog label{display:flex;align-items:center;justify-content:space-between;margin-block:7px;gap:14px}
 dd{margin:0;text-align:right}
 dialog input{width:53%}
-#stick,.rise{position:absolute;bottom:calc(178px + env(safe-area-inset-bottom));pointer-events:auto;touch-action:none}
+:root{--flight-base:calc(178px + env(safe-area-inset-bottom))}
+#stick,.rise{position:absolute;bottom:var(--flight-base);pointer-events:auto;touch-action:none}
 #stick{width:104px;height:104px;border:1px solid #fff6;background:#10253766;border-radius:50%;left:18px;display:grid;place-items:center}
 #stick i{display:block;width:40px;height:40px;background:#fff9;border-radius:50%}
 .rise{right:18px;display:grid;gap:10px}
@@ -80,14 +81,18 @@ dialog input{width:53%}
   .switch button{padding-inline:12px}footer{row-gap:11px}
 }
 @media(max-width:650px){
-  :root{--pad:18px}
+  :root{--pad:18px;--flight-base:calc(205px + env(safe-area-inset-bottom))}
   header{padding-top:max(env(safe-area-inset-top),16px)}
   .brand{font-size:.77rem;letter-spacing:.25em}.brand svg{width:26px}
   .tools button{height:39px;min-width:36px}#sound{margin-right:1px}#sound span{font-size:.8125rem}
   footer{padding-bottom:max(12px,env(safe-area-inset-bottom));row-gap:13px}
   #location{width:100%}.names{margin-top:4px;font-size:.75rem}
   #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
-  .scrub{height:19px}#toast{bottom:34%}#stick,.rise{bottom:calc(205px + env(safe-area-inset-bottom))}
+  .scrub{height:19px}#toast{bottom:34%}
+}
+@media(orientation:portrait){
+  /* Clear the 106px control stack and the hint's 12px entrance motion. */
+  #touch:not([hidden])+#toast{bottom:max(34%,calc(var(--flight-base) + 130px))}
 }
 @media(max-width:375px){#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
 @media(max-height:520px) and (orientation:landscape){

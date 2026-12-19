@@ -169,7 +169,11 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     if(e.detail>0&&button&&button===document.activeElement)button.blur();
   });
   window.addEventListener('keydown',e=>{
-    if(e.metaKey||e.altKey||e.ctrlKey||guide.open)return;
+    if(guide.open){
+      if(e.key==='Escape'||e.code==='Escape'){e.preventDefault();guide.close();}
+      return;
+    }
+    if(e.metaKey||e.altKey||e.ctrlKey)return;
     if(e.code==='Space'&&document.activeElement?.matches('button:focus-visible'))return;
     if(e.code==='Space')e.preventDefault();
     if(!e.repeat){
