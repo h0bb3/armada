@@ -112,7 +112,7 @@ void main(){
 const skyFrag=`
 varying vec3 ray;
 uniform sampler2D deepMap, globe;
-uniform vec3 sun,planet,tint,surface,cloud,ringN,moon,moonB;
+uniform vec3 sun,starColor,planet,tint,surface,cloud,ringN,moon,moonB;
 uniform float size, dustBands, spin,seed,moonSize,ringWidth,biome;
 uniform mat3 tilt;
 uniform bool screenOutput;
@@ -165,9 +165,8 @@ void main(){
   vec3 col=vec3(.0012,.0023,.0054)+bg*bg*.48;
   col+=stars(d,156.,.74,.105)*.71+stars(d,395.,.84,.138)*.33+stars(d,78.,.87,.083)*1.24;
   float sd=length(d-sun);
-  vec3 warm=vec3(1.,.62,.29);
-  col+=warm*(.008/(.012+sd*sd*3.)+.23*exp(-sd*12.)+3.*exp(-sd*87.));
-  col+=vec3(6.,4.7,3.7)*(1.-smoothstep(.013,.015,sd));
+  col+=starColor*starColor*(.008/(.012+sd*sd*3.)+.23*exp(-sd*12.)+3.*exp(-sd*87.));
+  col+=starColor*5.8*(1.-smoothstep(.013,.015,sd));
   col=satellite(col,d,moonB,moonSize*.58);
   float q=dot(d,planet);
   vec3 delta=d*q-planet;
@@ -228,7 +227,12 @@ const palettes = [
   [0x293d68,0x2d2860,0x8882d7,0x858df8,0x2b275c,0xcdc4fb],
   [0x132d61,0x265077,0xb87347,0x42a3ff,0x173b6d,0xc0e2ff]
 ];
-export function createSky(scene,renderer,world,randomMap,small){
+// Linear RGB, from a low amber star to a blue-white one. Keep luminance
+// close across systems so the same exposure works during a battle change.
+const stars=[
+  [1.,.82,.61],[.86,.85,.96],[1.18,.78,.49],[1.06,.81,.65],[.81,.845,1.035]
+];
+export function skyFields(world,randomMap){
   const r=world.r;
   const [mist,dust,haze,tint,surface,cloud]=r.pick(palettes).map(hex=>new T.Color(hex));
   const bands=r()<.43?1:0, sun=vec(r.range(.79,.88),r.range(.018,.19),r.range(-.59,-.41)).normalize();
@@ -275,6 +279,22 @@ export function createSky(scene,renderer,world,randomMap,small){
     fields.size*=orbit.range(.86,1.17);
     sun.y+=orbit.range(-.14,.073);sun.normalize();
   }
+  fields.starColor=new T.Color(...stars[biome]);
+  return fields;
+}
+export function skyLight({planet,size,sun,surface,tint,cloud,mist,dust,haze,starColor}){
+  // The planet shader uses radius / distance. Its square is the projected
+  // solid angle divided by pi. Use its actual day-side direction for phase.
+  const day=sun.clone().addScaledVector(planet,-.74).add(vec(.04,.19,0)).normalize();
+  const phase=.5-.5*planet.dot(day);
+  const hue=c=>c.multiplyScalar(1/Math.max(.001,c.r,c.g,c.b));
+  // Pale cloud tops dilute the tint of the atmosphere on the shadow side.
+  const bounce=hue(tint.clone().lerp(surface,.33)).lerp(cloud,.2).multiplyScalar(size*size*(.29+.29*phase));
+  const ambient=hue(mist.clone().lerp(dust,.48).lerp(haze,.16)).multiplyScalar(.027);
+  return {starColor,ambient,bounce,planet,limb:Math.sqrt(1-size*size)};
+}
+export function createSky(scene,renderer,world,randomMap,small){
+  const fields=skyFields(world,randomMap);
   const uniforms=Object.fromEntries(Object.entries(fields).map(([k,value])=>[k,{value}]));
   const deep=bake(renderer,uniforms,bakeFrag,small?2048:4096);
   const globe=bake(renderer,uniforms,planetFrag,small?1024:2048);
@@ -282,7 +302,8 @@ export function createSky(scene,renderer,world,randomMap,small){
   const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
     uniforms,vertexShader:skyVert,fragmentShader:skyFrag,side:T.BackSide,depthWrite:false,depthTest:false}));
   sky.frustumCulled=false;sky.renderOrder=-9999;scene.add(sky);
-  world.sun=sun;
+  world.sun=fields.sun;
+  world.light=skyLight(fields);
   return {
     update(t,xr){uniforms.spin.value=t*.00012;uniforms.screenOutput.value=xr;},
     dispose(){scene.remove(sky);sky.geometry.dispose();sky.material.dispose();deep.dispose();globe.dispose();}

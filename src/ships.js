@@ -26,7 +26,10 @@ export function armada(scene,w,renderer,noise){
   const transforms=new T.DataTexture(records,2*zones,w.ships.length,T.RGBAFormat,T.FloatType);
   w.ships.forEach((s,i)=>s.slot=i);
   const key=w.sun.clone().add(vec(-.29,.87,.23)).normalize();
+  const {starColor,ambient,bounce,planet,limb}=w.light;
   const common={pieces:{value:transforms},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
+    starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
+    planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
     screenOutput:{value:false},atlas:{value:metalAtlas()},randomMap:{value:noise}};
   function batch(f,model,capacity,shadow,small){
     const attrs={};
@@ -84,6 +87,7 @@ export function armada(scene,w,renderer,noise){
   return {
     update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
+      common.reflections.value=!low;
       if(!xr)frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
       for(const u of w.kills){
         if(t<=u.die)break;

@@ -119,6 +119,9 @@ varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
 uniform vec3 key,sideColor,burstA,burstB;
+uniform vec3 starColor,nebula,planetLight,planetDir;
+uniform float planetLimb;
+uniform bool reflections;
 uniform float wattA,wattB;
 uniform bool screenOutput,small,shadowed;
 uniform sampler2D atlas,depthMap;
@@ -196,11 +199,21 @@ void main(){
     float edge=max(0.,dot(n,normalize(vec3(-.57,.14,.77))));
     float detail=(plate.g*1.41+.12)*(.58+fine.g*.69);
     base*=detail;
-    vec3 env=vec3(.041,.062,.092)+vec3(.092,.132,.18)*max(n.y,0.);
-    env+=vec3(.052,.109,.161)*edge*edge;
-    color=base*(env+vec3(1.,.825,.637)*diff*1.86*direct);
-    color+=vec3(.94,.85,.7)*spec*(.39+.65*plate.a)*direct;
-    color+=vec3(.073,.112,.166)*rim*(.25+diff)*(.36+.64*direct);
+    vec3 env=vec3(.032,.048,.075)+nebula+vec3(.086,.119,.155)*max(n.y,0.);
+    env+=vec3(.043,.082,.113)*edge*edge;
+    float facing=dot(n,planetDir);
+    env+=planetLight*max(0.,.21+.79*facing);
+    color=base*(env+starColor*diff*1.86*direct);
+    color+=mix(starColor,vec3(.84),.32)*spec*(.39+.65*plate.a)*direct;
+    color+=(vec3(.058,.093,.132)+nebula)*rim*(.25+diff)*(.36+.64*direct);
+    if(reflections){
+      // Broaden the reflected limb on rough panels. Mobile, XR and reduced
+      // render scales keep the diffuse bounce without this specular lobe.
+      float alignment=dot(reflect(-v,n),planetDir);
+      float blur=.06+.24*plate.b;
+      float disc=smoothstep(planetLimb-blur,planetLimb+blur,alignment);
+      color+=planetLight*(.32*rim*max(facing,0.)+disc*(.18+.31*rim));
+    }
     color+=plate.a*plate.a*vec3(.09,.1,.11)*diff*direct;
     color+=(fire(burstA,wattA,n)+fire(burstB,wattB,n))*(base+.13);
     if(damage>0.){
@@ -240,11 +253,12 @@ void main(){
       // Broken strata follow the frozen flow. The edges catch the light
       // independently of the embers, even after the cut has gone cold.
       float fissure=abs(melt-.84+.17*(crust.g-.5));
-      float frame=exp(-abs(fissure-.054)*55.)*metal;
+      float frame=exp(-abs(fissure-.054)*29.)*metal;
       float cavity=smoothstep(.013,.14,fissure)*smoothstep(.17,.61,slag.g);
-      float light=.18+.82*max(dot(key,n),0.);
-      color=mix(vec3(.006,.007,.01),vec3(.056,.067,.079),cavity*metal)*light;
-      color+=vec3(.12,.139,.154)*(frame+.68*crust.a*crust.a)*light;
+      float light=.22+.76*max(dot(key,n),0.);
+      vec3 fill=starColor*light+nebula*2.+planetLight*max(0.,dot(n,planetDir));
+      color=mix(vec3(.012,.014,.018),vec3(.06,.069,.081),cavity*metal)*fill;
+      color+=vec3(.073,.086,.099)*frame*fill;
       float magma=smoothstep(.72,1.31,melt+.17*(wave-.5));
       heat=(.042+frame*(.05+.28*wave)+crust.a*.14+slag.a*.24)*(.09+1.64*metal*metal);
       heat+=magma*(.66+wave+metal*.68)+.45*exp(-abs(melt-.87)*41.);

@@ -24,6 +24,8 @@ On touch devices, use the left stick for movement, drag the view to turn and use
 
 ## The encounter
 
+The star sets the colour of the key light. A planet casts more reflected light as it fills more of the sky, and the nebula tints the shadows. Look along the deck in [vega at 0:18](https://h0bb3.github.io/armada/?seed=vega) or under the hull in [kepler at 1:01](https://h0bb3.github.io/armada/?seed=kepler). On mobile, in VR and at reduced resolution, the diffuse light remains while the planet's reflection on polished surfaces switches off.
+
 The fleets use different hull construction, armour, gun mounts and weapons. Six independently mounted turrets train on their targets. The barrels elevate and recoil separately from the rotating base. Each turret checks both bores against its own hull and the swept volume of neighbouring guns before firing. A ray through the plating determines where a shot lands. An ammunition rack can set off a succession of secondary blasts, an engine vents plasma and a failing warp core can collapse into a short-lived gravity well. Each large hull is partitioned into 20 zones. A blast can peel away one bank of engines, shear off the bridge or scatter several decks while the keel stays intact. The pressure front tears loose light plating first. Secondary blasts and venting gases can throw tumbling fragments off course. Fragments keep drifting until the battle ends or a well swallows them.
 
 In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the turret salvo at 0:18, the gravity torpedo around 0:55, a drive collapse around 1:48 and the carrier's magazine at 2:37. Watch the bow drift away as the lens fades. In [Vesper](https://h0bb3.github.io/armada/?seed=vesper), a glancing strike at 0:51 exposes a curved wall of molten decks and venting gas. The director slows down for major losses. VR uses a physical sphere and glow for the gravity well. Screen views also get gravitational lensing, depth-aware lens flares and a five-level bloom pass.
@@ -52,6 +54,12 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 
 ```sh
 python tools/check.py
+```
+
+The lighting check renders warm and cool scenes at two widths with planetary light on, off and back on. It measures the colour change after bloom and tone mapping.
+
+```sh
+python tools/light_check.py
 ```
 
 The audio check isolates a reactor in Chrome and measures the rise, impact and decay at the output of the mixer.
