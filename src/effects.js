@@ -795,16 +795,22 @@ export function effects(scene,w,randomMap) {
       }else if(zone===drive&&age<19){
         axis.set(-1,0,0).applyQuaternion(u.rot);
         for(const [i,port] of u.engines.entries()){
-          const noise=.5+.5*Math.sin(14.2*age+i*13+2*Math.sin(age*7.7));
-          const power=noise**3*Math.exp(-age*.18);
+          const portSeed=shards[seed+i];
+          const noise=.5+.5*Math.sin((9+portSeed.spin)*age+i*4.3+2*Math.sin(age*7.7));
+          const decay=Math.exp(-age*.28),power=noise**4*decay;
           onHull(u,port.x,port.y,port.z,a);
-          b.copy(a).addScaledVector(axis,L*(.12+power*.27));
-          line(a,b,L*port.size*.48,ice,power*4.7,1);
-          dot(a,L*port.size*1.22,white,power*2.3);
-          for(let j=0;j<4;j++){
-            const d=shards[i*5+j],q=(age*1.36+d.delay*2)%1;
-            b.copy(a).addScaledVector(axis,L*q*.29).addScaledVector(d.dir,L*.11*q);
-            dot(b,L*q*.067,smoke,(1-q)*.96,7,q,d.spin);
+          // A failing nozzle spits sideways in separate, rapidly cooling
+          // jets. A long axial plume would read as powered acceleration.
+          dot(a,L*port.size*.84,ember,(.37+power*1.8)*decay,1,(age*.94)%1,i);
+          for(let j=0;j<(low?6:11);j++){
+            const d=shards[seed+i*11+j],q=(age*(1.34+d.delay)+d.spin)%1;
+            v.copy(axis).multiplyScalar(.066+d.delay*.2).addScaledVector(d.dir,.24);
+            b.copy(a).addScaledVector(v,L*q).addScaledVector(portSeed.dir,L*q*q*.09);
+            if(j%3===0)dot(b,L*(.023+q*.079),smoke,decay*(1-q)*1.24,7,q,d.spin);
+            tangent.copy(b).addScaledVector(v,L*(.06+.21*power));
+            const spark=(.38*decay+2.6*power)*(1-q);
+            line(b,tangent,L*(j%3?.0018:.006),j%3?gold:ice,spark*2.4,1);
+            if(j%3===0)dot(b,L*.023,ice,spark);
           }
         }
       }else if((zone===command||zone===shield)&&age<3.3){

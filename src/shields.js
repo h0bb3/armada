@@ -95,7 +95,8 @@ void main(){
   float aa=clamp(fwidth(h),.012,.17);
   float seam=1.-smoothstep(.016,.038+aa,h);
   float flicker=.67+.33*sin(24.*age-58.*d+id*3.);
-  float burn=mix(1.,(.59+.41*sin(40.*age+id*4.))*smoothstep(age-.5,age+.07,id),broken);
+  float holes=smoothstep(.03,.38,age)*.24;
+  float burn=mix(1.,(.59+.41*sin(40.*age+id*4.))*smoothstep(age-.24+holes,age+.06+holes,id),broken);
   float light=field*(.14+.92*seam+.39*edge)*flicker*burn;
   light+=exp(-d*22.)*(.46+.47*pulse.w);
   vec3 col=vInk*(.84+.16*pulse.z)+vec3(.11)*edge;

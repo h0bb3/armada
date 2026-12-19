@@ -13,7 +13,10 @@
 <canvas id="space" aria-label="Armada"></canvas>
 <svg id="intel" aria-hidden="true" hidden>
   <path id="leader"/><circle r="9" stroke-dasharray="10 4"/>
-  <text id="unit"></text><text id="action"></text>
+  <g id="callout">
+    <rect x="-7" y="-14" height="38" rx="4" fill="#030918" fill-opacity=".64"/>
+    <text id="unit"></text><text id="action" y="18"></text>
+  </g>
 </svg>
 <div id="splash"><i></i><span>ARMADA</span></div>
 <div id="error" hidden role="alert"></div>

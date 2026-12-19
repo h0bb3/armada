@@ -244,6 +244,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   const homeRotation=new T.Quaternion();
   let stamp=-1;
   const intel=$('intel'),pin=intel.querySelector('circle'),point=vec(),unit=$('unit'),action=$('action');
+  const card=$('callout'),back=card.querySelector('rect');
   const zones={guns:L('Gunnery','Vapen'),shield:L('Shield generator','Sköldgenerator'),
     drive:L('Propulsion','Drivning'),command:L('Command','Ledning')};
   const outcomes={guns:L('Battery silenced','Batteri utslaget'),shield:L('Shields down','Sköld utslagen'),
@@ -260,6 +261,8 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
       u=e.target;from=e.t;to=e.end+3.46;
       const zone=u.systems[e.system],hp=integrity(zone,t);
       caption=hp?zones[zone.key]+'  ·  '+hp+'%':outcomes[zone.key];
+      if(!hp&&zone.key==='shield'&&e.shield?.collapse&&t<e.end+1.1)
+        caption=L('Shields collapsing','Skölden kollapsar');
       point.copy(e.hit.localB).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
     }else if(mode==='retreat'){
       u=w.fleets[1-w.winner].ships[0];from=89.4;to=94;
@@ -285,10 +288,11 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     $('leader').setAttribute('d',`M${x+dx*10/len} ${y+dy*10/len} L${left+84} ${top+26} h-84`);
     const title=u.f.name+'   /   '+(pilot?L('Wing ','Grupp ')+(pilot.row.index+1):
       u.rank===4?L('Flagship','Flaggskepp'):L('Battleship','Slagskepp'));
-    if(unit.textContent!==title)unit.textContent=title;
-    if(action.textContent!==caption)action.textContent=caption;
-    unit.setAttribute('x',left);unit.setAttribute('y',top);
-    action.setAttribute('x',left);action.setAttribute('y',top+18);
+    card.setAttribute('transform',`translate(${left} ${top})`);
+    if(unit.textContent!==title||action.textContent!==caption){
+      unit.textContent=title;action.textContent=caption;
+      back.setAttribute('width',Math.ceil(Math.max(unit.getComputedTextLength(),action.getComputedTextLength()))+14);
+    }
   }
   function update(time,stopped,now,mode,pilot){
     t=time;
