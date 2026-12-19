@@ -298,7 +298,11 @@ export function soundscape(){
     for(const g of u.breakup.parts){
       if(!g.impulse)continue;
       const amp=power*Math.min(.41,g.impulse*4);
-      play(dest,t+g.after,r()<.32?'steel':'fracture',amp*.66,r,.73+g.spin*.38);
+      // The late fragments of a carrier break free together. Several low
+      // hull modes beating in the fading pressure wave can sound like a
+      // fresh bass hit. Leave the low tail to the hull, with lighter debris.
+      const plate=r()<.32||u.rank===4&&g.after>1;
+      play(dest,t+g.after,plate?'steel':'fracture',amp*.66,r,.73+g.spin*.38);
       if(u.failure==='magazine'&&r()<.4)play(dest,t+g.start,'fracture',amp*.43,r,.71);
     }
     if(u.failure==='drive')play(dest,t,'drive',power*.45,r);
