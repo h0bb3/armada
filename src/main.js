@@ -33,6 +33,7 @@ async function start(){
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test');
+  let resumeUntil=0;
   const stats={};
   function resize(){
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
@@ -41,6 +42,9 @@ async function start(){
     if(!renderer.xr.isPresenting)post.resize(Math.max(2,Math.round(innerWidth*base*scale)),fullHeight,!small&&scale>.9);
   }
   function toggle(value=!paused){
+    // Chrome can take a frame to wake the audio clock. Keep the landing
+    // frame until then, but never block the battle on a failed device.
+    resumeUntil=paused&&!value&&audio.status()!=='off'?performance.now()+500:0;
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,timeEnd-.01);audio.seek(t);}
@@ -75,7 +79,10 @@ async function start(){
     const dt=Math.min(.25,elapsed);
     adapt(elapsed);
     const old=t;
-    if(!paused)t+=dt*dir.speed(t);
+    if(!paused){
+      if(resumeUntil>now&&audio.status()==='suspended')prev=0;
+      else {resumeUntil=0;t+=dt*dir.speed(t);}
+    }
     if(t>=timeEnd)next();
     stepWorld(w,t);
     prepareFire(w,t);

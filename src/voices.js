@@ -41,14 +41,21 @@ export function voicePool(ctx,limit,brightLimit=limit){
     };
     return src;
   }
-  function fade(){
+  function fade(duration=.08){
     const now=ctx.currentTime;
     for(const slot of active){
+      // A suspended clock cannot run a fade. Release the path now so a
+      // paused seek does not leak the previous scene on resume.
+      if(duration===0){
+        slot.src.stop(now);
+        slot.src.onended();
+        continue;
+      }
       if(slot.fading)continue;
       slot.fading=true;
-      slot.fader.gain.setTargetAtTime(0,now,.012);
-      slot.src.stop(now+.08);
+      slot.fader.gain.setTargetAtTime(0,now,duration*.15);
+      slot.src.stop(now+duration);
     }
   }
-  return {route,source,fade,get size(){return active.size;}};
+  return {route,source,fade,get size(){return active.size;},get brightFull(){return brightCount>=brightLimit;}};
 }

@@ -16,7 +16,7 @@ from sound_tonality import tonality
 ISOLATE = """async ([name, seconds]) => {
   const {world: w, audio, eye} = armada;
   const hull = w.kills.find(u => u.rank >= 2 && !u.breakup.core);
-  const u = {...hull, arrive: -10, depart: Infinity, die: Infinity,
+  const u = {...hull, arrive: -10, depart: Infinity, die: Infinity, systems: null,
              vel: hull.vel.clone().setScalar(0)};
   const world = {...w, events: [], ships: [], fighters: [], collisions: [], wells: []};
   let at = 2;
@@ -25,8 +25,9 @@ ISOLATE = """async ([name, seconds]) => {
   if (name === 'warp') {
     const ship = w.ships.find(a => a.rank === 4);
     world.ships = [ship];
-    p.copy(ship.pos);
-    p.z += 66;
+    // Centre the listener on the arrival axis. Off-axis arrivals pan.
+    p.copy(ship.pos).addScaledVector(p.clone().set(1,0,0).applyQuaternion(ship.rot),66);
+    eye.lookAt(ship.pos);
   } else if (name === 'rupture') {
     world.ships = [{...u, die: at}];
   } else if (name === 'rim') {
@@ -48,9 +49,17 @@ ISOLATE = """async ([name, seconds]) => {
     at = field.t + .73;
   } else {
     // Cross just the selected shot or impact, never both.
-    const e = {gun: u, target: u, t: -1, end: at, kind: 'rail', featured: true};
-    if (name === 'drive') e.system = 'drive';
-    if (name === 'shield' || name === 'loss') e.shield = {at, collapse: name === 'loss'};
+    const zero = p.clone().setScalar(0);
+    const e = {gun: u, target: u, t: -1, end: at, kind: 'rail', side: 1, featured: true,
+               hit: {launch:u.pos, twin:zero, end:u.pos, localB:zero}};
+    if (name === 'drive') {
+      e.system = 'drive';
+      u.systems = {drive:{key:'drive', hits:[e], down:at}};
+      world.ships = [u];
+    }
+    if (name === 'shield' || name === 'loss') {
+      e.shield = {at, local:zero, deflect:true, collapse:name === 'loss'};
+    }
     if (['bolt', 'ion', 'missile', 'flak', 'rail'].includes(name)) {
       e.kind = name;
       e.t = at - .02;
@@ -73,7 +82,7 @@ ISOLATE = """async ([name, seconds]) => {
       await wait(12);
     }
   } else {
-    audio.update(at-.05, at, eye, .05, 'free');
+    audio.update(at-(name==='rim'?.001:.05), at, eye, .05, 'free');
   }
   return result;
 }"""
@@ -134,6 +143,30 @@ def check_arrival(pcm, rate):
         check_attacks(f'warp {label}', side, rate)
 
 
+def check_camera(page):
+    # Keep one broadside fixed in world space. Move the listener across the
+    # muzzle and then far away on the same bearing. Measure the final mix.
+    def listen(x, z):
+        raw = page.evaluate("""async ([x,z])=>{
+          const {world:w,audio,eye}=armada;
+          const e=w.events.find(e=>e.featured&&e.hit);
+          audio.battle({...w,events:[e],ships:[],fighters:[],collisions:[],wells:[]});
+          eye.quaternion.identity();
+          eye.position.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);
+          eye.position.x+=x;eye.position.z+=z;
+          await new Promise(resolve=>setTimeout(resolve,150));
+          const pcm=recordSection(null,1);
+          audio.update(e.t-.01,e.t,eye);
+          return pcm;
+        }""", [x, z])
+        return np.frombuffer(base64.b64decode(raw), '<f4').reshape(-1, 2).std(axis=0)
+
+    left, right, far = listen(25, 16), listen(-25, 16), listen(1250, 800)
+    print('Camera RMS (L, R)', left, right, far)
+    assert left[0] > left[1] and right[1] > right[0]
+    assert far.max() < .4*left.max()
+
+
 def main():
     check_spectrum_detector()
     check_floor_detector()
@@ -168,6 +201,7 @@ def main():
                 check_material(name, pcm, rate)
             if name == 'warp':
                 check_arrival(pcm, rate)
+        check_camera(page)
         browser.close()
 
 

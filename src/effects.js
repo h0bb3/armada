@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration} from './world.js';
-import {muzzle,aimAt,transform} from './fireControl.js';
+import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
+import {muzzle,aimAt,transform,fired,missileCount,missileSpacing} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
 import {openingTime,removed} from './breach.js';
@@ -174,7 +174,6 @@ export function effects(scene,w,randomMap) {
     model.scale.set(scale*(flake?3.7:2.1),scale,(flake?.22:.65)*scale);model.updateMatrix();
     debris.setMatrixAt(i,model.matrix);debris.count++;
   }
-  const rackDelays=[.23,.47,.86,1.14];
   function rupture(u,time,R,low){
     const type=u.failure;
     if(type==='drive'&&time<4.2){
@@ -569,13 +568,12 @@ export function effects(scene,w,randomMap) {
     const rail=e.kind==='rail',flak=e.kind==='flak',ion=e.kind==='ion',plasma=e.kind==='plasma';
     const scale=e.kill?1.64:bolt?.33:rocket?1.34:rail?1.14:1;
     const aim=e.target;
-    if(!e.hit)return;
     start.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);aimAt(e,t,end);
     if(e.shield)ricochet(e,t,low,laser&&e.shield.deflect);
     if(rocket&&impact<1.6){
       const count=low?18:32;
-      for(let j=0;j<(e.system?1:e.gun.rank>=3?5:3);j++){
-        const f=q-j*.043;
+      for(let j=0;j<missileCount(e);j++){
+        const f=q-j*missileSpacing;
         if(f<0)break;
         missile(e,Math.min(f,1),a,j);
         if(f<1){dot(a,4.27,gold,2.77);dot(a,1.53,white,4.1);}
@@ -879,7 +877,7 @@ export function effects(scene,w,randomMap) {
     }
     for(let i=eventIndex(w.events,t-6.6);i<w.events.length;i++){
       const e=w.events[i];if(e.t>t)break;
-      if(e.end+1.61>=t&&e.gun.die>=e.t&&e.target.die>=e.end)fire(e,t,low);
+      if(e.end+1.61>=t&&fired(e))fire(e,t,low);
     }
     debris.instanceMatrix.clearUpdateRanges();
     if(debris.count)debris.instanceMatrix.addUpdateRange(0,debris.count*16);

@@ -6,7 +6,7 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Controls fade while watching and return on a tap or mouse movement.
 
-Click the sound button or press M to hear **Förmörkelse**. The first jump draws breath, falls silent and hits with a deep pressure wave. Energy pulses cross the field between short hull blasts. A collapsing reactor pulls the battle into a hush before the bass returns. The mix leaves stretches of silence between exchanges. Ten recordings edited from [CC0 sources](tools/listen/SOURCES.md) travel with the game, so enabling sound needs no extra downloads.
+Click the sound button or press M to hear **Förmörkelse**. The first jump draws breath, falls silent and hits with a deep pressure wave. Energy pulses cross the field between short hull blasts. A collapsing reactor pulls the battle into a hush before the bass returns. Every shot, shield contact, impact and failure comes from the live simulation. The direction and distance follow the camera. Turning sound on or scrubbing takes you straight to the action at that point in the battle. Ten recordings edited from [CC0 sources](tools/listen/SOURCES.md) travel with the game, so enabling sound needs no extra downloads.
 
 | Input | Action |
 | --- | --- |
@@ -103,6 +103,16 @@ the detector on reference signals alone, or append paths to continuous
 
 ```sh
 python tools/sound_tonality.py
+```
+
+The sync check plays a battle in Chrome and jumps forward and back in two
+encounters. It checks each visible event against the first non-silent samples
+after the voice's gain, filter and pan. It fails on missing or unexpected
+starts, silence or more than 50 ms of skew from the visual frame. This measures
+the browser mix before any audio device or Bluetooth latency.
+
+```sh
+python tools/sound_sync.py
 ```
 
 The audio soak test runs 12 accelerated battles in Chrome. It checks the

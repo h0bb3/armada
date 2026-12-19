@@ -37,6 +37,15 @@ export const timeEnd = 172;
 export const finale = 157;
 export const firstShot=12.4;
 export const warpDuration=.72;
+export const rackDelays=[.23,.47,.86,1.14];
+export function battleSpeed(w,t){
+  for(const m of w.kills){
+    if(m.rank<3)continue;
+    const dt=t-m.die;
+    if(dt>.19&&dt<1.84)return 1-.58*smoothstep(dt,.19,.42)*(1-smoothstep(dt,1.19,1.84));
+  }
+  return 1;
+}
 // Ship positions stay at real-space coordinates for targeting and camera
 // blocking. Only the arrival shot traverses the final jump corridor.
 export function warpOffset(u,t){

@@ -1,0 +1,152 @@
+// Runs in the real renderer under Playwright. Derive the expected contacts
+// from the world, independently of the mixer's index, gain and voice pool.
+async ({start,end,seek})=>{
+  const {world:w,audio}=armada,ctx=window.audioClock;
+  const expected=[],errors=[],seen=new Map(),pending=new Set(),counts={};
+  const key=(kind,u,t)=>kind+' '+u.id+' @ '+t.toFixed(7);
+  const add=(t,kind,u,part)=>{if(t>=0&&t<172)expected.push({t,key:key(kind,u,t),part});};
+  for(const e of w.events){
+    if(!e.hit||e.blocked||e.gun.die<e.t||e.target.die<e.end)continue;
+    const count=e.kind!=='missile'||e.system?1:e.gun.rank>=3?5:3;
+    for(let i=0;i<count;i++){
+      const dt=i*.043*(e.end-e.t);
+      add(e.t+dt,'shot',e.gun);
+      if(e.miss&&e.kind==='missile')add(e.end+dt,'burst',e.target);
+      if(!e.miss&&!e.shield?.deflect)add(e.kind==='lance'?e.t:e.end+dt,'hit',e.target);
+    }
+    if(e.shield){
+      add(e.shield.at,'shield',e.target);
+      if(e.shield.collapse)add(e.shield.at,'collapse',e.target);
+    }
+  }
+  for(const u of w.ships){
+    if(u.rank===4)add(u.arrive<4?0:u.arrive-1.15,u.arrive<4?'intake':'crossing',u);
+    add(u.arrive,'warp',u);add(u.depart,'exit',u);
+    const cut=u.breach;
+    function removed(p,t){
+      if(!cut||t<=cut.time)return false;
+      const q=Math.min(1,(t-cut.time)/.86);
+      return p.distanceTo(cut.center)<cut.radius*q*q*(3-2*q)||cut.bow&&q===1&&p.x>cut.center.x;
+    }
+    for(const z of Object.values(u.systems??{})){
+      if(!(z.down<u.die)||!z.hits[1]?.hit||removed(z.hits[1].hit.localB,z.down))continue;
+      add(z.down,'failure',u);
+      if(z.key==='guns')u.model.pivots.forEach((p,i)=>{
+        const t=z.down+.27*i;
+        if(t<u.die&&!removed(p,t))add(t,'battery',u);
+      });
+    }
+    if(!isFinite(u.die))continue;
+    add(u.die,'blast',u);
+    if(u.failure==='magazine')for(const dt of [.23,.47,.86,1.14])add(u.die+dt,'rack',u);
+    for(const g of u.breakup.parts){
+      if(!g.breaches.length)continue;
+      const flare=(p,dt)=>{if(!removed(p,u.die+dt))add(u.die+dt,'tear',u,g);};
+      flare(g.fire,g.start);
+      if(g.impulse)flare(g.fire,g.after);
+      for(const b of g.breaches)if(b.seed%3)flare(b.point,b.delay);
+    }
+  }
+  for(const u of w.fighters)if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
+  for(const c of w.collisions)add(c.t,'collision',c.u);
+  for(const f of w.wells){
+    const u=f.source,cut=u.breach;
+    add(f.t,'well',u);add(f.t+(f.weapon?3.05:.72),'implode',u);
+    for(const g of cut.guns)if(g)add(isFinite(g.release)?g.release:g.hit,'battery',u);
+    for(const b of cut.sites)add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.cells[b.zone]);
+  }
+  expected.sort((a,b)=>a.t-b.t);
+
+  // Tap each voice AFTER the actual envelope, filter, distance gain and pan.
+  // Count non-silent PCM on the audio thread, even during long video frames.
+  if(!window.tapReady){
+    const code=`registerProcessor('onset',class extends AudioWorkletProcessor {
+      process([input]){
+        for(const channel of input){
+          const i=channel.findIndex(x=>Math.abs(x)>1e-6);
+          if(i>=0){this.port.postMessage((currentFrame+i)/sampleRate);return false;}
+        }
+        return true;
+      }
+    })`;
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+    window.tapReady=true;
+  }
+  const real=audio.update,original=AudioBufferSourceNode.prototype.start;
+  const starts=new Set();
+  AudioBufferSourceNode.prototype.start=function(...args){
+    if(args[0]<clock)errors.push('start scheduled before the frame');
+    starts.add(this);return original.apply(this,args);
+  };
+  let clock,first=true,n=0,maxMs=0,layers=0,frames=0;
+  let index=expected.findIndex(e=>e.t>=start);
+  const resumed=[];
+  audio.onstart=(cue,src,pan)=>{
+    const id=key(cue.kind,cue.unit,cue.t);
+    if(!starts.delete(src))errors.push('no actual start '+id);
+    if(seen.has(cue)&&seen.get(cue)!==frames)errors.push('duplicate '+id);
+    if(!seen.has(cue)){
+      seen.set(cue,frames);
+      if(cue.t<start){
+        if(!first||!['intake','crossing','warp','well','blast','implode','failure'].includes(cue.kind))
+          errors.push('replayed '+id);
+        resumed.push(id);
+      }else{
+        const i=due.indexOf(id);
+        if(i<0)errors.push('extra '+id);
+        else due.splice(i,1);
+        counts[cue.kind]=(counts[cue.kind]??0)+1;
+        n++;
+      }
+    }
+    const at=clock,tap=new AudioWorkletNode(ctx,'onset',{numberOfOutputs:0});
+    layers++;pending.add(tap);pan.connect(tap);
+    tap.port.onmessage=({data})=>{
+      // The audio thread's block start can precede the main thread clock.
+      // Check skew in both directions, separately from the start schedule.
+      const ms=Math.abs(data-at)*1000;
+      maxMs=Math.max(ms,maxMs);
+      if(ms>50)errors.push('latency '+id+' '+ms+' ms');
+      pending.delete(tap);tap.port.close();
+      if(pan.numberOfOutputs)try{pan.disconnect(tap);}catch{} // already cleaned up on ended
+    };
+    src.addEventListener('ended',()=>setTimeout(()=>{
+      if(pending.delete(tap))errors.push('silent '+id);
+    },100));
+  };
+  let due=[];
+  const done=new Promise(resolve=>{
+    audio.update=(old,t,...args)=>{
+      if(ctx.state!=='running')return real(old,t,...args);
+      if(first&&Math.abs(start-old)>.001)errors.push('landed at '+old+' instead of '+start);
+      due=[];
+      while(index>=0&&index<expected.length&&expected[index].t<=t){
+        const {key,part}=expected[index++];
+        if(!part?.dead)due.push(key);
+      }
+      clock=ctx.currentTime;
+      real(old,t,...args);
+      if(due.length)errors.push('missing '+due.join(', '));
+      if(starts.size)errors.push('start without event');
+      first=false;frames++;
+      if(t>=end){
+        audio.update=real;delete audio.onstart;
+        AudioBufferSourceNode.prototype.start=original;
+        resolve();
+      }
+    };
+  });
+  // Land through the actual scrubber. Pause during the jump and let the
+  // director drive all subsequent frames, including slow motion and cuts.
+  const slider=document.querySelector('#seek');
+  slider.value=start;slider.dispatchEvent(new Event('input'));
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(starts.size)errors.push('played while paused');
+  document.querySelector('#pause').click();
+  await done;
+  await new Promise(resolve=>setTimeout(resolve,200));
+  document.querySelector('#pause').click();
+  if(pending.size)errors.push('no PCM for '+pending.size+' voices');
+  if(seek&&!n)errors.push('no events after seek');
+  return {start,end,n,layers,frames,maxMs,counts,resumed,errors:errors.slice(0,8)};
+}

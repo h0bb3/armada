@@ -2,8 +2,9 @@ import {vec,clamp,smoothstep} from './world.js';
 
 const orbit=vec(),pole=vec(-.24,.963,.12).normalize();
 export const fieldDuration=4.36;
+export const fieldDecay=3.05;
 export function fieldStrength(age){
-  return smoothstep(age,0,.84)*(1-smoothstep(age,3.05,fieldDuration));
+  return smoothstep(age,0,.84)*(1-smoothstep(age,fieldDecay,fieldDuration));
 }
 // Evaluate from the ejection event, even after a jump on the timeline.
 // A shard has constant dimensions. Only crossing the horizon retires it.

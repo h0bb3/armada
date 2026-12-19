@@ -1,80 +1,104 @@
-import {firstShot,random,timeEnd} from './world.js';
+import {rackDelays,timeEnd,onHull} from './world.js';
+import {fired,missileCount,missileSpacing,transform} from './fireControl.js';
+import {fieldDecay} from './gravity.js';
+import {removed} from './breach.js';
 
-// Pick a few audible events from the resolved battle, before the camera or
-// frame rate can affect their order. A slot represents a whole exchange.
-export function eclipseScore(world){
-  const score=[],candidates=[],rests=[];
-  const rng=(what,unit,t)=>random(world.seed+'/eclipse/'+what+'/'+unit.id+'/'+t);
-  function add(t,kind,unit,data={}){
-    score.push({t,kind,unit,...data});
-  }
-  function offer(t,kind,unit,priority,data={}){
-    const r=rng(kind,unit,t);
-    candidates.push({t,kind,unit,weight:priority+r(),space:r.range(1.08,3.26),...data});
-  }
-  for(const u of world.ships){
-    if(u.rank===4){
-      if(u.arrive>=0){
-        if(u.arrive<4)add(Math.max(0,u.arrive-1.55),'jump',u);
-        else{
-          add(u.arrive-1.03,'crossing',u);
-          add(u.arrive,'wake',u);
-        }
-      }
-      if(u.depart<timeEnd)add(u.depart-1.44,'exit',u);
-    }
-    if(!Number.isFinite(u.die)||u.die>=timeEnd||u.breakup?.core)continue;
-    if(u.rank===4){
-      // The selected collapse cut has .76 s of intake and silence.
-      add(u.die-.76,'final',u);
-      rests.push([u.die-1.15,u.die+3.1]);
-    }else if(u.rank>=2)add(u.die,'break',u);
-    else offer(u.die,'break',u,3);
-  }
-  for(const f of world.wells){
-    const start=f.weapon?f.t:f.source.die;
-    const release=f.t+(f.weapon?3.09:.72);
-    rests.push([start-.53,release+.72]);
-    if(f.weapon)add(start,'pull',f.source,{field:f});
-    add(release,f.weapon?'release':'core',f.source,{field:f});
-    const cut=f.source.breach;
-    // Keep a single deep aftershock at an actual fracture, well clear of
-    // the implosion. Later loose plates have no separate bass note.
-    const site=cut?.sites?.find(s=>s.seed%3===1&&cut.time+s.delay>release+1);
-    if(site)add(cut.time+site.delay,'rim',f.source,{site,field:f});
-  }
-  for(const hit of world.collisions)offer(hit.t,'collision',hit.u,2);
-  for(const f of world.fighters){
-    if(f.die<timeEnd&&rng('fighter',f,f.die)()<.08)offer(f.die,'fighter',f,1);
+// Index the resolved simulation once, after prepareFire. Never sample shots
+// by probability or leave a minimum gap between unrelated events.
+export function battleEvents(world){
+  const events=[];
+  function add(t,kind,unit,data){
+    if(t>=0&&t<timeEnd)events.push({t,kind,unit,...data});
   }
   for(const e of world.events){
-    if(e.blocked||e.mount>0&&e.broadside)continue;
-    const lead=e.t===firstShot||e.featured||e.kind==='gravity';
-    const focus=e.kill||e.system||e.cover;
-    const r=rng('detail',e.gun,e.t);
-    if(e.t>=0&&(lead||focus||r()<(e.gun.rank ? .069 : .012))){
-      offer(e.t,'shot',e.gun,lead?9:focus?4:3,{event:e});
+    if(!fired(e))continue;
+    const count=e.kind==='missile'?missileCount(e):1;
+    for(let i=0;i<count;i++){
+      const delay=i*missileSpacing*(e.end-e.t);
+      add(e.t+delay,'shot',e.gun,{e,i});
+      if(e.miss){
+        // A dodged missile still bursts at the empty point in space.
+        if(e.kind==='missile')add(e.end+delay,'burst',e.target,{e,i,position:e.hit.end});
+        continue;
+      }
+      if(e.shield&&!i){
+        add(e.shield.at,'shield',e.target,{e});
+        if(e.shield.collapse)add(e.shield.at,'collapse',e.target,{e});
+      }
+      if(e.shield?.deflect)continue;
+      // The beam illuminates its target immediately. The heat left behind
+      // at switch-off isn't a second impact.
+      add(e.kind==='lance'?e.t:e.end+delay,'hit',e.target,{e,i});
     }
-    if(e.miss||e.kill||e.kind==='gravity')continue;
-    if(e.shield?.collapse||e.system||e.featured||e.cover||r()<.032){
-      offer(e.shield?.at??e.end,'hit',e.target,e.system?7:e.shield?.collapse?2:1,{event:e});
+  }
+  for(const u of world.ships){
+    if(u.rank===4&&u.arrive>=0){
+      if(u.arrive<4)add(0,'intake',u);
+      else add(u.arrive-1.15,'crossing',u);
+    }
+    add(u.arrive,'warp',u);
+    add(u.depart,'exit',u);
+    for(const zone of Object.values(u.systems??{})){
+      const e=zone.hits.find(hit=>hit.end===zone.down);
+      if(!e||!fired(e)||removed(u,e.hit.localB,zone.down))continue;
+      add(zone.down,'failure',u,{e,system:zone.key});
+      if(zone.key==='guns')u.model.pivots.forEach((point,i)=>{
+        const at=zone.down+.27*i;
+        if(at<u.die&&!removed(u,point,at))add(at,'battery',u,{point,i});
+      });
+    }
+    if(!(u.die<timeEnd))continue;
+    add(u.die,'blast',u);
+    if(u.failure==='magazine')rackDelays.forEach((delay,i)=>add(u.die+delay,'rack',u,{i}));
+    for(const part of u.breakup.parts){
+      if(!part.breaches?.length)continue;
+      function tear(point,delay){
+        const at=u.die+delay;
+        if(!removed(u,point,at))add(at,'tear',u,{part,point});
+      }
+      tear(part.fire,part.start);
+      if(part.impulse)tear(part.fire,part.after);
+      for(const site of part.breaches)if(site.seed%3)tear(site.point,site.delay);
     }
   }
-  candidates.sort((a,b)=>b.weight-a.weight);
-  for(const cue of candidates){
-    if(rests.some(([start,end])=>cue.t>=start&&cue.t<=end))continue;
-    if(score.some(other=>Math.abs(other.t-cue.t)<cue.space))continue;
-    score.push(cue);
+  for(const u of world.fighters)if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
+  for(const hit of world.collisions)add(hit.t,'collision',hit.u,{position:hit.pos});
+  for(const field of world.wells){
+    const u=field.source,cut=u.breach;
+    add(field.t,'well',u,{field});
+    add(field.t+(field.weapon?fieldDecay:.72),'implode',u,{field});
+    for(const gun of cut.guns??[]){
+      if(gun)add(Number.isFinite(gun.release)?gun.release:gun.hit,'battery',u,{position:gun.origin});
+    }
+    for(const site of cut.sites??[]){
+      const hull=cut.bow&&site.point.x>cut.center.x?cut.bow:u;
+      add(cut.time+site.delay,'rim',u,{hull,point:site.point,part:field.weapon?null:u.breakup.cells[site.zone]});
+    }
   }
-  score.sort((a,b)=>a.t-b.t);
-  // Rumble comes in breaths under selected exchanges, never as a loop.
-  let next=16;
-  const beds=[];
-  for(const cue of score){
-    if(cue.t<next||cue.t>timeEnd-17||cue.kind!=='shot')continue;
-    if(rests.some(([start,end])=>cue.t+5>start&&cue.t<end))continue;
-    beds.push({t:cue.t,kind:'drift',unit:cue.unit});
-    next=cue.t+rng('drift',cue.unit,cue.t).range(19,31);
+  return events.sort((a,b)=>a.t-b.t);
+}
+
+// Use the actual muzzle, shield skin or armour contact, not the carrier's
+// centre. Local points follow the same moving parts as the flashes.
+export function soundPosition(cue,out){
+  const {kind,unit:u,e,i,part,point}=cue;
+  if(cue.position)return cue.position;
+  if(cue.field)return cue.field.p;
+  if(point){
+    out.copy(point);
+    if(part)out.applyQuaternion(part.q).add(part.offset);
+    return transform(cue.hull??u,out,out);
   }
-  return score.concat(beds).sort((a,b)=>a.t-b.t);
+  switch(kind){
+    case 'shot':return out.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);
+    case 'shield':
+    case 'collapse':return transform(u,e.shield.local,out);
+    case 'hit':return e.kind==='lance'?transform(u,e.hit.local,out):e.hit.end;
+    case 'failure':return transform(u,e.hit.localB,out);
+    case 'rack':return onHull(u,u.breach?.bow?-.015-i*.105:.34-i*.171,.058,i%2?.055:-.055,out);
+    case 'blast':return u.breach?.bow?onHull(u,-.04,.018,0,out):transform(u,u.breakup.source,out);
+    case 'warp':
+    case 'exit':return onHull(u,-.28,0,0,out);
+    default:return u.pos;
+  }
 }

@@ -5,6 +5,12 @@ import {shields} from './shields.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
 const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
+// The renderer and sound must agree even when a reserved salvo is cancelled.
+export function fired(e){
+  return e.hit&&!e.blocked&&e.gun.die>=e.t&&e.target.die>=e.end;
+}
+export const missileCount=e=>e.system?1:e.gun.rank>=3?5:3;
+export const missileSpacing=.043;
 export function transform(u,point,out){
   return out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }

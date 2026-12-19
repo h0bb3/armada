@@ -53,8 +53,8 @@ PLAY = """async seed=>{
       if(t>end*.8)latePeak=Math.max(latePeak,Math.abs(x));
     }
   }
-  // The sparse score should not reach 96 in normal playback, even here.
-  // Replay the final pressure front in one turn, with no chance to collect
+  // At 40x the simulation can already saturate the pool. Force a burst
+  // of final pressure fronts in one turn, with no chance to collect
   // ended sources. An off-by-one or a bypass of the pool must fail.
   const normalPeak=m.peak, events=m.started-before;
   const endTime=armada.world.kills.at(-1).die;
@@ -94,14 +94,14 @@ def main():
           delete ctx.resume;allow();
         }""")
         page.wait_for_function(running, timeout=3000)
-        # First gesture at a busy broadside. The jump and its pause must
-        # remain alone, with no burst of old events after the clock wakes.
+        # A first gesture at a busy broadside must play that exchange
+        # immediately. No warp intro or backlog from the frozen clock.
         page.evaluate("""()=>{
           const {audio,eye}=armada;
           audio.update(18.45,18.48,eye,.03,'free');
           const first=[...monitor.sources];
-          if(first.length!==1||Math.abs(first[0].buffer.duration-5.83)>.001)
-            throw Error('late opt-in did not open with the jump alone');
+          if(!first.length||first.length>12||first.some(s=>s.buffer.duration>2))
+            throw Error('late opt-in missed the broadside or replayed the jump');
         }""")
         # User pause and mute must stick.
         page.evaluate('armada.audio.pause(true)')
@@ -148,7 +148,7 @@ def main():
             result = page.evaluate(PLAY, 'soak-'+str(i))
             print(result, flush=True)
             assert result['seconds'] > 2 and result['started'] >= 96
-            assert result['events'] >= 30 and result['normalPeak'] < 96
+            assert result['events'] >= 96 and result['normalPeak'] <= 96
             assert result['saturated'] == 96
             assert result['peak'] > .01 and result['latePeak'] > .01
             assert result['voices'] == 96 and result['nodes'] <= baseline+6*96

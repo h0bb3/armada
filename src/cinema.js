@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
-import {clamp,onHull,vec,random,fly,course,smoothstep} from './world.js';
+import {clamp,onHull,vec,random,fly,course,smoothstep,battleSpeed} from './world.js';
 
 const blur=`
 varying vec2 vUv;
@@ -416,17 +416,9 @@ export function director(w) {
     if(Math.abs(camera.fov-fov)>.0001){camera.fov=fov;camera.updateProjectionMatrix();}
     return mode;
   }
-  function speed(t){
-    for(const m of w.kills){
-      if(m.rank<3)continue;
-      const dt=t-m.die;
-      if(dt>.19&&dt<1.84) return 1-.58*smoothstep(dt,.19,.42)*(1-smoothstep(dt,1.19,1.84));
-    }
-    return 1;
-  }
   function subject(t){
     const i=cuts.findLastIndex(start=>t>=start);
     return choices[i].lead;
   }
-  return {update,speed,subject};
+  return {update,speed:t=>battleSpeed(w,t),subject};
 }
