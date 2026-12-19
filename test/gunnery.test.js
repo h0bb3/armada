@@ -5,6 +5,7 @@ import {makeWorld,stepWorld,vec,random} from '../src/world.js';
 import {bindBreaches} from '../src/fracture.js';
 import {clearShot,layGun,prepareFire,aimAt,transform} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
+import {removed} from '../src/breach.js';
 
 function equip(w){
   for(const f of w.fleets){
@@ -31,6 +32,7 @@ test('rotating races stay level, bores track the target and obstructed turrets h
       if(e.blocked){held++;assert.equal(e.hit,undefined);continue;}
       const ship=e.gun,i=e.hit.mount;
       assert.ok(i>=0&&i<6);
+      assert.ok(!removed(ship,ship.model.pivots[i],e.t));
       inv.copy(ship.rot).invert();
       layGun(ship,i,e.t,mount,q,race);
       transform(ship,ship.model.pivots[i],pivot);

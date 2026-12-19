@@ -265,8 +265,10 @@ export function moveParts(u,age){
     g.offset.copy(g.center).applyQuaternion(g.q).negate().add(pivot);
   }
 }
-export function cellAt(u,p){
-  const {cuts,width,top,slope}=bulkheads(u.f,u.rank);
+export function zoneAt({cuts,width,top,slope},p){
   let col=0;while(col<4&&p.x+slope*p.y-.14*p.z>cuts[col])col++;
-  return u.breakup.cells[col*4+(p.z< -width?1:p.z>width?2:p.y>top?3:0)];
+  return col*4+(p.z< -width?1:p.z>width?2:p.y>top?3:0);
+}
+export function cellAt(u,p){
+  return u.breakup.cells[zoneAt(bulkheads(u.f,u.rank),p)];
 }

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {vec,random} from './world.js';
+import {noiseCode} from './sky.js';
+import {openingTime} from './breach.js';
 
 // Tileable painted alloy. The atlas stores panel height, metal brightness,
 // roughness and fine chipped edges. It contains no lighting or baked colour.
@@ -54,28 +56,34 @@ export function shadowAtlas(renderer,geo,rank,f,light){
   return {projection,target};
 }
 const vertexShader=`
-attribute float wreck,zone,rowId;
+attribute float wreck,zone;
 attribute vec4 tear;
 attribute vec2 nozzle;
 varying vec2 vent;
-attribute vec4 hitA,hitB;
+attribute vec4 hitA,hitB,cavity;
+attribute vec4 state;
 uniform sampler2D pieces;
 varying vec4 scarsA,scarsB;
-varying vec3 fractured;
-varying float internalFace,collapse,lip;
+varying vec4 cut;
+varying vec3 breachInfo;
+varying float internalFace,lip;
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
-attribute float ion;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
 void main(){
   vent=nozzle;
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
-  damage=wreck;blackout=ion;
-  internalFace=step(31.5,zone);collapse=0.;lip=0.;
+  damage=wreck;blackout=state.x;
+  float rowId=state.w;
+  internalFace=step(31.5,zone);lip=0.;
+  cut=cavity;
+  bool wall=zone<0.;
+  if(wall&&state.y<${openingTime}){gl_Position=vec4(0.,0.,2.,1.);return;}
+  breachInfo=vec3(state.yz,wall?1.:0.);
   scarsA=hitA;scarsB=hitB;
   if(wreck>0.){
-    ivec2 tile=ivec2(int(mod(zone,32.))*2,int(rowId));
+    ivec2 tile=ivec2(int(wall?-zone-1.:mod(zone,32.))*2,int(rowId));
     vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
     int seams=int(shift.w);
     if(shift.w<0.||(internalFace>.5&&(int(zone/32.)&seams)==0)){
@@ -96,19 +104,18 @@ void main(){
     }
     p=rotateChunk(p,quat)+shift.xyz;
     n=rotateChunk(n,quat);
-    if(seams>=128)collapse=smoothstep(.6,1.44,wreck)*(1.-smoothstep(3.65,4.96,wreck));
   }else if(internalFace>.5){gl_Position=vec4(0.,0.,2.,1.);return;}
-  fractured=p;
   vec4 world=instanceMatrix*vec4(p,1.);
   vNormal=normalize(mat3(instanceMatrix)*n);
   vWorld=world.xyz;
   gl_Position=projectionMatrix*viewMatrix*world;
 }`;
-const fragmentShader=`
+const fragmentShader=noiseCode+`
 varying vec2 vent;
 varying vec4 scarsA,scarsB;
-varying float internalFace,collapse,lip;
-varying vec3 fractured;
+varying float internalFace,lip;
+varying vec4 cut;
+varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout;
 uniform vec3 key,sideColor,burstA,burstB;
@@ -140,8 +147,14 @@ vec3 wound(vec3 color,vec4 mark,vec4 plate){
   return color+vec3(2.7,.42,.049)*heat*mark.w*(.14+plate.r*2.3);
 }
 void main(){
-  float wellDist=length(fractured-vec3(-.19,0.,0.))-.212*collapse;
-  if(collapse>.0&&wellDist<0.)discard;
+  // The cut is welded to the unbroken local surface. Both halves and their
+  // fracture cells retain it after the lens has faded or the camera jumps.
+  float cutDist=length(vLocal-cut.xyz)-cut.w;
+  bool wall=breachInfo.z>.5;
+  if(cut.w>0.){
+    if(!wall&&cutDist<0.)discard;
+    if((vLocal.x-cut.x)*breachInfo.y<0.)discard;
+  }
   vec3 n=normalize(vNormal);
   vec3 v=cameraPosition-vWorld;
   float dist=length(v);
@@ -201,13 +214,47 @@ void main(){
       float heat=(edgeHeat+cavities)*(.21+vein*vein)*exp(-damage*.34);
       color*=1.-.61*max(internalFace,rimHeat);
       color+=vec3(2.47,.26,.014)*heat+vec3(.39,.27,.078)*heat*heat;
-      color+=vec3(1.43,.34,.074)*collapse*exp(-abs(wellDist)*22.)*(plate.g+.31);
     }else if(shadowed){
       color=wound(wound(color,scarsA,plate),scarsB,fine);
     }
   }else{
     if(blackout>0.)color*=.014+.986*smoothstep(0.,.09,abs(vLocal.x+.5-blackout*.7)-.45);
     if(damage>0.)color*=exp(-damage*5.);
+  }
+  if(cut.w>0.&&cutDist<.071){
+    float age=max(0.,breachInfo.x);
+    vec3 local=vLocal-cut.xyz;
+    vec2 st=vec2(atan(local.z,local.x),local.y*10.);
+    vec3 vein=vLocal*51.;
+    float melt=noise3(vein)+.43*noise3(vein*3.23)+.19*noise3(vein*7.4);
+    st+=vec2(melt-.8,noise3(vein.yzx*.53)-.5)*.064;
+    vec4 slag=texture2D(atlas,st*vec2(.34,.48));
+    vec4 crust=texture2D(atlas,st.yx*vec2(1.32,.93)+vLocal.xz*.87);
+    float wave=noise3(vein*2.7+vec3(melt,age*1.8,melt));
+    float cooling=exp(-max(0.,age-3.1)*.32);
+    float heat;
+    if(wall){
+      // Scorched decks, ribs, and narrow channels of liquid metal recessed
+      // behind the bright torn edge. Keep open space between disconnected bays.
+      float metal=smoothstep(.22,.75,slag.r*.45+crust.a*.57+crust.r*.74);
+      // Broken strata follow the frozen flow. The edges catch the light
+      // independently of the embers, even after the cut has gone cold.
+      float fissure=abs(melt-.84+.17*(crust.g-.5));
+      float frame=exp(-abs(fissure-.054)*55.)*metal;
+      float cavity=smoothstep(.013,.14,fissure)*smoothstep(.17,.61,slag.g);
+      float light=.18+.82*max(dot(key,n),0.);
+      color=mix(vec3(.006,.007,.01),vec3(.056,.067,.079),cavity*metal)*light;
+      color+=vec3(.12,.139,.154)*(frame+.68*crust.a*crust.a)*light;
+      float magma=smoothstep(.72,1.31,melt+.17*(wave-.5));
+      heat=(.042+frame*(.05+.28*wave)+crust.a*.14+slag.a*.24)*(.09+1.64*metal*metal);
+      heat+=magma*(.66+wave+metal*.68)+.45*exp(-abs(melt-.87)*41.);
+    }else{
+      float d=max(0.,cutDist);
+      color*=.15+.85*smoothstep(.004,.069,d);
+      heat=(.15+1.42*wave+slag.a)*exp(-d*(207.-99.*melt))+1.78*exp(-d*690.);
+    }
+    heat=clamp(heat*cooling,0.,3.7);
+    color+=heat*vec3(2.17,.174,.009)+heat*heat*vec3(.38,.275,.048);
   }
   float fog=1.-exp(-dist*.00056);
   color=mix(color,vec3(.021,.035,.057),fog*(1.-lamp));

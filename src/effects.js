@@ -3,6 +3,7 @@ import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuratio
 import {muzzle,aimAt,transform} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
+import {openingTime,removed} from './breach.js';
 
 const ribbonVert=`
 attribute vec3 from,to,ink;
@@ -189,7 +190,7 @@ export function effects(scene,w,randomMap) {
     }else if(type==='magazine'&&time<4){
       for(const [i,delay] of rackDelays.entries()){
         const dt=time-delay;if(dt<0||dt>2.42)continue;
-        onHull(u,.34-i*.171,.058,i%2?.055:-.055,anchor);
+        onHull(u,u.breach?.bow?-.015-i*.105:.34-i*.171,.058,i%2?.055:-.055,anchor);
         const q=dt/2.42,power=(1-q)**2,r=R*(.18+.85*Math.sqrt(q));
         dot(anchor,r,white,3*power,1,q,u.id+i);
         dot(anchor,r*2.14,gold,2.1*power,6);
@@ -257,6 +258,7 @@ export function effects(scene,w,randomMap) {
       const sec=age-g.start;
       if(sec<=0)continue;
       for(const {point,n,seed,size} of g.breaches){
+        if(removed(u,point,u.die+g.start))continue;
         transform(u,point,origin);
         for(let i=0;i<3;i++){
           const d=shards[seed+12+i];
@@ -271,7 +273,8 @@ export function effects(scene,w,randomMap) {
   const shockwave={p:vec(),radius:0,age:0};
   function tearApart(u,age,low){
     const L=u.length,{parts,core,source:focus,energy}=u.breakup;
-    transform(u,focus,source);
+    if(u.breach?.bow)onHull(u,-.04,.018,0,source);
+    else transform(u,focus,source);
     const t=Math.max(0,age-.074),front=1-Math.exp(-t*8);
     const strike=Math.exp(-Math.abs(age-.122)*14.4);
     if(u.rank>=2&&age<1.38&&L>shockwave.radius){
@@ -312,7 +315,8 @@ export function effects(scene,w,randomMap) {
     // are attached to the tumbling section, not the ship's old centre.
     for(const g of parts){
       if(g.dead||age<g.start||!g.breaches.length)continue;
-      for(const breach of g.breaches)vent(u,g,breach,age,low);
+      for(const breach of g.breaches)if(!removed(u,breach.point,u.die+age))vent(u,g,breach,age,low);
+      if(removed(u,g.fire,u.die+age))continue;
       nozzle.copy(g.fire).applyQuaternion(g.q).add(g.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
       jet.copy(g.jet).applyQuaternion(g.q).applyQuaternion(u.rot);
       const sec=age-g.start;
@@ -364,7 +368,7 @@ export function effects(scene,w,randomMap) {
       flash(p,L*L*power*1.62);
     }
     if(time<end){
-      if(large)onHull(u,core?-.19:drive?-.34:fuel?.09:.18,0,0,origin);
+      if(large)onHull(u,core?-.19:drive?-.34:fuel?.09:u.breach?.bow?-.04:.18,0,0,origin);
       else origin.copy(p);
       const surge=large?.48*(1-Math.exp(-Math.max(0,time-.056)*13))*Math.exp(-time*.9):0;
       const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:1);
@@ -407,6 +411,25 @@ export function effects(scene,w,randomMap) {
       fragment(a,d,sec,(large?radius*.014+.051:.22)*d.power);
     }
   }
+  const intact={q:new T.Quaternion(),offset:vec()};
+  function burnRim(field,t,low){
+    const u=field.source,cut=u.breach,age=t-cut.time;
+    if(age<openingTime||age>10)return;
+    for(const site of cut.sites){
+      const {point,zone,delay,seed,size}=site;
+      const dt=age-delay;
+      if(dt<0||dt>2.42)continue;
+      const piece=field.weapon?intact:u.breakup.cells[zone];
+      if(piece.dead)continue;
+      const hull=cut.bow&&point.x>cut.center.x?cut.bow:u;
+      vent(hull,piece,site,age,low);
+      // Molten patches wink out independently, leaving the cut face behind.
+      const s=shards[seed],power=(1-dt/2.42)**2;
+      const flare=.67+.33*Math.sin(13*dt+seed);
+      dot(nozzle,u.length*size*(.032+dt*.019),ember,power*flare,1,dt/3.1,s.spin);
+      dot(nozzle,u.length*size*.074,gold,power*1.48);
+    }
+  }
   // Peel material from the facing armour and carry it into the field.
   // Stereo uses a world-space dark sphere and corona instead of screen UVs.
   const sphere=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshBasicMaterial({color:0}));
@@ -433,12 +456,13 @@ export function effects(scene,w,randomMap) {
       }
       return;
     }
-    for(let i=0;i<136;i++){
+    const u=field.source,rim=u.model.rim;
+    for(let i=0;i<136&&rim.length;i++){
       const d=shards[i],birth=field.t+d.delay*1.57;
       if(t<birth)continue;
-      origin.copy(field.p);
-      v.set(d.dir.x*.9,-.185+d.dir.y*.04,-.29+d.dir.z*.11).applyQuaternion(field.source.rot);
-      origin.add(v.multiplyScalar(field.source.length).clampLength(0,R*.87));
+      const {point}=rim[Math.floor(i*rim.length/136)];
+      origin.subVectors(point,u.breach.center).applyQuaternion(u.rot)
+        .multiplyScalar(u.length*(.34+d.delay)).add(field.p);
       if(!fragmentPosition(a,w.wells,t,birth,origin,d.dir,R*.04,1,d.spin))continue;
       fragment(a,d,t-birth,.43*d.power);
       if(age<3.4){
@@ -677,7 +701,7 @@ export function effects(scene,w,randomMap) {
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
     sphere.visible=false;
-    for(const field of w.wells)pull(field,t,xr);
+    for(const field of w.wells){pull(field,t,xr);burnRim(field,t,low);}
     for(const hit of w.collisions)crash(hit,t);
     for(const u of w.ships){
       const age=t-u.die;

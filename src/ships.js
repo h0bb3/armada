@@ -4,8 +4,9 @@ import {cannon,design} from './hulls.js';
 import {shadowAtlas,hullMaterial,metalAtlas} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
+import {removed,cutRadius,bindRim,openingTime} from './breach.js';
 
-export function armada(scene,w,renderer){
+export function armada(scene,w,renderer,noise){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
   const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   const frustum=new T.Frustum(),sphere=new T.Sphere(),viewProjection=new T.Matrix4();
@@ -26,11 +27,11 @@ export function armada(scene,w,renderer){
   w.ships.forEach((s,i)=>s.slot=i);
   const key=w.sun.clone().add(vec(-.29,.87,.23)).normalize();
   const common={pieces:{value:transforms},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
-    screenOutput:{value:false},atlas:{value:metalAtlas()}};
+    screenOutput:{value:false},atlas:{value:metalAtlas()},randomMap:{value:noise}};
   function batch(f,model,capacity,shadow,small){
     const attrs={};
-    for(const key of ['wreck','ion','rowId','hitA','hitB']){
-      const stride=key.startsWith('hit')?4:1;
+    for(const key of ['wreck','state','hitA','hitB','cavity']){
+      const stride=key==='wreck'?1:4;
       const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
       a.setUsage(T.DynamicDrawUsage);model.geo.setAttribute(key,a);attrs[key]=a;
     }
@@ -53,14 +54,21 @@ export function armada(scene,w,renderer){
       if(!distant)for(const u of units){
         u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];
         if(u.breakup)bindBreaches(u,random(w.seed+'/breaches/'+u.id));
+        if(u.breach)bindRim(u,random(w.seed+'/cut-rim/'+u.id));
       }
-      batches.push({...batch(f,model,units.length,shadow,!rank),units,distant});
+      batches.push({...batch(f,model,units.length+(rank===4?1:0),shadow,!rank),units,distant});
     }
   }
-  function submit(b,u,position,q,age){
+  function submit(b,u,position,q,age,t=0,half=0){
     const i=b.mesh.count++;
     b.mesh.setMatrixAt(i,matrix.compose(position,q,scale.setScalar(u.length)));
-    b.attrs.wreck.setX(i,age);b.attrs.ion.setX(i,u.ion||0);b.attrs.rowId.setX(i,u.slot||0);
+    b.attrs.wreck.setX(i,age);
+    const cut=u.breach,elapsed=cut?Math.max(0,t-cut.time):0;
+    b.attrs.state.setXYZW(i,u.ion||0,elapsed,half,u.slot||0);
+    if(elapsed){
+      const {x,y,z}=cut.center;
+      b.attrs.cavity.setXYZW(i,x,y,z,cutRadius(cut,t));
+    }else b.attrs.cavity.setXYZW(i,0,0,0,0);
     for(const [index,key] of ['hitA','hitB'].entries()){
       const strike=age===0&&u.wounds?.[index];
       if(strike){
@@ -102,11 +110,14 @@ export function armada(scene,w,renderer){
             const far=eye.position.distanceToSquared(u.pos)>(u.length*detailRange)**2;
             if(far!==b.distant)continue;
           }else if(t<u.arrive-warpDuration)continue;
+          const cut=u.breach,severed=cut?.bow&&t>=cut.time+openingTime;
+          // The bow is inert long before the remaining magazine detonates.
+          if(severed&&(xr||visible(cut.bow.pos,u.length*.69)))submit(b,u,cut.bow.pos,cut.bow.rot,0,t,1);
           if(!xr&&age>0&&!wreckVisible(u))continue;
           p.copy(u.pos);
           if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
           if(!xr&&age===0&&!visible(p,u.length*.69))continue;
-          submit(b,u,p,u.rot,age);
+          submit(b,u,p,u.rot,age,t,severed?-1:0);
         }
         upload(b);
       }
@@ -115,6 +126,7 @@ export function armada(scene,w,renderer){
         for(const u of b.f.ships){
           if(t<u.arrive-warpDuration||t>u.depart+warpDuration)continue;
           for(let i=0;i<u.model.pivots.length;i++){
+            if(removed(u,u.model.pivots[i],t))continue;
             if(t>u.die){
               const base=u.model.pivots[i],piece=cellAt(u,base);
               if(piece.dead)continue;

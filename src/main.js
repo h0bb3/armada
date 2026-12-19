@@ -49,7 +49,7 @@ async function start(){
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
-    ships=armada(scene,w,renderer);fx=effects(scene,w,noise);dir=director(w);t=0;
+    ships=armada(scene,w,renderer,noise);fx=effects(scene,w,noise);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
     prev=0;warmup=4;timing=frames=0;toggle(false);
   }

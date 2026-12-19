@@ -1,4 +1,5 @@
 import {makeFracture,moveParts} from './fracture.js';
+import {breach,moveBow} from './breach.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
@@ -329,6 +330,7 @@ export function fly(u,t,p=u.pos){
 export function stepWorld(w,t){
   for(const ship of w.ships){
     course(ship,Math.min(t,ship.die));
+    if(ship.breach?.bow)moveBow(ship,t);
     if(t>=ship.die)moveParts(ship,t-ship.die);
   }
   for(const u of w.fighters)fly(u,Math.min(t,u.die));
@@ -418,6 +420,7 @@ function setupFailures(w){
     makeFracture(u,random(w.seed+'/break/'+u.id));
     if(u.failure==='core'&&u.rank>=3){
       course(u,u.die);
+      u.breach=breach(u,u.die+.09,false);
       w.wells.push({t:u.die+.6,p:onHull(u,-.19,0,0),radius:u.length*1.28,source:u});
     }
   }
@@ -427,7 +430,9 @@ function gravityTorpedo(w){
   const f=w.fleets.find(f=>f.family),gun=f.ships[0],target=w.fleets[1-f.side].ships[0];
   const t=w.torpedoTime;
   course(target,t);
-  const p=onHull(target,.24,.14,.29);
+  target.breach=breach(target,t,true);
+  const {x,y,z}=target.breach.center;
+  const p=onHull(target,x,y,z);
   w.wells.push({t,p,radius:118,source:target,weapon:true});
   // Reserve the forward mount without dropping a scripted finishing salvo.
   for(const e of w.events)if(e.kill&&e.gun===gun&&e.end>t-4&&e.t<t+1){

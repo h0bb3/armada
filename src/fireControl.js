@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
+import {removed} from './breach.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
 const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
@@ -13,7 +14,7 @@ function pose(u,t){
 }
 // Intersect actual plating in model space. Cache the welded local hit so
 // scorch marks and fragments stay on the same panel as the target moves.
-function trace(target,source,at,bias,hit){
+function trace(target,source,at,bias,hit,t){
   const position=target.model.geo.attributes.position;
   ray.origin.subVectors(source,target.pos).applyQuaternion(inv.copy(target.rot).invert()).divideScalar(target.length);
   for(const x of [at,at*.46,-.17]){
@@ -25,6 +26,7 @@ function trace(target,source,at,bias,hit){
       for(let i=solid.start;i<solid.end;i+=3){
       a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1);c.fromBufferAttribute(position,i+2);
       if(!ray.intersectTriangle(a,b,c,false,p))continue;
+      if(removed(target,p,t))continue;
       const d=p.distanceToSquared(ray.origin);
       if(d<best){
         best=d;hit.local.copy(p);
@@ -89,8 +91,8 @@ function resolve(e){
   else transform(from,nose,pivot);
   if(e.kind==='flak'||e.intercept){
     local.set(0,e.intercept?0:.35,0);normal.set(0,1,0);
-  }else trace(target,pivot,e.at,e.bias,{local,normal});
-  if(e.kind==='lance')trace(target,pivot,clamp(e.at+e.side*.154,-.33,.33),e.bias,{local:localB,normal:normalB});
+  }else trace(target,pivot,e.at,e.bias,{local,normal},e.end);
+  if(e.kind==='lance')trace(target,pivot,clamp(e.at+e.side*.154,-.33,.33),e.bias,{local:localB,normal:normalB},e.end);
   else {localB.copy(local);normalB.copy(normal);}
   const end=e.field?.clone()||transform(target,localB,vec());
   let launch;
@@ -103,6 +105,7 @@ function resolve(e){
     relative.subVectors(end,from.pos).applyQuaternion(inverted).divideScalar(from.length);
     const candidates=[];
     for(const [i,base] of model.pivots.entries()){
+      if(removed(from,base,e.t))continue;
       if(e.overlap.some(other=>other.hit?.mount===i))continue;
       sight.subVectors(relative,base).normalize();
       const {yaw,pitch}=angles(base,sight);
@@ -162,7 +165,7 @@ export function prepareFire(w,t){
     if(e.blocked)continue;
     if(e.gun.rank&&e.hit.mount>=0&&e.t-1.6<=t&&t<=e.end+1.48)e.gun.orders.push(e);
     if(e.kind==='ion'&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
-    if(!e.field&&e.target.rank&&t>=e.end){
+    if(!e.field&&e.target.rank&&t>=e.end&&!removed(e.target,e.hit.localB,t)){
       if(t<e.end+7.5)e.target.strikes.push(e);
       if(e.kind!=='ion'&&e.kind!=='bolt'){
         e.heat=Math.exp(-(t-e.end)*.137)*(1-smoothstep(t-e.end,14,18));

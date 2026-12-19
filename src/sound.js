@@ -10,7 +10,7 @@ export function soundscape(){
   const intakes=new Map();
   let transient;
   let enabled=false,paused=false,level=.82,cut='',lastSfx=0,reset=false;
-  const prev=vec(),velocity=vec(),right=vec(),rel=vec(),motion=vec();
+  const prev=vec(),velocity=vec(),right=vec(),rel=vec(),motion=vec(),blast=vec();
   function send(node,dest){
     if(voices)voices.route(node,dest);
     else node.connect(dest);
@@ -305,6 +305,23 @@ export function soundscape(){
       wash(filter(env(dest,now,power*1.28,.018,.04,1.37),'bandpass',762,.74),now,1.52,hit.u.id*.1);
     }
     for(const field of w.wells){
+      const cut=field.source.breach;
+      // Sample rim failures in battle time, including slow motion. Keep the
+      // reactor's intake and the gravity torpedo's pressure drop clear.
+      if(cut?.sites&&t>field.t+(field.weapon?3.09:.72)&&old<cut.time+8){
+        for(const site of cut.sites){
+          const at=cut.time+site.delay;
+          if(at<=old||at>t||site.seed%3!==1)continue;
+          const hull=cut.bow&&site.point.x>cut.center.x?cut.bow:field.source;
+          blast.copy(site.point);
+          const part=field.weapon?null:field.source.breakup.cells[site.zone];
+          if(part?.dead)continue;
+          if(part)blast.applyQuaternion(part.q).add(part.offset);
+          blast.multiplyScalar(hull.length).applyQuaternion(hull.rot).add(hull.pos);
+          const s=spatial(field.source,eye,blast);
+          impact(pan(transient,s.pan),now,3,(.12+.55*s.gain)*site.size,.77+site.size*.63);
+        }
+      }
       if(!field.weapon){
         duck=Math.min(duck,collapse(field,eye,old,t,now));
         if(t>=field.t+.72)duck=Math.min(duck,.03+.97*smoothstep(t-field.t,.91,2.55));

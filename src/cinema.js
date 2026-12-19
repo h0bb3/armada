@@ -232,7 +232,7 @@ export function director(w) {
     const narrow=clamp((1.32-camera.aspect)*1.02,0,1);
     let roll=opts.bank,fov=48;
     const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+(m.failure==='core'?4.97:3.45));
-    const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+4.8);
+    const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
     let mode=shot;
     if(t>=163.8){
       const ship=w.fleets[w.winner].ships[0],x=(t-163.8)/8.2;
@@ -256,9 +256,13 @@ export function director(w) {
         mode='incoming';
       }
     }else if(anomaly){
-      const d=t-anomaly.t;
-      look.copy(anomaly.p);p.copy(anomaly.p).add(temp.set(-108+14*d,46+4*d,194+narrow*125));
-      fov=48+narrow*10;roll=.08-d*.018;mode='gravity';
+      const d=t-anomaly.t,ship=anomaly.source;
+      const reveal=smoothstep(d,1.8,6.9);
+      const drift=ship.breach.bow?narrow*.14*smoothstep(d,3.,6.5):0;
+      onHull(ship,.204-.074*reveal+drift,.017,.041,look);
+      p.set(.48-.099*d,.29+.23*reveal,1.01-.18*reveal).multiplyScalar(1+.36*narrow)
+        .multiplyScalar(ship.length).applyQuaternion(ship.rot).add(look);
+      fov=46+narrow*13;roll=.08-d*.018;mode='gravity';
     }else if(kill || shot==='end'){
       const ship=kill||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
@@ -330,7 +334,7 @@ export function director(w) {
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
     const a=well?well.t-2.199:final?cuts.at(-1):m?m.die-2.749:cuts[i];
-    const b=well?well.t+4.8:final?172:m?m.die+(m.failure==='core'?4.97:3.45):cuts[i+1];
+    const b=well?well.t+7.25:final?172:m?m.die+(m.failure==='core'?4.97:3.45):cuts[i+1];
     const barriers=[];
     for(let s=a;s<b;s+=.16){
       for(const u of w.ships)course(u,Math.min(s,u.die));

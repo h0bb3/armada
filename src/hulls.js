@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {partition,bulkheads,peelPlates} from './fracture.js';
+import {lineCavity} from './breach.js';
 import {random,vec,TAU,clamp} from './world.js';
 
 const steel=0x5b6268, armor=0x818585, bright=0xa7a8a2, iron=0x30363c, carbon=0x15191e;
@@ -52,6 +53,11 @@ class Yard{
         const k=(j+1)%segments;
         faces.push([prev[j],prev[k],ring[k],ring[j]]);
       }
+      if(prev&&this.cut&&prev[0].x!==x){
+        const bounds=new T.Box3().setFromPoints(prev).union(new T.Box3().setFromPoints(ring));
+        if(bounds.distanceToPoint(this.cut.center)<=this.cut.radius)
+          this.sections.push({a:prev,b:ring,box:bounds});
+      }
       if(i===stations.length-1)faces.push(ring);
       prev=ring;
     }
@@ -84,7 +90,7 @@ class Yard{
     geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     geo.setAttribute('tear',new T.Float32BufferAttribute(this.tear,4));
-    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges};
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim};
   }
 }
 function human(yard,f,rank,r){
@@ -335,10 +341,13 @@ function fighter(yard,f,distant){
 }
 export function design(w,f,rank,distant=false){
   const yard=new Yard(rank?bulkheads(f,rank):null,rank>=3?.009:.016),r=random(w.seed+'/yard/'+f.side+'/'+rank);
+  yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
+  yard.sections=[];
   if(!rank)fighter(yard,f,distant);
   else if(f.family)alien(yard,f,rank,r);
   else human(yard,f,rank,r);
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));
+  if(yard.cut)yard.rim=lineCavity(yard,yard.cut);
   return yard.finish();
 }
 export function cannon(f){
