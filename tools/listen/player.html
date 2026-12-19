@@ -2,7 +2,7 @@
 <html lang="sv">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Armada · Tre ljudbilder</title>
+<title>Armada · Ljudprov 2</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#14202b;background:#f6f6f2;font:16px/1.36 system-ui,sans-serif}
@@ -25,7 +25,7 @@ canvas,#seek{position:absolute;width:100%;height:100%;margin:0}
 .transport{gap:10px}
 #toggle{min-width:105px;background:#a5f2e3;color:#0b232a;border-radius:30px;font-weight:680;min-height:46px;
   display:flex;align-items:center;justify-content:center;gap:8px}
-#reset{display:grid;place-items:center;min-height:44px;width:40px}
+#reset{display:grid;place-items:center;min-height:44px;min-width:44px}
 .levels{gap:6px;margin-left:auto;justify-content:end;min-width:0}
 svg{display:block;flex-shrink:0}
 #volume{width:clamp(72px,26vw,118px);margin:0;accent-color:#c1d9e3;min-height:44px;min-width:0}
@@ -43,6 +43,10 @@ p{margin:0 0 13px;color:#51616d;font-size:14px}
 .choices button[aria-pressed=true]{border-color:#136763;background:#e6f4f0;box-shadow:inset 0 0 0 1px #136763}
 .choices button[aria-pressed=true] b{color:#fff;background:#12675f}
 footer{padding:14px 0 4px;color:#536572;font-size:13px}
+.monitor{display:flex;align-items:center;gap:6px;margin-top:12px}
+.monitor button{border:1px solid #becdd3;flex:1;background:#fff;border-radius:10px;font-weight:600;font-size:14px;padding:4px;min-height:44px}
+.monitor button[aria-pressed=true]{color:white;background:#12675f;border-color:#12675f}
+.monitor button[aria-pressed=true]::before{content:'✓ ';font-weight:bold}
 @media(max-width:365px){main{padding:9px}#deck{padding:16px}.row button{font-size:13px}.transport{gap:3px}.choices small{font-size:13px}}
 @media(hover:hover){button:hover{filter:brightness(.93)}.row button:hover,#reset:hover{background:#ffffff18}}
 </style>
@@ -60,9 +64,9 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
   </svg>
   <header>
     <svg aria-hidden="true" viewBox="0 0 28 24" width="25" height="22" fill="#9de9df"><path d="M14 0 28 23 14 16 0 23Zm0 7-5 9 5-3 5 3Z" fill-rule="evenodd"/></svg>
-    ARMADA
+    ARMADA · 02
   </header>
-  <h1 id="track">A · Tryckvåg</h1>
+  <h1 id="track">A · Bredsida</h1>
   <div class="time"><span id="cue" role="status">Förbereder ljudet…</span><span id="clock">0:00 / 1:10</span></div>
   <div id="scope">
     <canvas aria-hidden="true" width="1060" height="132"></canvas>
@@ -81,14 +85,18 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
     <button>Explosion<small>1:06</small></button>
   </div>
 </section>
-<h2>Jämför tre ljudbilder</h2>
+<h2>Två sätt att höra slaget</h2>
 <p>Byt ljudbild mitt i striden för att höra samma ögonblick. Warp-in och explosion börjar om vid byte.</p>
 <div class="choices" role="group" aria-label="Ljudbild">
-  <button aria-pressed="true"><b>A</b><span><strong>Tryckvåg</strong><small>Bred stereo, tung bas och en lång warp-in.</small></span></button>
-  <button aria-pressed="false"><b>B</b><span><strong>Batteridäck</strong><small>Nära kanonerna. Korta skott och sprickor i skrovet.</small></span></button>
-  <button aria-pressed="false"><b>C</b><span><strong>Vakuum</strong><small>Avlägsna salvor och mer tystnad mellan träffarna.</small></span></button>
+  <button aria-pressed="true"><b>A</b><span><strong>Bredsida</strong><small>Nära batteriet. Kort rekyl, dubbla salvor och tunga skrovbrott.</small></span></button>
+  <button aria-pressed="false"><b>B</b><span><strong>Förmörkelse</strong><small>Sug, sedan tystnad. Energipulser korsar ett glest slagfält.</small></span></button>
 </div>
-<footer>Varje prov har 6 s warp-in, 60 s strid och en slutexplosion. Börja på låg volym, gärna med hörlurar.</footer>
+<div class="monitor" role="group" aria-label="Kontrollera hörlurarna">
+  <button id="swap" aria-pressed="false">Byt L/R</button>
+  <button id="mono" aria-pressed="false">Mono</button>
+  <button id="bass" aria-pressed="false">Mindre bas</button>
+</div>
+<footer>Varje prov har 6 s warp-in, 60 s strid och en slutexplosion. Warp-in och slutet är identiska i båda öronen. Prova Byt L/R under striden om du hör knaster.</footer>
 </main>
 <script>
 (() => {
@@ -98,7 +106,7 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
   const $ = sel => document.querySelector(sel);
   const choices = [...document.querySelectorAll('.choices button')];
   const parts = [...document.querySelectorAll('.row button')];
-  const jumps = [0,6,66], length = 70, rate = 24000;
+  const jumps = [0,6,66], length = 70, rate = 48000;
   const canvas = $('canvas'), pen = canvas.getContext('2d');
   const volume = $('#volume'), seek = $('#seek'), toggle = $('#toggle');
   const takes = [], peaks = [];
@@ -108,8 +116,8 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
   async function render() {
     const decoder = new OfflineAudioContext(2, 1, rate);
     const clips = {};
-    for (const [name, mp3] of Object.entries(bank)) {
-      const bytes = Uint8Array.from(atob(mp3), c => c.charCodeAt(0));
+    for (const [name, wav] of Object.entries(bank)) {
+      const bytes = Uint8Array.from(atob(wav), c => c.charCodeAt(0));
       clips[name] = await decoder.decodeAudioData(bytes.buffer);
     }
     for (const [i, cues] of scores.entries()) {
@@ -117,33 +125,44 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
       const bus = offline.createWaveShaper();
       bus.curve = Float32Array.from({length:4097}, (_, k) => {
         const x = k/2048-1;
-        if (Math.abs(x) < .55) return x;
-        return Math.sign(x)*(.55+.38*Math.tanh((Math.abs(x)-.55)/.38));
+        if (Math.abs(x) < .42) return x;
+        return Math.sign(x)*(.42+.21*Math.tanh((Math.abs(x)-.42)/.21));
       });
       bus.oversample = '2x';
       let output = bus;
       for (const q of [-5.33,2.32]) {
         const rolloff = offline.createBiquadFilter();
         rolloff.type = 'lowpass';
-        rolloff.frequency.value = 1540;
+        rolloff.frequency.value = 2050;
         rolloff.Q.value = q;
         output = output.connect(rolloff);
       }
       output.connect(offline.destination);
-      for (const [time, name, level, pan, speed] of cues) {
+      for (const [time, name, level, pan, speed, endPan] of cues) {
         const node = offline.createBufferSource(), gain = offline.createGain();
         const stereo = offline.createStereoPanner();
         node.buffer = clips[name];
         node.playbackRate.value = speed;
-        gain.gain.value = level;
-        stereo.pan.value = pan;
+        gain.gain.value = level*Math.SQRT2;
+        stereo.pan.setValueAtTime(pan,time);
+        if (endPan !== undefined) stereo.pan.linearRampToValueAtTime(endPan,time+node.buffer.duration/speed);
         node.connect(gain).connect(stereo).connect(bus);
         node.start(time);
       }
       const audio = takes[i] = await offline.startRendering();
       const left = audio.getChannelData(0), right = audio.getChannelData(1);
       const bars = peaks[i] = new Float32Array(212);
+      // Remove deep bass from the stereo difference. The centre signal
+      // stays intact, including when playback is folded down to mono.
+      const alpha = 1-Math.exp(-2*Math.PI*180/rate);
+      let low1=0, low2=0;
       for (let k=0; k<audio.length; k++) {
+        const mid = (left[k]+right[k])*.5, side = (left[k]-right[k])*.5;
+        low1 += alpha*(side-low1);
+        low2 += alpha*(side-low1-low2);
+        const wide = .82*(side-low1-low2);
+        left[k] = mid+wide;
+        right[k] = mid-wide;
         const index = Math.floor(k*bars.length/audio.length);
         const value = Math.max(Math.abs(left[k]), Math.abs(right[k]));
         if (!Number.isFinite(value)) throw new Error('Ogiltigt ljudprov');
@@ -159,7 +178,7 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
   function paint() {
     const t = position(), chapter = t < 6 ? 0 : t < 66 ? 1 : 2;
     const label = failed ? 'Kunde inte spela ljudet. Öppna sidan igen.' :
-      !peaks[2] ? 'Förbereder ljudet…' : ['Warp-in','Strid','Explosion'][chapter];
+      !peaks[1] ? 'Förbereder ljudet…' : ['Warp-in','Strid','Explosion'][chapter];
     if ($('#cue').textContent !== label) {
       $('#cue').textContent = label;
       parts.forEach((b,i) => b.setAttribute('aria-current', i === chapter));
@@ -183,7 +202,7 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
     toggle.querySelector('path').setAttribute('d',playing?'M2 1h4v14H2zM9 1h4v14H9z':'M2 0 15 8 2 16Z');
     toggle.querySelector('span').textContent = playing ? 'Pausa' : 'Spela';
     choices.forEach((b,i) => b.setAttribute('aria-pressed',i===selected));
-    $('#track').textContent = 'ABC'[selected]+' · '+choices[selected].querySelector('strong').textContent;
+    $('#track').textContent = 'AB'[selected]+' · '+choices[selected].querySelector('strong').textContent;
     paint();
   }
 
@@ -204,6 +223,49 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
   }
   const ready = render().then(controls).catch(error);
 
+  // Crossfade the monitoring matrix instead of restarting a sample or
+  // reconnecting nodes. Headphone checks should not introduce clicks.
+  let splitter, shelf;
+  const routes = [];
+  const pressed = button => button.getAttribute('aria-pressed') === 'true';
+  function monitor() {
+    if (!ctx) return;
+    const cross = pressed($('#mono')) ? .5 : Number(pressed($('#swap')));
+    routes.forEach(({gain, same}) =>
+      gain.setTargetAtTime(same ? 1-cross : cross,ctx.currentTime,.012));
+    shelf.gain.setTargetAtTime(pressed($('#bass')) ? -12 : 0,ctx.currentTime,.024);
+  }
+  for (const button of document.querySelectorAll('.monitor button')) {
+    button.onclick = () => {
+      button.setAttribute('aria-pressed',!pressed(button));
+      if (pressed(button) && button.id !== 'bass')
+        $(button.id === 'mono' ? '#swap' : '#mono').setAttribute('aria-pressed',false);
+      monitor();
+    };
+  }
+
+  function setup() {
+    ctx = new AudioContext({latencyHint:'playback'});
+    master = ctx.createGain();
+    master.gain.value = Number(volume.value);
+    splitter = ctx.createChannelSplitter(2);
+    const join = ctx.createChannelMerger(2);
+    for (let from=0; from<2; from++) {
+      for (let to=0; to<2; to++) {
+        const route = ctx.createGain();
+        route.gain.value = 0;
+        splitter.connect(route,from);
+        route.connect(join,0,to);
+        routes.push({gain:route.gain, same:from===to});
+      }
+    }
+    shelf = ctx.createBiquadFilter();
+    shelf.type = 'lowshelf';
+    shelf.frequency.value = 125;
+    join.connect(shelf).connect(master).connect(ctx.destination);
+    monitor();
+  }
+
   async function change(t, play) {
     const ticket = ++generation;
     release();
@@ -212,17 +274,12 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
     controls();
     if (!play) return;
     try {
-      if (!ctx) {
-        ctx = new AudioContext();
-        master = ctx.createGain();
-        master.gain.value = Number(volume.value);
-        master.connect(ctx.destination);
-      }
+      if (!ctx) setup();
       await Promise.all([ctx.resume(), ready]);
       if (ticket !== generation || failed) return;
       const source = ctx.createBufferSource(), fader = ctx.createGain();
       source.buffer = takes[selected];
-      source.connect(fader).connect(master);
+      source.connect(fader).connect(splitter);
       started = ctx.currentTime;
       fader.gain.setValueAtTime(0,started);
       fader.gain.linearRampToValueAtTime(1,started+.017);
@@ -240,7 +297,7 @@ footer{padding:14px 0 4px;color:#536572;font-size:13px}
       function tick() {
         if (ticket !== generation || !playing) return;
         paint();
-        requestAnimationFrame(tick);
+        setTimeout(tick,66);
       }
       tick();
     } catch { if (ticket === generation) error(); }

@@ -1,150 +1,111 @@
-"""A one-minute editorial cut of Arcturus (battle clock 12..72), not live gameplay."""
+"""Two different edits of Arcturus (battle clock 12..72), not live gameplay."""
 import base64
 import json
 
 from recordings import ROOT, OUT, load
-from cuts import arrival, battle, finale
+from cuts import broadside, eclipse
 
 
-def score(mix):
-    # Times below are encounter seconds. Leave 6 s for the arrival, and
-    # 4 s after the battle for a close-up of the flagship's loss.
-    jump, battle_gain, end = {'a': (.84, 1, .93), 'b': (.92, .97, .91), 'c': (.79, 1.13, 1.04)}[mix]
-    cues = [[0, 'jump-'+mix, jump, 0, 1], [66.16, 'final-'+mix, end, 0, 1]]
+# [battle second, cut, gain, pan, fixed rate, optional end pan]
+# A follows individual gunners. Keep the paired reports at irregular intervals.
+GUNS = [
+    [12, 'hull', .047, 0, .91],
+    [12.4, 'gun1', .85, -.22, .94],
+    [12.67, 'bolt1', .23, .47, 1.04],
+    [13.92, 'gun2', .43, .36, 1.19],
+    [14.61, 'rupture1', .34, -.25, 1.24],
+    [16.4, 'bolt0', .32, .43, .89],
+    [17.12, 'bolt1', .17, .24, 1.22],
+    [18.46, 'gun0', .93, -.34, .82],
+    [18.77, 'gun2', .52, .33, .85],
+    [19.44, 'rupture0', .37, .1, 1.25],
+    [20.53, 'gun1', .47, -.57, 1.11],
+    [21.09, 'rupture2', .72, .29, .89],
+    [21.88, 'bolt0', .17, -.22, 1.09],
+    [23.98, 'gun0', .46, .28, 1.25],
+    [24.54, 'rupture1', .5, -.2, 1.06],
+    [25.76, 'bolt0', .33, .55, .81],
+    [25.95, 'bolt1', .14, .23, .94],
+    [27.07, 'rupture0', .54, -.17, .86],
+    [29.06, 'gun1', .41, -.44, .68],
+    [29.59, 'bolt1', .26, -.21, 1.19],
+    [30.86, 'gun2', .67, .32, 1.05],
+    [31.42, 'rupture2', .42, .39, 1.28],
+    [32.5, 'intake', .39, -.13, 1.16],
+    [34.92, 'rupture1', .61, -.25, .79],
+    [35.55, 'hull', .049, 0, 1.17],
+    [36.68, 'gun0', .39, .21, .94],
+    [37.05, 'gun1', .3, -.41, 1.31],
+    [38.6, 'bolt1', .33, .22, .71],
+    [39.31, 'bolt0', .17, .27, 1.24],
+    [40.62, 'rupture2', .41, -.34, 1.09],
+    [41.91, 'rupture0', .7, .23, 1.07],
+    [42.42, 'gun2', .43, -.43, .72],
+    [45.46, 'bolt1', .14, .5, 1.16],
+    [46.1, 'rupture2', .32, .36, .75],
+    [47.11, 'bolt0', .33, .56, .97],
+    [48, 'gun1', .67, .15, .81],
+    [48.56, 'rupture1', .68, -.26, .92],
+    [48.89, 'bolt0', .17, -.43, .75],
+    [52.21, 'gun0', .82, -.21, .71],
+    [52.32, 'hull', .08, 0, 1.59],
+    [55.21, 'intake', .49, .03, .76],
+    [58.3, 'rupture0', .79, -.09, .69],
+    [58.56, 'gun1', .19, -.46, .99],
+    [59.26, 'bolt1', .19, -.49, .81],
+    [60.81, 'bolt0', .18, -.35, 1.17],
+    [62.12, 'rupture2', .56, .33, .95],
+    [65.4, 'gun0', .54, -.14, 1.15],
+    [65.65, 'bolt1', .24, -.25, 1.21],
+    [68.11, 'gun2', .55, .32, 1.12],
+    [69.42, 'rupture1', .59, -.29, .83],
+    [70.77, 'rupture2', .32, .18, 1.44],
+]
 
-    def play(at, clip, level, pan=0, rate=1):
-        cues.append([round(at-6, 3), clip, round(level*battle_gain, 4), pan, rate])
+# B hears moving fields. Let a few passes and gaps carry the same scene.
+FIELDS = [
+    [12.28, 'pulse1', .55, -.5, .76, .38],
+    [12.91, 'transit', .39, -.66, .72, .55],
+    [16.17, 'drift', .062, 0, .8],
+    [18.46, 'pulse0', .62, .51, .84, -.36],
+    [19.12, 'pulse2', .25, -.33, 1.19],
+    [21.09, 'breach1', .52, -.1, .71],
+    [25.76, 'transit', .4, .72, 1.26, -.51],
+    [27.07, 'breach0', .43, .15, .92],
+    [29.06, 'pulse2', .35, -.38, .68, .69],
+    [30.86, 'pulse1', .24, .47, 1.17],
+    [32.5, 'well', .37, .04, 1.4],
+    [34.92, 'breach1', .55, -.11, .96],
+    [37.37, 'transit', .28, -.66, .94, .72],
+    [38.6, 'pulse0', .21, .4, 1.32],
+    [41.91, 'breach0', .59, .14, .77],
+    [42.1, 'drift', .057, 0, 1.09],
+    [46.1, 'pulse2', .32, .24, .88, -.5],
+    [48.56, 'breach1', .55, .22, .8],
+    [52.21, 'transit', .49, -.48, .62, .52],
+    [55.21, 'well', .51, -.06, .87],
+    [58.3, 'breach0', .73, .03, .69],
+    [59.26, 'pulse0', .15, -.4, .7, .24],
+    [62.12, 'transit', .27, .61, .82, -.73],
+    [65.4, 'pulse1', .27, -.38, .91],
+    [68.11, 'pulse0', .42, .43, 1.03, -.58],
+    [69.42, 'breach1', .58, -.12, .91],
+]
 
-    # The same action can be inaudible at a distance. Entire salvos share
-    # a wake. No fixed-rate firing loop or random sprinkling of impacts.
-    if mix == 'a':
-        play(12, 'drift0', .042, 0, .88)
-        play(12.4, 'gun2', .43, -.38)
-        play(13.92, 'arc1', .21, .66, .93)
-        play(15.27, 'wake', .19, -.19, 1.16)
-        play(16.1, 'shear0', .1, .7, .94)
-        play(18.46, 'gun0', .55, -.62, .91)
-        play(18.63, 'wake', .18, .35, 1.31)
-        play(19.44, 'hull3', .25, .6, 1.15)
-        play(20.53, 'arc0', .26, -.43, 1.1)
-        play(21.09, 'hull2', .48, .54, .91)
-        play(21.88, 'shear1', .09, -.38, 1.27)
-        play(23.98, 'gun1', .22, .7, 1.2)
-        play(24.54, 'hull0', .36, -.22, 1.18)
-        play(25.76, 'arc1', .28, -.8, .77)
-        play(27.07, 'hull3', .42, .27, .84)
-        play(29.06, 'wake', .19, -.66, .91)
-        play(30.86, 'gun2', .18, -.35, 1.28)
-        play(31.42, 'hull1', .26, .63, 1.07)
-        play(32.5, 'gravity', .19, .22, 1.33)
-        play(34.84, 'hull0', .32, .33, .77)
-        play(35.9, 'drift1', .031, 0, 1.14)
-        play(36.68, 'wake', .13, .52, 1.38)
-        play(38.6, 'arc0', .19, -.33, .74)
-        play(39.31, 'arc1', .15, .81, 1.24)
-        play(40.62, 'hull2', .28, -.57, 1.26)
-        play(41.91, 'hull3', .51, .38, 1.04)
-        play(42.42, 'wake', .21, -.18, .83)
-        play(46.1, 'shear0', .16, .6, .79)
-        play(47.11, 'arc0', .22, -.16, .94)
-        play(48, 'gun1', .39, .55, .81)
-        play(48.56, 'hull1', .56, -.3, .9)
-        play(52.21, 'wake', .28, -.37, .88)
-        play(55.21, 'gravity', .46)
-        play(58.3, 'hull0', .68, -.05, .89)
-        play(59.26, 'shear2', .16, -.55, .76)
-        play(60.81, 'arc1', .13, -.64)
-        play(62.12, 'hull2', .32, .52, .81)
-        play(63.3, 'drift0', .029, 0, 1.33)
-        play(65.4, 'hull1', .22, -.67, 1.19)
-        play(68.11, 'arc0', .25, .37, 1.29)
-        play(69.42, 'hull3', .46, -.27, .93)
-        play(70.77, 'shear1', .11, -.45, .68)
-    elif mix == 'b':
-        play(12.4, 'shear1', .25, .1)
-        play(12.43, 'gun1', .54, -.18, 1.08)
-        play(13.92, 'gun0', .13, .62, 1.31)
-        play(15.46, 'arc0', .18, .18, 1.08)
-        play(16.31, 'shear2', .14, -.33, 1.25)
-        play(16.9, 'drift1', .024, 0, 1.48)
-        play(18.46, 'gun2', .55, -.36, 1.22)
-        play(18.48, 'shear0', .27, -.27, .76)
-        play(18.84, 'gun1', .26, .44, .85)
-        play(19.44, 'shear1', .15, .7, .83)
-        play(20.53, 'gun0', .28, -.34, 1.08)
-        play(21.09, 'hull1', .24, .6, 1.26)
-        play(21.88, 'arc1', .11, .38, .84)
-        play(23.98, 'shear0', .12, -.3, 1.23)
-        play(24.54, 'hull3', .35, -.15, 1.13)
-        play(25.76, 'arc0', .32, -.54, .86)
-        play(27.07, 'gun2', .33, .38, .89)
-        play(27.32, 'shear2', .22, .24, .67)
-        play(29.06, 'wake', .18, .11, 1.29)
-        play(30.86, 'gun1', .43, .14)
-        play(31.19, 'arc1', .15, -.57, 1.16)
-        play(31.42, 'hull0', .2, -.22, 1.31)
-        play(32.5, 'shear1', .12, .04, 1.26)
-        play(34.92, 'gun0', .39, .24, .88)
-        play(36.68, 'wake', .12, -.05, 1.02)
-        play(38.6, 'shear2', .29, -.4, .94)
-        play(38.69, 'hull1', .27, -.11, 1.07)
-        play(39.31, 'arc0', .17, .63, 1.25)
-        play(40.62, 'shear0', .16, .3, .89)
-        play(41.91, 'hull2', .47, -.16, 1.18)
-        play(42.42, 'gun2', .21, -.54, 1.08)
-        play(43.6, 'drift0', .036, 0, 1.31)
-        play(46.1, 'shear1', .21, .25, .68)
-        play(46.19, 'gun1', .4, .37, .72)
-        play(47.11, 'arc1', .14, -.52, .91)
-        play(48, 'gun0', .36, -.29, 1.23)
-        play(48.56, 'hull0', .39, .33, 1.11)
-        play(48.67, 'shear2', .28, .5, .82)
-        play(52.21, 'gun2', .44, .46, .74)
-        play(52.32, 'wake', .22, .21, 1.17)
-        play(55.21, 'gravity', .29, -.27, 1.17)
-        play(58.3, 'gun1', .51, .23, .79)
-        play(58.38, 'hull3', .47, -.16, 1.06)
-        play(59.26, 'shear0', .16, .26, .71)
-        play(60.81, 'arc0', .19, -.45, .96)
-        play(62.12, 'hull1', .33, .45, .94)
-        play(65.4, 'shear1', .12, -.63, 1.09)
-        play(68.11, 'arc1', .25, .5, .72)
-        play(69.42, 'gun0', .39, -.13, .95)
-        play(69.63, 'shear2', .23, -.45, 1.09)
-        play(70.77, 'hull0', .25, .41, 1.45)
-    else:
-        play(12, 'drift1', .055, 0, .73)
-        play(12.4, 'arc0', .19, -.73, .67)
-        play(14.8, 'wake', .16, .19, .82)
-        play(18.46, 'gun2', .31, -.72, .68)
-        play(19.44, 'shear2', .06, .87, .71)
-        play(21.09, 'hull0', .49, .24, .72)
-        play(25.76, 'arc1', .14, -.55, .64)
-        play(27.07, 'hull2', .31, .75, .83)
-        play(29.06, 'wake', .31, -.1, .74)
-        play(32.5, 'gravity', .21, .23, 1.34)
-        play(34.92, 'hull3', .43, -.41, .67)
-        play(36.68, 'drift0', .038, 0, .8)
-        play(38.6, 'arc0', .09, .89, .77)
-        play(40.62, 'hull1', .21, .75, .87)
-        play(41.91, 'hull2', .44, -.56, .64)
-        play(46.1, 'wake', .15, -.33, 1.15)
-        play(48.56, 'hull0', .51, .35, .81)
-        play(52.21, 'arc1', .16, -.32, .57)
-        play(55.21, 'gravity', .39)
-        play(58.3, 'hull1', .68, -.16, .77)
-        play(62.12, 'wake', .16, .14, .7)
-        play(65.4, 'hull3', .23, .73, .75)
-        play(68.11, 'arc0', .1, -.65, .61)
-        play(69.42, 'hull2', .42, .3, .79)
+
+def score(opening, action, finale):
+    cues = [[0, *opening, 0, 1], [66.12, *finale, 0, 1]]
+    for at, sound, level, *params in action:
+        cues.append([round(at-6, 3), sound, level, *params])
     return sorted(cues)
 
 
 def build():
     load()
-    files = [*arrival(), *finale(), *battle()]
+    files = [*broadside(), *eclipse()]
     bank = {path.stem: base64.b64encode(path.read_bytes()).decode() for path in files}
-    scores = [score(mix) for mix in 'abc']
+    scores = [score(('arrival', .83), GUNS, ('magazine', .91)),
+              score(('aperture', 1), FIELDS, ('collapse', 1))]
     assert all(len(s) <= 96 and all(c[1] in bank for c in s) for s in scores)
     page = (ROOT / 'player.html').read_text(encoding='utf8')
     page = page.replace('/* BANK */', json.dumps(bank)).replace('/* SCORES */', json.dumps(scores))

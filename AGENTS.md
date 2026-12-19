@@ -10,7 +10,8 @@ Pages läser /docs på main. Ändra src och kör bygget före commit. Ta med doc
 
 ## Ljudprov inför ny mix
 
-- Tobias hörde valsång och steel drum även efter godkända mätningar och modellgranskningar. Hans lyssningsval avgör vilken riktning som ska byggas in. Provet i tools/listen är fristående från scenen. A är Tryckvåg, B är Batteridäck och C är Vakuum. Alla använder samma hållpunkter i arcturus 12–72 s. Byt mitt i striden för att jämföra samma tid. Källor, CC0-licenser och bygge finns i tools/listen/SOURCES.md.
+- Tobias hörde valsång och steel drum även efter godkända mätningar och modellgranskningar. Hans lyssningsval avgör vilken riktning som ska byggas in. Provet i tools/listen är fristående från scenen. Version 02 jämför A Bredsida och B Förmörkelse med separata inspelningar och samma hållpunkter i arcturus 12–72 s. Byt mitt i striden för att jämföra samma tid. Källor, CC0-licenser och bygge finns i tools/listen/SOURCES.md.
+- De tre första ljudproven lät för lika och Tobias hörde ett krispigt brus i vänster hörsnäcka i samtliga. Orsaken är okänd. Prov 02 använder mono i källklippen, PCM utan extra MP3-kodning och centrerad djupbas. Warp-in och slutexplosion är referenser med samma signal i båda kanalerna. Under striden går det att växla vänster och höger, lyssna i mono och dämpa basen separat.
 - För den nya mixen ersätter filmisk tyngd från inspelat material de äldre råden nedan om tonade svep, böjda resonanser och stigande subbas. Låt warp-in höras först. Använd korta dova explosioner, glesa dämpade vapen, svagt muller i avgränsade partier och riktig tystnad. Behåll rösttak, nodstädning, ändliga värden och gränserna för brusgolv och diskant.
 - tools/sound_tonality.py följer frekvenstoppar i två tidsfönster. Kör både på isolerade ljud och hela obrutna tagningar, i varje kanal. Det fångar bland annat den gamla ankomstens svep och toner runt 40 och 80 Hz. Använd lyssning för klang, rytm och upprepning även när proven går igenom.
 
