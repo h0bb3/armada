@@ -159,17 +159,24 @@ def check_camera(page):
           audio.update(e.t-.01,e.t,eye);
           return pcm;
         }""", [x, z])
-        return np.frombuffer(base64.b64decode(raw), '<f4').reshape(-1, 2).std(axis=0)
+        return np.frombuffer(base64.b64decode(raw), '<f4').reshape(-1, 2)
 
-    left, right, far = listen(25, 16), listen(-25, 16), listen(1250, 800)
+    near, away = listen(25, 16), listen(1250, 800)
+    left, right, far = near.std(axis=0), listen(-25, 16).std(axis=0), away.std(axis=0)
     print('Camera RMS (L, R)', left, right, far)
     assert left[0] > left[1] and right[1] > right[0]
-    assert far.max() < .4*left.max()
+    assert 0 < far.max() < .4*left.max()
+    # Relative high-frequency energy drops with distance even after matching levels.
+    assert away.std() > 0 and np.diff(away, axis=0).std()/away.std() < np.diff(near, axis=0).std()/near.std()
 
 
 def main():
-    check_spectrum_detector()
-    check_floor_detector()
+    # Reproduce the old listening session only on an explicit comparison run.
+    eclipse = '--eclipse' in sys.argv
+    if eclipse:
+        sys.argv.remove('--eclipse')
+        check_spectrum_detector()
+        check_floor_detector()
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     out = Path('review/spectrum')
     out.mkdir(parents=True, exist_ok=True)
@@ -190,10 +197,14 @@ def main():
             raw = page.evaluate(ISOLATE, [name, seconds])
             assert raw and not errors, (name, errors)
             pcm = np.frombuffer(base64.b64decode(raw), '<f4').reshape(-1, 2)
-            assert len(pcm) == rate*seconds and np.all(np.max(abs(pcm), axis=0) > .005), name
+            assert len(pcm) == rate*seconds and np.all(np.isfinite(pcm)), name
+            assert .005 < np.max(abs(pcm)) < 1, name
             with wave.open(str(out / f'{name}.wav'), 'wb') as wav:
                 wav.setparams((2, 2, rate, 0, 'NONE', ''))
                 wav.writeframes((np.clip(pcm, -1, 1)*32767).astype('<i2').tobytes())
+            print(name, 'peak', round(float(abs(pcm).max()), 3))
+            if not eclipse:
+                continue
             check_spectrum(name, pcm, rate)
             for side in pcm.T:
                 assert not (hits := tonality(side, rate)), (name, hits)

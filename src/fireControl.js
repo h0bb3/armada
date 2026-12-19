@@ -11,6 +11,11 @@ export function fired(e){
 }
 export const missileCount=e=>e.system?1:e.gun.rank>=3?5:3;
 export const missileSpacing=.043;
+// Alternate barrels within a burst. Tracers share one impact flash,
+// whereas each missile has its own arrival.
+export const burstCount=e=>e.kind==='bolt'||e.kind==='cannon'?4:1;
+export const burstSpacing=e=>e.kind==='bolt'?.115:.077;
+export const barrelSide=(e,i)=>i%2&&burstCount(e)>1?-e.side:e.side;
 const vertical=vec(),dive=vec();
 // The rendered trail and the moving audio source use the same path.
 export function missilePosition(e,start,end,frac,p,j){

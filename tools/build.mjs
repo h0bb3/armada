@@ -3,7 +3,7 @@ import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
 mkdirSync('docs', {recursive:true});
-const output = await build({ entryPoints:['src/main.js'], bundle:true, minify:true, loader:{'.wav':'binary'},
+const output = await build({ entryPoints:['src/main.js'], bundle:true, minify:true,
   write:false, target:'es2022', format:'esm', legalComments:'inline' });
 const code = output.outputFiles[0].contents;
 const rev = createHash('sha256').update(code).digest('hex').slice(0,12);

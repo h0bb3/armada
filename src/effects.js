@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
-import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition} from './fireControl.js';
+import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition,
+  burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
 import {openingTime,removed} from './breach.js';
@@ -609,11 +610,11 @@ export function effects(scene,w,randomMap) {
         dot(a,ion?6.6:2.4,c,1.49);
         dot(a,ion?9:3.1,c,1.68,5,age,e.bias);
       }else{
-        const count=bolt?4:rail||flak?1:4;
+        const count=burstCount(e);
         for(let i=0;i<count;i++){
-          const frac=q-i*(bolt?.115:.077);
+          const frac=q-i*burstSpacing(e);
           if(frac<0)continue;
-          const barrel=prev.copy(e.hit.launch).addScaledVector(e.hit.twin,i%2?-e.side:e.side);
+          const barrel=prev.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
           a.lerpVectors(barrel,end,frac);b.lerpVectors(barrel,end,Math.max(0,frac-(rail?.154:bolt?.047:.039)));
           line(a,b,(rail?.42:.31)*scale,rail?white:c,rail?5.4:4.7,1);
           dot(a,(rail?2.45:.73)*scale,white,1.96);

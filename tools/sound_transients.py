@@ -1,4 +1,4 @@
-"""Check one minute for hiss and repeated snare-like attacks. Note bass hits."""
+"""Record one minute of combat in stereo. Optional legacy comparison with Eclipse."""
 import base64
 from pathlib import Path
 import sys
@@ -286,8 +286,11 @@ def check_detector():
 
 
 def main():
-    check_detector()
-    check_spectrum_detector()
+    eclipse = '--eclipse' in sys.argv
+    if eclipse:
+        sys.argv.remove('--eclipse')
+        check_detector()
+        check_spectrum_detector()
     url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
     rate, sections = record(url)
     path = Path('review/transients.wav')
@@ -296,12 +299,15 @@ def main():
         wav.setparams((2, 2, rate, 0, 'NONE', ''))
         wav.writeframes((np.clip(np.vstack(sections), -1, 1) * 32767).astype('<i2').tobytes())
     for start, section in zip(STARTS, sections):
+        assert np.max(np.abs(section)) < 1, start
+        if not eclipse:
+            continue
         # Never analyse across a seek boundary in the concatenated WAV.
         check_spectrum(f'seek {start}s', section, rate)
         for side, samples in zip('LR', section.T):
             check_attacks(f'seek {start}s {side}', samples, rate)
             assert not (hits := tonality(samples, rate)), (start, side, hits)
-    print(f'{path}: 60 s stereo, treble within limits, no repeated snare-like bursts')
+    print(f'{path}: 60 s stereo, finite output below full scale')
 
 
 if __name__ == '__main__':

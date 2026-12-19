@@ -7,10 +7,12 @@ async ({start,end,seek})=>{
   const add=(t,kind,u,part)=>{if(t>=0&&t<172)expected.push({t,key:key(kind,u,t),part});};
   for(const e of w.events){
     if(!e.hit||e.blocked||e.gun.die<e.t||e.target.die<e.end)continue;
-    const count=e.kind!=='missile'||e.system?1:e.gun.rank>=3?5:3;
+    const burst=e.kind==='bolt'||e.kind==='cannon';
+    const count=burst?4:e.kind!=='missile'||e.system?1:e.gun.rank>=3?5:3;
     for(let i=0;i<count;i++){
-      const dt=i*.043*(e.end-e.t);
+      const dt=i*(burst?(e.kind==='bolt'?.115:.077):.043)*(e.end-e.t);
       add(e.t+dt,'shot',e.gun);
+      if(i&&burst)continue;
       if(e.miss&&e.kind==='missile')add(e.end+dt,'burst',e.target);
       if(!e.miss&&!e.shield?.deflect)add(e.kind==='lance'?e.t:e.end+dt,'hit',e.target);
     }
@@ -58,15 +60,22 @@ async ({start,end,seek})=>{
   expected.sort((a,b)=>a.t-b.t);
 
   // Tap each voice AFTER the actual envelope, filter, distance gain and pan.
-  // Count non-silent PCM on the audio thread, even during long video frames.
+  // A quiet lead-in can precede the real attack. Compare short-time energy
+  // with the loudest block of the first 120 ms of this same spatial voice.
   if(!window.tapReady){
     const code=`registerProcessor('onset',class extends AudioWorkletProcessor {
+      blocks=[];
       process([input]){
-        for(const channel of input){
-          const i=channel.findIndex(x=>Math.abs(x)>1e-6);
-          if(i>=0){this.port.postMessage((currentFrame+i)/sampleRate);return false;}
-        }
-        return true;
+        let power=0;
+        for(const channel of input)for(const x of channel)power+=x*x;
+        if(!this.blocks.length&&!power)return true;
+        this.blocks.push({frame:currentFrame,power});
+        if(currentFrame-this.blocks[0].frame<sampleRate*.12&&input.length)return true;
+        let peak=0;
+        for(const b of this.blocks)peak=Math.max(peak,b.power);
+        const first=this.blocks.find(b=>b.power>=peak*.04);
+        this.port.postMessage(peak>1e-14&&isFinite(peak)?first.frame/sampleRate:null);
+        return false;
       }
     })`;
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
@@ -119,7 +128,8 @@ async ({start,end,seek})=>{
     tap.port.onmessage=({data})=>{
       // The audio thread's block start can precede the main thread clock.
       // Check skew in both directions, separately from the start schedule.
-      const ms=Math.abs(data-at)*1000;
+      if(data===null)errors.push('silent or invalid '+id);
+      const ms=data===null?0:Math.abs(data-at)*1000;
       maxMs=Math.max(ms,maxMs);
       if(ms>50)errors.push('latency '+id+' '+ms+' ms');
       pending.delete(tap);tap.port.close();
@@ -127,7 +137,7 @@ async ({start,end,seek})=>{
     };
     src.addEventListener('ended',()=>setTimeout(()=>{
       if(pending.delete(tap))errors.push('silent '+id);
-    },100));
+    },200));
   };
   let due=[];
   const done=new Promise(resolve=>{

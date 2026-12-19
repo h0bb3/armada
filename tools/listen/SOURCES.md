@@ -37,10 +37,10 @@ and final explosion are identical across channels for headphone checks.
 
 ## Reproduce the comparison
 
-Armada uses the second direction, Förmörkelse. The ten WAVs in
+This archived comparison predates the current sound design. The ten WAVs in
 [`src/audio`](../../src/audio) are the same `aperture`, `collapse`, `pulse0`,
 `pulse1`, `pulse2`, `breach0`, `breach1`, `transit`, `well` and `drift`
-cuts listed above. The game build bundles them into `docs/armada.js`.
+cuts listed above. The current game build excludes these WAVs.
 Regenerating the listening page does not alter the game files.
 
 Run from the repository root with Python, NumPy, SciPy, curl and FFmpeg. Only the optional initial download uses the network.

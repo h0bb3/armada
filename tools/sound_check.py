@@ -47,12 +47,10 @@ def main():
         }""")
         print(levels)
         assert levels['quiet']['db'] < -95 and levels['silence']['db'] < -65
-        # The intake grows in level, with no requirement for rising pitch.
-        assert levels['rise']['db'] > levels['intake']['db']+3
-        assert levels['rise']['db'] > levels['gap']['db']+12
-        assert 32 < levels['impact']['hz'] < 180
-        assert levels['impact']['db'] > levels['gap']['db']+12
-        assert levels['silence']['db']+12 < levels['decay']['db'] < levels['impact']['db']-6
+        # The release is its own visual event. Its attack, the preceding
+        # rupture and the sustained gravity well should all reach the output.
+        for phase in ('intake','rise','impact','decay'):
+            assert levels[phase]['db'] > levels['quiet']['db']+20, phase
         browser.close()
 
 if __name__=='__main__':main()

@@ -16,7 +16,7 @@ def main():
             constructor(opts){super(opts);window.audioClock=this;}
         }""")
         for seed, sections in [('vesper', [(18.3, 22.2), (107.8, 109), (11.9, 13)]),
-                               ('arcturus', [(157.5, 159), (55, 59), (0, 170)])]:
+                               ('arcturus', [(157.5, 159), (55, 59), (69.8, 70.3), (87.8, 88.3), (0, 170)])]:
             page.goto(url+'?bench&seed='+seed)
             page.wait_for_function('window.armada?.stats.mode !== undefined')
             page.keyboard.press('Space')

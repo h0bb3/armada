@@ -1,4 +1,5 @@
 node_modules/
 review/
+src/audio/cinematic/
 *.pyc
 __pycache__/

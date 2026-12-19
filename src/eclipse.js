@@ -1,5 +1,5 @@
 import {rackDelays,timeEnd,onHull} from './world.js';
-import {fired,missileCount,missileSpacing,transform} from './fireControl.js';
+import {fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fieldDecay} from './gravity.js';
 import {removed} from './breach.js';
 
@@ -12,10 +12,12 @@ export function battleEvents(world){
   }
   for(const e of world.events){
     if(!fired(e))continue;
-    const count=e.kind==='missile'?missileCount(e):1;
+    const rocket=e.kind==='missile';
+    const count=rocket?missileCount(e):burstCount(e);
     for(let i=0;i<count;i++){
-      const delay=i*missileSpacing*(e.end-e.t);
+      const delay=i*(rocket?missileSpacing:burstSpacing(e))*(e.end-e.t);
       add(e.t+delay,'shot',e.gun,{e,i});
+      if(i&&!rocket)continue;
       if(e.miss){
         // A dodged missile still bursts at the empty point in space.
         if(e.kind==='missile')add(e.end+delay,'burst',e.target,{e,i,position:e.hit.end});
@@ -90,7 +92,7 @@ export function soundPosition(cue,out){
     return transform(cue.hull??u,out,out);
   }
   switch(kind){
-    case 'shot':return out.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);
+    case 'shot':return out.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
     case 'shield':
     case 'collapse':return transform(u,e.shield.local,out);
     case 'hit':return e.kind==='lance'?transform(u,e.hit.local,out):e.hit.end;

@@ -6,7 +6,7 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Controls fade while watching and return on a tap or mouse movement.
 
-Click the sound button or press M to hear **Förmörkelse**. The first jump draws breath, falls silent and hits with a deep pressure wave. Energy pulses cross the field between short hull blasts. A collapsing reactor pulls the battle into a hush before the bass returns. Every shot, shield contact, impact and failure comes from the live simulation. Nearby ships and rounds rush past with a slight Doppler shift. Distant sounds get quieter and lose high frequencies as you move away. Turning sound on or scrubbing takes you straight to the action at that point in the battle. Ten recordings edited from [CC0 sources](tools/listen/SOURCES.md) travel with the game, so enabling sound needs no extra downloads.
+Click the sound button or press M to hear the battle. The guns alternate barrels across the deck. A deflected shot rings off the shield, while a torpedo can tear through the hull. A collapsing reactor pulls the battle into a hush before the pressure wave returns. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. All 32 mono effects are bundled with the viewer. Turning sound on or scrubbing takes you straight to the action on screen.
 
 | Input | Action |
 | --- | --- |
@@ -70,44 +70,28 @@ The lighting check renders warm and cool scenes at two widths with planetary lig
 python tools/light_check.py
 ```
 
-The audio check isolates a reactor in Chrome and measures the intake, bass swell and decay at the output of the mixer.
+The audio check isolates a reactor in Chrome and measures the rupture, gravity well, implosion and return to silence.
 
 ```sh
 python tools/sound_check.py
 ```
 
-The transient check needs NumPy. It records a minute of stereo audio from four
-scenes in Arcturus and saves it to `review/transients.wav`. It lists short
-35–180 Hz bass accents for listening. Those can be part of a heavy explosion.
-It flags clusters of fast broadband cracks that may sound like repeated snare
-hits. Check those passages by ear. The energy limits above 6 and 8 kHz apply
-per channel, both across each scene and in short windows.
+Record a minute of stereo combat in four scenes in Arcturus for listening. The output is saved to `review/transients.wav`. Both capture tools use NumPy.
 
 ```sh
 python tools/sound_transients.py
 ```
 
-The spectrum check records 14 isolated events at close range in Chrome. It
-applies the same treble limits and checks the noise floor at 700–3000 Hz
-where filtered noise can still sizzle. It also checks the bass content of
-fracturing hull edges and failing drives. The arrival check measures the intake,
-pause, centred bass impact and decay. The WAV files are in `review/spectrum/`.
+Capture 14 isolated effects in `review/spectrum/` and check that the final stereo mix follows the camera. The optional `--eclipse` flag on either recording tool reproduces the tone and treble checks for the [archived listening session](tools/listen/SOURCES.md).
 
 ```sh
 python tools/sound_spectrum.py
 ```
 
-Both checks follow pitch sweeps and narrow resonances in each channel. Run
-the detector on reference signals alone, or append paths to continuous
-16-bit PCM WAV recordings at 16 kHz or higher.
-
-```sh
-python tools/sound_tonality.py
-```
-
 The sync check plays a battle in Chrome and jumps forward and back in two
-encounters. It checks each visible event against the first non-silent samples
-after the voice's gain, filter and pan. It fails on missing or unexpected
+encounters. It checks each visible event against the attack of its voice
+after gain, filter and pan. The first audio block reaching 20% of the peak RMS
+in the first 120 ms counts as the attack. It fails on missing or unexpected
 starts, silence or more than 50 ms of skew from the visual frame. This measures
 the browser mix before any audio device or Bluetooth latency.
 
@@ -137,5 +121,7 @@ python tools/capture.py --seed rhea --times 10.5 --video 10
 ```
 
 ## Credits
+
+The sound design combines original synthesis with [ElevenLabs Sound Effects](https://elevenlabs.io/sound-effects). The resulting edits are embedded in Armada for use within the game. [ElevenLabs terms, Exhibit 4](https://elevenlabs.io/creative-terms) cover the generated material.
 
 The renderer bundles [Three.js](https://threejs.org/) with its [MIT notice](docs/three-license.txt). The generation approach draws inspiration from the mirrored shapes and modular construction of [Michael Davies’ SpaceshipGenerator](https://github.com/a1studmuffin/SpaceshipGenerator). Its [license](https://github.com/a1studmuffin/SpaceshipGenerator/blob/master/LICENSE) distinguishes MIT for the software from CC BY 3.0 for its output. Armada has an independent JavaScript geometry generator and uses no code, models or textures from that project.

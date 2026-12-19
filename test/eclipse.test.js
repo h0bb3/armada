@@ -23,6 +23,18 @@ test('each live mount and every impact survives a dense exchange, including the 
     {...rail,target:{...target,die:10.9}},{...rail,gun:{...gun,die:9}}]),[]);
 });
 
+test('four alternating muzzle tracers share a single terminal flash',()=>{
+  for(const [kind,spacing] of [['cannon',.077],['bolt',.115]]){
+    const cues=collect([{...rail,kind}]);
+    assert.deepEqual(cues.map(c=>c.kind),['shot','shot','shot','shot','hit']);
+    for(let i=0;i<4;i++){
+      assert.equal(cues[i].t,10+i*spacing);
+      assert.equal(soundPosition(cues[i],vec()).z,3+(i%2?.4:-.4));
+    }
+    assert.equal(cues[4].t,11);
+  }
+});
+
 test('a deflection stops on the shield, an overload can reach armour, a miss never hits',()=>{
   const shield={at:11,local:vec(.4,0,0),deflect:true};
   const kinds=e=>collect([e]).map(c=>[c.t,c.kind]);
