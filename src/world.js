@@ -378,8 +378,13 @@ function batteries(w){
     .sort((a,b)=>b.origin.y-a.origin.y)[0];
   shots.push({t:18.46,end:19.44,gun,target:highTarget,kind:'cannon',at:.22,bias:.5,side:1,featured:true},
     {t:20.81,end:24.77,gun,target,kind:'missile',at:-.14,bias:.4,side:-1});
+  // The escort's covering round arrives in the reverse angle, just before
+  // the carrier's torpedoes thread the same screen.
+  const escort=gun.f.ships.filter(u=>u.rank<4&&u.die>23)
+    .sort((a,b)=>(a.origin.z-b.origin.z)*gun.f.sign+.48*(b.origin.y-a.origin.y))[0];
+  shots.push({t:21.12,end:21.78,gun:escort,target,kind:'rail',at:-.28,bias:.68,side:1,cover:true});
   for(const e of [...shots]){
-    if(e.gun.rank<2||e.kill||!['plasma','cannon','rail'].includes(e.kind)||(!e.featured&&r()>.72))continue;
+    if(e.cover||e.gun.rank<2||e.kill||!['plasma','cannon','rail'].includes(e.kind)||(!e.featured&&r()>.72))continue;
     const count=e.gun.rank>=3?3:2;
     e.mount=0;e.broadside=true;
     for(let i=1;i<count;i++){

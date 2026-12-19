@@ -4,6 +4,7 @@ import {muzzle,aimAt,transform} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
 import {openingTime,removed} from './breach.js';
+import {contact,shieldSurface} from './shields.js';
 
 const ribbonVert=`
 attribute vec3 from,to,ink;
@@ -122,6 +123,7 @@ function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
 }
 
 export function effects(scene,w,randomMap) {
+  const field=shieldSurface(scene);
   const uniforms={randomMap:{value:randomMap},height:{value:800}};
   const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400);
   const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,5900);
@@ -512,6 +514,43 @@ export function effects(scene,w,randomMap) {
     p.z+=h*(e.side*(38+j*12)+5*Math.sin(frac*17+j*.41));return p;
   }
   const normal=vec(),axis=vec(),anchor=vec(),tangent=vec(),prev=vec(),scratch=vec();
+  const fieldPoint=vec(),fieldNormal=vec(),bounce=vec();
+  function ricochet(e,t,low,beam){
+    const u=e.target,hit=e.shield,c=u.f.color,dt=t-hit.at;
+    fieldPoint.copy(hit.local);fieldNormal.copy(hit.normal);
+    if(beam){
+      muzzle(e,Math.min(e.end,t),start,e.side);
+      contact(u,start,end,fieldPoint,fieldNormal);
+    }
+    // Keep the point on the moving skin even after the projectile is gone.
+    transform(u,fieldPoint,anchor);
+    fieldNormal.applyQuaternion(u.rot);
+    if(hit.deflect)end.copy(anchor);
+    if(dt<0||dt>1.38)return;
+    field.add(u,hit,fieldPoint,dt,beam);
+    const pulse=beam&&t<e.end?.78:Math.max(0,1-dt/.54)**2;
+    if(!pulse)return;
+    const size=Math.min(9,1.9+.049*u.length)*(e.kind==='bolt'?.55:1);
+    dot(anchor,size*1.35,c,2.38*pulse);
+    dot(anchor,size*.55,white,3.8*pulse);
+    flash(anchor,153*pulse);
+    if(!hit.deflect)return;
+    bounce.subVectors(anchor,start).normalize().reflect(fieldNormal);
+    const life=beam?0:dt;
+    a.copy(anchor).addScaledVector(bounce,life*207);
+    b.copy(a).addScaledVector(bounce,beam?74:13);
+    line(a,b,beam?.29:.21,c,3.9*pulse,1);
+    for(let i=0;i<(low?6:13);i++){
+      const d=shards[(e.target.id+i)%shards.length];
+      const age=beam&&t<e.end?(dt+d.delay)%.39:dt;
+      v.copy(bounce).multiplyScalar(.49+d.delay).addScaledVector(d.dir,1.9);
+      if(v.dot(fieldNormal)<0)v.reflect(fieldNormal);
+      a.copy(anchor).addScaledVector(v,age*size*7);
+      b.copy(a).addScaledVector(v,size*.81);
+      line(a,b,.116,i%3?c:white,pulse*3.1,1);
+      if(i%3===0)fragment(a,d,age,size*.023*d.power,true);
+    }
+  }
   function fire(e,t,low){
     const c=e.gun.f.color,dur=e.end-e.t,age=t-e.t,q=age/dur,impact=t-e.end;
     const laser=e.kind==='lance',rocket=e.kind==='missile',bolt=e.kind==='bolt';
@@ -520,6 +559,7 @@ export function effects(scene,w,randomMap) {
     const aim=e.target;
     if(!e.hit)return;
     start.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);aimAt(e,t,end);
+    if(e.shield)ricochet(e,t,low,laser&&e.shield.deflect);
     if(rocket&&impact<1.6){
       const count=low?18:32;
       for(let j=0;j<(e.gun.rank>=3?5:3);j++){
@@ -547,8 +587,8 @@ export function effects(scene,w,randomMap) {
         line(start,end,.285*scale,c,power*4.1);
         line(start,end,.077*scale,white,power*1.25);
         dot(start,4*scale,c,power*1.23);dot(end,6*scale,white,power*2.26);
-        dot(end,17*scale,gold,power*1.45,6);
-        for(let i=0;i<8;i++){
+        if(!e.shield?.deflect)dot(end,17*scale,gold,power*1.45,6);
+        for(let i=0;i<(e.shield?.deflect?0:8);i++){
           const phase=(age*3.1+i*.127)%1;
           a.copy(end).addScaledVector(shards[i].dir,phase*18*scale);
           b.copy(a).addScaledVector(shards[i].dir,-2.83);
@@ -596,6 +636,7 @@ export function effects(scene,w,randomMap) {
         }
       }
     }
+    if(e.shield?.deflect)return;
     if(flak&&impact>=0&&impact<1.6){
       const u=impact/1.6;
       for(let j=0;j<16;j++){
@@ -713,6 +754,7 @@ export function effects(scene,w,randomMap) {
     }
   }
   function update(t,camera,height,low,xr) {
+    field.reset();
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
@@ -766,7 +808,8 @@ export function effects(scene,w,randomMap) {
     debris.instanceMatrix.clearUpdateRanges();
     if(debris.count)debris.instanceMatrix.addUpdateRange(0,debris.count*16);
     debris.instanceMatrix.needsUpdate=true;lines.upload();dots.upload();clouds.upload();
+    field.upload();
     return flashes;
   }
-  return {update,shockwave,dispose(){lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,sphere);sphere.geometry.dispose();sphere.material.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
+  return {update,shockwave,dispose(){field.dispose();lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,sphere);sphere.geometry.dispose();sphere.material.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
 }

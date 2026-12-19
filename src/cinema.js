@@ -250,8 +250,8 @@ export function director(w) {
         fov=58+narrow*16;roll=-.04+.08*x;mode='guns';
       }else{
         const x=(t-20.38)/4.62;
-        onHull(target,.46-x*.52,.24+x*.1,.49+narrow*.35,p);
-        onHull(target,-.12,.01,.05,look);
+        onHull(target,.46-x*.52,.24+x*.1,.77+narrow*.2,p);
+        onHull(target,-.062,.01,.165,look);
         look.lerp(ship.pos,.119*(1-x));fov=62+narrow*11;roll=.054;
         mode='incoming';
       }

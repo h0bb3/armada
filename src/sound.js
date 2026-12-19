@@ -60,6 +60,10 @@ export function soundscape(){
     return buffer;
   }
   function textures(){
+    bank.shield=[texture('refraction',.87,.089,930,2630,.23,.47),
+      texture('ripple',.68,.072,1410,2240,.31,.38),texture('deflection',.91,.094,1860,1120,.27,.39)];
+    bank.quench=[texture('discharge',1.68,.15,2420,376,.39,.31),
+      texture('field loss',1.94,.18,1780,325,.57,.28)];
     bank.arc=[texture('filament',.55,.058,1240,2740,.53,.13),
       texture('spark',.48,.064,2380,960,.69,.085),
       texture('bolt',.71,.075,1780,1260,.37,.14)];
@@ -236,18 +240,22 @@ export function soundscape(){
   }
   function weapon(e,eye,now,hit){
     // Leave room for collapses, hull failures and the finishing salvo.
-    if(!e.kill&&voices.size>=64)return;
+    if(!e.kill&&!e.shield?.collapse&&voices.size>=64)return;
     const s=spatial(hit?e.target:e.gun,eye),r=variation(e.gun.id,hit?e.end:e.t);
     const bolt=e.kind==='bolt',secondary=e.broadside&&e.mount>0;
     // Dozens of distant fighters can hit the same plate together. Thin
     // those layers by distance and salience, not at a fixed clock rate.
     const detail=bolt?.11+.76*s.gain:secondary?.23+.61*s.gain:.46+.88*s.gain;
-    if(!e.kill&&!e.featured&&e.kind!=='gravity'&&r()>detail)return;
+    if(!e.kill&&!e.featured&&!e.shield?.collapse&&e.kind!=='gravity'&&r()>detail)return;
     const t=now+Math.min(.24,s.dist*.00044);
     const p=(.048+.95*s.gain)*(secondary?.54:bolt?.43:.98)*r.range(.55,1.11);
     const shell=e.kind==='rail'||e.kind==='missile',energy=e.kind==='lance'||e.kind==='ion';
     const dest=filter(pan(out,s.pan),'lowpass',r.range(4100,7600)/(1+s.dist*.012),.71);
-    if(hit){
+    if(hit&&e.shield){
+      const loss=e.shield.collapse;
+      play(dest,t,loss?'quench':'shield',p*(loss?1.14:.76),r,loss?.92:s.doppler);
+      if(loss)sweep(dest,t,r,p*1.85,.16,.12,1.44,r.range(1650,2470),345,1.47);
+    }else if(hit){
       const material=bolt?'arc':energy||e.kind==='flak'?'vent':'steel';
       play(dest,t,material,p*(shell?.87:.42),r,s.doppler);
     }else if(e.kind==='missile'||e.kind==='gravity'){
@@ -351,7 +359,8 @@ export function soundscape(){
         weapon(e,eye,now,false);
         nextShot=now+variation('spacing',e.t).range(.045,.127);
       }
-      if(e.end>old&&e.end<=t&&!e.kill)weapon(e,eye,now,true);
+      const impact=e.shield?.at??e.end;
+      if(impact>old&&impact<=t&&(!e.kill||e.shield))weapon(e,eye,now,true);
     }
     for(const fighter of w.fighters){
       if(fighter.die>old&&fighter.die<=t&&fighter.pos.distanceToSquared(eye.position)<3900)explosion(fighter,eye,now);

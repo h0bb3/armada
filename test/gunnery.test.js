@@ -7,6 +7,7 @@ import {clearShot,layGun,prepareFire,aimAt,transform} from '../src/fireControl.j
 import {cannon,design} from '../src/hulls.js';
 import {removed} from '../src/breach.js';
 import {bindGuns,looseGun} from '../src/turretDamage.js';
+import {strength} from '../src/shields.js';
 
 function equip(w){
   for(const f of w.fleets){
@@ -70,6 +71,39 @@ test('rotating races stay level, bores track the target and obstructed turrets h
     assert.ok(volley.length>=2);
     assert.equal(new Set(volley.map(e=>e.hit.mount)).size,volley.length);
   }
+});
+test('shields stop live rounds on the surface, exhaust, recharge and leave torpedoes alone',()=>{
+  const w=makeWorld('arcturus');equip(w);
+  function seek(t){stepWorld(w,t);prepareFire(w,t);}
+  seek(165);
+  const cover=w.events.find(e=>e.cover);
+  assert.ok(cover.shield.deflect);
+  assert.ok(strength(cover.target,0)>strength(w.ships.find(u=>u.rank===1),0));
+  assert.ok(w.events.filter(e=>e.kind==='missile'||e.blocked).every(e=>!e.shield));
+  const gravity=w.events.find(e=>e.kind==='gravity');
+  assert.equal(strength(gravity.target,gravity.end),0);
+  const kinds=new Set();
+  for(const e of w.events.filter(e=>e.shield?.deflect)){
+    const {shield:s,target:u}=e;
+    kinds.add(e.kind);
+    assert.ok(Math.abs(s.local.clone().divide(u.fieldSize).length()-1)<1e-6);
+    assert.ok(Math.abs(s.normal.length()-1)<1e-6);
+    assert.ok(s.normal.dot(s.local)>0);
+  }
+  for(const kind of ['lance','bolt','rail','cannon','ion','plasma'])assert.ok(kinds.has(kind));
+  const down=w.events.find(e=>e.shield?.deflect&&e.shield.collapse&&e.end<90);
+  const u=down.target,s=down.shield;
+  assert.equal(strength(u,s.at+2),0);
+  assert.ok(strength(u,s.at-.001)>0);
+  const log=u.shieldLog;
+  assert.ok(log.some(h=>h.at>s.at&&h.power>0));
+  for(const t of [cover.end,142,cover.end]){
+    seek(t);
+    assert.ok(!cover.target.strikes.includes(cover)&&!cover.target.wounds.includes(cover));
+    assert.equal(u.shieldLog,log);
+  }
+  const through=w.events.find(e=>!e.shield&&e.hit&&e.target.rank&&e.kind==='rail'&&!e.kill&&e.end<75);
+  seek(through.end+.01);assert.ok(through.target.wounds.includes(through));
 });
 test('fracture waits for the pressure front and lighter sections accelerate harder',()=>{
   const w=makeWorld('arcturus'),u=w.kills.at(-1),parts=u.breakup.parts;

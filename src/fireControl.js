@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
 import {removed} from './breach.js';
+import {shields} from './shields.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
 const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
@@ -153,6 +154,8 @@ function reserve(w){
     e.overlap=pending;
     log.set(e.gun,[...pending,e]);
   }
+  for(const e of w.events)resolve(e);
+  shields(w);
   w.reserved=true;
 }
 export function prepareFire(w,t){
@@ -162,9 +165,9 @@ export function prepareFire(w,t){
     const e=w.events[i];
     if(e.t>t+1.6)break;
     if(e.end+18<t||e.gun.die<e.t||e.target.die<e.end)continue;
-    if(!e.hit)resolve(e);
     if(e.blocked)continue;
     if(e.gun.rank&&e.hit.mount>=0&&e.t-1.6<=t&&t<=e.end+1.48)e.gun.orders.push(e);
+    if(e.shield?.deflect)continue;
     if(e.kind==='ion'&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
     if(!e.field&&e.target.rank&&t>=e.end&&!removed(e.target,e.hit.localB,t)){
       if(t<e.end+7.5)e.target.strikes.push(e);
