@@ -97,7 +97,7 @@ async function start(){
     const viewer=xr?listener:eye;
     const flashes=fx.update(t,viewer,fullHeight,low,xr);
     ships.update(t,xr,flashes,viewer,fullHeight,low);
-    if(!paused)audio.update(old,t,viewer,dt,mode);
+    if(!paused)audio.update(old,t,viewer,dt,mode,low);
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }

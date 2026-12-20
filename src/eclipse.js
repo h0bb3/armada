@@ -1,4 +1,4 @@
-import {rackDelays,timeEnd,onHull} from './world.js';
+import {rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fieldDecay} from './gravity.js';
 import {removed} from './breach.js';
@@ -38,7 +38,8 @@ export function battleEvents(world){
       if(u.arrive<4)add(0,'intake',u);
       else add(u.arrive-1.15,'crossing',u);
     }
-    add(u.arrive,'warp',u);
+    const neighbours=world.ships.filter(s=>Math.abs(s.arrive-u.arrive)<.16).length;
+    add(u.arrive,'warp',u,{neighbours});
     add(u.depart,'exit',u);
     for(const zone of Object.values(u.systems??{})){
       const e=zone.hits.find(hit=>hit.end===zone.down);
@@ -50,17 +51,25 @@ export function battleEvents(world){
       });
     }
     if(!(u.die<timeEnd))continue;
-    add(u.die,'blast',u);
-    if(u.failure==='magazine')rackDelays.forEach((delay,i)=>add(u.die+delay,'rack',u,{i}));
+    add(u.die,'blast',u,{radius:u.length});
+    add(u.die+.122,'front',u,{radius:u.length*.6});
+    if(u.rank===4)add(u.die+.53,'shock',u,{radius:u.length});
+    // detonate() draws a separate expanding ball at each shard. Even
+    // the first one (zero delay) is offset from the main explosion.
+    for(let i=0;i<fireballCount(false);i++){
+      const shard=world.shards[(u.id+i)%world.shards.length];
+      add(u.die+(i?shard.delay*1.32:0),'fireball',u,{i,shard,radius:u.length*.07*shard.power});
+    }
+    if(u.failure==='magazine')rackDelays.forEach((delay,i)=>add(u.die+delay,'rack',u,{i,radius:u.length*.34}));
     for(const part of u.breakup.parts){
       if(!part.breaches?.length)continue;
-      function tear(point,delay){
+      function tear(kind,point,delay,size){
         const at=u.die+delay;
-        if(!removed(u,point,at))add(at,'tear',u,{part,point});
+        if(!removed(u,point,at))add(at,kind,u,{part,point,radius:u.length*size});
       }
-      tear(part.fire,part.start);
-      if(part.impulse)tear(part.fire,part.after);
-      for(const site of part.breaches)if(site.seed%3)tear(site.point,site.delay);
+      tear('tear',part.fire,part.start,.116);
+      if(part.impulse)tear('aftershock',part.fire,part.after,Math.min(.16,.047+part.impulse)*1.6);
+      for(const site of part.breaches)if(site.seed%3)tear('vent',site.point,site.delay,.096*site.size);
     }
   }
   for(const u of world.fighters){
@@ -77,10 +86,18 @@ export function battleEvents(world){
     }
     for(const site of cut.sites??[]){
       const hull=cut.bow&&site.point.x>cut.center.x?cut.bow:u;
-      add(cut.time+site.delay,'rim',u,{hull,point:site.point,part:field.weapon?null:u.breakup.cells[site.zone]});
+      add(cut.time+site.delay,'rim',u,{hull,point:site.point,radius:u.length*.074*site.size,part:field.weapon?null:u.breakup.cells[site.zone]});
     }
   }
-  return events.sort((a,b)=>a.t-b.t);
+  events.sort((a,b)=>a.t-b.t);
+  // Cycle in playback order, independent of frame rate, seeks and LOD.
+  const variants=new Map();
+  for(const cue of events)if(cue.radius){
+    const key=cue.unit.id+'/'+cue.kind;
+    cue.variant=variants.get(key)??cue.unit.id%3;
+    variants.set(key,(cue.variant+1)%3);
+  }
+  return events;
 }
 
 // Use the actual muzzle, shield skin or armour contact, not the carrier's
@@ -104,6 +121,11 @@ export function soundPosition(cue,out,t=cue.t){
     case 'hit':return e.kind==='lance'?aimAt(e,t,out):e.hit.end;
     case 'failure':return transform(u,e.hit.localB,out);
     case 'rack':return onHull(u,u.breach?.bow?-.015-i*.105:.34-i*.171,.058,i%2?.055:-.055,out);
+    case 'fireball': {
+      const age=Math.max(0,t-cue.t);
+      return fireballOrigin(u,out).addScaledVector(cue.shard.dir,u.length*.34*(.81+age*.73)*(u.failure==='core'?.63:1));
+    }
+    case 'front':
     case 'blast':return u.breach?.bow?onHull(u,-.04,.018,0,out):transform(u,u.breakup.source,out);
     case 'warp':
     case 'exit':return onHull(u,-.28,0,0,out);

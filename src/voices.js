@@ -21,8 +21,18 @@ export function voicePool(ctx,limit){
       detach(path.dest);
     }
   }
-  function source(dest,buffer,level=1){
-    if(active.size>=limit)return;
+  function source(dest,buffer,level=1,priority=0){
+    if(active.size>=limit){
+      let weakest;
+      for(const slot of active){
+        if(slot.priority<(weakest?.priority??priority))weakest=slot;
+      }
+      if(!weakest)return;
+      // Disconnect synchronously, before attaching the new source. Its
+      // eventual ended event must not release the recycled slot again.
+      weakest.src.stop(ctx.currentTime);
+      weakest.src.onended();
+    }
     const slot=idle.pop()??{fader:ctx.createGain()};
     const src=buffer?ctx.createBufferSource():ctx.createOscillator();
     if(buffer)src.buffer=buffer;
@@ -30,7 +40,7 @@ export function voicePool(ctx,limit){
     fader.gain.cancelScheduledValues(0);
     fader.gain.value=level;
     src.connect(fader);fader.connect(dest);attach(dest);
-    slot.src=src;slot.fading=false;active.add(slot);
+    slot.src=src;slot.priority=priority;slot.fading=false;active.add(slot);
     src.onended=()=>{
       src.onended=null;
       src.disconnect();fader.disconnect();detach(dest);

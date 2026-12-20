@@ -4,6 +4,36 @@ import {decodeClips} from '../src/audio/clips.js';
 import {battleEvents,soundPosition} from '../src/eclipse.js';
 import {vec} from '../src/world.js';
 import {Quaternion} from 'three';
+import {effect} from '../src/audio/design.js';
+
+test('escort arrivals share headroom without changing the cinematic opening',()=>{
+  const warp=(rank,neighbours)=>effect({kind:'warp',unit:{rank},neighbours});
+  assert.deepEqual(warp(4,5),['warp',1.18]);
+  const [name,level,length]=warp(2,1),cluster=warp(2,5);
+  assert.equal(name,'escort');
+  assert.ok(cluster[1]>0&&cluster[1]<level&&length<.4);
+});
+
+test('breakup voices follow individual fragments and cycle clips in time order',()=>{
+  const fire=vec(.2,.1,0),point=vec(-.1,.2,0);
+  const part={start:.12,after:.85,impulse:.03,fire,q:new Quaternion(),offset:vec(.1,0,0),
+    breaches:[{seed:3,point,delay:.2,size:1},{seed:4,point,delay:.3,size:1}]};
+  const u={id:1,length:100,rank:3,die:10,arrive:1,depart:Infinity,failure:'magazine',
+    pos:vec(2,3,4),rot:new Quaternion(),breakup:{parts:[part]}};
+  const shards=Array.from({length:27},(_,i)=>({delay:(27-i)/50,dir:vec(0,0,.4),power:1}));
+  const events=battleEvents({ships:[u],fighters:[],events:[],wells:[],collisions:[],shards});
+  const breaks=events.filter(c=>c.part);
+  assert.deepEqual(breaks.map(c=>[c.kind,c.t]),[['tear',10.12],['vent',10.3],['aftershock',10.85]]);
+  assert.ok(soundPosition(breaks[1],vec()).distanceTo(vec(2,23,4))<1e-8);
+  part.offset.x+=.2;
+  assert.ok(soundPosition(breaks[2],vec()).distanceTo(vec(52,13,4))<1e-8);
+  for(const [kind,count] of [['fireball',27],['rack',4]]){
+    const clips=events.filter(c=>c.kind===kind).map(c=>effect(c)[0]);
+    assert.equal(clips.length,count);
+    assert.equal(new Set(clips).size,3);
+    assert.ok(clips.every((name,i)=>name!==clips[i-1]));
+  }
+});
 
 test('each weapon has its own sound and a tracer never repeats a full broadside',async()=>{
   const sound=await decodeClips({async decodeAudioData(bytes){

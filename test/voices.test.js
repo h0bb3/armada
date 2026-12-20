@@ -2,6 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {voicePool} from '../src/voices.js';
 
+test('only a higher priority can replace the weakest playing voice at the cap',()=>{
+  const node=()=>({connect(){},disconnect(){this.detached=true;},stop(t){this.stopped=t;}});
+  const ctx={currentTime:7,createBufferSource:node,
+    createGain:()=>({...node(),gain:{cancelScheduledValues(){}}})};
+  const pool=voicePool(ctx,3),bus=node();
+  const start=p=>pool.source(bus,{},1,p);
+  const big=start(3),far=start(1),near=start(2);
+  assert.equal(start(1),undefined);
+  const replacement=start(1.5);
+  assert.equal(far.stopped,7);
+  assert.equal(far.detached,true);
+  assert.equal(far.onended,null);
+  assert.equal(pool.size,3);
+  assert.equal(start(1.4),undefined);
+  for(const src of [big,near,replacement]){
+    assert.equal(src.stopped,undefined);
+    src.onended();
+  }
+  assert.equal(pool.size,0);
+});
+
 test('queued and fading sounds count against the pool until ended',()=>{
   const node=()=>({connect(){},disconnect(){},stop(){}});
   const ctx={currentTime:0,createBufferSource:node,

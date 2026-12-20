@@ -38,6 +38,19 @@ export const finale = 157;
 export const firstShot=12.4;
 export const warpDuration=.72;
 export const rackDelays=[.23,.47,.86,1.14];
+export const fireballCount=low=>low?14:27;
+// The same fragments drive the visible fireballs and their spatial voices.
+function fragments(seed){
+  const rng=random(seed+'/fragments');
+  return Array.from({length:187},()=>{
+    const speed=rng.range(.06,.68);
+    return {dir:vec(rng()-.5,rng()-.5,rng()-.5).normalize().multiplyScalar(speed),
+      spin:rng()*6,power:rng.range(.45,1.52),delay:rng.range(0,.64)};
+  });
+}
+export function fireballOrigin(u,out){
+  return onHull(u,u.failure==='core'?-.19:u.failure==='drive'?-.34:u.failure==='fuel'?.09:u.breach?.bow?-.04:.18,0,0,out);
+}
 export function battleSpeed(w,t){
   for(const m of w.kills){
     if(m.rank<3)continue;
@@ -65,6 +78,7 @@ export function makeWorld(seed) {
     arm:r.range(.82,1.14), fin:r.range(.85,1.35), ships:[], wings:[], squadrons:[]
   }));
   const world = {seed,name,fleets,winner,ships:[],fighters:[],kills:[],r:random(seed+'/sky')};
+  world.shards=fragments(seed);
   let uid=0;
   for(const f of fleets){
     const s=f.sign;

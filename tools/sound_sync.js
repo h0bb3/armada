@@ -43,10 +43,10 @@ async ({start,end,seek})=>{
     if(u.failure==='magazine')for(const dt of [.23,.47,.86,1.14])add(u.die+dt,'rack',u);
     for(const g of u.breakup.parts){
       if(!g.breaches.length)continue;
-      const flare=(p,dt)=>{if(!removed(p,u.die+dt))add(u.die+dt,'tear',u,g);};
-      flare(g.fire,g.start);
-      if(g.impulse)flare(g.fire,g.after);
-      for(const b of g.breaches)if(b.seed%3)flare(b.point,b.delay);
+      const flare=(kind,p,dt)=>{if(!removed(p,u.die+dt))add(u.die+dt,kind,u,g);};
+      flare('tear',g.fire,g.start);
+      if(g.impulse)flare('aftershock',g.fire,g.after);
+      for(const b of g.breaches)if(b.seed%3)flare('vent',b.point,b.delay);
     }
   }
   for(const u of w.fighters){
@@ -61,6 +61,11 @@ async ({start,end,seek})=>{
     for(const b of cut.sites)add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.cells[b.zone]);
   }
   expected.sort((a,b)=>a.t-b.t);
+  // Sample the renderer itself, including its current detail level. Match
+  // each onset to exactly one voice in the same frame and at the same point.
+  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball']);
+  const rendered=new Map(),visualDue=new Map(),maxByKind={};
+  w.onFlash=(kind,u,t,p)=>rendered.set(key(kind,u,t),{kind,t,p:p.clone()});
 
   // Tap each voice AFTER the actual envelope, filter, distance gain and pan.
   // A quiet lead-in can precede the real attack. Compare short-time energy
@@ -111,6 +116,17 @@ async ({start,end,seek})=>{
   const resumed=[];
   audio.onstart=(cue,src,pan)=>{
     const id=key(cue.kind,cue.unit,cue.t);
+    if(cue.t>=start&&visualKinds.has(cue.kind)){
+      const pos=visualDue.get(id);
+      if(!pos)errors.push('no matching flash '+id);
+      else{
+        visualDue.delete(id);
+        pos.sub(armada.eye.position).applyQuaternion(armada.eye.quaternion.clone().invert());
+        if(cue.kind==='warp'&&cue.unit.rank===4)pos.z=Math.sign(pos.z||-1)*(Math.abs(pos.z)+85);
+        if(pos.distanceTo({x:pan.positionX.value,y:pan.positionY.value,z:pan.positionZ.value})>.002)
+          errors.push('misplaced '+id);
+      }
+    }
     if(!(pan instanceof PannerNode))errors.push('missing 3D panner '+id);
     const {offset,when}=starts.get(src)??{};
     if(!starts.delete(src))errors.push('no actual start '+id);
@@ -153,6 +169,7 @@ async ({start,end,seek})=>{
       if(onset===null)errors.push('silent or invalid '+id);
       const ms=onset===null?0:Math.abs(onset-at)*1000;
       maxMs=Math.max(ms,maxMs);
+      maxByKind[cue.kind]=Math.max(maxByKind[cue.kind]??0,ms);
       if(ms>50)errors.push('latency '+id+' '+ms+' ms, start '+(when-at)*1000+', first PCM '+(first-at)*1000);
       pending.delete(tap);tap.port.close();
       if(pan.numberOfOutputs)try{pan.disconnect(tap);}catch{} // already cleaned up on ended
@@ -167,6 +184,12 @@ async ({start,end,seek})=>{
       if(ctx.state!=='running')return real(old,t,...args);
       if(first&&Math.abs(start-old)>.001)errors.push('landed at '+old+' instead of '+start);
       due=[];
+      for(const [id,{kind,t:at,p}] of rendered){
+        if(at>t||at<old||!first&&at===old)continue;
+        visualDue.set(id,p);
+        if(kind==='front'||kind==='shock'||kind==='fireball')due.push(id);
+      }
+      rendered.clear();
       while(index>=0&&index<expected.length&&expected[index].t<=t){
         const {key,part}=expected[index++];
         if(!part?.dead)due.push(key);
@@ -174,10 +197,12 @@ async ({start,end,seek})=>{
       clock=ctx.currentTime;
       real(old,t,...args);
       if(due.length)errors.push('missing '+due.join(', '));
+      if(visualDue.size)errors.push('flash without sound '+[...visualDue.keys()].join(', '));
+      visualDue.clear();
       if(starts.size)errors.push('start without event');
       first=false;frames++;
       if(t>=end){
-        audio.update=real;delete audio.onstart;
+        audio.update=real;delete audio.onstart;delete w.onFlash;
         delete ctx.createPanner;
         AudioBufferSourceNode.prototype.start=original;
         resolve();
@@ -196,5 +221,5 @@ async ({start,end,seek})=>{
   document.querySelector('#pause').click();
   if(pending.size)errors.push('no PCM for '+pending.size+' voices');
   if(seek&&!n)errors.push('no events after seek');
-  return {start,end,n,layers,frames,maxMs,counts,resumed,errors:errors.slice(0,8)};
+  return {start,end,n,layers,frames,maxMs,maxByKind,counts,resumed,errors:errors.slice(0,8)};
 }

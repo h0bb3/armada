@@ -1,4 +1,4 @@
-import {random,clamp,vec,eventIndex,smoothstep,battleSpeed} from './world.js';
+import {random,clamp,vec,eventIndex,smoothstep,battleSpeed,fireballCount} from './world.js';
 import {Quaternion} from 'three';
 import {flybys} from './flyby.js';
 import {voicePool} from './voices.js';
@@ -47,7 +47,7 @@ export function soundscape(){
   }
 
   // Move the scene into listener space, including XR head rotation.
-  function position(v,eye,t,now,first=false){
+  function position(v,eye,t,now,first=false,dt=0){
     const {cue,pan,solo,large}=v;
     rel.subVectors(soundPosition(cue,point,t),eye.position).applyQuaternion(view);
     if(!Number.isFinite(rel.lengthSq()))rel.set(0,0,-1);
@@ -69,6 +69,13 @@ export function soundscape(){
     set(pan.positionZ,large?Math.sign(rel.z||-1)*(Math.abs(rel.z)+85):rel.z);
     const far=smoothstep(dist,82,560);
     set(v.filter.frequency,Math.min(ctx.sampleRate*.46,18800-13600*far));
+    if(v.detail){
+      // Use listener-relative motion, including rotating wreckage. Never
+      // interpret a camera cut or a seek as supersonic debris.
+      const speed=dt>0&&dt<=.25?(dist-v.distance)/dt:0;
+      set(v.detune,Math.abs(speed)<230?-100*Math.tanh(speed/95):0);
+      v.distance=dist;
+    }
     if(cue.track){
       set(v.detune,finite(cue.track.cents));
       amp=cue.track.t===t?1/(1+(dist/45)**2):0;
@@ -87,15 +94,19 @@ export function soundscape(){
     const {kind,unit:u,e,i}=cue;
     if(cue.part?.dead)return;
     const large=kind==='well'||kind==='implode'||kind==='blast'&&u.rank>=3||kind==='warp'&&u.rank===4;
-    const solo=kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
+    const detail=kind==='warp'&&u.rank!==4||cue.radius>0&&kind!=='blast';
+    // The finale ducks the rest of the battle by 13 dB. Keep the ship's
+    // own secondary detonations above that bed, below the main blast.
+    const followup=u===world.kills.at(-1)&&(kind==='shock'||kind==='rack'||kind==='aftershock'||kind==='vent');
+    const solo=detail||kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
       kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
       e?.featured||e?.system||e?.cover||e?.kill||e?.kind==='gravity';
-    if(voices.size>=(solo?96:88))return;
+    if(!solo&&voices.size>=88)return;
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
     const beam=kind==='shot'&&e.kind==='lance';
     const seconds=beam?playbackSeconds(world,e.t,e.end):duration;
-    const pitch=kind==='intake'||kind==='well'?1:r.range(.93,1.08);
+    const pitch=kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):r.range(.93,1.08);
     const rate=beam?pitch*duration/seconds:pitch;
     const offset=elapsed*rate;
     const length=Math.min(seconds,buffer.duration/rate)-elapsed;
@@ -107,14 +118,17 @@ export function soundscape(){
     pan.rolloffFactor=0;
     const filter=ctx.createBiquadFilter();
     filter.Q.value=-3;
-    voices.route(pan,large?bus.solo:bus.battle);
+    voices.route(pan,large||followup?bus.solo:bus.battle);
     voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
-    const src=voices.source(env,buffer);
+    const priority=cue.radius?1+cue.radius/(30+soundPosition(cue,point,t).distanceTo(eye.position)):
+      large?5:solo?1:0;
+    const src=voices.source(env,buffer,1,priority);
+    if(!src)return;
     const impulse=kind==='shot'||kind==='hit'||kind==='shield'||length<.85;
-    const v={cue,solo,large,impulse,pan,filter,detune:src.detune,gain:gain.gain};
+    const v={cue,solo,large,detail,impulse,pan,filter,detune:src.detune,gain:gain.gain};
     position(v,eye,t,now,true);
     live.add(v);src.addEventListener('ended',()=>live.delete(v));
-    const amp=level*r.range(.93,1.04);
+    const amp=level*(detail?r.range(.78,1.16):r.range(.93,1.04))*(followup?.85:1);
     const release=Math.min(length*.36,.16);
     env.gain.setValueAtTime(0,now);
     env.gain.linearRampToValueAtTime(amp,now+Math.min(elapsed?.012:.001,length*.25));
@@ -143,7 +157,7 @@ export function soundscape(){
     reset=true;lastDuck=undefined;passes.clear();
     voices?.fade(paused||ctx.state!=='running'?0:.016);live.clear();
   }
-  function update(old,t,eye,dt=t-old,mode){
+  function update(old,t,eye,dt=t-old,mode,low=false){
     if(!enabled||paused||!clips||!world||!Number.isFinite(old)||!Number.isFinite(t))return;
     if(ctx.state!=='running'){wake();return;}
     // prepareFire has now resolved turret clearance and shield contacts.
@@ -152,7 +166,7 @@ export function soundscape(){
     view.copy(eye.quaternion).invert();
     passes.update(world,events,eye,t,dt,mode,cue=>perform(cue,eye,t));
     const now=ctx.currentTime;
-    for(const v of live)position(v,eye,t,now);
+    for(const v of live)position(v,eye,t,now,false,dt);
     let duck=1;
     for(const f of world.wells){
       const start=f.weapon?f.t:f.source.die;
@@ -175,6 +189,7 @@ export function soundscape(){
     // integrating the director's speed to find their real sample offset.
     for(let i=eventIndex(events,reset?old-5:old);i<events.length&&events[i].t<=t;i++){
       const cue=events[i];
+      if(cue.kind==='fireball'&&cue.i>=fireballCount(low))continue;
       if(cue.t>old||reset&&cue.t===old)perform(cue,eye,t);
       else if(reset&&(['intake','crossing','warp','blast','well','implode','failure'].includes(cue.kind)||
         cue.kind==='shot'&&cue.e.kind==='lance'&&old<cue.e.end)){

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {vec,random,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
+import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
 import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition,
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
@@ -151,12 +151,7 @@ export function effects(scene,w,randomMap) {
     const slot=flashes[0].power<flashes[1].power?flashes[0]:flashes[1];
     if(power>slot.power){slot.power=power;slot.p.copy(p);}
   }
-  const rng=random(w.seed+'/fragments');
-  const shards=Array.from({length:187},()=>{
-    const speed=rng.range(.06,.68);
-    return {dir:vec(rng()-.5,rng()-.5,rng()-.5).normalize().multiplyScalar(speed),
-      spin:rng()*6,power:rng.range(.45,1.52),delay:rng.range(0,.64)};
-  });
+  const shards=w.shards;
   const soot=new T.Color(.012,.017,.024),ember=new T.Color(1,.21,.023);
   const debris=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.ShaderMaterial({
     vertexShader:`varying vec3 n;
@@ -197,6 +192,7 @@ export function effects(scene,w,randomMap) {
         dot(anchor,r,white,3*power,1,q,u.id+i);
         dot(anchor,r*2.14,gold,2.1*power,6);
         flash(anchor,R*R*3.62*power);
+        w.onFlash?.('rack',u,u.die+delay,anchor);
         for(let j=0;j<12;j++){
           const d=shards[13*i+j];
           v.set(d.dir.x,.61+Math.abs(d.dir.y),d.dir.z).applyQuaternion(u.rot);
@@ -220,7 +216,7 @@ export function effects(scene,w,randomMap) {
   }
   const source=vec(),nozzle=vec(),jet=vec(),wake=vec();
   const ventGas=new T.Color(.46,.61,.72);
-  function vent(u,g,breach,age,low){
+  function vent(u,g,breach,age,low,breaking=false){
     const {point,n,delay,seed,size}=breach,dt=age-delay;
     if(dt<0||dt>2.42)return;
     const L=u.length*size;
@@ -239,6 +235,7 @@ export function effects(scene,w,randomMap) {
       if(i%2===0)dot(a,L*(.008+k*.024),ice,.52*power*(1-k),3,k,d.spin);
     }
     if(seed%3===0||dt>.97)return;
+    if(breaking)w.onFlash?.('vent',u,u.die+delay,nozzle);
     const q=dt/.97,flare=Math.exp(-6*dt),r=L*(.019+.077*Math.sqrt(q));
     dot(nozzle,r,white,2.4*(1-q)**2,1,q,seed);
     dot(nozzle,r*2.9,gold,2.16*flare,6);
@@ -283,6 +280,7 @@ export function effects(scene,w,randomMap) {
       shockwave.p.copy(source);shockwave.radius=L;shockwave.age=age;
     }
     if(age<1.8){
+      w.onFlash?.('front',u,u.die+.122,source);
       // A near-white pressure front, then incandescent material driven
       // along the longitudinal galleries. Leave the eye of the collapse clear.
       flash(source,L*L*(strike*1.35+.068*Math.exp(-t*3)));
@@ -317,12 +315,13 @@ export function effects(scene,w,randomMap) {
     // are attached to the tumbling section, not the ship's old centre.
     for(const g of parts){
       if(g.dead||age<g.start||!g.breaches.length)continue;
-      for(const breach of g.breaches)if(!removed(u,breach.point,u.die+age))vent(u,g,breach,age,low);
+      for(const breach of g.breaches)if(!removed(u,breach.point,u.die+age))vent(u,g,breach,age,low,true);
       if(removed(u,g.fire,u.die+age))continue;
       nozzle.copy(g.fire).applyQuaternion(g.q).add(g.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
       jet.copy(g.jet).applyQuaternion(g.q).applyQuaternion(u.rot);
       const sec=age-g.start;
       if(sec<.87){
+        w.onFlash?.('tear',u,u.die+g.start,nozzle);
         const power=(1-sec/.87)**2;
         dot(nozzle,L*.116,white,1.54*power,1,sec/.87,g.id);
         for(let i=0;i<5;i++){
@@ -340,6 +339,7 @@ export function effects(scene,w,randomMap) {
         dot(nozzle,R*1.6,white,1.87*power,1,after/1.17,g.id);
         dot(nozzle,R*2.7,gold,2.1*power,6);
         flash(nozzle,R*R*4.6*power);
+        w.onFlash?.('aftershock',u,u.die+g.after,nozzle);
       }
       for(let j=0;j<(low?4:8);j++){
         const k=(after*1.32+j/8)%1,d=shards[g.id+j];
@@ -368,9 +368,10 @@ export function effects(scene,w,randomMap) {
       dot(p,L*2.32,white,power*4.6,6);dot(p,L*1.75,white,power*2.31);
       dot(p,L*(.12+Math.sqrt(q)*2.1),white,(1-q)**3*1.38,2);
       flash(p,L*L*power*1.62);
+      w.onFlash?.('shock',u,u.die+.53,p);
     }
     if(time<end){
-      if(large)onHull(u,core?-.19:drive?-.34:fuel?.09:u.breach?.bow?-.04:.18,0,0,origin);
+      if(large)fireballOrigin(u,origin);
       else origin.copy(p);
       const surge=large?.48*(1-Math.exp(-Math.max(0,time-.056)*13))*Math.exp(-time*.9):0;
       const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:1);
@@ -382,13 +383,14 @@ export function effects(scene,w,randomMap) {
         dot(origin,radius*1.23,white,3*Math.exp(-time*4.3));
       }
       flash(origin,power*radius*radius*2.9);
-      const n=large?(low?14:27):4;
+      const n=large?fireballCount(low):4;
       for(let j=0;j<n;j++){
         const d=shards[(u.id+j)%shards.length];
         const sec=time-d.delay*(j?1.32:0);
         if(sec<0)continue;
         a.copy(origin).addScaledVector(d.dir,radius*(.81+sec*.73)*(core?.63:1));
         dot(a,size*.62*d.power,core?lilac:fuel?gold:white,power,1,f,d.spin*5);
+        if(large)w.onFlash?.('fireball',u,u.die+d.delay*(j?1.32:0),a);
       }
     }
     const smokeLife=fuel?15:core?2.36:9;
@@ -441,6 +443,7 @@ export function effects(scene,w,randomMap) {
       if(piece.dead)continue;
       const hull=cut.bow&&point.x>cut.center.x?cut.bow:u;
       vent(hull,piece,site,age,low);
+      w.onFlash?.('rim',u,cut.time+delay,nozzle);
       // Molten patches wink out independently, leaving the cut face behind.
       const s=shards[seed],power=(1-dt/2.42)**2;
       const flare=.67+.33*Math.sin(13*dt+seed);
@@ -745,6 +748,7 @@ export function effects(scene,w,randomMap) {
       if(u.rank>=2&&age<1.43)dot(anchor,L*(.2+Math.sqrt(Math.max(0,age+.18))*.83),white,
         1.66*(1-shock)**4,2);
       flash(anchor,flare*L*L*.17);
+      if(!leaving)w.onFlash?.('warp',u,u.arrive,anchor);
       for(let i=0;i<9;i++){
         const s=shards[i+u.id%154];a.copy(anchor).addScaledVector(s.dir,L*(.23+shock*.7));
         dot(a,L*(.09+shock*.19),c,.22,7,shock,s.spin);

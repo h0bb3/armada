@@ -34,7 +34,11 @@ export function effect(cue){
     case 'implode':return [field.weapon?'implode':'singularity',1.53];
     case 'intake':return ['intake',.83,u.arrive];
     case 'crossing':return ['pass',.76];
-    case 'warp':return u.rank===4?['warp',1.18]:['escort',.25,.48];
+    case 'warp':
+      if(u.rank===4)return ['warp',1.18];
+      // Keep the leading crack of every escort. Shorten the tails and
+      // share headroom inside each wave without delaying any arrivals.
+      return ['escort',(.48+.09*u.rank)/Math.sqrt(1+.36*(cue.neighbours-1)),.19+.045*u.rank];
     case 'exit':return ['exit',u.rank===4?.96:.29,u.rank===4?1.32:.49];
     case 'thrust':return ['thrust',u.k?.17:.37,u.k?.54:1.31];
     case 'pass': {
@@ -46,10 +50,15 @@ export function effect(cue){
     }
     case 'collision':return ['collision',.59];
     case 'fighter':return ['fighter',.44,.75];
-    case 'rack':return ['rack',.46,.65];
+    case 'front':return ['blast',.35,.42];
+    case 'shock':return ['battlecruiser',.68,.93];
+    case 'rack':return [['rack','torpedo','collision'][cue.variant],.48,.55];
     case 'battery':return ['battery',.38,.46];
-    case 'rim':return ['tear',.23,.38];
-    case 'tear':return ['tear',.095,.2];
+    case 'rim':return [['tear','battery','rack'][cue.variant],.23,.31];
+    case 'tear':return [['tear','collision','battery'][cue.variant],.22,.19];
+    case 'vent':return [['fighter','rack','tear'][cue.variant],.21,.21];
+    case 'aftershock':return [['torpedo','blast','rack'][cue.variant],.44,.43];
+    case 'fireball':return [['rack','fighter','battery'][cue.variant],.095*cue.shard.power,.115];
     default:throw Error('Missing sound for '+kind);
   }
 }
