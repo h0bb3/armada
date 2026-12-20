@@ -98,11 +98,11 @@ export function soundscape(){
   // StereoPannerNode at pan = atan2(x, |z|) * 2 / PI, without Blink's
   // per-sample PannerNode automation overhead.
   function position(v,eye,t,now,first=false,dt=0){
-    const {cue,pan,solo,large}=v;
+    const {cue,pan,solo,large,chain}=v;
     rel.subVectors(soundPosition(cue,point,t),eye.position).applyQuaternion(view);
     if(!Number.isFinite(rel.lengthSq()))rel.set(0,0,-1);
     const dist=Math.max(1,rel.length());
-    const near=1/(1+(dist/(large?335:128))**1.8);
+    const near=1/(1+(dist/(large?335:chain?265:128))**1.8);
     const half=finite(eye.fov,60)*Math.PI/360;
     const edge=Math.cos(Math.atan(Math.tan(half)*Math.max(1,finite(eye.aspect,1))));
     const focus=smoothstep(-rel.z/dist,edge-.16,edge+.04);
@@ -157,17 +157,18 @@ export function soundscape(){
     if(cue.part?.dead)return;
     const large=kind==='well'||kind==='implode'||kind==='blast'&&u.rank>=3||kind==='warp'&&u.rank===4;
     const detail=kind==='warp'&&u.rank!==4||cue.radius>0&&kind!=='blast';
-    // The finale ducks the rest of the battle by 13 dB. Keep the ship's
-    // own secondary detonations above that bed, below the main blast.
-    const followup=u===world.kills.at(-1)&&(kind==='shock'||kind==='rack'||kind==='aftershock'||kind==='vent');
+    // Chained breakup explosions stay above battle ducking and keep wider
+    // distance reach so every visible part detonation lands with real body.
+    const chain=kind==='shock'||kind==='rack'||kind==='aftershock'||kind==='tear'||kind==='front';
+    const followup=u===world.kills.at(-1)&&(chain||kind==='vent');
+    const beam=kind==='shot'&&e.kind==='lance';
     const solo=detail||kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
       kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
-      e?.featured||e?.system||e?.cover||e?.kill||e?.kind==='gravity';
+      (!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
     const softCap=clockRatio<.85?Math.min(24,SOFT_VOICES):SOFT_VOICES;
     if(!solo&&voices.size>=softCap)return;
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
-    const beam=kind==='shot'&&e.kind==='lance';
     const seconds=beam?playbackSeconds(world,e.t,e.end):duration;
     const pitch=kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):r.range(.93,1.08);
     const rate=beam?pitch*duration/seconds:pitch;
@@ -182,19 +183,19 @@ export function soundscape(){
     const filter=ctx.createBiquadFilter();
     filter.Q.value=-3;
     krate(filter.frequency);
-    voices.route(pan,large||followup?bus.solo:bus.battle);
+    voices.route(pan,large||chain||followup?bus.solo:bus.battle);
     voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
     const dist=soundPosition(cue,point,t).distanceTo(eye.position);
-    const priority=cue.radius?1+cue.radius/(30+dist):
-      large?5:solo?1:1/(1+dist/128);
+    const priority=large?5:chain?2+(cue.radius??u.length*.2)/(30+dist):
+      cue.radius?1+cue.radius/(30+dist):solo?1:1/(1+dist/128);
     const src=voices.source(env,buffer,1,priority);
     if(!src)return;
     const impulse=kind==='shot'||kind==='hit'||kind==='shield'||length<.85;
-    const v={cue,solo,large,detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
+    const v={cue,solo,large,chain,detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
       panVal:0,freqVal:0,gainVal:0,detuneVal:0,lastNow:now};
     position(v,eye,t,now,true);
     live.add(v);src.addEventListener('ended',()=>live.delete(v));
-    const amp=level*(detail?r.range(.78,1.16):r.range(.93,1.04))*(followup?.85:1);
+    const amp=level*(detail?r.range(.78,1.16):r.range(.93,1.04));
     const release=Math.min(length*.36,.16);
     env.gain.setValueAtTime(0,startAt);
     env.gain.linearRampToValueAtTime(amp,startAt+Math.min(elapsed?.012:.001,length*.25));

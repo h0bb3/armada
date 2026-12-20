@@ -585,10 +585,12 @@ export function effects(scene,w,randomMap) {
       if(laser){
         muzzle(e,t,start,e.side);
         const power=Math.min(1,age*14,-impact*14)*(.86+.14*Math.sin(age*87));
-        line(start,end,.285*scale,c,power*4.1);
-        line(start,end,.077*scale,white,power*1.25);
-        dot(start,4*scale,c,power*1.23);dot(end,6*scale,white,power*2.26);
-        if(!e.shield?.deflect)dot(end,17*scale,gold,power*1.45,6);
+        line(start,end,.72*scale,c,power*1.25);
+        line(start,end,.34*scale,c,power*4.4);
+        line(start,end,.11*scale,white,power*1.65);
+        dot(start,7.2*scale,c,power*1.65);dot(start,3.4*scale,white,power*1.4);
+        dot(end,7*scale,white,power*2.35);
+        if(!e.shield?.deflect)dot(end,18*scale,gold,power*1.55,6);
         for(let i=0;i<(e.shield?.deflect?0:8);i++){
           const phase=(age*3.1+i*.127)%1;
           a.copy(end).addScaledVector(shards[i].dir,phase*18*scale);

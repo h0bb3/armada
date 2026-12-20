@@ -11,14 +11,14 @@ export function effect(cue){
         return [u.f?.family?'bolt2':'bolt',power*1.17,.23];
       }
       if(i&&e.kind==='cannon')return ['repeat',power*.38,.134];
-      if(e.kind==='lance')return ['lance',power*1.15,e.end-e.t];
+      if(e.kind==='lance')return ['lance',power*.42,e.end-e.t];
       if(e.kind==='missile')return ['missile',power*(i?.54:1.15),i?.42:.86];
       return [e.kind,power,e.featured||e.kill||e.kind==='gravity'?1.65:.68];
     }
     case 'hit':
       if(e.kind==='missile'||e.kind==='gravity')return ['torpedo',i?.25:.52,i?.45:1.04];
       if(e.kind==='rail')return ['railstrike',e.cover||e.kill?.66:.43,.65];
-      if(e.kind==='lance')return ['arc',e.kill?.58:.32,.47];
+      if(e.kind==='lance')return ['arc',e.kill?.42:.24,.47];
       if(e.kind==='flak')return ['rack',.32,.46];
       return [['plasma','ion','bolt'].includes(e.kind)?'scorch':'armor',
         e.system||e.kill||e.featured?.59:e.gun.rank?.36:.14,e.gun.rank?.51:.2];
@@ -50,15 +50,15 @@ export function effect(cue){
     }
     case 'collision':return ['collision',.59];
     case 'fighter':return ['fighter',.44,.75];
-    case 'front':return ['blast',.35,.42];
-    case 'shock':return ['battlecruiser',.68,.93];
-    case 'rack':return [['rack','torpedo','collision'][cue.variant],.48,.55];
-    case 'battery':return ['battery',.38,.46];
-    case 'rim':return [['tear','battery','rack'][cue.variant],.23,.31];
-    case 'tear':return [['tear','collision','battery'][cue.variant],.22,.19];
-    case 'vent':return [['fighter','rack','tear'][cue.variant],.21,.21];
-    case 'aftershock':return [['torpedo','blast','rack'][cue.variant],.44,.43];
-    case 'fireball':return [['rack','fighter','battery'][cue.variant],.095*cue.shard.power,.115];
+    case 'front':return ['blast',.48,.58];
+    case 'shock':return ['battlecruiser',.76,.98];
+    case 'rack':return [['rack','torpedo','blast'][cue.variant],.78,.82];
+    case 'battery':return ['battery',.58,.66];
+    case 'rim':return [['tear','battery','rack'][cue.variant],.46,.52];
+    case 'tear':return [['tear','torpedo','blast'][cue.variant],.66,.74];
+    case 'vent':return [['fighter','rack','tear'][cue.variant],.36,.42];
+    case 'aftershock':return [['torpedo','blast','battlecruiser'][cue.variant],.82,.92];
+    case 'fireball':return [['rack','fighter','battery'][cue.variant],.16*cue.shard.power,.26];
     default:throw Error('Missing sound for '+kind);
   }
 }
