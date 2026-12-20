@@ -357,7 +357,7 @@ export function effects(scene,w,randomMap) {
     const core=u.failure==='core',fuel=u.failure==='fuel',drive=u.failure==='drive';
     const end=core?1.32:fuel?6.6:large?3.7:4.6;
     const f=clamp(time/end,0,1);
-    const radius=L*(large?.34:1.04);
+    const radius=L*(large?.34:2.35);
     const power=(1-f)**2;
     if(large)splinters(u,age);
     if(large&&time<7.4)tearApart(u,time,low);
@@ -401,7 +401,7 @@ export function effects(scene,w,randomMap) {
         dot(a,radius*(.16+Math.sqrt(time)*.29)*d.power,core?smoke:soot,1,7,time/smokeLife,d.spin);
       }
     }
-    const n=large?([0,24,52,81,138][u.rank]):3;
+    const n=large?([0,24,52,81,138][u.rank]):8;
     for(let i=0;i<n;i++){
       const d=shards[(u.id+i)%shards.length];
       const sec=time-d.delay*.39;
@@ -557,7 +557,7 @@ export function effects(scene,w,randomMap) {
     const c=e.gun.f.color,dur=e.end-e.t,age=t-e.t,q=age/dur,impact=t-e.end;
     const laser=e.kind==='lance',rocket=e.kind==='missile',bolt=e.kind==='bolt';
     const rail=e.kind==='rail',flak=e.kind==='flak',ion=e.kind==='ion',plasma=e.kind==='plasma';
-    const scale=e.kill?1.64:bolt?.33:rocket?1.34:rail?1.14:1;
+    const scale=e.kill?1.64:bolt?.64:rocket?1.34:rail?1.14:1;
     const aim=e.target;
     start.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);aimAt(e,t,end);
     if(e.shield)ricochet(e,t,low,laser&&e.shield.deflect);
@@ -568,7 +568,11 @@ export function effects(scene,w,randomMap) {
         if(f<0)break;
         missilePosition(e,start,end,Math.min(f,1),a,j);
         if(f<1){dot(a,4.27,gold,2.77);dot(a,1.53,white,4.1);}
-        else if(f<1.109)dot(end,6+12*(f-1),white,(1.109-f)*14,1,(f-1)*8,j+aim.id);
+        else if(f<1.18){
+          const burst=e.shotDown?1.7:1;
+          dot(end,(6+14*(f-1))*burst,white,(1.18-f)*12,1,(f-1)*6,j+aim.id);
+          if(e.shotDown)dot(end,(9+18*(f-1)),gold,(1.18-f)*10,6);
+        }
         for(let i=1;i<=count;i++){
           const frac=f-i*.483/count;
           if(frac<0)break;

@@ -5,7 +5,7 @@ export function effect(cue){
   switch(kind){
     case 'shot': {
       const power=e.featured?.92:e.kill||e.kind==='gravity'?.88:e.cover||e.system?.72:
-        e.kind==='bolt'?.21:u.rank>=3?.55:.39;
+        e.kind==='bolt'?.28:u.rank>=3?.55:u.rank?.39:.46;
       if(e.kind==='bolt'){
         if(i)return ['needle',power*.54,.116];
         return [u.f?.family?'bolt2':'bolt',power*1.17,.23];
@@ -49,7 +49,7 @@ export function effect(cue){
       return ['whiz',.44,.32];
     }
     case 'collision':return ['collision',.59];
-    case 'fighter':return ['fighter',.44,.75];
+    case 'fighter':return ['fighter',.56,.78];
     case 'front':return ['blast',.48,.58];
     case 'shock':return ['battlecruiser',.76,.98];
     case 'rack':return [['rack','torpedo','blast'][cue.variant],.78,.82];

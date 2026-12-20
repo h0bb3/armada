@@ -208,18 +208,28 @@ export function makeFracture(u,r){
     // The thin side galleries shear off first. A long rigid keel needs
     // substantially more impulse for the same change in velocity.
     const mass=Math.max(.15,span.x*.78+span.z*.95+span.y*.42);
-    const impulse=v().subVectors(g.center,source);
-    impulse.y*=2.6;impulse.z*=1.53;
-    impulse.add(v(r.range(-.085,.085),r.range(-.096,.096),r.range(-.057,.057))).normalize();
-    g.drift=impulse.multiplyScalar(energy*r.range(.035,.073)/mass);
+    const radial=v().subVectors(g.center,source);
+    const dist=radial.length();
+    if(dist<.01)radial.set(g.center.x>=0?1:-1,g.center.y>=0?1:-1,g.center.z>=0?1:-1);
+    const outward=radial.clone();
+    outward.y*=2.1;outward.z*=1.45;
+    outward.normalize();
+    // Add only tangential jitter so every fragment moves strictly outward
+    // from the explosion epicentre, weighted by proximity and inverse mass.
+    const jitter=v(r.range(-.24,.24),r.range(-.24,.24),r.range(-.24,.24));
+    jitter.addScaledVector(outward,-jitter.dot(outward));
+    const dir=outward.clone().add(jitter).normalize();
+    const proximity=1/(.38+dist*1.45);
+    g.drift=dir.multiplyScalar(energy*proximity*r.range(.046,.078)/mass);
     g.axis=v(r()-.5,r()-.5,r()-.5).normalize();
-    g.spin=r.range(.066,.163)/mass;
-    g.start=.064+g.center.distanceTo(source)*.24+r.range(.024,.121);
+    g.spin=r.range(.14,.32)/mass;
+    g.start=.064+dist*.24+r.range(.024,.121);
     if(u.failure==='magazine')g.start+=Math.max(0,.23-g.center.x)*.58;
     g.duration=r.range(1.05,1.8);
     g.jet=v(r()-.5,r()-.5,r()-.5).normalize();
+    if(g.jet.dot(outward)<.15)g.jet.addScaledVector(outward,.3-g.jet.dot(outward)).normalize();
     g.after=g.start+r.range(.35,1.89);
-    g.impulse=g.fall||r()<.32?0:energy*r.range(.011,.038)/mass;
+    g.impulse=g.fall||r()<.32?0:energy*r.range(.014,.044)/mass;
     g.twist=new Quaternion();
     g.fire=g.center.clone().addScaledVector(g.jet,-Math.min(.068,g.radius*.41));
     g.field=field;g.warped=core;g.dead=false;
@@ -244,14 +254,14 @@ const pivot=v();
 export function moveParts(u,age){
   for(const g of u.breakup.parts){
     const t=Math.max(0,age-g.start);
-    // A short acceleration pulse breaks the bolts, then a slower
-    // ballistic drift takes over. A later vent can kick the fragment off axis.
-    const shock=1-Math.exp(-t*14);
-    const kick=shock*.86+.69*Math.log1p(t*1.93)+t*.053;
+    // A short shock pulse breaks the bolts, then steady ballistic drift
+    // carries every section outward while tumbling.
+    const shock=1-Math.exp(-t*15);
+    const kick=shock*1.02+t*.36;
     const second=Math.max(0,age-g.after);
-    const vent=g.impulse*(1-Math.exp(-second*8)+second*.079);
-    g.q.setFromAxisAngle(g.axis,g.spin*(shock*.78+Math.log1p(t*2.83)+t*.21));
-    if(vent)g.q.multiply(g.twist.setFromAxisAngle(g.jet,vent*3.1));
+    const vent=g.impulse*(1-Math.exp(-second*8)+second*.34);
+    g.q.setFromAxisAngle(g.axis,g.spin*(shock*.65+t*.85));
+    if(vent)g.q.multiply(g.twist.setFromAxisAngle(g.jet,vent*2.8));
     pivot.copy(g.center).addScaledVector(g.drift,kick).addScaledVector(g.jet,vent);
     if(g.warped){
       if(g.fall){

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
-import {clamp,onHull,vec,random,fly,course,smoothstep,battleSpeed} from './world.js';
+import {clamp,onHull,vec,random,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 
 const blur=`
 varying vec2 vUv;
@@ -179,10 +179,15 @@ function followPath(lead,t,center,heading){
 function chooseEscort(w,side,start,end){
   const prev=vec(),vel=vec(),axis=vec(),d=vec(),eye=vec();
   let best=-Infinity,lead;
+  const activeShots=new Map();
+  for(const e of w.events){
+    if(e.gun.rank||e.gun.f.side!==side||e.end<start||e.t>end)continue;
+    activeShots.set(e.gun,(activeShots.get(e.gun)||0)+(e.kind==='missile'?2:1));
+  }
   for(const row of w.fleets[side].squadrons){
     for(const u of row.members){
       if(u.die<=end+.92||u.arrive>start-7)continue;
-      let score=0;prev.setScalar(0);
+      let score=Math.min(45,(activeShots.get(u)||0)*14);prev.setScalar(0);
       for(let t=start;t<end;t+=.31){
         fly(u,t);followPath(u,t,eye,vel);
         score-=Math.max(0,eye.distanceTo(u.pos)-1)*2.1;
@@ -363,7 +368,7 @@ export function director(w) {
     const b=well?well.t+7.25:final?172:m?m.die+(m.failure==='core'?4.97:3.45):cuts[i+1];
     const barriers=[];
     for(let s=a;s<b;s+=.16){
-      for(const u of w.ships)course(u,Math.min(s,u.die));
+      for(const u of w.ships)driftShip(u,s);
       if(choices[i].lead)fly(choices[i].lead,s);
       if(compose(camera,s).mode!==mode)continue;
       for(const ship of w.ships){
@@ -394,7 +399,7 @@ export function director(w) {
     for(const [lo,hi] of barriers)if(dive>lo&&dive<hi)dive=lo;
     const dy=rise<-dive?rise:dive;
     corrections.set(key,{dy,aspect});
-    for(const u of w.ships)course(u,Math.min(t,u.die));
+    for(const u of w.ships)driftShip(u,t);
     if(choices[i].lead)fly(choices[i].lead,t);
     compose(camera,t);
     return dy;

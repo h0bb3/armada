@@ -8,7 +8,7 @@ async ({start,end,seek})=>{
   for(const e of w.events){
     if(!e.hit||e.blocked||e.gun.die<e.t||e.target.die<e.end)continue;
     const burst=e.kind==='bolt'||e.kind==='cannon';
-    const count=burst?4:e.kind!=='missile'||e.system?1:e.gun.rank>=3?5:3;
+    const count=burst?4:e.kind!=='missile'||e.system?1:e.gun.rank>=3?5:e.gun.rank?3:2;
     for(let i=0;i<count;i++){
       const dt=i*(burst?(e.kind==='bolt'?.115:.077):.043)*(e.end-e.t);
       add(e.t+dt,'shot',e.gun);

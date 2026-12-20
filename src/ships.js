@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {vec,warpDuration,warpOffset,random} from './world.js';
-import {cannon,design} from './hulls.js';
+import {cannon,design,turretKinds} from './hulls.js';
 import {shadowAtlas,hullMaterial,metalAtlas} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
@@ -47,23 +47,39 @@ export function armada(scene,w,renderer,noise){
   }
   for(const f of w.fleets){
     f.color=new T.Color(f.light);
-    const battery=cannon(f);
-    guns.push({...batch(f,battery,150,null,true),race:batch(f,battery.base,150,null,true),f});
-    for(let i=-1;i<=4;i++){
-      const rank=Math.max(i,0),distant=i===-1;
-      const units=rank?f.ships.filter(s=>s.rank===rank):f.wings;
-      const model=design(w,f,rank,distant);
-      model.pivots=model.mounts.map(a=>vec(...a));model.barrel=battery.barrel;
-      const shadow=rank?shadowAtlas(renderer,model.geo,rank,f,key):null;
-      if(!distant)for(const u of units){
+    const mountKinds=turretKinds(f);
+    const styleNames=[...new Set(mountKinds)];
+    const styleBatches=Object.fromEntries(styleNames.map(kind=>{
+      const m=cannon(f,kind);
+      return [kind,{...batch(f,m,60,null,true),race:batch(f,m.base,60,null,true),f,kind,model:m}];
+    }));
+    const mountModels=mountKinds.map(kind=>styleBatches[kind].model);
+    const maxBarrel=Math.max(...mountModels.map(m=>m.barrel));
+    guns.push({f,byKind:styleBatches,all:Object.values(styleBatches)});
+    for(const [bomber,distant] of [[false,false],[false,true],[true,false],[true,true]]){
+      const units=f.wings.filter(u=>!!u.bomber===bomber);
+      const model=design(w,f,0,distant,bomber);
+      model.pivots=[];model.barrel=maxBarrel;
+      if(!distant)for(const u of units){u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];}
+      batches.push({...batch(f,model,Math.max(1,units.length),null,true),units,distant});
+    }
+    for(let rank=1;rank<=4;rank++){
+      const units=f.ships.filter(s=>s.rank===rank);
+      const model=design(w,f,rank,false);
+      model.pivots=model.mounts.map(a=>vec(...a));
+      model.turrets=mountKinds;
+      model.barrels=mountModels.map(m=>m.barrel);
+      model.barrel=maxBarrel;
+      const shadow=shadowAtlas(renderer,model.geo,rank,f,key);
+      for(const u of units){
         u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];
         if(u.breakup)bindBreaches(u,random(w.seed+'/breaches/'+u.id));
         if(u.breach){
           bindRim(u,random(w.seed+'/cut-rim/'+u.id));
-          bindGuns(u,battery);
+          bindGuns(u,mountModels);
         }
       }
-      batches.push({...batch(f,model,units.length+(rank===4?1:0),shadow,!rank),units,distant});
+      batches.push({...batch(f,model,units.length+(rank===4?1:0),shadow,false),units,distant:false});
     }
   }
   function submit(b,u,position,q,age,t=0,half=0){
@@ -132,11 +148,12 @@ export function armada(scene,w,renderer,noise){
         }
         upload(b);
       }
-      for(const b of guns){
-        b.mesh.count=b.race.mesh.count=0;
-        for(const u of b.f.ships){
+      for(const group of guns){
+        for(const b of group.all)b.mesh.count=b.race.mesh.count=0;
+        for(const u of group.f.ships){
           if(t<u.arrive-warpDuration||t>u.depart+warpDuration)continue;
           for(let i=0;i<u.model.pivots.length;i++){
+            const b=group.byKind[u.model.turrets[i]];
             const gun=u.breach?.guns[i],loose=gun&&t>=gun.release;
             if(loose){
               if(!looseGun(gun,w.wells,t,p,rot,raceQ))continue;
@@ -171,12 +188,13 @@ export function armada(scene,w,renderer,noise){
             }
           }
         }
-        upload(b.race);upload(b);
+        for(const b of group.all){upload(b.race);upload(b);}
       }
     },
     dispose(){
       common.atlas.value.dispose();transforms.dispose();
-      for(const {mesh,shadow} of [...batches,...guns,...guns.map(g=>g.race)]){
+      const turretBatches=guns.flatMap(g=>g.all);
+      for(const {mesh,shadow} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();
       }
     }

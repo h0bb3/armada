@@ -17,7 +17,7 @@ def main():
         }""")
         for seed, width, sections in [
                 ('vesper', 390, [(1.4, 10.4), (106.9, 108)]),
-                ('vesper', 820, [(1.4, 10.4), (18.3, 22.2), (106.9, 107.8), (107.8, 109), (11.9, 13)]),
+                ('vesper', 820, [(1.4, 10.4), (19.2, 22.2), (106.9, 107.8), (107.8, 109), (11.9, 13)]),
                 ('arcturus', 820, [(157.5, 159), (55, 59), (69.8, 70.3), (87.8, 88.3),
                                    (66.1, 66.8), (72.4, 73.1), (0, 170)])]:
             page.set_viewport_size({'width': width, 'height': 844 if width == 390 else 460})
@@ -30,7 +30,7 @@ def main():
                 result = page.evaluate(run, dict(start=start, end=end, seek=start > 0))
                 print(seed, width, result, flush=True)
                 assert not errors and not result['errors'], (errors, result)
-                if seed == 'vesper' and start == 18.3:
+                if seed == 'vesper' and start == 19.2:
                     assert any(x.startswith('shot ') for x in result['resumed']), 'lost the live beam on seek'
                 if start in (107.8, 157.5):
                     assert any(x.startswith('blast ') for x in result['resumed'])

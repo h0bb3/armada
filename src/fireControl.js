@@ -9,7 +9,7 @@ const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
 export function fired(e){
   return e.hit&&!e.blocked&&e.gun.die>=e.t&&e.target.die>=e.end;
 }
-export const missileCount=e=>e.system?1:e.gun.rank>=3?5:3;
+export const missileCount=e=>e.system?1:e.gun.rank>=3?5:e.gun.rank?3:2;
 export const missileSpacing=.043;
 // Alternate barrels within a burst. Tracers share one impact flash,
 // whereas each missile has its own arrival.
@@ -96,7 +96,8 @@ export function clearShot(model,index,vector){
     ray.origin.copy(base).addScaledVector(lateral,bore);
     for(let i=0;i<model.pivots.length;i++){
       const other=model.pivots[i];
-      if(i!==index&&ray.distanceSqToPoint(other)<(model.barrel+.019)**2)return false;
+      const otherBarrel=model.barrels?.[i]??model.barrel;
+      if(i!==index&&ray.distanceSqToPoint(other)<(otherBarrel+.019)**2)return false;
     }
     for(const solid of model.solids){
       if(!ray.intersectsBox(solid.box))continue;
@@ -125,12 +126,14 @@ function resolve(e){
   }else trace(target,pivot,e.at,e.bias,{local,normal},e.end,e.deck);
   if(e.kind==='lance')trace(target,pivot,clamp(e.at+e.side*.154,-.33,.33),e.bias,{local:localB,normal:normalB},e.end);
   else {localB.copy(local);normalB.copy(normal);}
-  const end=e.field?.clone()||transform(target,localB,vec());
-  if(e.miss)end.sub(e.miss);
+  const end=e.interceptPos?.clone()||e.field?.clone()||transform(target,localB,vec());
+  if(e.miss&&!e.interceptPos)end.sub(e.miss);
   let launch;
   if(rocket){
-    // Missiles clear the outboard launch bay before turning to acquire.
-    launch=transform(from,vec(.16,.045,e.side*(from.f.family?.279:.191)),vec());
+    // Missiles clear the hull's torpedo ramp/pod on capital ships or underwing pods on bombers.
+    const ramp=from.model?.ramp;
+    launch=from.rank?transform(from,ramp?vec(ramp[0]+.015,ramp[1]+.006,e.side*(ramp[2]+.014)):vec(.16,.045,e.side*(from.f.family?.279:.191)),vec()):
+      transform(from,vec(.22,-.07,e.side*.24),vec());
   }else if(from.rank){
     const model=from.model;
     inverted.copy(from.rot).invert();
@@ -142,7 +145,8 @@ function resolve(e){
       if(e.overlap.some(other=>other.hit?.mount===i))continue;
       sight.subVectors(relative,base).normalize();
       const {yaw,pitch}=angles(base,sight);
-      const priority=(e.mount===i%3?4:0)+pitch-Math.abs(yaw)*.24+base.z*sight.z;
+      const match=model.turrets?.[i]===e.kind?6:0;
+      const priority=match+(e.mount===i%3?4:0)+pitch-Math.abs(yaw)*.24+base.z*sight.z;
       candidates.push({i,priority});
     }
     candidates.sort((a,b)=>b.priority-a.priority);
@@ -166,7 +170,8 @@ function resolve(e){
     }
     if(mount<0){e.blocked=true;return;}
     transform(from,model.pivots[mount],pivot);
-    launch=pivot.clone().addScaledVector(dir.subVectors(end,pivot).normalize(),from.length*model.barrel);
+    const barrel=model.barrels?.[mount]??model.barrel;
+    launch=pivot.clone().addScaledVector(dir.subVectors(end,pivot).normalize(),from.length*barrel);
   }else launch=pivot.clone();
   const twin=vec();
   if(mount>=0){
@@ -249,5 +254,6 @@ export function muzzle(e,t,out,side=0){
   const u=e.gun;
   if(!u.rank)return transform(u,nose,out);
   layGun(u,e.hit.mount,t,out,tubeQ);
-  return out.add(dir.set(u.model.barrel,0,.0097*side).applyQuaternion(tubeQ).multiplyScalar(u.length));
+  const barrel=u.model.barrels?.[e.hit.mount]??u.model.barrel;
+  return out.add(dir.set(barrel,0,.0097*side).applyQuaternion(tubeQ).multiplyScalar(u.length));
 }

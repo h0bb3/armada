@@ -41,7 +41,7 @@ function mixBus(ctx){
 export function soundscape(){
   let ctx,bus,voices,clips,loading,recording,world,events;
   let enabled=false,paused=false,level=.82,reset=true,resuming,retryAt=0,lastDuck;
-  let watchTimer=null,lastClock=0,lastClockWall=0,clockRatio=1,stalled=false,bouncing=false;
+  let watchTimer=null,lastClock=0,lastClockWall=0,clockRatio=1,lagCount=0,stalled=false,bouncing=false;
   const live=new Set(),passes=flybys(),view=new Quaternion(),rel=vec(),point=vec();
 
   function setup(){
@@ -54,6 +54,7 @@ export function soundscape(){
   function resetClock(){
     lastClock=ctx?ctx.currentTime:0;
     lastClockWall=performance.now();
+    clockRatio=1;lagCount=0;
     stalled=false;
   }
 
@@ -68,19 +69,28 @@ export function soundscape(){
     }
   }
 
+  function sampleClock(ct){
+    const wall=performance.now(),dtWall=(wall-lastClockWall)/1000,dtAudio=ct-lastClock;
+    if(dtAudio>1e-4){
+      if(dtWall>=1.5){
+        clockRatio=clamp(dtAudio/dtWall,0,2);
+        lagCount=clockRatio<.78?lagCount+1:0;
+        lastClock=ct;lastClockWall=wall;
+      }
+      stalled=false;
+      return true;
+    }
+    return false;
+  }
+
   function watchdog(){
     if(!enabled||paused||!ctx||ctx.state==='closed')return;
     if(typeof document!=='undefined'&&document.hidden){resetClock();return;}
     if(ctx.state!=='running'){wake();return;}
-    const wall=performance.now(),ct=ctx.currentTime;
-    const dtWall=(wall-lastClockWall)/1000,dtAudio=ct-lastClock;
-    if(dtAudio>1e-4){
-      if(dtWall>=.5){
-        clockRatio=clamp(dtAudio/dtWall,0,2);
-        lastClock=ct;lastClockWall=wall;
-      }
-      stalled=false;
-    }else if(dtWall>2.2){
+    const ct=ctx.currentTime;
+    if(sampleClock(ct))return;
+    const wall=performance.now();
+    if((wall-lastClockWall)/1000>2.2){
       stalled=true;
       lastClockWall=wall;
       if(!bouncing&&!resuming){
@@ -165,7 +175,7 @@ export function soundscape(){
     const solo=detail||kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
       kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
       (!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
-    const softCap=clockRatio<.85?Math.min(24,SOFT_VOICES):SOFT_VOICES;
+    const softCap=lagCount>=2?Math.min(32,SOFT_VOICES):SOFT_VOICES;
     if(!solo&&voices.size>=softCap)return;
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
@@ -232,14 +242,7 @@ export function soundscape(){
     if(!enabled||paused||!clips||!world||!Number.isFinite(old)||!Number.isFinite(t))return;
     if(ctx.state!=='running'){wake();return;}
     const now=ctx.currentTime;
-    if(now>lastClock+1e-4){
-      const wall=performance.now(),dtWall=(wall-lastClockWall)/1000;
-      if(dtWall>=.5){
-        clockRatio=clamp((now-lastClock)/dtWall,0,2);
-        lastClock=now;lastClockWall=wall;
-      }
-      stalled=false;
-    }else if(stalled)return;
+    if(!sampleClock(now)&&stalled)return;
     // prepareFire has now resolved turret clearance and shield contacts.
     events??=battleEvents(world);
     if(t<old){seek();old=t;}

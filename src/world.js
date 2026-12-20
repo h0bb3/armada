@@ -145,6 +145,16 @@ export function makeWorld(seed) {
   for(const u of [...world.ships,...world.fighters])u.depart=u.die<timeEnd?Infinity:
     u.rank===4?168.1:u.rank?exit.range(165.1,167.9):exit.range(164.1,166.4);
   tactics(world,random(seed+'/tactics'));
+  const sc=random(seed+'/smallcraft');
+  for(const f of fleets){
+    const heavy=fleets[1-f.side].ships.filter(u=>u.rank>=2);
+    for(const row of f.squadrons){
+      if(row.mission==='strike'){
+        row.target=sc.pick(heavy);
+        for(const u of row.members){u.bomber=true;u.length*=1.38;}
+      }
+    }
+  }
   separateFormations(world.ships);
   world.kills.sort((a,b)=>a.die-b.die);
   setupFailures(world);
@@ -154,6 +164,7 @@ export function makeWorld(seed) {
   orders(world,random(seed+'/orders'));
   intercepts(world);
   batteries(world);
+  smallCraftCombat(world,random(seed+'/smallcraft-fire'));
   return world;
 }
 const orientation = new Euler(0,0,0,'YXZ');
@@ -174,7 +185,10 @@ export function course(ship,t,p=ship.pos) {
   }
   return p;
 }
-// Reserve altitude corridors in descending order of hull size. Test all
+export function driftShip(ship,t){
+  course(ship,Math.min(t,ship.die));
+  if(t>ship.die&&!ship.breakup?.core)ship.pos.addScaledVector(ship.vel,t-ship.die);
+}
 // four horizontal separating axes, accounting for both ships' changing yaw.
 // The offset is constant for the entire encounter, even when seeking.
 function separateFormations(ships){
@@ -243,6 +257,15 @@ function route(u,t,p=u.pos) {
       // Climb over the line during the long intercept, then drop in astern.
       p.y+=Math.sin(chase*Math.PI)*(36+wing*3);
     }
+  }else if(join>0&&r.mission==='strike'&&r.target){
+    const target=r.target,engage=join*(1-smoothstep(t,target.die-1,target.die+5));
+    if(engage>0){
+      const pass=t*.34+r.bank+wing*.055;
+      rally.set(Math.cos(pass)*(target.length*.78+44)-Math.abs(wing)*4.5,
+        Math.sin(pass*2)*(target.length*.26+24)+wing*3.2,
+        Math.sin(pass)*(target.length*.52+34)+r.side*14+wing*4.8);
+      p.lerp(rally.applyQuaternion(target.rot).add(target.pos),engage*.88);
+    }
   }
   if(t>link){
     const scatter=smoothstep(t,link,link+9);
@@ -282,7 +305,7 @@ function planFlights(w){
   for(let k=0;k<count;k++){
     const t=k/steps;
     for(const s of w.ships){
-      course(s,Math.min(t,s.die));
+      driftShip(s,t);
       s.axis.set(1,0,0).applyQuaternion(s.rot);
       if(t>=s.die)moveParts(s,t-s.die);
     }
@@ -384,7 +407,7 @@ export function fly(u,t,p=u.pos){
 }
 export function stepWorld(w,t){
   for(const ship of w.ships){
-    course(ship,Math.min(t,ship.die));
+    driftShip(ship,t);
     if(ship.breach?.bow)moveBow(ship,t);
     if(t>=ship.die)moveParts(ship,t-ship.die);
   }
@@ -490,6 +513,116 @@ function batteries(w){
     if(pilot&&score>.06)shots.push({gun:pilot,target:victim,kind:'bolt',t,end:victim.die,at:0,bias:.1,side:1,intercept:true});
   }
   w.events=shots.sort((a,b)=>a.t-b.t);
+}
+// Give bombers real torpedo/strafing runs, fighters active dogfights, and
+// escort screens point-defense intercepts against incoming enemy torpedoes.
+function smallCraftCombat(w,r){
+  const added=[],p=vec(),q=vec(),fwd=vec(),delta=vec();
+  // 1. Bomber torpedo & strafing runs against enemy capital ships, and active dogfights.
+  for(const f of w.fleets){
+    const enemy=w.fleets[1-f.side];
+    for(const row of f.squadrons){
+      if(row.mission==='strike'){
+        for(let k=0;k<2;k++){
+          const u=row.members[k];
+          let t=Math.max(firstShot+1.5,u.arrive+5.5)+r.range(0,4.5);
+          while(t<Math.min(u.die,finale)-2.6){
+            fly(u,t,p);fwd.copy(u.vel).normalize();
+            let target=row.target&&row.target.die>t+2.6?row.target:null;
+            if(!target){
+              let best=240;
+              for(const s of enemy.ships){
+                if(s.die<=t+2.6)continue;
+                course(s,t,q);
+                const d=p.distanceTo(q);
+                if(d<best){best=d;target=s;}
+              }
+            }
+            if(target){
+              course(target,t,q);
+              const dist=p.distanceTo(q);
+              if(dist<250){
+                const torpedo=r()<.58&&dist>42&&t+2.8<Math.min(u.die,target.die);
+                const dur=torpedo?clamp(dist/68,1.45,2.75):clamp(dist/145,.42,.95);
+                if(t+dur<Math.min(u.die,target.die)){
+                  added.push({t,end:t+dur,gun:u,target,kind:torpedo?'missile':'bolt',
+                    side:r()<.5?-1:1,at:r.range(-.34,.34),bias:r.range(-.7,.7),bomber:torpedo});
+                }
+              }
+            }
+            t+=r.range(7.5,12.5);
+          }
+        }
+      }else{
+        for(let k=0;k<2;k++){
+          const u=row.members[k];
+          let t=Math.max(firstShot+1.2,u.arrive+6)+r.range(0,4.5);
+          while(t<Math.min(u.die,finale)-1.2){
+            fly(u,t,p);fwd.copy(u.vel).normalize();
+            const pool=row.prey?.members||enemy.wings;
+            let best=-Infinity,prey=null,bestDist=0;
+            for(const foe of pool){
+              if(foe.arrive+1>t||foe.die<=t+.65)continue;
+              fly(foe,t+.45,q);delta.subVectors(q,p);
+              const d=delta.length();
+              if(d<10||d>135)continue;
+              const dot=fwd.dot(delta.divideScalar(d));
+              if(dot<.42)continue;
+              const score=dot-d*.005;
+              if(score>best){best=score;prey=foe;bestDist=d;}
+            }
+            if(prey){
+              const dur=clamp(bestDist/165,.28,.62);
+              if(t+dur<Math.min(u.die,prey.die)){
+                added.push({t,end:t+dur,gun:u,target:prey,kind:'bolt',
+                  side:r()<.5?-1:1,at:0,bias:r.range(-.4,.4),intercept:true});
+              }
+            }
+            t+=r.range(6.8,11.5);
+          }
+        }
+      }
+    }
+  }
+  const all=[...w.events,...added];
+  // 2. Escort & hunting fighters shoot down non-scripted incoming enemy torpedoes mid-flight.
+  const shotDown=[],tPos=vec();
+  for(const e of all){
+    if(e.kind!=='missile'||e.system||e.kill||e.featured||e.cover||e.miss||e.field||e.end-e.t<1.25)continue;
+    if(r()>.34)continue;
+    const frac=r.range(.32,.62),tInt=e.t+(e.end-e.t)*frac;
+    if(tInt-e.t<.55||e.gun.die<=tInt||e.target.die<=tInt)continue;
+    if(e.gun.rank)course(e.gun,e.t,p);else fly(e.gun,e.t,p);
+    course(e.target,e.end,q);
+    delta.lerpVectors(p,q,frac);
+    const h=Math.sin(frac*Math.PI);
+    delta.y+=h*(e.bias*47+18);delta.z+=h*(e.side*38);
+    // Keep every mid-air torpedo shoot-down clearly outside ALL live ships' hulls.
+    let clear=true;
+    for(const s of w.ships){
+      if(s.arrive>tInt||s.die<tInt-1)continue;
+      course(s,Math.min(tInt,s.die),tPos);
+      const pad=s===e.target?s.length*.72+18:s.length*.65+14;
+      if(delta.distanceTo(tPos)<pad){clear=false;break;}
+    }
+    if(!clear)continue;
+    let defender=null,bestD=140;
+    for(const row of e.target.f.squadrons){
+      if(row.mission==='strike')continue;
+      for(const u of row.members){
+        if(u.arrive+2>tInt-.34||u.die<=tInt)continue;
+        fly(u,tInt-.34,p);
+        const d=p.distanceTo(delta);
+        if(d<bestD){bestD=d;defender=u;}
+      }
+    }
+    if(defender){
+      e.end=tInt;e.miss=vec();e.interceptPos=delta.clone();e.shotDown=true;
+      shotDown.push({t:tInt-.34,end:tInt,gun:defender,target:e.gun,kind:'bolt',
+        side:1,at:0,bias:0,miss:vec(),interceptPos:delta.clone(),intercept:true});
+    }
+  }
+  w.events=[...all,...shotDown].sort((a,b)=>a.t-b.t);
 }
 // A rare gravity torpedo and a collapsing drive use the same local field.
 // Times, centres and capture radii are part of the seeded encounter.

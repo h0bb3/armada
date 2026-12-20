@@ -22,7 +22,8 @@ export function bindGuns(u,battery){
   if(!cut)return;
   const {center,time,radius}=cut;
   cut.guns=u.model.pivots.map((base,index)=>{
-    if(base.distanceTo(center)>radius+battery.barrel+.024)return null;
+    const gunModel=Array.isArray(battery)?battery[index]:battery;
+    if(base.distanceTo(center)>radius+gunModel.barrel+.024)return null;
     const yaw=cut.bow?Math.sign(base.y*base.z)*.59:0;
     const pitch=cut.bow?-.14:.026;
     const race=new Quaternion().setFromAxisAngle(vec(1,0,0),base.y<0?Math.PI:0)
@@ -30,7 +31,7 @@ export function bindGuns(u,battery){
     const tube=race.clone().multiply(new Quaternion().setFromAxisAngle(vec(0,0,1),pitch));
     const local=q=>center.clone().sub(base).applyQuaternion(q.clone().invert());
     const clip=local(tube);
-    const foot=contact(battery.base.geo,local(race)),bore=contact(battery.geo,clip);
+    const foot=contact(gunModel.base.geo,local(race)),bore=contact(gunModel.geo,clip);
     const d=Math.min(foot,bore);
     if(d>radius)return null;
     function at(distance){

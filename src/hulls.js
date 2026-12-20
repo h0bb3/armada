@@ -90,7 +90,7 @@ class Yard{
     geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     geo.setAttribute('tear',new T.Float32BufferAttribute(this.tear,4));
-    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim};
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp};
   }
 }
 function human(yard,f,rank,r){
@@ -203,6 +203,18 @@ function human(yard,f,rank,r){
     box(.283,s*(fore-.026),0,.079,.019,.071,paint,.55);
     yard.mounts.push([.283,s*fore,0]);
   }
+  // Outboard torpedo / missile launcher ramps bolted flush to each hull class's flank/sponson.
+  const cellGlow=new T.Color(0xff9f45).multiplyScalar(2.4);
+  const rampZ=rank===3?.176:rank===4?.166:beam(.155)*.92+(rank===2?.014:0);
+  const rampY=rank===3?.061:rank===4?.044:height(.155)*.38;
+  yard.ramp=[.194,rampY+.014,rampZ];
+  for(const side of [-1,1]){
+    const z=side*rampZ;
+    box(.155,rampY,z*.62,.068,.024,Math.abs(z)*.85,iron,.5);
+    box(.155,rampY+.006,z,.074,.026,.028,iron,.5);
+    box(.166,rampY+.014,z,.054,.016,.024,mark,.55);
+    for(let c=0;c<3;c++)box(.194,rampY+.014,z+side*(c-1)*.0065,.006,.008,.0045,cellGlow);
+  }
 }
 function alien(yard,f,rank,r){
   const loft=yard.loft.bind(yard);
@@ -255,6 +267,14 @@ function alien(yard,f,rank,r){
     }
     const e=wing(.16);
     yard.engine(e[0]-.035,e[1]-.016,e[2]*.86,rank===1?.034:.044,f.color,true);
+    // Sculpted torpedo launch pod seated directly onto each scimitar wing for every rank.
+    const pod=wing(.62),podGlow=f.color.clone().lerp(new T.Color(0xb884ff),.55).multiplyScalar(2.4);
+    const podY=pod[1]+pod[3]*.24,podZ=pod[2];
+    if(s>0)yard.ramp=[pod[0]+.042,podY+.006,Math.abs(podZ)];
+    loft([[pod[0]-.042,podY-.006,podZ,.024,.032],[pod[0]+.005,podY+.006,podZ,.03,.038],
+      [pod[0]+.042,podY+.005,podZ,.014,.022]],brass,.48,8);
+    yard.box(pod[0],pod[1]+pod[3]*.06,podZ,.056,Math.max(.024,pod[3]*.55),.024,ribs,.5);
+    yard.box(pod[0]+.036,podY+.006,podZ,.014,.009,.016,podGlow,.5);
     for(let i=0;i<(rank===4?3:2);i++){
       const dx=i*.106;
       // Two swept bridges connect the fuselage to the wings, framing the void.
@@ -317,69 +337,170 @@ function alien(yard,f,rank,r){
     yard.mounts.push([.268,up*.071,0]);
   }
 }
-function fighter(yard,f,distant){
+function fighter(yard,f,distant,bomber=false){
   const loft=yard.loft.bind(yard),c=f.family?warm:armor;
   const n=distant?4:8;
-  loft([[-.445,0,0,.112,.206],[-.155,.008,0,.16,.212],[.542,.014,0,.021,.032]],steel,.52,n);
+  const bodyW=bomber?.31:.206,bodyH=bomber?.165:.112;
+  loft([[-.445,0,0,bodyH,bodyW],[-.155,.012,0,bodyH*1.38,bodyW*1.08],[.51,.014,0,bomber?.058:.021,bomber?.09:.032]],steel,.52,n);
   for(const s of [-1,1]){
     if(f.family){
-      loft([[-.426,.073,s*.418,.019,.012],[-.22,.025,s*.255,.067,.312],[.02,-.005,s*.146,.079,.261],
+      loft([[-.426,.073,s*(bomber?.49:.418),.019,.012],[-.22,.025,s*(bomber?.32:.255),.067,bomber?.38:.312],[.02,-.005,s*.146,.079,.261],
         [.29,-.006,s*.12,.028,.081],[.43,0,s*.102,.004,.013]],c,.48,n);
     }else{
-      loft([[-.364,.002,s*.237,.038,.403],[.196,.013,s*.105,.028,.067]],c,.57,4);
-      loft([[-.462,.116,s*.144,.174,.021],[-.088,.035,s*.095,.068,.04]],steel,.54,4);
+      loft([[-.364,.002,s*(bomber?.31:.237),.038,bomber?.48:.403],[.196,.013,s*(bomber?.14:.105),.028,.067]],c,.57,4);
+      loft([[-.462,.116,s*(bomber?.19:.144),.174,.021],[-.088,.035,s*.095,.068,.04]],steel,.54,4);
     }
     if(!distant){
-      loft([[-.433,.013,s*.112,.114,.117],[.11,.018,s*.099,.066,.059]],iron,.52);
-      yard.box(-.243,.014,s*.111,.23,.112,.125,c,.53);
-      yard.box(-.446,.013,s*.112,.016,.064,.077,f.color.clone().multiplyScalar(4),.49);
+      loft([[-.433,.013,s*(bomber?.145:.112),.114,.117],[.11,.018,s*(bomber?.125:.099),.066,.059]],iron,.52);
+      yard.box(-.243,.014,s*(bomber?.145:.111),.23,.112,.125,c,.53);
+      yard.box(-.446,.013,s*(bomber?.145:.112),.016,.064,.077,f.color.clone().multiplyScalar(4),.49);
       yard.tube(.157,-.012,s*.19,.28,.018,carbon,6);
-      yard.engines.push({x:-.45,y:.013,z:s*.112,size:.076});
+      if(bomber){
+        // Heavy underwing torpedo pods + dorsal twin ordnance bays & fins (distinct from above and below).
+        yard.tube(.05,-.072,s*.24,.42,.084,iron,8);
+        yard.tube(.26,-.072,s*.24,.06,.058,f.color.clone().multiplyScalar(3.4),8);
+        yard.box(-.04,.078,s*.115,.44,.075,.098,f.family?brass:enamel,.5);
+        yard.box(.16,.082,s*.115,.06,.032,.046,f.color.clone().multiplyScalar(2.6),.4);
+        yard.box(-.34,.115,s*.26,.18,.13,.022,steel,.45);
+      }
+      yard.engines.push({x:-.45,y:.013,z:s*(bomber?.145:.112),size:bomber?.096:.076});
     }
   }
   if(!distant)loft([[-.154,.071,0,.047,.089],[.025,.086,0,.115,.126],[.258,.037,0,.034,.054]],shadow,.52);
 }
-export function design(w,f,rank,distant=false){
+export function design(w,f,rank,distant=false,bomber=false){
   const yard=new Yard(rank?bulkheads(f,rank):null,rank>=3?.009:.016),r=random(w.seed+'/yard/'+f.side+'/'+rank);
   yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
   yard.sections=[];
-  if(!rank)fighter(yard,f,distant);
+  if(!rank)fighter(yard,f,distant,bomber);
   else if(f.family)alien(yard,f,rank,r);
   else human(yard,f,rank,r);
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));
   if(yard.cut)yard.rim=lineCavity(yard,yard.cut);
   return yard.finish();
 }
-export function cannon(f){
+export function turretKinds(f){
+  return f.family?['plasma','ion','lance','plasma','ion','lance']:['cannon','flak','rail','cannon','flak','rail'];
+}
+export function cannon(f,kind=f.family?'plasma':'cannon'){
   const base=new Yard(false),y=new Yard(false);
-  const barrel=f.family?.079:.072;
   const c=f.family?warm:steel;
-  // A low rotating race, two trunnion cheeks and an open elevation slot.
-  function race(y,r,h,mat){
-    for(let i=0;i<20;i++){
-      const segment=(j,b)=>vec(r*Math.cos(j*TAU/20),y+b*h,r*Math.sin(j*TAU/20));
+  const barrels={cannon:.072,rail:.092,flak:.052,plasma:.076,ion:.060,lance:.090};
+  const barrel=barrels[kind]??(f.family?.079:.072);
+  const glow={
+    cannon:new T.Color(0xffaa44).multiplyScalar(2.6),
+    rail:new T.Color(0x9ad8ff).multiplyScalar(3.4),
+    flak:new T.Color(0xff9636).multiplyScalar(2.6),
+    plasma:f.color.clone().multiplyScalar(3.2),
+    ion:new T.Color(0x6ce8ff).multiplyScalar(3.5),
+    lance:f.color.clone().lerp(new T.Color(1,1,1),.35).multiplyScalar(3.8),
+  }[kind]??f.color.clone().multiplyScalar(2.8);
+
+  // Rotating turret race + weapon-specific cupola/dome silhouette.
+  function race(y0,rad,h,mat,segs=20){
+    for(let i=0;i<segs;i++){
+      const segment=(j,b)=>vec(rad*Math.cos(j*TAU/segs),y0+b*h,rad*Math.sin(j*TAU/segs));
       base.poly([segment(i,0),segment(i,1),segment(i+1,1),segment(i+1,0)],mat);
-      base.poly([vec(0,y+h,0),segment(i+1,1),segment(i,1)],mat);
+      base.poly([vec(0,y0+h,0),segment(i+1,1),segment(i,1)],mat);
     }
   }
-  race(-.022,.031,.009,iron);race(-.013,.028,.005,c);race(-.008,.026,.003,carbon);
-  base.box(-.012,-.003,0,.025,.02,.048,c,.47);
+  const rad=kind==='rail'||kind==='lance'?.034:kind==='flak'||kind==='ion'?.032:.031;
+  race(-.022,rad,.009,iron);race(-.013,rad*.9,.005,c);race(-.008,rad*.82,.003,carbon);
+
+  if(kind==='rail'){
+    // Low heavy electromagnetic breech housing + twin long glowing accelerator rails.
+    base.box(-.016,-.001,0,.042,.022,.054,iron,.45);
+    base.box(-.02,.011,0,.028,.009,.042,c,.5);
+    for(const side of [-1,1]){
+      base.loft([[-.024,-.002,side*.024,.02,.01],[.008,.002,side*.024,.028,.012],[.02,-.002,side*.024,.016,.009]],c,.55,8);
+      const z=side*.0105;
+      y.box(.016,0,z,.042,.018,.013,iron,.4);
+      y.box((barrel+.024)/2,.0045,z,barrel-.024,.0055,.0065,steel,.3);
+      y.box((barrel+.024)/2,-.0045,z,barrel-.024,.0055,.0065,steel,.3);
+      y.box((barrel+.024)/2,0,z,barrel-.028,.0032,.0036,glow);
+      for(let k=0;k<4;k++){
+        const cx=.038+k*.017;
+        y.box(cx,0,z,.005,.014,.012,k%2?armor:glow,.4);
+      }
+    }
+  }else if(kind==='flak'){
+    // Wide faceted AA cupola dome + quad short rotary barrels.
+    race(-.005,.029,.013,c,10);
+    race(.008,.021,.008,iron,10);
+    base.box(-.015,.018,0,.01,.011,.005,steel);
+    base.box(-.015,.022,0,.005,.004,.018,armor);
+    base.box(-.013,.022,0,.004,.003,.008,glow.clone().multiplyScalar(.45));
+    for(const side of [-1,1]){
+      base.box(-.004,.002,side*.029,.024,.017,.012,iron,.5);
+      for(const dy of [-.006,.006]){
+        const z=side*.0095;
+        y.tube(.014,dy,z,.024,.009,carbon,8);
+        y.tube((barrel+.018)/2,dy,z,barrel-.018,.0056,iron,8);
+        y.tube(barrel-.003,dy,z,.008,.008,steel,8);
+      }
+      y.box(.014,0,side*.016,.016,.008,.004,glow);
+    }
+  }else if(kind==='lance'){
+    // Sleek elongated focusing spire with open luminous beam chamber.
+    base.loft([[-.032,-.002,0,.022,.042],[-.005,.008,0,.03,.05],[.024,-.002,0,.018,.032]],c,.48,10);
+    base.box(-.014,.017,0,.032,.008,.02,brass,.5);
+    y.box(.016,0,0,.042,.022,.028,iron,.48);
+    y.tube(.038,0,0,.046,.011,glow,10);
+    for(const side of [-1,1]){
+      const z=side*.0115;
+      y.loft([[.018,0,z,.016,.008],[.056,0,z*.95,.011,.006],[barrel,0,z*.72,.006,.004]],brass,.45,8);
+      y.box(.052,0,z*.55,.058,.0035,.0035,glow);
+    }
+  }else if(kind==='ion'){
+    // Bulbous domed ion emitter with concentric capacitor rings and glowing cyan core.
+    race(-.006,.030,.015,c,12);
+    race(.009,.022,.011,brass,12);
+    race(.020,.012,.006,glow,12);
+    y.tube(.014,0,0,.032,.024,iron,12);
+    for(let k=0;k<3;k++){
+      const x=.024+k*.012,d=.025-k*.004;
+      y.tube(x,0,0,.005,d,k===1?glow:brass,12);
+    }
+    for(const side of [-1,1]){
+      const z=side*.011;
+      y.tube(barrel*.62,0,z,barrel*.68,.0065,iron,8);
+      y.tube(barrel-.005,0,z,.01,.0095,glow,8);
+    }
+    y.tube(barrel*.55,.011,0,barrel*.6,.006,steel,8);
+  }else if(kind==='plasma'){
+    // Sculpted alien armored twin-tube plasma projector with glowing flank conduits.
+    base.loft([[-.028,-.002,0,.024,.052],[.0,.006,0,.032,.056],[.018,-.002,0,.02,.042]],c,.5,10);
+    for(const side of [-1,1]){
+      base.box(-.006,.012,side*.022,.028,.007,.007,glow);
+      const z=side*.0105;
+      y.tube(.014,0,z,.038,.016,carbon,10);
+      y.tube(.030,0,z,.022,.017,brass,10);
+      y.tube((barrel+.032)/2,0,z,barrel-.032,.0095,iron,10);
+      y.tube(barrel-.007,0,z,.014,.013,c,10);
+      y.tube(barrel-.001,0,z,.004,.009,glow,10);
+    }
+  }else{
+    // Heavy human twin-barrel naval cannon turret with boxy armored cupola.
+    base.box(-.014,.002,0,.036,.024,.054,c,.45);
+    base.box(-.022,.012,0,.018,.009,.036,iron,.5);
+    for(const side of [-1,1]){
+      base.loft([[-.022,-.002,side*.024,.02,.01],[.002,.001,side*.024,.032,.013],
+        [.016,-.003,side*.024,.018,.009]],c,.6,8);
+      base.box(-.014,.009,side*.021,.018,.004,.007,glow);
+      const z=side*.0097;
+      y.tube(.012,0,z,.036,.015,carbon,10);
+      y.tube(.026,0,z,.021,.016,armor,10);
+      y.tube((barrel+.032)/2,0,z,barrel-.032,.0085,iron,10);
+      y.tube(barrel-.006,0,z,.012,.012,steel,10);
+      y.tube(barrel,0,z,.003,.008,shadow,10);
+    }
+  }
+  // Gravity-cut end-cap fans per bore (zones -91, -92 kept outside collision checks).
   for(const side of [-1,1]){
-    base.loft([[-.02,-.002,side*.022,.018,.009],[.002,0,side*.022,.031,.012],
-      [.016,-.003,side*.022,.018,.009]],c,.6,8);
-    base.box(-.014,.008,side*.019,.016,.004,.008,iron);
-    const z=side*.0097;
-    y.tube(.012,0,z,.036,.014,carbon,10);
-    y.tube(.026,0,z,.021,.015,f.family?brass:armor,10);
-    y.tube((barrel+.032)/2,0,z,barrel-.032,.008,iron,10);
-    y.tube(barrel-.006,0,z,.012,.011,steel,10);
-    y.tube(barrel,0,z,.003,.008,shadow,10);
-    // A fan per bore. The vertex shader stretches it onto the near side
-    // of a gravity cut only while that sphere crosses the barrel.
     for(let i=0;i<10;i++){
       const rim=j=>vec(barrel,Math.cos((j+.5)*TAU/10),Math.sin((j+.5)*TAU/10));
       y.poly([vec(barrel,0,0),rim(i),rim(i+1)],iron,side<0?-91:-92);
     }
   }
-  return {...y.finish(),base:base.finish(),barrel};
+  return {...y.finish(),base:base.finish(),barrel,kind};
 }
