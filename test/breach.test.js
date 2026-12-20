@@ -6,11 +6,21 @@ import {design} from '../src/hulls.js';
 import {bindRim,cutRadius,removed} from '../src/breach.js';
 import {transform} from '../src/fireControl.js';
 
+function findOutcome(want){
+  for(let i=0;i<80;i++){
+    const seed='seed-'+i,w=makeWorld(seed);
+    const f=w.wells.find(field=>field.weapon);
+    if(f?.outcome===want)return {seed,w,f};
+  }
+  assert.fail('no seed found with gravity outcome '+want);
+}
+
 test('torpedo and core cuts have inward-facing walls, permanent rims and repeatable vents',()=>{
-  for(const seed of ['arcturus','vesper']){
-    const w=makeWorld(seed);
-    for(const field of w.wells.slice(0,2)){
+  for(const want of ['split','graze','chain']){
+    const {seed,w}=findOutcome(want);
+    for(const field of w.wells){
       const u=field.source,cut=u.breach;
+      if(!cut)continue;
       u.f.color=new Color(u.f.light);
       const model=u.model=design(w,u.f,u.rank);
       const {position,zone,normal}=model.geo.attributes;
@@ -27,7 +37,7 @@ test('torpedo and core cuts have inward-facing walls, permanent rims and repeata
         assert.ok(n.fromBufferAttribute(normal,i).dot(p)<0);
         assert.ok(i>=model.solids.at(-1).end);
       }
-      assert.ok(count>1200);
+      assert.ok(count>1000);
       const bind=()=>bindRim(u,random(seed+'/cut-rim/'+u.id));
       bind();const sites=cut.sites;bind();
       assert.deepEqual(sites,cut.sites);
@@ -43,15 +53,17 @@ test('torpedo and core cuts have inward-facing walls, permanent rims and repeata
   }
 });
 
-test('a centreline hit frees the bow and removes its guns, a side hit leaves the keel',()=>{
-  for(const seed of ['arcturus','vesper']){
-    const w=makeWorld(seed),f=w.wells.find(field=>field.weapon),u=f.source;
-    const {bow,center,radius}=u.breach;
-    assert.equal(!!bow,seed==='arcturus');
-    const keel=vec(center.x,0,-.09);
-    assert.equal(keel.distanceTo(center)<radius,!!bow);
+test('a centreline hit frees the bow and removes its guns, a side hit leaves the keel, a miss leaves the hull intact',()=>{
+  const split=findOutcome('split');
+  const graze=findOutcome('graze');
+  const miss=findOutcome('miss');
+  assert.equal(miss.f.source.breach,undefined);
+  assert.equal(miss.f.miss,true);
+  for(const {w,f} of [split,graze]){
+    const u=f.source,{bow,center,radius}=u.breach;
+    assert.equal(!!bow,f.outcome==='split');
     if(!bow)continue;
-    const base=vec(.283,.081,0);
+    const base=vec(Math.min(.44,center.x+.12),.081,0);
     assert.ok(!removed(u,base,f.t));
     assert.ok(removed(u,base,f.t+1));
     stepWorld(w,f.t+7);

@@ -4,12 +4,15 @@ import {zoneAt} from './fracture.js';
 const v=(x,y,z)=>new Vector3(x,y,z);
 const {smoothstep}=MathUtils;
 export const openingTime=.86;
-export function breach(ship,time,weapon){
+export function breach(ship,time,weapon,opts={}){
   // A glancing hit leaves the far gallery intact. A hit on the centreline
-  // of the doomed flagship severs the entire keel without changing the victor.
-  const split=weapon&&Number.isFinite(ship.die);
-  const center=weapon?(split?v(.204,.006,0):v(.204,.038,.123)):v(-.19,0,0);
-  return {center,time,radius:split?.181:weapon?.174:.165,
+  // of a doomed ship severs the entire keel without changing the victor.
+  const split=opts.split!==undefined?Boolean(opts.split):(weapon&&Number.isFinite(ship.die));
+  const center=opts.center?opts.center.clone():(weapon?(split?v(.204,.006,0):v(.204,.038,.123)):v(-.19,0,0));
+  const radius=opts.radius??(split?.181:weapon?.174:.165);
+  const tumble=(opts.axis?opts.axis.clone():v(.56,.82,-.48)).normalize();
+  const drift=opts.drift?opts.drift.clone():v(.009,.018,.011);
+  return {center,time,radius,axis:tumble,drift,
     bow:split?{pos:v(),rot:new Quaternion(),length:ship.length}:null};
 }
 export function cutRadius(cut,t){
@@ -20,17 +23,21 @@ export function removed(u,p,t){
   return !!cut&&t>cut.time&&(p.distanceToSquared(cut.center)<cutRadius(cut,t)**2||
     (cut.bow&&t>=cut.time+openingTime&&p.x>cut.center.x));
 }
-const axis=v(.56,.82,-.48).normalize(),turn=new Quaternion();
+const defaultAxis=v(.56,.82,-.48).normalize(),turn=new Quaternion();
 export function moveBow(u,t){
-  const {bow,time}=u.breach;
+  const cut=u.breach,{bow,time}=cut;
   const dt=Math.max(0,t-time-openingTime);
   const travel=dt-.7*(1-Math.exp(-dt/.7));
   const spin=.21*Math.log1p(travel*.89)+.022*travel;
-  turn.setFromAxisAngle(axis,spin);
+  turn.setFromAxisAngle(cut.axis||defaultAxis,spin);
   bow.rot.copy(u.rot).multiply(turn);
   // Pivot about the detached bow's own centre of mass, at constant scale.
-  bow.pos.set(-.42,0,0).applyQuaternion(turn);
-  bow.pos.x+=.42+.009*travel;bow.pos.y+=.018*travel;bow.pos.z+=.011*travel;
+  const pivot=(cut.center.x+.55)*.55;
+  const drift=cut.drift;
+  bow.pos.set(-pivot,0,0).applyQuaternion(turn);
+  bow.pos.x+=pivot+(drift?drift.x:.009)*travel;
+  bow.pos.y+=(drift?drift.y:.018)*travel;
+  bow.pos.z+=(drift?drift.z:.011)*travel;
   bow.pos.multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
 

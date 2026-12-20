@@ -265,10 +265,14 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
         caption=L('Shields collapsing','Skölden kollapsar');
       point.copy(e.hit.localB).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
     }else if(mode==='retreat'){
-      u=w.fleets[1-w.winner].ships[0];from=89.4;to=94;
+      u=w.fleets[1-w.winner].ships[0];
+      const base=Number.isFinite(u.f.blackout)?u.f.blackout+1.6:89.4;
+      from=base;to=base+4.6;
       point.copy(u.pos);caption=L('Withdrawing','Drar sig undan');
     }else if(pilot){
-      u=pilot;from=t<34?25.5:t<80?70.5:99.5;to=from+3.4;
+      u=pilot;
+      const win=w.escortWindows?.find(slot=>t>=slot[0]&&t<slot[1]);
+      from=win?win[0]+.5:(t<34?25.5:t<80?70.5:99.5);to=from+3.4;
       const home=u.row.home;
       const linked=t<Math.min(home.die,home.link.down,u.f.blackout);
       caption=linked?missions[u.row.mission]:L('Link lost','Kontakt förlorad');
@@ -302,7 +306,8 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     if(!scrub){
       $('seek').value=String(t);$('seek').style.setProperty('--elapsed',100*t/timeEnd+'%');
     }
-    const won=t>finale+3.72&&t<168.1;
+    const endAt=w.finale??finale,departAt=w.departBase??168.1;
+    const won=t>endAt+3.72&&t<departAt;
     if(won!==showEnd){
       showEnd=won;
       victory.firstElementChild.textContent=won?w.name:'';

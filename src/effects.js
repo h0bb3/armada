@@ -417,7 +417,9 @@ export function effects(scene,w,randomMap) {
   }
   const intact={q:new T.Quaternion(),offset:vec()};
   function burnRim(field,t,low){
-    const u=field.source,cut=u.breach,age=t-cut.time;
+    const u=field.source,cut=field.miss?null:u.breach;
+    if(!cut)return;
+    const age=t-cut.time;
     if(age>=0&&age<2.4)for(const gun of cut.guns){
       if(!gun)continue;
       const dt=t-(isFinite(gun.release)?gun.release:gun.hit);
@@ -463,17 +465,19 @@ export function effects(scene,w,randomMap) {
       sphere.visible=true;sphere.position.copy(field.p);sphere.scale.setScalar(R*.164*strength);
       dot(field.p,R*.34*strength,gold,1.93,5,age,field.source.id);
     }
-    if(!field.weapon){
-      // Ionised edges and debris streaks stream out of the breach.
-      for(let j=0;j<68;j++){
+    if(!field.weapon||field.miss||!field.source.breach){
+      // Ionised edges and orbital filaments stream into the singularity.
+      const count=field.weapon?96:68;
+      for(let j=0;j<count;j++){
         const d=shards[j],q=(age*.53+d.delay*2.1)%1;
-        const theta=d.spin+2.6*q*q,dist=R*(.17+.28*(1-q*q)*d.power);
+        const theta=d.spin+2.6*q*q,dist=R*(.17+(field.weapon?.52:.28)*(1-q*q)*d.power);
         v.set(Math.cos(theta),Math.sin(theta)*.44,d.dir.z*.81).applyQuaternion(field.source.rot);
         a.copy(field.p).addScaledVector(v,dist);
         v.set(Math.cos(theta+.112),Math.sin(theta+.112)*.44,d.dir.z*.8).applyQuaternion(field.source.rot);
         b.copy(field.p).addScaledVector(v,dist*.89);
-        line(a,b,.19,d.power>.87?gold:ice,strength*2.2*q,1);
-        dot(a,.67*d.power,gold,strength*1.74);
+        const col=field.weapon?(j%3===0?lilac:d.power>.9?gold:ice):(d.power>.87?gold:ice);
+        line(a,b,field.weapon?.24:.19,col,strength*(field.weapon?2.5:2.2)*q,1);
+        dot(a,(field.weapon?.84:.67)*d.power,j%4===0&&field.weapon?lilac:gold,strength*1.74);
       }
       return;
     }

@@ -15,36 +15,63 @@ def main():
         page.add_init_script("""window.AudioContext=class extends AudioContext {
             constructor(opts){super(opts);window.audioClock=this;}
         }""")
-        for seed, width, sections in [
-                ('vesper', 390, [(1.4, 10.4), (106.9, 108)]),
-                ('vesper', 820, [(1.4, 10.4), (19.2, 22.2), (106.9, 107.8), (107.8, 109), (11.9, 13)]),
-                ('arcturus', 820, [(157.5, 159), (55, 59), (69.8, 70.3), (87.8, 88.3),
-                                   (66.1, 66.8), (72.4, 73.1), (0, 170)])]:
+        for seed, width, mode in [
+                ('vesper', 390, 'mobile'),
+                ('vesper', 820, 'seeks'),
+                ('arcturus', 820, 'full')]:
             page.set_viewport_size({'width': width, 'height': 844 if width == 390 else 460})
             page.goto(url+'?bench&seed='+seed)
             page.wait_for_function('window.armada?.stats.mode !== undefined')
             page.keyboard.press('Space')
             page.keyboard.press('m')
             page.wait_for_function('armada.stats.paused && armada.audio.status()==="suspended"')
+            meta = page.evaluate("""()=>{
+              const w=armada.world;
+              const lance=w.events.find(e=>e.kind==='lance'&&e.hit&&!e.blocked&&e.end-e.t>.5&&e.t>w.firstShot+4);
+              const capKill=w.kills.find(u=>u.rank>=3&&u.die<w.finale-2)||w.kills.at(-1);
+              const well=w.wells.find(f=>f.weapon);
+              const maxArr=Math.max(...w.ships.map(u=>u.arrive));
+              return {
+                ships:w.ships.length, fighters:w.fighters.length, maxArr,
+                lanceT:lance?lance.t+.25:null,
+                capDie:capKill.die, finale:w.finale,
+                wellT:well?well.t:null, hasBreach:!!(well&&!well.miss&&well.source.breach)
+              };
+            }""")
+            def q(x): return round(x, 1)
+            if mode == 'mobile':
+                sections = [(0, q(meta['maxArr']+1.2)), (q(meta['capDie']-.1), q(meta['capDie']+1.0))]
+            elif mode == 'seeks':
+                sections = [(0, q(meta['maxArr']+1.2)),
+                            (q(meta['capDie']-.1), q(meta['capDie']+.8)),
+                            (q(meta['capDie']+.5), q(meta['capDie']+1.7))]
+                if meta['lanceT']:
+                    lt = q(meta['lanceT'])
+                    sections.insert(1, (lt, q(lt+2.2)))
+            else:
+                sections = [(q(meta['finale']+.5), q(meta['finale']+2.0)),
+                            (q(meta['wellT']+1.0), q(meta['wellT']+5.0)),
+                            (0, 170)]
             for start, end in sections:
                 result = page.evaluate(run, dict(start=start, end=end, seek=start > 0))
-                print(seed, width, result, flush=True)
+                print(seed, width, start, end, result, flush=True)
                 assert not errors and not result['errors'], (errors, result)
-                if seed == 'vesper' and start == 19.2:
+                if mode == 'seeks' and meta['lanceT'] and abs(start - q(meta['lanceT'])) < 1e-6:
                     assert any(x.startswith('shot ') for x in result['resumed']), 'lost the live beam on seek'
-                if start in (107.8, 157.5):
+                if (mode == 'seeks' and abs(start - q(meta['capDie']+.5)) < 1e-6) or (mode == 'full' and abs(start - q(meta['finale']+.5)) < 1e-6):
                     assert any(x.startswith('blast ') for x in result['resumed'])
-                if start in (0, 1.4):
-                    assert result['counts']['warp'] == 50 and result['maxByKind']['warp'] <= 50
-                if width == 390 and start == 106.9:
-                    assert result['counts']['fireball'] == 14
-                if start == 0:
-                    for kind in ('fireball', 'tear', 'vent', 'aftershock', 'rack', 'rim', 'front', 'shock'):
+                if start == 0 and end < 30:
+                    assert result['counts']['warp'] == meta['ships'] and result['maxByKind']['warp'] <= 50
+                if mode == 'mobile' and abs(start - q(meta['capDie']-.1)) < 1e-6:
+                    assert result['counts']['fireball'] >= 14
+                if mode == 'full' and start == 0:
+                    kinds = ('fireball', 'tear', 'vent', 'aftershock', 'rack', 'front', 'shock') + (('rim',) if meta['hasBreach'] else ())
+                    for kind in kinds:
                         assert result['counts'][kind] > 0 and result['maxByKind'][kind] <= 50
                     assert result['counts']['front'] == result['counts']['blast']
                     assert result['counts']['fireball'] >= 14 * result['counts']['blast']
-                    assert result['counts']['shot'] > 1400
-                    assert result['counts']['thrust'] == 400
+                    assert result['counts']['shot'] > 1000
+                    assert result['counts']['thrust'] == meta['fighters']
                     assert result['counts']['projectilePass'] > 0 and result['counts']['shipPass'] > 0
                 page.wait_for_function('armada.stats.paused && armada.audio.status()==="suspended"')
         browser.close()

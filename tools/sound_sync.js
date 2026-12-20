@@ -14,15 +14,19 @@ async ({start,end,seek})=>{
       add(e.t+dt,'shot',e.gun);
       if(i&&burst)continue;
       if(e.miss&&e.kind==='missile')add(e.end+dt,'burst',e.target);
-      if(!e.miss&&!e.shield?.deflect)add(e.kind==='lance'?e.t:e.end+dt,'hit',e.target);
+      if(!e.miss&&!e.missedField&&!e.shield?.deflect)add(e.kind==='lance'?e.t:e.end+dt,'hit',e.target);
     }
     if(e.shield){
       add(e.shield.at,'shield',e.target);
       if(e.shield.collapse)add(e.shield.at,'collapse',e.target);
     }
   }
+  const carriers=w.ships.filter(u=>u.rank===4&&u.arrive>=0).sort((a,b)=>a.arrive-b.arrive);
   for(const u of w.ships){
-    if(u.rank===4)add(u.arrive<4?0:u.arrive-1.15,u.arrive<4?'intake':'crossing',u);
+    if(u.rank===4&&u.arrive>=0){
+      if(u===carriers[0]&&u.arrive<4)add(0,'intake',u);
+      else add(Math.max(.4,u.arrive-1.15),'crossing',u);
+    }
     add(u.arrive,'warp',u);add(u.depart,'exit',u);
     const cut=u.breach;
     function removed(p,t){
@@ -55,10 +59,11 @@ async ({start,end,seek})=>{
   }
   for(const c of w.collisions)add(c.t,'collision',c.u);
   for(const f of w.wells){
-    const u=f.source,cut=u.breach;
+    const u=f.source,cut=f.miss?null:u.breach;
     add(f.t,'well',u);add(f.t+(f.weapon?3.05:.72),'implode',u);
-    for(const g of cut.guns)if(g)add(isFinite(g.release)?g.release:g.hit,'battery',u);
-    for(const b of cut.sites)add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.cells[b.zone]);
+    if(!cut)continue;
+    for(const g of cut.guns??[])if(g)add(isFinite(g.release)?g.release:g.hit,'battery',u);
+    for(const b of cut.sites??[])add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.cells[b.zone]);
   }
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match

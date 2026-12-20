@@ -67,21 +67,45 @@ export function warpOffset(u,t){
   return -(left**3)*(1150+u.length*2);
 }
 export function makeWorld(seed) {
-  const r = random(seed), formation=random(seed+'/layout');
+  const r = random(seed), formation=random(seed+'/layout'), sc=random(seed+'/scenario');
   const catalog=random(seed+'/names'),inner=r.pick(sectors);
   const name=(catalog()<.34?inner:catalog.pick(outerSectors))+' '+r.pick(regions);
   const first = r.pick(houses);
   const winner = r()<.5?0:1, family = r()<.5?1:0;
+  const tempo = sc.pick(['ambush','escalation','siege','melee']);
+  const cfg = {
+    ambush:{first:[5.4,8.2],end:[139,149],warp:[[.75,1.85],[2.3,4.3]],bias:.74,winLoss:[.42,.60]},
+    melee:{first:[7.2,10.5],end:[143,154],warp:[[.95,2.2],[1.8,3.9]],bias:1.0,winLoss:[.48,.68]},
+    escalation:{first:[10.2,13.4],end:[150,158],warp:[[1.2,2.4],[4.8,7.3]],bias:1.28,winLoss:[.34,.55]},
+    siege:{first:[12.2,15.0],end:[154,160],warp:[[1.3,2.5],[5.5,8.2]],bias:1.55,winLoss:[.30,.48]}
+  }[tempo];
+  const worldFirst = +sc.range(...cfg.first).toFixed(2);
+  const worldFinale = +sc.range(...cfg.end).toFixed(2);
+  const departBase = +Math.min(168.4,worldFinale+7.6).toFixed(2);
+  const warpBases = [sc.range(...cfg.warp[0]),sc.range(...cfg.warp[1])];
+  if(sc()<.5)warpBases.reverse();
+  const plans=['pincer','spearhead','defense','swarm'];
+  const arrivals=['echelon','simultaneous','flanking'];
   const fleets = [0,1].map(side=>({
     side, sign:1-side*2, name:side?r.pick(houses.filter(h=>h!==first)):first,
     light:r.pick(side?hot:cold), family:family^side, sweep:r.range(.65,1.3),
-    arm:r.range(.82,1.14), fin:r.range(.85,1.35), ships:[], wings:[], squadrons:[]
+    arm:r.range(.82,1.14), fin:r.range(.85,1.35),
+    plan:sc.pick(plans), arrival:sc.pick(arrivals),
+    ships:[], wings:[], squadrons:[]
   }));
-  const world = {seed,name,fleets,winner,ships:[],fighters:[],kills:[],r:random(seed+'/sky')};
+  const world = {seed,name,fleets,winner,tempo,firstShot:worldFirst,finale:worldFinale,
+    departBase,ships:[],fighters:[],kills:[],r:random(seed+'/sky')};
   world.shards=fragments(seed);
   let uid=0;
   for(const f of fleets){
-    const s=f.sign;
+    const s=f.sign, won=winner===f.side;
+    const plan=f.plan;
+    const counts={
+      spearhead:{bb:2+Math.floor(sc()*3),cr:5+Math.floor(sc()*4),dd:8+Math.floor(sc()*6),sq:15+Math.floor(sc()*7)},
+      pincer:{bb:2+Math.floor(sc()*2),cr:6+Math.floor(sc()*4),dd:10+Math.floor(sc()*7),sq:17+Math.floor(sc()*7)},
+      defense:{bb:3+Math.floor(sc()*2),cr:5+Math.floor(sc()*4),dd:9+Math.floor(sc()*6),sq:15+Math.floor(sc()*6)},
+      swarm:{bb:1+Math.floor(sc()*2),cr:4+Math.floor(sc()*4),dd:12+Math.floor(sc()*7),sq:22+Math.floor(sc()*8)}
+    }[plan];
     const add=(rank,x,y,z,die)=>{
       const length=lengths[rank]*formation.range(.9,1.1);
       const ship = {id:uid++, f,rank, origin:vec(x*s,y,z*s), length,die,
@@ -91,23 +115,51 @@ export function makeWorld(seed) {
       if(die<timeEnd) world.kills.push(ship);
       return ship;
     };
-    const won = winner===f.side;
-    const carrier=add(4,-181,f.side?21:-12,86,won?Infinity:finale);
-    carrier.yaw=.32; carrier.length=208;
-    add(3,-255,57,-123,won?Infinity:137);
-    add(3,-187,-59,-69,won?118:107);
-    add(3,-325,formation.range(-64,-14),127,won?Infinity:144);
-    for(let i=0;i<7;i++){
-      const a=i/7*TAU+.6*f.side;
-      add(2,-formation.range(155,345),Math.sin(a)*98+formation.range(-12,12),Math.cos(a)*241,
-          won&&i%3===0?Infinity:27+14*i+formation.range(0,12));
+    const cx=plan==='spearhead'?-formation.range(164,196):plan==='defense'?-formation.range(212,248):-formation.range(184,234);
+    const cz=plan==='spearhead'?formation.range(-56,56):formation.range(-98,98);
+    const carrier=add(4,cx,formation.range(-24,28),cz,won?Infinity:worldFinale);
+    carrier.yaw=formation.range(.18,.38); carrier.length=208;
+    const winRate=sc.range(...cfg.winLoss);
+    const capWinStart=Math.max(worldFirst+24,tempo==='ambush'?36:tempo==='melee'?44:58);
+    const capWinEnd=worldFinale-7;
+    const winBbLoss=won?(sc()<.34?0:sc()<.78?1:Math.min(2,counts.bb-1)):counts.bb;
+    const bbDieTimes=[];
+    for(let i=0;i<winBbLoss;i++){
+      const frac=(i+.5)/Math.max(1,winBbLoss);
+      const tDie=lerp(capWinStart,capWinEnd,clamp(frac+formation.range(-.14,.14),.04,.96));
+      bbDieTimes.push(+tDie.toFixed(2));
     }
-    for(let i=0;i<14;i++){
-      const lane = i%2;
-      add(1,-formation.range(112,357),formation.range(-105,99),-255+Math.floor(i/2)*87+lane*42,
-          won&&i%5===0?Infinity:formation.range(21,146));
+    for(let i=0;i<counts.bb;i++){
+      const lane=counts.bb===1?0:((i/(counts.bb-1))*2-1);
+      const bx=plan==='spearhead'?-formation.range(166,254):plan==='defense'?-formation.range(218,302):-formation.range(185,318);
+      const bz=plan==='spearhead'?lane*formation.range(64,118)+formation.range(-18,18):
+        plan==='pincer'?(i%2?1:-1)*formation.range(118,225):
+        lane*formation.range(130,220)+formation.range(-24,24);
+      const by=formation.range(-66,66);
+      const die=i<bbDieTimes.length?bbDieTimes[i]:Infinity;
+      add(3,bx,by,bz,die);
     }
-    for(let j=0;j<25;j++) {
+    const shipTime=()=>lerp(worldFirst+8,worldFinale-3.5,clamp(formation()**cfg.bias,.02,.98));
+    for(let i=0;i<counts.cr;i++){
+      const a=i/counts.cr*TAU+.6*f.side;
+      const rx=plan==='spearhead'?-formation.range(135,285):plan==='defense'?-formation.range(185,335):-formation.range(145,340);
+      const rz=plan==='spearhead'?Math.cos(a)*165:plan==='pincer'?(i%2?1:-1)*formation.range(135,275):Math.cos(a)*245;
+      const ry=Math.sin(a)*96+formation.range(-14,14);
+      const die=won&&formation()>winRate?Infinity:shipTime();
+      add(2,rx,ry,rz,die);
+    }
+    for(let i=0;i<counts.dd;i++){
+      const lane=i%2,span=Math.max(1,Math.ceil(counts.dd/2)-1);
+      const frac=Math.floor(i/2)/span;
+      const dx=plan==='swarm'?-formation.range(98,295):plan==='defense'?-formation.range(160,348):-formation.range(115,350);
+      const dz=plan==='spearhead'?lerp(-165,165,frac)+lane*28:
+        plan==='pincer'?(lane?1:-1)*formation.range(125,285):
+        lerp(-255,255,frac)+lane*36;
+      const dy=formation.range(-104,100);
+      const die=won&&formation()>winRate?Infinity:shipTime();
+      add(1,dx,dy,dz,die);
+    }
+    for(let j=0;j<counts.sq;j++) {
       const row = {f, index:j, phase:formation()*TAU, speed:formation.range(.086,.172),
         high:formation.range(24,92), range:formation.range(72,235),
         y:formation.range(-65,67), z:formation.range(-204,204), bank:formation.range(0,TAU),
@@ -116,7 +168,7 @@ export function makeWorld(seed) {
         const wing = (k%2?1:-1)*Math.ceil(k/2);
         const unit = {id:uid++,f,row,k,wing,rank:0,pos:vec(),rot:new Quaternion(),vel:vec(),
           phase:formation()*TAU, length:lengths[0]*formation.range(.84,1.21),
-          die:won&&formation()<.48?Infinity:formation.range(12,154)};
+          die:won&&formation()<.48?Infinity:formation.range(worldFirst+4,worldFinale-2)};
         f.wings.push(unit); row.members.push(unit); world.fighters.push(unit);
       }
       f.squadrons.push(row);
@@ -127,40 +179,58 @@ export function makeWorld(seed) {
   }
   const staging=random(seed+'/arrival');
   for(const f of fleets){
+    const base=warpBases[f.side];
+    const capitals=f.ships.filter(u=>u.rank>=3);
     for(const [i,u] of f.ships.entries()){
-      const group=i===0?0:1+Math.floor((i-1)/5);
-      u.arrive=(f.side?6.75:1.55)+(group?group*.65+staging.range(-.19,.25):0);
+      if(i===0){u.arrive=base;continue;}
+      if(f.arrival==='simultaneous'){
+        u.arrive=Math.min(worldFirst-1.1,base+staging.range(.08,1.08));
+      }else if(f.arrival==='flanking'&&u.rank<=2&&i%3===0){
+        u.arrive=worldFirst+staging.range(2.2,10.8);
+      }else{
+        const group=1+Math.floor((i-1)/5);
+        u.arrive=Math.min(worldFirst-1.1,base+group*staging.range(.45,.72)+staging.range(-.12,.18));
+      }
+      if(u.die<timeEnd&&u.rank<4){
+        u.die=clamp(Math.max(u.die,u.arrive+15),u.arrive+15,worldFinale-2.2);
+      }
     }
+    const launchStart=Math.max(4.0,Math.min(worldFirst-1.4,base+6.5));
+    const launchStep=Math.min(3.4,(worldFinale-34-launchStart)/Math.max(1,f.squadrons.length));
     for(const row of f.squadrons){
-      row.launch=10.6+row.index*3.5+staging.range(0,1.1);
-      row.home=f.ships[row.index%4];
+      row.launch=launchStart+row.index*launchStep+staging.range(0,1.0);
+      row.home=capitals[row.index%capitals.length];
       row.side=row.index%2?1:-1;
       for(const fighter of row.members){
         fighter.arrive=row.launch+fighter.k*.17;
-        if(fighter.die!==Infinity)fighter.die=Math.max(fighter.die,fighter.arrive+staging.range(14,32));
+        if(fighter.die!==Infinity){
+          fighter.die=Math.min(worldFinale+1.5,Math.max(fighter.die,fighter.arrive+staging.range(12,28)));
+          if(fighter.die<=fighter.arrive+2)fighter.die=Math.min(timeEnd-2.5,fighter.arrive+10);
+        }
       }
     }
   }
   const exit=random(seed+'/departure');
   for(const u of [...world.ships,...world.fighters])u.depart=u.die<timeEnd?Infinity:
-    u.rank===4?168.1:u.rank?exit.range(165.1,167.9):exit.range(164.1,166.4);
+    u.rank===4?departBase:u.rank?exit.range(departBase-3.0,departBase-.2):exit.range(departBase-4.0,departBase-1.6);
   tactics(world,random(seed+'/tactics'));
-  const sc=random(seed+'/smallcraft');
+  const sc2=random(seed+'/smallcraft');
   for(const f of fleets){
     const heavy=fleets[1-f.side].ships.filter(u=>u.rank>=2);
     for(const row of f.squadrons){
       if(row.mission==='strike'){
-        row.target=sc.pick(heavy);
+        row.target=sc2.pick(heavy);
         for(const u of row.members){u.bomber=true;u.length*=1.38;}
       }
     }
   }
   separateFormations(world.ships);
+  planGravity(world);
   world.kills.sort((a,b)=>a.die-b.die);
   setupFailures(world);
   planFlights(world);
   world.events=salvos(world);
-  gravityTorpedo(world);
+  emitGravity(world);
   orders(world,random(seed+'/orders'));
   intercepts(world);
   batteries(world);
@@ -416,19 +486,20 @@ export function stepWorld(w,t){
 // Events are a time-indexed score. No random draws during rendering or on frame skips.
 function salvos(w) {
   const r=random(w.seed+'/guns'), events=[];
+  const startAt=w.firstShot, endAt=w.finale;
   for(const f of w.fleets){
     const opponents=w.fleets[1-f.side];
     for(const gun of [...f.ships,...f.wings.filter(u=>u.k===0)]){
       const large = gun.rank>0;
-      let t = Math.max(firstShot,gun.arrive+4)+(gun.rank===4?f.side*1.52:r()*9.7);
-      while(t<Math.min(gun.die,finale)){
+      let t = Math.max(startAt,gun.arrive+4)+(gun.rank===4?f.side*1.52:r()*9.7);
+      while(t<Math.min(gun.die,endAt)){
         const roll=r();
-        const kind=!large?'bolt':t===firstShot?(f.family?'lance':'rail'):
+        const kind=!large?'bolt':t===startAt?(f.family?'lance':'rail'):
           f.family?(roll<.22?'ion':roll<.40?'lance':roll<.49?'missile':'plasma'):
           roll<.19?'missile':roll<.38?'flak':roll<.6?'rail':'cannon';
         const dur=kind==='lance'?.82:kind==='missile'?r.range(2.9,4.7):kind==='rail'?.34:r.range(.65,1.17);
         const targets=kind==='flak'?opponents.wings.filter(m=>m.arrive+3<t&&m.die>t+dur):
-          opponents.ships.filter(m=>m.die>t+dur);
+          opponents.ships.filter(m=>m.arrive+1<t&&m.die>t+dur);
         const target=r.pick(targets);
         if(target&&t+dur<gun.die && (large || r()<.51)){
           events.push({t,end:t+dur,gun,target,kind,side:r()<.5?-1:1,at:r.range(-.39,.38),bias:r.range(-1,1)});
@@ -438,7 +509,7 @@ function salvos(w) {
     }
   }
   for(const target of w.kills){
-    const gun = w.fleets[1-target.f.side].ships.find(u=>u.die>target.die);
+    const gun = w.fleets[1-target.f.side].ships.find(u=>u.arrive+2<target.die-2&&u.die>target.die);
     if(gun) events.push({t:target.die-(gun.f.family?1.31:.56),end:target.die,gun,target,
       kind:gun.f.family?'lance':'rail',side:1,at:0,bias:.1,kill:true});
   }
@@ -470,18 +541,23 @@ function intercepts(w){
 // close pass over the guns, followed by counterfire from the opposite ship.
 function batteries(w){
   const r=random(w.seed+'/batteries');
-  const gun=w.fleets.find(f=>!f.family).ships[0],target=w.fleets[1-gun.f.side].ships[0];
-  const shots=w.events.filter(e=>e.kill||e.gun!==gun||e.t<13.75||e.t>24);
-  // A clear upward intercept showcases the dorsal battery on the first pass.
-  const highTarget=w.fleets[1-gun.f.side].ships.filter(u=>u.rank>=2&&u.die>26)
-    .sort((a,b)=>b.origin.y-a.origin.y)[0];
-  shots.push({t:18.46,end:19.44,gun,target:highTarget,kind:'cannon',at:.22,bias:.5,side:1,featured:true},
-    {t:20.81,end:24.77,gun,target,kind:'missile',at:-.14,bias:.4,side:-1});
+  const opener=r()<.5?w.fleets[0]:w.fleets[1];
+  const gun=opener.ships[0],target=w.fleets[1-gun.f.side].ships[0];
+  const openAt=Math.min(26,Math.max(w.firstShot+3.2,gun.arrive+6.5,target.arrive+4.5)+r.range(.4,4.2));
+  const shots=w.events.filter(e=>e.kill||e.kind==='gravity'||e.system||e.miss||e.gun!==gun||e.t<openAt-4.5||e.t>openAt+5.8);
+  // A clear upward intercept showcases the dorsal battery on the opening pass.
+  const highTarget=w.fleets[1-gun.f.side].ships.filter(u=>u.rank>=2&&u.arrive+2<openAt&&u.die>openAt+8)
+    .sort((a,b)=>b.origin.y-a.origin.y)[0]||target;
+  const primaryKind=opener.family?'plasma':'cannon';
+  const coverKind=opener.family?'ion':'rail';
+  shots.push({t:openAt,end:openAt+.98,gun,target:highTarget,kind:primaryKind,at:.22,bias:.5,side:1,featured:true},
+    {t:openAt+2.35,end:openAt+6.31,gun,target,kind:'missile',at:-.14,bias:.4,side:-1});
   // The escort's covering round arrives in the reverse angle, just before
   // the carrier's torpedoes thread the same screen.
-  const escort=gun.f.ships.filter(u=>u.rank<4&&u.die>23)
+  const escort=gun.f.ships.filter(u=>u.rank<4&&u.arrive+2<openAt+2.66&&u.die>openAt+5)
     .sort((a,b)=>(a.origin.z-b.origin.z)*gun.f.sign+.48*(b.origin.y-a.origin.y))[0];
-  shots.push({t:21.12,end:21.78,gun:escort,target,kind:'rail',at:-.28,bias:.68,side:1,cover:true});
+  if(escort)shots.push({t:openAt+2.66,end:openAt+3.32,gun:escort,target,kind:coverKind,at:-.28,bias:.68,side:1,cover:true});
+  w.opening={gun,target,start:openAt-2.46,mid:openAt+1.92,end:openAt+6.54};
   for(const e of [...shots]){
     if(e.cover||e.gun.rank<2||e.kill||!['plasma','cannon','rail'].includes(e.kind)||(!e.featured&&r()>.72)||disrupted(e.gun,e.t))continue;
     const count=e.gun.rank>=3?3:2;
@@ -518,6 +594,7 @@ function batteries(w){
 // escort screens point-defense intercepts against incoming enemy torpedoes.
 function smallCraftCombat(w,r){
   const added=[],p=vec(),q=vec(),fwd=vec(),delta=vec();
+  const startAt=w.firstShot, endAt=w.finale;
   // 1. Bomber torpedo & strafing runs against enemy capital ships, and active dogfights.
   for(const f of w.fleets){
     const enemy=w.fleets[1-f.side];
@@ -525,14 +602,14 @@ function smallCraftCombat(w,r){
       if(row.mission==='strike'){
         for(let k=0;k<2;k++){
           const u=row.members[k];
-          let t=Math.max(firstShot+1.5,u.arrive+5.5)+r.range(0,4.5);
-          while(t<Math.min(u.die,finale)-2.6){
+          let t=Math.max(startAt+1.5,u.arrive+5.5)+r.range(0,4.5);
+          while(t<Math.min(u.die,endAt)-2.6){
             fly(u,t,p);fwd.copy(u.vel).normalize();
-            let target=row.target&&row.target.die>t+2.6?row.target:null;
+            let target=row.target&&row.target.arrive+1<t&&row.target.die>t+2.6?row.target:null;
             if(!target){
               let best=240;
               for(const s of enemy.ships){
-                if(s.die<=t+2.6)continue;
+                if(s.arrive+1>=t||s.die<=t+2.6)continue;
                 course(s,t,q);
                 const d=p.distanceTo(q);
                 if(d<best){best=d;target=s;}
@@ -556,8 +633,8 @@ function smallCraftCombat(w,r){
       }else{
         for(let k=0;k<2;k++){
           const u=row.members[k];
-          let t=Math.max(firstShot+1.2,u.arrive+6)+r.range(0,4.5);
-          while(t<Math.min(u.die,finale)-1.2){
+          let t=Math.max(startAt+1.2,u.arrive+6)+r.range(0,4.5);
+          while(t<Math.min(u.die,endAt)-1.2){
             fly(u,t,p);fwd.copy(u.vel).normalize();
             const pool=row.prey?.members||enemy.wings;
             let best=-Infinity,prey=null,bestDist=0;
@@ -624,37 +701,239 @@ function smallCraftCombat(w,r){
   }
   w.events=[...all,...shotDown].sort((a,b)=>a.t-b.t);
 }
+// Plan the gravity weapon before fracture/flight planning so cluster/chain
+// outcomes integrate cleanly with debris physics and hull instancing.
+function planGravity(w){
+  const gr=random(w.seed+'/gravity');
+  w.breachedRanks=new Set();
+  const minT=Math.max(w.firstShot+15,28), maxT=Math.min(114,w.finale-20);
+  let outcome=gr.pick(['split','graze','miss','cluster','chain']);
+  let shooterFleet=gr()<.55?w.fleets.find(f=>f.family):w.fleets.find(f=>!f.family);
+  let targetFleet=w.fleets[1-shooterFleet.side];
+  const pickGun=(fleet,t)=>fleet.ships.find(s=>s.rank>=3&&s.arrive+4<t-3&&s.die>t+1&&(s.systems?.guns.down??Infinity)>t+1)||
+    fleet.ships.find(s=>s.rank>=2&&s.arrive+4<t-3&&s.die>t+1)||fleet.ships[0];
+  // Never carve away a deck zone before a scheduled system raid hits it.
+  const deckClear=(u,center,cutR,split,at)=>{
+    for(const e of w.raids){
+      if(e.target!==u||!e.system||e.end<at)continue;
+      const dx=e.deck.x-center.x,dz=e.deck.z-center.z;
+      if(dx*dx+dz*dz<(cutR+.04)**2)return false;
+      if(split&&e.deck.x>center.x-.03)return false;
+    }
+    return true;
+  };
+  const chooseCut=(u,at,split,makeCenter,cutR)=>{
+    const tryAt=time=>{
+      for(let k=0;k<16;k++){
+        const cand=makeCenter();
+        if(deckClear(u,cand,cutR,split,time))return cand;
+      }
+      const fwd=vec(.22,.015,split?0:(gr()<.5?1:-1)*.115);
+      if(deckClear(u,fwd,cutR,split,time))return fwd;
+      return null;
+    };
+    const direct=tryAt(at);
+    if(direct)return {t:at,center:direct};
+    // If a scheduled deck raid would land inside the cavity, delay the black hole past that raid.
+    let latestRaid=at;
+    for(const e of w.raids)if(e.target===u&&e.system&&e.end>latestRaid)latestRaid=e.end;
+    const shifted=latestRaid+gr.range(2.2,5.0);
+    if(shifted<Math.min(maxT+8,u.die-(split?8:4.5))){
+      const after=tryAt(shifted)||makeCenter();
+      return {t:shifted,center:after};
+    }
+    return {t:at,center:makeCenter()};
+  };
+  let target=null,t=gr.range(minT,maxT),radius=gr.range(92,150),p=null,victims=[];
+  const side=gr()<.5?-1:1,bias=gr.range(-.45,.55);
+
+  const capRadius=(u,cutR,wanted)=>Math.min(wanted,cutR*u.length*.66/.164);
+  if(outcome==='chain'){
+    let pool=targetFleet.ships.filter(u=>u.rank===3&&Number.isFinite(u.die)&&u.die>minT+6&&u.die<w.finale-3);
+    if(!pool.length){
+      [shooterFleet,targetFleet]=[targetFleet,shooterFleet];
+      pool=targetFleet.ships.filter(u=>u.rank===3&&Number.isFinite(u.die)&&u.die>minT+6&&u.die<w.finale-3);
+    }
+    if(pool.length){
+      target=gr.pick(pool);
+      t=clamp(target.die-gr.range(4.8,5.8),Math.max(minT,target.arrive+14),target.die-4.6);
+      const cutR=gr.range(.165,.202);
+      radius=capRadius(target,cutR,gr.range(108,154));
+      const picked=chooseCut(target,t,false,()=>vec(gr.range(-.14,.06),gr.range(-.015,.03),(gr()<.5?1:-1)*gr.range(.085,.125)),cutR);
+      t=picked.t;const center=picked.center;
+      course(target,t);
+      target.breach=breach(target,t,true,{split:false,center,radius:cutR});
+      target.chainFailure=true;
+      p=onHull(target,center.x,center.y,center.z);
+      victims=[target];
+    }else outcome='graze';
+  }
+  if(outcome==='cluster'){
+    // Search for a moment when a capital has nearby allied escorts to pull in.
+    let best=null;
+    const probe=vec(),other=vec();
+    for(const tf of [targetFleet,shooterFleet]){
+      const caps=tf.ships.filter(u=>u.rank>=3);
+      const esc=tf.ships.filter(u=>u.rank<=2);
+      for(let k=0;k<10;k++){
+        const at=lerp(minT+2,maxT-2,(k+.5)/10);
+        for(const cap of caps){
+          if(cap.arrive+12>at||cap.die<at+10)continue;
+          course(cap,at,probe);
+          const near=[];
+          for(const e of esc){
+            if(e.arrive+4>at||e.die<at+2.2)continue;
+            course(e,at,other);
+            const d=probe.distanceTo(other);
+            if(d<195)near.push({e,d});
+          }
+          if(!near.length)continue;
+          near.sort((a,b)=>a.d-b.d);
+          const score=near.length*60+(cap.rank===4?45:0)-near[0].d;
+          if(!best||score>best.score)best={tf,cap,at,near,score};
+        }
+      }
+    }
+    if(best){
+      targetFleet=best.tf;shooterFleet=w.fleets[1-targetFleet.side];
+      target=best.cap;t=best.at;
+      const canSplit=Number.isFinite(target.die)&&target.die>t+10&&gr()<.45;
+      const cutR=canSplit?(target.rank===3&&!target.f.family?gr.range(.224,.242):gr.range(.195,.222)):gr.range(.176,.206);
+      radius=capRadius(target,cutR,gr.range(138,168));
+      const picked=chooseCut(target,t,canSplit,()=>canSplit?vec(gr.range(.16,.24),gr.range(-.008,.018),0):
+        vec(gr.range(-.08,.22),gr.range(-.015,.045),(gr()<.5?1:-1)*gr.range(.088,.128)),cutR);
+      t=picked.t;const center=picked.center;
+      course(target,t);
+      target.breach=breach(target,t,true,{split:canSplit,center,radius:cutR});
+      p=onHull(target,center.x,center.y,center.z);
+      victims=[target];
+      for(const {e,d} of best.near.slice(0,2)){
+        if(d>Math.max(145,radius*1.65)&&victims.length>1)continue;
+        e.die=t+gr.range(.55,.95);
+        e.depart=Infinity;
+        if(!w.kills.includes(e))w.kills.push(e);
+        // Drop any dodge raid scheduled after the escort's sudden loss and reassign its outbound raids.
+        w.raids=w.raids.filter(r=>!(r.target===e&&r.end>e.die));
+        for(const r of w.raids)if(r.gun===e&&r.end>e.die-1){
+          const alt=e.f.ships.find(s=>s!==e&&s.arrive+1<r.t&&s.die>r.end+1&&(s.systems?.guns.down??Infinity)>r.end);
+          if(alt)r.gun=alt;
+        }
+        victims.push(e);
+      }
+    }else outcome='graze';
+  }
+  if(outcome==='split'){
+    let pool=targetFleet.ships.filter(u=>u.rank>=3&&Number.isFinite(u.die)&&u.die>minT+14);
+    if(!pool.length){
+      [shooterFleet,targetFleet]=[targetFleet,shooterFleet];
+      pool=targetFleet.ships.filter(u=>u.rank>=3&&Number.isFinite(u.die)&&u.die>minT+14);
+    }
+    target=gr.pick(pool);
+    const hi=Math.min(maxT,target.die-12),lo=Math.max(minT,target.arrive+14);
+    t=gr.range(lo,Math.max(lo+2,hi));
+    // Centreline split: keep center.z=0 and cutR wider than the hull's side ribs
+    // so no wafer-thin outer skin survives in front of the event horizon.
+    const cutR=target.rank===3&&!target.f.family?gr.range(.224,.244):gr.range(.196,.224);
+    radius=capRadius(target,cutR,gr.range(98,148));
+    const picked=chooseCut(target,t,true,()=>vec(gr.range(.16,.24),gr.range(-.008,.018),0),cutR);
+    t=picked.t;const center=picked.center;
+    course(target,t);
+    const axis=vec(gr.range(.28,.82),gr.range(.45,.95)*(gr()<.5?1:-1),gr.range(-.68,.68));
+    const drift=vec(gr.range(.006,.014),gr.range(.01,.023)*(gr()<.5?1:-1),gr.range(-.015,.015));
+    target.breach=breach(target,t,true,{split:true,center,radius:cutR,axis,drift});
+    p=onHull(target,center.x,center.y,center.z);
+    victims=[target];
+  }else if(outcome==='graze'){
+    const pool=targetFleet.ships.filter(u=>u.rank>=3&&u.die>minT+12);
+    target=gr.pick(pool.length?pool:[targetFleet.ships[0]]);
+    const hi=Math.min(maxT,target.die-10),lo=Math.max(minT,target.arrive+14);
+    t=gr.range(lo,Math.max(lo+2,hi));
+    const cutR=gr.range(.132,.152);
+    radius=capRadius(target,cutR,gr.range(86,138));
+    const picked=chooseCut(target,t,false,()=>vec(gr.range(-.10,.22),gr.range(.015,.045),(gr()<.5?1:-1)*gr.range(.142,.176)),cutR);
+    t=picked.t;const center=picked.center;
+    course(target,t);
+    target.breach=breach(target,t,true,{split:false,center,radius:cutR});
+    p=onHull(target,center.x,center.y,center.z);
+    victims=[target];
+  }else if(outcome==='miss'){
+    const pool=targetFleet.ships.filter(u=>u.rank>=3&&u.die>minT+12);
+    target=gr.pick(pool.length?pool:[targetFleet.ships[0]]);
+    const hi=Math.min(maxT,target.die-10),lo=Math.max(minT,target.arrive+14);
+    t=gr.range(lo,Math.max(lo+2,hi));
+    radius=gr.range(84,142);
+    course(target,t);
+    const missSide=gr()<.5?1:-1,missY=gr()<.5?1:-1;
+    const localOff=vec(gr.range(-.16,.36),missY*gr.range(.22,.36),missSide*gr.range(.42,.62));
+    p=onHull(target,localOff.x,localOff.y,localOff.z);
+    // Keep an open-space miss clearly outside every live ship's hull.
+    const tmp=vec();
+    for(const s of w.ships){
+      if(s.arrive>t||s.die<t-1)continue;
+      course(s,t,tmp);
+      const minClear=s.length*.62+22;
+      const dist=p.distanceTo(tmp);
+      if(dist<minClear){
+        p.addScaledVector(tmp.subVectors(p,tmp).normalize(),minClear-dist+8);
+      }
+    }
+    victims=[];
+  }
+
+  let gun=pickGun(shooterFleet,t);
+  // If gun's weapons were disabled before launch, shift the other fleet or delay.
+  if((gun.systems?.guns.down??Infinity)<=t+1){
+    const alt=shooterFleet.ships.find(s=>s.arrive+4<t-3&&s.die>t+1&&(s.systems?.guns.down??Infinity)>t+1);
+    if(alt)gun=alt;
+  }
+  if(target.breach)w.breachedRanks.add(target.f.side+':'+target.rank);
+  w.gravityTarget=target;
+  w.torpedoTime=t;
+  w.gravity={outcome,gun,target,t,radius,side,bias,p,victims,miss:outcome==='miss'};
+}
 // A rare gravity torpedo and a collapsing drive use the same local field.
 // Times, centres and capture radii are part of the seeded encounter.
 function setupFailures(w){
   const r=random(w.seed+'/reactors');
   w.wells=[];
   for(const u of w.kills){
-    u.failure=u.rank===4?'magazine':r.pick(['drive','magazine','fuel','core']);
-    if(u.die===107||u.die===137)u.failure='core';
+    u.failure=u.rank===4?'magazine':u.chainFailure?'magazine':r.pick(['drive','magazine','fuel','core']);
     makeFracture(u,random(w.seed+'/break/'+u.id));
-    if(u.failure==='core'&&u.rank>=3){
+    const rankKey=u.f.side+':'+u.rank;
+    const blockedCore=u===w.gravityTarget||u.breach||w.breachedRanks.has(rankKey);
+    if(u.failure==='core'&&u.rank>=3&&!blockedCore){
+      w.breachedRanks.add(rankKey);
       course(u,u.die);
       u.breach=breach(u,u.die+.09,false);
       w.wells.push({t:u.die+.6,p:onHull(u,-.19,0,0),radius:u.length*1.28,source:u});
+    }else if(u.failure==='core'&&u.rank>=3&&blockedCore){
+      u.failure=r.pick(['drive','magazine','fuel']);
+      makeFracture(u,random(w.seed+'/break/'+u.id));
     }
   }
-  w.torpedoTime=r.range(51,56);
+  // Guarantee at least one core collapse when an eligible battleship kill exists (68% of battles).
+  if(!w.wells.length&&r()<.68){
+    const cand=w.kills.find(u=>u.rank===3&&u!==w.gravityTarget&&!u.breach&&!u.chainFailure&&!w.breachedRanks.has(u.f.side+':'+u.rank));
+    if(cand){
+      cand.failure='core';
+      w.breachedRanks.add(cand.f.side+':'+cand.rank);
+      makeFracture(cand,random(w.seed+'/break/'+cand.id));
+      course(cand,cand.die);
+      cand.breach=breach(cand,cand.die+.09,false);
+      w.wells.push({t:cand.die+.6,p:onHull(cand,-.19,0,0),radius:cand.length*1.28,source:cand});
+    }
+  }
 }
-function gravityTorpedo(w){
-  const f=w.fleets.find(f=>f.family),gun=f.ships[0],target=w.fleets[1-f.side].ships[0];
-  const t=w.torpedoTime;
-  course(target,t);
-  target.breach=breach(target,t,true);
-  const {x,y,z}=target.breach.center;
-  const p=onHull(target,x,y,z);
-  w.wells.push({t,p,radius:118,source:target,weapon:true});
+function emitGravity(w){
+  const g=w.gravity;
+  const {gun,target,t,radius,side,bias,p,outcome,victims,miss}=g;
+  w.wells.push({t,p,radius,source:target,weapon:true,outcome,victims,miss});
   // Reserve the forward mount without dropping a scripted finishing salvo.
   for(const e of w.events)if(e.kill&&e.gun===gun&&e.end>t-4&&e.t<t+1){
-    e.gun=f.ships.find(s=>s!==gun&&s.die>e.end);
+    e.gun=gun.f.ships.find(s=>s!==gun&&s.arrive+2<e.t&&s.die>e.end)||gun;
   }
   w.events=w.events.filter(e=>e.gun!==gun||e.end<t-4||e.t>t+1);
-  w.events.push({t:t-3,end:t,gun,target,kind:'gravity',side:1,at:.24,bias:.29,field:p});
+  w.events.push({t:t-3,end:t,gun,target,kind:'gravity',side,at:.24,bias,field:p,outcome,missedField:miss});
   w.events.sort((a,b)=>a.t-b.t);w.wells.sort((a,b)=>a.t-b.t);
 }
 export function onHull(u,x,y,z,out=vec()){

@@ -38,7 +38,7 @@ export function shields(w){
   for(const e of [...w.events].sort((a,b)=>at(a)-at(b))){
     const u=e.target;
     const generator=e.system==='shield'&&e.end===u.systems.shield.down;
-    if(!u.rank||!e.hit||e.kind==='missile'&&!generator||e.end>u.die||e.t>=e.gun.die)continue;
+    if(!u.rank||!e.hit||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||e.t>=e.gun.die)continue;
     const time=at(e),charge=strength(u,generator?time-1e-6:time);
     const overload=generator||e.kill||e.kind==='gravity';
     if(!charge&&!overload)continue;

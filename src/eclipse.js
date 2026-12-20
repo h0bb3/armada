@@ -18,7 +18,7 @@ export function battleEvents(world){
       const delay=i*(rocket?missileSpacing:burstSpacing(e))*(e.end-e.t);
       add(e.t+delay,'shot',e.gun,{e,i});
       if(i&&!rocket)continue;
-      if(e.miss){
+      if(e.miss||e.missedField){
         // A dodged missile still bursts at the empty point in space.
         if(e.kind==='missile')add(e.end+delay,'burst',e.target,{e,i,position:e.hit.end});
         continue;
@@ -33,10 +33,11 @@ export function battleEvents(world){
       add(e.kind==='lance'?e.t:e.end+delay,'hit',e.target,{e,i});
     }
   }
+  const carriers=world.ships.filter(u=>u.rank===4&&u.arrive>=0).sort((a,b)=>a.arrive-b.arrive);
   for(const u of world.ships){
     if(u.rank===4&&u.arrive>=0){
-      if(u.arrive<4)add(0,'intake',u);
-      else add(u.arrive-1.15,'crossing',u);
+      if(u===carriers[0]&&u.arrive<4)add(0,'intake',u);
+      else add(Math.max(.4,u.arrive-1.15),'crossing',u);
     }
     const neighbours=world.ships.filter(s=>Math.abs(s.arrive-u.arrive)<.16).length;
     add(u.arrive,'warp',u,{neighbours});
@@ -78,9 +79,10 @@ export function battleEvents(world){
   }
   for(const hit of world.collisions)add(hit.t,'collision',hit.u,{position:hit.pos});
   for(const field of world.wells){
-    const u=field.source,cut=u.breach;
+    const u=field.source,cut=field.miss?null:u.breach;
     add(field.t,'well',u,{field});
     add(field.t+(field.weapon?fieldDecay:.72),'implode',u,{field});
+    if(!cut)continue;
     for(const gun of cut.guns??[]){
       if(gun)add(Number.isFinite(gun.release)?gun.release:gun.hit,'battery',u,{position:gun.origin});
     }

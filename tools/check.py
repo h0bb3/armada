@@ -20,19 +20,33 @@ def check_director(browser,url,errors):
                                            (1280,720,'en-GB','arcturus','Fleet link lost')]:
         p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=width<600)
         inspect(p,url+'?test&seed='+seed,errors)
-        for t in (85.3,37,39.6,46.6,66.1,83.8,85.3):
+        # Query actual event-driven highlight raids for this seed (avoiding gravity/kill overrides).
+        info=p.evaluate("""()=>{
+          const w=armada.world;
+          const well=w.wells.find(f=>f.weapon);
+          const clear=t=>!(well&&t>well.t-2.5&&t<well.t+7.5)&&
+            !w.kills.some(m=>m.rank>=3&&t>m.die-3&&t<m.die+(m.failure==='core'?5.2:3.7));
+          const times=w.highlights.map(h=>h.end+.5).filter(clear);
+          const cmd=w.highlights.find(h=>h.system==='command'&&h.target.rank===4);
+          return {times,cmd:cmd&&clear(cmd.end+.8)?cmd.end+.8:null};
+        }""")
+        assert info['times'], f'No clear highlight raids on {seed}'
+        for t in info['times']:
             p.evaluate('t=>armada.frame(t)',t)
-            assert stats(p)['mode']=='system' and p.locator('#intel').is_visible()
+            assert stats(p)['mode']=='system' and p.locator('#intel').is_visible(), (seed,t,stats(p)['mode'])
             label=p.locator('#action').bounding_box()
             assert label and label['x']>=0 and label['x']+label['width']<width
             assert label['y']>50 and label['y']+label['height']<height-90
-        assert p.locator('#action').text_content()==loss
+        t_check=info['cmd'] or info['times'][0]
+        p.evaluate('t=>armada.frame(t)',t_check)
+        if info['cmd']:
+            assert p.locator('#action').text_content()==loss
         p.keyboard.press('h')
-        p.evaluate('armada.frame(85.3)')
+        p.evaluate('t=>armada.frame(t)',t_check)
         assert p.locator('#intel').is_hidden()
         p.keyboard.press('h')
         p.keyboard.press('f')
-        p.evaluate('armada.frame(85.3)')
+        p.evaluate('t=>armada.frame(t)',t_check)
         assert p.locator('#intel').is_hidden()
         p.close()
 

@@ -49,9 +49,10 @@ export function armada(scene,w,renderer,noise){
     f.color=new T.Color(f.light);
     const mountKinds=turretKinds(f);
     const styleNames=[...new Set(mountKinds)];
+    const styleCap=Math.max(64,f.ships.length*2+8);
     const styleBatches=Object.fromEntries(styleNames.map(kind=>{
       const m=cannon(f,kind);
-      return [kind,{...batch(f,m,60,null,true),race:batch(f,m.base,60,null,true),f,kind,model:m}];
+      return [kind,{...batch(f,m,styleCap,null,true),race:batch(f,m.base,styleCap,null,true),f,kind,model:m}];
     }));
     const mountModels=mountKinds.map(kind=>styleBatches[kind].model);
     const maxBarrel=Math.max(...mountModels.map(m=>m.barrel));
@@ -79,7 +80,7 @@ export function armada(scene,w,renderer,noise){
           bindGuns(u,mountModels);
         }
       }
-      batches.push({...batch(f,model,units.length+(rank===4?1:0),shadow,false),units,distant:false});
+      batches.push({...batch(f,model,units.length+1,shadow,false),units,distant:false});
     }
   }
   function submit(b,u,position,q,age,t=0,half=0){

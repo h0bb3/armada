@@ -25,10 +25,11 @@ test('both fleets have five classes, distinct designs and a single victor',()=>{
     const w=makeWorld(seed);
     assert.notEqual(w.fleets[0].family,w.fleets[1].family);
     assert.notEqual(w.fleets[0].light,w.fleets[1].light);
-    assert.equal(w.ships.length,50);assert.equal(w.fighters.length,400);
+    assert.ok(w.ships.length>=28&&w.ships.length<=70);
+    assert.ok(w.fighters.length>=240&&w.fighters.length<=500);
     for(const f of w.fleets){
       assert.deepEqual(new Set([...f.ships,...f.wings].map(u=>u.rank)),new Set([0,1,2,3,4]));
-      assert.equal(f.ships[0].die,f.side===w.winner?Infinity:finale);
+      assert.equal(f.ships[0].die,f.side===w.winner?Infinity:w.finale);
       for(const u of [...f.ships,...f.wings])if(f.side!==w.winner)assert.ok(u.die<timeEnd);
     }
     for(const e of w.events){

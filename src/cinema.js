@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
-import {clamp,onHull,vec,random,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
+import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 
 const blur=`
 varying vec2 vUv;
@@ -222,21 +222,104 @@ function chooseEscort(w,side,start,end){
   return lead;
 }
 
+// Build an event-driven cut list from what actually happens in this battle.
+function buildTimeline(w,rand){
+  const endT=w.finale??157;
+  const departStart=Math.max(endT+6.8,(w.departBase??168.1)-4.3);
+  const endStart=Math.max(endT-rand.range(5.2,7.2),110);
+  const firstSide=w.fleets[0].ships[0].arrive<=w.fleets[1].ships[0].arrive?0:1;
+  const anchors=[];
+  if(w.opening&&w.opening.start>=6.5&&w.opening.end<endStart-12){
+    anchors.push({start:w.opening.start,end:w.opening.end,shot:'opening',side:w.opening.gun.f.side});
+  }
+  for(const h of w.highlights||[]){
+    const s=Math.max(6,h.end-rand.range(4.8,6.2));
+    const e=Math.min(endStart-2,h.end+rand.range(3.6,4.5));
+    if(e-s>=5)anchors.push({start:s,end:e,shot:'system',side:h.target.f.side,raid:h});
+  }
+  const loser=w.fleets[1-w.winner];
+  if(Number.isFinite(loser.blackout)&&loser.blackout+13<endStart){
+    anchors.push({start:loser.blackout+4.5,end:loser.blackout+12.8,shot:'retreat',side:loser.side});
+  }
+  const well=w.wells.find(f=>f.weapon);
+  if(well){
+    anchors.push({start:Math.max(6,well.t-2.2),end:Math.min(endStart-1,well.t+7.25),
+      shot:'gravity',side:well.source.f.side,priority:2});
+  }
+  anchors.sort((a,b)=>(b.priority||1)-(a.priority||1)||a.start-b.start);
+  const placed=[];
+  for(const a of anchors){
+    if(placed.some(p=>a.start<p.end+1.2&&a.end>p.start-1.2))continue;
+    placed.push(a);
+  }
+  placed.sort((a,b)=>a.start-b.start);
+
+  const segments=[];
+  let cursor=0,prevFiller='dawn';
+  const fillerPool=['escort','pass','duel','wide','dawn'];
+  const pushFiller=(from,to)=>{
+    let cur=from;
+    while(cur<to-.5){
+      const rem=to-cur;
+      let dur=rem<=13.5?rem:rand.range(7.8,12.8);
+      if(rem-dur<5.5&&rem>13.5)dur=rem*.5;
+      const next=Math.min(to,cur+dur);
+      let shot;
+      if(cur===0)shot='dawn';
+      else{
+        const hasKill=w.kills.some(k=>k.rank>=2&&k.die>cur+1.8&&k.die<next-1);
+        const candidates=fillerPool.filter(k=>k!==prevFiller&&(k!=='escort'||cur>14));
+        if(hasKill&&prevFiller!=='duel'&&rand()<.65)shot='duel';
+        else shot=rand.pick(candidates);
+      }
+      segments.push({start:cur,end:next,shot,side:cur===0?firstSide:(rand()<.5?0:1)});
+      prevFiller=shot;
+      cur=next;
+    }
+  };
+  for(const a of placed){
+    if(a.start>cursor+.5)pushFiller(cursor,a.start);
+    else if(segments.length)segments.at(-1).end=a.start;
+    segments.push(a);
+    prevFiller=a.shot;
+    cursor=a.end;
+  }
+  if(endStart>cursor+.5)pushFiller(cursor,endStart);
+  else if(segments.length)segments.at(-1).end=endStart;
+  segments.push({start:endStart,end:departStart,shot:'end',side:1-w.winner});
+  segments.push({start:departStart,end:172,shot:'departure',side:w.winner});
+  return {segments,departStart};
+}
+
 // Pure time-based camera tracks make a shared link reproducible.
 export function director(w) {
   const rand=random(w.seed+'/camera');
-  const choices=[];
-  for(let i=0;i<24;i++)choices.push({u:rand(),side:rand()<.5?0:1,bank:rand.range(-.085,.085)});
-  const cuts=[0,16,25,34,43,53,62,70,80,89,99,110,121,131,141,151];
-  const shots=['dawn','pass','escort','wide','duel','dawn','pass','escort','wide','duel','escort','pass','wide','dawn','duel','end'];
-  for(const [i,mode] of shots.entries()){
-    if(mode==='escort')choices[i].lead=chooseEscort(w,choices[i].side,cuts[i],cuts[i+1]);
-    choices[i].raid=w.highlights.find(e=>e.end>=cuts[i]&&e.end<cuts[i+1]);
+  const {segments,departStart}=buildTimeline(w,rand);
+  const cuts=segments.map(s=>s.start);
+  const shots=segments.map(s=>s.shot);
+  const choices=segments.map(s=>({
+    u:rand(),side:s.side,bank:rand.range(-.085,.085),
+    raid:s.raid||w.highlights?.find(e=>e.end>=s.start&&e.end<s.end)||null,
+    lead:null,end:s.end
+  }));
+  const escortWindows=[];
+  for(const [i,s] of segments.entries()){
+    if(s.shot==='escort'){
+      choices[i].lead=chooseEscort(w,choices[i].side,s.start,s.end);
+      escortWindows.push([s.start,s.end]);
+    }
   }
+  w.escortWindows=escortWindows;
+  const openStyles=['deck','port','bow','broadside','ventral','targetSide'];
+  const openStyle=openStyles[hash(w.seed+'/opening-v2')%openStyles.length];
+  const openShift=rand.range(-.07,.07),openZoom=rand.range(.90,1.14),openFlip=rand()<.5?1:-1;
+  const dawnFlip=rand()<.5?1:-1;
   const look=vec(),p=vec(),ahead=vec(),other=vec(),temp=vec();
   function compose(camera,t){
-    const i=cuts.findLastIndex(start=>t>=start),shot=shots[i],u=(t-cuts[i])/((cuts[i+1]||172)-cuts[i]);
-    const opts=choices[i],viewSide=i?opts.side:0;
+    const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
+    const seg=segments[i],shot=shots[i];
+    const u=clamp((t-seg.start)/Math.max(.001,seg.end-seg.start),0,1);
+    const opts=choices[i],viewSide=opts.side;
     const fleet=w.fleets[viewSide], enemy=w.fleets[1-viewSide];
     const flagship=fleet.ships[0],foe=enemy.ships[0];
     const narrow=clamp((1.32-camera.aspect)*1.02,0,1);
@@ -244,35 +327,104 @@ export function director(w) {
     const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+(m.failure==='core'?4.97:3.45));
     const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
     let mode=shot;
-    if(t>=163.8){
-      const ship=w.fleets[w.winner].ships[0],x=(t-163.8)/8.2;
+    if(t>=departStart){
+      const ship=w.fleets[w.winner].ships[0],x=(t-departStart)/Math.max(1,172-departStart);
       onHull(ship,-.68+x*.43,.21+x*.11,.87+narrow*.74,p);
       onHull(ship,.04+x*.21,.014,0,look);
       fov=49+narrow*16;roll=.05-.12*x;mode='departure';
-    }else if(i===1){
-      const ship=w.fleets.find(f=>!f.family).ships[0];
-      const target=w.fleets[1-ship.f.side].ships[0];
-      if(t<20.38){
-        const x=(t-16)/4.38;
-        onHull(ship,-.155+.113*x,.177+narrow*.082,.22+.08*narrow-.043*x,p);
-        onHull(ship,.072+.138*x,.084,.085,look);
-        look.lerp(target.pos,.037*smoothstep(x,.19,.76));
-        fov=58+narrow*16;roll=-.04+.08*x;mode='guns';
+    }else if(shot==='opening'&&w.opening){
+      const {gun:ship,target,start,mid,end}=w.opening;
+      if(t<mid){
+        const x=clamp((t-start)/Math.max(.1,mid-start),0,1);
+        if(openStyle==='port'){
+          onHull(ship,-.18+openShift+.13*x,(.185+narrow*.082)*openZoom,(-.23-.08*narrow+.04*x)*openZoom,p);
+          onHull(ship,.06+.14*x,.075,-.08,look);
+          look.lerp(target.pos,.045*smoothstep(x,.18,.76));
+          fov=56+narrow*16;roll=.04-.08*x;
+        }else if(openStyle==='bow'){
+          onHull(ship,.62+openShift-.22*x,(.22+narrow*.09)*openZoom,openFlip*(.38+.14*narrow-.06*x)*openZoom,p);
+          onHull(ship,-.06+.10*x,.03,0,look);
+          look.lerp(target.pos,.08*smoothstep(x,.3,.9));
+          fov=52+narrow*15;roll=(-.05+.07*x)*openFlip;
+        }else if(openStyle==='broadside'){
+          onHull(ship,-.48+openShift+.36*x,(.52+narrow*.18)*openZoom,openFlip*(.98+.28*narrow-.14*x)*openZoom,p);
+          onHull(ship,.08+.12*x,.02,0,look);
+          look.lerp(target.pos,.24*smoothstep(x,.1,.85));
+          fov=50+narrow*14;roll=(.03-.06*x)*openFlip;
+        }else if(openStyle==='ventral'){
+          onHull(ship,-.34+openShift+.26*x,(-.28-narrow*.10)*openZoom,openFlip*(.46+.16*narrow-.08*x)*openZoom,p);
+          onHull(ship,.12+.14*x,.04,0,look);
+          look.lerp(target.pos,.16*smoothstep(x,.15,.85));
+          fov=54+narrow*14;roll=(-.04+.07*x)*openFlip;
+        }else if(openStyle==='targetSide'){
+          onHull(target,.52+openShift-.34*x,(.32+narrow*.14)*openZoom,openFlip*(.82+.22*narrow-.12*x)*openZoom,p);
+          onHull(target,.02,.04,0,look);
+          look.lerp(ship.pos,.32+.18*x);
+          fov=51+narrow*14;roll=(.04-.07*x)*openFlip;
+        }else{
+          onHull(ship,-.155+openShift+.113*x,(.177+narrow*.082)*openZoom,(.22+.08*narrow-.043*x)*openZoom,p);
+          onHull(ship,.072+.138*x,.084,.085,look);
+          look.lerp(target.pos,.037*smoothstep(x,.19,.76));
+          fov=58+narrow*16;roll=-.04+.08*x;
+        }
+        mode='guns';
       }else{
-        const x=(t-20.38)/4.62;
-        onHull(target,.46-x*.52,.24+x*.1,.77+narrow*.2,p);
-        onHull(target,-.062,.01,.165,look);
-        look.lerp(ship.pos,.119*(1-x));fov=62+narrow*11;roll=.054;
+        const x=clamp((t-mid)/Math.max(.1,end-mid),0,1);
+        const sgn=openStyle==='port'||openStyle==='targetSide'?-1:1;
+        onHull(target,.46-x*.52,.24+x*.1,sgn*(.77+narrow*.2),p);
+        onHull(target,-.062,.01,sgn*.165,look);
+        look.lerp(ship.pos,.119*(1-x));fov=62+narrow*11;roll=.054*sgn;
         mode='incoming';
       }
     }else if(anomaly){
       const d=t-anomaly.t,ship=anomaly.source;
       const reveal=smoothstep(d,1.8,6.9);
-      const drift=ship.breach.bow?narrow*.14*smoothstep(d,3.,6.5):0;
-      onHull(ship,.204-.074*reveal+drift,.017,.041,look);
-      p.set(.48-.099*d,.29+.23*reveal,1.01-.18*reveal).multiplyScalar(1+.36*narrow)
-        .multiplyScalar(ship.length).applyQuaternion(ship.rot).add(look);
-      fov=46+narrow*13;roll=.08-d*.018;mode='gravity';
+      if(anomaly.miss||!ship.breach){
+        // Open-space near-miss: view perpendicularly so the spared hull and
+        // lensing singularity read clearly side-by-side rather than stacked.
+        look.copy(anomaly.p).lerp(ship.pos,.36-.08*reveal);
+        temp.subVectors(anomaly.p,ship.pos).normalize();
+        ahead.set(1,0,0).applyQuaternion(ship.rot);
+        other.crossVectors(temp,camera.up);
+        if(other.lengthSq()<.04)other.copy(ahead);
+        else other.normalize();
+        const dist=Math.max(165,ship.length*1.12)*(1+.38*narrow);
+        p.copy(look)
+          .addScaledVector(other,dist*(.95-.12*reveal))
+          .addScaledVector(temp,dist*(.34-.06*d))
+          .addScaledVector(camera.up,dist*(.26+.14*reveal));
+        fov=48+narrow*13;roll=.05-d*.012;mode='gravity';
+      }else{
+        const c=ship.breach.center;
+        const sideSign=c.z<-.02?-1:1;
+        const drift=ship.breach.bow?narrow*.14*smoothstep(d,3.,6.5):0;
+        onHull(ship,c.x-.074*reveal+drift,c.y+.014,c.z*.55+sideSign*.03,look);
+        if(anomaly.outcome==='graze'){
+          // High dorsal three-quarter view over the grazed flank so the intact
+          // centerline spine and opposite deck remain clearly visible next to the bite.
+          p.set(.48-.09*d,.84+.20*reveal,sideSign*(.68-.10*reveal))
+            .multiplyScalar(1+.36*narrow)
+            .multiplyScalar(ship.length).applyQuaternion(ship.rot).add(look);
+          fov=48+narrow*13;roll=(.05-d*.012)*sideSign;
+        }else if(anomaly.outcome==='cluster'){
+          p.set(.44-.08*d,.52+.20*reveal,sideSign*(1.22-.16*reveal))
+            .multiplyScalar(1+.36*narrow)
+            .multiplyScalar(ship.length).applyQuaternion(ship.rot).add(look);
+          fov=52+narrow*13;roll=(.07-d*.016)*sideSign;
+        }else if(anomaly.outcome==='chain'){
+          // Clear mid-aft broadside angle so the engine block never occludes the black disk.
+          p.set(-.18+.08*d,.44+.20*reveal,sideSign*(1.08-.14*reveal))
+            .multiplyScalar(1+.36*narrow)
+            .multiplyScalar(ship.length).applyQuaternion(ship.rot).add(look);
+          fov=47+narrow*13;roll=(-.05+d*.012)*sideSign;
+        }else{
+          p.set(.48-.099*d,.29+.23*reveal,sideSign*(1.01-.18*reveal))
+            .multiplyScalar(1+.36*narrow)
+            .multiplyScalar(ship.length).applyQuaternion(ship.rot).add(look);
+          fov=46+narrow*13;roll=(.08-d*.018)*sideSign;
+        }
+        mode='gravity';
+      }
     }else if(kill || shot==='end'){
       const ship=kill||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
@@ -295,7 +447,7 @@ export function director(w) {
         look.lerp(winner.pos,pan*.88);
         p.addScaledVector(temp.set(-.39,.24,.46),len*pan);
       }
-    }else if(opts.raid){
+    }else if(opts.raid&&(shot==='system'||(t>=opts.raid.t&&t<opts.raid.end+3.5))){
       const {target:ship,system}=opts.raid;
       const zone=ship.systems[system];
       const aft=system==='drive',guns=system==='guns',bridge=system==='command';
@@ -308,13 +460,21 @@ export function director(w) {
       p.multiplyScalar(growth*ship.length).applyQuaternion(ship.rot).add(ship.pos);
       onHull(ship,zone.x*.83,bridge?.08:.048,zone.z*.72,look);
       fov=(guns?51:48)+narrow*14;roll=(u-.5)*.11;mode='system';
+    }else if(shot==='retreat'){
+      // The flagship has lost the network. Hold the line of battle in
+      // frame as the carrier withdraws and its escorts scatter.
+      const ship=w.fleets[1-w.winner].ships[0];
+      p.copy(ship.pos).addScaledVector(temp.set(-.84+u*.88,.55,.98).applyQuaternion(ship.rot),
+        ship.length*(1+.58*narrow));
+      look.copy(ship.pos).lerp(w.fleets[w.winner].ships[0].pos,.19-.12*narrow);
+      fov=56+8*narrow;mode='retreat';
     }else if(shot==='dawn'){
       const s=fleet.sign;
       const reveal=smoothstep(t,3.6,10.6);
-      p.set((-99+u*111-38*narrow)*s,40+29*u+30*narrow,(211-55*u+91*narrow)*s).add(flagship.pos);
+      p.set((-99+u*111-38*narrow)*s,40+29*u+30*narrow,(211-55*u+91*narrow)*s*dawnFlip).add(flagship.pos);
       look.copy(flagship.pos).lerp(foe.pos,(.153+.206*reveal)*(1-.46*narrow));
       look.y+=12;
-      fov=46+narrow*16-u*3;roll=-.032+.053*u;
+      fov=46+narrow*16-u*3;roll=(-.032+.053*u)*dawnFlip;
     }else if(shot==='escort'){
       const lead=opts.lead||flagship;
       if(lead.rank) {other.copy(lead.pos);ahead.copy(lead.vel).normalize();}
@@ -324,21 +484,13 @@ export function director(w) {
       p.copy(other).addScaledVector(ahead,-(14+7*narrow+u*3)).addScaledVector(side,3-5*u);p.y+=5.4;
       fov=59+9*narrow;roll=.08*Math.sin(u*3.1);
     }else if(shot==='pass'){
-      const ship=fleet.ships.filter(m=>m.rank>=3&&m.die>cuts[i+1])[0]||flagship;
+      const ship=fleet.ships.filter(m=>m.rank>=3&&m.die>seg.end)[0]||flagship;
       onHull(ship,-.75+u*.88,.183+.09*Math.sin(3*u),.32+.25*narrow,p);
       onHull(ship,-.19+.78*u,.037,.008,look);
       look.lerp(foe.pos,.088);
       fov=58+7*narrow;roll=-.09+.13*u;
-    }else if(i===9){
-      // The flagship has lost the network. Hold the line of battle in
-      // frame as the carrier withdraws and its escorts scatter.
-      const ship=w.fleets[1-w.winner].ships[0];
-      p.copy(ship.pos).addScaledVector(temp.set(-.84+u*.88,.55,.98).applyQuaternion(ship.rot),
-        ship.length*(1+.58*narrow));
-      look.copy(ship.pos).lerp(w.fleets[w.winner].ships[0].pos,.19-.12*narrow);
-      fov=56+8*narrow;mode='retreat';
     }else if(shot==='duel'){
-      const featured=w.kills.find(s=>s.die>cuts[i]+2 && s.die<cuts[i]+12 && s.rank>=2) || flagship;
+      const featured=w.kills.find(s=>s.die>seg.start+1.5 && s.die<seg.end+2 && s.rank>=2) || flagship;
       other.copy(w.fleets[1-featured.f.side].ships[0].pos);
       p.copy(featured.pos).addScaledVector(ahead.subVectors(featured.pos,other).normalize(),featured.length*.86);
       p.y+=37+u*16+narrow*40;p.z+=95-64*u;
@@ -356,16 +508,17 @@ export function director(w) {
   // for the whole shot to avoid a last-moment swerve when passing a hull.
   const corrections=new Map(),local=vec(),sight=vec(),inv=new T.Quaternion();
   function plan(camera,t,mode){
-    const i=cuts.findLastIndex(start=>t>=start);
+    const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
+    const seg=segments[i];
     const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
-    const final=mode==='fall'&&i===cuts.length-1;
+    const final=mode==='fall'&&seg.shot==='end';
     const key=well?'gravity':final?'end':m?'fall'+m.id:mode+i;
     const aspect=clamp((1.32-camera.aspect)*1.02,0,1);
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
-    const a=well?well.t-2.199:final?cuts.at(-1):m?m.die-2.749:cuts[i];
-    const b=well?well.t+7.25:final?172:m?m.die+(m.failure==='core'?4.97:3.45):cuts[i+1];
+    const a=well?well.t-2.199:final?seg.start:m?m.die-2.749:seg.start;
+    const b=well?well.t+7.25:final?seg.end:m?m.die+(m.failure==='core'?4.97:3.45):seg.end;
     const barriers=[];
     for(let s=a;s<b;s+=.16){
       for(const u of w.ships)driftShip(u,s);
@@ -422,8 +575,8 @@ export function director(w) {
     return mode;
   }
   function subject(t){
-    const i=cuts.findLastIndex(start=>t>=start);
+    const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     return choices[i].lead;
   }
-  return {update,speed:t=>battleSpeed(w,t),subject};
+  return {update,speed:t=>battleSpeed(w,t),subject,cuts,shots};
 }
