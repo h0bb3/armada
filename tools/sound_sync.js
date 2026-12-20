@@ -84,7 +84,7 @@ async ({start,end,seek})=>{
         let i=0;
         while(i<this.count&&this.powers[i]<this.peak*.04)i++;
         const onset=(this.start+i*128)/sampleRate;
-        this.port.postMessage(this.peak>1e-14&&isFinite(this.peak)?onset:null);
+        this.port.postMessage({first:this.start/sampleRate,onset:this.peak>1e-14&&isFinite(this.peak)?onset:null});
         return false;
       }
     })`;
@@ -92,10 +92,19 @@ async ({start,end,seek})=>{
     window.tapReady=true;
   }
   const real=audio.update,original=AudioBufferSourceNode.prototype.start;
-  const starts=new Map();
+  // Wire up the tap at panner construction, before the source can start.
+  // A tap connected afterwards can miss the leading edge of short lasers.
+  const starts=new Map(),taps=new WeakMap(),panner=ctx.createPanner;
+  ctx.createPanner=function(){
+    const pan=panner.call(this);
+    const tap=new AudioWorkletNode(ctx,'onset',{numberOfOutputs:0});
+    pan.connect(tap);
+    taps.set(pan,tap);
+    return pan;
+  };
   AudioBufferSourceNode.prototype.start=function(...args){
     if(args[0]<clock)errors.push('start scheduled before the frame');
-    starts.set(this,args[1]);return original.apply(this,args);
+    starts.set(this,{offset:args[1],when:ctx.currentTime});return original.apply(this,args);
   };
   let clock,first=true,n=0,maxMs=0,layers=0,frames=0;
   let index=expected.findIndex(e=>e.t>=start);
@@ -103,7 +112,7 @@ async ({start,end,seek})=>{
   audio.onstart=(cue,src,pan)=>{
     const id=key(cue.kind,cue.unit,cue.t);
     if(!(pan instanceof PannerNode))errors.push('missing 3D panner '+id);
-    const offset=starts.get(src);
+    const {offset,when}=starts.get(src)??{};
     if(!starts.delete(src))errors.push('no actual start '+id);
     if(seen.has(cue)&&seen.get(cue)!==frames)errors.push('duplicate '+id);
     if(!seen.has(cue)){
@@ -136,15 +145,15 @@ async ({start,end,seek})=>{
         n++;
       }
     }
-    const at=clock,tap=new AudioWorkletNode(ctx,'onset',{numberOfOutputs:0});
-    layers++;pending.add(tap);pan.connect(tap);
-    tap.port.onmessage=({data})=>{
+    const at=clock,tap=taps.get(pan);
+    layers++;pending.add(tap);
+    tap.port.onmessage=({data:{first,onset}})=>{
       // The audio thread's block start can precede the main thread clock.
       // Check skew in both directions, separately from the start schedule.
-      if(data===null)errors.push('silent or invalid '+id);
-      const ms=data===null?0:Math.abs(data-at)*1000;
+      if(onset===null)errors.push('silent or invalid '+id);
+      const ms=onset===null?0:Math.abs(onset-at)*1000;
       maxMs=Math.max(ms,maxMs);
-      if(ms>50)errors.push('latency '+id+' '+ms+' ms');
+      if(ms>50)errors.push('latency '+id+' '+ms+' ms, start '+(when-at)*1000+', first PCM '+(first-at)*1000);
       pending.delete(tap);tap.port.close();
       if(pan.numberOfOutputs)try{pan.disconnect(tap);}catch{} // already cleaned up on ended
     };
@@ -169,6 +178,7 @@ async ({start,end,seek})=>{
       first=false;frames++;
       if(t>=end){
         audio.update=real;delete audio.onstart;
+        delete ctx.createPanner;
         AudioBufferSourceNode.prototype.start=original;
         resolve();
       }
