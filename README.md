@@ -108,6 +108,15 @@ battle exercises the 96-voice limit and node cleanup.
 python tools/sound_soak.py
 ```
 
+The live audio endurance test plays 3 minutes of real-time combat in Chrome
+(crossing the battle rollover) and checks that the audio clock tracks real
+time, output stays audible and finite, parameter automation stays bounded and
+the watchdog recovers from an unexpected suspend.
+
+```sh
+python tools/sound_live.py
+```
+
 The headset smoke test emulates two eye transforms and a thumbstick, using the actual WebGL renderer.
 
 ```sh

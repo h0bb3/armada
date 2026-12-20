@@ -99,8 +99,8 @@ async ({start,end,seek})=>{
   const real=audio.update,original=AudioBufferSourceNode.prototype.start;
   // Wire up the tap at panner construction, before the source can start.
   // A tap connected afterwards can miss the leading edge of short lasers.
-  const starts=new Map(),taps=new WeakMap(),panner=ctx.createPanner;
-  ctx.createPanner=function(){
+  const starts=new Map(),taps=new WeakMap(),panner=ctx.createStereoPanner;
+  ctx.createStereoPanner=function(){
     const pan=panner.call(this);
     const tap=new AudioWorkletNode(ctx,'onset',{numberOfOutputs:0});
     pan.connect(tap);
@@ -114,7 +114,7 @@ async ({start,end,seek})=>{
   let clock,first=true,n=0,maxMs=0,layers=0,frames=0;
   let index=expected.findIndex(e=>e.t>=start);
   const resumed=[];
-  audio.onstart=(cue,src,pan)=>{
+  audio.onstart=(cue,src,pan,listenerPos)=>{
     const id=key(cue.kind,cue.unit,cue.t);
     if(cue.t>=start&&visualKinds.has(cue.kind)){
       const pos=visualDue.get(id);
@@ -123,11 +123,12 @@ async ({start,end,seek})=>{
         visualDue.delete(id);
         pos.sub(armada.eye.position).applyQuaternion(armada.eye.quaternion.clone().invert());
         if(cue.kind==='warp'&&cue.unit.rank===4)pos.z=Math.sign(pos.z||-1)*(Math.abs(pos.z)+85);
-        if(pos.distanceTo({x:pan.positionX.value,y:pan.positionY.value,z:pan.positionZ.value})>.002)
+        const expectedPan=Math.max(-1,Math.min(1,Math.atan2(pos.x,Math.abs(pos.z))*(2/Math.PI)));
+        if(!listenerPos||pos.distanceTo(listenerPos)>.002||Math.abs(pan.pan.value-expectedPan)>.002)
           errors.push('misplaced '+id);
       }
     }
-    if(!(pan instanceof PannerNode))errors.push('missing 3D panner '+id);
+    if(!(pan instanceof StereoPannerNode))errors.push('missing stereo panner '+id);
     const {offset,when}=starts.get(src)??{};
     if(!starts.delete(src))errors.push('no actual start '+id);
     if(seen.has(cue)&&seen.get(cue)!==frames)errors.push('duplicate '+id);
@@ -203,7 +204,7 @@ async ({start,end,seek})=>{
       first=false;frames++;
       if(t>=end){
         audio.update=real;delete audio.onstart;delete w.onFlash;
-        delete ctx.createPanner;
+        delete ctx.createStereoPanner;
         AudioBufferSourceNode.prototype.start=original;
         resolve();
       }

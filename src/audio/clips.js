@@ -5,13 +5,20 @@ import {effect} from './design.js';
 // ranges are independent effects with no playback order or event times.
 export async function decodeClips(ctx){
   const bytes=Uint8Array.from(atob(mix),c=>c.charCodeAt(0));
-  const clips={};
+  const clips={},jobs=[];
   let start=0;
-  await Promise.all(Object.entries(lengths).map(async ([name,size])=>{
-    const encoded=bytes.slice(start,start+size);
+  for(const [name,size] of Object.entries(lengths)){
+    jobs.push([name,bytes.slice(start,start+size)]);
     start+=size;
-    clips[name]=await ctx.decodeAudioData(encoded.buffer);
-  }));
+  }
+  let next=0;
+  async function worker(){
+    while(next<jobs.length){
+      const [name,encoded]=jobs[next++];
+      clips[name]=await ctx.decodeAudioData(encoded.buffer);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(6,jobs.length)},worker));
   return cue=>{
     const [name,level,duration=Infinity]=effect(cue);
     return {buffer:clips[name],level,duration};
