@@ -64,6 +64,18 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 python tools/check.py
 ```
 
+The WebGL soak test runs four rounds of Arcturus, Vesper and Rhea in one
+Chrome tab. In `?test` mode it draws each battle at 2, 60 and 170 seconds
+and reads the geometry and texture counts from `renderer.info.memory`.
+It saves all 36 samples and the script revision to `review/webgl-soak.json`.
+The first round warms up shared resources. For each seed and time, the test
+fails if either count exceeds its round 2 value in both rounds 3 and 4.
+It also fails on WebGL context loss, page errors or console errors.
+
+```sh
+python tools/webgl_soak.py
+```
+
 The lighting check renders warm and cool scenes at two widths with planetary light on, off and back on. It measures the colour change after bloom and tone mapping.
 
 ```sh
