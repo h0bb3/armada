@@ -11,6 +11,7 @@ import {heavyEffects} from './heavyEffects.js';
 import {heavy,needles,needleHit,needlePoint,prismFocus} from './arsenal.js';
 import {helm,demand,burn,burns,jetPoint} from './helm.js';
 import {ringLayers} from './rings.js';
+import {muted} from './realism.js';
 
 const ribbonVert=`
 attribute vec3 from,to,ink;
@@ -108,6 +109,12 @@ void main(){
   }
   gl_FragColor=vec4(col,1.);
 }`;
+// Flames cool through orange to dark at their thin edges, instead of ending in
+// a flat red. Finer turbulence breaks up the outline, and no grid is drawn
+// inside a blast.
+const coolFrag=spriteFrag.replace('+noise3(q*12.)*.07;','+noise3(q*12.)*.07+(noise3(q*25.)-.5)*.12;')
+  .replace('vec3(3.9*f,2.1*f*f,.98*f*f*f)','vec3(3.7*f*sqrt(f),2.35*f*f,1.25*f*f*f)*smoothstep(0.,.3,f)').replace('+.07*grid+','+');
+if(coolFrag.length<spriteFrag.length+40)throw Error('Sprite shader has changed');
 // One dynamic instance stream per shader, shared by every ship and weapon.
 function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
   const geo=new T.InstancedBufferGeometry();
@@ -126,12 +133,12 @@ function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
     dispose(){scene.remove(mesh);geo.dispose();material.dispose();}};
 }
 
-export function effects(scene,w,randomMap,small,bounds) {
-  const field=shieldSurface(scene,w.fleets,small,bounds.visible);
+export function effects(scene,w,randomMap,small,bounds,real=false) {
+  const field=shieldSurface(scene,w.fleets,small,bounds.visible,real);
   const uniforms={randomMap:{value:randomMap},height:{value:800}},rings=ringLayers(scene,uniforms);
-  const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400);
-  const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,5900);
-  const clouds=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,1600);
+  const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400),sprites=real?coolFrag:spriteFrag;
+  const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,sprites,uniforms,5900);
+  const clouds=stream(scene,{center:3,ink:3,props:4},spriteVert,sprites,uniforms,1600);
   clouds.mesh.material.blending=T.NormalBlending;clouds.mesh.renderOrder=9;
   function line(a,b,width,c,br=1,taper=0){
     // Reserve capacity in simulation order, even for off-screen particles.
@@ -165,6 +172,7 @@ export function effects(scene,w,randomMap,small,bounds) {
   }),6600);
   debris.frustumCulled=false;scene.add(debris);
   const model=new T.Object3D(),origin=vec(),lilac=new T.Color(.53,.58,1);
+  if(real){muted(ice,.45);muted(lilac,.45);muted(gold,.16);muted(red,.3);smoke.setRGB(.17,.17,.18);}
   debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const sendDebris=instanceUpload(debris,[debris.instanceMatrix]);
   let fragments=0;
@@ -177,7 +185,7 @@ export function effects(scene,w,randomMap,small,bounds) {
     model.scale.set(length,scale,(flake?.22:.65)*scale);model.updateMatrix();
     debris.setMatrixAt(i,model.matrix);debris.count++;
   }
-  const big=heavyEffects({line,dot,flash,fragment,shards,rings,w});
+  const big=heavyEffects({line,dot,flash,fragment,shards,rings,w,real});
   function rupture(u,time,R,low){
     const type=u.failure;
     if(type==='drive'&&time<4.2){

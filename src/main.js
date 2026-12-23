@@ -17,8 +17,8 @@ const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const touch=matchMedia('(pointer:coarse)').matches;
 const small=touch||innerWidth<700;
-// A second look for the ships, to compare with the ordinary one.
-const real=query.get('look')==='real';
+// The first, more colourful look remains for comparison.
+const real=query.get('look')!=='classic';
 const canvas=$('space');
 function fail(message) {
   $('splash').hidden=true;$('hud').hidden=true;
@@ -59,7 +59,7 @@ async function start(){
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small,real?mirror:null);
-    ships=armada(scene,w,renderer,noise,atlas,bounds,plates);fx=effects(scene,w,noise,small,bounds);
+    ships=armada(scene,w,renderer,noise,atlas,bounds,plates);fx=effects(scene,w,noise,small,bounds,real);
     // Resolve every shot first. The director only cuts to guns that fire.
     prepareFire(w,0);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);

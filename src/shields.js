@@ -86,7 +86,7 @@ const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:
 export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex','prism']);
 export const shieldLife=hit=>hit.collapse?2.35:1.75;
 export const rebootTime=2.1;
-export function shieldSurface(scene,fleets,small,visible){
+export function shieldSurface(scene,fleets,small,visible,quiet=false){
   // Grey ships stand behind armoured glass, organic ones inside a living
   // membrane and the glass fleet inside a harp of light. Escorts get fewer
   // and larger parts. Fine detail on a small, distant hull turns into noise.
@@ -96,7 +96,7 @@ export function shieldSurface(scene,fleets,small,visible){
     big=>harpSkin(shells[2],big,small)];
   // Keep the draw order stable, but only build the two skins in this battle.
   const families=fleets.map(f=>f.family).sort();
-  const layers=families.flatMap(f=>[false,true].map(big=>fieldLayer(scene,skins[f](big),shells[f],48,small,visible)));
+  const layers=families.flatMap(f=>[false,true].map(big=>fieldLayer(scene,skins[f](big),shells[f],48,small,visible,quiet)));
   const layer=u=>layers[families.indexOf(u.f.family)*2+(u.rank>2)];
   return {
     reset(low){for(const l of layers)l.reset(low);},

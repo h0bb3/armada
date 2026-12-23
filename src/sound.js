@@ -177,7 +177,7 @@ export function soundscape(){
     const followup=u===world.kills.at(-1)&&(chain||kind==='vent');
     const beam=sustained(cue),big=heavy.has(e?.kind)&&(kind==='charge'||kind==='shot'||kind==='hit'&&e.kind!=='swarm');
     const solo=detail||kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
-      kind==='failure'||kind==='collapse'||kind==='blast'||kind==='ram'||u.rank===4&&kind==='warp'||
+      kind==='failure'||kind==='collapse'&&u.rank===4||kind==='blast'||kind==='ram'||u.rank===4&&kind==='warp'||
       big||(!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
     const softCap=lagCount>=2?Math.min(32,SOFT_VOICES):SOFT_VOICES;
     if(!solo&&voices.size>=softCap)return;

@@ -8,7 +8,7 @@ attribute vec3 strike,origin,ink,tint,radii,hoop;
 attribute vec4 wave,style;
 varying vec3 vInk,vTint;
 varying vec4 vLight,vWire;
-uniform float spacing;
+uniform float spacing,quiet;
 float sq(float x){return x*x;} // pow() of a negative base is undefined
 float rand(float n){return fract(sin(n*78.233)*43758.5453);}
 vec3 spin(vec3 v,vec3 k,float a){return v*cos(a)+cross(k,v)*sin(a)+k*dot(k,v)*(1.-cos(a));}
@@ -65,6 +65,7 @@ void main(){
       light=life*(.5+1.1*exp(-s*5.))*(1.-gone);
       hot=life*exp(-sq((turn-free)/.09))*.9*(1.-gone);
     }
+    float hush=mix(1.,(.12+.4*exp(-dx*dx*11.))*exp(-age*1.3),quiet);light*=hush;hot*=hush;
   }else{
     // Strung again from stern to bow, each hoop from the keel upwards.
     float s=age-(position.x/radii.x+1.)*.52,keel=3.14159265-abs(mod(phi+3.14159265,6.2831853)-3.14159265);
@@ -89,7 +90,7 @@ void main(){
 const fragmentShader=`
 varying vec3 vInk,vTint;
 varying vec4 vLight,vWire;
-uniform float intensity,lean,wire;
+uniform float intensity,lean,wire,quiet;
 void main(){
   if(vLight.x+vLight.y<.006||lean>.5&&vLight.w<0.&&vWire.z<.5&&vWire.w<.5)discard;
   float s=clamp(abs(vWire.x),0.,1.),aa=fwidth(vWire.x),light=clamp(vLight.x,0.,6.),hot=clamp(vLight.y,0.,3.);
@@ -99,9 +100,9 @@ void main(){
   // The hoops split light, but the fleet's own colour carries the field.
   vec3 split=.5+.5*cos(6.2831853*(vWire.y+vec3(0.,.33,.67)));
   vec3 own=pow(max(vInk,0.),vec3(1.2));
-  vec3 col=mix(own,split*1.15,.34);
+  vec3 col=mix(own,split*1.15,mix(.34,.07,quiet));
   col=mix(col,vTint,.25);
-  col=mix(col,vec3(1.,.12,.16),smoothstep(.5,.06,vLight.z)*.7);
+  col=mix(col,mix(vec3(1.,.12,.16),vec3(.8,.3,.24),quiet),smoothstep(.5,.06,vLight.z)*.7);
   float glow=light*(core*1.5+halo)+hot*(core*1.2+halo*2.6);
   col=mix(col,vec3(1.),clamp(hot*.6+max(0.,light-1.3)*.4,0.,.85)*max(core,.35));
   gl_FragColor=vec4(clamp(col*glow,0.,12.)*intensity,1.);

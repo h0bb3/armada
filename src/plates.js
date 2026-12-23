@@ -89,7 +89,7 @@ const vertexShader=`
 attribute vec3 offset,strike,origin,ink,tint,radii;
 attribute vec2 edge;
 attribute vec4 wave,style;
-uniform float paneScale,lean;
+uniform float paneScale,lean,quiet;
 varying vec3 vInk,vTint;
 varying vec2 vEdge,vPane;
 varying vec4 vGlow;
@@ -137,7 +137,24 @@ void main(){
   lit*=1.-out_*.93;rim*=1.-out_*.8;fill*=1.-out_;
   tilt+=weak*.24*(rand(id*17.+floor(age*31.))-.5);
   vec3 axis=hinge;
-  if(mode>.5&&mode<1.5){
+  if(mode>.5&&mode<1.5&&quiet>.5){
+    // The field fails in a blink. Plates near the breach crack and burst into
+    // small splinters. Further off they only go dark, one after another.
+    float near=exp(-d*d*11.),s=age-(.03+d*.3+id*.12);
+    if(s<0.){
+      float strainUp=smoothstep(-.09,0.,s);
+      lit=max(lit*.5,strainUp*(.05+.3*near));rim=lit*1.1;fill=lit*.12;
+      tilt=strainUp*.12*(rand(id*9.+floor(age*40.))-.5);
+    }else{
+      float r1=rand(id*3.1),r2=rand(id*5.7),slow=1.-exp(-s*3.4);
+      drift=n*(.02+.09*r1)*slow+radial*(.02+.1*r2)*slow+(vec3(r1,r2,rand(id*8.3))-.5)*.06*slow;
+      axis=normalize(vec3(r1,r2,rand(id*11.9))-.5+hinge*.4);
+      tilt=(2.+5.*r2)*slow;
+      float life=1.-smoothstep(.1+.25*r1,.34+.5*r1,s);
+      size=mix(.12,.42,life)*life;shard=life;
+      lit=life*(.04+.34*exp(-s*9.))*(.2+.8*near);rim=lit;fill=lit*.3;
+    }
+  }else if(mode>.5&&mode<1.5){
     // Collapse. The entire shell shows itself for an instant, then bursts
     // plate by plate as the rupture runs from the breach to the far end.
     float hold=.1+d*.52+id*.1,s=age-hold;
@@ -192,13 +209,13 @@ void main(){
   float hot=exp(-d*d/(reach*reach)*mix(14.,5.,energy))*exp(-age*mix(9.,2.4,energy)*(1.-beam*.6));
   vGlow=vec4(rim*behind*(1.+graze*.8),fill*behind+glint*lit*behind,hot*lit,d);
   // Broken panes cool from the overload back to the fleet's own colour.
-  vState=vec3(shard>0.?.72:health,max(weak,step(.5,mode)*step(mode,1.5)*(1.-shard*.4)),energy*fall);
+  vState=vec3(shard>0.?.72:health,max(weak,step(.5,mode)*step(mode,1.5)*(1.-shard*.4)*(1.-.7*quiet)),energy*fall);
 }`;
 const fragmentShader=`
 varying vec3 vInk,vTint,vState;
 varying vec2 vEdge,vPane;
 varying vec4 vGlow;
-uniform float intensity;
+uniform float intensity,quiet;
 void main(){
   // MSAA extrapolates outside thin panes. Clamp before any power.
   float e=clamp(vEdge.x,0.,1.),aa=fwidth(vEdge.x);
@@ -219,11 +236,12 @@ void main(){
     float bend=.05*sin(q.y*13.+s)+.03*sin(q.x*21.);
     crack=1.-smoothstep(w*.4,w,abs(dot(q,k)+bend));
     crack=max(crack,(1.-smoothstep(w*.4,w,abs(dot(q,m)-bend)))*step(0.,dot(q,k)));
-    crack*=vState.y*step(vEdge.y,.25+vState.y*.7);
+    crack*=vState.y*step(vEdge.y,.25+vState.y*.7)*(1.-.6*quiet);
   }
   light+=crack*(glow.x*1.5+glow.y);
   // The fleet's colour burns out as the charge drains.
   vec3 spent=vInk.b>vInk.r?vec3(1.,.21,.06):vec3(1.,.09,.05);
+  spent=mix(spent,vec3(.8,.3,.17),quiet);
   vec3 col=mix(pow(max(vInk,0.),vec3(1.45)),spent,smoothstep(.6,.08,vState.x)*.8);
   col=mix(col,vTint,vState.z*.55);
   col=mix(col,vec3(1.,.96,.9),clamp(glow.z*1.3+crack*.3+max(0.,glow.x-1.5)*.4,0.,.8));
@@ -234,11 +252,11 @@ const sizes={strike:3,origin:3,ink:3,tint:3,radii:3,wave:4,style:4};
 // Every fleet has its own skin, but they share contacts, charge and timing:
 // one instance per hit, collapse or restart. A skin is a geometry in hull
 // lengths and a pair of shaders reading the attributes in "sizes".
-export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible){
+export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible,quiet=false){
   for(const [key,n] of Object.entries(sizes)){
     geometry.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(limit*n),n).setUsage(T.DynamicDrawUsage));
   }
-  const mat=new T.ShaderMaterial({...shaders,uniforms:{...shaders.uniforms,intensity:{value:1},lean:{value:+lean}},transparent:true,
+  const mat=new T.ShaderMaterial({...shaders,uniforms:{...shaders.uniforms,intensity:{value:1},lean:{value:+lean},quiet:{value:+quiet}},transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.InstancedMesh(geometry,mat,limit);
   mesh.frustumCulled=false;mesh.renderOrder=8;scene.add(mesh);
@@ -250,7 +268,7 @@ export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible)
   attrs.radii.setXYZ(0,radii.x,radii.y,radii.z);attrs.strike.setX(0,radii.x);
   attrs.wave.setX(0,-1);attrs.style.setW(0,1);
   return {
-    reset(low){total=mesh.count=0;mat.uniforms.intensity.value=low?.72:1;mat.uniforms.lean.value=+(lean||low);},
+    reset(low){total=mesh.count=0;mat.uniforms.intensity.value=(low?.72:1)*(quiet?.6:1);mat.uniforms.lean.value=+(lean||low);},
     add(u,p,from,age,mode,charge,beam,energy,health,seed,reach,tint){
       // Allow the full displacement of a collapsing plate or sprung hoop.
       if(total++>=limit||!visible(u.pos,u.length*(mode===1?1.8:1.2)))return;

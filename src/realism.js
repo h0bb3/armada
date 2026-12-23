@@ -2,14 +2,20 @@ import * as T from 'three';
 import {random,vec} from './world.js';
 import {noiseCode,quadVert,skyCoord} from './sky.js';
 
-// The look behind ?look=real. Physically based metal and paint, plating whose
+// The look of the ships, unless ?look=classic. Physically based metal and paint, plating whose
 // size follows the ship and not the model, light from the sky around it, and
 // a volume of ambient shade per hull. The ordinary look shares none of this.
+
+// Closer to a hot filament than to neon: the same brightness, less colour.
+export function muted(color,share=.38){
+  const light=color.r*.2126+color.g*.7152+color.b*.0722;
+  return color.lerp(new T.Color(light*1.04,light,light*.95),share);
+}
 
 // ---- Plating. Two tileable maps, drawn once: slope, roughness and height in
 // the first; tone, bare metal, lit windows and dirt in the second.
 function drawPlates(size){
-  const k=size/1024,r=random('dry dock');
+  const k=size/1024,r=random('dry dock'),stencil=random('paint shop');
   const make=()=>{const c=document.createElement('canvas');c.width=c.height=size;return c.getContext('2d',{alpha:false});};
   const shape=make(),stuff=make();
   shape.fillStyle='rgb(120,128,120)';stuff.fillStyle='#000';
@@ -49,6 +55,15 @@ function drawPlates(size){
       }else if(kind<.49){ // unpainted
         rect(stuff,x+1.2,y+1.2,w-2.4,h-2.4,'rgb(150,0,0)');
       }
+    }
+    // Stencils. Marks that read the same mirrored, as each side shows the other's.
+    const ink=stencil();
+    if(w>34&&h>14&&ink<.2){
+      const a=x+w*.5,b=y+h*.5,paint=tone+(ink<.1?74:-64);
+      if(ink<.05)for(let i=-3;i<4;i++)plate(a+i*4.2-1,b-3.2,1.9,6.4,level,paint,rough); // bars
+      else if(ink<.1){plate(a-7,b-4.4,14,1,level,paint,rough);plate(a-7,b+3.4,14,1,level,paint,rough);plate(a-7,b-4.4,1,8.8,level,paint,rough);plate(a+6,b-4.4,1,8.8,level,paint,rough);plate(a-1.2,b-1.8,2.4,3.6,level,paint,rough);}
+      else if(ink<.15)for(let i=0;i<w-8;i+=6.4)plate(x+4+i,y+h-5.4,3.2,2.2,level,paint,rough); // a dashed walkway
+      else{plate(a-.7,b-5,1.4,10,level,paint,rough);plate(a-5,b-.7,10,1.4,level,paint,rough);} // a lifting point
     }
     if(r()<.6)for(let i=3;i<w-3;i+=5.2)for(const e of [2.6,h-3.6])plate(x+i,y+e,.8,.8,level-18,tone-6,150);
   }
@@ -244,7 +259,7 @@ export function soften(geo,limit){
 
 // How each fleet is built: share of bare metal, roughness, how much of its
 // colour the paint keeps, and how bright it is.
-export const makes=[new T.Vector4(.14,.5,.88,1),new T.Vector4(.16,.52,.95,.85),new T.Vector4(.6,.2,.85,.7)];
+export const makes=[new T.Vector4(.3,.43,.86,.8),new T.Vector4(.24,.46,.9,.76),new T.Vector4(.6,.2,.8,.7)];
 // How much of the plating shows: riveted plates, cast shells, polished stone.
 export const seams=[1,.6,.5];
 // Tiles of plating along a hull. Not in proportion to the length: a carrier
@@ -273,7 +288,7 @@ vec3 glint(vec3 n,vec3 v,vec3 l,float rough,vec3 f0){
   float nl=max(dot(n,l),0.),nv=max(dot(n,v),.02),nh=max(dot(n,h),0.),a=rough*rough,a2=a*a;
   float d=nh*nh*(a2-1.)+1.;
   float vis=.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-4);
-  return min(vec3(3.5),(f0+(1.-f0)*pow(clamp(1.-dot(v,h),0.,1.),5.))*(a2/(3.1416*d*d+1e-6))*vis*nl);
+  return min(vec3(2.4),(f0+(1.-f0)*pow(clamp(1.-dot(v,h),0.,1.),5.))*(a2/(3.1416*d*d+1e-6))*vis*nl);
 }
 float sunlight(){
   // Further off the plating where the light only grazes it. Each tap weighs
@@ -336,13 +351,23 @@ export const realBody=`
       n=normalize(n+(vec3(grit,strata,weather)-.5)*vec3(.05,.1,.07));
     }
     float soot=smoothstep(-.3,-.5,vLocal.x)*.55*(1.-.5*weather);
+    // Whole sections were painted in different yards and years, and exhaust
+    // and leaks have run aft along the plating.
+    float yard=.5,streak=.5;
+    if(!gem){
+      vec2 lot=uv*vec2(.83,1.31);
+      yard=noise3(vec3(floor(lot+.35*sin(floor(lot.yx)*2.3)),7.)*3.7+.5);
+      streak=noise3(vec3(vLocal.x*tile*2.1,vLocal.yz*tile*37.))*.6+noise3(vec3(vLocal.x*tile*5.3,vLocal.yz*tile*83.))*.4;
+      dirt=min(1.,dirt+.55*smoothstep(.52,.8,streak)*(.4+.6*weather));
+    }
     float value=dot(base,vec3(.2126,.7152,.0722));
     vec3 paint=mix(vec3(value),base,make.z)*make.w*mix(1.,.085/max(value,.02),.5);
     paint*=(.6+.8*stock1.r)*(.8+.4*stock2.r)*mix(.72,gem?1.55:1.28,weather)*(gem?.8:1.);
+    if(!gem)paint*=.74+.52*yard;
     if(gem)paint*=(.6+.8*strata)*(.9+.2*grit);
     float bare=clamp(make.x*(.4+1.2*stock1.r)+stock1.g*.75+stock2.g*.3+corner*smoothstep(.42,.66,stock2.r*.55+weather*.55)*.8,0.,1.);
     paint*=1.-.62*dirt;paint=mix(paint,vec3(.012,.012,.013),soot);bare*=(1.-.55*dirt)*(1.-soot);
-    float rough=clamp(make.y+(gem?.12+.3*(weather-.45)+.3*(strata-.5)+.1*(grit-.5):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
+    float rough=clamp(make.y+(gem?.12+.3*(weather-.45)+.3*(strata-.5)+.1*(grit-.5):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3+(gem?0.:(yard-.5)*.24),gem?.09:.2,.95);
     vec3 alloy=mix(vec3(.5,.51,.52),base*(.42/max(value,.02)),gem?.72:.38);
     vec3 f0=mix(vec3(.04),alloy,bare),matte=paint*(1.-bare);
     float cave=mix(1.,.35,clamp(stock1.a*1.1,0.,1.));
@@ -350,10 +375,10 @@ export const realBody=`
     if(damage>0.)direct=mix(direct,.85,min(1.,damage));
     float nl=max(0.,dot(n,key));
     // The star. Hard, and with no fill of its own.
-    color=starColor*3.3*direct*(matte*nl+glint(n,v,key,rough,f0)*(gem?.12:.55));
+    color=starColor*3.75*direct*(matte*nl+glint(n,v,key,rough,f0)*(gem?.12:.42));
     // The sky around, and the day side of the planet.
     vec3 sky=surroundings(n,5.5);
-    sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,.45)*1.25+nebula*.3+vec3(.009,.0105,.013);
+    sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,.45)*1.05+nebula*.22+vec3(.007,.008,.0098);
     float facing=dot(n,planetDir);
     color+=matte*(sky+planetLight*1.5*max(0.,.21+.79*facing))*open*cave;
     vec3 bounceDir=reflect(-v,n);
@@ -399,5 +424,5 @@ export const realLamp=`
       float flaw=noise3(vLocal*vec3(37.,83.,83.)*(.4+.12*tile));
       color*=(.1+.5*depth*depth)*(.35+1.25*smoothstep(.2,.85,flaw));
     }
-    else color*=mix(.05+.75*cell,.42,smoothstep(.25,.8,max(soft.x,soft.y)))*.8;
+    else color*=mix(.05+.75*cell,.42,smoothstep(.25,.8,max(soft.x,soft.y)))*.6;
 `;

@@ -1,15 +1,18 @@
 import {Color,Quaternion} from 'three';
 import {vec,clamp,smoothstep} from './world.js';
 import {transform,fired,strikePoint} from './fireControl.js';
+import {muted} from './realism.js';
 import {mountPoint,chargeTime,dronePosition,droneLost,droneTime,strafing,strafes,packSize,vortexPosition,vortexRadius,
   needles,needleHit,needleBlast,needlePosition,needlePoint,needleDive,needleBorn,prismStations,prismFocus} from './arsenal.js';
 
 const TAU=Math.PI*2;
 const rand=(a,b=0)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x);};
 // Every effect samples battle time. The brush draws into the shared streams.
-export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
+export function heavyEffects({line,dot,flash,fragment,shards,rings,w,real=false}){
   const white=new Color(1,.95,.86),ice=new Color(.2,.6,1),violet=new Color(.42,.3,1),gold=new Color(1,.42,.08);
   const ember=new Color(1,.17,.02),smoke=new Color(.3,.31,.38),tone=new Color(),rich=new Color();
+  const vivid=real?1.05:1.35;
+  if(real){muted(ice,.45);muted(violet,.45);}
   const a=vec(),b=vec(),p=vec(),q0=vec(),axis=vec(),u=vec(),v=vec(),side=vec(),up=vec(),d=vec(),n=vec();
   function frame(direction){
     axis.copy(direction).normalize();
@@ -23,7 +26,7 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
   // The fleet colour at full saturation, so lightning isn't a white line.
   function deep(c){
     const m=Math.max(c.r,c.g,c.b);
-    return rich.setRGB((c.r/m)**1.35,(c.g/m)**1.35,(c.b/m)**1.35);
+    return rich.setRGB((c.r/m)**vivid,(c.g/m)**vivid,(c.b/m)**vivid);
   }
 
   // Hoops run along the keel, closer together and faster towards the bow.
@@ -327,6 +330,10 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
   }
 
   const spectrum=[[1,.1,.16],[1,.5,.06],[.75,1,.12],[.1,1,.55],[.12,.5,1],[.6,.16,1]].map(c=>new Color(...c));
+  // The realistic beam stays one light in the colour of its fleet. Only a trace
+  // of the spectrum parts its six strands, and the crystals are dark glass.
+  const strand=spectrum.map(()=>new Color()),faint=real?.42:1,thin=real?.6:1;
+  const split=(j,c)=>real?strand[j].copy(spectrum[j]).lerp(c,.84):spectrum[j];
   const posts=[0,1,2,3].map(vec),corners=Array.from({length:6},vec);
   // A cut crystal drawn as its bright edges, tumbling slowly.
   function crystal(centre,size,c,br,turn){
@@ -336,8 +343,8 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
     }
     corners[4].copy(centre).addScaledVector(axis,size*1.25);corners[5].copy(centre).addScaledVector(axis,-size*1.25);
     for(let i=0;i<4;i++){
-      line(corners[i],corners[(i+1)%4],size*.045,white,br);
-      line(corners[i],corners[4],size*.055,c,br*1.3);line(corners[i],corners[5],size*.055,c,br*1.3);
+      line(corners[i],corners[(i+1)%4],size*.045*thin,white,br*faint);
+      line(corners[i],corners[4],size*.055*thin,c,br*1.3*faint);line(corners[i],corners[5],size*.055*thin,c,br*1.3*faint);
     }
     fragment(centre,shards[Math.floor(size*37)%shards.length],2+turn*.3,size*.2);
     dot(centre,size*.62,c,br*.7);dot(centre,size*2.4,c,br*.35,6);
@@ -362,7 +369,7 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
     strikePoint(e,to,t);prismStations(e,start,to,Math.min(t,e.end+.16),posts);
     frame(d.subVectors(to,posts[0]));
     const on=(1-smoothstep(past,.1,.3))*smoothstep(age,0,.05);
-    const power=(.55+.75*q*q+1.5*Math.exp(-Math.abs(past)*14))*(.9+.1*rand(Math.floor(t*40),e.seed));
+    const power=(real?.62:1)*(.55+.75*q*q+1.5*Math.exp(-Math.abs(past)*14))*(.9+.1*rand(Math.floor(t*40),e.seed));
     if(on>0){
       transform(e.gun,mountPoint(e,from),from);
       line(from,posts[0],1.5,c,1.5*power*on);line(from,posts[0],.5,white,5*power*on);
@@ -370,9 +377,9 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
       for(let i=1;i<4;i++){
         line(posts[0],posts[i],.62,c,1.3*power*on);line(posts[0],posts[i],.2,white,3.4*power*on);
         for(let k=0;k<2;k++){
-          const j=(i-1)*2+k,tint=spectrum[j];
+          const j=(i-1)*2+k,tint=split(j,c);
           prismFocus(e,to,t,j,p);
-          line(posts[i],p,1.05,tint,1.35*power*on);line(posts[i],p,.3,tint,4.4*power*on);
+          line(posts[i],p,1.05*thin,tint,1.35*power*on);line(posts[i],p,.3,tint,4.4*power*on);
           line(posts[i],p,.1,white,2*power*on);
           dot(p,2.1+2*q,tint,2.6*power*on);dot(p,.9,white,3*power*on);
           if(!low)dot(p,9,tint,.75*power*on,6);
@@ -404,15 +411,15 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
     dot(to,R*1.7,white,5.5*Math.exp(-past*7));dot(to,R*5,c,2.4*m,6);
     dot(to,R*(.8+1.5*Math.sqrt(f)),c,2.2*m,1,f,e.seed);flash(to,1000*m*m);
     n.copy(e.hit.normal).applyQuaternion(e.target.rot);frame(n);
-    for(let i=0;i<6;i++){
+    for(let i=0;i<(real?2:6);i++){
       const r=R*(.4+(2.1+i*.23)*Math.sqrt(f));
-      ring(to,r,r,spectrum[i],1.25*m,.035,.1,.4,e.seed+i);
+      ring(to,r,r,split(i,c),(real?.7:1.25)*m,.035,.1,.4,e.seed+i);
     }
     for(let i=0;i<(low?12:30);i++){
       const s=shards[(e.seed+i*2)%shards.length];
       n.copy(s.dir).addScaledVector(axis,1.1);
       a.copy(to).addScaledVector(n,R*(.4+2.2*Math.sqrt(f)*s.power));b.copy(a).addScaledVector(n,-R*.34*(1-f));
-      line(a,b,.2,spectrum[i%6],4.4*m,1);
+      line(a,b,.2,real?i%3?white:gold:spectrum[i%6],(real?3:4.4)*m,1);
     }
   }
   const spike=vec(),still=vec();

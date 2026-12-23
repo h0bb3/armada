@@ -253,13 +253,14 @@ def build(direction):
     c.add('tank', onset('tank', 8.3, 9), .5, [(0, 1), (.09, 0)], 1.2, 70, 1500)
     out['rcs'] = c.master(1.1, .2), 80
 
-    # The plates break as glass over the pressure of the original collapse.
-    c = Cut(2.1)
-    c.add(old('collapse'), 0, 1, [(0, 1), (1.5, 1), (1.58, 0)])
-    c.add('glass', .1, .55, [(0, 1), (.4, .85), (2.05, 0)], [(0, 1), (2.1, .66)], 260, 15000, 1.6)
-    c.add('glass', .5, .33, [(.18, 0), (.3, 1), (2.05, 0)], .58, 420, 12000, 1.6)
-    c.add('tank', tank, .7, [(0, 1), (.2, .5), (.8, 0)], .7, 32, 900)
-    out['shatter'] = c.master(1.6, .3), 112
+    # The field lets go: a dull thump, the hum dying under it and only a trace
+    # of splinters. It happens every other second, so it must not ring out.
+    c = Cut(1.15)
+    c.add('tank', tank, 1, [(0, 1), (.12, .6), (.7, 0)], .66, 32, 1500)
+    c.add(old('collapse'), 0, .6, [(0, 1), (.3, .7), (1.05, 0)], 1, 40, 2600)
+    c.add('tesla', 20, .3, [(0, 1), (.2, .6), (.9, 0)], [(0, 1.1), (.9, .35)], 70, 1700)
+    c.add('glass', .1, .12, [(0, 1), (.12, .5), (.5, 0)], .62, 300, 4200, 1.3)
+    out['shatter'] = c.master(1.5, .3), 96
 
     # Plates lock in along the hull. A quiet run of ice ticks, then a soft close.
     c = Cut(2.2)

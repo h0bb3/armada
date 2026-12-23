@@ -25,7 +25,8 @@ function equip(seed){
 test('old links keep their two styles, new battles draw from all three',()=>{
   for(const seed of ['arcturus','vesper','rhea','3f2a90bc','seed-7'])
     assert.deepEqual(makeWorld(seed).fleets.map(f=>f.family).sort(),[0,1],seed);
-  assert.match(nextSeed(),/^3-[0-9a-f]{8}$/);
+  assert.match(nextSeed(),/^4-[0-9a-f]{8}$/);
+  assert.match(nextSeed(false),/^3-[0-9a-f]{8}$/);
   assert.match(nextSeed(true),/^4-[0-9a-f]{8}$/);
   assert.equal(stylePair('vesper'),null);
   const pairs=new Map(),sides=new Set();

@@ -6,7 +6,7 @@ import {shadowAtlas,hullMaterial} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
 import {removed,cutRadius,bindRim,openingTime} from './breach.js';
-import {shade,soften,makes,seams} from './realism.js';
+import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 
 export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
@@ -45,7 +45,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     return {mesh,attrs,shadow,model,shade:look?.shade,upload:instanceUpload(mesh,[mesh.instanceMatrix,...Object.values(attrs)])};
   }
   for(const f of w.fleets){
-    f.color=new T.Color(f.light);
+    f.color=new T.Color(f.light);if(real)muted(f.color);
     const mountKinds=turretKinds(f);
     const styleNames=[...new Set(mountKinds)];
     const styleCap=Math.max(64,f.ships.length*2+8);

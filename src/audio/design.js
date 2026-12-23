@@ -48,8 +48,9 @@ export function effect(cue){
         e.system||e.kill||e.featured?.59:e.gun.rank?.36:.14,e.gun.rank?.51:.2];
     case 'burst':return [take,.28,.55];
     case 'shield':return ['shield',e.cover?.83:e.gun.rank?.47:.17,e.cover?.65:.35];
-    // Large fields break up plate by plate, over the original pressure hit.
-    case 'collapse':return u.rank>1?['shatter',.66+.09*u.rank]:['collapse',.62];
+    // Around eighty large fields fail in a battle. Only one the story is
+    // about, or the flagship's, may stand out from the guns.
+    case 'collapse':return u.rank>1?['shatter',e?.system||e?.featured?.8:.5+.06*u.rank]:['collapse',.4,.8];
     case 'reboot':return ['reboot',.1+.035*u.rank];
     case 'strafe':return ['needle',.17,.116];
     case 'embed':return ['embed',.3];

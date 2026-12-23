@@ -44,9 +44,9 @@ export function stylePair(seed){
   const turn=c()<.5,light=c.pick(glass);
   return {pair:turn?[pair[1],pair[0]]:pair,light};
 }
-// The trial behind ?look=real also draws battles where wreckage collides.
-export function nextSeed(trial=false){
-  return (trial?'4-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
+// New battles let wreckage collide. Those behind ?look=classic do not.
+export function nextSeed(crumbling=true){
+  return (crumbling?'4-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
 export const timeEnd = 172;
 export const finale = 157;

@@ -88,6 +88,14 @@ void main(){
     mix(atmosphere,clamp(stria*.9+.24*sin(lat*4.)+.4*clouds-.28,0.,1.),bands),
     high*.45+clouds*.55,1.);
 }`;
+// Belts sheared by the wind, with fine eddies along their edges. The first
+// planet has a few broad waves that repeat.
+const calmPlanet=planetFrag.replace('float high=',`vec3 w=vec3(d.x*2.3,d.y*31.+curl*2.6,d.z*2.3)+offset;
+  float shear=fbm(w*.8);
+  stria=.54*fbm(vec3(d.x*2.7,d.y*44.+shear*4.2+curl*2.4,d.z*2.7)+offset)+.46*fbm(vec3(d.x*8.,d.y*118.+shear*11.,d.z*8.)+offset);
+  float high=`).replace('.4+.2*sin(lat)+.13*sin(3.2*lat)+.4*(stria-.4)','.4+.13*sin(lat*.7+shear*2.)+.08*sin(2.3*lat+shear*3.)+.85*(stria-.45)')
+  .replace('stria*.9+.24*sin(lat*4.)+.4*clouds-.28','(stria-.36)*1.5+.12*sin(lat*1.3)+.22*(shear-.4)');
+if(calmPlanet.length<planetFrag.length+200)throw Error('Planet shader has changed');
 export const skyCoord=`vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
 `;
 function bake(renderer,uniforms,fragmentShader,width) {
@@ -295,12 +303,16 @@ export function skyLight({planet,size,sun,surface,tint,cloud,mist,dust,haze,star
   return {starColor,ambient,bounce,planet,limb:Math.sqrt(1-size*size)};
 }
 // Fainter and greyer gas, as long exposures show it, so that the ships stand out.
-const faintSky=skyFrag.replace('vec3 bg=panorama(deepMap,uv);','vec3 bg=panorama(deepMap,uv);\n  bg=mix(vec3(dot(bg,vec3(.25,.45,.3))),bg,.6)*.74;');
+const faintSky=skyFrag.replace('vec3 bg=panorama(deepMap,uv);','vec3 bg=panorama(deepMap,uv);\n  bg=mix(vec3(dot(bg,vec3(.25,.45,.3))),bg,.6)*.74;')
+  // A thinner limb, and seas and land with less dye in them.
+  .replace('vec3 base=mix(sea,land,tex.r);','vec3 base=mix(sea,land,tex.r);base=mix(vec3(dot(base,vec3(.25,.6,.15))),base,.72);')
+  .replace('col+=tint*(.065*lit+','col+=mix(vec3(dot(tint,vec3(.25,.6,.15))),tint,.7)*(.065*lit+')
+  .replace('*(.52*exp(-abs(h-1.)*43.)+.14*exp(-abs(h-1.)*8.))','*(.4*exp(-abs(h-1.)*62.)+.07*exp(-abs(h-1.)*9.))');
 export function createSky(scene,renderer,world,randomMap,small,mirror){
   const fields=skyFields(world,randomMap);
   const uniforms=Object.fromEntries(Object.entries(fields).map(([k,value])=>[k,{value}]));
   const deep=bake(renderer,uniforms,bakeFrag,small?2048:4096);
-  const globe=bake(renderer,uniforms,planetFrag,small?1024:2048);
+  const globe=bake(renderer,uniforms,mirror?calmPlanet:planetFrag,small?1024:2048);
   uniforms.deepMap={value:deep.texture};uniforms.globe={value:globe.texture};
   const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
     uniforms,vertexShader:skyVert,fragmentShader:mirror?faintSky:skyFrag,side:T.BackSide,depthWrite:false,depthTest:false}));

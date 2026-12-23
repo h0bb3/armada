@@ -41,7 +41,7 @@ const fragmentShader=`
 varying vec3 vP,vN,vView,vInk,vTint;
 varying vec4 vWave,vStyle;
 varying vec3 vD;
-uniform float intensity,lean,grain,fine;
+uniform float intensity,lean,grain,fine,quiet;
 float sq(float x){return x*x;} // pow() of a negative base is undefined
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){
@@ -61,7 +61,7 @@ void main(){
   vec3 q=vP*grain+seed*9.;
   float slow=noise(q*.55+vec3(0.,age*.22,0.));
   float a1=abs(noise(q+slow*2.4)-.5)*2.,w1=fwidth(a1);
-  float nerve=1.-smoothstep(.03,.1+w1,a1);
+  float nerve=1.-smoothstep(.03*(1.-.6*quiet),.1*(1.-.5*quiet)+w1,a1);
   if(fine>.5){float a2=abs(noise(q*2.3-slow*3.)-.5)*2.;nerve=max(nerve,(1.-smoothstep(.02,.09+fwidth(a2),a2))*.55);}
   nerve*=1.-smoothstep(.5,1.6,w1*4.);
   float light=0.,hot=0.,skin=0.;
@@ -84,7 +84,7 @@ void main(){
   }else if(mode<1.5){
     // The wound opens. Behind the lip only threads hold on, then they snap.
     float ragged=(noise(q*.8)-.5)*.2+(noise(q*2.1)-.5)*.07;
-    float torn=d+ragged-max(0.,age-.1)*.78;
+    float torn=d+ragged-max(0.,age-.1)*mix(.78,1.5,quiet);
     float up=smoothstep(0.,.09,age),behind=clamp(-torn/.24,0.,1.);
     float lip=exp(-sq(max(torn,0.)/.035))*step(0.,torn);
     float whole=step(0.,torn);
@@ -94,6 +94,9 @@ void main(){
     float thread=(1.-whole)*nerve*(1.-smoothstep(.2,.95,behind+.35*slow));
     light+=thread*1.25;
     hot=lip*.8+thread*.25;
+    // Quietly: only the skin around the wound burns, and soon nothing does.
+    float hush=mix(1.,(.1+.36*exp(-d*d*9.))*exp(-age*1.5),quiet);
+    light*=hush;skin*=hush;hot*=hush;
   }else{
     // It grows back from four buds along the spine, nerves first.
     float reachNow=age*.52,g=9.;
@@ -112,7 +115,7 @@ void main(){
   float total=light+skin+hot;
   if(total<.006)discard;
   // Honey in the skin, embers in the nerves, and red when it starves.
-  vec3 own=pow(max(vInk,0.),vec3(1.25)),blood=vec3(1.,.07,.03);
+  vec3 own=pow(max(vInk,0.),vec3(1.25)),blood=mix(vec3(1.,.07,.03),vec3(.8,.26,.14),quiet);
   vec3 flesh=mix(own*vec3(1.,.72,.5),blood,smoothstep(.65,.1,health)*.75);
   vec3 signal=mix(mix(own,vec3(1.,.62,.24),.45),vTint,energy*near*step(mode,.5)*.5);
   signal=mix(signal,blood,smoothstep(.5,.06,health)*.6);

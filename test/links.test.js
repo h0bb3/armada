@@ -24,10 +24,10 @@ test('a shared link keeps its path and seed alone, including reserved and non-AS
   assert.equal(readSeed(new URLSearchParams({seed:'a'.repeat(70)})),'a'.repeat(64));
 });
 
-test('the trial look stays in a shared link, and wreckage collides in its battles alone',()=>{
-  const link=battleLink('https://h0bb3.github.io/armada/?look=real&test&seed=x','4-0000');
-  assert.equal(link,'https://h0bb3.github.io/armada/?seed=4-0000&look=real');
-  assert.equal(battleLink('https://h0bb3.github.io/armada/?look=other','4-0000'),'https://h0bb3.github.io/armada/?seed=4-0000');
+test('the classic look stays in a shared link, and wreckage collides in its battles alone',()=>{
+  const link=battleLink('https://h0bb3.github.io/armada/?look=classic&test&seed=x','4-0000');
+  assert.equal(link,'https://h0bb3.github.io/armada/?seed=4-0000&look=classic');
+  assert.equal(battleLink('https://h0bb3.github.io/armada/?look=real','4-0000'),'https://h0bb3.github.io/armada/?seed=4-0000');
   assert.ok(crumbles('4-0000')&&careful('4-0000')&&stylePair('4-0000'));
 });
 

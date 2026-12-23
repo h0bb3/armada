@@ -98,7 +98,10 @@ void main(){
 }`;
 // Less glow and flare, and colours closer to what a film stock would hold.
 const plainFinish=finish.replace('bloom*.79','bloom*.5').replace('lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB)','.55*(lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB))')
-  .replace('vec3(lum),.12','vec3(lum),.2');
+  .replace('vec3(lum),.12','vec3(lum),.2')
+  // Film cannot hold a bright, pure colour. It goes towards white.
+  .replace('c=pow(film(','float peak=max(c.r,max(c.g,c.b));\n  c=mix(c,vec3(peak)*vec3(1.,.97,.93),.55*smoothstep(.7,5.,peak));\n  c=pow(film(');
+if(!plainFinish.includes('peak'))throw Error('Finish has changed');
 export function cinema(renderer,real=false){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
   const target=depthBuffer=>new T.WebGLRenderTarget(1,1,{depthBuffer,type:hdr?T.HalfFloatType:T.UnsignedByteType});

@@ -52,11 +52,11 @@ def check_director(browser,url,errors):
         p.close()
 
 def check_look(browser, url, errors):
-    # The trial look: every fleet, a wreck that strikes a ship, and a link that keeps it.
+    # Both looks: every fleet, a wreck that strikes a ship, and a link that keeps the classic one.
     for width,height in ((390,844),(1280,720)):
         p=browser.new_page(viewport={'width':width,'height':height},has_touch=width<600,is_mobile=width<600)
-        for seed in ('4-0000','4-0001'):
-            inspect(p,url+'?test&look=real&seed='+seed,errors)
+        for seed,look in (('4-0000',''),('4-0001',''),('4-0001','&look=classic')):
+            inspect(p,url+'?test&seed='+seed+look,errors)
             for t in (20,60,100):p.evaluate('t=>armada.frame(t)',t)
             hit=p.evaluate("()=>armada.world.impacts.find(e=>e.debris&&e.size>8)?.t")
             assert hit, seed
@@ -64,7 +64,7 @@ def check_look(browser, url, errors):
             assert p.locator('#error').is_hidden()
             assert p.evaluate('armada.renderer.getContext().getError()')==0
         link=p.evaluate('location.href')
-        assert 'look=real' in link, link
+        assert 'look=classic' in link, link
         p.close()
 
 def check_links(browser, url, errors):
