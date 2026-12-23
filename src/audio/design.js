@@ -50,7 +50,7 @@ export function effect(cue){
     case 'shield':return ['shield',e.cover?.83:e.gun.rank?.47:.17,e.cover?.65:.35];
     // Around eighty large fields fail in a battle. Only one the story is
     // about, or the flagship's, may stand out from the guns.
-    case 'collapse':return u.rank>1?['shatter',e?.system||e?.featured?.8:.5+.06*u.rank]:['collapse',.4,.8];
+    case 'collapse':return u.rank>1?['shatter',e?.system||e?.featured?.5:.28+.035*u.rank]:['collapse',.4,.8];
     case 'reboot':return ['reboot',.1+.035*u.rank];
     case 'strafe':return ['needle',.17,.116];
     case 'embed':return ['embed',.3];

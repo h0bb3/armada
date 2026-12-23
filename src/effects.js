@@ -172,7 +172,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   }),6600);
   debris.frustumCulled=false;scene.add(debris);
   const model=new T.Object3D(),origin=vec(),lilac=new T.Color(.53,.58,1);
-  if(real){muted(ice,.45);muted(lilac,.45);muted(gold,.16);muted(red,.3);smoke.setRGB(.17,.17,.18);}
+  if(real){muted(ice,.45);muted(lilac,.45);muted(gold,.16);muted(red,.3);ember.setRGB(1,.36,.1);smoke.setRGB(.17,.17,.18);}
   debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const sendDebris=instanceUpload(debris,[debris.instanceMatrix]);
   let fragments=0;

@@ -143,7 +143,7 @@ void main(){
     float near=exp(-d*d*11.),s=age-(.03+d*.3+id*.12);
     if(s<0.){
       float strainUp=smoothstep(-.09,0.,s);
-      lit=max(lit*.5,strainUp*(.05+.3*near));rim=lit*1.1;fill=lit*.12;
+      lit=max(lit*.5*(.2+.8*near),strainUp*(.028+.32*near));rim=lit*1.1;fill=lit*.12;
       tilt=strainUp*.12*(rand(id*9.+floor(age*40.))-.5);
     }else{
       float r1=rand(id*3.1),r2=rand(id*5.7),slow=1.-exp(-s*3.4);
@@ -268,7 +268,7 @@ export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible,
   attrs.radii.setXYZ(0,radii.x,radii.y,radii.z);attrs.strike.setX(0,radii.x);
   attrs.wave.setX(0,-1);attrs.style.setW(0,1);
   return {
-    reset(low){total=mesh.count=0;mat.uniforms.intensity.value=(low?.72:1)*(quiet?.6:1);mat.uniforms.lean.value=+(lean||low);},
+    reset(low){total=mesh.count=0;mat.uniforms.intensity.value=quiet?.6:low?.72:1;mat.uniforms.lean.value=+(lean||low);},
     add(u,p,from,age,mode,charge,beam,energy,health,seed,reach,tint){
       // Allow the full displacement of a collapsing plate or sprung hoop.
       if(total++>=limit||!visible(u.pos,u.length*(mode===1?1.8:1.2)))return;
