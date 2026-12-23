@@ -77,6 +77,9 @@ async ({start,end,seek})=>{
     if(e.t>=e.target.die)continue;
     if(e.shield)add(e.t,'shield',e.target);
     if(e.shield?.collapse)add(e.t,'collapse',e.target);
+    // A hole that the gravity torpedo has cut there swallows the blow.
+    const cut=e.target.breach,at=e.hit?.localB,q=cut?Math.min(1,Math.max(0,(e.t+.12-cut.time)/.86)):0;
+    if(at&&q&&(at.distanceTo(cut.center)<cut.radius*q*q*(3-2*q)||cut.bow&&q===1&&at.x>cut.center.x))continue;
     if(e.kind==='ram')add(e.t,'ram',e.target);
     else if(!e.shield?.deflect&&e.power>.2)add(e.t,'buffet',e.target);
   }
