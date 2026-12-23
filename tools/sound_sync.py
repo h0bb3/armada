@@ -8,7 +8,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url', nargs='?', default='http://127.0.0.1:8765/')
     parser.add_argument('--only', choices=('mobile', 'seeks', 'glass', 'full'))
-    parser.add_argument('--window', help='arcturus from,to: repeat one passage three times')
+    parser.add_argument('--window', help='from,to: repeat one passage three times')
+    parser.add_argument('--seed', default='arcturus', help='the battle for --window')
     args = parser.parse_args()
     url = args.url
     run = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
@@ -27,6 +28,8 @@ def main():
                 ('arcturus', 820, 'full')]:
             if mode != ('full' if args.window else args.only or mode):
                 continue
+            if args.window:
+                seed = args.seed
             page.set_viewport_size({'width': width, 'height': 844 if width == 390 else 460})
             page.goto(url+'?bench&seed='+seed)
             page.wait_for_function('window.armada?.stats.mode !== undefined')

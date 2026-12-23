@@ -45,6 +45,8 @@ Each fleet also brings one or two heavy weapons to suit its hulls. Their mix, ti
 | Prism | Glass | Hovering crystals split a beam into six colours that meet on the target |
 | Shards | Glass | Twelve needles hang over a ship, dig in and blow one after another |
 
+In new battles ships steer around each other and around wreckage, and give a dying ship room. A ship beside an exploding hull loses shield charge, is pushed aside and can go up as well. Now and then a crippled ship loses its helm, trails fire and rams another hull. Links shared before this change still show the battle they always did.
+
 Cruisers lead pairs of destroyers around the flanks. Fighters screen the carriers or pursue enemy escorts. Ship sections concentrate fire while their command links hold. Battleships and carriers turn broadside, dodge incoming torpedoes and withdraw after critical damage.
 
 The director briefly marks a targeted subsystem and its remaining integrity. Watch for the shield generator at 0:38, the gun battery at 0:46, the drifting battleship at 1:05 and the loss of flagship communications at 1:24. A broken generator prevents recharging. A severed command link breaks up coordinated fire and formations. Press H for a clean view. Free flight and VR stay clear of tactical overlays.
