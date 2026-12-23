@@ -9,7 +9,12 @@ attribute vec4 wave,style;`;
 const vertexShader=attributes+`
 varying vec3 vP,vN,vView,vInk,vTint;
 varying vec4 vWave,vStyle;
-varying float vD;
+varying vec3 vD;
+// Is the camera within the field? Then the near half is behind the lens.
+float enclosed(){
+  vec3 eye=(cameraPosition-instanceMatrix[3].xyz)*mat3(instanceMatrix)/dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz);
+  return 1.-step(1.,length(eye/radii));
+}
 void main(){
   float age=wave.x,mode=wave.y,beam=wave.w,energy=style.x,reach=style.w;
   vec3 n=normalize(position/(radii*radii)),track=strike-origin;
@@ -28,13 +33,16 @@ void main(){
   vec4 world=instanceMatrix*vec4(position+n*lift,1.);
   gl_Position=projectionMatrix*viewMatrix*world;
   vP=position;vN=normalize(mat3(instanceMatrix)*n);vView=cameraPosition-world.xyz;
-  vInk=ink;vTint=tint;vWave=wave;vStyle=style;vD=d;
+  vInk=ink;vTint=tint;vWave=wave;vStyle=style;
+  // Close to the lens the skin thins out instead of filling the view.
+  vD=vec3(d,enclosed(),mix(.22,1.,smoothstep(.04,.5,length(vView)/length(instanceMatrix[0].xyz))));
 }`;
 const fragmentShader=`
 varying vec3 vP,vN,vView,vInk,vTint;
 varying vec4 vWave,vStyle;
-varying float vD;
+varying vec3 vD;
 uniform float intensity,lean,grain,fine;
+float sq(float x){return x*x;} // pow() of a negative base is undefined
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){
   vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
@@ -43,11 +51,11 @@ float noise(vec3 x){
 }
 void main(){
   float age=vWave.x,mode=vWave.y,energy=vStyle.x,health=clamp(vStyle.y,0.,1.),seed=vStyle.z,reach=max(vStyle.w,.02);
-  float d=max(vD,0.),near=exp(-d*d/(reach*reach)*1.25);
+  float d=max(vD.x,0.),near=exp(-d*d/(reach*reach)*1.25);
   if(age<0.||mode<.5&&near<.008)discard;
   vec3 view=normalize(vView),n=normalize(vN);
   float side=dot(n,view);
-  if(lean>.5&&side<0.)discard;
+  if(lean>.5&&side<0.&&vD.y<.5)discard;
   float graze=pow(clamp(1.-abs(side),0.,1.),2.6),strain=1.-health;
   // Nerves: thin ridges in a field that drifts slowly under the skin.
   vec3 q=vP*grain+seed*9.;
@@ -63,7 +71,7 @@ void main(){
     float second=front+.075+reach*.12,echo=exp(-second*second/(wide*wide*1.6));
     float fade=exp(-age*1.9);
     // A signal runs out along the nerves, ahead of the swell.
-    float signal=exp(-pow(max(0.,abs(d-age*speed*1.7)-.02)/.09,2.))*exp(-age*2.2);
+    float signal=exp(-sq(max(0.,abs(d-age*speed*1.7)-.02)/.09))*exp(-age*2.2);
     float calm=smoothstep(0.,.05,age)*exp(-age*mix(3.1,1.9,energy));
     light=near*((lead*.95+echo*.42)*fade+nerve*(signal*1.7+calm*1.15));
     skin=near*calm*(.15+.35*graze+.1*slow)+near*lead*fade*.18;
@@ -71,14 +79,14 @@ void main(){
     // Starved skin wears thin. Pores open, each with a glowing lip.
     float pore=noise(q*.9+floor(age*7.)*.13)-strain*.62+.12;
     float open=smoothstep(.05,-.02,pore)*smoothstep(.4,.8,strain);
-    light=light*(1.-open*.9)+near*calm*exp(-pow(pore/.05,2.))*smoothstep(.4,.8,strain)*.9;
+    light=light*(1.-open*.9)+near*calm*exp(-sq(pore/.05))*smoothstep(.4,.8,strain)*.9;
     skin*=1.-open;
   }else if(mode<1.5){
     // The wound opens. Behind the lip only threads hold on, then they snap.
     float ragged=(noise(q*.8)-.5)*.2+(noise(q*2.1)-.5)*.07;
     float torn=d+ragged-max(0.,age-.1)*.78;
     float up=smoothstep(0.,.09,age),behind=clamp(-torn/.24,0.,1.);
-    float lip=exp(-pow(max(torn,0.)/.035,2.))*step(0.,torn);
+    float lip=exp(-sq(max(torn,0.)/.035))*step(0.,torn);
     float whole=step(0.,torn);
     float shine=exp(-age*1.1);
     light=whole*up*(nerve*(.5+.7*exp(-torn*4.))+.12*graze)*shine+lip*1.7*up;
@@ -91,7 +99,7 @@ void main(){
     float reachNow=age*.52,g=9.;
     for(int i=0;i<4;i++){vec3 bud=vec3(-.45+.3*float(i),.2,0.);g=min(g,length((vP-bud)*vec3(1.,.8,.8))+float(i)*.03);}
     g+=(slow-.5)*.16;
-    float grown=reachNow-g,tip=exp(-pow(grown/.03,2.)),settled=smoothstep(0.,.25,grown);
+    float grown=reachNow-g,tip=exp(-sq(grown/.03)),settled=smoothstep(0.,.25,grown);
     float fade=1.-smoothstep(1.25,2.,age);
     light=(tip*(.35+nerve)+step(0.,grown)*nerve*exp(-max(grown,0.)*3.4)*.9)*fade;
     skin=settled*exp(-max(grown,0.)*4.)*(.05+.16*graze)*fade;
@@ -99,6 +107,8 @@ void main(){
   }
   float behindHull=mix(.4,1.,smoothstep(-.25,.2,side));
   light=clamp(light*(1.+graze*.9),0.,5.)*behindHull;skin=clamp(skin,0.,1.)*behindHull;
+  float share=vWave.z*clamp(vD.z,0.,1.);
+  light*=share;skin*=share;hot*=share;
   float total=light+skin+hot;
   if(total<.006)discard;
   // Honey in the skin, embers in the nerves, and red when it starves.
@@ -114,5 +124,5 @@ export function membraneSkin(radii,big,small){
   const geometry=new T.SphereGeometry(1,big&&!small?84:48,big&&!small?52:28);
   geometry.rotateZ(Math.PI/2).scale(...radii.toArray());
   geometry.deleteAttribute('uv');geometry.deleteAttribute('normal');
-  return {geometry,vertexShader,fragmentShader,uniforms:{grain:{value:big?15:8},fine:{value:+(big&&!small)}}};
+  return {geometry,vertexShader,fragmentShader,uniforms:{grain:{value:big?15:11},fine:{value:+(big&&!small)}}};
 }

@@ -91,7 +91,7 @@ export function shieldSurface(scene,small){
     reset(low){for(const l of layers)l.reset(low);},
     add(u,e,hit,local,from,age,beam){
       const reach=Math.min(.62,.075+spread[e.kind]/u.length);
-      layer(u).add(u,local,from,age,+hit.collapse,hit.power,+beam,
+      layer(u).add(u,local,from,age,+hit.collapse,hit.share??1,+beam,
         +energyWeapons.has(e.kind),hit.health,hit.seed,reach,e.gun.f.color);
     },
     reboot(u,age){
