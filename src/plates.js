@@ -97,7 +97,7 @@ varying vec3 vState;
 float rand(float n){return fract(sin(n*78.233)*43758.5453);}
 vec3 spin(vec3 v,vec3 k,float a){return v*cos(a)+cross(k,v)*sin(a)+k*dot(k,v)*(1.-cos(a));}
 void main(){
-  float age=wave.x,mode=wave.y,charge=wave.z,beam=wave.w;
+  float age=wave.x,mode=wave.y,beam=wave.w; // wave.z: share of a blow in parts
   float energy=style.x,health=style.y,seed=style.z,reach=style.w;
   float id=edge.y,strain=1.-health;
   vec3 n=normalize(position/(radii*radii));

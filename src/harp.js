@@ -9,8 +9,14 @@ attribute vec4 wave,style;
 varying vec3 vInk,vTint;
 varying vec4 vLight,vWire;
 uniform float spacing;
+float sq(float x){return x*x;} // pow() of a negative base is undefined
 float rand(float n){return fract(sin(n*78.233)*43758.5453);}
 vec3 spin(vec3 v,vec3 k,float a){return v*cos(a)+cross(k,v)*sin(a)+k*dot(k,v)*(1.-cos(a));}
+// Is the camera within the field? Then the near half is behind the lens.
+float enclosed(){
+  vec3 eye=(cameraPosition-instanceMatrix[3].xyz)*mat3(instanceMatrix)/dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz);
+  return 1.-step(1.,length(eye/radii));
+}
 void main(){
   float age=wave.x,mode=wave.y,beam=wave.w,energy=style.x,health=style.y,seed=style.z,reach=style.w;
   float phi=hoop.x,across=hoop.y,id=hoop.z,strain=1.-health,r0=rand(id*13.7+seed);
@@ -18,7 +24,7 @@ void main(){
   float along=clamp(dot(position-origin,track)/max(dot(track,track),1e-6),0.,1.);
   vec3 from=mix(strike,origin+track*along,beam);
   float d=length(position-from),dx=abs(position.x-from.x);
-  float struck=atan(from.z/radii.z,from.y/radii.y);
+  float struck=atan(from.z/radii.z,from.y/radii.y+1e-4);
   float turn=abs(mod(phi-struck+3.14159265,6.2831853)-3.14159265);
   float girth=max(.03,sqrt(max(0.,1.-position.x*position.x/(radii.x*radii.x))))*(radii.y+radii.z)*.5;
   float arc=turn*girth,shut=3.14159265*girth;
@@ -30,9 +36,9 @@ void main(){
     float a=age-dx/1.5;
     if(a>0.){
       float speed=mix(.95,.7,energy),run=a*speed,wide=.03+reach*.05;
-      float pulse=exp(-pow((arc-run)/wide,2.))+exp(-pow((2.*shut-arc-run)/wide,2.));
+      float pulse=exp(-sq((arc-run)/wide))+exp(-sq((2.*shut-arc-run)/wide));
       // Both pulses arrive opposite the hit at once and flare.
-      float meet=exp(-pow((run-shut)/.07,2.))*exp(-pow((shut-arc)/.09,2.));
+      float meet=exp(-sq((run-shut)/.07))*exp(-sq((shut-arc)/.09));
       float tone=exp(-a*2.3);
       light=near*(pulse*1.9*tone+meet*1.3+.42*tone)+local*exp(-a*mix(3.6,2.,energy))*2.1;
       // The hoop itself swings as a plucked string.
@@ -57,17 +63,18 @@ void main(){
       axis=normalize(vec3(.25,cos(r0*19.),sin(r0*19.)));tilt=slow*(.5+1.5*rand(id*5.1))*(r0>.5?1.:-1.);
       float life=1.-smoothstep(.45+.4*r0,1.15+.4*r0,s);
       light=life*(.5+1.1*exp(-s*5.))*(1.-gone);
-      hot=life*exp(-pow((turn-free)/.09,2.))*.9*(1.-gone);
+      hot=life*exp(-sq((turn-free)/.09))*.9*(1.-gone);
     }
   }else{
     // Strung again from stern to bow, each hoop from the keel upwards.
     float s=age-(position.x/radii.x+1.)*.52,keel=3.14159265-abs(mod(phi+3.14159265,6.2831853)-3.14159265);
     float drawn=s*7.;
     gone=1.-step(keel,drawn);
-    light=step(0.,s)*(exp(-max(s,0.)*2.4)*.75+exp(-pow((keel-drawn)/.3,2.))*.9)*(1.-gone)*(1.-smoothstep(1.7,2.05,age));
+    light=step(0.,s)*(exp(-max(s,0.)*2.4)*.75+exp(-sq((keel-drawn)/.3))*.9)*(1.-gone)*(1.-smoothstep(1.7,2.05,age));
   }
-  vec3 n=normalize(position/(radii*radii)),meridian=normalize(cross(vec3(0.,-sin(phi)/radii.y*radii.z,cos(phi)),n)+vec3(1e-5,0.,0.));
-  if(light+hot<.006){gl_Position=vec4(0.,0.,2.,1.);return;}
+  vec3 n=normalize(position/(radii*radii)),meridian=normalize(cross(vec3(0.,-sin(phi)*radii.y,cos(phi)*radii.z),n)+vec3(1e-5,0.,0.));
+  // Dark stretches keep their place: a corner moved away would drag the
+  // lit part of the strip into a wedge. The fragments are dropped instead.
   vec3 at=centre+spin(arm*grow+n*lift+meridian*(slip+across*spacing),axis,tilt)+drift;
   vec4 world=instanceMatrix*vec4(at,1.);
   gl_Position=projectionMatrix*viewMatrix*world;
@@ -75,15 +82,16 @@ void main(){
   float side=dot(nw,view);
   float behind=mix(.42,1.,smoothstep(-.25,.2,side));
   vInk=ink;vTint=mix(ink,tint,energy*local);
-  vLight=vec4(light*behind,hot*behind,mode>.5&&mode<1.5?max(health,.6):health,side);
-  vWire=vec4(across,id*.37+turn*.35-age*.8,mode,0.);
+  float close=wave.z*mix(.3,1.,smoothstep(.03,.3,length(cameraPosition-world.xyz)/length(instanceMatrix[0].xyz)));
+  vLight=vec4(light*behind*close,hot*behind*close,mode>.5&&mode<1.5?max(health,.6):health,side);
+  vWire=vec4(across,id*.37+turn*.35-age*.8,mode,enclosed());
 }`;
 const fragmentShader=`
 varying vec3 vInk,vTint;
 varying vec4 vLight,vWire;
 uniform float intensity,lean,wire;
 void main(){
-  if(lean>.5&&vLight.w<0.&&vWire.z<.5)discard;
+  if(vLight.x+vLight.y<.006||lean>.5&&vLight.w<0.&&vWire.z<.5&&vWire.w<.5)discard;
   float s=clamp(abs(vWire.x),0.,1.),aa=fwidth(vWire.x),light=clamp(vLight.x,0.,6.),hot=clamp(vLight.y,0.,3.);
   // Never thinner than a pixel. Far away it dims instead of breaking up.
   float w=max(wire,aa*.9),core=(1.-smoothstep(w*.35,w,s))*min(1.,wire/max(aa*.9,1e-4)*1.6);
