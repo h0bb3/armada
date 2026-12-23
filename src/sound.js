@@ -186,7 +186,7 @@ export function soundscape(){
     let seconds=beam?playbackSeconds(world,cue.t,sustainEnd(cue)):duration;
     // A collapsing core swallows its own debris: silence, then the implosion.
     const field=cue.radius>0&&world.wells.find(f=>!f.weapon&&f.source===u);
-    if(field&&cue.t<field.t+.72)seconds=Math.min(seconds,Math.max(.2,playbackSeconds(world,cue.t,field.t+.55)));
+    if(field&&cue.t<field.t+.72)seconds=Math.min(seconds,Math.max(.05,Math.min(.2,playbackSeconds(world,cue.t,field.t+.7)),playbackSeconds(world,cue.t,field.t+.55)));
     const pitch=big||kind==='reboot'||kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):
       kind==='blast'&&u.rank<3?r.range(.88,1.12):r.range(.93,1.08);
     const rate=beam?pitch*duration/seconds:pitch;
@@ -268,11 +268,12 @@ export function soundscape(){
     const final=world.kills.at(-1)?.die;
     if(t>=final&&t<final+2.7)duck=Math.min(duck,.22+.78*smoothstep(t-final,1.3,2.7));
     // Every ship that goes down clears a moment of room for itself, by its
-    // size and how near it is. Guns and fighters come back under the debris.
+    // size, how near it is and whether the camera sees it. Guns and fighters come back under the debris.
     for(const u of world.kills){
       const age=t-u.die;
       if(age<0||age>=1.7)continue;
-      const near=1/(1+(u.pos.distanceTo(eye.position)/(90+55*u.rank))**2);
+      rel.subVectors(u.pos,eye.position).applyQuaternion(view);
+      const dist=Math.max(1,rel.length()),near=(.35+.65*smoothstep(-rel.z/dist,.1,.75))/(1+(dist/(90+55*u.rank))**2);
       duck=Math.min(duck,1-(.34+.1*u.rank)*near*(1-smoothstep(age,.35,1.7)));
     }
     if(Math.abs(duck-(lastDuck??9))>.004){

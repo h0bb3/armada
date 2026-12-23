@@ -98,13 +98,21 @@ export function battleEvents(world){
     }
   }
   events.sort((a,b)=>a.t-b.t);
-  // Deal the takes in playback order, independent of frame rate, seeks and
-  // detail level. A reshuffled pool never opens with the take it ended on.
-  const decks=new Map(),r=random(world.seed+'/explosions');
+  deal(events,random(world.seed+'/explosions'));
+  return events;
+}
+
+// Deal the takes in playback order, independent of frame rate and seeks. A
+// reshuffled pool never opens with the take it ended on. Phones skip some
+// fireballs, so those are fitted in afterwards, unlike both neighbours.
+function deal(events,r){
+  const decks={},extra=cue=>cue.kind==='fireball'&&cue.i>=fireballCount(true);
   for(const cue of events){
     const pool=poolOf(cue);
     if(!pool)continue;
-    const deck=decks.get(pool)??decks.set(pool,{left:[]}).get(pool);
+    const deck=decks[pool]??={left:[],cues:[]};
+    deck.cues.push(cue);
+    if(extra(cue))continue;
     if(!deck.left.length){
       deck.left=[...pools[pool]];
       for(let i=deck.left.length-1;i;i--){const k=Math.floor(r()*(i+1));[deck.left[i],deck.left[k]]=[deck.left[k],deck.left[i]];}
@@ -112,7 +120,17 @@ export function battleEvents(world){
     }
     cue.take=deck.last=deck.left.pop();
   }
-  return events;
+  for(const [pool,{cues}] of Object.entries(decks)){
+    let next=null;
+    // Backwards, so that the take that follows is always known.
+    for(let i=cues.length-1;i>=0;i--){
+      if(extra(cues[i])){
+        let k=i-1;while(k>=0&&extra(cues[k]))k--;
+        cues[i].take=r.pick(pools[pool].filter(take=>take!==next&&take!==cues[k]?.take));
+      }
+      next=cues[i].take;
+    }
+  }
 }
 
 // Charge, launch, each strike and each lost drone are separate events. The

@@ -33,6 +33,9 @@ test('breakup voices follow individual fragments and never repeat back to back',
     assert.ok(new Set(clips).size>=takes);
     assert.ok(clips.every((name,i)=>name!==clips[i-1]));
   }
+  // Phones leave out the later fireballs. No repeats there either.
+  const near=events.filter(c=>c.take?.startsWith('pop')&&!(c.kind==='fireball'&&c.i>=14)).map(c=>c.take);
+  assert.ok(near.length>=14&&near.every((name,i)=>name!==near[i-1]));
   assert.deepEqual(battleEvents({ships:[u],fighters:[],events:[],wells:[],collisions:[],shards}).map(c=>c.take),events.map(c=>c.take));
 });
 
