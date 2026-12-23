@@ -82,7 +82,7 @@ test('a knock changes speed and spin, never the place, and passes on momentum',(
       movePart(g,h.at+.001);turn.copy(g.q);movePart(g,h.at+.021);
       assert.ok(turn.angleTo(g.q)/.02<3.2,String(turn.angleTo(g.q)/.02));
     }
-    for(const {g} of sections(w))for(let i=1;i<g.hits?.length;i++)assert.ok(g.hits[i].at>=g.hits[i-1].at);
+    for(const {g} of sections(w))for(let i=1;i<g.hits?.length;i++)assert.ok(g.hits[i].at>g.hits[i-1].at+.02);
     const marks=w.crashes.map(c=>c.a.id+'@'+c.t);
     assert.equal(new Set(marks).size,marks.length);
     // A blast comes from a wreck, at the time it was lost.

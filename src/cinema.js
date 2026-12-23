@@ -536,7 +536,7 @@ export function director(w) {
       seg.view={run,dir};
       let cost=Math.abs(turn)*.25+Math.max(0,-dir.y)*.3;
       for(const at of [-3.4,-2,-.6,.4,1.8,3.6])for(const lens of views){
-        for(const u of w.ships)driftShip(u,t+at);
+        if(lens===views[0])for(const u of w.ships)driftShip(u,t+at);
         compose(lens,t+at);
         for(const u of w.ships){
           if(t+at<u.arrive||t+at>u.depart||t+at>u.die+16)continue;

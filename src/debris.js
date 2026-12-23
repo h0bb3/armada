@@ -155,9 +155,17 @@ export function debris(w,{until,hit}){
     for(let i=0;i<5;i++){const mid=(lo+hi)/2;if(test(mid))hi=mid;else lo=mid;}
     test(hi);return hi;
   }
+  // The first moment after since, inside the step, when the two still touch. A
+  // second blow has to see the motion that the first one left behind.
+  function moment(t,since,test){
+    const hit=meet(t,test);
+    if(hit>=since)return hit;
+    return test(since)?since:null;
+  }
   function collide(a,b,t,deep){
-    const since=Math.max(a.u.die+a.g.start+.05,b.u.die+b.g.start+.05,a.last,b.last);
-    const at=Math.max(since,meet(t,x=>{place(a,x);place(b,x);return between(a,b,found)>0;}));
+    const since=Math.max(a.u.die+a.g.start+.05,b.u.die+b.g.start+.05,a.last+.03,b.last+.03);
+    const at=moment(t,since,x=>{place(a,x);place(b,x);return between(a,b,found)>0;});
+    if(at===null){place(a,t);place(b,t);return;}
     n.copy(found.n);
     motion(a,at,speed,turn);speed.add(slide.crossVectors(turn,arm.subVectors(found.at,a.now)));
     motion(b,at,speedB,other);speedB.add(slide.crossVectors(other,armB.subVectors(found.at,b.now)));
@@ -178,8 +186,9 @@ export function debris(w,{until,hit}){
     place(a,t);place(b,t);
   }
   function strike(s,u,t,key,deep){
-    const since=Math.max(s.u.die+s.g.start+.05,u.arrive+1,s.last);
-    const at=Math.max(since,meet(t,x=>{place(s,x);driftShip(u,x);return against(s,u,hulls.get(u),found)>0;}));
+    const since=Math.max(s.u.die+s.g.start+.05,u.arrive+1,s.last+.03);
+    const at=moment(t,since,x=>{place(s,x);driftShip(u,x);return against(s,u,hulls.get(u),found)>0;});
+    if(at===null){place(s,t);driftShip(u,t);return;}
     n.copy(found.n);
     // Inside a hull the nearest walls point every way. A section that is
     // stuck there leaves straight out from the keel, always the same way.

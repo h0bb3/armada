@@ -87,6 +87,7 @@ float grain(vec2 p,float n){
   vec2 a=p*n,i=floor(a),f=a-i;f*=f*(3.-2.*f);
   #define cell(d) texelFetch(randomMap,ivec2(mod(i+d,n))&255,0).r
   return mix(mix(cell(vec2(0.)),cell(vec2(1.,0.)),f.x),mix(cell(vec2(0.,1.)),cell(vec2(1.)),f.x),f.y);
+  #undef cell
 }
 void main(){
   vec4 s=textureLod(shape,vUv,0.);
@@ -379,7 +380,7 @@ export const realLamp=`
   }else{
     // Strips of small fittings behind a grille, instead of one glowing slab.
     vec3 grid=abs(fract(vLocal*tile*vec3(23.,31.,31.))-.5);
-    vec3 absN=abs(normalize(cross(dFdx(vLocal),dFdy(vLocal))));
+    vec3 absN=abs(cross(dFdx(vLocal),dFdy(vLocal)));
     vec2 bars=absN.x>max(absN.y,absN.z)?grid.zy:absN.y>absN.z?grid.xz:grid.xy;
     vec2 soft=fwidth(vLocal.xy+vLocal.z)*tile*31.+.02;
     float cell=(1.-smoothstep(.36-soft.x,.36+soft.x,bars.x))*(1.-smoothstep(.3-soft.y,.3+soft.y,bars.y));
