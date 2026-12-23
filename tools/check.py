@@ -3,10 +3,13 @@ import argparse, base64, json, statistics, time
 from urllib.parse import quote
 from capture import launch,handle,sync_playwright,Path
 
-def inspect(page, url, errors):
+def watch(page, errors):
     handle(page)
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('console',lambda msg: errors.append(msg.text) if msg.type=='error' else None)
+
+def inspect(page, url, errors):
+    watch(page, errors)
     page.goto(url,timeout=90000)
     page.wait_for_function('window.armada?.stats.mode!==undefined')
     page.wait_for_timeout(650)
@@ -87,7 +90,94 @@ def check_links(browser, url, errors):
     p.locator('#splash').wait_for(state='hidden')
     assert p.locator('#error').is_hidden() and p.title()==before
     assert p.evaluate('!window.armada') and p.locator('#sound').get_attribute('aria-pressed')=='false'
+
+    moment=url+'?seed=arcturus&t=22.4'
+    p.goto(moment+'&test&bench')
+    p.wait_for_function('window.armada?.stats.mode!==undefined')
+    first=stats(p)
+    assert first['seed']=='arcturus' and first['t']==22.4 and first['paused']
+    assert first['audio']=='off' and first['mode'] not in ('free','xr')
+    assert p.locator('#clock').text_content()=='0:22,4'
+    p.get_by_role('button',name='Kopiera länk hit').tap()
+    p.wait_for_function('!!window.shared')
+    assert p.evaluate('window.shared')==moment
+    for width,height in ((390,844),(844,390)):
+        p.set_viewport_size({'width':width,'height':height})
+        # Resize clears the canvas. Wait for the resize handler before the manual frame.
+        p.evaluate('new Promise(done=>requestAnimationFrame(()=>{armada.frame(22.4);done()}))')
+        modes,clock,button=[p.locator(sel).bounding_box() for sel in ('#modes','#clock','#shareTime')]
+        assert modes['y']+modes['height']+6<=button['y'] and button['y']+button['height']+6<=height
+        assert clock['x']+clock['width']<=button['x'] and button['x']+button['width']<=width
+        p.screenshot(path=f'review/moment-{width}.png')
     p.close()
+
+def check_moment(browser, url, errors):
+    start=url+'?seed=arcturus'
+    ctx=browser.new_context(viewport={'width':1440,'height':900},locale='en-GB',
+                            permissions=['clipboard-read','clipboard-write'])
+    p=ctx.new_page()
+    inspect(p,start+'&test&bench#help',errors)
+    assert p.locator('#shareTime').is_hidden()
+    p.locator('#pause').click()
+    p.locator('#free').click()
+    p.evaluate('armada.frame(22.4)')
+    assert stats(p)['paused'] and stats(p)['mode']=='free'
+    p.get_by_role('button',name='Copy link here').click()
+    p.locator('#toast.show').filter(has_text='0:22.4').wait_for()
+    link=p.evaluate('navigator.clipboard.readText()')
+    assert link==start+'&t=22.4', link
+
+    # Open the actual clipboard URL with no test hooks or user gesture.
+    tab=ctx.new_page()
+    watch(tab,errors)
+    audio=[]
+    cdp=ctx.new_cdp_session(tab)
+    cdp.on('WebAudio.contextCreated',audio.append)
+    cdp.send('WebAudio.enable')
+    tab.goto(link,timeout=90000)
+    tab.locator('#splash').wait_for(state='hidden')
+    assert tab.url==link and tab.title()==p.title() and tab.evaluate('!window.armada')
+    assert tab.locator('#director').get_attribute('aria-pressed')=='true'
+    assert tab.locator('#pause').get_attribute('aria-label')=='Play'
+    assert tab.locator('#sound').get_attribute('aria-pressed')=='false' and not audio
+    assert tab.locator('#clock').text_content()=='0:22.4'
+    tab.screenshot(path='review/moment.png')
+    tab.keyboard.press('h')
+    tab.wait_for_function('getComputedStyle(document.querySelector("#hud")).opacity==="0"')
+    assert tab.locator('#shareTime').evaluate('el=>getComputedStyle(el).pointerEvents')=='none'
+    tab.keyboard.press('h')
+    assert tab.locator('#seek').input_value()=='22.4'
+    tab.locator('#share').click()
+    tab.locator('#toast.show').filter(has_text='Battle link copied').wait_for()
+    plain=tab.evaluate('navigator.clipboard.readText()')
+    assert plain==start, plain
+    tab.locator('#pause').click()
+    tab.wait_for_function('document.querySelector("#seek").valueAsNumber>22.4')
+    assert tab.locator('#shareTime').is_hidden() and not audio
+    tab.locator('#next').click()
+    tab.wait_for_function('document.querySelector("#seek").valueAsNumber<5')
+    assert tab.evaluate('new URL(location.href).searchParams.get("seed")!=="arcturus"')
+    assert tab.evaluate('!new URL(location.href).searchParams.has("t")')
+    assert tab.locator('#pause').get_attribute('aria-label')=='Pause'
+    tab.goto(plain,timeout=90000)
+    tab.locator('#splash').wait_for(state='hidden')
+    tab.wait_for_function('document.querySelector("#seek").valueAsNumber>0')
+    assert float(tab.locator('#seek').input_value())<5 and tab.title()==p.title()
+    assert tab.locator('#shareTime').is_hidden() and not audio
+    bar=tab.locator('#seek')
+    end=int(bar.get_attribute('max'))
+    box=bar.bounding_box()
+    tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+    tab.mouse.down()
+    tab.wait_for_function('document.querySelector("#seek").valueAsNumber>5')
+    assert tab.locator('#shareTime').is_hidden() and bar.bounding_box()==box
+    tab.mouse.up()
+    tab.close()
+    for t in (-1,end+1):
+        p.goto(start+'&test&t='+str(t))
+        p.wait_for_function('window.armada?.stats.mode!==undefined')
+        assert stats(p)['seed']=='arcturus' and stats(p)['t']==0 and not stats(p)['paused']
+    ctx.close()
 
 def main():
     parser=argparse.ArgumentParser()
@@ -199,6 +289,7 @@ def main():
         check_director(browser,args.url,errors)
         check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
+        check_moment(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)
         assert not errors

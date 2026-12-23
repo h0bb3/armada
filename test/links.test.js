@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {battleLink,readSeed} from '../src/links.js';
-import {stylePair} from '../src/world.js';
+import {battleLink,readSeed,readTime} from '../src/links.js';
+import {stylePair,timeEnd} from '../src/world.js';
 import {careful} from '../src/traffic.js';
 import {crumbles} from '../src/debris.js';
 
@@ -22,6 +22,25 @@ test('a shared link keeps its path and seed alone, including reserved and non-AS
   assert.equal(clipped,prefix);
   assert.equal(readSeed(new URL(battleLink(base,clipped)).searchParams),clipped);
   assert.equal(readSeed(new URLSearchParams({seed:'a'.repeat(70)})),'a'.repeat(64));
+});
+
+test('a moment link keeps just the seed and a playable tenth, even on the last frame',()=>{
+  const base='https://h0bb3.github.io/armada/?test&bench&look=classic&seed=old&t=7#help';
+  const seed='3-A + Ö&?#%/🪐';
+  for(const [t,value] of [[0,'0.0'],[22.36,'22.4'],[59.99,'60.0'],[timeEnd-.01,String(timeEnd-.1)]]){
+    const link=new URL(battleLink(base,seed,t));
+    assert.equal(link.hash,'');
+    assert.deepEqual([...link.searchParams],[['seed',seed],['t',value]]);
+    assert.equal(readTime(link.searchParams),+value);
+    assert.deepEqual([...new URL(battleLink(link.href,seed)).searchParams],[['seed',seed]]);
+  }
+});
+
+test('missing, malformed and out-of-battle times leave playback alone',()=>{
+  assert.equal(readTime(new URLSearchParams()),null);
+  for(const t of ['',' ','NaN','Infinity','-1','22s','22,4','0x10','1e2',timeEnd,timeEnd+1])
+    assert.equal(readTime(new URLSearchParams({t})),null,String(t));
+  assert.equal(readTime(new URLSearchParams('t=0')),0);
 });
 
 test('the classic look stays in a shared link, and wreckage collides in its battles alone',()=>{

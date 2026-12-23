@@ -1,5 +1,5 @@
 import {clamp,timeEnd,vec,finale,smoothstep} from './world.js';
-import {battleLink} from './links.js';
+import {battleLink,linkTenths} from './links.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
 import {integrity} from './tactics.js';
@@ -28,7 +28,7 @@ function icon(id,name,label,inside=false){
 }
 const sv=navigator.language.startsWith('sv'), L=(en,se)=>sv?se:en;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
-  const guide=$('guide');
+  const guide=$('guide'),shareTime=$('shareTime');
   let free=false,paused=false,t=0,w,mute=true,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   document.documentElement.lang=sv?'sv':'en';
@@ -42,6 +42,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   icon('close','close',L('Close','Stäng'));
   icon('full','full',L('Fullscreen','Helskärm'));
   icon('share','link',L('Copy battle link','Kopiera länk till slaget'));
+  icon('shareTime','link',L('Copy link here','Kopiera länk hit'),true);
   icon('next','next',L('Next battle','Nästa slag'),true);
   icon('director','camera',L('Director','Regissör'),true);
   icon('free','flight',L('Free flight','Fri flygning'),true);
@@ -60,8 +61,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   $('sfx').oninput=()=>audio.volume(+$('sfx').value);
   $('fxlevel').firstElementChild.textContent=L('Volume','Volym');
   $('guide').querySelector('h2').textContent=L('Controls and audio','Styrning och ljud');
-  $('info').textContent=L('The director follows the battle until one carrier falls. Use the link beside the title to share the same battle from the beginning.',
-    'Regissören följer striden tills ett av bärarskeppen faller. Länken vid titeln delar samma slag från början.');
+  $('info').textContent=L('The director follows the battle until one carrier falls. The link by the title replays the battle from the start. Pause and use the button by the clock to copy a link to that moment.',
+    'Regissören följer striden tills ett av bärarskeppen faller. Länken vid titeln visar slaget från början. Pausa och använd knappen vid klockan för att kopiera en länk till just det ögonblicket.');
   const shortcuts=touch?[
     [L('Look','Titta'),L('Drag the view','Dra på bilden')],
     [L('Fly','Flyg'),L('Left stick','Vänster spak')],
@@ -100,11 +101,16 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   };
   document.addEventListener('fullscreenchange',()=>icon('full',document.fullscreenElement?'reduce':'full',
     document.fullscreenElement?L('Exit fullscreen','Lämna helskärm'):L('Fullscreen','Helskärm')));
-  $('share').onclick=async()=>{
-    const url=battleLink(location.href,w.seed);
-    try{await navigator.clipboard.writeText(url);toast(L('Battle link copied','Länk till slaget kopierad'));}
+  async function copyLink(time){
+    const url=battleLink(location.href,w.seed,time);
+    const clock=$('clock').textContent;
+    const message=time==null?L('Battle link copied','Länk till slaget kopierad'):
+      L('Link to '+clock+' copied','Länk till '+clock+' kopierad');
+    try{await navigator.clipboard.writeText(url);toast(message);}
     catch{window.prompt(L('Copy this link','Kopiera länken'),url);}
-  };
+  }
+  $('share').onclick=()=>copyLink();
+  shareTime.onclick=()=>copyLink(t);
   const home=$('return'),victory=$('victory'),center=vec(),bearing=vec();
   home.querySelector('span').textContent=L('Return to battle','Tillbaka till slaget')+(touch?'':'  ·  G');
   function regroup(){
@@ -271,9 +277,17 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       victory.lastElementChild.textContent=won?w.fleets[w.winner].name+L(' victorious',' segrar'):'';
       victory.classList.toggle('show',won);
     }
-    if(stamp===Math.floor(t*4))return;
-    stamp=Math.floor(t*4);
-    $('clock').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+    updateTime();
+  }
+  function updateTime(){
+    // Keep the slider's width fixed during a temporary pause for scrubbing.
+    const precise=paused&&!xr.session&&(!scrub||before);
+    const tick=precise?linkTenths(t):Math.floor(t*4);
+    if(stamp===tick&&shareTime.hidden===!precise)return;
+    stamp=tick;
+    shareTime.hidden=!precise;
+    const seconds=precise?Math.floor(tick/10):Math.floor(t);
+    $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(precise?L('.',',')+tick%10:'');
     for(const f of w.fleets){
       const name=$(f.side?'two':'one'),alive=f.ships.reduce((n,u)=>n+Number(u.die>t),0)+f.wings.reduce((n,u)=>n+Number(u.die>t),0);
       const b=name.querySelector('b');
@@ -295,7 +309,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     if(!xr.session)change(false);
   }
   function pause(value){
-    paused=value;wake();
+    paused=value;wake();updateTime();
     icon('pause',paused?'play':'pause',paused?L('Play','Spela'):L('Pause','Pausa'));
   }
   return {battle,track,pause,update,pilot,voyage:xr};

@@ -71,6 +71,8 @@ input[type=range]{accent-color:#e4f3ff}
 #seek::-moz-range-progress{height:2px;background:#f3f8ff}
 #seek::-moz-range-thumb{width:8px;height:8px;border:none;background:#fff}
 time{font-variant-numeric:tabular-nums;font-size:.8125rem;color:#d1dbeb}
+#shareTime{height:32px;padding-inline:12px;gap:7px;font-size:.8125rem}
+#shareTime svg{width:16px;height:16px}
 #toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:24%;background:#060d19dd;padding:11px 20px;max-width:95vw;width:max-content;text-align:center;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .22s,transform .25s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 dialog{padding:30px;border-radius:22px;color:white;border:1px solid var(--edge);background:#07101dea;backdrop-filter:blur(26px);max-width:min(440px,93vw);max-height:90dvh;touch-action:pan-y}
@@ -104,6 +106,7 @@ dialog input{width:53%}
   #location{width:100%}.names{margin-top:4px;font-size:.75rem}
   #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
   .scrub{height:19px}#toast{bottom:34%}
+  .scrub:has(#shareTime:not([hidden])){height:26px;gap:8px}
 }
 @media(orientation:portrait){
   /* Clear the 106px control stack and the hint's 12px entrance motion. */
@@ -112,6 +115,7 @@ dialog input{width:53%}
 @media(max-width:375px){#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
 @media(max-height:520px) and (orientation:landscape){
   header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
+  .scrub:has(#shareTime:not([hidden])){height:36px}
   #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
   #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
 }
@@ -162,6 +166,7 @@ dialog input{width:53%}
     <button id="pause" data-icon="pause" aria-label="Pause"></button>
     <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
     <time id="clock">0:00</time>
+    <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link here</span></button>
   </div>
 </footer>
 </div>
@@ -176,5 +181,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=a482c7712bfb"></script>
+<script type="module" src="./armada.js?v=084a623dd9a9"></script>
 </body></html>

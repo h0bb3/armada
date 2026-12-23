@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {makeWorld,stepWorld,nextSeed,timeEnd,smoothstep,clamp} from './world.js';
 import {createSky,noiseMap} from './sky.js';
-import {readSeed} from './links.js';
+import {readSeed,readTime} from './links.js';
 import {metalAtlas} from './armour.js';
 import {plating,mirror} from './realism.js';
 import {viewBounds} from './instances.js';
@@ -54,8 +54,9 @@ async function start(){
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,timeEnd-.01);audio.seek(t);}
-  function next(seed=nextSeed(real)){
+  function next(seed=nextSeed(real),at=null){
     const url=new URL(location.href);url.searchParams.set('seed',seed);
+    if(at===null)url.searchParams.delete('t');
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small,real?mirror:null);
@@ -63,7 +64,8 @@ async function start(){
     // Resolve every shot first. The director only cuts to guns that fire.
     prepareFire(w,0);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
-    prev=0;warmup=4;timing=frames=0;toggle(false);
+    if(at!==null)seek(at);
+    prev=0;warmup=4;timing=frames=0;toggle(at!==null);
   }
   const metrics=[],gpu=[],pending=[],listener=new T.Object3D();
   const timer=bench&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -137,7 +139,7 @@ async function start(){
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   renderer.xr.addEventListener('sessionend',resize);
-  resize();next(readSeed(query)||nextSeed(real));
+  resize();next(readSeed(query)||nextSeed(real),readTime(query));
   if(manual||bench){
     window.armada={stats,metrics,gpu,
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
