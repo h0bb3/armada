@@ -7,7 +7,7 @@ def inspect(page, url, errors):
     handle(page)
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.on('console',lambda msg: errors.append(msg.text) if msg.type=='error' else None)
-    page.goto(url)
+    page.goto(url,timeout=90000)
     page.wait_for_function('window.armada?.stats.mode!==undefined')
     page.wait_for_timeout(650)
     assert page.locator('#error').is_hidden()

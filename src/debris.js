@@ -10,11 +10,12 @@ const {clamp}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 // velocity and spin per section. movePart() stays a function of time alone,
 // so a seek, the camera and the fighters all see the same collision.
 export const crumbles=seed=>/^4-/.test(seed);
-const step=.25,heavy=4.6,smallest=2.1,bounce=.28,grip=.22,fastest=1.15;
+const step=.25,heavy=4.6,smallest=2.1,bounce=.28,grip=.22,fastest=1.15,quickest=1.5;
 
 // Balls that fill the measured volume of the hull, from tools/ballast.mjs.
 function balls(u,list){
-  const wide=u.f.family?1:u.f.arm/.98;
+  // The arms of the organic hulls follow the span of the fleet.
+  const wide=u.f.family===1?u.f.arm/.98:1;
   return list.map(b=>({cell:b.cell,at:vec(b.x,b.y,b.z*wide),r:b.r}));
 }
 const weigh=(list,length)=>list.reduce((sum,b)=>sum+b.r**3,0)*4.2*length**3;
@@ -75,13 +76,20 @@ const against=(s,ship,hull,out)=>overlap(s,hull,ship.rot,ship.length,ship.pos,ou
 // already wedged into each other a push that parts them.
 const part=(closing,deep)=>closing+Math.max(closing*bounce,Math.min(6,deep*.8));
 // Pass on momentum and spin. Kept in the frame of the wreck it belongs to.
-function knock(s,t,push,at){
+// No section ends up spinning like a top, and one that rattles about in a
+// gap loses its spin to the walls.
+const pace=vec(),whirl=vec();
+function knock(s,t,push,at,calm){
   const {u,g}=s;
   lever.subVectors(at,s.now);
-  turn.crossVectors(lever,push).multiplyScalar(s.mass/s.inertia);
+  turn.crossVectors(lever,push).multiplyScalar(s.mass/s.inertia).clampLength(0,fastest);
+  motion(s,t,pace,whirl);
+  if(calm)turn.copy(whirl).multiplyScalar(.4);
+  else turn.add(whirl).clampLength(0,Math.max(quickest,whirl.length()));
+  s.last=t;
   spin.copy(s.rot).invert();
-  const axis=turn.clone().applyQuaternion(spin),rate=Math.min(fastest,axis.length());
-  (g.hits??=[]).push({at:t-u.die,dv:push.clone().applyQuaternion(spin).divideScalar(u.length),axis:axis.normalize(),rate});
+  const axis=turn.clone().applyQuaternion(spin),rate=axis.length();
+  (g.hits??=[]).push({at:t-u.die,dv:push.clone().applyQuaternion(spin).divideScalar(u.length),axis:axis.normalize(),rate,q:g.q.clone()});
 }
 
 // hit(ship,section,...) hands a blow over to the ship. It answers with the
@@ -89,7 +97,7 @@ function knock(s,t,push,at){
 export function debris(w,{until,hit}){
   w.crashes=[];
   const sections=[],waiting=[...w.kills].sort((a,b)=>a.die-b.die),ships=w.ships.filter(u=>u.rank);
-  const parted=new Set(),rest=new Map(),wedged=new Map(),found={n:vec(),at:vec()},hulls=new Map(ships.map(u=>[u,balls(u,lattice(u))])),weights=new Map(ships.map(u=>[u,weigh(balls(u,ballast(u)),u.length)]));
+  const parted=new Set(),rest=new Map(),wedged=new Map(),tries=new Map(),found={n:vec(),at:vec()},hulls=new Map(ships.map(u=>[u,balls(u,lattice(u))])),spans=new Map([...hulls].map(([u,list])=>[u,Math.max(...list.map(b=>b.at.length()+b.r))*u.length])),weights=new Map(ships.map(u=>[u,weigh(balls(u,ballast(u)),u.length)]));
   let count=0;
   function enter(u){
     if(u.breakup.core||u.breach)return;
@@ -102,7 +110,7 @@ export function debris(w,{until,hit}){
       const reach=Math.max(...list.map(b=>b.at.distanceTo(g.center)+b.r))*u.length;
       if(reach<smallest)continue;
       const mass=weigh(list,u.length);
-      sections.push({id:count++,u,g,rot,base,way,balls:list,reach,mass,inertia:mass*(reach*.58)**2,big:reach>=heavy,now:vec(),q:new Quaternion()});
+      sections.push({id:count++,u,g,rot,base,way,balls:list,reach,mass,inertia:mass*(reach*.58)**2,big:reach>=heavy,last:0,now:vec(),q:new Quaternion()});
     }
   }
   const first=waiting[0]?.die??Infinity;
@@ -131,7 +139,7 @@ export function debris(w,{until,hit}){
         if(t-s.u.die<s.g.start+.7)continue;
         if(!ready){driftShip(u,t);ready=true;}
         if(!s.big&&u.rank<2)continue;
-        const far=s.reach+u.length*.5;
+        const far=s.reach+spans.get(u);
         if(s.now.distanceToSquared(u.pos)>far*far)continue;
         const key='s'+s.id+'/'+u.id;
         const deep=against(s,u,hulls.get(u),found);
@@ -148,7 +156,7 @@ export function debris(w,{until,hit}){
     test(hi);return hi;
   }
   function collide(a,b,t,deep){
-    const since=Math.max(a.u.die+a.g.start,b.u.die+b.g.start)+.05;
+    const since=Math.max(a.u.die+a.g.start+.05,b.u.die+b.g.start+.05,a.last,b.last);
     const at=Math.max(since,meet(t,x=>{place(a,x);place(b,x);return between(a,b,found)>0;}));
     n.copy(found.n);
     motion(a,at,speed,turn);speed.add(slide.crossVectors(turn,arm.subVectors(found.at,a.now)));
@@ -170,7 +178,7 @@ export function debris(w,{until,hit}){
     place(a,t);place(b,t);
   }
   function strike(s,u,t,key,deep){
-    const since=Math.max(s.u.die+s.g.start+.05,u.arrive+1);
+    const since=Math.max(s.u.die+s.g.start+.05,u.arrive+1,s.last);
     const at=Math.max(since,meet(t,x=>{place(s,x);driftShip(u,x);return against(s,u,hulls.get(u),found)>0;}));
     n.copy(found.n);
     // Inside a hull the nearest walls point every way. A section that is
@@ -185,12 +193,15 @@ export function debris(w,{until,hit}){
     }else if(found.buried>.6)n.copy(stuck).applyQuaternion(u.rot);
     motion(s,at,speed,turn);speed.add(slide.crossVectors(turn,arm.subVectors(found.at,s.now)));
     speed.sub(u.vel);
-    const closing=-speed.dot(n),leave=part(closing,deep),weight=weights.get(u);
+    const met=tries.get(key),count=met&&at-met.t<4?met.count+1:1,calm=count>4;
+    tries.set(key,{t:at,count});
+    const closing=-speed.dot(n),weight=weights.get(u);
+    const leave=calm&&found.buried<=.6?closing+Math.min(1.5,deep*.4):part(closing,deep);
     if(leave>.12){
       const j=leave/(1/s.mass+1/weight+lever.crossVectors(arm,n).lengthSq()/s.inertia);
       slide.copy(speed).addScaledVector(n,closing).clampLength(0,leave).multiplyScalar(-grip);
       const push=n.clone().add(slide.divideScalar(leave)).multiplyScalar(j);
-      knock(s,at,push.clone().divideScalar(s.mass),found.at);
+      knock(s,at,push.clone().divideScalar(s.mass),found.at,calm);
       const fresh=(rest.get(key)??0)<=at;
       rest.set(key,at+1.4);
       for(const lost of hit(u,s,at,{contact:found.at.clone(),push:push.divideScalar(-weight),closing,fresh:fresh&&closing>.5,share:s.mass/weight})){
@@ -200,5 +211,10 @@ export function debris(w,{until,hit}){
     }
     place(s,t);driftShip(u,t);
   }
-  w.crashes.sort((a,b)=>a.t-b.t);
+  // Several pieces of one wreck can land together. They make one blow.
+  const seen=new Map();
+  w.crashes=w.crashes.sort((a,b)=>b.power-a.power).filter(c=>{
+    const list=seen.get(c.a)??[];seen.set(c.a,list);
+    return list.every(t=>Math.abs(t-c.t)>.08)&&!!list.push(c.t);
+  }).sort((a,b)=>a.t-b.t);
 }

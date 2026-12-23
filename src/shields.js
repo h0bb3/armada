@@ -56,7 +56,12 @@ export function shields(w){
     course(target,time);
     const local=vec(),normal=vec();
     const aim=time===e.t?e.hit.local.clone().multiplyScalar(u.length).applyQuaternion(target.rot).add(target.pos):e.hit.end;
-    if(!contact(target,e.hit.source??e.hit.launch,aim,local,normal)){
+    if(e.debris){
+      // It lies against the plating already: the field met it straight above.
+      local.copy(aim).sub(target.pos).applyQuaternion(inv.copy(target.rot).invert()).divide(u.fieldSize);
+      if(local.lengthSq()<1e-9)local.set(0,1,0);
+      normal.copy(local.normalize()).divide(u.fieldSize).normalize();local.multiply(u.fieldSize);
+    }else if(!contact(target,e.hit.source??e.hit.launch,aim,local,normal)){
       if(!overload)continue;
       normal.set(1,0,0);local.set(u.fieldSize.x,0,0);
     }

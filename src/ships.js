@@ -6,7 +6,7 @@ import {shadowAtlas,hullMaterial} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
 import {removed,cutRadius,bindRim,openingTime} from './breach.js';
-import {shade,soften,makes,tiles} from './realism.js';
+import {shade,soften,makes,seams} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 
 export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
@@ -30,8 +30,8 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
     screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},
     ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around}}};
-  function batch(f,model,capacity,shadow,small,rank=0){
-    const attrs={},look=real&&{make:makes[f.family],tile:tiles[rank],shade:shadow&&shade(renderer,model,real.small)};
+  function batch(f,model,capacity,shadow,small){
+    const attrs={},look=real&&{make:makes[f.family],seam:seams[f.family],shade:shadow&&shade(renderer,model,real.small)};
     if(real&&f.family===1)soften(model.geo,.95);
     for(const key of ['wreck','state','hitA','hitB','cavity']){
       const stride=key==='wreck'?1:4;
@@ -79,7 +79,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           bindGuns(u,mountModels);
         }
       }
-      batches.push({...batch(f,model,units.length+1,shadow,false,rank),units,distant:false});
+      batches.push({...batch(f,model,units.length+1,shadow,false),units,distant:false});
     }
   }
   function submit(b,u,position,q,age,t=0,half=0){

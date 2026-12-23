@@ -84,8 +84,9 @@ uniform bool second;
 float at(vec2 d){return textureLod(shape,vUv+d*texel,0.).r;}
 // Noise that repeats with the tile.
 float grain(vec2 p,float n){
-  vec2 a=p*n;
-  return textureLod(randomMap,(a+.5)/256.,0.).r;
+  vec2 a=p*n,i=floor(a),f=a-i;f*=f*(3.-2.*f);
+  #define cell(d) texelFetch(randomMap,ivec2(mod(i+d,n))&255,0).r
+  return mix(mix(cell(vec2(0.)),cell(vec2(1.,0.)),f.x),mix(cell(vec2(0.,1.)),cell(vec2(1.)),f.x),f.y);
 }
 void main(){
   vec4 s=textureLod(shape,vUv,0.);
@@ -161,7 +162,8 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 export function mirror(renderer,uniforms){
-  const target=new T.WebGLRenderTarget(256,128,{depthBuffer:false,type:T.HalfFloatType,wrapS:T.RepeatWrapping,
+  const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
+  const target=new T.WebGLRenderTarget(256,128,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType,wrapS:T.RepeatWrapping,
     minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
   bakeTo(renderer,target,mirrorFrag,uniforms);
   return target;
@@ -236,15 +238,18 @@ export function soften(geo,limit){
     }
     const l=Math.hypot(x,y,z)||1;out[i*3]=x/l;out[i*3+1]=y/l;out[i*3+2]=z/l;
   }
-  n.set(out);
+  n.set(out);geo.attributes.normal.needsUpdate=true;
 }
 
 // How each fleet is built: share of bare metal, roughness, how much of its
 // colour the paint keeps, and how bright it is.
 export const makes=[new T.Vector4(.14,.5,.88,1),new T.Vector4(.16,.52,.95,.85),new T.Vector4(.6,.2,.85,.7)];
+// How much of the plating shows: riveted plates, cast shells, polished stone.
+export const seams=[1,.6,.36];
 // Tiles of plating along a hull. Not in proportion to the length: a carrier
-// shows many more plates than an escort, and reads as large.
-export const tiles=[.9,2.1,3.1,4.9,7.6];
+// shows many more plates than an escort, and reads as large. Turrets are drawn
+// at the scale of their ship, and so get plates of the same size as its deck.
+export const realVertex='tile=max(.9,.27*pow(length(instanceMatrix[0].xyz),.62));';
 
 export const realHead=skyCoord+`
 precision highp sampler3D;
@@ -252,7 +257,8 @@ uniform sampler2D relief,stock,around;
 uniform sampler3D shadeMap;
 uniform vec3 shadeLo,shadeSize;
 uniform vec4 make;
-uniform float tile;
+uniform float seam;
+varying float tile;
 uniform bool shaded;
 vec3 surroundings(vec3 d,float blur){return textureLod(around,coord(d),blur).rgb;}
 // Split-sum approximation of the reflected share (Karis).
@@ -262,11 +268,11 @@ vec2 reflected(float nv,float rough){
   return vec2(-1.04,1.04)*a+r.zw;
 }
 vec3 glint(vec3 n,vec3 v,vec3 l,float rough,vec3 f0){
-  vec3 h=normalize(v+l);
+  vec3 h=v+l;h/=max(length(h),1e-3);
   float nl=max(dot(n,l),0.),nv=max(dot(n,v),.02),nh=max(dot(n,h),0.),a=rough*rough,a2=a*a;
   float d=nh*nh*(a2-1.)+1.;
   float vis=.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-4);
-  return min(vec3(3.5),(f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*(a2/(3.1416*d*d+1e-6))*vis*nl);
+  return min(vec3(3.5),(f0+(1.-f0)*pow(clamp(1.-dot(v,h),0.,1.),5.))*(a2/(3.1416*d*d+1e-6))*vis*nl);
 }
 float sunlight(){
   // Further off the plating where the light only grazes it. Each tap weighs
@@ -288,17 +294,19 @@ float sunlight(){
 export const realBody=`
   }else if(lamp<.5){
     vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
-    vec3 flat3=normalize(cross(dFdx(vLocal),dFdy(vLocal))),absN=abs(flat3);
+    vec3 flat3=cross(dFdx(vLocal),dFdy(vLocal)),absN=abs(flat3)/max(length(flat3),1e-20);
     vec2 uv=absN.x>max(absN.y,absN.z)?vLocal.zy:absN.y>absN.z?vLocal.xz:vLocal.xy;
     if(lip>0.||internalFace>.5)n=normalize(cross(dp1,dp2));
     uv*=tile;
     vec4 rough1=texture2D(relief,uv),stock1=texture2D(stock,uv);
+    const vec4 evenRelief=vec4(.5,.5,.47,.5),evenStock=vec4(.5,0.,0.,.12);
+    rough1=mix(evenRelief,rough1,seam);stock1=mix(evenStock,stock1,seam);
     vec4 rough2=vec4(.5,.5,.5,.5),stock2=vec4(.5,0.,0.,0.);
-    if(!small||reflections){rough2=texture2D(relief,uv.yx*4.7+.37);stock2=texture2D(stock,uv.yx*4.7+.37);}
+    if(!small||reflections){rough2=texture2D(relief,uv.yx*4.7+.37);stock2=texture2D(stock,uv.yx*4.7+.37);
+      rough2=mix(evenRelief,rough2,seam);stock2=mix(evenStock,stock2,seam);}
     plate=vec4(rough1.a,stock1.r,rough1.b,stock1.g);fine=vec4(rough2.a,stock2.r,rough2.b,stock2.g);
     // Slopes of both layers in the frame of the surface.
     vec2 slope=(rough1.xy-.5)*2.+(rough2.yx-.5)*.9;
-    if(gem)slope*=.22;
     vec2 st1=dFdx(uv),st2=dFdy(uv);
     vec3 q1=cross(dp2,n),q0=cross(n,dp1),tu=q1*st1.x+q0*st2.x,tv=q1*st1.y+q0*st2.y;
     vec3 even=n;
@@ -314,13 +322,18 @@ export const realBody=`
     }
     float dirt=max(stock1.a*.95,stock2.a*.6);
     float weather=noise3(vLocal*vec3(5.,23.,23.)+tile);
+    if(gem){
+      // Clouds and layers inside the stone, and no bare metal.
+      weather=smoothstep(.15,.85,.45*weather+.55*noise3(vLocal*vec3(17.,61.,31.)+weather*3.2));
+      stock1.g=0.;stock2.g=0.;
+    }
     float soot=smoothstep(-.3,-.5,vLocal.x)*.55*(1.-.5*weather);
     float value=dot(base,vec3(.2126,.7152,.0722));
     vec3 paint=mix(vec3(value),base,make.z)*make.w*mix(1.,.085/max(value,.02),.5);
-    paint*=(.6+.8*stock1.r)*(.8+.4*stock2.r)*(.72+.56*weather);
+    paint*=(.6+.8*stock1.r)*(.8+.4*stock2.r)*mix(.72,gem?1.55:1.28,weather)*(gem?.8:1.);
     float bare=clamp(make.x*(.4+1.2*stock1.r)+stock1.g*.75+stock2.g*.3+corner*smoothstep(.42,.66,stock2.r*.55+weather*.55)*.8,0.,1.);
     paint*=1.-.62*dirt;paint=mix(paint,vec3(.012,.012,.013),soot);bare*=(1.-.55*dirt)*(1.-soot);
-    float rough=clamp(make.y+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
+    float rough=clamp(make.y+(gem?.3*(weather-.45):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
     vec3 alloy=mix(vec3(.5,.51,.52),base*(.42/max(value,.02)),gem?.72:.38);
     vec3 f0=mix(vec3(.04),alloy,bare),matte=paint*(1.-bare);
     float cave=mix(1.,.35,clamp(stock1.a*1.1,0.,1.));
@@ -340,7 +353,7 @@ export const realBody=`
     vec3 mirrored=surroundings(bounceDir,1.+rough*4.6)*1.6+planetLight*.5*max(0.,dot(bounceDir,planetDir));
     color+=mirrored*(f0*share.x+share.y)*hidden;
     // A thin edge of sky light parts the dark side from the dark behind it.
-    float grazing=pow(1.-max(dot(even,v),0.),4.);
+    float grazing=pow(clamp(1.-dot(even,v),0.,1.),4.);
     color+=(surroundings(-v,4.5)*1.3+nebula*.6+vec3(.026,.03,.038))*grazing*(.35+.65*bare)*open*(gem?1.5:1.);
     if(gem){
       // Dark polished stone with a trace of film, and light in the cracks.
@@ -370,5 +383,12 @@ export const realLamp=`
     vec2 bars=absN.x>max(absN.y,absN.z)?grid.zy:absN.y>absN.z?grid.xz:grid.xy;
     vec2 soft=fwidth(vLocal.xy+vLocal.z)*tile*31.+.02;
     float cell=(1.-smoothstep(.36-soft.x,.36+soft.x,bars.x))*(1.-smoothstep(.3-soft.y,.3+soft.y,bars.y));
-    color*=mix(.05+.75*cell,.42,smoothstep(.25,.8,max(soft.x,soft.y)))*.8;
+    if(gem){
+      // A crystal lit from within: deep where it is seen at an angle, with
+      // flaws that catch the light.
+      float depth=clamp(dot(normalize(vNormal),normalize(cameraPosition-vWorld)),0.,1.);
+      float flaw=noise3(vLocal*vec3(37.,83.,83.)*(.4+.12*tile));
+      color*=(.1+.5*depth*depth)*(.35+1.25*smoothstep(.2,.85,flaw));
+    }
+    else color*=mix(.05+.75*cell,.42,smoothstep(.25,.8,max(soft.x,soft.y)))*.8;
 `;

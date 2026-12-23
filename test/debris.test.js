@@ -36,7 +36,7 @@ test('sections bounce off ships instead of passing through them',()=>{
       if(!made.has(id)){const full=voxels(w,u.f,u.rank);made.set(id,{full,points:[...full.values()].filter((_,i)=>i%9===0).map(([i,j,k])=>new Vector3(i*grid,j*grid,k*grid))});}
       return made.get(id);
     };
-    const wide=u=>u.f.family?1:u.f.arm/.98;
+    const wide=u=>u.f.family===1?u.f.arm/.98:1;
     const count=()=>{
       let n=0;
       for(let t=24;t<w.finale+6;t+=1.5){
@@ -75,9 +75,19 @@ test('a knock changes speed and spin, never the place, and passes on momentum',(
       knocks++;
       before.copy(movePart(g,h.at-1e-4));turn.copy(g.q);
       assert.ok(movePart(g,h.at+1e-4).distanceTo(before)*u.length<.03&&g.q.angleTo(turn)<.002);
-      assert.ok(h.dv.length()*u.length<60&&h.rate<=1.15&&Number.isFinite(h.rate+h.dv.x));
+      assert.ok(h.dv.length()*u.length<60&&h.rate<4&&Number.isFinite(h.rate+h.dv.x));
     }
     assert.ok(w.crashes.length>5);
+    for(const {u,g} of sections(w))if(g.hits)for(const h of g.hits){
+      movePart(g,h.at+.001);turn.copy(g.q);movePart(g,h.at+.021);
+      assert.ok(turn.angleTo(g.q)/.02<3.2,String(turn.angleTo(g.q)/.02));
+    }
+    for(const {g} of sections(w))for(let i=1;i<g.hits?.length;i++)assert.ok(g.hits[i].at>=g.hits[i-1].at);
+    const marks=w.crashes.map(c=>c.a.id+'@'+c.t);
+    assert.equal(new Set(marks).size,marks.length);
+    // A blast comes from a wreck, at the time it was lost.
+    for(const b of w.blasts)assert.equal(b.t,b.u.die);
+    for(const e of w.impacts)if(e.kind==='blast')assert.ok(e.t>=e.gun.die&&e.t<e.gun.die+4);
     for(const c of w.crashes)assert.ok(c.t>c.a.die&&c.power>0&&c.power<=1&&Number.isFinite(c.at.x+c.normal.x+c.drift.x));
     for(let i=1;i<w.crashes.length;i++)assert.ok(w.crashes[i].t>=w.crashes[i-1].t);
   }

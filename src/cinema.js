@@ -518,7 +518,7 @@ export function director(w) {
     return out.copy(movePart(g,t-u.die)).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
   }
   function clearWreck(seg){
-    const {blow}=seg,target=blow.target,lens={aspect:1.78,up};
+    const {blow}=seg,target=blow.target;
     if(!w.impacts.includes(blow)||!blow.hit)return;
     const t=blow.t;
     for(const u of [target,blow.gun])driftShip(u,t-3);
@@ -535,7 +535,7 @@ export function director(w) {
       const dir=face.clone().multiplyScalar(Math.cos(turn)).addScaledVector(aside,Math.sin(turn)).addScaledVector(out,.35).normalize();
       seg.view={run,dir};
       let cost=Math.abs(turn)*.25+Math.max(0,-dir.y)*.3;
-      for(const at of [-3.4,-2,-.6,.4,1.8,3.6]){
+      for(const at of [-3.4,-2,-.6,.4,1.8,3.6])for(const lens of views){
         for(const u of w.ships)driftShip(u,t+at);
         compose(lens,t+at);
         for(const u of w.ships){
@@ -544,12 +544,26 @@ export function director(w) {
           if(d<u.length*.3)cost+=2;
           if(u!==blow.gun&&t+at<u.die&&d<u.length*.9+span&&crosses(u,p,look))cost+=u===target?.8:1.4;
         }
+        // Other wreckage drifts through the view as well.
+        for(const u of w.kills)if(t+at>u.die&&u.breakup&&!u.breakup.core)for(const g of u.breakup.parts){
+          if(g===blow.section)continue;
+          const r=g.radius*u.length;if(r<3)continue;
+          sectionAt({gun:u,section:g},t+at,axis);
+          const near=p.distanceTo(axis);
+          if(near<r+6)cost+=1.2;
+          else if(near<r+span){
+            const along=clamp(axis.sub(p).dot(other.subVectors(look,p))/other.lengthSq(),0,1);
+            if(axis.addScaledVector(other,-along).length()<r*.8&&along<.85)cost+=.7;
+          }
+        }
         if(Math.abs(at)<1&&hides(target,p,axis.copy(blow.hit.end).addScaledVector(out,target.length*.02+1)))cost+=1.6;
       }
       if(cost<least){least=cost;best=seg.view;}
     }
     seg.view=best;
   }
+  // Wide and upright screens.
+  const views=[1.78,.46].map(aspect=>({aspect,up}));
   let span=0;
   const cuts=segments.map(s=>s.start);
   const shots=segments.map(s=>s.shot);

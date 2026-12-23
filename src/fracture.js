@@ -251,10 +251,10 @@ export function makeFracture(u,r){
 }
 // A single set of rigid transforms drives rendering, attached weaponry,
 // flight clearance and playback after a seek. There is no scale animation.
-const pivot=v(),knocked=new Quaternion();
 export function moveParts(u,age){
   for(const g of u.breakup.parts)movePart(g,age);
 }
+const pivot=v();
 // Returns the place of its centre, in a vector that the next call reuses.
 export function movePart(g,age){
   const t=Math.max(0,age-g.start);
@@ -277,11 +277,14 @@ export function movePart(g,age){
     }
   }
   // Knocks from other wreckage, worked out in debris.js.
-  if(g.hits)for(const h of g.hits){
-    const since=age-h.at;
-    if(since<=0)continue;
-    pivot.addScaledVector(h.dv,since);
-    g.q.premultiply(knocked.setFromAxisAngle(h.axis,h.rate*since));
+  // Afterwards a section turns evenly from the pose it was struck in.
+  if(g.hits){
+    let last=null;
+    for(const h of g.hits){
+      if(age<=h.at)break;
+      pivot.addScaledVector(h.dv,age-h.at);last=h;
+    }
+    if(last)g.q.setFromAxisAngle(last.axis,last.rate*(age-last.at)).multiply(last.q);
   }
   g.offset.copy(g.center).applyQuaternion(g.q).negate().add(pivot);
   return pivot;

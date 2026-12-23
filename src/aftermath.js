@@ -247,17 +247,22 @@ function wreckage(w,r,held){
   debris(w,{until:w.finale+12,hit(u,s,t,{contact,push,closing,fresh,share}){
     const power=clamp(.2+closing*.045+s.reach/u.length*.7,.2,.95);
     // One wound a second is enough where a hull ploughs through a cloud.
+    let blow=null;
     if(fresh&&!s.big)w.crashes.push({t,at:contact,normal:push.clone().negate().normalize(),drift:u.vel.clone(),a:s.u,b:u,size:s.reach,closing,power:power*.6});
     else if(fresh&&(t-(last.get(u)??-9)>.8||power>.6)){
       last.set(u,t);
-      impact(w,'ram',t,u,s.u,contact.clone(),power,{contact,scrape:true,debris:true,drain:25+230*power*Math.min(1,share*2),size:s.reach*1.6,section:s.g,closing});
+      blow=impact(w,'ram',t,u,s.u,contact.clone(),power,{contact,scrape:true,debris:true,drain:15+130*power*Math.min(1,share*2),size:s.reach*1.6,section:s.g,closing});
     }
     // Never move a ship that has an appointment to keep.
     if(!held.has(u)&&!w.rams.some(m=>m.a===u||m.b===u)&&push.length()>.04)shove(u,t,push.clampLength(0,top[u.rank]*.5),contact,3);
     const late=t+.35+r()*.5;
-    if(fresh&&s.big&&broken<2&&u.rank===1&&share>.3&&closing>4.5&&!held.has(u)&&!u.ram&&!w.rams.some(m=>m.b===u)&&late<u.die-1&&late<w.finale-3&&
-      spare[u.f.side]<u.f.ships.length*.8&&w.impacts.at(-1).target===u){
-      w.impacts.at(-1).breaks=true;broken++;spare[u.f.side]++;
+    // Only a ship that would have come through. One with a loss ahead of it has
+    // already given its neighbours the blast from that.
+    if(blow&&u.die>=timeEnd&&s.big&&broken<2&&u.rank===1&&share>.3&&closing>4.5&&!held.has(u)&&!u.ram&&!w.rams.some(m=>m.b===u)&&late<w.finale-3&&spare[u.f.side]<u.f.ships.length*.8){
+      blow.breaks=true;broken++;spare[u.f.side]++;
+      // Later scrapes against others will not happen.
+      for(const e of w.impacts)if(e.gun===u&&!e.debris&&e.t>late&&e.target.shoves)e.target.shoves=e.target.shoves.filter(m=>m.t!==e.t);
+      w.impacts=w.impacts.filter(e=>e.gun!==u||e.debris||e.t<=late);
       fell(w,u,late,r);w.blasts.push({t:late,u,reach:reachOf(u)});
       return [u];
     }

@@ -663,9 +663,11 @@ export function effects(scene,w,randomMap,small,bounds) {
   // short spray of sparks, a puff of dust and a few plates that come loose.
   function clash(c,t,low){
     const age=t-c.t,S=c.size,k=c.power;
-    if(age>5||!bounds.visible(anchor.copy(c.at).addScaledVector(c.drift,age),S*4))return;
-    const id=Math.floor(c.t*97)%shards.length;
+    if(age>5)return;
+    anchor.copy(c.at).addScaledVector(c.drift,age);
     w.onFlash?.('crunch',c.a,c.t,anchor);
+    if(!bounds.visible(anchor,S*4))return;
+    const id=Math.floor(c.t*97)%shards.length;
     if(age<.5){
       const q=(1-age/.5)**2*k;
       dot(anchor,S*.5,white,2.2*q);dot(anchor,S*1.1,gold,.9*q,6);flash(anchor,S*S*1.6*q);
