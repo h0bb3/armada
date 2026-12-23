@@ -1,11 +1,12 @@
 import * as T from 'three';
 import {instanceUpload} from './instances.js';
-import {vec,warpDuration,warpOffset,random} from './world.js';
+import {vec,warpDuration,warpOffset,random,course} from './world.js';
 import {cannon,design,turretKinds} from './hulls.js';
 import {shadowAtlas,hullMaterial} from './armour.js';
-import {zones,cellAt,bindBreaches} from './fracture.js';
+import {zones,bindBreaches,bulkheads} from './fracture.js';
+import {weld,stamp,shed,settle,bodyAt} from './pieces.js';
 import {layGun} from './fireControl.js';
-import {removed,cutRadius,bindRim,openingTime} from './breach.js';
+import {removed,looseAt,cutRadius,bindRim,openingTime} from './breach.js';
 import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 
@@ -13,19 +14,31 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
   const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   function wreckVisible(u){
-    for(const g of u.breakup.parts){
-      if(g.dead)continue;
-      p.copy(g.center).applyQuaternion(g.q).add(g.offset).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
-      if(visible(p,(g.radius+.17)*u.length))return true;
-    }
-    return false;
+    return u.breakup.parts.some(g=>shows(g,u))||!!u.breakup.loose?.some(g=>shows(g,u));
   }
-  const records=new Float32Array(w.ships.length*zones*8);
-  const transforms=new T.DataTexture(records,2*zones,w.ships.length,T.RGBAFormat,T.FloatType);
+  function shows(g,frame){
+    if(g.dead)return false;
+    p.copy(g.center).applyQuaternion(g.q).add(g.offset).multiplyScalar(frame.length).applyQuaternion(frame.rot).add(frame.pos);
+    return visible(p,(g.radius+.17)*frame.length);
+  }
+  // Which plates hang together is worked out for the realistic look only.
+  const shedding=[];
+  if(real){
+    w.kills.forEach((u,i)=>u.row=i);
+    for(const u of w.ships)if(u.breach&&u.breach.time<u.die)shedding.push(u);
+    shedding.forEach((u,i)=>u.looseRow=w.kills.length+i);
+  }
+  // One row for each ship. The realistic look has a row for each loss instead,
+  // as wide as the hull with the most pieces.
+  let columns=zones,records,transforms;
+  function table(rows){
+    records=new Float32Array(rows*columns*8);
+    return transforms=new T.DataTexture(records,2*columns,rows,T.RGBAFormat,T.FloatType);
+  }
   w.ships.forEach((s,i)=>s.slot=i);
   const key=w.sun.clone().add(vec(-.29,.87,.23)).normalize();
   const {starColor,ambient,bounce,planet,limb}=w.light;
-  const common={pieces:{value:transforms},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
+  const common={pieces:{value:real?null:table(w.ships.length)},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
     starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
     screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},
@@ -65,7 +78,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     }
     for(let rank=1;rank<=4;rank++){
       const units=f.ships.filter(s=>s.rank===rank);
-      const model=design(w,f,rank,false);
+      const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'));
       model.pivots=model.mounts.map(a=>vec(...a));
       model.turrets=mountKinds;
       model.barrels=mountModels.map(m=>m.barrel);
@@ -79,10 +92,23 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           bindGuns(u,mountModels);
         }
       }
-      batches.push({...batch(f,model,units.length+1,shadow,false),units,distant:false});
+      batches.push({...batch(f,model,units.length+(real?2:1),shadow,false),units,distant:false});
+      if(real&&units.some(u=>u.breakup||u.breach)){
+        const cut=units.find(u=>u.breach),welded=weld(model,bulkheads(f,rank),cut?.breach);
+        stamp(model,welded);columns=Math.max(columns,welded.pieces.length);
+        for(const u of units){
+          if(shedding.includes(u)){
+            const place={...u,vel:vec(),pos:vec(),rot:new T.Quaternion()};
+            course(place,u.breach.time+openingTime);
+            shed(u,welded,random(w.seed+'/shed/'+u.id),place);
+          }
+          if(u.breakup)settle(u,welded,random(w.seed+'/pieces/'+u.id));
+        }
+      }
     }
   }
-  function submit(b,u,position,q,age,t=0,half=0){
+  if(real)common.pieces.value=table(w.kills.length+shedding.length||1);
+  function submit(b,u,position,q,age,t=0,half=0,row=u.slot||0){
     const i=b.mesh.count++;
     b.mesh.setMatrixAt(i,matrix.compose(position,q,scale.setScalar(u.length)));
     b.attrs.wreck.setX(i,age);
@@ -90,7 +116,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     // The ion sweep is always shorter than four units. Pack persistent
     // failures above it without spending another instanced attribute.
     const faults=u.systems?(t>=u.systems.drive.down?4:0)+(t>=u.systems.command.down?8:0):0;
-    b.attrs.state.setXYZW(i,(u.ion||0)+faults,elapsed,half,u.slot||0);
+    b.attrs.state.setXYZW(i,(u.ion||0)+faults,elapsed,half,row);
     if(elapsed){
       const {x,y,z}=cut.center;
       b.attrs.cavity.setXYZW(i,x,y,z,cutRadius(cut,t));
@@ -113,14 +139,27 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       common.reflections.value=!low;
       for(const u of w.kills){
         if(t<=u.die)break;
-        const {cells,core,open}=u.breakup;
+        const {cells,core,open,host}=u.breakup;
+        if(real){
+          for(let i=0;i<host.length;i++){
+            const g=host[i],offset=(u.row*columns+i)*8;
+            g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
+            records[offset+7]=g.dead||u.loose?.host[i]?-1:open[u.breakup.pieces[i].cell]+(core?128:0)+g.start;
+          }
+          continue;
+        }
         for(let i=0;i<zones;i++){
           const g=cells[i],offset=(u.slot*zones+i)*8;
           g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
           records[offset+7]=g.dead?-1:open[i]+(core?128:0)+g.start;
         }
       }
-      if(t>w.kills[0]?.die)transforms.needsUpdate=true;
+      for(const {loose,looseRow} of shedding)if(loose&&t>=loose.from)loose.host.forEach((g,i)=>{
+        const offset=(looseRow*columns+i)*8;
+        if(g){g.q.toArray(records,offset);g.offset.toArray(records,offset+4);}
+        records[offset+7]=g?0:-1;
+      });
+      if(t>w.kills[0]?.die||shedding.some(u=>u.loose&&t>=u.loose.from))transforms.needsUpdate=true;
       for(const [i,key] of ['A','B'].entries()){
         common['watt'+key].value=flashes[i]?.power||0;
         if(flashes[i])common['burst'+key].value.copy(flashes[i].p);
@@ -130,7 +169,9 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         b.mesh.count=0;
         let damaged=false;
         for(const u of b.units){
-          const age=Math.max(0,t-u.die);
+          const age=Math.max(0,t-u.die),free=u.loose&&t>=u.loose.from?u.loose:null;
+          const row=real?free?u.looseRow:-1:u.slot;
+          if(free&&free.list.some(g=>shows(g,free))){submit(b,u,free.pos,free.rot,0,t,2,row);damaged=true;}
           if(t>u.depart+warpDuration)continue;
           if(!u.rank){
             if(t<u.arrive||age>0)continue;
@@ -140,14 +181,14 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           const cut=u.breach,severed=cut?.bow&&t>=cut.time+openingTime;
           // The bow is inert long before the remaining magazine detonates.
           if(severed&&visible(cut.bow.pos,u.length*.69)){
-            submit(b,u,cut.bow.pos,cut.bow.rot,0,t,1);
+            submit(b,u,cut.bow.pos,cut.bow.rot,0,t,1,row);
             damaged=true;
           }
           if(!xr&&age>0&&!wreckVisible(u))continue;
           p.copy(u.pos);
           if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
           if(age===0&&!visible(p,u.length*.69))continue;
-          submit(b,u,p,u.rot,age,t,severed?-1:0);
+          submit(b,u,p,u.rot,age,t,severed?-1:0,real&&age>0?u.row:row);
           if(age>0||cut&&t>=cut.time)damaged=true;
         }
         // Bent plates and cavity walls follow the last solid. An intact
@@ -158,19 +199,21 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       for(const group of guns){
         for(const b of group.all)b.mesh.count=b.race.mesh.count=0;
         for(const u of group.f.ships){
-          if(t<u.arrive-warpDuration||t>u.depart+warpDuration)continue;
+          if(t<u.arrive-warpDuration||t>u.depart+warpDuration&&!u.loose)continue;
           for(let i=0;i<u.model.pivots.length;i++){
             const b=group.byKind[u.model.turrets[i]];
             const gun=u.breach?.guns[i],loose=gun&&t>=gun.release;
+            const plate=loose?null:looseAt(u,u.model.pivots[i],t);
+            if(!plate&&t>u.depart+warpDuration)continue;
             if(loose){
               if(!looseGun(gun,w.wells,t,p,rot,raceQ))continue;
               racePoint.copy(p);
-            }else if(removed(u,u.model.pivots[i],t))continue;
-            else if(t>u.die){
-              const base=u.model.pivots[i],piece=cellAt(u,base);
+            }else if(!plate&&removed(u,u.model.pivots[i],t))continue;
+            else if(plate||t>u.die){
+              const base=u.model.pivots[i],piece=plate??bodyAt(u,base),frame=plate?u.loose:u;
               if(piece.dead)continue;
-              p.copy(base).applyQuaternion(piece.q).add(piece.offset).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
-              rot.copy(u.rot).multiply(piece.q);
+              p.copy(base).applyQuaternion(piece.q).add(piece.offset).multiplyScalar(u.length).applyQuaternion(frame.rot).add(frame.pos);
+              rot.copy(frame.rot).multiply(piece.q);
               racePoint.copy(p);
               if(gun){
                 raceQ.multiplyQuaternions(rot,gun.race);rot.multiply(gun.tube);
@@ -182,7 +225,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
               racePoint.copy(u.model.pivots[i]).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
               layGun(u,i,t,p,rot,raceQ);
             }
-            if(t<u.arrive||t>u.depart){
+            if(!plate&&(t<u.arrive||t>u.depart)){
               offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot);
               p.add(offset);racePoint.add(offset);
             }

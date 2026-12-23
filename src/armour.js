@@ -320,7 +320,37 @@ function put(source,from,part){
   if(!source.includes(from))throw Error('Hull shader has changed');
   return source.replace(from,()=>part);
 }
-let realShader;
+// Every vertex knows which welded piece it belongs to (pieces.js). A wreck
+// reads the body that carries the piece. After a gravity cut, the plates that
+// lost their hold are drawn by an instance of their own.
+function pieced(){
+  let s=vertexShader.replace(/\bzone\b/g,'area');
+  s=put(s,'attribute float wreck,area;','attribute float wreck,zone;\nfloat area,tag;');
+  s=put(s,'void main(){',`varying float tile;
+void main(){
+  area=zone;tag=0.;
+  if(abs(zone)>4095.){
+    float code=zone<0.?-zone-1.:zone;
+    tag=floor(code/4096.);code-=tag*4096.;area=zone<0.?-1.-code:code;
+  }`);
+  s=put(s,'int(wall?-area-1.:mod(area,32.))*2','int(max(tag-1.,0.))*2');
+  s=put(s,'  if(wreck>0.){\n',`  bool plates=state.z>1.5;
+  if(plates)breachInfo.y=0.;
+  if(wreck<=0.&&state.w>=0.&&tag>0.&&state.y>=${openingTime}){
+    ivec2 at=ivec2(int(tag-1.)*2,int(state.w));
+    vec4 shift=texelFetch(pieces,at+ivec2(1,0),0);
+    if((shift.w>=0.)!=plates){gl_Position=vec4(0.,0.,2.,1.);return;}
+    if(plates){
+      vec4 quat=texelFetch(pieces,at,0);
+      p=rotateChunk(p,quat)+shift.xyz;n=rotateChunk(n,quat);
+      damage=.001+state.y-${openingTime};
+    }
+  }else if(plates){gl_Position=vec4(0.,0.,2.,1.);return;}
+  if(wreck>0.){
+`);
+  return put(s,'vec4 world=instanceMatrix*',realVertex+'\n  vec4 world=instanceMatrix*');
+}
+let realShader,realHull;
 function realistic(){
   if(realShader)return realShader;
   let s=swap(fragmentShader,'  }else if(lamp<.5){','    if(damage>0.){\n      // MSAA',realBody);
@@ -331,7 +361,7 @@ function realistic(){
   return realShader=s;
 }
 export function hullMaterial(common,shadow,small,sideColor,gem=false,real=null){
-  return new T.ShaderMaterial({vertexShader:real?put(put(vertexShader,'void main(){','varying float tile;\nvoid main(){'),'vec4 world=instanceMatrix*',realVertex+'\n  vec4 world=instanceMatrix*'):vertexShader,fragmentShader:real?realistic():fragmentShader,vertexColors:true,
+  return new T.ShaderMaterial({vertexShader:real?realHull??=pieced():vertexShader,fragmentShader:real?realistic():fragmentShader,vertexColors:true,
     uniforms:{...common,small:{value:small},sideColor:{value:sideColor},gem:{value:gem},
       shadowed:{value:!!shadow},shadow:{value:shadow?.projection||new T.Matrix4()},
       depthMap:{value:shadow?.target.depthTexture||null},

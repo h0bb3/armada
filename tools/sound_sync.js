@@ -62,10 +62,10 @@ async ({start,end,seek})=>{
     if(u.failure==='magazine')for(const dt of [.23,.47,.86,1.14])add(u.die+dt,'rack',u);
     for(const g of u.breakup.parts){
       if(!g.breaches.length)continue;
-      const flare=(kind,p,dt)=>{if(!removed(p,u.die+dt+.12))add(u.die+dt,kind,u,g);};
-      flare('tear',g.fire,g.start);
-      if(g.impulse)flare('aftershock',g.fire,g.after);
-      for(const b of g.breaches)if(b.seed%3)flare('vent',b.point,b.delay);
+      const flare=(kind,p,dt,body)=>{if(!removed(p,u.die+dt+.12))add(u.die+dt,kind,u,body??g);};
+      flare('tear',g.fire,g.start,g.fireBody);
+      if(g.impulse)flare('aftershock',g.fire,g.after,g.fireBody);
+      for(const b of g.breaches)if(b.seed%3)flare('vent',b.point,b.delay,b.body);
     }
   }
   for(const u of w.fighters){
@@ -89,7 +89,7 @@ async ({start,end,seek})=>{
     add(f.t,'well',u);add(f.t+(f.weapon?3.05:.72),'implode',u);
     if(!cut)continue;
     for(const g of cut.guns??[])if(g)add(isFinite(g.release)?g.release:g.hit,'battery',u);
-    for(const b of cut.sites??[])add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.cells[b.zone]);
+    for(const b of cut.sites??[])add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.host?.[u.breakup.at(b.point)]??u.breakup.cells[b.zone]);
   }
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match

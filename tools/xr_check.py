@@ -88,7 +88,8 @@ def main():
         # A turn in place keeps the step the visitor took in the room.
         p.evaluate('window.step=.5');p.wait_for_timeout(120);a=look()
         p.evaluate('stick(1,1,0)');p.wait_for_timeout(120);p.evaluate('stick(1,0,0)');p.wait_for_timeout(60);c=look()
-        assert abs(a['yaw']-c['yaw'])>.5 and far(a,c)<4.5*(c['t']-a['t'])+.03,(a,c)
+        # The clock can be read a frame apart from the pose.
+        assert abs(a['yaw']-c['yaw'])>.5 and far(a,c)<4.5*(c['t']-a['t']+1/60)+.03,(a,c)
         p.evaluate('window.step=0')
         # Pause and go on.
         tap(1,4);a=look();p.wait_for_timeout(300);assert look()['t']==a['t'];tap(1,4)

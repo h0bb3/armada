@@ -21,7 +21,18 @@ export function cutRadius(cut,t){
 export function removed(u,p,t){
   const cut=u.breach;
   return !!cut&&t>cut.time&&(p.distanceToSquared(cut.center)<cutRadius(cut,t)**2||
-    (cut.bow&&t>=cut.time+openingTime&&p.x>cut.center.x));
+    (cut.bow&&t>=cut.time+openingTime&&p.x>cut.center.x)||!!looseAt(u,p,t));
+}
+// Plating that the cut left without a hold drifts away in the frame that the
+// ship had then. See pieces.js.
+export const looseAt=(u,p,t)=>u.loose&&t>=u.loose.from?u.loose.host[u.loose.at(p)]:null;
+export function moveLoose(l,t){
+  const dt=Math.max(0,t-l.from),run=dt-.9*(1-Math.exp(-dt/.9));
+  l.pos.copy(l.base).addScaledVector(l.vel,dt);
+  for(const g of l.list){
+    g.q.setFromAxisAngle(g.axis,g.spin*run);
+    g.offset.copy(g.center).applyQuaternion(g.q).negate().add(g.center).addScaledVector(g.drift,run);
+  }
 }
 // A blast on plating the well takes within a tenth of a second is skipped in
 // both picture and sound. A slow frame could otherwise hear it, not see it.

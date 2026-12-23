@@ -5,7 +5,8 @@ import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentDrift,fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
-import {openingTime,removed,swallowed} from './breach.js';
+import {openingTime,removed,swallowed,looseAt} from './breach.js';
+import {bodyAt} from './pieces.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
 import {heavy,needles,needleHit,needlePoint,prismFocus} from './arsenal.js';
@@ -109,6 +110,16 @@ void main(){
   }
   gl_FragColor=vec4(col,1.);
 }`;
+// A plume: gas from a narrow mouth that spreads and thins out. The part of the
+// taper above two is the width of the mouth as a share of the far end.
+const plumeFrag=ribbonFrag.replace('  float line=',`  if(vTaper>1.5){
+    float mouth=vTaper-2.,s=mouth+(1.-mouth)*pow(x,.72),q=y/s;
+    float gas=(exp(-q*q*2.6)+.5*exp(-q*q*11.))*(1.-smoothstep(.72,1.,y));
+    gl_FragColor=vec4(vInk*gas*(1.-x)*(1.-x)*mix(1.,mouth/s,.62)*smoothstep(0.,.02,x),1.);
+    return;
+  }
+  float line=`);
+if(plumeFrag===ribbonFrag)throw Error('Ribbon shader has changed');
 // Flames cool through orange to dark at their thin edges, instead of ending in
 // a flat red. Finer turbulence breaks up the outline, and no grid is drawn
 // inside a blast.
@@ -136,7 +147,7 @@ function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
 export function effects(scene,w,randomMap,small,bounds,real=false) {
   const field=shieldSurface(scene,w.fleets,small,bounds.visible,real);
   const uniforms={randomMap:{value:randomMap},height:{value:800}},rings=ringLayers(scene,uniforms);
-  const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400),sprites=real?coolFrag:spriteFrag;
+  const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,real?plumeFrag:ribbonFrag,uniforms,7400),sprites=real?coolFrag:spriteFrag;
   const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,sprites,uniforms,5900);
   const clouds=stream(scene,{center:3,ink:3,props:4},spriteVert,sprites,uniforms,1600);
   clouds.mesh.material.blending=T.NormalBlending;clouds.mesh.renderOrder=9;
@@ -330,11 +341,17 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     // A structural joint lets go under load. Vents and secondary fires
     // are attached to the tumbling section, not the ship's old centre.
     for(const g of parts){
-      if(g.dead||age<g.start||!g.breaches.length)continue;
-      for(const breach of g.breaches)if(!removed(u,breach.point,u.die+age)&&!swallowed(u,breach.point,u.die+breach.delay))vent(u,g,breach,age,low,true);
+      const seat=g.fireBody??g;
+      if(age<g.start||!g.breaches.length)continue;
+      // Each body passes the horizon in its own time.
+      for(const breach of g.breaches){
+        const body=breach.body??g;
+        if(!body.dead&&!removed(u,breach.point,u.die+age)&&!swallowed(u,breach.point,u.die+breach.delay))vent(u,body,breach,age,low,true);
+      }
       if(removed(u,g.fire,u.die+age))continue;
-      nozzle.copy(g.fire).applyQuaternion(g.q).add(g.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
-      jet.copy(g.jet).applyQuaternion(g.q).applyQuaternion(u.rot);
+      if(seat.dead)continue;
+      nozzle.copy(g.fire).applyQuaternion(seat.q).add(seat.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
+      jet.copy(g.jet).applyQuaternion(seat.q).applyQuaternion(u.rot);
       const sec=age-g.start;
       if(sec<.87&&!swallowed(u,g.fire,u.die+g.start)){
         w.onFlash?.('tear',u,u.die+g.start,nozzle);
@@ -470,12 +487,12 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     }
     if(age<openingTime||age>10)return;
     for(const site of cut.sites){
-      const {point,zone,delay,seed,size}=site;
+      const {point,delay,seed,size}=site;
       const dt=age-delay;
       if(dt<0||dt>2.42)continue;
-      const piece=field.weapon?intact:u.breakup.cells[zone];
+      const plate=looseAt(u,point,t),piece=plate??(field.weapon?intact:bodyAt(u,point));
       if(piece.dead)continue;
-      const hull=cut.bow&&point.x>cut.center.x?cut.bow:u;
+      const hull=plate?u.loose:cut.bow&&point.x>cut.center.x?cut.bow:u;
       vent(hull,piece,site,age,low);
       w.onFlash?.('rim',u,cut.time+delay,nozzle);
       // Molten patches wink out independently, leaving the cut face behind.
@@ -987,6 +1004,38 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   }
   const wish=demand(),gas=[0,1,2].map(()=>new T.Color()),jetWhite=new T.Color(.86,.94,1);
   for(const f of w.fleets)gas[f.family].copy(f.color).lerp(jetWhite,.55);
+  // The realistic flames. Gas that meets no air spreads at once, so the plume
+  // is a wide pale fan round a short hot heart. What it is made of differs:
+  // rocket fuel with standing shocks, warm breath in gulps, a needle of ions.
+  const plumes=[
+    {reach:11,cone:.36,heart:new T.Color(1,.8,.56),body:new T.Color(.72,.82,1),wall:new T.Color(1,.3,.07)},
+    {reach:9,cone:.52,heart:new T.Color(1,.68,.36),body:new T.Color(.92,.76,.56),wall:new T.Color(1,.34,.1)},
+    {reach:16,cone:.066,heart:new T.Color(.93,.92,1),body:null,wall:null}];
+  function plume(u,jet,i,level,t,low){
+    const {family}=u.f,{reach,cone,heart,body,wall}=plumes[family],k=u.length*jet.size,ions=family===2;
+    // The throat stays hot for a while after the valve has closed.
+    let heat=level;
+    for(const past of [.25,.6,1.1])heat=Math.max(heat,burn(u,jet,i,t-past,wish)*Math.exp(-past*1.9));
+    b.copy(a).addScaledVector(v,-k*(ions?.9:1));
+    if(heat>.05)dot(b,k*(ions?1.9:1.5),wall??gas[2],heat*heat*(ions?1.1:1.7));
+    if(level<.04)return;
+    const flick=.92+.08*Math.sin(t*71+i*2.7),far=k*reach*(.4+.8*level)*flick,tint=body??gas[2];
+    // From inside the mouth, so that the lips stand in front of the gas.
+    b.copy(a).addScaledVector(v,-k*.6);
+    const spread=far*cone+k*.7,mouth=k*(ions?.4:.8)/spread;
+    line(b,origin.copy(a).addScaledVector(v,far),spread,tint,(ions?1.5:1.15)*level,2+mouth);
+    line(b,origin.copy(a).addScaledVector(v,far*(ions?.8:.42)),spread*(ions?.4:.42),heart,2.6*level,2+Math.min(.95,mouth*1.5));
+    dot(a,k*2.2,heart,.5*level);
+    if(low)return;
+    // Standing shocks in the hot gas of a rocket.
+    if(family===0)for(let j=1;j<4;j++)dot(b.copy(a).addScaledVector(v,k*(.3+j*1.2)),k*(.9-.17*j),heart,level*1.3/j);
+    // Loose gas, seen where it thins out.
+    const puffs=[4,6,2][family],rate=family===1?2.6:4.2;
+    for(let j=0;j<puffs;j++){
+      const n=t*rate+i*.37,s=(j+n%1)/puffs;
+      dot(b.copy(a).addScaledVector(v,far*(.12+s*1.05)),k*(.8+[4.4,5.4,1.2][family]*s),tint,level*(family===1?.7:.4)*(1-s)**2,3,0,i*3.1+Math.floor(n)-j);
+    }
+  }
   // Short, cold jets. Only hulls large enough on screen to show them.
   function steering(u,t,camera,low){
     const jets=u.model?.thrusters,L=u.length;
@@ -1000,8 +1049,9 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const c=gas[u.f.family];
     for(const [i,jet] of jets.entries()){
       const level=burn(u,jet,i,t,wish);
-      if(level<.04||removed(u,jet,t))continue;
+      if(level<.04&&!real||removed(u,jet,t))continue;
       jetPoint(u,jet,a);v.set(jet.dx,jet.dy,jet.dz).applyQuaternion(u.rot);
+      if(real){plume(u,jet,i,level,t,low);continue;}
       const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(5.5+11*level)*flick;
       // A white core inside a cone of gas that spreads and thins out.
       line(a,b.copy(a).addScaledVector(v,far*.4),k*.72,jetWhite,2.5*level,1);

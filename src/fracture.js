@@ -180,6 +180,38 @@ function grouping(type,col,band,side,variant){
   if(col===4)return band===side?17:18;
   return band===0&&!variant?8:key+1;
 }
+// Give a section or a loose body its flight, from its size and its place.
+export function launch(g,{source,energy,core,field},failure,r){
+  const span=v().subVectors(g.max,g.min);
+  // The thin side galleries shear off first. A long rigid keel needs
+  // substantially more impulse for the same change in velocity.
+  const mass=Math.max(.15,span.x*.78+span.z*.95+span.y*.42);
+  const radial=v().subVectors(g.center,source);
+  const dist=radial.length();
+  if(dist<.01)radial.set(g.center.x>=0?1:-1,g.center.y>=0?1:-1,g.center.z>=0?1:-1);
+  const outward=radial.clone();
+  outward.y*=2.1;outward.z*=1.45;
+  outward.normalize();
+  // Add only tangential jitter so every fragment moves strictly outward
+  // from the explosion epicentre, weighted by proximity and inverse mass.
+  const jitter=v(r.range(-.24,.24),r.range(-.24,.24),r.range(-.24,.24));
+  jitter.addScaledVector(outward,-jitter.dot(outward));
+  const dir=outward.clone().add(jitter).normalize();
+  const proximity=1/(.38+dist*1.45);
+  g.drift=dir.multiplyScalar(energy*proximity*r.range(.046,.078)/mass);
+  g.axis=v(r()-.5,r()-.5,r()-.5).normalize();
+  g.spin=r.range(.14,.32)/mass;
+  g.start=.064+dist*.24+r.range(.024,.121);
+  if(failure==='magazine')g.start+=Math.max(0,.23-g.center.x)*.58;
+  g.duration=r.range(1.05,1.8);
+  g.jet=v(r()-.5,r()-.5,r()-.5).normalize();
+  if(g.jet.dot(outward)<.15)g.jet.addScaledVector(outward,.3-g.jet.dot(outward)).normalize();
+  g.after=g.start+r.range(.35,1.89);
+  g.impulse=g.fall||r()<.32?0:energy*r.range(.014,.044)/mass;
+  g.twist=new Quaternion();
+  g.fire=g.center.clone().addScaledVector(g.jet,-Math.min(.068,g.radius*.41));
+  g.field=field;g.warped=core;g.dead=false;
+}
 export function makeFracture(u,r){
   const layout=bulkheads(u.f,u.rank),side=r()<.5?1:2,variant=r()<.5;
   const groups=new Map(),cells=[];
@@ -206,34 +238,7 @@ export function makeFracture(u,r){
     const span=v().subVectors(g.max,g.min);
     g.center.lerpVectors(g.min,g.max,.5);
     g.radius=.5*span.length();g.half=span.x*.5;g.wide=span.z*.5;g.high=span.y*.5;
-    // The thin side galleries shear off first. A long rigid keel needs
-    // substantially more impulse for the same change in velocity.
-    const mass=Math.max(.15,span.x*.78+span.z*.95+span.y*.42);
-    const radial=v().subVectors(g.center,source);
-    const dist=radial.length();
-    if(dist<.01)radial.set(g.center.x>=0?1:-1,g.center.y>=0?1:-1,g.center.z>=0?1:-1);
-    const outward=radial.clone();
-    outward.y*=2.1;outward.z*=1.45;
-    outward.normalize();
-    // Add only tangential jitter so every fragment moves strictly outward
-    // from the explosion epicentre, weighted by proximity and inverse mass.
-    const jitter=v(r.range(-.24,.24),r.range(-.24,.24),r.range(-.24,.24));
-    jitter.addScaledVector(outward,-jitter.dot(outward));
-    const dir=outward.clone().add(jitter).normalize();
-    const proximity=1/(.38+dist*1.45);
-    g.drift=dir.multiplyScalar(energy*proximity*r.range(.046,.078)/mass);
-    g.axis=v(r()-.5,r()-.5,r()-.5).normalize();
-    g.spin=r.range(.14,.32)/mass;
-    g.start=.064+dist*.24+r.range(.024,.121);
-    if(u.failure==='magazine')g.start+=Math.max(0,.23-g.center.x)*.58;
-    g.duration=r.range(1.05,1.8);
-    g.jet=v(r()-.5,r()-.5,r()-.5).normalize();
-    if(g.jet.dot(outward)<.15)g.jet.addScaledVector(outward,.3-g.jet.dot(outward)).normalize();
-    g.after=g.start+r.range(.35,1.89);
-    g.impulse=g.fall||r()<.32?0:energy*r.range(.014,.044)/mass;
-    g.twist=new Quaternion();
-    g.fire=g.center.clone().addScaledVector(g.jet,-Math.min(.068,g.radius*.41));
-    g.field=field;g.warped=core;g.dead=false;
+    launch(g,{source,energy,core,field},u.failure,r);
   }
   // A bulkhead inside a surviving section must stay cold and welded.
   const open=new Uint8Array(zones);
@@ -247,12 +252,13 @@ export function makeFracture(u,r){
       join(i+3,i+1,portCut);join(i+3,i+2,starboardCut);
     }
   }
-  u.breakup={parts,cells,core,source,energy,open,layout};
+  u.breakup={parts,cells,core,source,energy,open,layout,field};
 }
 // A single set of rigid transforms drives rendering, attached weaponry,
 // flight clearance and playback after a seek. There is no scale animation.
 export function moveParts(u,age){
   for(const g of u.breakup.parts)movePart(g,age);
+  if(u.breakup.loose)for(const g of u.breakup.loose)movePart(g,age);
 }
 const pivot=v();
 // Returns the place of its centre, in a vector that the next call reuses.

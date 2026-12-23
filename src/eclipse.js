@@ -2,7 +2,8 @@ import {random,vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from 
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
-import {removed,swallowed} from './breach.js';
+import {removed,swallowed,looseAt} from './breach.js';
+import {bodyAt} from './pieces.js';
 import {poolOf,pools} from './audio/design.js';
 import {burns,jetPoint} from './helm.js';
 
@@ -70,13 +71,13 @@ export function battleEvents(world){
     if(u.failure==='magazine')rackDelays.forEach((delay,i)=>add(u.die+delay,'rack',u,{i,radius:u.length*.34}));
     for(const part of u.breakup.parts){
       if(!part.breaches?.length)continue;
-      function tear(kind,point,delay,size){
+      function tear(kind,point,delay,size,body){
         const at=u.die+delay;
-        if(!swallowed(u,point,at))add(at,kind,u,{part,point,radius:u.length*size});
+        if(!swallowed(u,point,at))add(at,kind,u,{part:body??part,point,radius:u.length*size});
       }
-      tear('tear',part.fire,part.start,.116);
-      if(part.impulse)tear('aftershock',part.fire,part.after,Math.min(.16,.047+part.impulse)*1.6);
-      for(const site of part.breaches)if(site.seed%3)tear('vent',site.point,site.delay,.096*site.size);
+      tear('tear',part.fire,part.start,.116,part.fireBody);
+      if(part.impulse)tear('aftershock',part.fire,part.after,Math.min(.16,.047+part.impulse)*1.6,part.fireBody);
+      for(const site of part.breaches)if(site.seed%3)tear('vent',site.point,site.delay,.096*site.size,site.body);
     }
   }
   for(const u of world.fighters){
@@ -104,8 +105,8 @@ export function battleEvents(world){
       if(gun)add(Number.isFinite(gun.release)?gun.release:gun.hit,'battery',u,{position:gun.origin});
     }
     for(const site of cut.sites??[]){
-      const hull=cut.bow&&site.point.x>cut.center.x?cut.bow:u;
-      add(cut.time+site.delay,'rim',u,{hull,point:site.point,radius:u.length*.074*site.size,part:field.weapon?null:u.breakup.cells[site.zone]});
+      const plate=looseAt(u,site.point,cut.time+site.delay),hull=plate?u.loose:cut.bow&&site.point.x>cut.center.x?cut.bow:u;
+      add(cut.time+site.delay,'rim',u,{hull,point:site.point,radius:u.length*.074*site.size,part:plate??(field.weapon?null:bodyAt(u,site.point))});
     }
   }
   events.sort((a,b)=>a.t-b.t);

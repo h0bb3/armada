@@ -1,6 +1,6 @@
 import {makeFracture,moveParts} from './fracture.js';
 import {styles} from './styles.js';
-import {breach,moveBow} from './breach.js';
+import {breach,moveBow,moveLoose} from './breach.js';
 import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
 import {careful,lean,sway,traffic} from './traffic.js';
@@ -528,6 +528,7 @@ export function stepWorld(w,t){
   for(const ship of w.ships){
     driftShip(ship,t);
     if(ship.breach?.bow)moveBow(ship,t);
+    if(ship.loose)moveLoose(ship.loose,t);
     if(t>=ship.die)moveParts(ship,t-ship.die);
   }
   for(const u of w.fighters)fly(u,Math.min(t,u.die));
