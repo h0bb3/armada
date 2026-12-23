@@ -2,14 +2,14 @@
 // shorter report so each barrel is audible inside a rolling broadside.
 // Fixed heavy weapons. Three strikes in close succession share headroom.
 const arsenal={
-  charge:{driver:['drivercharge',.62,1.7],arc:['arccharge',.36,.62],vortex:['vortexcharge',.5,1.05]},
-  shot:{driver:['driver',1.12],arc:['arcbolt',.78],vortex:['vortex',.74],swarm:['swarm',.6]},
-  hit:{driver:['driverhit',.88],arc:['archop',.44],vortex:['vortexhit',.92],swarm:['rack',.3,.46]}
+  charge:{driver:['drivercharge',.62,1.7],arc:['arccharge',.36,.62],vortex:['vortexcharge',.5,1.05],prism:['prismcharge',.44,1.35]},
+  shot:{driver:['driver',1.12],arc:['arcbolt',.78],vortex:['vortex',.74],swarm:['swarm',.6],prism:['prism',.74],shard:['shard',.72]},
+  hit:{driver:['driverhit',.88],arc:['archop',.44],vortex:['vortexhit',.92],swarm:['rack',.3,.46],prism:['prismhit',.86],shard:['shardhit',.82]}
 };
 export function effect(cue){
   const {kind,unit:u,e,i,field}=cue;
   const heavy=arsenal[kind]?.[e?.kind];
-  if(heavy)return kind==='shot'&&(e.kind==='swarm'||e.kind==='vortex')?[...heavy,e.end-e.t]:heavy;
+  if(heavy)return kind==='shot'&&['swarm','vortex','prism'].includes(e.kind)?[...heavy,e.end-e.t]:heavy;
   switch(kind){
     case 'shot': {
       const power=e.featured?.92:e.kill||e.kind==='gravity'?.88:e.cover||e.system?.72:
@@ -36,6 +36,10 @@ export function effect(cue){
     case 'collapse':return u.rank>1?['shatter',.66+.09*u.rank]:['collapse',.62];
     case 'reboot':return ['reboot',.1+.035*u.rank];
     case 'strafe':return ['needle',.17,.116];
+    case 'embed':return ['embed',.3];
+    case 'splinter':return ['splinter',.4];
+    // The jets are felt more than heard, except on the largest hulls.
+    case 'rcs':return ['rcs',.1+.05*u.rank];
     case 'drone':return ['fighter',.24,.5];
     case 'failure':return [cue.system==='drive'?'drive':'failure',.92];
     case 'blast':

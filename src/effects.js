@@ -8,6 +8,7 @@ import {openingTime,removed} from './breach.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
 import {heavy} from './arsenal.js';
+import {helm,demand,burn,jetPoint} from './helm.js';
 import {ringLayers} from './rings.js';
 
 const ribbonVert=`
@@ -833,6 +834,30 @@ export function effects(scene,w,randomMap,small=false) {
       }
     }
   }
+  const wish=demand(),gas=[0,1,2].map(()=>new T.Color()),jetWhite=new T.Color(.86,.94,1);
+  for(const f of w.fleets)gas[f.family].copy(f.color).lerp(jetWhite,.55);
+  // Short, cold jets. Only hulls large enough on screen to show them.
+  function steering(u,t,camera,low){
+    const jets=u.model?.thrusters,L=u.length;
+    if(!jets?.length||t>=u.systems?.drive.down||t<u.arrive+.6)return;
+    if(camera.position.distanceToSquared(u.pos)>(L*9+120)**2)return;
+    helm(u,t,wish);
+    const c=gas[u.f.family];
+    for(const [i,jet] of jets.entries()){
+      const level=burn(u,jet,i,t,wish);
+      if(level<.04||removed(u,jet,t))continue;
+      jetPoint(u,jet,a);v.set(jet.dx,jet.dy,jet.dz).applyQuaternion(u.rot);
+      const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(4.5+9*level)*flick;
+      line(a,b.copy(a).addScaledVector(v,far*.5),k*.6,jetWhite,2.6*level,1);
+      dot(a,k*1.15,jetWhite,2*level);
+      // The gas spreads and thins out as it leaves the nozzle.
+      const puffs=low?3:6;
+      for(let j=1;j<=puffs;j++){
+        const s=(j-1+(t*7+i*.37)%1)/puffs; // below one, or the power goes NaN
+        dot(b.copy(a).addScaledVector(v,far*s),k*(.75+2.5*s),c,.95*level*(1-s)**1.6);
+      }
+    }
+  }
   function update(t,camera,height,low,xr) {
     field.reset(low);rings.reset();
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
@@ -854,6 +879,7 @@ export function effects(scene,w,randomMap,small=false) {
         const radius=u.length*size;
         dot(a,radius*.6,u.f.color,.21);line(a,b,radius*.285,u.f.color,.45,1);
       }
+      steering(u,t,camera,low);
       for(const e of u.strikes)scorch(e,t);
       if(age> -5.3){
         const heat=1+age/5.3;
@@ -874,6 +900,16 @@ export function effects(scene,w,randomMap,small=false) {
       dot(a,u.length*.276,c,1.54);
       if(dist<2200){
         for(const e of u.engines){onHull(u,e.x,e.y,e.z,b);dot(b,.34,c,1.9);}
+        // Fighters kick off the side they turn away from.
+        fly(u,t-.12,prev);fly(u,t+.12,tangent);
+        tangent.add(prev).addScaledVector(u.pos,-2).divideScalar(.0144);
+        const pull=tangent.length();
+        if(pull>14){
+          tangent.divideScalar(-pull);
+          const level=Math.min(1,(pull-14)/40)*(.6+.4*Math.sin(t*47+u.k*2));
+          onHull(u,.3,0,0,prev);b.copy(prev).addScaledVector(tangent,1.1+1.3*level);
+          line(prev,b,.13,jetWhite,2.2*level,1);
+        }
       }
       if(dist>51000&&u.k%4!==0)continue;
       const n=low?1:3;

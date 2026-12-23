@@ -1,8 +1,9 @@
 import * as T from 'three';
+import {styles} from './styles.js';
 import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
 import {removed} from './breach.js';
 import {shields} from './shields.js';
-import {heavy,mountPoint} from './arsenal.js';
+import {heavy,mountPoint,needles,needlePerch} from './arsenal.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
 const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
@@ -123,9 +124,20 @@ function resolveHeavy(e){
     if(removed(from,mount,e.end)){e.blocked=true;return;}
     launch=transform(from,mount,mount);
   }
-  trace(target,launch,e.at,e.bias,{local,normal},e.end);
+  // Needles strike from above. Every one has its own spot on the plating.
+  const source=e.kind==='shard'?transform(target,needlePerch(e,0,vec()),vec()):launch;
+  trace(target,source,e.at,e.bias,{local,normal},e.end);
+  let spots;
+  if(e.kind==='shard'){
+    spots=[];
+    for(let k=1;k<needles;k++){
+      const perch=needlePerch(e,k,vec()),spot=vec();
+      trace(target,transform(target,perch,vec()),clamp(perch.x,-.42,.42),e.bias,{local:spot,normal:vec()},e.end);
+      spots.push(spot);
+    }
+  }
   e.hit={local,normal,localB:local.clone(),normalB:normal.clone(),end:transform(target,local,vec()),
-    launch,mount:-1,twin:vec()};
+    launch,mount:-1,twin:vec(),...spots&&{needles:spots,source}};
 }
 function resolve(e){
   if(e.hit||e.blocked)return;
@@ -151,7 +163,7 @@ function resolve(e){
   if(rocket){
     // Missiles clear the hull's torpedo ramp/pod on capital ships or underwing pods on bombers.
     const ramp=from.model?.ramp;
-    launch=from.rank?transform(from,ramp?vec(ramp[0]+.015,ramp[1]+.006,e.side*(ramp[2]+.014)):vec(.16,.045,e.side*(from.f.family?.279:.191)),vec()):
+    launch=from.rank?transform(from,ramp?vec(ramp[0]+.015,ramp[1]+.006,e.side*(ramp[2]+.014)):vec(.16,.045,e.side*styles[from.f.family].ramp),vec()):
       transform(from,vec(.22,-.07,e.side*.24),vec());
   }else if(from.rank){
     const model=from.model;

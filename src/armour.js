@@ -132,7 +132,7 @@ varying float damage,blackout,faults;
 uniform vec3 key,sideColor,burstA,burstB;
 uniform vec3 starColor,nebula,planetLight,planetDir;
 uniform float planetLimb;
-uniform bool reflections;
+uniform bool reflections,gem;
 uniform float wattA,wattB;
 uniform bool screenOutput,small,shadowed;
 uniform sampler2D atlas,depthMap;
@@ -186,6 +186,7 @@ void main(){
     if(blackout>0.)ready*=.038;
     if(mod(faults,2.)>.5)ready=0.;
     vec3 ionHue=sideColor.r>sideColor.b?vec3(1.,.165,.026):vec3(.023,.361,1.);
+    if(gem)ionHue=pow(sideColor/max(sideColor.r,max(sideColor.g,sideColor.b)),vec3(1.7));
     color=vec3(.016,.023,.029)+vec3(.046,.052,.059)*casing;
     color+=ready*(ionHue*glow+vec3(.21,.42,.56)*exp(-r*r*18.)+vec3(.29,.34,.39)*exp(-abs(r-.49)*71.));
     lamp=1.;
@@ -201,15 +202,17 @@ void main(){
     float det=dot(dp1,p1);
     float relief=plate.r+.3*fine.r;
     vec3 grad=dFdx(relief)*p1+dFdy(relief)*p2;
-    n=normalize(n-sign(det)*grad*.046/max(.00004,abs(det)));
+    n=normalize(n-sign(det)*grad*(gem?.012:.046)/max(.00004,abs(det)));
     float rim=pow(1.-clamp(dot(v,n),0.,1.),4.);
     float direct=shadowed?visibility():1.;
     if(damage>0.)direct=mix(direct,.87,min(1.,damage));
     float diff=max(0.,dot(n,key));
     vec3 halfV=normalize(v+key);
-    float spec=pow(max(0.,dot(n,halfV)),mix(148.,19.,plate.b));
+    float spec=pow(max(0.,dot(n,halfV)),gem?96.:mix(148.,19.,plate.b));
     float edge=max(0.,dot(n,normalize(vec3(-.57,.14,.77))));
     float detail=(plate.g*1.41+.12)*(.58+fine.g*.69);
+    // The third fleet is cut from dark glass, without panels or rivets.
+    if(gem)detail=.62+.5*plate.g+.24*fine.g;
     base*=detail;
     vec3 env=vec3(.032,.048,.075)+nebula+vec3(.086,.119,.155)*max(n.y,0.);
     env+=vec3(.043,.082,.113)*edge*edge;
@@ -218,6 +221,19 @@ void main(){
     color=base*(env+starColor*diff*1.86*direct);
     color+=mix(starColor,vec3(.84),.32)*spec*(.39+.65*plate.a)*direct;
     color+=(vec3(.058,.093,.132)+nebula)*rim*(.25+diff)*(.36+.64*direct);
+    if(gem){
+      // Thin film colours slide over the facets. Lit cracks run inside them.
+      float graze=1.-clamp(dot(v,n),0.,1.);
+      vec3 film=.5+.5*cos(6.283*(graze*.8+vLocal.x*.3+vec3(.62,.38,.2)));
+      film=mix(film,sideColor,.45)*vec3(.8,.75,1.);
+      color+=film*graze*graze*(env*1.1+starColor*(.02+.13*diff*direct));
+      color+=starColor*spec*.5*direct;
+      if(!small){
+        float vein=abs(noise3(vLocal*vec3(9.,21.,21.)+3.7)+.4*noise3(vLocal*vec3(31.,57.,57.))-.72);
+        float lit=smoothstep(.35,.75,noise3(vLocal*vec3(5.,11.,11.)+8.1));
+        color+=sideColor*exp(-vein*190.)*1.1*lit*exp(-damage*.6);
+      }
+    }
     if(reflections){
       // Broaden the reflected limb on rough panels. Mobile, XR and reduced
       // render scales keep the diffuse bounce without this specular lobe.
@@ -288,9 +304,9 @@ void main(){
   if(screenOutput) color=pow(color/(1.+color),vec3(.455));
   gl_FragColor=vec4(color,1.);
 }`;
-export function hullMaterial(common,shadow,small,sideColor){
+export function hullMaterial(common,shadow,small,sideColor,gem=false){
   return new T.ShaderMaterial({vertexShader,fragmentShader,vertexColors:true,
-    uniforms:{...common,small:{value:small},sideColor:{value:sideColor},
+    uniforms:{...common,small:{value:small},sideColor:{value:sideColor},gem:{value:gem},
       shadowed:{value:!!shadow},shadow:{value:shadow?.projection||new T.Matrix4()},
       depthMap:{value:shadow?.target.depthTexture||null}}});
 }

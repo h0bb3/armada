@@ -1,10 +1,13 @@
 import * as T from 'three';
 import {partition,bulkheads,peelPlates} from './fracture.js';
 import {lineCavity} from './breach.js';
-import {random,vec,TAU,clamp} from './world.js';
+import {random,vec,TAU} from './world.js';
+import {steel,armor,iron,carbon,shadow,brass,enamel,warm} from './paint.js';
+import {kinetic} from './kinetic.js';
+import {organic} from './organic.js';
+import {lithic} from './lithic.js';
+import {fitThrusters} from './helm.js';
 
-const steel=0x5b6268, armor=0x818585, bright=0xa7a8a2, iron=0x30363c, carbon=0x15191e;
-const shadow=0x080c10, brass=0x9a784e, enamel=0x724033, warm=0xaf9682;
 const palette=new Map();
 const pigment=hex=>{
   if(hex.isColor)return hex;
@@ -90,254 +93,25 @@ class Yard{
     geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     geo.setAttribute('tear',new T.Float32BufferAttribute(this.tear,4));
-    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp};
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp,thrusters:this.thrusters??[]};
   }
 }
-function human(yard,f,rank,r){
-  const box=yard.box.bind(yard),loft=yard.loft.bind(yard);
-  const W=[0,.072,.088,.117,.127][rank]*f.arm,H=[0,.052,.061,.084,.069][rank];
-  const lamp=f.color.clone().lerp(new T.Color(1,.92,.79),.64).multiplyScalar(2.6);
-  const paint=r.pick([armor,steel,0x697077,0x73736a]),mark=r.pick([enamel,brass,0x5c4235]);
-  // Rectilinear segmented pressure hull with exposed utility galleries.
-  const taper=rank===3?.79:rank===4?.58:.38;
-  const height=x=>H*(1-clamp((x-.09)*1.3,0,.54));
-  const beam=x=>W*(1-clamp((x+.08)*1.78,0,1)*(1-taper));
-  loft([[-.458,0,0,H*1.32,W*1.2],[-.3,0,0,H*1.41,W*1.69],[.06,0,0,H*1.36,W*1.52],
-    [.408,.001,0,H*.74,W*taper*1.6],[.51,.005,0,H*.58,W*taper*1.2]],iron,.48);
-  box(-.04,-H*.26,0,.9,H*.68,W*1.34,carbon,.71);
-  for(let i=0;i<8;i++){
-    const a=-.427+i*.112,b=a+.105;
-    const color=i===3&&rank!==4?mark:r.pick([paint,paint,steel,armor]);
-    const build=(x,d)=>[x,-.002,0,height(x)*1.68*d,beam(x)*1.81*d];
-    loft([build(a,.92),build(a+.007,1),build(b-.008,1),build(b,.896)],color,.63);
-    for(const s of [-1,1]){
-      const z=beam(a)*.67*s;
-      box(a+.048,height(a)*.666,z,.061,.014,.015,iron);
-      for(let j=0;j<4;j++)box(a+.024+j*.015,height(a)*.745,z,.008,.012,.014,j===1?steel:carbon);
-    }
-  }
+// A dart of three loose stones. The bomber carries a fourth, charged one.
+function splinter(yard,f,distant,bomber){
+  const n=distant?4:6,light=f.color.clone().multiplyScalar(3.4),k=bomber?1.35:1;
+  const stone=(x0,x1,y,z,h,w,c,dz=0,bank=0)=>yard.loft([[x0,y,z,h*.08,w*.08,bank],[x0+(x1-x0)*.35,y,z+dz*.35,h,w,bank],[x1,y,z+dz,h*.04,w*.04,bank]],c,.55,n);
+  stone(-.42,.52,.02,0,.13*k,.12*k,0x5d5a78);
   for(const s of [-1,1]){
-    // Recessed windows sit inside the longitudinal seam, never across armor.
-    for(let i=0;i<14;i++){
-      const x=-.396+i*.054,z=beam(x)*s;
-      box(x,-.004,z*.89,.052,H*.32,.017,shadow);
-      box(x,.008,z*.946,.051,.003,.012,steel);
-      if(i%3!==0)box(x+.006,.0007,z*.98,.026,.0018,.003,lamp);
-      if(rank>=2)for(let k=0;k<4;k++){
-        const kx=x-.021+k*.014;
-        box(kx,-.003,z*.99,.003,H*.24,.004,k%2?steel:iron);
-      }
-    }
-    const z=W*s;
-    // Inset engine houses and split armoured drive pods.
-    loft([[-.436,0,z*.95,.086,.073],[-.38,.004,z*.93,.113,.11],
-      [-.21,.007,z*.98,.128,.116],[-.072,0,z*.85,.083,.073]],paint,.54);
-    for(let j=0;j<5;j++)box(-.393+j*.04,.009,z,.016,.105,.112,j===3?mark:iron,.64);
-    for(let j=0;j<4;j++)box(-.282+j*.015,.069,z,.009,.006,.062,carbon);
-    yard.engine(-.495,0,z*.98,rank===1?.051:.064,f.color);
-    if(rank>=2)yard.engine(-.49,-H*.41,z*.39,.04,f.color);
-    if(rank===4){
-      // Paired recessed launch galleries. A discontinuous outer wall is
-      // suspended above each aperture by transverse structural ribs.
-      for(const h of [-1,1]){
-        loft([[-.18,h*.035,.128*s,.031,.083],[.025,h*.037,.134*s,.032,.089],
-          [.31,h*.027,.098*s,.03,.063],[.417,h*.014,.067*s,.023,.057]],paint,.77);
-      }
-      loft([[-.15,0,s*.118,.05,.058],[.31,0,s*.092,.04,.034]],shadow,.74);
-      for(let i=0;i<11;i++){
-        const x=-.145+i*.041,z=s*(.157-Math.max(0,x)*.10);
-        box(x,0,z,.006,.081,.017,steel);
-        box(x+.015,.016,z,.012,.0017,.003,i%3?lamp:mark);
-        box(x+.014,-.017,z,.018,.002,.003,iron);
-      }
-      box(.019,.053,z,.19,.012,.031,iron);
-    }else if(rank===3){
-      // Broadside sponsons, stepped upper citadel and a reinforced ram.
-      loft([[-.15,0,s*.121,.093,.069],[.04,0,s*.134,.124,.086],[.26,0,s*.11,.089,.073],
-        [.408,.005,s*.062,.03,.047]],steel,.46);
-      for(let i=0;i<5;i++)box(-.064+i*.061,.006,s*.142,.052,.104,.087,i===3?mark:paint,.53);
-      box(.388,0,.062*s,.174,.091,.058,paint,.47);
-      box(.466,0,.062*s,.023,.094,.061,iron,.47);
-    }else if(rank===2){
-      loft([[-.17,-.014,s*.086,.073,.064],[.16,-.024,s*.084,.05,.056],[.31,-.019,s*.052,.024,.026]],steel,.63);
-      box(.034,-.025,s*.091,.052,.054,.062,mark,.59);
-    }else{
-      loft([[.136,0,s*.038,.055,.036],[.51,.006,s*.045,.027,.02]],steel,.46);
-    }
+    stone(-.5,.3,-.01,s*.24*k,.07*k,.13*k,0x353446,-s*.1,s*.5);
+    if(distant)continue;
+    stone(-.34,.12,.03,s*.12*k,.03,.03,light,-s*.03);
+    if(bomber)stone(-.3,.34,-.1,s*.13,.1,.09,0x16151d,-s*.02);
+    yard.engines.push({x:-.46,y:0,z:s*.22*k,size:bomber?.096:.076});
   }
-  yard.engine(-.508,.009,0,rank>2?.078:.058,f.color);
-  // One offset, low and layered command island. Mast spacing is deliberate.
-  const bx=rank===4?-.154:-.21,bz=rank===4?-.042:0;
-  for(let i=0;i<5;i++){
-    const x=bx-i*.009,dy=.018*i;
-    box(x,H*.76+dy,bz,.216-i*.034,.024,.09-i*.011,i===3?carbon:i===4?bright:paint,.72);
-    if(i===3)box(x+.001,H*.76+dy,bz,.116,.0026,.061,lamp,.8);
-  }
-  for(let i=0;i<(rank>=3?7:3);i++){
-    const x=bx-.046+r.range(-.034,.022),z=bz+r.range(-.018,.018),h=r.range(.015,.074);
-    box(x,H*.77+.063+h/2,z,.0023,h,.0017,iron);
-    box(x,H*.77+.061+h,z,.003,.0016,.009,steel);
-  }
-  const modules=rank===1?23:rank===2?54:rank===3?122:204;
-  for(let i=0;i<modules;i++){
-    const x=r.range(-.42,.373),z=r.range(-.57,.57)*beam(x);
-    const y=height(x)*.79,dx=r.range(.006,.061),dz=r.range(.006,.019),dy=r.range(.006,.021);
-    box(x,y,z,dx,dy,dz,r.pick([carbon,iron,steel,paint]));
-    if(i%3===0)box(x,y+dy*.5,z,dx*.79,.0035,dz*.46,i%6?armor:shadow);
-    if(i%5===0)box(x,-y,z,dx,.016,dz,steel);
-  }
-  // Three non-overlapping traverse circles on each side of the keel.
-  // The aft pair sit out on reinforced shoulders, clear of the bow gun.
-  for(const s of [1,-1]){
-    const z=rank===4?.135:rank===3?.128:.103;
-    const h=rank===3?.107:rank===4?.098:.085;
-    for(const side of [1,-1]){
-      const arm=z*side;
-      box(.017,s*(h-.055),arm*.72,.087,.031,z*.95,iron,.6);
-      box(.017,s*(h-.045),arm,.077,.055,.07,paint,.47);
-      box(.017,s*(h-.023),arm,.067,.012,.063,carbon,.39);
-      yard.mounts.push([.017,s*h,arm]);
-    }
-    const fore=height(.29)*.96+.031;
-    box(.283,s*(fore-.042),0,.113,.052,.082,iron,.48);
-    box(.283,s*(fore-.026),0,.079,.019,.071,paint,.55);
-    yard.mounts.push([.283,s*fore,0]);
-  }
-  // Outboard torpedo / missile launcher ramps bolted flush to each hull class's flank/sponson.
-  const cellGlow=new T.Color(0xff9f45).multiplyScalar(2.4);
-  const rampZ=rank===3?.176:rank===4?.166:beam(.155)*.92+(rank===2?.014:0);
-  const rampY=rank===3?.061:rank===4?.044:height(.155)*.38;
-  yard.ramp=[.194,rampY+.014,rampZ];
-  for(const side of [-1,1]){
-    const z=side*rampZ;
-    box(.155,rampY,z*.62,.068,.024,Math.abs(z)*.85,iron,.5);
-    box(.155,rampY+.006,z,.074,.026,.028,iron,.5);
-    box(.166,rampY+.014,z,.054,.016,.024,mark,.55);
-    for(let c=0;c<3;c++)box(.194,rampY+.014,z+side*(c-1)*.0065,.006,.008,.0045,cellGlow);
-  }
-}
-function alien(yard,f,rank,r){
-  const loft=yard.loft.bind(yard);
-  const hull=r.pick([0x856850,0x665144,0x62544b,0x72594d]),ceramic=r.pick([0xaa9780,0x968679,0xa9a190]);
-  const ribs=0x342b28,black=0x19191b;
-  const W=[0,.136,.208,.266,.303][rank]*f.arm;
-  const height=rank===3?.081:rank===1?.046:.062,arch=f.fin;
-  const lamp=f.color.clone().multiplyScalar(2.79);
-  // A ribbed spindle floats between scimitar-shaped outer shells. Hull
-  // stations follow independent curves so the central void survives in silhouette.
-  const yAt=x=>.014-.028*Math.cos(5*x);
-  const body=(x,d)=>[x,yAt(x),0,d*height*1.54,d*height*1.17];
-  loft([body(-.445,.1),body(-.35,.76),body(-.21,1.09),body(-.08,1.12),body(.09,.76),body(.28,.54),body(.42,.01)],black,.49,12);
-  for(let j=0;j<18;j++){
-    const x=-.362+j*.038,d=1.21-.9*Math.abs(x+.118)*1.64;
-    loft([body(x,d*.91),body(x+.008,d),body(x+.02,d*.95)],j%5===0?brass:hull,.52,10);
-  }
-  for(const s of [-1,1]){
-    const curl=r.range(.98,1.02);
-    const tip=rank===4?.514:rank===3?.397:.48;
-    const wing=(u,k=1,lift=0)=>{
-      const x=-.49+(tip+.49)*u;
-      const arc=Math.sin(Math.PI*u)**.76;
-      const spread=.08+(rank===1?.74:.81)*Math.sin(Math.PI*(.1+.83*u))**1.21;
-      const z=s*(W*spread*(1.17-.66*u)+.014);
-      const y=height*(-.34+Math.sin(5.57*u)*.55)*arch+lift;
-      const h=height*(.085+arc*(1.35-.46*u))*k;
-      return [x,y,z*curl,h,h*(1.36+.7*arc)*f.sweep,s*(.42+.45*Math.sin(5*u))];
-    };
-    const strip=(a,b,k,n,mat,lift=0)=>{
-      const stages=[];
-      for(let i=0;i<=n;i++)stages.push(wing(a+(b-a)*i/n,k*(i===0||i===n?.93:1),lift));
-      loft(stages,mat,.47,10);
-    };
-    strip(0,1,.78,24,ribs);
-    // Interlocking matte shell scales separated by thin warm inner ribs.
-    const count=rank===1?5:rank===2?7:10;
-    for(let j=0;j<count;j++){
-      strip(j/count+.002,(j+1)/count-.004,1.06,4,j%4===0?hull:ceramic);
-      strip(j/count+.004,j/count+.012,1.09,2,j%3===1?brass:ribs);
-      if(j>0&&j<count-1){
-        const p=wing((j+.15)/count);
-        for(let i=0;i<3;i++){
-          const a=wing((j+.14+.12*i)/count,.067,p[3]*.4);
-          const b=wing((j+.22+.12*i)/count,.035,p[3]*.46);
-          a[2]+=.34*p[4]*s;b[2]+=.34*p[4]*s;
-          loft([a,b],i===0&&j%3===0?lamp:black,.55,6);
-        }
-      }
-    }
-    const e=wing(.16);
-    yard.engine(e[0]-.035,e[1]-.016,e[2]*.86,rank===1?.034:.044,f.color,true);
-    // Sculpted torpedo launch pod seated directly onto each scimitar wing for every rank.
-    const pod=wing(.62),podGlow=f.color.clone().lerp(new T.Color(0xb884ff),.55).multiplyScalar(2.4);
-    const podY=pod[1]+pod[3]*.24,podZ=pod[2];
-    if(s>0)yard.ramp=[pod[0]+.042,podY+.006,Math.abs(podZ)];
-    loft([[pod[0]-.042,podY-.006,podZ,.024,.032],[pod[0]+.005,podY+.006,podZ,.03,.038],
-      [pod[0]+.042,podY+.005,podZ,.014,.022]],brass,.48,8);
-    yard.box(pod[0],pod[1]+pod[3]*.06,podZ,.056,Math.max(.024,pod[3]*.55),.024,ribs,.5);
-    yard.box(pod[0]+.036,podY+.006,podZ,.014,.009,.016,podGlow,.5);
-    for(let i=0;i<(rank===4?3:2);i++){
-      const dx=i*.106;
-      // Two swept bridges connect the fuselage to the wings, framing the void.
-      loft([[-.328+dx,.001,s*.025,.055,.061],[-.288+dx,.017,s*W*.39,.05,W*.72],
-        [-.19+dx,.01,s*W*.7,.041,W*.75],[-.128+dx,.008,s*W*.73,.016,.04]],i?iron:hull,.52,10);
-    }
-    if(rank>1){
-      // Inner rapiers: bronze edges, concave separation from the outer hull.
-      loft([[-.193,-.014,s*.041,.057,.063],[-.042,.002,s*.075,.064,.061],[.08,.015,s*.072,.044,.042],
-        [.267,.018,s*.055,.037,.026],[.526,.014,s*.036,.005,.006]],hull,.47,10);
-      loft([[.073,.028,s*.071,.011,.021],[.277,.037,s*.056,.008,.014],[.49,.018,s*.04,.002,.003]],brass,.55,8);
-    }
-    if(rank>=3){
-      // Tall swept vanes give the larger vessels a vertical profile.
-      const m=(rank===3?.154:.22)*arch;
-      for(let i=0;i<(rank===3?2:3);i++){
-        const x=-.362+.071*i,h=m*(1-i*.17),z=s*(.041+.014*i);
-        loft([[x-.028,h,z+.046*s,.005,.005],[x+.024,h*.77,z+.041*s,.061,.014],
-          [x+.08,h*.45,z+.026*s,.09,.028],[x+.142,.019,z,.064,.051],[x+.21,.007,z,.016,.022]],i===1?ribs:ceramic,.42,8);
-        loft([[x-.029,h,z+.047*s,.003,.003],[x+.022,h*.86,z+.042*s,.014,.017],
-          [x+.123,.035,z,.022,.023]],hull,.43,6);
-      }
-    }
-    if(rank>=2){
-      // Long dark observation galleries, docking lights and service trunks
-      // break up the curved ceramic plates without repeating the other fleet's deck plan.
-      const rail=(u,lift,edge)=>{
-        const pt=wing(u),angle=pt[5],a=lift*pt[3],b=edge*pt[4]*s;
-        pt[1]+=a*Math.cos(angle)-b*Math.sin(angle);pt[2]+=b*Math.cos(angle)+a*Math.sin(angle);
-        pt[3]=.0068;pt[4]=.0048;return pt;
-      };
-      for(let i=0;i<20;i++){
-        const u=.18+i*.027;
-        const a=rail(u,.23,.47),b=rail(u+.026,.23,.47);
-        loft([a,b],black,.52,4);
-        for(let j=0;j<3;j++){
-          const p=rail(u+j*.006+.003,.23,.489),q=rail(u+j*.006+.006,.23,.489);
-          p[3]=q[3]=.0016;
-          loft([p,q],(i+j)%4?lamp:brass,.58,4);
-        }
-      }
-      for(let i=0;i<13;i++){
-        const u=.22+i*.035;
-        const a=rail(u,.495,.14),b=rail(u+.023,.495,.14);
-        a[4]=b[4]=.015;
-        loft([a,b],i%4?iron:brass,.45,4);
-      }
-    }
-  }
-  yard.engine(-.428,0,0,height*.88,f.color,true);
-  for(const up of [1,-1]){
-    for(const s of [1,-1]){
-      const z=s*Math.max(.108,W*.73),h=height*1.41+.021;
-      loft([[-.074,-.005,z*.84,.055,.058],[-.011,up*(h*.39),z,.101,.082],
-        [.057,up*(h*.47),z,.095,.064],[.149,-.033,z*.82,.023,.039]],hull,.47,10);
-      yard.box(.019,up*(h-.03),z,.071,.036,.059,iron,.49);
-      yard.mounts.push([.019,up*h,z]);
-    }
-    loft([[.186,.002,0,.026,.13],[.274,up*.016,0,.076,.124],[.34,.005,0,.024,.092]],ribs,.41,10);
-    yard.mounts.push([.268,up*.071,0]);
-  }
+  if(bomber&&!distant){stone(-.2,.4,-.12,0,.07,.07,light);stone(-.3,.2,.15,0,.1,.04,0x353446);}
 }
 function fighter(yard,f,distant,bomber=false){
+  if(f.family===2){splinter(yard,f,distant,bomber);return;}
   const loft=yard.loft.bind(yard),c=f.family?warm:armor;
   const n=distant?4:8;
   const bodyW=bomber?.31:.206,bodyH=bomber?.165:.112;
@@ -373,18 +147,19 @@ export function design(w,f,rank,distant=false,bomber=false){
   yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
   yard.sections=[];
   if(!rank)fighter(yard,f,distant,bomber);
-  else if(f.family)alien(yard,f,rank,r);
-  else human(yard,f,rank,r);
+  else [kinetic,organic,lithic][f.family](yard,f,rank,r);
+  if(rank)fitThrusters(yard,f,rank);
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));
   if(yard.cut)yard.rim=lineCavity(yard,yard.cut);
   return yard.finish();
 }
 export function turretKinds(f){
+  if(f.family===2)return ['ion','lance','rail','ion','lance','rail'];
   return f.family?['plasma','ion','lance','plasma','ion','lance']:['cannon','flak','rail','cannon','flak','rail'];
 }
-export function cannon(f,kind=f.family?'plasma':'cannon'){
+export function cannon(f,kind=['cannon','plasma','ion'][f.family]){
   const base=new Yard(false),y=new Yard(false);
-  const c=f.family?warm:steel;
+  const c=[steel,warm,0x56536c][f.family];
   const barrels={cannon:.072,rail:.092,flak:.052,plasma:.076,ion:.060,lance:.090};
   const barrel=barrels[kind]??(f.family?.079:.072);
   const glow={
@@ -407,7 +182,23 @@ export function cannon(f,kind=f.family?'plasma':'cannon'){
   const rad=kind==='rail'||kind==='lance'?.034:kind==='flak'||kind==='ion'?.032:.031;
   race(-.022,rad,.009,iron);race(-.013,rad*.9,.005,c);race(-.008,rad*.82,.003,carbon);
 
-  if(kind==='rail'){
+  if(f.family===2){
+    // Slivers stand round a lit cup. The charge runs between two needles.
+    const lit=f.color.clone().lerp(glow,.35).multiplyScalar(1.3),stone=0x353446,heavy=kind==='rail';
+    for(let i=0;i<6;i++){
+      const a=(i+.5)*TAU/6,x=Math.cos(a)*.024-.004,z=Math.sin(a)*.026;
+      base.loft([[x-.008,-.003,z,.014,.01],[x,.004+.003*(i%2),z,.024,.014],[x+.008,0,z,.012,.008]],i%2?stone:c,.5,6);
+    }
+    race(-.004,.017,.004,lit,8);
+    y.loft([[-.02,0,0,.012,.02],[.004,0,0,.024,.034],[.034,0,0,.01,.022]],c,.5,6);
+    for(const side of [-1,1]){
+      const z=side*.0105;
+      for(const up of [-1,1])y.loft([[.006,up*.005,z,.006,.007],[.034,up*.0068,z,.0074,.009],[barrel-(up>0?0:.012),up*.0042,z*.98,.0016,.002]],up>0?c:stone,.5,5);
+      y.loft([[.02,0,z,.004,.004],[barrel*.6,0,z,.0062,.0062],[barrel-.004,0,z,.0022,.0022]],lit,.5,6);
+      if(heavy)for(let j=0;j<3;j++)y.loft([[.036+j*.015,0,z,.018,.015],[.041+j*.015,0,z,.02,.017]],j%2?stone:lit,.5,6);
+      if(kind==='ion')y.loft([[barrel-.012,0,z,.004,.004],[barrel-.004,0,z,.011,.011],[barrel,0,z,.003,.003]],lit,.5,6);
+    }
+  }else if(kind==='rail'){
     // Low heavy electromagnetic breech housing + twin long glowing accelerator rails.
     base.box(-.016,-.001,0,.042,.022,.054,iron,.45);
     base.box(-.02,.011,0,.028,.009,.042,c,.5);

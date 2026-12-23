@@ -1,8 +1,9 @@
 import {vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
-import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes} from './arsenal.js';
+import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint,prismStations} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
 import {removed} from './breach.js';
+import {burns,jetPoint} from './helm.js';
 
 // Index the resolved simulation once, after prepareFire. Never sample shots
 // by probability or leave a minimum gap between unrelated events.
@@ -44,6 +45,7 @@ export function battleEvents(world){
     const neighbours=world.ships.filter(s=>Math.abs(s.arrive-u.arrive)<.16).length;
     add(u.arrive,'warp',u,{neighbours});
     add(u.depart,'exit',u);
+    if(u.rank>2)for(const {t,jet} of burns(u))add(t,'rcs',u,{jet});
     if(u.rank>1)for(const t of u.reboots??[])add(t,'reboot',u);
     for(const zone of Object.values(u.systems??{})){
       const e=zone.hits.find(hit=>hit.end===zone.down);
@@ -118,6 +120,10 @@ function heavyCues(e,add){
   }
   if(e.kind!=='swarm'){
     if(e.kind!=='arc'||e.hop)add(e.kind==='arc'?e.t:e.end,'hit',e.target,{e,i:0});
+    if(e.kind==='shard')for(let k=0;k<needles;k++){
+      add(needleHit(e,k),'embed',e.target,{e,k});
+      if(k)add(needleBlast(e,k),'splinter',e.target,{e,k});
+    }
     return;
   }
   add(e.end,'hit',e.target,{e,i:0});
@@ -148,6 +154,9 @@ export function soundPosition(cue,out,t=cue.t){
     case 'charge':return transform(u,mountPoint(e,out),out);
     case 'drone':
     case 'strafe':return dronePosition(e,e.hit.launch,strikePoint(e,contactPoint),cue.t,cue.k,out);
+    case 'embed':
+    case 'splinter':return needlePoint(e,cue.k,out);
+    case 'rcs':return jetPoint(u,cue.jet,out);
     case 'reboot':return u.pos;
     case 'thrust':return onHull(u,-.447,.02,0,out);
     case 'shot':

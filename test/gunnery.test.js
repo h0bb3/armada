@@ -52,7 +52,7 @@ test('a grazing bore is cut, a broken race tumbles into the well, both stay sile
 test('rotating races stay level, bores track the target and obstructed turrets hold fire',()=>{
   const mount=vec(),q=new Quaternion(),race=new Quaternion(),inv=new Quaternion();
   const bore=vec(),aim=vec(),pivot=vec();
-  for(const seed of ['arcturus','vesper','orion','vega','rhea']){
+  for(const seed of ['arcturus','vesper','orion','vega','rhea','2-0003','2-0011']){
     const w=makeWorld(seed);equip(w);
     let ready=0,held=0;
     for(const e of w.events){

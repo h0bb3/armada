@@ -199,6 +199,59 @@ def build(direction):
     c.add('discharge', snap, .4 if film else .8, [(0, 1), (.6, .5), (1.3, 0)], .8, 160, wobble=(17, .7))
     out['vortexhit'] = c.master(1.9), 128
 
+    # The third fleet: glass and ice for the crystals, thunder underneath.
+    c = Cut(1.37)
+    c.add('glass', .5, .6, [(0, 0), (.01, .15), (1.3, 1), (1.35, 0)], [(0, .3), (1.35, .8)], 300, 12000, 1.5, reverse=True)
+    c.add('tesla', 4, .5, [(0, 0), (.01, .15), (.8, .4), (1.33, 1), (1.35, 0)], [(0, .4), (1.35, 1.5)], 70, 8000, wobble=([(0, 6), (1.35, 28)], .6))
+    c.add('pass', 6.2, .5, [(0, 0), (.01, .1), (1.33, 1), (1.35, 0)], [(0, .5), (1.35, 1.4)], 40, 600, reverse=True)
+    out['prismcharge'] = c.master(1.2, .02), 80
+
+    c = Cut(1.2)
+    c.add('discharge', snap, .6, [(0, 1), (.12, .5), (.6, .55), (1.14, 1), (1.19, 0)], [(0, .7), (1.19, 1.25)], 110, 13000, 1.4, wobble=(34, .45))
+    c.add('tesla', 9, .7, [(0, .8), (.2, .5), (1.14, 1), (1.19, 0)], [(0, .55), (1.19, 1.3)], 60, 9000, wobble=(17, .35))
+    c.add('cannon', gun, .75, [(0, 1), (.3, .4), (.8, 0)], .55, 30, 500, .3)
+    c.add('glass', .3, .25, [(0, .6), (.1, .3), (1.14, 1), (1.19, 0)], .9, 900, 15000, 1.7)
+    out['prism'] = c.master(1.5, .03), 128
+
+    c = Cut(1.7)
+    c.add('crack', bang, 1, [(0, 1), (.12, .6), (.8, .15), (1.6, 0)], .95, 40)
+    c.add('strike', onset('strike', 2.9, 3.4), .6, [(0, 1), (.4, .5), (1.6, 0)], .68, 30, 3600)
+    c.add('glass', .1, .5, [(0, 1), (.3, .7), (1.6, 0)], .8, 400, 15000, 1.7)
+    c.add('discharge', snap, .3, [(0, 1), (.5, 0)], .9, 200, wobble=(26, .6))
+    out['prismhit'] = c.master(1.9), 128
+
+    # Twelve needles leave in 0.6 s.
+    c = Cut(1.6)
+    for i in range(12):
+        at = i*.055
+        c.add('ice', onset('ice', 3.8, 4.2), .55-.02*i, [(at, 1), (at+.2, 0)], .72+.05*(i*5 % 7), 180, 13000, 1.5)
+        c.add('cannon', gun, .4-.02*i, [(at, 1), (at+.16, 0)], .95+.04*(i % 3), 45, 1400, .5)
+    c.add('pass', 6.3, .5, [(0, .3), (.4, 1), (1.55, 0)], [(0, .9), (1.6, 1.5)], 120, 6000, 1.5)
+    out['shard'] = c.master(1.7), 112
+
+    c = Cut(.32)
+    c.add('ice', onset('ice', 4.8, 5.2), .8, [(0, 1), (.05, .6), (.3, 0)], .8, 160, 13000)
+    c.add('tank', onset('tank', 8.3, 9), .8, [(0, 1), (.05, .5), (.26, 0)], 1.35, 60, 2600)
+    out['embed'] = c.master(1.7, .05), 96
+
+    c = Cut(1.5)
+    c.add('tank', tank, 1, [(0, 1), (.2, .55), (1.1, 0)], .75, 32, 6000)
+    c.add('glass', .08, .6, [(0, 1), (.35, .7), (1.4, 0)], .9, 300, 15000, 1.7)
+    c.add('crack', bang, .7, [(0, 1), (.1, .4), (.7, 0)], 1.2, 45)
+    out['shardhit'] = c.master(1.9), 128
+
+    c = Cut(.62)
+    c.add('crack', bang, .8, [(0, 1), (.08, .5), (.45, 0)], 1.35, 45)
+    c.add('glass', .1, .6, [(0, 1), (.15, .6), (.6, 0)], 1.15, 350, 15000, 1.6)
+    c.add('cannon', gun, .6, [(0, 1), (.3, 0)], .8, 35, 700, .4)
+    out['splinter'] = c.master(1.8, .08), 96
+
+    # Cold gas from a large hull: a valve knock, then a soft rush.
+    c = Cut(1.1)
+    c.add('pass', 6.4, 1, [(0, .9), (.05, 1), (.5, .7), (1.08, 0)], 1.6, 260, 7000, .8)
+    c.add('tank', onset('tank', 8.3, 9), .5, [(0, 1), (.09, 0)], 1.2, 70, 1500)
+    out['rcs'] = c.master(1.1, .2), 80
+
     # The plates break as glass over the pressure of the original collapse.
     c = Cut(2.1)
     c.add(old('collapse'), 0, 1, [(0, 1), (1.5, 1), (1.58, 0)])
@@ -237,15 +290,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fetch', action='store_true')
     parser.add_argument('--direction', choices='ab', default='a')
+    parser.add_argument('--only', nargs='+', help='Build these clips and leave the others untouched')
     parser.add_argument('--listen', action='store_true', help='Only write listening copies')
     args = parser.parse_args()
     load(args.fetch)
     made = build(args.direction)
+    if args.only:
+        made = {name: made[name] for name in args.only}
     folder = OUT/args.direction
     folder.mkdir(exist_ok=True)
     text, clips = table()
     for name, (x, kbps) in made.items():
-        channels = 1 if name in ('drivercharge', 'arccharge', 'archop', 'vortexcharge', 'swarm') else 2
+        channels = 1 if name in ('drivercharge', 'arccharge', 'archop', 'vortexcharge', 'swarm', 'prismcharge', 'embed', 'splinter', 'rcs') else 2
         if channels == 1:
             x = x.mean(1, keepdims=True)
             x = x*.89/np.abs(x).max()

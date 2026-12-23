@@ -1,7 +1,8 @@
 import {Color,Quaternion} from 'three';
 import {vec,clamp,smoothstep} from './world.js';
-import {transform,fired} from './fireControl.js';
-import {mountPoint,chargeTime,dronePosition,droneLost,droneTime,strafing,strafes,packSize,vortexPosition,vortexRadius} from './arsenal.js';
+import {transform,fired,strikePoint} from './fireControl.js';
+import {mountPoint,chargeTime,dronePosition,droneLost,droneTime,strafing,strafes,packSize,vortexPosition,vortexRadius,
+  needles,needleHit,needleBlast,needlePosition,needlePoint,needleDive,needleBorn,prismStations,prismFocus} from './arsenal.js';
 
 const TAU=Math.PI*2;
 const rand=(a,b=0)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x);};
@@ -325,16 +326,161 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
     }
   }
 
-  const after={driver:3.4,swarm:1.4,vortex:1.6,arc:1.3};
+  const spectrum=[[1,.1,.16],[1,.5,.06],[.75,1,.12],[.1,1,.55],[.12,.5,1],[.6,.16,1]].map(c=>new Color(...c));
+  const posts=[0,1,2,3].map(vec),corners=Array.from({length:6},vec);
+  // A cut crystal drawn as its bright edges, tumbling slowly.
+  function crystal(centre,size,c,br,turn){
+    for(let i=0;i<4;i++){
+      const phi=turn+i*TAU/4;
+      corners[i].copy(centre).addScaledVector(u,Math.cos(phi)*size*.62).addScaledVector(v,Math.sin(phi)*size*.62);
+    }
+    corners[4].copy(centre).addScaledVector(axis,size*1.25);corners[5].copy(centre).addScaledVector(axis,-size*1.25);
+    for(let i=0;i<4;i++){
+      line(corners[i],corners[(i+1)%4],size*.045,white,br);
+      line(corners[i],corners[4],size*.055,c,br*1.3);line(corners[i],corners[5],size*.055,c,br*1.3);
+    }
+    fragment(centre,shards[Math.floor(size*37)%shards.length],2+turn*.3,size*.2);
+    dot(centre,size*.62,c,br*.7);dot(centre,size*2.4,c,br*.35,6);
+  }
+  const prismSize=e=>2.6+e.gun.length*.024;
+  function chargePrism(e,t,low){
+    const x=1-(e.t-t)/chargeTime.prism,g=e.gun,c=deep(g.f.color).clone(),size=prismSize(e);
+    transform(g,mountPoint(e,from),from);
+    prismStations(e,from,strikePoint(e,to),t,posts);
+    frame(d.subVectors(to,posts[0]));
+    for(let i=0;i<4;i++){
+      const born=clamp(x*1.6-i*.12,0,1);if(!born)continue;
+      crystal(posts[i],size*(i?.8:1.15)*born,c,.35+1.3*x*x,t*(2.6-1.5*x)+i);
+      // A thin guide beam finds the crystals before the power comes on.
+      if(x>.45)line(i?posts[0]:from,posts[i],.06,c,1.4*(x-.45)*(rand(Math.floor(t*30),i)<.75?1:.2));
+    }
+    dot(from,g.length*(.012+.03*x*x),c,2.2*x);dot(from,g.length*.012,white,2.6*x*x);
+    flash(from,g.length*g.length*.007*x*x);
+  }
+  function prism(e,t,low,start){
+    const age=t-e.t,past=t-e.end,c=deep(e.gun.f.color).clone(),size=prismSize(e),q=clamp(age/(e.end-e.t),0,1);
+    strikePoint(e,to);prismStations(e,start,to,Math.min(t,e.end+.16),posts);
+    frame(d.subVectors(to,posts[0]));
+    const on=(1-smoothstep(past,.1,.3))*smoothstep(age,0,.05);
+    const power=(.55+.75*q*q+1.5*Math.exp(-Math.abs(past)*14))*(.9+.1*rand(Math.floor(t*40),e.seed));
+    if(on>0){
+      transform(e.gun,mountPoint(e,from),from);
+      line(from,posts[0],1.5,c,1.5*power*on);line(from,posts[0],.5,white,5*power*on);
+      dot(from,2.6,white,2.4*power*on);dot(from,9,c,1.2*power*on,6);
+      for(let i=1;i<4;i++){
+        line(posts[0],posts[i],.62,c,1.3*power*on);line(posts[0],posts[i],.2,white,3.4*power*on);
+        for(let k=0;k<2;k++){
+          const j=(i-1)*2+k,tint=spectrum[j];
+          prismFocus(e,to,t,j,p);
+          line(posts[i],p,1.05,tint,1.35*power*on);line(posts[i],p,.3,tint,4.4*power*on);
+          line(posts[i],p,.1,white,2*power*on);
+          dot(p,2.1+2*q,tint,2.6*power*on);dot(p,.9,white,3*power*on);
+          if(!low)dot(p,9,tint,.75*power*on,6);
+          // Sparks run off the armour behind each moving spot.
+          for(let n=0;n<(low?1:3);n++){
+            const s=shards[(e.seed+j*7+n)%shards.length],f=(t*3.1+s.delay*3)%1;
+            a.copy(p).addScaledVector(s.dir,f*(3+e.target.length*.05));b.copy(a).addScaledVector(s.dir,-1.4*(1-f));
+            line(a,b,.1,n?tint:white,3*(1-f)*on,1);
+          }
+        }
+      }
+      flash(to,240*power*on);
+    }
+    // The crystals crack under the load and drift off as glowing dust.
+    for(let i=0;i<4;i++){
+      const k=size*(i?.8:1.15);
+      if(past<.16){crystal(posts[i],k,c,1.4+2*power,t*1.1+i);continue;}
+      const f=clamp((past-.16)/1.1,0,1),m=(1-f)**2;if(f>=1)continue;
+      dot(posts[i],k*(1+2.4*f),c,1.9*m,1,f,e.seed+i);
+      for(let n=0;n<(low?5:11);n++){
+        const s=shards[(e.seed+i*13+n)%shards.length];
+        a.copy(posts[i]).addScaledVector(s.dir,k*(.5+4.2*Math.sqrt(f)*s.power));b.copy(a).addScaledVector(s.dir,-k*.5*m);
+        line(a,b,.12,n%3?c:white,3.4*m,1);if(n%4===0)fragment(a,s,1+past*3,k*.11,true);
+      }
+    }
+    if(past<0||past>1.5)return;
+    // All colours in one point: white, then a halo that breaks apart again.
+    const f=past/1.5,m=(1-f)**2,L=e.target.length,R=4.5+L*.05;
+    dot(to,R*1.7,white,5.5*Math.exp(-past*7));dot(to,R*5,c,2.4*m,6);
+    dot(to,R*(.8+1.5*Math.sqrt(f)),c,2.2*m,1,f,e.seed);flash(to,1000*m*m);
+    n.copy(e.hit.normal).applyQuaternion(e.target.rot);frame(n);
+    for(let i=0;i<6;i++){
+      const r=R*(.4+(2.1+i*.23)*Math.sqrt(f));
+      ring(to,r,r,spectrum[i],1.25*m,.035,.1,.4,e.seed+i);
+    }
+    for(let i=0;i<(low?12:30);i++){
+      const s=shards[(e.seed+i*2)%shards.length];
+      n.copy(s.dir).addScaledVector(axis,1.1);
+      a.copy(to).addScaledVector(n,R*(.4+2.2*Math.sqrt(f)*s.power));b.copy(a).addScaledVector(n,-R*.34*(1-f));
+      line(a,b,.2,spectrum[i%6],4.4*m,1);
+    }
+  }
+  const spike=vec(),still=vec();
+  function shard(e,t,low,start){
+    const c=deep(e.gun.f.color).clone(),L=e.target.length,size=3.4+L*.026;
+    if(w.onFlash)for(let k=0;k<needles;k++){
+      const hit=needleHit(e,k),blast=needleBlast(e,k);
+      if(t>=hit&&t<hit+1)w.onFlash('embed',e.target,hit,needlePoint(e,k,p));
+      if(k&&t>=blast&&t<blast+1)w.onFlash('splinter',e.target,blast,needlePoint(e,k,p));
+    }
+    for(let k=0;k<needles;k++){
+      const born=needleBorn(e,k),hit=needleHit(e,k),blast=needleBlast(e,k),s=shards[(e.seed+k*3)%shards.length];
+      if(t<born)continue;
+      if(t<blast){
+        needlePosition(e,start,t,k,a);needlePoint(e,k,still);
+        // Nose along the path at first. It turns on the target while waiting.
+        needlePosition(e,start,Math.min(t,hit-.02)-.05,k,b);
+        const aimed=smoothstep(t,e.end-2.1,needleDive(e,k)-.12);
+        spike.copy(still).sub(b);if(spike.lengthSq()<1e-6)spike.set(0,-1,0);spike.normalize();
+        d.subVectors(a,b);if(t<hit&&d.lengthSq()>1e-8)spike.lerp(d.normalize(),1-aimed).normalize();
+        b.copy(a).addScaledVector(spike,-size);
+        const embedded=t>=hit,flight=t<needleDive(e,k)?0:clamp((t-needleDive(e,k))/.3,0,1);
+        const beat=embedded?.55+.45*Math.sin((t-hit)*(16+30*(t-hit)/(blast-hit))):.4;
+        q0.lerpVectors(a,b,.3);
+        line(q0,a,size*.15,c,1.1+1.6*beat,1);line(q0,b,size*.15,c,1.1+1.6*beat,1);
+        line(b,a,size*.05,white,1.8+2.6*beat);
+        fragment(q0,s,1.3,size*.11,true);
+        dot(q0,size*.9,c,.35+.5*beat,6);
+        if(t-born<.3)dot(a,size*1.4,white,2.6*(1-(t-born)/.3)**2);
+        if(!embedded){
+          const far=flight?size*(2+5*flight):size*1.6;
+          p.copy(b).addScaledVector(spike,-far);
+          line(b,p,size*.07,c,flight?3.2*flight:.8*(1-aimed),1);
+        }else if(t-hit<.35){
+          const f=(t-hit)/.35;
+          dot(a,size*(.5+f),white,3*(1-f)**2);frame(spike);
+          ring(a,size*(.3+1.6*f),size*(.3+1.6*f),c,1.7*(1-f)**2,.07,.2,.6,e.seed+k);
+        }
+        continue;
+      }
+      // Crystal shoots out along the plating, stands for a moment, then falls.
+      const age=t-blast;if(age>1.5)continue;
+      const f=age/1.5,m=(1-f)**2,grow=1-Math.exp(-age*22),R=(k?.8:1.35)*(3.2+L*.042);
+      needlePoint(e,k,p);spike.copy(p).sub(e.target.pos).normalize();
+      dot(p,R*1.2,white,4.6*Math.exp(-age*10));dot(p,R*(.6+1.4*Math.sqrt(f)),c,2*m,1,f,e.seed+k);
+      dot(p,R*3.4,c,1.5*m*m,6);flash(p,(k?300:800)*m*m);
+      if(age<.6){frame(spike);const r=R*(.4+2.6*Math.sqrt(age/.6));ring(p,r,r,k%3?c:white,1.5*(1-age/.6)**2,.045,.2,1,e.seed+k);}
+      for(let i=0;i<(low?6:13);i++){
+        const h=shards[(e.seed+k*11+i)%shards.length];
+        n.copy(h.dir);if(n.dot(spike)<0)n.addScaledVector(spike,-1.7*n.dot(spike));
+        const reach=R*(.7+1.5*h.power)*grow,loose=Math.max(0,age-.32);
+        a.copy(p).addScaledVector(n,reach+loose*R*1.5*h.power);b.copy(p).addScaledVector(n,loose*R*(2.4+h.power));
+        line(b,a,R*.05,i%3?c:white,(loose?2.2:3.6)*m,1);
+        if(i%4===0)fragment(a,h,age,.16+R*.05,true);
+      }
+    }
+  }
+
+  const after={driver:3.4,swarm:1.4,vortex:1.6,arc:1.3,prism:1.6,shard:2.4};
   return {
     lasts:e=>e.end+after[e.kind],
     charge(e,t,low){
       const lead=chargeTime[e.kind];
       if(!lead||e.hop||t<e.t-lead||t>=e.t||!fired(e)||e.gun.die<t)return;
-      ({driver:chargeDriver,arc:chargeArc,vortex:chargeVortex})[e.kind](e,t,low);
+      ({driver:chargeDriver,arc:chargeArc,vortex:chargeVortex,prism:chargePrism})[e.kind](e,t,low);
     },
     fire(e,t,low,start,end){
-      ({driver,arc,vortex,swarm})[e.kind](e,t,low,start,end,t-e.end);
+      ({driver,arc,vortex,swarm,prism,shard})[e.kind](e,t,low,start,end,t-e.end);
     }
   };
 }

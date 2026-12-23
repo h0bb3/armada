@@ -39,7 +39,7 @@ export function armada(scene,w,renderer,noise){
       const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
       a.setUsage(T.DynamicDrawUsage);model.geo.setAttribute(key,a);attrs[key]=a;
     }
-    const mat=hullMaterial(common,shadow,small,f.color);
+    const mat=hullMaterial(common,shadow,small,f.color,f.family===2);
     const mesh=new T.InstancedMesh(model.geo,mat,capacity);
     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(mesh);

@@ -1,4 +1,5 @@
 import {Vector3,Quaternion,MathUtils} from 'three';
+import {styles} from './styles.js';
 const v=(x,y,z)=>new Vector3(x,y,z);
 const {smoothstep}=MathUtils;
 export const zones=20;
@@ -195,7 +196,7 @@ export function makeFracture(u,r){
       g={id,min:v(1,1,1),max:v(-1,-1,-1),center:v(),offset:v(),q:new Quaternion(),fall:core&&col===1};
       groups.set(id,g);
     }
-    const width=layout.width,W=u.f.family?width*2.7:width*2.05;
+    const width=layout.width,W=width*styles[u.f.family].wide;
     g.min.min(v(bounds[col],band===3?layout.top:-.061,band===1?-W:band===2?width:-width));
     g.max.max(v(bounds[col+1],band===3?.136:layout.top,band===1?-width:band===2?W:width));
     cells.push(g);

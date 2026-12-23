@@ -3,9 +3,9 @@ import {vec,course,timeEnd} from './world.js';
 import {plateLayer} from './plates.js';
 
 const capacity=[0,35,56,89,138];
-const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6};
+const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6,prism:43,shard:52};
 const delay=4.5, refill=25, restart=.23;
-const shells=[vec(.61,.212,.274),vec(.615,.24,.425)];
+const shells=[vec(.61,.212,.274),vec(.615,.24,.425),vec(.63,.255,.38)];
 export function strength(u,t){
   if(t>=u.systems?.shield.down)return 0;
   const max=capacity[u.rank],last=u.shieldLog.findLast(h=>h.at<=t);
@@ -51,7 +51,7 @@ export function shields(w){
     course(target,time);
     const local=vec(),normal=vec();
     const aim=time===e.t?e.hit.local.clone().multiplyScalar(u.length).applyQuaternion(target.rot).add(target.pos):e.hit.end;
-    if(!contact(target,e.hit.launch,aim,local,normal)){
+    if(!contact(target,e.hit.source??e.hit.launch,aim,local,normal)){
       if(!overload)continue;
       normal.set(1,0,0);local.set(u.fieldSize.x,0,0);
     }
@@ -71,8 +71,8 @@ export function shields(w){
 
 // How far a hit spreads over the skin, in metres/10 plus a share of the
 // hull, so that a fighter's bolt only wakes a few plates on a carrier.
-const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:16,gravity:46,driver:44,arc:19,vortex:40,swarm:8};
-export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex']);
+const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:16,gravity:46,driver:44,arc:19,vortex:40,swarm:8,prism:27,shard:34};
+export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex','prism']);
 export const shieldLife=hit=>hit.collapse?2.35:1.75;
 export const rebootTime=2.1;
 export function shieldSurface(scene,small){

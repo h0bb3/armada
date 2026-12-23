@@ -1,4 +1,5 @@
 import {makeFracture,moveParts} from './fracture.js';
+import {styles} from './styles.js';
 import {breach,moveBow} from './breach.js';
 import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
@@ -31,8 +32,18 @@ const regions = ['Reach','Rift','Prime','Gate','Expanse','Drift','Minor','Strait
 const houses = ['Valkyr','Aquila','Solis','Lyrian','Orion','Argent','Cygnus','Axiom','Corvus','Altair','Pavo','Atlas','Nadir','Oryn','Hydra','Hyperion','Vega','Nova','Arcturus','Vesta'];
 const cold=['#86c6f4','#85b6ff','#80d7e5','#85ceee','#93afff'];
 const hot=['#ff9b60','#ed805d','#ffb46f','#ff7654','#f0844f'];
+const glass=['#b58cff','#7df0b4','#ef86e8','#a6f279','#8f9bff'];
+// Links from before the third fleet keep their two styles. New battles carry
+// a mark in the seed and draw their pair from all three.
+const marked=/^2-/;
+export function stylePair(seed){
+  if(!marked.test(seed))return null;
+  const c=random(seed+'/styles'),pair=c.pick([[0,1],[0,2],[0,2],[1,2],[1,2]]);
+  const turn=c()<.5,light=c.pick(glass);
+  return {pair:turn?[pair[1],pair[0]]:pair,light};
+}
 export function nextSeed(){
-  return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
+  return '2-'+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
 export const timeEnd = 172;
 export const finale = 157;
@@ -94,6 +105,11 @@ export function makeWorld(seed) {
     plan:sc.pick(plans), arrival:sc.pick(arrivals),
     ships:[], wings:[], squadrons:[]
   }));
+  const styled=stylePair(seed);
+  if(styled)for(const f of fleets){
+    f.family=styled.pair[f.side];
+    if(f.family===2)f.light=styled.light;
+  }
   const world = {seed,name,fleets,winner,tempo,firstShot:worldFirst,finale:worldFinale,
     departBase,ships:[],fighters:[],kills:[],r:random(seed+'/sky')};
   world.shards=fragments(seed);
@@ -275,10 +291,10 @@ function separateFormations(ships){
     return path;
   });
   for(let i=0;i<fleet.length;i++){
-    const a=fleet[i],ax=.56*a.length,az=(a.f.family?.35:.205)*a.length;
+    const a=fleet[i],ax=.56*a.length,az=styles[a.f.family].half*a.length;
     clearance.length=0;
     for(let j=0;j<i;j++){
-      const b=fleet[j],bx=.56*b.length,bz=(b.f.family?.35:.205)*b.length;
+      const b=fleet[j],bx=.56*b.length,bz=styles[b.f.family].half*b.length;
       const margin=.113*(a.length+b.length)+1.5;
       let low=Infinity,high=-Infinity;
       for(let k=0;k<Math.min(tracks[i].length,tracks[j].length);k++){
@@ -345,7 +361,7 @@ function route(u,t,p=u.pos) {
     if(t>f.ships[0].die)p.x-=s*6*(t-f.ships[0].die)**2;
   }
   if(age<8){
-    onHull(home,-.06,.018,r.side*(home.f.family?.274:.18),hangar);
+    onHull(home,-.06,.018,r.side*styles[home.f.family].bay,hangar);
     departure.set(1,.06,r.side*.42).applyQuaternion(home.rot);
     hangar.addScaledVector(departure,Math.max(0,age)*21);
     p.lerp(hangar,1-smoothstep(age,1,8));
@@ -407,7 +423,7 @@ function planFlights(w){
           }else{tangent.copy(s.axis);d.copy(s.pos);}
           ahead.subVectors(pointB,d);
           const along=ahead.dot(tangent);
-          const wide=(chunk?chunk.wide:s.f.family?.276:.18)*l+2,high=(chunk?chunk.high:.12)*l+2;
+          const wide=(chunk?chunk.wide:s.f.family?styles[s.f.family].bay+.002:.18)*l+2,high=(chunk?chunk.high:.12)*l+2;
           if(Math.abs(along)>l*half+29)continue;
           ahead.addScaledVector(tangent,-clamp(along,-l*half,l*half));
           const lateral=Math.hypot(ahead.x,ahead.z);
@@ -497,6 +513,7 @@ function salvos(w) {
       while(t<Math.min(gun.die,endAt)){
         const roll=r();
         const kind=!large?'bolt':t===startAt?(f.family?'lance':'rail'):
+          f.family===2?(roll<.3?'ion':roll<.56?'lance':roll<.65?'missile':'rail'):
           f.family?(roll<.22?'ion':roll<.40?'lance':roll<.49?'missile':'plasma'):
           roll<.19?'missile':roll<.38?'flak':roll<.6?'rail':'cannon';
         const dur=kind==='lance'?.82:kind==='missile'?r.range(2.9,4.7):kind==='rail'?.34:r.range(.65,1.17);
@@ -550,8 +567,8 @@ function batteries(w){
   // A clear upward intercept showcases the dorsal battery on the opening pass.
   const highTarget=w.fleets[1-gun.f.side].ships.filter(u=>u.rank>=2&&u.arrive+2<openAt&&u.die>openAt+8)
     .sort((a,b)=>b.origin.y-a.origin.y)[0]||target;
-  const primaryKind=opener.family?'plasma':'cannon';
-  const coverKind=opener.family?'ion':'rail';
+  const primaryKind=['cannon','plasma','ion'][opener.family];
+  const coverKind=['rail','ion','rail'][opener.family];
   shots.push({t:openAt,end:openAt+.98,gun,target:highTarget,kind:primaryKind,at:.22,bias:.5,side:1,featured:true},
     {t:openAt+2.35,end:openAt+6.31,gun,target,kind:'missile',at:-.14,bias:.4,side:-1});
   // The escort's covering round arrives in the reverse angle, just before
@@ -561,7 +578,7 @@ function batteries(w){
   if(escort)shots.push({t:openAt+2.66,end:openAt+3.32,gun:escort,target,kind:coverKind,at:-.28,bias:.68,side:1,cover:true});
   w.opening={gun,target,start:openAt-2.46,mid:openAt+1.92,end:openAt+6.54};
   for(const e of [...shots]){
-    if(e.cover||e.gun.rank<2||e.kill||!['plasma','cannon','rail'].includes(e.kind)||(!e.featured&&r()>.72)||disrupted(e.gun,e.t))continue;
+    if(e.cover||e.gun.rank<2||e.kill||!(['plasma','cannon','rail'].includes(e.kind)||e.kind==='ion'&&e.gun.f.family===2)||(!e.featured&&r()>.72)||disrupted(e.gun,e.t))continue;
     const count=e.gun.rank>=3?3:2;
     e.mount=0;e.broadside=true;
     for(let i=1;i<count;i++){
@@ -710,7 +727,7 @@ function planGravity(w){
   w.breachedRanks=new Set();
   const minT=Math.max(w.firstShot+15,28), maxT=Math.min(114,w.finale-20);
   let outcome=gr.pick(['split','graze','miss','cluster','chain']);
-  let shooterFleet=gr()<.55?w.fleets.find(f=>f.family):w.fleets.find(f=>!f.family);
+  let shooterFleet=gr()<.55?w.fleets.find(f=>f.family):w.fleets.find(f=>!f.family)??w.fleets[1];
   let targetFleet=w.fleets[1-shooterFleet.side];
   const pickGun=(fleet,t)=>fleet.ships.find(s=>s.rank>=3&&s.arrive+4<t-3&&s.die>t+1&&(s.systems?.guns.down??Infinity)>t+1)||
     fleet.ships.find(s=>s.rank>=2&&s.arrive+4<t-3&&s.die>t+1)||fleet.ships[0];

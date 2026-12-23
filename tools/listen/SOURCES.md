@@ -65,7 +65,7 @@ python tools/listen/check.py
 
 # Heavy weapons and shields
 
-`arsenal.py` cuts twelve of the game's effects from public HQ previews on
+`arsenal.py` cuts twenty of the game's effects from public HQ previews on
 Freesound. Each author has released the recording under
 [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/),
 checked on the recording's own page on 23 December 2026. The script pins the
@@ -73,19 +73,19 @@ CDN identifier and the start of the SHA-256.
 
 | Name | Recording | Used in |
 | --- | --- | --- |
-| tank | [Tank Shots, qubodup](https://freesound.org/s/239135/) | driver, driverhit, shatter |
-| strike | [Close lightning strike 2018 07 07, csengeri](https://freesound.org/s/434359/) | driver, driverhit, vortexhit |
-| cannon | [Cannon Shot, qubodup](https://freesound.org/s/187767/) | driver, arcbolt, vortex |
-| crack | [Closeup Thunder Strike 01, loganzsound](https://freesound.org/s/840628/) | driver, arcbolt, archop |
+| tank | [Tank Shots, qubodup](https://freesound.org/s/239135/) | driver, driverhit, shatter, shardhit, embed, rcs |
+| strike | [Close lightning strike 2018 07 07, csengeri](https://freesound.org/s/434359/) | driver, driverhit, vortexhit, prismhit |
+| cannon | [Cannon Shot, qubodup](https://freesound.org/s/187767/) | driver, arcbolt, vortex, prism, shard, splinter |
+| crack | [Closeup Thunder Strike 01, loganzsound](https://freesound.org/s/840628/) | driver, arcbolt, archop, prismhit, shardhit, splinter |
 | rolling | [Distant Thunder 4, Fission9](https://freesound.org/s/581125/) | vortex |
-| tesla | [Big Tesla coil sound cut, follytowers](https://freesound.org/s/362975/) | drivercharge, arccharge, vortex, reboot |
-| discharge | [high-voltage-discharge-2, follytowers](https://freesound.org/s/415962/) | arcbolt, archop, vortexhit |
+| tesla | [Big Tesla coil sound cut, follytowers](https://freesound.org/s/362975/) | drivercharge, arccharge, vortex, reboot, prismcharge, prism |
+| discharge | [high-voltage-discharge-2, follytowers](https://freesound.org/s/415962/) | arcbolt, archop, vortexhit, prism, prismhit |
 | ladder | [jacobs ladder from side, parabolix](https://freesound.org/s/449013/) | arccharge, arcbolt, vortexcharge |
 | drone | [Tiny Hawk 2 short flight, Sadiquecat](https://freesound.org/s/677833/) | swarm |
 | flyby | [Quadcopter Flyby (Multiple), 5deMayo](https://freesound.org/s/524331/) | swarm |
-| pass | [meteor flyby, humanoide9000](https://freesound.org/s/329029/) | drivercharge, vortexcharge, vortex, vortexhit |
-| glass | [Slow Motion Glass Shatter, bevibeldesign](https://freesound.org/s/349905/) | driverhit, shatter |
-| ice | [Ice break, humanoide9000](https://freesound.org/s/329744/) | reboot |
+| pass | [meteor flyby, humanoide9000](https://freesound.org/s/329029/) | drivercharge, vortexcharge, vortex, vortexhit, prismcharge, shard, rcs |
+| glass | [Slow Motion Glass Shatter, bevibeldesign](https://freesound.org/s/349905/) | driverhit, shatter, prismcharge, prism, prismhit, shardhit, splinter |
+| ice | [Ice break, humanoide9000](https://freesound.org/s/329744/) | reboot, shard, embed |
 
 `shatter` also contains the game's original `collapse` clip.
 
@@ -93,6 +93,7 @@ CDN identifier and the start of the SHA-256.
 uv run tools/listen/arsenal.py --fetch
 ```
 
-Direction A leans on thunder and cannon, B on electricity. Add
+Direction A leans on thunder and cannon, B on electricity. `--only name ...`
+leaves the other clips untouched. Add
 `--direction b` to build the other one, or `--listen` to write listening
 copies to the ignored review folder without changing the game.

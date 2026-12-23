@@ -1,8 +1,9 @@
 import * as T from 'three';
+import {styles} from './styles.js';
 import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
-import {mountPoint,vortexPosition,crosses} from './arsenal.js';
+import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
 import {fired,transform,strikePoint} from './fireControl.js';
 
 const blur=`
@@ -296,7 +297,7 @@ function buildTimeline(w,rand){
 // Give the heavy weapons a shot of their own inside the ordinary passages.
 // Runs after every draw from the camera stream: the shots around it keep the
 // movement they have always had, including where one is split in two.
-const showTime={driver:[2.2,3.3],arc:[1.15,2.5],vortex:[1.5,2.3],swarm:[-9,2.2]};
+const showTime={driver:[2.2,3.3],arc:[1.15,2.5],vortex:[1.5,2.3],swarm:[-9,2.2],prism:[1.5,2.2],shard:[-9,2.3]};
 function showcase(w,segments,choices,view){
   const plain=new Set(['pass','duel','wide','dawn']),used=new Map();
   const deaths=w.kills.filter(k=>k.rank>=3).map(k=>[k.die-2.9,k.die+(k.failure==='core'?5.1:3.6)]);
@@ -306,7 +307,7 @@ function showcase(w,segments,choices,view){
   const taken=[...deaths,...raids],picked=[];
   const options=(w.heavy??[]).filter(e=>e.hit&&fired(e)&&e.target.rank>1).map(e=>{
     const [before,after]=showTime[e.kind];
-    const start=e.kind==='swarm'?Math.max(e.t+.6,e.end-4.3):e.t-before;
+    const start=e.kind==='swarm'?Math.max(e.t+.6,e.end-4.3):e.kind==='shard'?Math.max(e.t+.4,e.end-3):e.t-before;
     const hops=e.kind==='arc'?w.events.filter(o=>o.kind==='arc'&&o.gun===e.gun&&o.until===e.until&&fired(o)).length:0;
     const value=e.target.rank+(e.shield?.collapse?1.4:0)+(e.shield&&!e.shield.collapse?.5:0)+hops*.8+e.gun.rank*.3;
     return {e,start,end:e.end+after,value};
@@ -373,7 +374,7 @@ export function director(w) {
   const dawnFlip=rand()<.5?1:-1;
   const up=vec(0,1,0),lerp=T.MathUtils.lerp;
   const look=vec(),p=vec(),ahead=vec(),other=vec(),temp=vec();
-  const axis=vec(),flank=vec(),ring=vec();
+  const axis=vec(),flank=vec(),ring=vec(),stations=[0,1,2,3].map(vec);
   // One staging per weapon, all from the geometry of the actual shot.
   function weapon(e,t,narrow,s){
     const {gun,target}=e,wide=1+.55*narrow,L=target.length;
@@ -401,6 +402,26 @@ export function director(w) {
       look.copy(gun.pos).lerp(target.pos,.77);
       p.copy(look).addScaledVector(flank,s*(D*.52+L*.46)*wide*(1-.12*x)).addScaledVector(axis,-D*.14).addScaledVector(up,(D*.2+L*.12)*wide);
       return {mode:'heavy-arc',fov:50+13*narrow,roll:.045*s*(x*2-1)};
+    }
+    if(e.kind==='prism'){
+      // Beside the crystals while they line up, then along with the light.
+      const x=clamp((t-e.t+1.5)/4.8,0,1),late=smoothstep(t,e.t-.15,e.end-.1);
+      if(t<e.t)transform(gun,mountPoint(e,ring),ring);else ring.copy(e.hit.launch);
+      strikePoint(e,temp);prismStations(e,ring,temp,Math.min(t,e.end),stations);
+      const near=20+gun.length*.16,far=L*.62+22+D*.08;
+      axis.subVectors(temp,stations[0]).normalize();flank.crossVectors(axis,up).normalize();
+      p.copy(stations[0]).addScaledVector(axis,-near*1.15*wide).addScaledVector(flank,s*near*.8).addScaledVector(up,near*.42);
+      ring.copy(temp).addScaledVector(axis,-far*wide).addScaledVector(flank,s*far*(.72+.12*x)).addScaledVector(up,far*(.4+.1*x));
+      p.lerp(ring,late);
+      look.copy(stations[0]).addScaledVector(axis,D*.1).lerp(ring.copy(temp).lerp(target.pos,.35),late);
+      return {mode:'heavy-prism',fov:52+13*narrow,roll:.045*s*(1-2*x)};
+    }
+    if(e.kind==='shard'){
+      // Under the hanging needles, looking down the length of the deck.
+      const x=clamp((t-e.end+3)/5.3,0,1),a=.62+x*.5;
+      p.set(Math.cos(a)*1.02,.42+.12*x,s*Math.sin(a)*1.05).multiplyScalar(L*wide).applyQuaternion(target.rot).add(target.pos);
+      onHull(target,.02,.16-.12*smoothstep(t,e.end-1,e.end),0,look);
+      return {mode:'heavy-shard',fov:52+13*narrow,roll:.05*s*(2*x-1)};
     }
     if(e.kind==='vortex'){
       // Roll out with the ring and let the target grow behind it.
@@ -671,7 +692,7 @@ export function director(w) {
         if((m||well||choices[i].heavy||mode==='system')&&ship!==m&&ship!==choices[i].heavy?.gun&&ship!==choices[i].heavy?.target&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
           for(let f=.12;f<=.82;f+=.077){
             sight.lerpVectors(p,look,f).sub(ship.pos).applyQuaternion(inv);
-            if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?.283:.192)+3)continue;
+            if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?styles[ship.f.family].bay+.009:.192)+3)continue;
             const margin=l*.135+4;
             if(Math.abs(sight.y)>margin+(1-f)*120)continue;
             barriers.push([(-margin-sight.y)/(1-f),(margin-sight.y)/(1-f)]);

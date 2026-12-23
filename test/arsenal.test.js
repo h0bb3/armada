@@ -5,7 +5,7 @@ import {makeWorld,stepWorld,vec} from '../src/world.js';
 import {prepareFire,fired,transform} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 import {bindGuns} from '../src/turretDamage.js';
-import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition} from '../src/arsenal.js';
+import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition,needles,needleHit,needleBlast,needlePoint,needlePosition,prismStations,prismFocus,prismSweep} from '../src/arsenal.js';
 import {plateShell} from '../src/plates.js';
 import {strength} from '../src/shields.js';
 import {battleEvents,soundPosition} from '../src/eclipse.js';
@@ -27,7 +27,7 @@ function equip(seed){
   return w;
 }
 const worlds=new Map(),battle=seed=>worlds.get(seed)??worlds.set(seed,equip(seed)).get(seed);
-const SEEDS=['arcturus','orion','kepler'];
+const SEEDS=['arcturus','orion','kepler','2-0002','2-0008'];
 
 test('heavy weapons follow the fleet style, repeat per seed and vary between battles',()=>{
   const mixes=new Set(),fielded=new Set();
@@ -94,6 +94,37 @@ test('drones and rings start at their mounts, reach the target and are pure func
     }
   }
   assert.ok(drones>20);
+});
+
+test('needles and colours meet the target at their own times and stay on it',()=>{
+  const p=vec(),q=vec(),posts=[0,1,2,3].map(()=>vec());
+  let count=0,held=0;
+  for(const seed of SEEDS)for(const e of battle(seed).events.filter(e=>fired(e)&&(e.kind==='shard'||e.kind==='prism'))){
+    const at=()=>e.shield?.deflect?transform(e.target,e.shield.local,vec()):transform(e.target,e.hit.local,vec());
+    count++;
+    if(e.kind==='prism'){
+      assert.ok(Math.abs(e.end-e.t-prismSweep)<1e-9);
+      stepWorld(battle(seed),e.end);
+      prismStations(e,e.hit.launch,e.hit.end,e.end,posts);
+      assert.ok(posts.every(v=>Number.isFinite(v.lengthSq())));
+      for(let i=0;i<6;i++)assert.ok(prismFocus(e,e.hit.end,e.end,i,p).distanceTo(e.hit.end)<1e-6);
+      continue;
+    }
+    assert.equal(e.hit.needles.length,needles-1);
+    for(let k=0;k<needles;k++){
+      const hit=needleHit(e,k);
+      assert.ok(hit>e.t&&hit<e.end&&needleBlast(e,k)>=e.end);
+      stepWorld(battle(seed),hit);
+      needlePosition(e,e.hit.launch,hit-1e-7,k,p);needlePoint(e,k,q);
+      assert.ok(p.distanceTo(q)<1e-3);
+      if(!k)assert.ok(q.distanceTo(at())<1e-6);
+      if(e.shield?.deflect){
+        held++;q.sub(e.target.pos).applyQuaternion(e.target.rot.clone().invert()).divideScalar(e.target.length).divide(e.target.fieldSize);
+        assert.ok(Math.abs(q.length()-1)<1e-5,'on the field');
+      }
+    }
+  }
+  assert.ok(count>8&&held>0,count+' '+held);
 });
 
 test('every visible strike has one sound at its own time and place',()=>{

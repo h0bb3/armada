@@ -8,9 +8,9 @@ async ({start,end,seek})=>{
   for(const e of w.events){
     const live=o=>o.hit&&!o.blocked&&o.gun.die>=o.t&&o.target.die>=o.end&&(!o.from||live(o.from));
     if(!live(e))continue;
-    if(['driver','arc','vortex','swarm'].includes(e.kind)){
+    if(['driver','arc','vortex','swarm','prism','shard'].includes(e.kind)){
       // Drone fire and losses are reported by the renderer below.
-      const lead=!e.hop&&!e.pack,charge={driver:1.7,arc:.62,vortex:1.05}[e.kind];
+      const lead=!e.hop&&!e.pack,charge={driver:1.7,arc:.62,vortex:1.05,prism:1.35}[e.kind];
       if(lead)add(e.t,'shot',e.gun);
       if(lead&&charge)add(e.t-charge,'charge',e.gun);
       if(e.kind!=='arc')add(e.end,'hit',e.target);
@@ -83,7 +83,7 @@ async ({start,end,seek})=>{
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match
   // each onset to exactly one voice in the same frame and at the same point.
-  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone']);
+  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter']);
   const rendered=new Map(),visualDue=new Map(),maxByKind={};
   w.onFlash=(kind,u,t,p)=>rendered.set(key(kind,u,t),{kind,t,p:p.clone()});
 
@@ -169,7 +169,7 @@ async ({start,end,seek})=>{
         counts[kind]=(counts[kind]??0)+1;
         n++;
       }else if(cue.t<start){
-        const beam=cue.kind==='shot'&&(['lance','swarm','vortex'].includes(cue.e.kind)&&cue.e.end>start||
+        const beam=cue.kind==='shot'&&(['lance','swarm','vortex','prism'].includes(cue.e.kind)&&cue.e.end>start||
           cue.e.kind==='driver'&&cue.e.t+2.4>start)||cue.kind==='charge'&&cue.e.t>start;
         if(beam&&!(offset>0))errors.push('beam restarted on seek '+id);
         if(!first||!beam&&!['intake','crossing','warp','well','blast','implode','failure'].includes(cue.kind))
@@ -209,7 +209,7 @@ async ({start,end,seek})=>{
       for(const [id,{kind,t:at,p}] of rendered){
         if(at>t||at<old||!first&&at===old)continue;
         visualDue.set(id,p);
-        if(kind==='front'||kind==='shock'||kind==='fireball'||kind==='strafe'||kind==='drone')due.push(id);
+        if(kind==='front'||kind==='shock'||kind==='fireball'||kind==='strafe'||kind==='drone'||kind==='embed'||kind==='splinter')due.push(id);
       }
       rendered.clear();
       while(index>=0&&index<expected.length&&expected[index].t<=t){

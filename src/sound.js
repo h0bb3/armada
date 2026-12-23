@@ -12,7 +12,7 @@ const MAX_VOICES=96;
 const SOFT_VOICES=88;
 const LOOKAHEAD=.004;
 // Sounds that last exactly as long as what they follow on screen.
-const sustained=cue=>cue.kind==='charge'||cue.kind==='shot'&&['lance','swarm','vortex'].includes(cue.e.kind);
+const sustained=cue=>cue.kind==='charge'||cue.kind==='shot'&&['lance','swarm','vortex','prism'].includes(cue.e.kind);
 const sustainEnd=cue=>cue.kind==='charge'?cue.e.t:cue.e.end;
 const krate=param=>{try{param.automationRate='k-rate';}catch{}};
 // Integrate only sustained effects. A time jump and an uninterrupted

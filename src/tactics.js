@@ -6,7 +6,7 @@ const systems=['guns','shield','drive','command'];
 // and strikes a deck coordinate, not the first armour on the near flank.
 function modules(u){
   const alien=u.f.family,flag=u.rank===4;
-  const z=alien?(flag?.303:.266)*.73*u.f.arm:flag?.135:.128;
+  const z=alien===2?(flag?.14:.19):alien?(flag?.303:.266)*.73*u.f.arm:flag?.135:.128;
   const sites=[[alien?.019:.017,z],[.136,0],[-.374,0],[flag?-.19:-.239,flag&&!alien?-.042:0]];
   return Object.fromEntries(systems.map((key,i)=>{
     const [x,z]=sites[i];

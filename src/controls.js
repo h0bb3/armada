@@ -330,7 +330,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     document.title=w.name+' · Armada';
     for(const f of w.fleets){
       const el=$(f.side?'two':'one');
-      const emblem=f.family?'M1 1 10 6 19 1 16 11 10 18 4 11 3 7 10 12 16 7 10 9Z':'M10 1 20 16 10 11 0 16Z M6 16 10 14 14 16 10 19Z';
+      const emblem=f.family===2?'M10 0 13 9 10 20 7 9Z M4 4 6 10 4 16 2 10Z M16 4 18 10 16 16 14 10Z':f.family?'M1 1 10 6 19 1 16 11 10 18 4 11 3 7 10 12 16 7 10 9Z':'M10 1 20 16 10 11 0 16Z M6 16 10 14 14 16 10 19Z';
       el.style.setProperty('--f',f.light);
       el.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+emblem+'"/></svg>'+f.name+'<b></b>';
     }
