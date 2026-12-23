@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {battleLink,readSeed} from '../src/links.js';
 import {stylePair} from '../src/world.js';
 import {careful} from '../src/traffic.js';
+import {crumbles} from '../src/debris.js';
 
 test('a shared link keeps its path and seed alone, including reserved and non-ASCII characters',()=>{
   const base='https://h0bb3.github.io/armada/?bench&test&seed=old&seed=again#help';
@@ -23,8 +24,15 @@ test('a shared link keeps its path and seed alone, including reserved and non-AS
   assert.equal(readSeed(new URLSearchParams({seed:'a'.repeat(70)})),'a'.repeat(64));
 });
 
+test('the trial look stays in a shared link, and wreckage collides in its battles alone',()=>{
+  const link=battleLink('https://h0bb3.github.io/armada/?look=real&test&seed=x','4-0000');
+  assert.equal(link,'https://h0bb3.github.io/armada/?seed=4-0000&look=real');
+  assert.equal(battleLink('https://h0bb3.github.io/armada/?look=other','4-0000'),'https://h0bb3.github.io/armada/?seed=4-0000');
+  assert.ok(crumbles('4-0000')&&careful('4-0000')&&stylePair('4-0000'));
+});
+
 test('shared battles pin both sides of the draw, the glass colour and the traffic generation',()=>{
-  for(const seed of ['arcturus','foo3-0000','23-0000','3','3abc','4-0000']){
+  for(const seed of ['arcturus','foo3-0000','23-0000','3','3abc','5-0000']){
     assert.equal(stylePair(seed),null);
     assert.equal(careful(seed),false);
   }
@@ -37,6 +45,7 @@ test('shared battles pin both sides of the draw, the glass colour and the traffi
     assert.deepEqual(drawn.pair,pair,seed);
     if(light)assert.equal(drawn.light,light,seed);
     assert.equal(careful(seed),seed.startsWith('3-'));
+    assert.equal(crumbles(seed),false);
   }
   const tally=new Map();
   for(let i=0;i<600;i++){

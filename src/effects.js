@@ -609,7 +609,7 @@ export function effects(scene,w,randomMap,small,bounds) {
   }
   // One hull against another, or the blast of one beside another.
   function struck(e,t,low){
-    const u=e.target,age=t-e.t,ram=e.kind==='ram',L=Math.min(u.length,e.gun.length*2.2);
+    const u=e.target,age=t-e.t,ram=e.kind==='ram',L=Math.min(u.length,(e.size??e.gun.length)*2.2);
     if(t>=u.die)return;
     if(e.shield&&age<shieldLife(e.shield))field.add(u,e,e.shield,e.shield.local,e.shield.local,age,false);
     if(e.shield?.deflect||swallowed(u,e.hit.localB,e.t)||removed(u,e.hit.localB,t))return;
@@ -657,6 +657,32 @@ export function effects(scene,w,randomMap,small,bounds) {
       const d=shards[(u.id+i)%shards.length],q=(age*.37+d.delay*1.6)%1;
       a.copy(anchor).addScaledVector(normal,L*q*.2).addScaledVector(d.dir,L*(.02+.09*q));
       dot(a,L*(.04+q*.11),i%3?soot:ember,burn*(i%3?1:(1-q)*1.3),i%3?7:1,q,d.spin);
+    }
+  }
+  // Two sections of wreckage, or a small one against a hull. Cold metal: a
+  // short spray of sparks, a puff of dust and a few plates that come loose.
+  function clash(c,t,low){
+    const age=t-c.t,S=c.size,k=c.power;
+    if(age>5||!bounds.visible(anchor.copy(c.at).addScaledVector(c.drift,age),S*4))return;
+    const id=Math.floor(c.t*97)%shards.length;
+    w.onFlash?.('crunch',c.a,c.t,anchor);
+    if(age<.5){
+      const q=(1-age/.5)**2*k;
+      dot(anchor,S*.5,white,2.2*q);dot(anchor,S*1.1,gold,.9*q,6);flash(anchor,S*S*1.6*q);
+    }
+    for(let i=0;i<(low?8:24)&&age<1.5;i++){
+      const d=shards[(id+i)%shards.length],dt=age-d.delay*.2;
+      if(dt<=0)continue;
+      // Along the plane where they meet.
+      v.copy(d.dir).addScaledVector(c.normal,-.8*d.dir.dot(c.normal)).multiplyScalar(S*(1.1+1.5*d.power));
+      a.copy(anchor).addScaledVector(v,dt*(1-.2*dt));b.copy(a).addScaledVector(v,-.05);
+      line(a,b,.08+S*.008,i%3?gold:white,4*(1-age/1.5)**2*(.4+k),1);
+    }
+    for(let i=0;i<(low?3:7);i++){
+      const d=shards[(id+i*3)%shards.length],q=age/5;
+      a.copy(anchor).addScaledVector(d.dir,S*(.5+q*2.4));
+      dot(a,S*(.25+q*.9)*d.power,soot,.5*(1-q)*(.4+k),7,q,d.spin);
+      if(i%2)fragment(a.addScaledVector(d.dir,S*q*3),d,age,S*.05*d.power*(1-q),age<1);
     }
   }
   // Fire and sparks trail from a ship that no longer answers its helm.
@@ -992,6 +1018,10 @@ export function effects(scene,w,randomMap,small,bounds) {
     for(const e of w.impacts){
       if(e.t>t)break;
       if(t<e.t+14)struck(e,t,low);
+    }
+    if(w.crashes)for(const c of w.crashes){
+      if(c.t>t)break;
+      clash(c,t,low);
     }
     for(const m of w.rams)if(t>m.from&&t<m.to+.05)runaway(m,t,low);
     for(const u of w.ships){

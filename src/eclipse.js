@@ -91,9 +91,10 @@ export function battleEvents(world){
       if(e.shield.collapse)add(e.t,'collapse',e.target,{e});
     }
     if(e.hit&&swallowed(e.target,e.hit.localB,e.t))continue;
-    if(e.kind==='ram')add(e.t,'ram',e.target,{e,radius:Math.min(e.target.length,e.gun.length*2.2)*.3*e.power});
+    if(e.kind==='ram')add(e.t,'ram',e.target,{e,radius:Math.min(e.target.length,(e.size??e.gun.length)*2.2)*.3*e.power});
     else if(!e.shield?.deflect&&e.power>.2)add(e.t,'buffet',e.target,{e,radius:e.target.length*.12*e.power});
   }
+  for(const crash of world.crashes??[])add(crash.t,'crunch',crash.a,{crash,radius:crash.size*(.5+crash.power)});
   for(const field of world.wells){
     const u=field.source,cut=field.miss?null:u.breach;
     add(field.t,'well',u,{field});
@@ -187,6 +188,7 @@ export function soundPosition(cue,out,t=cue.t){
     return transform(cue.hull??u,out,out);
   }
   switch(kind){
+    case 'crunch':return out.copy(cue.crash.at).addScaledVector(cue.crash.drift,t-cue.crash.t);
     case 'charge':return transform(u,mountPoint(e,out),out);
     case 'drone':
     case 'strafe':return dronePosition(e,e.hit.launch,strikePoint(e,contactPoint),cue.t,cue.k,out);

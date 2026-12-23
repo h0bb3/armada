@@ -83,6 +83,7 @@ async ({start,end,seek})=>{
     if(e.kind==='ram')add(e.t,'ram',e.target);
     else if(!e.shield?.deflect&&e.power>.2)add(e.t,'buffet',e.target);
   }
+  for(const c of w.crashes??[])add(c.t,'crunch',c.a);
   for(const f of w.wells){
     const u=f.source,cut=f.miss?null:u.breach;
     add(f.t,'well',u);add(f.t+(f.weapon?3.05:.72),'implode',u);
@@ -93,7 +94,7 @@ async ({start,end,seek})=>{
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match
   // each onset to exactly one voice in the same frame and at the same point.
-  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter','rcs','ram','buffet']);
+  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter','rcs','ram','buffet','crunch']);
   const rendered=new Map(),visualDue=new Map(),maxByKind={};
   w.onFlash=(kind,u,t,p)=>rendered.set(key(kind,u,t),{kind,t,p:p.clone()});
 

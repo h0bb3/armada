@@ -3,6 +3,7 @@ import {makeWorld,stepWorld,nextSeed,timeEnd,smoothstep,clamp} from './world.js'
 import {createSky,noiseMap} from './sky.js';
 import {readSeed} from './links.js';
 import {metalAtlas} from './armour.js';
+import {plating,mirror} from './realism.js';
 import {viewBounds} from './instances.js';
 import {armada} from './ships.js';
 import {effects} from './effects.js';
@@ -16,6 +17,8 @@ const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const touch=matchMedia('(pointer:coarse)').matches;
 const small=touch||innerWidth<700;
+// A second look for the ships, to compare with the ordinary one.
+const real=query.get('look')==='real';
 const canvas=$('space');
 function fail(message) {
   $('splash').hidden=true;$('hud').hidden=true;
@@ -31,7 +34,7 @@ async function start(){
     console.error(info);fail('Unable to render the scene. '+info);
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
-  const post=cinema(renderer),noise=noiseMap(),atlas=metalAtlas(),bounds=viewBounds();
+  const post=cinema(renderer,real),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small}:null,bounds=viewBounds();
   const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
@@ -51,12 +54,12 @@ async function start(){
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,timeEnd-.01);audio.seek(t);}
-  function next(seed=nextSeed()){
+  function next(seed=nextSeed(real)){
     const url=new URL(location.href);url.searchParams.set('seed',seed);
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
-    w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
-    ships=armada(scene,w,renderer,noise,atlas,bounds);fx=effects(scene,w,noise,small,bounds);
+    w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small,real?mirror:null);
+    ships=armada(scene,w,renderer,noise,atlas,bounds,plates);fx=effects(scene,w,noise,small,bounds);
     // Resolve every shot first. The director only cuts to guns that fire.
     prepareFire(w,0);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
@@ -134,7 +137,7 @@ async function start(){
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   renderer.xr.addEventListener('sessionend',resize);
-  resize();next(readSeed(query)||nextSeed());
+  resize();next(readSeed(query)||nextSeed(real));
   if(manual||bench){
     window.armada={stats,metrics,gpu,
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},

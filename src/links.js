@@ -5,8 +5,9 @@ export function readSeed(params){
 }
 
 export function battleLink(href,seed){
-  const url=new URL(href);
+  const url=new URL(href),look=url.searchParams.get('look');
   url.search='';url.hash='';
   url.searchParams.set('seed',seed);
+  if(look==='real')url.searchParams.set('look',look);
   return url.href;
 }

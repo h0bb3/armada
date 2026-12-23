@@ -251,30 +251,40 @@ export function makeFracture(u,r){
 }
 // A single set of rigid transforms drives rendering, attached weaponry,
 // flight clearance and playback after a seek. There is no scale animation.
-const pivot=v();
+const pivot=v(),knocked=new Quaternion();
 export function moveParts(u,age){
-  for(const g of u.breakup.parts){
-    const t=Math.max(0,age-g.start);
-    // A short shock pulse breaks the bolts, then steady ballistic drift
-    // carries every section outward while tumbling.
-    const shock=1-Math.exp(-t*15);
-    const kick=shock*1.02+t*.36;
-    const second=Math.max(0,age-g.after);
-    const vent=g.impulse*(1-Math.exp(-second*8)+second*.34);
-    g.q.setFromAxisAngle(g.axis,g.spin*(shock*.65+t*.85));
-    if(vent)g.q.multiply(g.twist.setFromAxisAngle(g.jet,vent*2.8));
-    pivot.copy(g.center).addScaledVector(g.drift,kick).addScaledVector(g.jet,vent);
-    if(g.warped){
-      if(g.fall){
-        const f=smoothstep(t,.38,g.duration);
-        pivot.lerp(g.field,f);g.dead=f>=1;
-      }else{
-        const pull=smoothstep(t,.34,1.7)*(1-smoothstep(t,2.52,4.95));
-        pivot.lerp(g.field,pull*.22);
-      }
+  for(const g of u.breakup.parts)movePart(g,age);
+}
+// Returns the place of its centre, in a vector that the next call reuses.
+export function movePart(g,age){
+  const t=Math.max(0,age-g.start);
+  // A short shock pulse breaks the bolts, then steady ballistic drift
+  // carries every section outward while tumbling.
+  const shock=1-Math.exp(-t*15);
+  const kick=shock*1.02+t*.36;
+  const second=Math.max(0,age-g.after);
+  const vent=g.impulse*(1-Math.exp(-second*8)+second*.34);
+  g.q.setFromAxisAngle(g.axis,g.spin*(shock*.65+t*.85));
+  if(vent)g.q.multiply(g.twist.setFromAxisAngle(g.jet,vent*2.8));
+  pivot.copy(g.center).addScaledVector(g.drift,kick).addScaledVector(g.jet,vent);
+  if(g.warped){
+    if(g.fall){
+      const f=smoothstep(t,.38,g.duration);
+      pivot.lerp(g.field,f);g.dead=f>=1;
+    }else{
+      const pull=smoothstep(t,.34,1.7)*(1-smoothstep(t,2.52,4.95));
+      pivot.lerp(g.field,pull*.22);
     }
-    g.offset.copy(g.center).applyQuaternion(g.q).negate().add(pivot);
   }
+  // Knocks from other wreckage, worked out in debris.js.
+  if(g.hits)for(const h of g.hits){
+    const since=age-h.at;
+    if(since<=0)continue;
+    pivot.addScaledVector(h.dv,since);
+    g.q.premultiply(knocked.setFromAxisAngle(h.axis,h.rate*since));
+  }
+  g.offset.copy(g.center).applyQuaternion(g.q).negate().add(pivot);
+  return pivot;
 }
 export function zoneAt({cuts,width,top,slope},p){
   let col=0;while(col<4&&p.x+slope*p.y-.14*p.z>cuts[col])col++;

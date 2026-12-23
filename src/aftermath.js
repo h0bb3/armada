@@ -3,6 +3,7 @@ import {course,driftShip,settleTurn,timeEnd} from './world.js';
 import {makeFracture} from './fracture.js';
 import {clearance,segA,segB} from './traffic.js';
 import {girth} from './girth.js';
+import {crumbles,debris} from './debris.js';
 const {clamp}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
 // What happens when ships fail to keep apart, and to those beside a hull
@@ -58,6 +59,7 @@ export function aftermath(w,r){
   for(const u of w.ships)if(u.shoves||u.ram)note(u);
   contacts(w);
   correct(w);
+  if(crumbles(w.seed))wreckage(w,r,held);
   places.clear();
   // A later blast may have claimed a ship before an earlier one reached it.
   w.impacts=w.impacts.filter(e=>e.t<e.target.die);
@@ -155,7 +157,7 @@ function planRams(w,r,held){
 // and can take a small ship with it, which then does the same.
 const reachOf=u=>u.length*[0,1.5,1.35,1.2,1.1][u.rank];
 function shockwaves(w,r,held){
-  const queue=[...w.kills].sort((a,b)=>a.die-b.die),lost=w.ships.length;
+  const queue=[...w.kills].sort((a,b)=>a.die-b.die);
   let chained=0;
   const spare=w.fleets.map(f=>f.ships.filter(u=>u.die<timeEnd).length);
   for(let i=0;i<queue.length;i++){
@@ -213,9 +215,10 @@ function overlap(a,b,t){
   return reach(a,keel,deck,segA,1)+reach(b,keelB,deckB,segB,-1)-segA.distanceTo(segB);
 }
 function contacts(w){
-  const ships=w.ships,open=new Map(),step=.5;
+  const ships=w.ships,open=new Map(),step=.5,whole=crumbles(w.seed);
   for(let t=w.firstShot;t<w.finale+4;t+=step)for(let i=1;i<ships.length;i++)for(let j=0;j<i;j++){
     const a=ships[i],b=ships[j],key=i*1000+j;
+    if(whole&&t>=Math.min(a.die,b.die))continue; // debris.js takes over
     if(apart(a,b,t,0)||t<a.arrive+1||t<b.arrive+1||t>Math.min(a.depart,b.depart)||t>=a.die&&t>=b.die||t>Math.min(a.die,b.die)+14||(open.get(key)??-9)>t)continue;
     if(a.ram?.target===b||b.ram?.target===a)continue;
     const deep=overlap(a,b,t);
@@ -234,4 +237,30 @@ function contacts(w){
     }
     open.set(key,t+13);
   }
+}
+
+// Sections of a wreck that run into a ship. The blow drains the field, leaves
+// a wound and nudges the hull. A heavy section can break up an escort.
+function wreckage(w,r,held){
+  const spare=w.fleets.map(f=>f.ships.filter(u=>u.die<timeEnd).length),last=new Map();
+  let broken=0;
+  debris(w,{until:w.finale+12,hit(u,s,t,{contact,push,closing,fresh,share}){
+    const power=clamp(.2+closing*.045+s.reach/u.length*.7,.2,.95);
+    // One wound a second is enough where a hull ploughs through a cloud.
+    if(fresh&&!s.big)w.crashes.push({t,at:contact,normal:push.clone().negate().normalize(),drift:u.vel.clone(),a:s.u,b:u,size:s.reach,closing,power:power*.6});
+    else if(fresh&&(t-(last.get(u)??-9)>.8||power>.6)){
+      last.set(u,t);
+      impact(w,'ram',t,u,s.u,contact.clone(),power,{contact,scrape:true,debris:true,drain:25+230*power*Math.min(1,share*2),size:s.reach*1.6,section:s.g,closing});
+    }
+    // Never move a ship that has an appointment to keep.
+    if(!held.has(u)&&!w.rams.some(m=>m.a===u||m.b===u)&&push.length()>.04)shove(u,t,push.clampLength(0,top[u.rank]*.5),contact,3);
+    const late=t+.35+r()*.5;
+    if(fresh&&s.big&&broken<2&&u.rank===1&&share>.3&&closing>4.5&&!held.has(u)&&!u.ram&&!w.rams.some(m=>m.b===u)&&late<u.die-1&&late<w.finale-3&&
+      spare[u.f.side]<u.f.ships.length*.8&&w.impacts.at(-1).target===u){
+      w.impacts.at(-1).breaks=true;broken++;spare[u.f.side]++;
+      fell(w,u,late,r);w.blasts.push({t:late,u,reach:reachOf(u)});
+      return [u];
+    }
+    return [];
+  }});
 }

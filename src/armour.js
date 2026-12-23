@@ -2,6 +2,7 @@ import * as T from 'three';
 import {vec,random} from './world.js';
 import {noiseCode} from './sky.js';
 import {openingTime} from './breach.js';
+import {realHead,realBody,realLamp} from './realism.js';
 
 // Tileable painted alloy. The atlas stores panel height, metal brightness,
 // roughness and fine chipped edges. It contains no lighting or baked colour.
@@ -308,9 +309,27 @@ void main(){
   if(screenOutput) color=pow(color/(1.+color),vec3(.455));
   gl_FragColor=vec4(color,1.);
 }`;
-export function hullMaterial(common,shadow,small,sideColor,gem=false){
-  return new T.ShaderMaterial({vertexShader,fragmentShader,vertexColors:true,
+// The realistic look keeps the engines, wounds, embers and cuts of this
+// shader and replaces how plating and lamps are lit.
+function swap(source,from,to,part){
+  const a=source.indexOf(from),b=source.indexOf(to,a+1);
+  if(a<0||b<0)throw Error('Hull shader has changed');
+  return source.slice(0,a)+part+source.slice(b);
+}
+let realShader;
+function realistic(){
+  if(realShader)return realShader;
+  let s=swap(fragmentShader,'  }else if(lamp<.5){','    if(damage>0.){\n      // MSAA',realBody);
+  s=swap(s,'  }else{\n    if(blackout>0.)color*=.014','    if(blackout>0.)color*=.014',realLamp);
+  s=s.replace('void main(){','void main(){\n  vec4 plate=vec4(0.),fine=vec4(0.);vec3 even0=normalize(rawNormal);');
+  s=s.replace('vec3 fire(vec3 p',realHead+'vec3 fire(vec3 p').replace('exp(-dist*.00056)','exp(-dist*.0002)');
+  return realShader=s;
+}
+export function hullMaterial(common,shadow,small,sideColor,gem=false,real=null){
+  return new T.ShaderMaterial({vertexShader,fragmentShader:real?realistic():fragmentShader,vertexColors:true,
     uniforms:{...common,small:{value:small},sideColor:{value:sideColor},gem:{value:gem},
       shadowed:{value:!!shadow},shadow:{value:shadow?.projection||new T.Matrix4()},
-      depthMap:{value:shadow?.target.depthTexture||null}}});
+      depthMap:{value:shadow?.target.depthTexture||null},
+      ...real&&{make:{value:real.make},tile:{value:real.tile},shaded:{value:!!real.shade},shadeMap:{value:real.shade?.target.texture??null},
+        shadeLo:{value:real.shade?.lo??vec()},shadeSize:{value:real.shade?.size??vec(1,1,1)}}}});
 }

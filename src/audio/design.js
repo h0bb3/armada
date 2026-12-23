@@ -15,7 +15,7 @@ export function poolOf({kind,unit:u,e}){
   switch(kind){
     case 'blast':return u.breakup.core?null:[,'destroyer','cruiser','battleship'][u.rank];
     case 'shock':return 'cruiser';
-    case 'ram':return 'ram';
+    case 'ram':case 'crunch':return 'ram';
     case 'front':case 'rack':case 'tear':case 'aftershock':case 'rim':return 'chain';
     case 'hit':return e.kind==='missile'||e.kind==='gravity'?'warhead':['flak','swarm'].includes(e.kind)?'pop':null;
     case 'burst':case 'drone':case 'fighter':case 'vent':case 'fireball':return 'pop';
@@ -81,6 +81,7 @@ export function effect(cue){
     }
     case 'collision':return ['collision',.59];
     case 'ram':return [take,e.scrape?.3+.4*e.power:1.02,e.scrape?1.5:3.2];
+    case 'crunch':return [take,.14+.42*cue.crash.power,.9+cue.crash.power*1.4];
     case 'buffet':return ['armor',.2+.4*e.power,.5];
     case 'fighter':return [take,.62,.6];
     case 'front':return [take,.4,.8];

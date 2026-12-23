@@ -88,6 +88,8 @@ void main(){
     mix(atmosphere,clamp(stria*.9+.24*sin(lat*4.)+.4*clouds-.28,0.,1.),bands),
     high*.45+clouds*.55,1.);
 }`;
+export const skyCoord=`vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
+`;
 function bake(renderer,uniforms,fragmentShader,width) {
   const target=new T.WebGLRenderTarget(width,width/2,{depthBuffer:false,wrapS:T.RepeatWrapping,
     minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
@@ -116,8 +118,7 @@ uniform vec3 sun,starColor,planet,tint,surface,cloud,ringN,moon,moonB;
 uniform float size, dustBands, spin,seed,moonSize,ringWidth,biome;
 uniform mat3 tilt;
 uniform bool screenOutput;
-vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
-vec3 panorama(sampler2D map,vec2 uv){
+`+skyCoord+`vec3 panorama(sampler2D map,vec2 uv){
   vec2 dx=dFdx(uv),dy=dFdy(uv);
   dx.x-=round(dx.x);dy.x-=round(dy.x);
   return textureGrad(map,uv,dx,dy).rgb;
@@ -293,7 +294,7 @@ export function skyLight({planet,size,sun,surface,tint,cloud,mist,dust,haze,star
   const ambient=hue(mist.clone().lerp(dust,.48).lerp(haze,.16)).multiplyScalar(.027);
   return {starColor,ambient,bounce,planet,limb:Math.sqrt(1-size*size)};
 }
-export function createSky(scene,renderer,world,randomMap,small){
+export function createSky(scene,renderer,world,randomMap,small,mirror){
   const fields=skyFields(world,randomMap);
   const uniforms=Object.fromEntries(Object.entries(fields).map(([k,value])=>[k,{value}]));
   const deep=bake(renderer,uniforms,bakeFrag,small?2048:4096);
@@ -304,8 +305,10 @@ export function createSky(scene,renderer,world,randomMap,small){
   sky.frustumCulled=false;sky.renderOrder=-9999;scene.add(sky);
   world.sun=fields.sun;
   world.light=skyLight(fields);
+  const around=mirror?.(renderer,uniforms);
+  world.light.around=around?.texture;
   return {
     update(t,xr){uniforms.spin.value=t*.00012;uniforms.screenOutput.value=xr;},
-    dispose(){scene.remove(sky);sky.geometry.dispose();sky.material.dispose();deep.dispose();globe.dispose();}
+    dispose(){scene.remove(sky);sky.geometry.dispose();sky.material.dispose();deep.dispose();globe.dispose();around?.dispose();}
   };
 }

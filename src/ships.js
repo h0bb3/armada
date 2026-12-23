@@ -6,9 +6,10 @@ import {shadowAtlas,hullMaterial} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
 import {removed,cutRadius,bindRim,openingTime} from './breach.js';
+import {shade,soften,makes,tiles} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 
-export function armada(scene,w,renderer,noise,atlas,{visible}){
+export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
   const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   function wreckVisible(u){
@@ -27,19 +28,21 @@ export function armada(scene,w,renderer,noise,atlas,{visible}){
   const common={pieces:{value:transforms},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
     starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
-    screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise}};
-  function batch(f,model,capacity,shadow,small){
-    const attrs={};
+    screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},
+    ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around}}};
+  function batch(f,model,capacity,shadow,small,rank=0){
+    const attrs={},look=real&&{make:makes[f.family],tile:tiles[rank],shade:shadow&&shade(renderer,model,real.small)};
+    if(real&&f.family===1)soften(model.geo,.72);
     for(const key of ['wreck','state','hitA','hitB','cavity']){
       const stride=key==='wreck'?1:4;
       const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
       a.setUsage(T.DynamicDrawUsage);model.geo.setAttribute(key,a);attrs[key]=a;
     }
-    const mat=hullMaterial(common,shadow,small,f.color,f.family===2);
+    const mat=hullMaterial(common,shadow,small,f.color,f.family===2,look);
     const mesh=new T.InstancedMesh(model.geo,mat,capacity);
     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(mesh);
-    return {mesh,attrs,shadow,model,upload:instanceUpload(mesh,[mesh.instanceMatrix,...Object.values(attrs)])};
+    return {mesh,attrs,shadow,model,shade:look?.shade,upload:instanceUpload(mesh,[mesh.instanceMatrix,...Object.values(attrs)])};
   }
   for(const f of w.fleets){
     f.color=new T.Color(f.light);
@@ -76,7 +79,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible}){
           bindGuns(u,mountModels);
         }
       }
-      batches.push({...batch(f,model,units.length+1,shadow,false),units,distant:false});
+      batches.push({...batch(f,model,units.length+1,shadow,false,rank),units,distant:false});
     }
   }
   function submit(b,u,position,q,age,t=0,half=0){
@@ -198,8 +201,8 @@ export function armada(scene,w,renderer,noise,atlas,{visible}){
     dispose(){
       transforms.dispose();
       const turretBatches=guns.flatMap(g=>g.all);
-      for(const {mesh,shadow} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
-        scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();
+      for(const {mesh,shadow,shade} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
+        scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();shade?.target.dispose();
       }
     }
   };

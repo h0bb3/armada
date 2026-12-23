@@ -37,15 +37,16 @@ const hot=['#ff9b60','#ed805d','#ffb46f','#ff7654','#f0844f'];
 const glass=['#b58cff','#7df0b4','#ef86e8','#a6f279','#8f9bff'];
 // Links from before the third fleet keep their two styles. New battles carry
 // a mark in the seed and draw their pair from all three.
-const marked=/^[23]-/;
+const marked=/^[2-4]-/;
 export function stylePair(seed){
   if(!marked.test(seed))return null;
   const c=random(seed+'/styles'),pair=c.pick([[0,1],[0,2],[0,2],[1,2],[1,2]]);
   const turn=c()<.5,light=c.pick(glass);
   return {pair:turn?[pair[1],pair[0]]:pair,light};
 }
-export function nextSeed(){
-  return '3-'+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
+// The trial behind ?look=real also draws battles where wreckage collides.
+export function nextSeed(trial=false){
+  return (trial?'4-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
 export const timeEnd = 172;
 export const finale = 157;

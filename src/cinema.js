@@ -4,6 +4,7 @@ import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
+import {movePart} from './fracture.js';
 import {fired,transform,strikePoint,hides} from './fireControl.js';
 
 const blur=`
@@ -95,7 +96,10 @@ void main(){
   c+=(grain-.5)/192.;
   gl_FragColor=vec4(c*fade,1.);
 }`;
-export function cinema(renderer){
+// Less glow and flare, and colours closer to what a film stock would hold.
+const plainFinish=finish.replace('bloom*.79','bloom*.5').replace('lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB)','.55*(lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB))')
+  .replace('vec3(lum),.12','vec3(lum),.2');
+export function cinema(renderer,real=false){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
   const target=depthBuffer=>new T.WebGLRenderTarget(1,1,{depthBuffer,type:hdr?T.HalfFloatType:T.UnsignedByteType});
   const beauty=target(true),levels=Array.from({length:5},()=>target(false));
@@ -110,7 +114,7 @@ export function cinema(renderer){
     const q=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader:quadVert,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
     q.frustumCulled=false;return q;
   }
-  const down=pass(blur,bu),grade=pass(finish,fu);
+  const down=pass(blur,bu),grade=pass(real?plainFinish:finish,fu);
   const sunP=vec();
   return {hdr,
     resize(w,h,aa=false){
@@ -252,6 +256,10 @@ function buildTimeline(w,rand){
   for(const m of w.rams??[]){
     anchors.push({start:Math.max(6,m.to-5.4),end:Math.min(endStart-1,m.to+4.6),shot:'ram',side:m.b.f.side,priority:1.5,ram:m});
   }
+  // The heaviest pieces of wreckage that run into a ship.
+  const blows=w.crashes?w.impacts.filter(e=>e.debris&&e.t>w.firstShot+8&&e.t<endStart-5&&e.t<e.target.die-2.5&&e.t-e.gun.die>4&&e.target.rank>1)
+    .map(e=>({e,worth:e.power*Math.sqrt(e.size)*e.target.rank**.5})).sort((a,b)=>b.worth-a.worth).slice(0,3):[];
+  for(const {e} of blows)anchors.push({start:Math.max(6,e.t-3.7),end:Math.min(endStart-1,e.t+3.9),shot:'wreck',side:e.target.f.side,priority:1.2,blow:e});
   anchors.sort((a,b)=>(b.priority||1)-(a.priority||1)||a.start-b.start);
   const placed=[];
   for(const a of anchors){
@@ -505,9 +513,50 @@ export function director(w) {
     }
     seg.ram.view=best;
   }
+  // The section comes in from the side, with the plating it hits in view.
+  function sectionAt({gun:u,section:g},t,out){
+    return out.copy(movePart(g,t-u.die)).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  }
+  function clearWreck(seg){
+    const {blow}=seg,target=blow.target,lens={aspect:1.78,up};
+    if(!w.impacts.includes(blow)||!blow.hit)return;
+    const t=blow.t;
+    for(const u of [target,blow.gun])driftShip(u,t-3);
+    const from=sectionAt(blow,t-3,vec()).sub(target.pos);
+    for(const u of [target,blow.gun])driftShip(u,t);
+    const run=blow.hit.end.clone().sub(target.pos).sub(from).normalize();
+    const out=blow.hit.normal.clone().applyQuaternion(target.rot),face=out.clone().addScaledVector(run,-out.dot(run));
+    if(face.length()<.3)face.crossVectors(run,Math.abs(run.y)>.9?vec(1,0,0):up);
+    face.normalize();
+    const aside=vec().crossVectors(run,face);
+    let least=Infinity,best=null;
+    for(let i=0;i<16;i++){
+      const turn=(i%2?-1:1)*Math.ceil(i/2)*.39;
+      const dir=face.clone().multiplyScalar(Math.cos(turn)).addScaledVector(aside,Math.sin(turn)).addScaledVector(out,.35).normalize();
+      seg.view={run,dir};
+      let cost=Math.abs(turn)*.25+Math.max(0,-dir.y)*.3;
+      for(const at of [-3.4,-2,-.6,.4,1.8,3.6]){
+        for(const u of w.ships)driftShip(u,t+at);
+        compose(lens,t+at);
+        for(const u of w.ships){
+          if(t+at<u.arrive||t+at>u.depart||t+at>u.die+16)continue;
+          const d=p.distanceTo(u.pos);
+          if(d<u.length*.3)cost+=2;
+          if(u!==blow.gun&&t+at<u.die&&d<u.length*.9+span&&crosses(u,p,look))cost+=u===target?.8:1.4;
+        }
+        if(Math.abs(at)<1&&hides(target,p,axis.copy(blow.hit.end).addScaledVector(out,target.length*.02+1)))cost+=1.6;
+      }
+      if(cost<least){least=cost;best=seg.view;}
+    }
+    seg.view=best;
+  }
+  let span=0;
   const cuts=segments.map(s=>s.start);
   const shots=segments.map(s=>s.shot);
-  for(const seg of segments)if(seg.shot==='ram')clearRam(seg);
+  for(const seg of segments){
+    if(seg.shot==='ram')clearRam(seg);
+    if(seg.shot==='wreck')clearWreck(seg);
+  }
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=shots[i];
@@ -627,6 +676,15 @@ export function director(w) {
       look.copy(ship.pos).lerp(other,.42+.5*smoothstep(t,to-2,to+.6));
       p.copy(look).addScaledVector(dir,span*(1+.035*after)).addScaledVector(run,-span*(.5-.3*q));
       fov=50+10*narrow;roll=.05-.1*q;mode='ram';
+    }else if(shot==='wreck'&&seg.view){
+      const e=seg.blow,{run,dir}=seg.view,x=(t-seg.start)/(seg.end-seg.start),near=smoothstep(t,e.t-2.2,e.t+.5);
+      transform(e.target,e.hit.local,other);
+      sectionAt(e,t,look);
+      const gap=Math.min(look.distanceTo(other),e.target.length*.6+e.size*3);
+      look.lerp(other,.45+.4*near);
+      span=(gap*.8+e.size*2.6+e.target.length*.16+6)*(1+.5*narrow);
+      p.copy(look).addScaledVector(dir,span*(1.05-.12*x)).addScaledVector(run,span*(.34-.4*x));
+      fov=48+11*narrow;roll=.05-.1*x;mode='wreck';
     }else if(shot==='heavy'){
       ({mode,fov,roll}=weapon(opts.heavy,t,narrow,opts.flank));
     }else if(kill || shot==='end'){
@@ -712,7 +770,7 @@ export function director(w) {
   // for the whole shot to avoid a last-moment swerve when passing a hull.
   const corrections=new Map(),local=vec(),sight=vec(),inv=new T.Quaternion();
   function plan(camera,t,mode){
-    if(mode==='ram')return 0; // clearRam has already found a free place
+    if(mode==='ram'||mode==='wreck')return 0; // clearRam has already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
     const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;

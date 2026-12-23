@@ -49,7 +49,7 @@ export function shields(w){
     const time=at(e),charge=strength(u,generator?time-1e-6:time);
     // A mass driver slug keeps going when it breaks the field.
     // Nor does it stop a hull, or the blast of one at arm's length.
-    const overload=generator||e.kill||e.kind==='gravity'||e.kind==='ram'||e.breaks||e.kind==='driver'&&charge<=drain.driver;
+    const overload=generator||e.kill||e.kind==='gravity'||e.kind==='ram'&&!e.debris||e.breaks||e.kind==='driver'&&charge<=drain.driver;
     // A blow to a dead field neither drains it nor delays its return.
     if(!charge)continue;
     const target={...u,pos:vec(),rot:new T.Quaternion(),vel:vec()};
@@ -61,7 +61,8 @@ export function shields(w){
       normal.set(1,0,0);local.set(u.fieldSize.x,0,0);
     }
     const left=overload?0:Math.max(0,charge-(e.drain??drain[e.kind]));
-    const impact={at:time,left,local,normal,collapse:left===0,deflect:!overload,
+    // Wreckage has too much mass to stop. It drains the field on its way in.
+    const impact={at:time,left,local,normal,collapse:left===0,deflect:!overload&&!e.debris,
       power:charge/capacity[u.rank],
       health:left/capacity[u.rank],seed:(u.shieldLog.length*.618+u.id*.137)%1};
     u.shieldLog.push(impact);
