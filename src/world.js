@@ -3,7 +3,7 @@ import {styles} from './styles.js';
 import {breach,moveBow} from './breach.js';
 import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
-import {careful,sway,traffic} from './traffic.js';
+import {careful,lean,sway,traffic} from './traffic.js';
 import {aftermath} from './aftermath.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
@@ -271,21 +271,29 @@ export function course(ship,t,p=ship.pos) {
   p.x += s*(at*rate+Math.sin(a)*5);
   p.z -= s*(at*rate*Math.sin(yaw)+8*Math.cos(a));
   p.y += Math.sin(a*1.14)*6;
-  const lean=ship.lane?sway(ship,t,p,velocity):null;
+  const swayed=ship.lane?sway(ship,t,p,velocity):null;
   if(p===ship.pos){
     orientation.set(.035*Math.cos(a)+steering.bank,yaw+(s<0?Math.PI:0)+.1*Math.sin(a)+steering.yaw,.045*Math.sin(a*1.14));
-    if(lean){
+    if(swayed){
       orientation.x+=lean.bank;orientation.y+=lean.yaw;
       if(lean.charge){
         // A ship that has lost its helm runs nose first into the crash.
-        const turn=Math.atan2(-velocity.z,velocity.x)-orientation.y;
-        orientation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*lean.charge;
-        orientation.z+=(Math.atan2(velocity.y,Math.hypot(velocity.x,velocity.z))-orientation.z)*lean.charge;
+        // It comes round the same way all through, also from nearly astern.
+        const from=orientation.y+(ship.ram.way??0),turn=Math.atan2(-lean.run.z,lean.run.x)-from;
+        lean.turn=(ship.ram.way??0)+Math.atan2(Math.sin(turn),Math.cos(turn));
+        orientation.y+=lean.turn*lean.charge;
+        orientation.z+=(Math.atan2(lean.run.y,Math.hypot(lean.run.x,lean.run.z))-orientation.z)*lean.charge;
       }
     }
     ship.rot.setFromEuler(orientation);
   }
   return p;
+}
+// Settle once which way a runaway turns: the way its last heading asks for.
+export function settleTurn(ship){
+  ship.ram.way=0;
+  course(ship,ship.ram.to);
+  ship.ram.way=lean.turn;
 }
 export function driftShip(ship,t){
   course(ship,Math.min(t,ship.die));
@@ -553,11 +561,11 @@ function salvos(w) {
     if(target.felled==='blast')continue;
     // A ship about to run wild takes the shot that costs it the helm.
     const last=target.ram?.from??target.die;
-    const gun = w.fleets[1-target.f.side].ships.find(u=>u.arrive+2<last-2&&u.die>target.die);
+    const gun = w.fleets[1-target.f.side].ships.find(u=>u.arrive+2<last-2&&u.die>target.die&&!(u.ram&&last>u.ram.from));
     if(gun) events.push({t:last-(gun.f.family?1.31:.56),end:last,gun,target,
       kind:gun.f.family?'lance':'rail',side:1,at:0,bias:.1,kill:true});
   }
-  return events.filter(e=>e.kill||!events.some(k=>k.kill&&e.gun===k.gun&&e.end+.55>k.t&&e.t<k.end+.55))
+  return events.filter(e=>e.kill||!(e.gun.ram&&e.end>e.gun.ram.from)&&!events.some(k=>k.kill&&e.gun===k.gun&&e.end+.55>k.t&&e.t<k.end+.55))
     .sort((a,b)=>a.t-b.t);
 }
 // A hunting wing fires on the squadron it is following. An escort screens

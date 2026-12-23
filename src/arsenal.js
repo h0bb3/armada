@@ -41,7 +41,7 @@ export function crosses(u,a,b){
 }
 export function arsenal(w,r){
   const added=[],p=vec(),dir=vec(),bow=vec();
-  const usable=(u,t)=>u.arrive+6<t&&u.die>t+1.5&&(u.systems?.guns.down??Infinity)>t+.5;
+  const usable=(u,t)=>u.arrive+6<t&&u.die>t+1.5&&!(u.ram&&t>u.ram.from-3)&&(u.systems?.guns.down??Infinity)>t+.5;
   for(const f of w.fleets){
     const pair=kits[f.family],foes=w.fleets[1-f.side].ships;
     const first=pair[1]==='swarm'&&f.plan==='swarm'?1:r()<.5?0:1;

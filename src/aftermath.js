@@ -1,7 +1,7 @@
 import {MathUtils,Vector3} from 'three';
-import {course,driftShip,timeEnd} from './world.js';
+import {course,driftShip,settleTurn,timeEnd} from './world.js';
 import {makeFracture} from './fracture.js';
-import {clearance} from './traffic.js';
+import {clearance,segA,segB} from './traffic.js';
 import {girth} from './girth.js';
 const {clamp}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
@@ -59,6 +59,8 @@ export function aftermath(w,r){
   contacts(w);
   correct(w);
   places.clear();
+  // A later blast may have claimed a ship before an earlier one reached it.
+  w.impacts=w.impacts.filter(e=>e.t<e.target.die);
   w.kills.sort((a,b)=>a.die-b.die);
   w.impacts.sort((a,b)=>a.t-b.t);
 }
@@ -70,10 +72,16 @@ function aim(a,b,t,delta){
   const ram=a.ram;a.ram=null;
   gapBetween(a,b,t,side);side.negate();
   axle.set(1,0,0).applyQuaternion(b.rot);
-  const along=clamp(delta.subVectors(a.pos,b.pos).dot(axle)/b.length,-.3,.3);
+  const middle=clamp(delta.subVectors(a.pos,b.pos).dot(axle)/b.length,-.3,.3);
   side.addScaledVector(axle,-side.dot(axle)).normalize();
-  const up=side.dot(deck.set(0,1,0).applyQuaternion(b.rot));
-  spot.copy(b.pos).addScaledVector(axle,along*b.length).addScaledVector(side,girth(b,along,up,Math.sqrt(Math.max(0,1-up*up))));
+  const up=side.dot(deck.set(0,1,0).applyQuaternion(b.rot)),across=Math.sqrt(Math.max(0,1-up*up));
+  // Some hulls are open in places. Steer for the nearest solid station.
+  let along=middle,wide=0;
+  for(const step of [0,.075,-.075,.15,-.15,.225,-.225]){
+    along=clamp(middle+step,-.38,.38);wide=girth(b,along,up,across);
+    if(wide>b.length*.045)break;
+  }
+  spot.copy(b.pos).addScaledVector(axle,along*b.length).addScaledVector(side,wide);
   delta.subVectors(spot,a.pos).normalize();
   const square=delta.dot(side)<-.6;
   delta.multiplyScalar(-.42*a.length).add(spot).sub(a.pos);
@@ -83,9 +91,10 @@ function aim(a,b,t,delta){
 // Blasts and bumps on the way have moved both ships since the plan was made.
 function correct(w){
   for(const {a,b,to} of w.rams){
-    aim(a,b,to,a.ram.delta);
+    aim(a,b,to,a.ram.delta);settleTurn(a);
     driftShip(b,to);driftShip(a,to);
     const e=w.impacts.find(e=>e.gun===a&&e.target===b&&e.kind==='ram'&&!e.scrape);
+    a.wake.copy(b.vel).lerp(a.vel,.16);
     e.source.copy(a.pos);e.contact.set(.46,0,0).multiplyScalar(a.length).applyQuaternion(a.rot).add(a.pos);
   }
 }
@@ -128,7 +137,7 @@ function planRams(w,r,held){
     }
     if(!best)continue;
     const {a,b,ram}=best,T=ram.to;
-    a.ram=ram;a.felled='ram';a.failure='magazine';makeFracture(a,r);
+    a.ram=ram;settleTurn(a);relieve(w,a,ram.from);a.felled='ram';a.failure='magazine';makeFracture(a,r);
     driftShip(b,T);driftShip(a,T);
     const run=a.vel.clone(),ratio=mass(a)/(mass(a)+mass(b));
     // The wreck stays with the hull it struck.
@@ -161,6 +170,7 @@ function shockwaves(w,r,held){
       const near=1-gap/reach,force=near**1.35*Math.min(1,(k.length/u.length)**.8);
       if(force<.07)continue;
       const at=T+.12+gap/(reach*1.5),away=toward.clone();
+      if(at>=Math.min(u.die,u.depart)-.05)continue;
       const rammed=k.ram?.target===u;
       const from=k.pos.clone();
       if(!rammed)impact(w,'blast',at,u,k,from,force,{drain:20+190*force});
@@ -181,27 +191,40 @@ function fell(w,u,t,r){
   if(!w.kills.includes(u))w.kills.push(u);
   makeFracture(u,r);
   w.raids=w.raids.filter(e=>!(e.target===u&&e.end>t));
+  relieve(w,u,t);
+}
+function relieve(w,u,t){
   for(const e of w.raids)if(e.gun===u&&e.end>t-1){
-    const other=u.f.ships.find(s=>s!==u&&s.arrive+1<e.t&&s.die>e.end+1&&(s.systems?.guns.down??Infinity)>e.end);
+    const other=u.f.ships.find(s=>s!==u&&s.arrive+1<e.t&&s.die>e.end+1&&!s.ram&&(s.systems?.guns.down??Infinity)>e.end);
     if(other)e.gun=other;
   }
 }
 
 // Ships without engines, and wrecks, can still drift into someone. Both
 // hulls take the blow and leave the place of contact.
+// How deep two hulls are in each other, by the outline of the plating.
+function overlap(a,b,t){
+  if(gapBetween(a,b,t)>0)return -1;
+  const reach=(u,x,y,at,sign)=>{
+    const n=at.clone().sub(u.pos),along=toward.dot(x),up=sign*toward.dot(y);
+    const side=Math.sqrt(Math.max(0,1-along*along-up*up)),round=Math.hypot(up,side)||1;
+    return Math.hypot(girth(u,n.dot(x)/u.length,up/round,side/round)*round,along*u.length*.16);
+  };
+  return reach(a,keel,deck,segA,1)+reach(b,keelB,deckB,segB,-1)-segA.distanceTo(segB);
+}
 function contacts(w){
   const ships=w.ships,open=new Map(),step=.5;
   for(let t=w.firstShot;t<w.finale+4;t+=step)for(let i=1;i<ships.length;i++)for(let j=0;j<i;j++){
     const a=ships[i],b=ships[j],key=i*1000+j;
     if(apart(a,b,t,0)||t<a.arrive+1||t<b.arrive+1||t>Math.min(a.depart,b.depart)||t>=a.die&&t>=b.die||t>Math.min(a.die,b.die)+14||(open.get(key)??-9)>t)continue;
     if(a.ram?.target===b||b.ram?.target===a)continue;
-    const deep=-gapBetween(a,b,t);
-    if(deep<.02*(a.length+b.length))continue;
+    const deep=overlap(a,b,t);
+    if(deep<.5)continue;
     const n=toward.clone(),spot=a.pos.clone().lerp(b.pos,a.length/(a.length+b.length));
     const wreck=t>=a.die||t>=b.die,share=mass(b)/(mass(a)+mass(b));
     // Look ahead: the push has to be enough for the whole encounter.
     let need=deep;
-    for(let s=t+1;s<t+12;s+=1)need=Math.max(need,-gapBetween(a,b,s));
+    for(let s=t+1;s<t+12;s+=1)need=Math.max(need,overlap(a,b,s));
     need=Math.min(need+4,40);
     driftShip(a,t);driftShip(b,t);
     const speed=a.vel.distanceTo(b.vel),power=clamp(.3+speed*.05+Math.min(a.length,b.length)/300,.3,.9);

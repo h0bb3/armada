@@ -73,6 +73,13 @@ async ({start,end,seek})=>{
     if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
   }
   for(const c of w.collisions)add(c.t,'collision',c.u);
+  for(const e of w.impacts){
+    if(e.t>=e.target.die)continue;
+    if(e.shield)add(e.t,'shield',e.target);
+    if(e.shield?.collapse)add(e.t,'collapse',e.target);
+    if(e.kind==='ram')add(e.t,'ram',e.target);
+    else if(!e.shield?.deflect&&e.power>.2)add(e.t,'buffet',e.target);
+  }
   for(const f of w.wells){
     const u=f.source,cut=f.miss?null:u.breach;
     add(f.t,'well',u);add(f.t+(f.weapon?3.05:.72),'implode',u);
@@ -83,7 +90,7 @@ async ({start,end,seek})=>{
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match
   // each onset to exactly one voice in the same frame and at the same point.
-  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter','rcs']);
+  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter','rcs','ram','buffet']);
   const rendered=new Map(),visualDue=new Map(),maxByKind={};
   w.onFlash=(kind,u,t,p)=>rendered.set(key(kind,u,t),{kind,t,p:p.clone()});
 
@@ -172,7 +179,7 @@ async ({start,end,seek})=>{
         const beam=cue.kind==='shot'&&(['lance','swarm','vortex','prism'].includes(cue.e.kind)&&cue.e.end>start||
           cue.e.kind==='driver'&&cue.e.t+2.4>start)||cue.kind==='charge'&&cue.e.t>start;
         if(beam&&!(offset>0))errors.push('beam restarted on seek '+id);
-        if(!first||!beam&&!['intake','crossing','warp','well','blast','implode','failure'].includes(cue.kind))
+        if(!first||!beam&&!['intake','crossing','warp','well','blast','ram','implode','failure'].includes(cue.kind))
           errors.push('replayed '+id);
         resumed.push(id);
       }else{
