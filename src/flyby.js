@@ -46,7 +46,7 @@ export function flybys(){
     }
     for(let i=eventIndex(events,t-5);i<events.length&&events[i].t<=t;i++){
       const shot=events[i],e=shot.e;
-      if(shot.kind!=='shot'||e.kind==='lance')continue;
+      if(shot.kind!=='shot'||['lance','arc','swarm','vortex'].includes(e.kind))continue;
       const q=(t-shot.t)/(e.end-e.t);
       if(q>=1||e.kind!=='missile'&&t>=e.end)continue;
       start.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,shot.i));

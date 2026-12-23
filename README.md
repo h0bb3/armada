@@ -6,7 +6,7 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Every link contains a seed. Copy it with the link beside the system name to replay the same encounter from the start. The timeline allows scrubbing, even while paused. Controls fade while watching and return on a tap or mouse movement.
 
-Click the sound button or press M to hear the battle. Fighter engines flare on launch. Guns alternate barrels across the deck and an electric beam sweeps from the moving muzzle across its target. A deflected shot rings off the shield, while a torpedo can tear through the hull. The sound of a collapsing reactor tightens into a brief hush before the pressure wave returns. The gravity torpedo has its own longer pull and release. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. All 44 effects are bundled with the viewer. Wide stereo blasts carry a centred low end. Turning sound on or scrubbing takes you straight to the action on screen.
+Click the sound button or press M to hear the battle. Fighter engines flare on launch. Guns alternate barrels across the deck and an electric beam sweeps from the moving muzzle across its target. A deflected shot rings off the shield, while a torpedo can tear through the hull. The sound of a collapsing reactor tightens into a brief hush before the pressure wave returns. The gravity torpedo has its own longer pull and release. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. All 56 effects are bundled with the viewer. Wide stereo blasts carry a centred low end. Turning sound on or scrubbing takes you straight to the action on screen.
 
 | Input | Action |
 | --- | --- |
@@ -30,9 +30,18 @@ The star sets the colour of the key light. A planet casts more reflected light a
 
 The fleets use different hull construction, armour, gun mounts and weapons. Six independently mounted turrets train on their targets. The barrels elevate and recoil separately from the rotating base. Each turret checks both bores against its own hull and the swept volume of neighbouring guns before firing. A ray through the plating determines where a shot lands. An ammunition rack can set off a succession of secondary blasts, an engine vents plasma and a failing warp core can collapse into a short-lived gravity well. Each large hull is partitioned into 20 zones. A blast can peel away one bank of engines, shear off the bridge or scatter several decks while the keel stays intact. The pressure front tears loose light plating first. Secondary blasts and venting gases can throw tumbling fragments off course. Fragments keep drifting until the battle ends or a well swallows them.
 
-In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the turret salvo at 0:18 and a rail round glance off the carrier's shield at 0:22. The field only lights up when struck. Sustained fire can collapse it, leaving the armour exposed until the generator recovers. Torpedoes penetrate the field.
+In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the turret salvo at 0:18 and a rail round glance off the carrier's shield at 0:22. The field is a shell of glass plates that only lights up when struck. A slug drives the nearest plates in and makes them ring. Energy soaks in and spreads from rim to rim in the attacker's colour. As the charge drains, the plates burn red, crack and drop out. Sustained fire shatters the whole shell, starting at the breach, and leaves the armour exposed until the generator lays the plates down again. Torpedoes penetrate the field.
 
 At 0:55 a gravity torpedo tears guns off the deck and cuts through the barrels of neighbouring mounts. Watch the bow drift away as the lens fades. A drive collapses around 1:48 and the carrier's magazine detonates at 2:37. In [Vesper](https://h0bb3.github.io/armada/?seed=vesper), a glancing strike at 0:51 exposes a curved wall of molten decks and venting gas. The director slows down for major losses. VR uses a physical sphere and glow for the gravity well. Screen views also get gravitational lensing, depth-aware lens flares and a five-level bloom pass.
+
+Each fleet also brings one or two heavy weapons to suit its hulls. Their mix, timing and targets come from the seed.
+
+| Weapon | Fleet | Look for |
+| --- | --- | --- |
+| Mass driver | Kinetic | Hoops race along the hull for 1.7 seconds before a slug goes straight through the target |
+| Drone swarm | Kinetic | 36 drones circle a ship, strafe it and dive in packs |
+| Arc | Energy | Lightning jumps between up to five ships |
+| Plasma ring | Energy | A slow, rolling ring grows on its way and folds around the hull |
 
 Cruisers lead pairs of destroyers around the flanks. Fighters screen the carriers or pursue enemy escorts. Ship sections concentrate fire while their command links hold. Battleships and carriers turn broadside, dodge incoming torpedoes and withdraw after critical damage.
 

@@ -2,6 +2,8 @@ import * as T from 'three';
 import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
+import {mountPoint,vortexPosition,crosses} from './arsenal.js';
+import {fired,transform} from './fireControl.js';
 
 const blur=`
 varying vec2 vUv;
@@ -291,12 +293,58 @@ function buildTimeline(w,rand){
   return {segments,departStart};
 }
 
+// Give the heavy weapons a shot of their own inside the ordinary passages.
+// Runs after every draw from the camera stream: the shots around it keep the
+// movement they have always had, including where one is split in two.
+const showTime={driver:[2.2,3.3],arc:[1.15,2.5],vortex:[1.5,2.3],swarm:[-9,2.2]};
+function showcase(w,segments,choices,view){
+  const plain=new Set(['pass','duel','wide','dawn']),used=new Map();
+  const deaths=w.kills.filter(k=>k.rank>=3).map(k=>[k.die-2.9,k.die+(k.failure==='core'?5.1:3.6)]);
+  const raids=(w.highlights??[]).map(h=>[h.t-.2,h.end+3.6]);
+  const well=w.wells.find(f=>f.weapon);
+  if(well)raids.push([well.t-2.4,well.t+7.4]);
+  const taken=[...deaths,...raids],picked=[];
+  const options=(w.heavy??[]).filter(e=>e.hit&&fired(e)&&e.target.rank>1).map(e=>{
+    const [before,after]=showTime[e.kind];
+    const start=e.kind==='swarm'?Math.max(e.t+.6,e.end-4.3):e.t-before;
+    const hops=e.kind==='arc'?w.events.filter(o=>o.kind==='arc'&&o.gun===e.gun&&o.until===e.until&&fired(o)).length:0;
+    const value=e.target.rank+(e.shield?.collapse?1.4:0)+(e.shield&&!e.shield.collapse?.5:0)+hops*.8+e.gun.rank*.3;
+    return {e,start,end:e.end+after,value};
+  });
+  while(picked.length<6&&options.length){
+    let best=null,score=-Infinity;
+    for(const o of options){
+      const i=segments.findIndex(s=>s.start<=o.start&&s.end>=o.end);
+      if(i<0||!plain.has(segments[i].shot)||o.start<9)continue;
+      if(taken.some(([a,b])=>o.start<b&&o.end>a)||picked.some(p=>o.start<p.end+7&&o.end>p.start-7))continue;
+      const value=o.value-3*(used.get(o.e.kind)??0);
+      if(value>score){score=value;best=o;}
+    }
+    if(!best)break;
+    // Test the staging from either flank. Drop shots with no clear view.
+    options.splice(options.indexOf(best),1);
+    const clear=view(best);
+    if(!clear)continue;
+    best.flank=clear;
+    used.set(best.e.kind,(used.get(best.e.kind)??0)+1);picked.push(best);
+  }
+  for(const o of picked){
+    const i=segments.findIndex(s=>s.start<=o.start&&s.end>=o.end),old=segments[i],choice=choices[i];
+    const from=old.from??old.start,to=old.to??old.end;
+    // No scraps shorter than a proper shot on either side.
+    const start=o.start-old.start<3?Math.max(old.start,o.start-3):o.start,end=old.end-o.end<3?old.end:o.end;
+    const parts=[],kept=[];
+    if(start>old.start){parts.push({...old,from,to,end:start});kept.push(choice);}
+    parts.push({start,end,shot:'heavy',side:o.e.gun.f.side});
+    kept.push({...choice,raid:null,lead:null,heavy:o.e,flank:o.flank,end});
+    if(end<old.end){parts.push({...old,from,to,start:end});kept.push(choice);}
+    segments.splice(i,1,...parts);choices.splice(i,1,...kept);
+  }
+}
 // Pure time-based camera tracks make a shared link reproducible.
 export function director(w) {
   const rand=random(w.seed+'/camera');
   const {segments,departStart}=buildTimeline(w,rand);
-  const cuts=segments.map(s=>s.start);
-  const shots=segments.map(s=>s.shot);
   const choices=segments.map(s=>({
     u:rand(),side:s.side,bank:rand.range(-.085,.085),
     raid:s.raid||w.highlights?.find(e=>e.end>=s.start&&e.end<s.end)||null,
@@ -314,11 +362,90 @@ export function director(w) {
   const openStyle=openStyles[hash(w.seed+'/opening-v2')%openStyles.length];
   const openShift=rand.range(-.07,.07),openZoom=rand.range(.90,1.14),openFlip=rand()<.5?1:-1;
   const dawnFlip=rand()<.5?1:-1;
+  const up=vec(0,1,0),lerp=T.MathUtils.lerp;
   const look=vec(),p=vec(),ahead=vec(),other=vec(),temp=vec();
+  const axis=vec(),flank=vec(),ring=vec();
+  // One staging per weapon, all from the geometry of the actual shot.
+  function weapon(e,t,narrow,s){
+    const {gun,target}=e,wide=1+.55*narrow,L=target.length;
+    if(e.kind==='driver'){
+      if(t<e.end+.42){
+        // Over the shooter's quarter: hoops along the hull, target ahead.
+        const x=clamp((t-e.t)/2.2+1,0,1.2);
+        onHull(gun,(-.74+.1*x)*wide,(.36-.05*x)*wide,s*(.56-.1*x)*wide,p);
+        onHull(gun,.3,.02,0,look);
+        look.lerp(target.pos,.1);
+        return {mode:'heavy-gun',fov:55+13*narrow,roll:-.05*s*x};
+      }
+      // Then the wound, looking back up the glowing track.
+      const x=clamp((t-e.end-.42)/2.9,0,1);
+      axis.subVectors(gun.pos,target.pos).normalize();
+      flank.crossVectors(axis,up).normalize();
+      p.copy(target.pos).addScaledVector(axis,L*(.46-.12*x)*wide).addScaledVector(flank,s*L*(1.02+.1*x)*wide).addScaledVector(up,L*.3*wide);
+      look.copy(e.hit.end).lerp(target.pos,.5).addScaledVector(axis,L*.12);
+      return {mode:'heavy-hit',fov:49+13*narrow,roll:.05*s*(1-x)};
+    }
+    axis.subVectors(target.pos,gun.pos);
+    const D=axis.length();axis.divideScalar(D);flank.crossVectors(axis,up).normalize();
+    if(e.kind==='arc'){
+      const x=clamp((t-e.t+1.15)/3.6,0,1);
+      look.copy(gun.pos).lerp(target.pos,.77);
+      p.copy(look).addScaledVector(flank,s*(D*.52+L*.46)*wide*(1-.12*x)).addScaledVector(axis,-D*.14).addScaledVector(up,(D*.2+L*.12)*wide);
+      return {mode:'heavy-arc',fov:50+13*narrow,roll:.045*s*(x*2-1)};
+    }
+    if(e.kind==='vortex'){
+      // Roll out with the ring and let the target grow behind it.
+      const q=clamp((t-e.t)/(e.end-e.t),0,1),late=smoothstep(t,e.end,e.end+2.2);
+      if(t<e.t)transform(gun,mountPoint(e,ring),ring);
+      else vortexPosition(e,e.hit.launch,e.hit.end,Math.min(t,e.end),ring);
+      const near=lerp(gun.length*.42+16,L*.72+26,q);
+      p.copy(ring).addScaledVector(flank,s*near*wide*(1+.22*late)).addScaledVector(axis,-near*(.5-.34*q)*wide).addScaledVector(up,near*(.3+.12*late)*wide);
+      look.copy(ring).lerp(target.pos,.12+.2*q+.2*late);
+      return {mode:'heavy-ring',fov:52+13*narrow,roll:-.05*s*(1-q)};
+    }
+    const x=clamp((t-e.end+4.3)/6.5,0,1),a=.75+x*.85;
+    p.set(-Math.cos(a)*.98,.34+.1*x,s*Math.sin(a)*.98).multiplyScalar(L*wide).applyQuaternion(target.rot).add(target.pos);
+    onHull(target,.08*x,.02,0,look);
+    return {mode:'heavy-swarm',fov:49+13*narrow,roll:.05*s*(1-2*x)};
+  }
+  function clearView({e,start,end}){
+    let best=0,least=1.5;
+    const times=[.08,.3,.5,.7,.92].map(f=>start+(end-start)*f).concat(e.t-.2,e.end+.05,e.end+.6);
+    for(const s of [e.side,-e.side]){
+      let cost=0;
+      for(const t of times){
+        for(const u of w.ships)driftShip(u,t);
+        for(const narrow of [0,.85]){
+          weapon(e,t,narrow,s);
+          const struck=t>=e.end;
+          if(struck&&e.kind!=='arc'){
+            // The contact must face the lens.
+            ring.copy(e.hit.normal).applyQuaternion(e.target.rot);
+            if(ring.dot(axis.subVectors(p,e.hit.end).normalize())<-.12)cost+=.5;
+          }
+          for(const u of w.ships){
+            if(t<u.arrive||t>u.depart)continue;
+            // Sections of a large wreck drift apart slowly.
+            if(t>u.die+1.5){
+              if(u.rank>2&&t<u.die+60&&p.distanceTo(u.pos)<u.length*.62)cost+=2;
+              continue;
+            }
+            if(p.distanceTo(u.pos)<u.length*.72&&crosses(u,p,ring.copy(p).addScaledVector(up,.01)))cost+=2;
+            else if(u.rank>1&&u!==e.gun&&u!==e.target&&crosses(u,p,look))cost+=.35;
+          }
+        }
+      }
+      if(cost<least){least=cost;best=s;}
+    }
+    return best;
+  }
+  showcase(w,segments,choices,clearView);
+  const cuts=segments.map(s=>s.start);
+  const shots=segments.map(s=>s.shot);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=shots[i];
-    const u=clamp((t-seg.start)/Math.max(.001,seg.end-seg.start),0,1);
+    const from=seg.from??seg.start,u=clamp((t-from)/Math.max(.001,(seg.to??seg.end)-from),0,1);
     const opts=choices[i],viewSide=opts.side;
     const fleet=w.fleets[viewSide], enemy=w.fleets[1-viewSide];
     const flagship=fleet.ships[0],foe=enemy.ships[0];
@@ -425,6 +552,8 @@ export function director(w) {
         }
         mode='gravity';
       }
+    }else if(shot==='heavy'){
+      ({mode,fov,roll}=weapon(opts.heavy,t,narrow,opts.flank));
     }else if(kill || shot==='end'){
       const ship=kill||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
@@ -530,7 +659,7 @@ export function director(w) {
         inv.copy(ship.rot).invert();
         // Keep a foreground carrier from masking the reactor or the
         // torpedo. A fixed adjustment for the shot avoids camera bobbing.
-        if((m||well||mode==='system')&&ship!==m&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
+        if((m||well||choices[i].heavy||mode==='system')&&ship!==m&&ship!==choices[i].heavy?.gun&&ship!==choices[i].heavy?.target&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
           for(let f=.12;f<=.82;f+=.077){
             sight.lerpVectors(p,look,f).sub(ship.pos).applyQuaternion(inv);
             if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?.283:.192)+3)continue;
@@ -578,5 +707,5 @@ export function director(w) {
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     return choices[i].lead;
   }
-  return {update,speed:t=>battleSpeed(w,t),subject,cuts,shots};
+  return {update,speed:t=>battleSpeed(w,t),subject,cuts,shots,heavy:choices.map(c=>c.heavy??null)};
 }

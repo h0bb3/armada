@@ -1,7 +1,15 @@
 // The first round carries the recoil. Subsequent tracers get a much
 // shorter report so each barrel is audible inside a rolling broadside.
+// Fixed heavy weapons. Three strikes in close succession share headroom.
+const arsenal={
+  charge:{driver:['drivercharge',.62,1.7],arc:['arccharge',.36,.62],vortex:['vortexcharge',.5,1.05]},
+  shot:{driver:['driver',1.12],arc:['arcbolt',.78],vortex:['vortex',.74],swarm:['swarm',.6]},
+  hit:{driver:['driverhit',.88],arc:['archop',.44],vortex:['vortexhit',.92],swarm:['rack',.3,.46]}
+};
 export function effect(cue){
   const {kind,unit:u,e,i,field}=cue;
+  const heavy=arsenal[kind]?.[e?.kind];
+  if(heavy)return kind==='shot'&&(e.kind==='swarm'||e.kind==='vortex')?[...heavy,e.end-e.t]:heavy;
   switch(kind){
     case 'shot': {
       const power=e.featured?.92:e.kill||e.kind==='gravity'?.88:e.cover||e.system?.72:
@@ -24,7 +32,11 @@ export function effect(cue){
         e.system||e.kill||e.featured?.59:e.gun.rank?.36:.14,e.gun.rank?.51:.2];
     case 'burst':return ['fighter',.24,.49];
     case 'shield':return ['shield',e.cover?.83:e.gun.rank?.47:.17,e.cover?.65:.35];
-    case 'collapse':return ['collapse',.87];
+    // Large fields break up plate by plate, over the original pressure hit.
+    case 'collapse':return u.rank>1?['shatter',.66+.09*u.rank]:['collapse',.62];
+    case 'reboot':return ['reboot',.1+.035*u.rank];
+    case 'strafe':return ['needle',.17,.116];
+    case 'drone':return ['fighter',.24,.5];
     case 'failure':return [cue.system==='drive'?'drive':'failure',.92];
     case 'blast':
       if(u.breakup.core)return ['reactor',1.12,1.98];

@@ -1,6 +1,7 @@
 import {makeFracture,moveParts} from './fracture.js';
 import {breach,moveBow} from './breach.js';
 import {tactics,steer,orders,disrupted} from './tactics.js';
+import {arsenal} from './arsenal.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
@@ -235,6 +236,7 @@ export function makeWorld(seed) {
   intercepts(world);
   batteries(world);
   smallCraftCombat(world,random(seed+'/smallcraft-fire'));
+  arsenal(world,random(seed+'/arsenal'));
   return world;
 }
 const orientation = new Euler(0,0,0,'YXZ');

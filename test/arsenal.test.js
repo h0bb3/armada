@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Color,PerspectiveCamera} from 'three';
+import {makeWorld,stepWorld,vec} from '../src/world.js';
+import {prepareFire,fired} from '../src/fireControl.js';
+import {cannon,design} from '../src/hulls.js';
+import {bindGuns} from '../src/turretDamage.js';
+import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition} from '../src/arsenal.js';
+import {plateShell} from '../src/plates.js';
+import {battleEvents,soundPosition} from '../src/eclipse.js';
+import {effect} from '../src/audio/design.js';
+import {director} from '../src/cinema.js';
+
+function equip(seed){
+  const w=makeWorld(seed);
+  for(const f of w.fleets){
+    f.color=new Color(f.light);
+    const battery=cannon(f);
+    for(let i=0;i<5;i++){
+      const m=design(w,f,i);
+      m.pivots=m.mounts.map(a=>vec(...a));m.barrel=battery.barrel;
+      for(const u of [...f.ships,...f.wings].filter(m=>m.rank===i)){u.model=m;u.orders=[];u.strikes=[];bindGuns(u,battery);}
+    }
+  }
+  prepareFire(w,0);
+  return w;
+}
+const worlds=new Map(),battle=seed=>worlds.get(seed)??worlds.set(seed,equip(seed)).get(seed);
+const SEEDS=['arcturus','orion','kepler'];
+
+test('heavy weapons follow the fleet style, repeat per seed and vary between battles',()=>{
+  const mixes=new Set(),fielded=new Set();
+  for(let i=0;i<14;i++){
+    const w=makeWorld('arsenal-'+i),again=makeWorld('arsenal-'+i);
+    const brief=w=>w.events.filter(e=>heavy.has(e.kind)).map(e=>[e.t,e.end,e.kind,e.gun.id,e.target.id,e.seed]);
+    assert.deepEqual(brief(w),brief(again));
+    for(const f of w.fleets){
+      assert.ok(f.heavy.length&&f.heavy.every(k=>kits[f.family].includes(k)));
+      f.heavy.forEach(k=>fielded.add(k));
+    }
+    assert.ok(w.heavy.length>=6&&w.heavy.length<=40,'shots '+w.heavy.length);
+    for(const e of w.heavy){
+      assert.ok(kits[e.gun.f.family].includes(e.kind)&&e.target.f!==e.gun.f);
+      assert.ok(e.t>w.firstShot&&e.end>e.t&&e.end<e.target.die);
+    }
+    mixes.add(w.fleets.map(f=>f.heavy.join()).join('/'));
+  }
+  assert.equal(fielded.size,4);
+  assert.ok(mixes.size>5);
+});
+
+test('lightning hops never strike the same ship twice and end together',()=>{
+  let hops=0;
+  for(const seed of SEEDS){
+    const w=battle(seed);
+    for(const e of w.events.filter(e=>e.kind==='arc'&&e.hop)){
+      hops++;
+      assert.ok(e.from.kind==='arc'&&e.from.hop===e.hop-1&&e.from.t<e.t);
+      const line=[];
+      for(let o=e;o;o=o.from)line.push(o.target);
+      assert.equal(new Set(line).size,line.length);
+      assert.equal(e.until,e.from.until);
+      if(e.blocked)continue;
+      assert.ok(e.hit.launch.distanceTo(e.from.hit.end)<1e-9);
+    }
+    for(const e of w.events.filter(e=>e.kind==='arc'&&!e.hop))assert.ok(Math.abs(e.until-e.t-arcHold)<1e-9);
+  }
+  assert.ok(hops>5);
+});
+
+test('drones and rings start at their mounts, reach the target and are pure functions of time',()=>{
+  const p=vec(),q=vec();
+  let drones=0;
+  for(const seed of SEEDS)for(const e of battle(seed).events.filter(e=>fired(e)&&(e.kind==='swarm'||e.kind==='vortex'))){
+    const {launch,end}=e.hit;
+    stepWorld(battle(seed),e.end);
+    if(e.kind==='vortex'){
+      assert.ok(vortexPosition(e,launch,end,e.t,p).distanceTo(launch)<1e-6);
+      assert.ok(vortexPosition(e,launch,end,e.end,p).distanceTo(end)<1e-6);
+      continue;
+    }
+    for(let k=0;k<packSize;k++){
+      const [born,done]=droneTime(e,k);
+      assert.ok(dronePosition(e,launch,end,done,k,p).distanceTo(end)<1e-6);
+      dronePosition(e,launch,end,e.end-1,k,p);dronePosition(e,launch,end,born,k,q);
+      assert.ok(dronePosition(e,launch,end,e.end-1,k,q).equals(p));
+      assert.ok(droneLost(e,k)<=1&&(droneLost(e,k)===1||droneLost(e,k)>.4));
+      for(const t of strafes(e,k)){
+        const beat=strafing(e,k,t);
+        assert.ok(t>born&&t<done&&Math.min(beat,1-beat)<1e-6);
+      }
+      drones++;
+    }
+  }
+  assert.ok(drones>20);
+});
+
+test('every visible strike has one sound at its own time and place',()=>{
+  const p=vec();
+  for(const seed of SEEDS){
+    const w=battle(seed),cues=battleEvents(w);
+    for(const e of w.events.filter(e=>heavy.has(e.kind)&&fired(e))){
+      const mine=cues.filter(c=>c.e===e);
+      const lead=!e.hop&&!e.pack;
+      assert.equal(mine.filter(c=>c.kind==='shot').length,lead?1:0);
+      assert.equal(mine.filter(c=>c.kind==='charge').length,lead&&chargeTime[e.kind]?1:0);
+      const strikes=mine.filter(c=>c.kind==='hit');
+      assert.equal(strikes.length,e.kind==='arc'&&!e.hop?0:1);
+      stepWorld(w,e.end);
+      for(const c of mine){
+        const [name,level]=effect(c);
+        assert.ok(name&&level>0);
+        assert.ok(Number.isFinite(soundPosition(c,p).lengthSq()));
+      }
+    }
+    const down=w.ships.filter(u=>u.rank>1).flatMap(u=>u.reboots);
+    assert.equal(cues.filter(c=>c.kind==='reboot').length,down.length);
+  }
+});
+
+test('the shield shell is closed, mostly hexagonal and coarser on escorts',()=>{
+  for(const n of [170,620]){
+    const radii=vec(.615,.24,.425),shell=plateShell(radii,n),plates=new Map();
+    for(let i=0;i<shell.centre.length;i+=9){
+      const key=shell.centre.slice(i,i+3).join();
+      plates.set(key,(plates.get(key)??0)+1);
+      assert.ok(Math.abs(vec(...shell.centre.slice(i,i+3)).divide(radii).length()-1)<1e-5);
+    }
+    assert.equal(plates.size,n);
+    assert.ok([...plates.values()].every(k=>k>=4&&k<=9));
+    assert.ok([...plates.values()].filter(k=>k===6).length>n*.6);
+  }
+});
+
+test('the director shows heavy weapons that fire and leaves the other shots in place',()=>{
+  let shown=0;
+  for(const seed of SEEDS){
+    const w=battle(seed),d=director(w),camera=new PerspectiveCamera(50,1.8,.16,9000);
+    for(const [i,e] of d.heavy.entries()){
+      if(!e)continue;
+      shown++;
+      assert.equal(d.shots[i],'heavy');
+      assert.ok(fired(e)&&d.cuts[i]<e.end&&d.cuts[i+1]>e.end+1);
+      stepWorld(w,e.end+.1);d.update(camera,e.end+.1);
+      const at=vec().copy(e.kind==='swarm'?e.target.pos:e.hit.end);
+      if(e.kind==='driver')continue;
+      camera.updateMatrixWorld();at.project(camera);
+      assert.ok(Math.abs(at.x)<1&&Math.abs(at.y)<1&&at.z<1,seed+' '+e.kind+' in frame');
+    }
+    assert.ok(d.cuts.every((t,i)=>!i||t-d.cuts[i-1]>2));
+  }
+  assert.ok(shown>=4);
+});

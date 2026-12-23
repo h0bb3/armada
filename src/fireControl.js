@@ -2,12 +2,13 @@ import * as T from 'three';
 import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
 import {removed} from './breach.js';
 import {shields} from './shields.js';
+import {heavy,mountPoint} from './arsenal.js';
 
 const ray=new T.Ray(),a=vec(),b=vec(),c=vec(),p=vec(),dest=vec(),pivot=vec(),dir=vec();
 const forward=vec(1,0,0),nose=vec(.46,0,0),inv=new T.Quaternion();
 // The renderer and sound must agree even when a reserved salvo is cancelled.
 export function fired(e){
-  return e.hit&&!e.blocked&&e.gun.die>=e.t&&e.target.die>=e.end;
+  return e.hit&&!e.blocked&&e.gun.die>=e.t&&e.target.die>=e.end&&(!e.from||fired(e.from));
 }
 export const missileCount=e=>e.system?1:e.gun.rank>=3?5:e.gun.rank?3:2;
 export const missileSpacing=.043;
@@ -109,9 +110,27 @@ export function clearShot(model,index,vector){
   }
   return true;
 }
+// Fixed mounts and hops never claim a turret or its place in the queue.
+function resolveHeavy(e){
+  const target=pose(e.target,e.end),local=vec(),normal=vec();
+  let launch;
+  if(e.from){
+    resolve(e.from);
+    if(!e.from.hit){e.blocked=true;return;}
+    launch=e.from.hit.end.clone();
+  }else{
+    const from=pose(e.gun,e.t),mount=mountPoint(e,vec());
+    if(removed(from,mount,e.end)){e.blocked=true;return;}
+    launch=transform(from,mount,mount);
+  }
+  trace(target,launch,e.at,e.bias,{local,normal},e.end);
+  e.hit={local,normal,localB:local.clone(),normalB:normal.clone(),end:transform(target,local,vec()),
+    launch,mount:-1,twin:vec()};
+}
 function resolve(e){
   if(e.hit||e.blocked)return;
   if(e.gun.systems&&(e.kind==='lance'?e.end:e.t)>=e.gun.systems.guns.down){e.blocked=true;return;}
+  if(heavy.has(e.kind)){resolveHeavy(e);return;}
   for(const previous of e.overlap||[])resolve(previous);
   const from=pose(e.gun,e.t),target=pose(e.target,e.end);
   const local=vec(),normal=vec(),normalB=vec(),localB=vec();
@@ -185,7 +204,7 @@ function resolve(e){
 function reserve(w){
   const log=new Map();
   for(const e of w.events){
-    if(!e.gun.rank)continue;
+    if(!e.gun.rank||heavy.has(e.kind))continue;
     const pending=(log.get(e.gun)||[]).filter(o=>o.end+3.1>=e.t);
     e.overlap=pending;
     log.set(e.gun,[...pending,e]);
@@ -204,10 +223,10 @@ export function prepareFire(w,t){
     if(e.blocked)continue;
     if(e.gun.rank&&e.hit.mount>=0&&e.t-1.6<=t&&t<=e.end+1.48)e.gun.orders.push(e);
     if(e.shield?.deflect||e.miss)continue;
-    if(e.kind==='ion'&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
+    if((e.kind==='ion'||e.kind==='arc'||e.kind==='vortex')&&t>=e.end&&t<e.end+3.1)e.target.ion=(t-e.end)*.77+.001;
     if(!e.field&&e.target.rank&&t>=e.end&&!removed(e.target,e.hit.localB,t)){
       if(t<e.end+7.5)e.target.strikes.push(e);
-      if(e.kind!=='ion'&&e.kind!=='bolt'){
+      if(e.kind!=='ion'&&e.kind!=='bolt'&&e.kind!=='arc'){
         e.heat=Math.exp(-(t-e.end)*.137)*(1-smoothstep(t-e.end,14,18));
         e.target.wounds.unshift(e);
       }

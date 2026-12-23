@@ -33,7 +33,7 @@ async function start(){
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test');
-  let resumeUntil=0;
+  let resumeUntil=0,pin=null;
   const stats={};
   function resize(){
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
@@ -53,7 +53,9 @@ async function start(){
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
-    ships=armada(scene,w,renderer,noise);fx=effects(scene,w,noise);dir=director(w);t=0;
+    ships=armada(scene,w,renderer,noise);fx=effects(scene,w,noise);
+    // Resolve every shot first. The director only cuts to guns that fire.
+    prepareFire(w,0);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
     prev=0;warmup=4;timing=frames=0;toggle(false);
   }
@@ -86,7 +88,7 @@ async function start(){
     if(t>=timeEnd)next();
     stepWorld(w,t);
     prepareFire(w,t);
-    mode=ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
+    mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
     if(!xr)eye.updateWorldMatrix(true,false);
     const low=scale<.83||small||xr;
     renderer.info.reset();
@@ -132,7 +134,9 @@ async function start(){
   if(manual||query.has('bench')){
     window.armada={stats,metrics,gpu,
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
-      next,get world(){return w;},eye,renderer,audio,ui};
+      next,get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
+      // Test only: a scripted camera for close inspection of one event.
+      pin(f){if(manual)pin=f;}};
   }
   if(manual){draw(0);$('splash').hidden=true;}
   else renderer.setAnimationLoop(draw);

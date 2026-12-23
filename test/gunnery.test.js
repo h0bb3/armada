@@ -8,6 +8,7 @@ import {cannon,design} from '../src/hulls.js';
 import {removed} from '../src/breach.js';
 import {bindGuns,looseGun} from '../src/turretDamage.js';
 import {strength} from '../src/shields.js';
+import {heavy} from '../src/arsenal.js';
 import {deckZone,integrity,disrupted} from '../src/tactics.js';
 
 function equip(w){
@@ -55,7 +56,7 @@ test('rotating races stay level, bores track the target and obstructed turrets h
     const w=makeWorld(seed);equip(w);
     let ready=0,held=0;
     for(const e of w.events){
-      if(!e.gun.rank||e.kind==='gravity'||e.kind==='missile')continue;
+      if(!e.gun.rank||e.kind==='gravity'||e.kind==='missile'||heavy.has(e.kind))continue;
       stepWorld(w,e.t);prepareFire(w,e.t);
       if(e.blocked){held++;assert.equal(e.hit,undefined);continue;}
       const ship=e.gun,i=e.hit.mount;

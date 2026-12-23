@@ -1,15 +1,17 @@
 import * as T from 'three';
-import {vec,course} from './world.js';
+import {vec,course,timeEnd} from './world.js';
+import {plateLayer} from './plates.js';
 
 const capacity=[0,35,56,89,138];
-const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39};
-const delay=4.5, refill=25;
+const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6};
+const delay=4.5, refill=25, restart=.23;
+const shells=[vec(.61,.212,.274),vec(.615,.24,.425)];
 export function strength(u,t){
   if(t>=u.systems?.shield.down)return 0;
   const max=capacity[u.rank],last=u.shieldLog.findLast(h=>h.at<=t);
   if(!last)return max;
   const charge=Math.min(max,last.left+Math.max(0,t-last.at-delay)*max/refill);
-  return last.left===0&&charge<max*.23?0:charge;
+  return last.left===0&&charge<max*restart?0:charge;
 }
 
 // Solve the incoming ray against the ellipsoid in hull coordinates. Preserve
@@ -30,7 +32,7 @@ export function contact(u,from,towards,local,normal){
 export function shields(w){
   for(const u of w.ships){
     u.shieldLog=[];
-    u.fieldSize=u.f.family?vec(.615,.24,.425):vec(.61,.212,.274);
+    u.fieldSize=shells[u.f.family];
   }
   // Hull and weapon traces are immutable. Resolve in *impact* order once,
   // so a late seek never grants free charge or counts a blocked salvo.
@@ -40,7 +42,8 @@ export function shields(w){
     const generator=e.system==='shield'&&e.end===u.systems.shield.down;
     if(!u.rank||!e.hit||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||e.t>=e.gun.die)continue;
     const time=at(e),charge=strength(u,generator?time-1e-6:time);
-    const overload=generator||e.kill||e.kind==='gravity';
+    // A mass driver slug keeps going when it breaks the field.
+    const overload=generator||e.kill||e.kind==='gravity'||e.kind==='driver'&&charge<=drain.driver;
     if(!charge&&!overload)continue;
     const target={...u,pos:vec(),rot:new T.Quaternion(),vel:vec()};
     course(target,time);
@@ -52,83 +55,41 @@ export function shields(w){
     }
     const left=overload?0:Math.max(0,charge-drain[e.kind]);
     const impact={at:time,left,local,normal,collapse:left===0,deflect:!overload,
-      power:charge/capacity[u.rank]};
+      power:charge/capacity[u.rank],
+      health:left/capacity[u.rank],seed:(u.shieldLog.length*.618+u.id*.137)%1};
     u.shieldLog.push(impact);
     if(charge)e.shield=impact;
   }
+  // A field that went down comes back once the charge passes the threshold.
+  for(const u of w.ships){
+    u.reboots=u.shieldLog.filter(h=>h.collapse&&h.power>0).map(h=>h.at+delay+restart*refill)
+      .filter(t=>t<Math.min(u.die,u.depart,u.systems?.shield.down??Infinity,timeEnd)-1&&!u.shieldLog.some(h=>h.at>t-delay-restart*refill&&h.at<t));
+  }
 }
 
-// One instanced draw for all active ripples. The honeycomb lies in the
-// tangent plane at impact. Its pitch stays constant in ship space.
-const vertexShader=`
-attribute vec3 strike,ink,radii;
-attribute vec4 wave;
-varying vec3 vInk,point,impact,axis;
-varying vec4 pulse;
-void main(){
-  point=position*radii;impact=strike;axis=normalize(strike/(radii*radii));
-  vInk=ink;pulse=wave;
-  gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(point,1.);
-}`;
-const fragmentShader=`
-varying vec3 vInk,point,impact,axis;
-varying vec4 pulse;
-uniform float intensity;
-void main(){
-  vec3 delta=point-impact;
-  float d=length(delta),age=pulse.x,broken=pulse.y;
-  float reach=.038+sqrt(age)*mix(.44,1.14,broken);
-  float tail=1.-smoothstep(.0,.32,reach-d);
-  float rim=mix(1.-smoothstep(.12,.36,reach),1.,broken);
-  float edge=(1.-smoothstep(.0,.057,abs(reach-d)))*rim;
-  float field=(1.-smoothstep(reach,reach+.036,d))*(.21+(.14+.39*rim)*tail+.48*edge);
-  if(field<.001)discard;
-  vec3 ref=abs(axis.y)<.9?vec3(0.,1.,0.):vec3(0.,0.,1.);
-  vec3 x=normalize(cross(axis,ref)),y=cross(axis,x);
-  vec2 uv=vec2(dot(delta,x),dot(delta,y))*32.;
-  vec2 cell=vec2(1.,1.73205);
-  vec2 a=mod(uv+.5*cell,cell)-.5*cell,b=mod(uv,cell)-.5*cell;
-  vec2 f=dot(a,a)<dot(b,b)?a:b;
-  float id=fract(sin(dot(floor((uv-f)*2.+.5),vec2(11.13,71.73)))*4375.1);
-  f=abs(f);
-  float h=.5-max(f.x,dot(f,vec2(.5,.866025)));
-  float aa=clamp(fwidth(h),.012,.17);
-  float seam=1.-smoothstep(.016,.038+aa,h);
-  float flicker=.67+.33*sin(24.*age-58.*d+id*3.);
-  float holes=smoothstep(.03,.38,age)*.24;
-  float burn=mix(1.,(.59+.41*sin(40.*age+id*4.))*smoothstep(age-.24+holes,age+.06+holes,id),broken);
-  float light=field*(.14+.92*seam+.39*edge)*flicker*burn;
-  light+=exp(-d*22.)*(.46+.47*pulse.w);
-  vec3 col=vInk*(.84+.16*pulse.z)+vec3(.11)*edge;
-  gl_FragColor=vec4(col*light*1.46*mix(intensity,1.,broken),1.-smoothstep(.06,mix(.92,1.38,broken),age));
-}`;
+// How far a hit spreads over the skin, in metres/10 plus a share of the
+// hull, so that a fighter's bolt only wakes a few plates on a carrier.
+const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:16,gravity:46,driver:44,arc:19,vortex:40,swarm:8};
+export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex']);
+export const shieldLife=hit=>hit.collapse?2.35:1.75;
+export const rebootTime=2.1;
 export function shieldSurface(scene){
-  const geometry=new T.SphereGeometry(1,40,22),limit=64;
-  const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{intensity:{value:1}},transparent:true,
-    blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
-  const mesh=new T.InstancedMesh(geometry,mat,limit);
-  mesh.frustumCulled=false;mesh.renderOrder=8;scene.add(mesh);
-  const attrs=geometry.attributes,matrix=new T.Matrix4(),scale=vec();
-  for(const key of ['strike','ink','radii','wave']){
-    const n=key==='wave'?4:3;
-    geometry.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(limit*n),n));
-  }
+  // Escorts get fewer, larger plates. Six hundred on a small, distant hull
+  // would turn into noise.
+  const layers=shells.flatMap(r=>[plateLayer(scene,r,48,170),plateLayer(scene,r,48,620)]);
+  const layer=u=>layers[u.f.family*2+(u.rank>2)];
   return {
-    reset(low){mesh.count=0;mat.uniforms.intensity.value=low?.53:.91;},
-    add(u,hit,local,age,beam){
-      if(mesh.count>=limit||age>1.38)return;
-      const i=mesh.count++,c=u.f.color,r=u.fieldSize;
-      mesh.setMatrixAt(i,matrix.compose(u.pos,u.rot,scale.setScalar(u.length)));
-      attrs.strike.setXYZ(i,local.x,local.y,local.z);
-      attrs.ink.setXYZ(i,c.r,c.g,c.b);
-      attrs.radii.setXYZ(i,r.x,r.y,r.z);
-      attrs.wave.setXYZW(i,age,+hit.collapse,hit.power,+beam);
+    reset(low){for(const l of layers)l.reset(low);},
+    add(u,e,hit,local,from,age,beam){
+      const reach=Math.min(.62,.075+spread[e.kind]/u.length);
+      layer(u).add(u,local,from,age,+hit.collapse,hit.power,+beam,
+        +energyWeapons.has(e.kind),hit.health,hit.seed,reach,e.gun.f.color);
     },
-    upload(){
-      if(!mesh.count)return;
-      mesh.instanceMatrix.needsUpdate=true;
-      for(const key of ['strike','ink','radii','wave'])attrs[key].needsUpdate=true;
+    reboot(u,age){
+      layer(u).add(u,origin,origin,age,2,1,0,0,.7,0,.4,u.f.color);
     },
-    dispose(){scene.remove(mesh);geometry.dispose();mesh.dispose();mat.dispose();}
+    upload(){for(const l of layers)l.upload();},
+    dispose(){for(const l of layers)l.dispose();}
   };
 }
+const origin=vec();

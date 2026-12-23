@@ -1,5 +1,6 @@
 import {rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide} from './fireControl.js';
+import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
 import {removed} from './breach.js';
 
@@ -12,6 +13,7 @@ export function battleEvents(world){
   }
   for(const e of world.events){
     if(!fired(e))continue;
+    if(heavy.has(e.kind)){heavyCues(e,add);continue;}
     const rocket=e.kind==='missile';
     const count=rocket?missileCount(e):burstCount(e);
     for(let i=0;i<count;i++){
@@ -42,6 +44,7 @@ export function battleEvents(world){
     const neighbours=world.ships.filter(s=>Math.abs(s.arrive-u.arrive)<.16).length;
     add(u.arrive,'warp',u,{neighbours});
     add(u.depart,'exit',u);
+    if(u.rank>1)for(const t of u.reboots??[])add(t,'reboot',u);
     for(const zone of Object.values(u.systems??{})){
       const e=zone.hits.find(hit=>hit.end===zone.down);
       if(!e||!fired(e)||removed(u,e.hit.localB,zone.down))continue;
@@ -102,6 +105,33 @@ export function battleEvents(world){
   return events;
 }
 
+// Charge, launch, each strike and each lost drone are separate events. The
+// six packs of a swarm share one engine sound, which follows the first.
+function heavyCues(e,add){
+  if(!e.hop&&!e.pack){
+    if(chargeTime[e.kind])add(e.t-chargeTime[e.kind],'charge',e.gun,{e});
+    add(e.t,'shot',e.gun,{e,i:0});
+  }
+  if(e.shield){
+    add(e.shield.at,'shield',e.target,{e});
+    if(e.shield.collapse)add(e.shield.at,'collapse',e.target,{e});
+  }
+  if(e.kind!=='swarm'){
+    if(e.kind!=='arc'||e.hop)add(e.kind==='arc'?e.t:e.end,'hit',e.target,{e,i:0});
+    return;
+  }
+  add(e.end,'hit',e.target,{e,i:0});
+  for(let k=0;k<packSize;k++){
+    const [born,done]=droneTime(e,k),lost=droneLost(e,k);
+    if(lost<1)add(born+(done-born)*lost,'drone',e.target,{e,k});
+  }
+  const [born,done]=droneTime(e,0);
+  for(const at of strafes(e,0)){
+    const q=(at-born)/(done-born);
+    if(q<droneLost(e,0))add(at,'strafe',e.target,{e,k:0});
+  }
+}
+
 // Use the actual muzzle, shield skin or armour contact, not the carrier's
 // centre. Local points follow the same moving parts as the flashes.
 export function soundPosition(cue,out,t=cue.t){
@@ -114,8 +144,14 @@ export function soundPosition(cue,out,t=cue.t){
     return transform(cue.hull??u,out,out);
   }
   switch(kind){
+    case 'charge':return transform(u,mountPoint(e,out),out);
+    case 'drone':
+    case 'strafe':return dronePosition(e,e.hit.launch,e.hit.end,cue.t,cue.k,out);
+    case 'reboot':return u.pos;
     case 'thrust':return onHull(u,-.447,.02,0,out);
     case 'shot':
+      if(e.kind==='swarm')return dronePosition(e,e.hit.launch,e.hit.end,t,0,out);
+      if(e.kind==='vortex')return vortexPosition(e,e.hit.launch,e.hit.end,t,out);
       if(e.kind==='lance')return muzzle(e,Math.min(t,e.end),out,e.side);
       return out.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
     case 'shield':

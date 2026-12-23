@@ -5,11 +5,15 @@ import {voicePool} from './voices.js';
 import {decodeClips} from './audio/clips.js';
 import {battleEvents,soundPosition} from './eclipse.js';
 import {fieldDecay} from './gravity.js';
+import {heavy} from './arsenal.js';
 
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 const MAX_VOICES=96;
 const SOFT_VOICES=88;
 const LOOKAHEAD=.004;
+// Sounds that last exactly as long as what they follow on screen.
+const sustained=cue=>cue.kind==='charge'||cue.kind==='shot'&&['lance','swarm','vortex'].includes(cue.e.kind);
+const sustainEnd=cue=>cue.kind==='charge'?cue.e.t:cue.e.end;
 const krate=param=>{try{param.automationRate='k-rate';}catch{}};
 // Integrate only sustained effects. A time jump and an uninterrupted
 // run must agree on which part of the recording is audible.
@@ -171,16 +175,16 @@ export function soundscape(){
     // distance reach so every visible part detonation lands with real body.
     const chain=kind==='shock'||kind==='rack'||kind==='aftershock'||kind==='tear'||kind==='front';
     const followup=u===world.kills.at(-1)&&(chain||kind==='vent');
-    const beam=kind==='shot'&&e.kind==='lance';
+    const beam=sustained(cue),big=heavy.has(e?.kind)&&(kind==='charge'||kind==='shot'||kind==='hit'&&e.kind!=='swarm');
     const solo=detail||kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
       kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
-      (!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
+      big||(!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
     const softCap=lagCount>=2?Math.min(32,SOFT_VOICES):SOFT_VOICES;
     if(!solo&&voices.size>=softCap)return;
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
-    const seconds=beam?playbackSeconds(world,e.t,e.end):duration;
-    const pitch=kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):r.range(.93,1.08);
+    const seconds=beam?playbackSeconds(world,cue.t,sustainEnd(cue)):duration;
+    const pitch=big||kind==='reboot'||kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):r.range(.93,1.08);
     const rate=beam?pitch*duration/seconds:pitch;
     const offset=elapsed*rate;
     const length=Math.min(seconds,buffer.duration/rate)-elapsed;
@@ -196,12 +200,12 @@ export function soundscape(){
     voices.route(pan,large||chain||followup?bus.solo:bus.battle);
     voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
     const dist=soundPosition(cue,point,t).distanceTo(eye.position);
-    const priority=large?5:chain?2+(cue.radius??u.length*.2)/(30+dist):
+    const priority=large?5:big?3:chain?2+(cue.radius??u.length*.2)/(30+dist):
       cue.radius?1+cue.radius/(30+dist):solo?1:1/(1+dist/128);
     const src=voices.source(env,buffer,1,priority);
     if(!src)return;
-    const impulse=kind==='shot'||kind==='hit'||kind==='shield'||length<.85;
-    const v={cue,solo,large,chain,detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
+    const impulse=kind==='shot'&&(!beam||e.kind==='lance')||kind==='hit'||kind==='shield'||length<.85;
+    const v={cue,solo,large,chain:chain||big,detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
       panVal:0,freqVal:0,gainVal:0,detuneVal:0,lastNow:now};
     position(v,eye,t,now,true);
     live.add(v);src.addEventListener('ended',()=>live.delete(v));
@@ -269,12 +273,12 @@ export function soundscape(){
     // Normal frames consume (old,t]. Seek includes the landing instant
     // once, never the skipped interval. Resume only sustained effects,
     // integrating the director's speed to find their real sample offset.
-    for(let i=eventIndex(events,reset?old-5:old);i<events.length&&events[i].t<=t;i++){
+    for(let i=eventIndex(events,reset?old-9:old);i<events.length&&events[i].t<=t;i++){
       const cue=events[i];
       if(cue.kind==='fireball'&&cue.i>=fireballCount(low))continue;
       if(cue.t>old||reset&&cue.t===old)perform(cue,eye,t);
       else if(reset&&(['intake','crossing','warp','blast','well','implode','failure'].includes(cue.kind)||
-        cue.kind==='shot'&&cue.e.kind==='lance'&&old<cue.e.end)){
+        sustained(cue)&&old<sustainEnd(cue)||cue.kind==='shot'&&cue.e.kind==='driver'&&old<cue.e.t+2.4)){
         perform(cue,eye,t,playbackSeconds(world,cue.t,old));
       }
     }

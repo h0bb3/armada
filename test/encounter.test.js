@@ -15,7 +15,7 @@ test('warps precede combat and the two arsenals include all encounter types',()=
   assert.ok(w.fighters.every(u=>u.die>u.arrive));
   assert.ok(w.events[0].t>=w.firstShot);
   assert.ok(w.events.every(e=>e.gun.arrive<=e.t&&e.target.arrive<=e.t));
-  assert.deepEqual(new Set(w.events.map(e=>e.kind)),new Set(['ion','cannon','rail','plasma','flak','lance','bolt','gravity','missile']));
+  assert.deepEqual(new Set(w.events.map(e=>e.kind)),new Set(['ion','cannon','rail','plasma','flak','lance','bolt','gravity','missile',...w.fleets.flatMap(f=>f.heavy)]));
   assert.ok(w.wells.some(v=>v.weapon));
   assert.ok(w.collisions.length);
   for(const collision of w.collisions){
