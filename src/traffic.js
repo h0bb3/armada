@@ -33,16 +33,17 @@ function support(u,x,y,dir){
 }
 
 // Uniform cubic B-spline: position, and slope per second.
-function curve(lane,t,p,v,scale=1){
+function curve(lane,t,p,v){
   const x=clamp(t+1,1,knots-3),i=Math.min(Math.floor(x),knots-3),f=x-i,g=1-f;
   const b0=g*g*g/6,b1=(3*f*f*f-6*f*f+4)/6,b2=(3*g*g*g-6*g*g+4)/6,b3=f*f*f/6;
   const d0=-g*g/2,d1=(3*f*f-4*f)/2,d2=-(3*g*g-4*g)/2,d3=f*f/2;
   const k=(i-1)*3;
-  for(const [axis,j] of [['x',0],['y',1],['z',2]]){
-    const c0=lane[k+j],c1=lane[k+3+j],c2=lane[k+6+j],c3=lane[k+9+j];
-    p[axis]+=scale*(b0*c0+b1*c1+b2*c2+b3*c3);
-    v[axis]+=scale*(d0*c0+d1*c1+d2*c2+d3*c3);
-  }
+  p.x+=b0*lane[k]+b1*lane[k+3]+b2*lane[k+6]+b3*lane[k+9];
+  p.y+=b0*lane[k+1]+b1*lane[k+4]+b2*lane[k+7]+b3*lane[k+10];
+  p.z+=b0*lane[k+2]+b1*lane[k+5]+b2*lane[k+8]+b3*lane[k+11];
+  v.x+=d0*lane[k]+d1*lane[k+3]+d2*lane[k+6]+d3*lane[k+9];
+  v.y+=d0*lane[k+1]+d1*lane[k+4]+d2*lane[k+7]+d3*lane[k+10];
+  v.z+=d0*lane[k+2]+d1*lane[k+5]+d2*lane[k+8]+d3*lane[k+11];
 }
 const detour=vec(),pace=vec();
 // Called by course(). Adds the detour, any shove from a blow and the last
@@ -56,7 +57,7 @@ export function sway(u,t,p,velocity){
   // Without engines the ship keeps the way it had.
   if(t>down)detour.addScaledVector(pace,t-down);
   p.add(detour);velocity.add(pace);
-  for(const s of u.shoves??[]){
+  if(u.shoves)for(const s of u.shoves){
     const dt=t-s.t;
     if(dt<=0)continue;
     const left=Math.exp(-dt/s.tau);

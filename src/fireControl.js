@@ -69,6 +69,40 @@ function trace(target,source,at,bias,hit,t,system){
   }
   hit.local.copy(dest);hit.normal.copy(ray.direction).negate();
 }
+// Whether a hull stands between two points in the world.
+export function hides(u,from,to){
+  const position=u.model.geo.attributes.position;
+  ray.origin.subVectors(from,u.pos).applyQuaternion(inv.copy(u.rot).invert()).divideScalar(u.length);
+  dest.subVectors(to,u.pos).applyQuaternion(inv).divideScalar(u.length);
+  const reach=ray.origin.distanceTo(dest);
+  ray.direction.subVectors(dest,ray.origin).divideScalar(reach);
+  for(const solid of u.model.solids){
+    if(!ray.intersectsBox(solid.box))continue;
+    for(let i=solid.start;i<solid.end;i+=3){
+      a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1);c.fromBufferAttribute(position,i+2);
+      if(ray.intersectTriangle(a,b,c,false,p)&&p.distanceTo(ray.origin)<reach)return true;
+    }
+  }
+  return false;
+}
+// The plating nearest to a point, for blows between hulls.
+const face=new T.Triangle(),near=vec();
+function touch(target,point,hit,t){
+  const position=target.model.geo.attributes.position;
+  ray.origin.subVectors(point,target.pos).applyQuaternion(inv.copy(target.rot).invert()).divideScalar(target.length);
+  let best=Infinity;
+  for(const solid of [...target.model.solids].sort((a,b)=>a.box.distanceToPoint(ray.origin)-b.box.distanceToPoint(ray.origin))){
+    if(solid.box.distanceToPoint(ray.origin)**2>=best)break;
+    for(let i=solid.start;i<solid.end;i+=3){
+      face.setFromAttributeAndIndices(position,i,i+1,i+2);
+      face.closestPointToPoint(ray.origin,near);
+      const d=near.distanceToSquared(ray.origin);
+      if(d>=best||removed(target,near,t))continue;
+      best=d;hit.local.copy(near);face.getNormal(hit.normal);
+    }
+  }
+  if(!isFinite(best))trace(target,point,0,0,hit,t);
+}
 // The race has a hard stop aft. Only the tubes can elevate. Ventral
 // batteries have their own outward normal, with the same local stops.
 const up=vec(0,1,0),xAxis=vec(1,0,0),zAxis=vec(0,0,1);
@@ -232,12 +266,22 @@ function reserve(w){
   }
   for(const e of w.events)resolve(e);
   // Blows from other hulls land on the plating that faces them.
+  w.impacts??=[];
+  const fresh=w.impacts.some(e=>!e.hit);
   for(const e of w.impacts){
     if(e.hit)continue;
     const target=pose(e.target,e.end),local=vec(),normal=vec();
-    trace(target,e.contact??e.source,e.at,0,{local,normal},e.end);
+    if(e.contact)touch(target,e.contact,{local,normal},e.end);
+    else trace(target,e.source,e.at,0,{local,normal},e.end);
     e.hit={local,normal,localB:local.clone(),normalB:normal.clone(),end:transform(target,local,vec()),launch:e.source,source:e.source,mount:-1,twin:vec()};
   }
+  // The planner knows the hulls by their outline. Where the plating itself
+  // stays clear, the ships only passed close by.
+  if(fresh)w.impacts=w.impacts.filter(e=>{
+    if(!e.scrape)return true;
+    const other=w.impacts.find(o=>o!==e&&o.contact===e.contact);
+    return other?e.hit.end.distanceTo(other.hit.end)<6:e.hit.end.distanceTo(e.contact)<8;
+  });
   shields(w);
   w.reserved=true;
 }

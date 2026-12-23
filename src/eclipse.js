@@ -84,7 +84,7 @@ export function battleEvents(world){
     if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
   }
   for(const hit of world.collisions)add(hit.t,'collision',hit.u,{position:hit.pos});
-  for(const e of world.impacts){
+  for(const e of world.impacts??[]){
     if(e.t>=e.target.die)continue;
     if(e.shield){
       add(e.t,'shield',e.target,{e});

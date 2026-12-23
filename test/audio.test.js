@@ -43,12 +43,12 @@ test('every take is in the bank and bigger ships die louder',async()=>{
   const names=new Set();
   await decodeClips({async decodeAudioData(bytes){return bytes;}}).then(sound=>{
     for(const [pool,takes] of Object.entries(pools))for(const take of takes){
-      const unit={rank:3,breakup:{}},cue=pool==='warhead'?{kind:'hit',e:{kind:'missile',gun:unit}}:{kind:{destroyer:'blast',cruiser:'blast',battleship:'blast',chain:'tear',pop:'burst'}[pool]};
+      const unit={rank:3,breakup:{}},cue=pool==='warhead'?{kind:'hit',e:{kind:'missile',gun:unit}}:pool==='ram'?{kind:'ram',e:{power:1}}:{kind:{destroyer:'blast',cruiser:'blast',battleship:'blast',chain:'tear',pop:'burst'}[pool]};
       assert.ok(sound({unit,take,...cue}).buffer?.byteLength>1000,take);names.add(take);
     }
     for(const core of [true,false])assert.ok(sound({kind:'blast',unit:{rank:4,breakup:{core}}}).buffer);
   });
-  assert.equal(names.size,25);
+  assert.equal(names.size,27);
   const levels=[1,2,3,4].map(rank=>effect({kind:'blast',unit:{rank,breakup:{}}})[1]);
   assert.ok(levels.every((v,i)=>!i||v>levels[i-1]));
 });

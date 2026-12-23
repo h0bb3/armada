@@ -98,7 +98,10 @@ function spin(a,b,out){
 }
 const w0=vec();
 // Couple and push in ship axes. One is a hard but ordinary manoeuvre.
+// A blow from outside is not the work of the jets. They only answer it.
+const struck=(u,t)=>u.ram&&t>u.ram.from-step||u.shoves?.some(s=>t>s.t-step*1.1&&t<s.t+step*1.1);
 export function helm(u,t,out){
+  if(struck(u,t)){out.couple.set(0,0,0);out.push.set(0,0,0);return out;}
   pose(u,t-step,before);pose(u,t,now);pose(u,t+step,after);
   spin(before,now,w0);spin(now,after,out.couple).sub(w0).divideScalar(step);
   out.push.copy(after.pos).add(before.pos).addScaledVector(now.pos,-2).divideScalar(step*step)
@@ -118,6 +121,7 @@ const noise=(a,b)=>{const x=Math.sin(a*12.9898+b*78.233)*43758.5453;return x-Mat
 // How hard one jet burns, 0 to 1. Weak demands are met with short pulses,
 // strong ones with a steady burn. In between, small puffs hold the attitude.
 export function burn(u,jet,i,t,order){
+  if(u.ram&&t>u.ram.from)return 0;
   const need=wanted(jet,order);
   let level=0;
   if(need>0){

@@ -82,7 +82,7 @@ def build():
         'shell': onset('tank', 8.3, 9), 'cannon': onset('cannon', 5.8, 7), 'strike': onset('strike', 2.9, 3.4),
         'bolt': onset('bolt', 20.5, 21.3), 'film1': onset('film', 4, 4.8), 'film2': onset('film', 12.3, 13),
         'film3': onset('film', 19.7, 20.4), 'scrap': onset('scrap', 2.9, 3.6), 'plates': onset('plates', 0, .3),
-        'plates2': onset('plates', .4, .8), 'fall': onset('fall', 0, .4), 'snap': onset('discharge', 7, 7.6)}
+        'plates2': onset('plates', .4, .8), 'fall': onset('fall', 0, .4), 'crash': onset('crash', 0, 1.6), 'snap': onset('discharge', 7, 7.6)}
     alias = {'shell': 'tank', 'film1': 'film', 'film2': 'film', 'film3': 'film', 'plates2': 'plates', 'snap': 'discharge'}
     out = {}
 
@@ -157,6 +157,16 @@ def build():
     snap(c, 'bolt', .9, .85, length=.6); bang(c, 'tank', .8, 1.2, .6, hi=6000); drop(c, .8, .9, 110, 32)
     c.add('discharge', on['snap'], .4, [(0, 1), (.4, .5), (1.4, 0)], .7, 200, 13000, 1.6, wobble=([(0, 30), (1.4, 9)], .7))
     out['coreburst'] = c.master(2, .3), 128
+
+    # Hull against hull: the blow first, then long plates that fold and tear.
+    c = Cut(3.3)
+    bang(c, 'tank', 1, 1.1, .6, lo=60); bang(c, 'strike', .9, 1.4, .6, hi=6000); snap(c, 'plates', 1, .6, length=.5); drop(c, .9, .8, 80, 32)
+    shed(c, 'crash', on['crash'], .85, .02, 2.6, .8, 150, 12000); shed(c, 'creak', 1, .5, .3, 2.8, .7, 100, 7000); shed(c, 'fall', .1, .35, .5, 2.6, .7, 250)
+    out['ram0'] = c.master(2.2, .5), 128
+    c = Cut(3.3)
+    bang(c, 'shell', 1, 1.2, .55, lo=60); bang(c, 'big', .6, 1.6, .75, hi=5000); snap(c, 'plates2', 1, .55, length=.5); drop(c, .9, .9, 88, 30)
+    shed(c, 'scrap', on['scrap'], .8, .04, 2.4, .72, 150, 12000); shed(c, 'creak', 3, .55, .2, 2.9, .55, 90, 7000); shed(c, 'plates', on['plates'], .3, .55, 1.4, .5, 250)
+    out['ram1'] = c.master(2.2, .5), 128
 
     # Chained detonations inside a wreck. They follow each other closely.
     chain = [

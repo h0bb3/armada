@@ -289,7 +289,10 @@ export function course(ship,t,p=ship.pos) {
 }
 export function driftShip(ship,t){
   course(ship,Math.min(t,ship.die));
-  if(t>ship.die&&!ship.breakup?.core)ship.pos.addScaledVector(ship.wake??ship.vel,t-ship.die);
+  if(t>ship.die&&!ship.breakup?.core){
+    ship.pos.addScaledVector(ship.wake??ship.vel,t-ship.die);
+    if(ship.knocks)for(const k of ship.knocks)if(t>k.t)ship.pos.addScaledVector(k.push,t-k.t);
+  }
 }
 // four horizontal separating axes, accounting for both ships' changing yaw.
 // The offset is constant for the entire encounter, even when seeking.

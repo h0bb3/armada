@@ -40,7 +40,7 @@ export function shields(w){
   // so a late seek never grants free charge or counts a blocked salvo.
   // Lightning and beams land the moment they light.
   const at=e=>e.kind==='arc'||e.kind==='lance'&&!e.kill?e.t:e.end;
-  for(const e of [...w.events,...w.impacts].sort((a,b)=>at(a)-at(b))){
+  for(const e of [...w.events,...w.impacts??[]].sort((a,b)=>at(a)-at(b))){
     const u=e.target;
     const generator=e.system==='shield'&&e.end===u.systems.shield.down;
     if(!u.rank||!e.hit||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||!e.impact&&e.t>=e.gun.die)continue;

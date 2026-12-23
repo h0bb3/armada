@@ -4,7 +4,7 @@ import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
-import {fired,transform,strikePoint} from './fireControl.js';
+import {fired,transform,strikePoint,hides} from './fireControl.js';
 
 const blur=`
 varying vec2 vUv;
@@ -473,8 +473,41 @@ export function director(w) {
     return best;
   }
   showcase(w,segments,choices,clearView);
+  // The blow should land on the side that faces the lens. Around that side,
+  // look for a place that no other hull stands in the way of.
+  function clearRam(seg){
+    const {a,b,to}=seg.ram,blow=w.impacts.find(e=>e.gun===a&&e.target===b&&e.kind==='ram'),lens={aspect:1.78,up};
+    if(!blow?.hit)return;
+    driftShip(b,to);
+    const run=a.ram.delta.clone().normalize(),out=blow.hit.normal.clone().applyQuaternion(b.rot);
+    const face=out.clone().addScaledVector(run,-out.dot(run));
+    if(face.length()<.3)face.crossVectors(run,up);
+    face.normalize();
+    const aside=vec().crossVectors(run,face);
+    let least=Infinity,best=null;
+    for(const turn of [.35,-.35,.8,-.8,0,1.2,-1.2,1.6,-1.6,2.1,-2.1,2.6,-2.6,3.1]){
+      const dir=face.clone().multiplyScalar(Math.cos(turn)).addScaledVector(aside,Math.sin(turn)).addScaledVector(out,.3).normalize();
+      seg.ram.view={at:blow.hit.local,run,dir};
+      let cost=Math.abs(turn)*.35+Math.max(0,-dir.y)*.3;
+      for(const at of [-4.6,-3,-1.4,-.3,.6,2,4]){
+        const t=to+at;
+        for(const u of w.ships)driftShip(u,t);
+        compose(lens,t);
+        // The runaway before the blow, the wound after it.
+        if(at>-3.5&&(hides(b,p,at<0?a.pos:axis.copy(other).addScaledVector(out,b.length*.02))))cost+=1.4;
+        for(const u of w.ships){
+          if(t<u.arrive||t>u.depart||t>u.die+(u.rank>2?20:2))continue;
+          if(p.distanceTo(u.pos)<u.length*.6)cost+=crosses(u,p,ring.copy(p).addScaledVector(up,.01))||p.distanceTo(u.pos)<u.length*.3?3:.5;
+          else if(t<u.die&&u!==a&&crosses(u,p,look))cost+=u===b?0:1.2;
+        }
+      }
+      if(cost<least){least=cost;best=seg.ram.view;}
+    }
+    seg.ram.view=best;
+  }
   const cuts=segments.map(s=>s.start);
   const shots=segments.map(s=>s.shot);
+  for(const seg of segments)if(seg.shot==='ram')clearRam(seg);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=shots[i];
@@ -585,16 +618,14 @@ export function director(w) {
         }
         mode='gravity';
       }
-    }else if(shot==='ram'){
+    }else if(shot==='ram'&&seg.ram.view){
       // Ride beside the runaway, then hold on the hull it strikes.
-      const {a:ship,b:target,to}=seg.ram,q=smoothstep(t,seg.start,to),after=Math.max(0,t-to);
-      const blow=w.impacts.find(e=>e.gun===ship&&e.target===target&&e.kind==='ram');
-      transform(target,blow.hit?.local??temp.setScalar(0),other);
-      ahead.copy(seg.ram.line??=ship.ram.delta.clone().normalize());
-      temp.crossVectors(ahead,camera.up).normalize().multiplyScalar(seg.ram.flank??=ship.id%2?1:-1);
-      const span=(ship.length*1.5+target.length*.42)*(1+.55*narrow);
-      look.copy(ship.pos).lerp(other,.25+.75*q);
-      p.copy(look).addScaledVector(temp,span*(1.05+.03*after)).addScaledVector(ahead,-span*(.62-.3*q)).addScaledVector(camera.up,span*(.34+.03*after));
+      const {a:ship,b:target,to}=seg.ram,{at,run,dir}=seg.ram.view,q=smoothstep(t,seg.start,to),after=Math.max(0,t-to);
+      transform(target,at,other);
+      const gap=t<to?ship.pos.distanceTo(other):ship.length*.5;
+      const span=(gap*.72+ship.length*.62+target.length*.07+8)*(1+.55*narrow);
+      look.copy(ship.pos).lerp(other,.42+.5*smoothstep(t,to-2,to+.6));
+      p.copy(look).addScaledVector(dir,span*(1+.035*after)).addScaledVector(run,-span*(.5-.3*q));
       fov=50+10*narrow;roll=.05-.1*q;mode='ram';
     }else if(shot==='heavy'){
       ({mode,fov,roll}=weapon(opts.heavy,t,narrow,opts.flank));
@@ -681,6 +712,7 @@ export function director(w) {
   // for the whole shot to avoid a last-moment swerve when passing a hull.
   const corrections=new Map(),local=vec(),sight=vec(),inv=new T.Quaternion();
   function plan(camera,t,mode){
+    if(mode==='ram')return 0; // clearRam has already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
     const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;
@@ -703,7 +735,7 @@ export function director(w) {
         inv.copy(ship.rot).invert();
         // Keep a foreground carrier from masking the reactor or the
         // torpedo. A fixed adjustment for the shot avoids camera bobbing.
-        if((m||well||choices[i].heavy||mode==='system'||mode==='ram')&&ship!==m&&ship!==seg.ram?.a&&ship!==seg.ram?.b&&ship!==choices[i].heavy?.gun&&ship!==choices[i].heavy?.target&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
+        if((m||well||choices[i].heavy||mode==='system')&&ship!==m&&ship!==choices[i].heavy?.gun&&ship!==choices[i].heavy?.target&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
           for(let f=.12;f<=.82;f+=.077){
             sight.lerpVectors(p,look,f).sub(ship.pos).applyQuaternion(inv);
             if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?styles[ship.f.family].bay+.009:.192)+3)continue;
