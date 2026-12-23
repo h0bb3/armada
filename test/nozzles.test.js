@@ -27,7 +27,7 @@ function solidDepth(model,from,dir){
 }
 test('steering jets sit on thick plating, clear of every gun, on all three fleets',()=>{
   const seen=new Map();let hulls=0,braked=0;
-  for(const seed of ['vesper','4-0001','2-0011'])for(const f of makeWorld(seed).fleets){
+  for(const seed of ['vesper','4-0001','2-0011','4-0000'])for(const f of makeWorld(seed).fleets){
     f.color=new Color(f.light);
     const longest=Math.max(...turretKinds(f).map(kind=>cannon(f,kind).barrel));
     assert.ok(longest<=sweep.barrel,'the room reserved for barrels');
@@ -36,9 +36,10 @@ test('steering jets sit on thick plating, clear of every gun, on all three fleet
       w.seed=seed;const model=design(w,f,rank,false,false,true),jets=model.thrusters;
       seen.set(f.family,(seen.get(f.family)??0)+jets.length);
       assert.ok(jets.length>=8&&jets.length%2===0,name+' '+jets.length);
-      for(const s of [-1,1])assert.ok(jets.some(j=>j.dz===s&&j.x>.1)&&jets.some(j=>j.dz===s&&j.x<-.1),name+' yaw');
-      // A slim escort may only have the thickness for it near the stern.
+      // A slim escort may only have the thickness for it at one end.
       for(const s of [-1,1]){
+        assert.ok(jets.some(j=>j.dz===s&&Math.abs(j.x)>.1),name+' yaw');
+        if(rank>1)assert.ok(jets.some(j=>j.dz===s&&j.x>.1)&&jets.some(j=>j.dz===s&&j.x<-.1),name+' yaw at both ends');
         assert.ok(jets.some(j=>j.dy===s&&Math.abs(j.x)>.1),name+' pitch');
         if(rank>2)assert.ok(jets.some(j=>j.dy===s&&j.x>.1)&&jets.some(j=>j.dy===s&&j.x<-.1),name+' pitch at both ends');
       }
@@ -57,6 +58,21 @@ test('steering jets sit on thick plating, clear of every gun, on all three fleet
             const o=p.clone().addScaledVector(d,.8).addScaledVector(side,x*k*seat.foot).addScaledVector(other,y*k*seat.foot),{near,depth}=solidDepth(model,o,d.clone().negate());
             assert.ok(Math.abs(near-.8)<k*2.7,name+' level '+near);
             assert.ok(depth>k*1.9,`${name} thin: ${depth/k}`);
+          }
+        }
+        if(j.pod){
+          // The whole length lies along plating.
+          const down=d.clone().set(0,-1,0),dirs=[down,vec(0,1,0),vec(0,0,-1),vec(0,0,1)];
+          const best=Math.min(...dirs.map(q=>Math.max(...[1.2,2.4,3.6].map(h=>{
+            const r=solidDepth(model,p.clone().addScaledVector(d,-h*k).addScaledVector(q,-.8),q);return Math.abs(r.near-.8);}))));
+          assert.ok(best<k*1.5,`${name} pod hangs out ${best/k}`);
+        }else{
+          // The skirt ends inside the hull, all round.
+          const side=d.x?vec(0,1,0):vec(1,0,0),other=d.clone().cross(side);
+          for(let i=0;i<8;i++){
+            const q=i*Math.PI/4,o=p.clone().addScaledVector(d,.8).addScaledVector(side,Math.cos(q)*k*seat.foot).addScaledVector(other,Math.sin(q)*k*seat.foot);
+            const {near,depth}=solidDepth(model,o,d.clone().negate());
+            assert.ok(near-.8<=j.skirt*k&&near-.8+depth>=j.skirt*k-1e-6,`${name} foot in the open ${(near-.8)/k} ${j.skirt}`);
           }
         }
         // Sweep every gun through its arc and look for the nozzle and flame.

@@ -2,8 +2,8 @@ import {random,vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from 
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
-import {removed,swallowed,looseAt} from './breach.js';
-import {bodyAt} from './pieces.js';
+import {removed,swallowed} from './breach.js';
+import {rimSeat} from './pieces.js';
 import {poolOf,pools} from './audio/design.js';
 import {burns,jetPoint} from './helm.js';
 
@@ -105,8 +105,7 @@ export function battleEvents(world){
       if(gun)add(Number.isFinite(gun.release)?gun.release:gun.hit,'battery',u,{position:gun.origin});
     }
     for(const site of cut.sites??[]){
-      const plate=looseAt(u,site.point,cut.time+site.delay),hull=plate?u.loose:cut.bow&&site.point.x>cut.center.x?cut.bow:u;
-      add(cut.time+site.delay,'rim',u,{hull,point:site.point,radius:u.length*.074*site.size,part:plate??(field.weapon?null:bodyAt(u,site.point))});
+      add(cut.time+site.delay,'rim',u,{...rimSeat(u,field,site.point,cut.time+site.delay),point:site.point,radius:u.length*.074*site.size});
     }
   }
   events.sort((a,b)=>a.t-b.t);

@@ -1,6 +1,6 @@
 import {Vector3,Quaternion,Box3} from 'three';
 import {zoneAt,zones,launch} from './fracture.js';
-import {openingTime} from './breach.js';
+import {openingTime,looseAt} from './breach.js';
 
 // Which plates of a hull really hang together. Every solid volume is filled
 // with small cells, and volumes that share a cell are welded. That gives a
@@ -113,8 +113,12 @@ export function weld(model,layout,cut=null){
   }
   const pieces=[...found.values()].sort((a,b)=>b.n-a.n);
   // A few slivers too many ride with the nearest piece of the same zone.
-  const index=new Map(),near=(a,list)=>list.reduce((m,b)=>b.cell===a.cell&&b.inner===a.inner&&b.box.distanceToPoint(a.box.min)<m.box.distanceToPoint(a.box.min)?b:m,list[0]);
-  pieces.forEach((a,i)=>{index.set(a.id,i<most?i:pieces.indexOf(near(a,pieces.slice(0,most))));a.center=a.sum.divideScalar(a.n);a.box.expandByScalar(grid*.5);});
+  const index=new Map(),near=(a,list)=>{
+    let best=0,least=Infinity;
+    list.forEach((b,i)=>{const d=b.box.distanceToPoint(a.box.min)+(b.cell===a.cell&&b.inner===a.inner?0:9);if(d<least){least=d;best=i;}});
+    return best;
+  };
+  pieces.forEach((a,i)=>{index.set(a.id,i<most?i:near(a,pieces.slice(0,most)));a.center=a.sum.divideScalar(a.n);a.box.expandByScalar(grid*.5);});
   pieces.length=Math.min(pieces.length,most);
   const map=new Uint8Array(total),links=new Set();
   for(const c of used){map[c]=index.get(u.find(owner[c]))+1;owner[c]=-1;}
@@ -242,3 +246,11 @@ export function settle(u,w,r){
 }
 // The body that carries a point of the hull in a wreck.
 export const bodyAt=(u,p)=>u.breakup.host?.[u.breakup.at(p)]??u.breakup.cells[zoneAt(u.breakup.layout,p)];
+const whole={offset:v(),q:new Quaternion()};
+// What the rim of a gravity cut sits on: a shed plate, the severed bow, the
+// hull as long as the ship lives, and then a body of the wreck. The old look
+// has no such bodies.
+export function rimSeat(u,field,p,t){
+  const cut=u.breach,plate=looseAt(u,p,t),bow=!!cut.bow&&p.x>cut.center.x;
+  return {hull:plate?u.loose:bow?cut.bow:u,part:plate??(field.weapon&&(bow||t<=u.die||!u.breakup.host)?whole:bodyAt(u,p))};
+}

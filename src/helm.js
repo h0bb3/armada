@@ -136,6 +136,8 @@ export function burn(u,jet,i,t,order){
 }
 
 export function jetPoint(u,{x,y,z},out){return out.set(x,y,z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);}
+// A cut that takes the seat takes the nozzle, although its lip stands proud.
+export const severed=(u,j,t)=>removed(u,j,t)||!!j.seat&&removed(u,j.seat,t);
 // Moments when a large ship opens its jets for a real manoeuvre. The mixer
 // plays one sound for each, from the jet that works hardest.
 const order=demand();
@@ -146,7 +148,7 @@ export function burns(u){
   const hardest=t=>{
     helm(u,t,order);
     let best=0,jet=null;
-    for(const j of jets){const need=wanted(j,order);if(need>best&&!removed(u,j,t)){best=need;jet=j;}}
+    for(const j of jets){const need=wanted(j,order);if(need>best&&!severed(u,j,t)){best=need;jet=j;}}
     return {best,jet};
   };
   let last=-9,was=true;

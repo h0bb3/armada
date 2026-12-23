@@ -127,6 +127,12 @@ To repeat the resource check while alternating the three fleet pairs, run
 python tools/webgl_soak.py --fleets
 ```
 
+After a change to an effect shader, look for black blocks over whole battles on a desktop screen. It needs NumPy and Pillow.
+
+```sh
+python tools/black_check.py
+```
+
 The lighting check renders warm and cool scenes at two widths with planetary light on, off and back on. It measures the colour change after bloom and tone mapping.
 
 ```sh

@@ -89,7 +89,7 @@ async ({start,end,seek})=>{
     add(f.t,'well',u);add(f.t+(f.weapon?3.05:.72),'implode',u);
     if(!cut)continue;
     for(const g of cut.guns??[])if(g)add(isFinite(g.release)?g.release:g.hit,'battery',u);
-    for(const b of cut.sites??[])add(cut.time+b.delay,'rim',u,f.weapon?null:u.breakup.host?.[u.breakup.at(b.point)]??u.breakup.cells[b.zone]);
+    for(const b of cut.sites??[])add(cut.time+b.delay,'rim',u,f.weapon&&(cut.time+b.delay<=u.die||!u.breakup.host||cut.bow&&b.point.x>cut.center.x)?null:u.breakup.host?.[u.breakup.at(b.point)]??u.breakup.cells[b.zone]);
   }
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match

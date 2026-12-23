@@ -74,16 +74,21 @@ function blocked({p,zone,solids},from,dir){
 const ringOf=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4)]);
 const frameOf=dir=>{const f=dir.x?v(0,1,0):v(1,0,0);return [f,dir.clone().cross(f)];};
 // The least plating behind a jet, and how uneven the seat may be, in radii.
-export const seat={thick:2.6,foot:1.9,rise:.7,tries:[[1,.95],[1,1.7],[.72,1.3],[.72,2.3],[.52,1.6],[.52,2.6]]};
+export const seat={thick:2.6,foot:2.15,rise:.7,tries:[[1,.95],[1,1.7],[.72,1.3],[.72,2.3],[.52,1.6],[.52,2.6],[.4,1.6],[.4,3]]};
 function settle(hull,mounts,at,dir,size,fall){
   const from=at.clone().addScaledVector(dir,.8),back=dir.clone().negate(),mid=probe(hull,from,back);
   if(!mid||mid.d>.795||mid.lamp||mid.thick<seat.thick*size)return null;
   const p=from.clone().addScaledVector(dir,-mid.d),[f,s]=frameOf(dir);
   if(!clear(mounts,p,dir,size))return null;
-  for(const [x,y] of ringOf){
-    const e=probe(hull,from.clone().addScaledVector(f,x*size*seat.foot).addScaledVector(s,y*size*seat.foot),back);
+  let drop=0,floor=mid.d+mid.thick;
+  for(const r of [seat.foot,seat.foot*.9])for(const [x,y] of ringOf){
+    const e=probe(hull,from.clone().addScaledVector(f,x*size*r).addScaledVector(s,y*size*r),back);
     if(!e||e.lamp||e.d<mid.d-seat.rise*size||e.d>mid.d+fall*size||e.thick<seat.thick*size*.75)return null;
+    drop=Math.max(drop,e.d-mid.d);floor=Math.min(floor,e.d+e.thick);
   }
+  // The skirt reaches down to the plating all round, and not out of the back.
+  p.skirt=Math.max(1.3,drop/size+.25);
+  if(mid.d+p.skirt*size>floor)return null;
   // Not down in a gallery or between two blocks, where the flame would lick.
   for(const [x,y] of ringOf){
     const e=probe(hull,from.clone().addScaledVector(f,x*size*4.4).addScaledVector(s,y*size*4.4),back);
@@ -113,7 +118,7 @@ export function fitJets(yard,f,rank,color,fine=true){
     yard.engines.every(e=>Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)>e.size*.8+size*3);
   const add=(p,dir,pod=null)=>{
     const lip=p.clone().addScaledVector(dir,height*size);
-    jets.push(Object.assign(lip,{dx:dir.x,dy:dir.y,dz:dir.z,size,seat:p,pod}));
+    jets.push(Object.assign(lip,{dx:dir.x,dy:dir.y,dz:dir.z,size,seat:p,pod,skirt:p.skirt}));
   };
   // Port and starboard take the same place, so that the pair balances.
   const pair=(dir,places)=>{
@@ -152,6 +157,11 @@ export function fitJets(yard,f,rank,color,fine=true){
         const d=v(0,up,up?0:s),p=settle(hull,mounts,v(x,y,z*s),d,size,2.2);
         if(!p||!free(p))return null;
         p.addScaledVector(d,size*1.15);
+        // Its whole length lies along plating.
+        for(const k of [1.2,2.4,3.6]){
+          const e=probe(hull,p.clone().addScaledVector(ahead,-k*size).addScaledVector(d,.8),d.clone().negate());
+          if(!e||e.d-.8>size*1.45||e.thick<size)return null;
+        }
         if(!clear(mounts,p,ahead,size)||!open(hull,p.clone().addScaledVector(ahead,height*size),ahead,size))return null;
         found.push(p);
       }
@@ -166,7 +176,7 @@ export function fitJets(yard,f,rank,color,fine=true){
   }
   for(const j of jets){
     const draw=builder(yard,j);
-    [bell,siphon,crown][f.family](draw,color,j.pod,fine);draw.done();
+    [bell,siphon,crown][f.family](draw,color,j.pod,fine,-j.skirt);draw.done();
   }
 }
 
@@ -212,10 +222,10 @@ function builder(yard,{seat:o,dx,dy,dz,size}){
 }
 const TAU=Math.PI*2,straw=0x8c7850,blued=0x46546f;
 // Turned steel in a bolted pad: a bell with gussets, and two verniers.
-function bell(draw,color,pod,fine){
+function bell(draw,color,pod,fine,base){
   const n=fine?11:7;
-  if(pod)draw.lathe([[-6.4,.2,armor],[-4.4,1,armor],[-2.2,1.55,armor],[.12,1.5,steel]],8,{cap:iron});
-  else draw.lathe([[-1.3,2.1,iron],[.12,2.1,iron],[.32,1.86,steel]],8,{stretch:1.18,phase:TAU/16,cap:steel});
+  if(pod)draw.lathe([[-4.9,.3,armor],[-3.7,1.05,armor],[-2,1.55,armor],[.12,1.5,steel]],8,{cap:iron});
+  else draw.lathe([[base,1.82,iron],[.12,1.82,iron],[.32,1.64,steel]],8,{stretch:1.18,phase:TAU/16,cap:steel});
   draw.lathe([[.1,1.22,armor],[.7,1.04,armor]],n,{cap:iron});
   draw.lathe([[.5,.5,iron],[1.1,.68,steel],[1.56,.91,straw],[height,1,blued],[height,.87,carbon]],n);
   draw.lathe([[height,.87,carbon],[1.3,.66,carbon],[.8,.3,shadow]],n,{inward:true,cap:shadow});
@@ -225,15 +235,15 @@ function bell(draw,color,pod,fine){
     draw.body([rib(-1),rib(1)],[iron,steel],true);
   }
   if(!pod)for(const q of [0,Math.PI]){
-    const o=1.72,small=(h,r)=>Array.from({length:6},(_,j)=>{const w=j*TAU/6;return draw.at(h,Math.hypot(o+Math.cos(w)*r,Math.sin(w)*r),q+Math.atan2(Math.sin(w)*r,o+Math.cos(w)*r));});
+    const o=1.56,small=(h,r)=>Array.from({length:6},(_,j)=>{const w=j*TAU/6;return draw.at(h,Math.hypot(o+Math.cos(w)*r,Math.sin(w)*r),q+Math.atan2(Math.sin(w)*r,o+Math.cos(w)*r));});
     draw.body([small(.2,.2),small(.96,.34)],[iron,carbon]);
   }
 }
 // A muscled mouth: a swelling in the shell with overlapping lips.
-function siphon(draw,color,pod,fine){
+function siphon(draw,color,pod,fine,base){
   const n=fine?11:8;
-  if(pod)draw.lathe([[-6.8,.15,warm],[-4.6,.95,warm],[-2.2,1.55,brass],[.3,1.42,warm],[.74,1.2,brass]],n,{cap:iron});
-  else draw.lathe([[-1.3,2.12,warm],[-.05,2.05,warm],[.34,1.7,warm],[.7,1.28,brass]],n,{cap:iron});
+  if(pod)draw.lathe([[-5.1,.2,warm],[-3.7,1,warm],[-2,1.55,brass],[.3,1.42,warm],[.74,1.2,brass]],n,{cap:iron});
+  else draw.lathe([[base,2.12,warm],[-.05,2.05,warm],[.34,1.7,warm],[.7,1.28,brass]],n,{cap:iron});
   draw.lathe([[1.5,.8,0x3b2a22],[.8,.42,0x2c1c18]],n,{inward:true,cap:shadow});
   const count=6;
   for(let i=0;i<count;i++){
@@ -242,10 +252,10 @@ function siphon(draw,color,pod,fine){
   }
 }
 // Slivers of stone that lean apart round a crystal.
-function crown(draw,color,pod){
+function crown(draw,color,pod,fine,base){
   const stone=0x3d3b50,dark=0x26252f;
-  if(pod)draw.lathe([[-7,.1,stone],[-3.4,1.35,stone],[-.6,1.66,dark],[.2,1.3,stone]],6,{cap:dark});
-  else draw.lathe([[-1.3,2.05,dark],[.05,1.9,stone],[.36,1.4,dark]],6,{cap:dark});
+  if(pod)draw.lathe([[-5.2,.1,stone],[-3,1.35,stone],[-.6,1.66,dark],[.2,1.3,stone]],6,{cap:dark});
+  else draw.lathe([[base,2.05,dark],[.05,1.9,stone],[.36,1.4,dark]],6,{cap:dark});
   const lit=color.clone().multiplyScalar(1.25/Math.max(color.r,color.g,color.b,.01));
   draw.lathe([[.2,.62,lit],[.62,.66,lit],[1.12,.06,lit]],6);
   for(let i=0;i<6;i++){

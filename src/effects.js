@@ -5,12 +5,12 @@ import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentDrift,fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
-import {openingTime,removed,swallowed,looseAt} from './breach.js';
-import {bodyAt} from './pieces.js';
+import {openingTime,removed,swallowed} from './breach.js';
+import {rimSeat} from './pieces.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
 import {heavy,needles,needleHit,needlePoint,prismFocus} from './arsenal.js';
-import {helm,demand,burn,burns,jetPoint} from './helm.js';
+import {helm,demand,burn,burns,jetPoint,severed} from './helm.js';
 import {ringLayers} from './rings.js';
 import {muted} from './realism.js';
 
@@ -465,7 +465,6 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       fragment(a,d,sec,scale*d.power);
     }
   }
-  const intact={q:new T.Quaternion(),offset:vec()};
   function burnRim(field,t,low){
     const u=field.source,cut=field.miss?null:u.breach;
     if(!cut)return;
@@ -491,9 +490,8 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       const {point,delay,seed,size}=site;
       const dt=age-delay;
       if(dt<0||dt>2.42)continue;
-      const plate=looseAt(u,point,t),piece=plate??(field.weapon?intact:bodyAt(u,point));
+      const {hull,part:piece}=rimSeat(u,field,point,t);
       if(piece.dead)continue;
-      const hull=plate?u.loose:cut.bow&&point.x>cut.center.x?cut.bow:u;
       vent(hull,piece,site,age,low);
       w.onFlash?.('rim',u,cut.time+delay,nozzle);
       // Molten patches wink out independently, leaving the cut face behind.
@@ -1012,11 +1010,12 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     {reach:11,cone:.36,heart:new T.Color(1,.8,.56),body:new T.Color(.72,.82,1),wall:new T.Color(1,.3,.07)},
     {reach:9,cone:.52,heart:new T.Color(1,.68,.36),body:new T.Color(.92,.76,.56),wall:new T.Color(1,.34,.1)},
     {reach:16,cone:.066,heart:new T.Color(.93,.92,1),body:null,wall:null}];
+  const pasts=[.25,.6,1.1],wishes=pasts.map(demand);
   function plume(u,jet,i,level,t,low){
     const {family}=u.f,{reach,cone,heart,body,wall}=plumes[family],k=u.length*jet.size,ions=family===2;
     // The throat stays hot for a while after the valve has closed.
     let heat=level;
-    for(const past of [.25,.6,1.1])heat=Math.max(heat,burn(u,jet,i,t-past,wish)*Math.exp(-past*1.9));
+    if(!low)pasts.forEach((past,j)=>{heat=Math.max(heat,burn(u,jet,i,t-past,wishes[j])*Math.exp(-past*1.9));});
     b.copy(a).addScaledVector(v,-k*(ions?.9:1));
     if(heat>.05)dot(b,k*(ions?1.9:1.5),wall??gas[2],heat*heat*(ions?1.1:1.7));
     if(level<.04)return;
@@ -1047,10 +1046,11 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     v.subVectors(u.pos,camera.position);
     if(v.lengthSq()>(L*(low?4:6)+36)**2||v.dot(gaze)<-L)return;
     helm(u,t,wish);
+    if(real&&!low)pasts.forEach((past,j)=>helm(u,t-past,wishes[j]));
     const c=gas[u.f.family];
     for(const [i,jet] of jets.entries()){
       const level=burn(u,jet,i,t,wish);
-      if(level<.04&&!real||removed(u,jet,t))continue;
+      if(level<.04&&(!real||low)||severed(u,jet,t))continue;
       jetPoint(u,jet,a);v.set(jet.dx,jet.dy,jet.dz).applyQuaternion(u.rot);
       if(real){plume(u,jet,i,level,t,low);continue;}
       const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(5.5+11*level)*flick;
