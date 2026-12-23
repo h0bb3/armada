@@ -1,11 +1,16 @@
 """Cross-check rendered frames against individual voice PCM, including seeks."""
 from pathlib import Path
-import sys
+import argparse
 from capture import launch, sync_playwright
 
 
 def main():
-    url = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('url', nargs='?', default='http://127.0.0.1:8765/')
+    parser.add_argument('--only', choices=('mobile', 'seeks', 'full'))
+    parser.add_argument('--window', help='arcturus from,to: repeat one passage three times')
+    args = parser.parse_args()
+    url = args.url
     run = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
     with sync_playwright() as pw:
         browser = launch(pw)
@@ -19,6 +24,8 @@ def main():
                 ('vesper', 390, 'mobile'),
                 ('vesper', 820, 'seeks'),
                 ('arcturus', 820, 'full')]:
+            if mode != ('full' if args.window else args.only or mode):
+                continue
             page.set_viewport_size({'width': width, 'height': 844 if width == 390 else 460})
             page.goto(url+'?bench&seed='+seed)
             page.wait_for_function('window.armada?.stats.mode !== undefined')
@@ -52,9 +59,13 @@ def main():
                 sections = [(q(meta['finale']+.5), q(meta['finale']+2.0)),
                             (q(meta['wellT']+1.0), q(meta['wellT']+5.0)),
                             (0, 170)]
+            if args.window:
+                mode, sections = 'window', [tuple(map(float, args.window.split(',')))]*3
             for start, end in sections:
                 result = page.evaluate(run, dict(start=start, end=end, seek=start > 0))
                 print(seed, width, start, end, result, flush=True)
+                if mode == 'window':
+                    continue
                 assert not errors and not result['errors'], (errors, result)
                 if mode == 'seeks' and meta['lanceT'] and abs(start - q(meta['lanceT'])) < 1e-6:
                     assert any(x.startswith('shot ') for x in result['resumed']), 'lost the live beam on seek'

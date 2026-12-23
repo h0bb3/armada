@@ -1,12 +1,12 @@
 import {Color,Quaternion} from 'three';
 import {vec,clamp,smoothstep} from './world.js';
 import {transform,fired} from './fireControl.js';
-import {mountPoint,chargeTime,dronePosition,droneLost,droneTime,strafing,packSize,vortexPosition,vortexRadius} from './arsenal.js';
+import {mountPoint,chargeTime,dronePosition,droneLost,droneTime,strafing,strafes,packSize,vortexPosition,vortexRadius} from './arsenal.js';
 
 const TAU=Math.PI*2;
 const rand=(a,b=0)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x);};
 // Every effect samples battle time. The brush draws into the shared streams.
-export function heavyEffects({line,dot,flash,fragment,shards,rings}){
+export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
   const white=new Color(1,.95,.86),ice=new Color(.2,.6,1),violet=new Color(.42,.3,1),gold=new Color(1,.42,.08);
   const ember=new Color(1,.17,.02),smoke=new Color(.3,.31,.38),tone=new Color(),rich=new Color();
   const a=vec(),b=vec(),p=vec(),q0=vec(),axis=vec(),u=vec(),v=vec(),side=vec(),up=vec(),d=vec(),n=vec();
@@ -131,28 +131,32 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings}){
 
   // Three octaves at different rates: the channel sways, kinks wander along
   // it and the finest filaments restrike 26 times a second.
+  // Main channels and branches never nest deeper than this pair.
+  const channels=[0,1].map(()=>({u:vec(),v:vec(),along:vec(),origin:vec(),last:vec(),next:vec()}));
+  const forks=Array.from({length:12},vec);
+  // Linear value noise keeps the sharp corners of a real discharge.
+  const kink=(x,s)=>{const k=Math.floor(x),f=x-k;return rand(s,k)*(1-f)+rand(s,k+1)*f-.5;};
   function bolt(from,to,seed,t,width,c,power,low,depth=0){
     d.subVectors(to,from);const D=d.length();frame(d);
     const steps=depth?(low?5:8):low?20:44,tick=Math.floor(t*26),slow=Math.floor(t*9);
-    const spread=D*(depth?.05:.042)+(depth?.25:.9),ux=u.clone(),vx=v.clone(),dirx=axis.clone(),s0=from.clone(),last=from.clone(),next=vec();
-    const forks=[];
-    // Linear value noise keeps the sharp corners of a real discharge.
-    const kink=(x,s)=>{const k=Math.floor(x),f=x-k;return rand(s,k)*(1-f)+rand(s,k+1)*f-.5;};
+    const spread=D*(depth?.05:.042)+(depth?.25:.9),{u:ux,v:vx,along,origin,last,next}=channels[depth];
+    ux.copy(u);vx.copy(v);along.copy(axis);origin.copy(from);last.copy(from);
+    let split=0;
     for(let i=1;i<=steps;i++){
       const s=i/steps,env=Math.min(1,s*7,(1-s)*7+.02);
       const x=kink(s*4,seed+slow)*1.5+kink(s*13,seed+tick*1.7)*.75+(depth?0:kink(s*37,seed+tick*2.3)*.34);
       const y=kink(s*4,seed+slow+40)*1.5+kink(s*13,seed+tick*1.7+40)*.75+(depth?0:kink(s*37,seed+tick*2.3+40)*.34);
-      next.copy(s0).addScaledVector(dirx,D*s).addScaledVector(ux,x*spread*env*1.6).addScaledVector(vx,y*spread*env*1.6);
+      next.copy(origin).addScaledVector(along,D*s).addScaledVector(ux,x*spread*env*1.6).addScaledVector(vx,y*spread*env*1.6);
       line(last,next,width*4.6,c,power*.34);line(last,next,width*1.3,c,power*1.9);
       line(last,next,width*.4,white,power*2.8);
-      if(!depth&&s<.9&&rand(seed+tick,i+50)<(low?.07:.085))forks.push(next.clone());
+      if(!depth&&s<.9&&split<forks.length&&rand(seed+tick,i+50)<(low?.07:.085))forks[split++].copy(next);
       last.copy(next);
     }
-    for(const [i,fork] of forks.entries()){
+    for(let i=0;i<split;i++){
       const far=D*(.06+.16*rand(seed+tick,i));
-      next.copy(fork).addScaledVector(dirx,far)
+      next.copy(forks[i]).addScaledVector(along,far)
         .addScaledVector(ux,(rand(seed+tick,i+3)-.5)*far*1.7).addScaledVector(vx,(rand(seed+tick,i+5)-.5)*far*1.7);
-      bolt(fork,next.clone(),seed+i*17+3,t,width*.4,c,power*.6,low,1);
+      bolt(forks[i],next,seed+i*17+3,t,width*.4,c,power*.6,low,1);
     }
   }
   const node=(e,out)=>e.shield?.deflect?transform(e.target,e.shield.local,out):transform(e.target,e.hit.localB,out);
@@ -195,7 +199,7 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings}){
     for(let i=0;i<(low?3:6);i++){
       const s=shards[(Math.floor(t*18)*5+i+e.seed)%shards.length];
       to.copy(from).addScaledVector(s.dir,L*.06*(.4+x));
-      bolt(from,to.clone(),i+e.seed,t,.1,c,x*1.3,true,1);
+      bolt(from,to,i+e.seed,t,.1,c,x*1.3,true,1);
     }
     flash(from,70*x);
   }
@@ -228,9 +232,10 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings}){
         const phi=rand(Math.floor(t*14)+i,e.seed)*TAU,far=phi+2+rand(i,Math.floor(t*14))*2;
         a.copy(centre).addScaledVector(u,Math.cos(phi)*R*.8).addScaledVector(v,Math.sin(phi)*R*.8);
         b.copy(centre).addScaledVector(u,Math.cos(far)*R*.8).addScaledVector(v,Math.sin(far)*R*.8);
-        bolt(a.clone(),b.clone(),e.seed+i,t,.13,c,.9,true,1);
+        bolt(a,b,e.seed+i,t,.13,c,.9,true,1);
+        // The bolt left its own frame behind.
+        frame(d.subVectors(end,start));
       }
-      frame(d.subVectors(end,start));
       flash(centre,190);
       // Shed rings widen and thin out behind it.
       for(let i=1;i<(low?5:10);i++){
@@ -267,6 +272,12 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings}){
 
   const inverse=new Quaternion();
   function swarm(e,t,low,start,end){
+    // Only the sync check listens. Report the drawn position at each onset.
+    if(w.onFlash)for(let k=0;k<packSize;k++){
+      const [born,done]=droneTime(e,k),lost=droneLost(e,k),gone=born+(done-born)*lost;
+      if(lost<1&&t>=gone&&t<gone+1)w.onFlash('drone',e.target,gone,dronePosition(e,start,end,gone,k,p));
+      if(!k)for(const at of strafes(e,k))if(at<gone&&t>=at&&t<at+1)w.onFlash('strafe',e.target,at,dronePosition(e,start,end,at,k,p));
+    }
     const c=e.gun.f.color,hot=deep(c),L=e.target.length;
     for(let k=0;k<packSize;k++){
       const [born,done]=droneTime(e,k),lost=droneLost(e,k);

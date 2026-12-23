@@ -65,7 +65,7 @@ void main(){
   vec3 q=vec3(cos(phi)*3.,sin(phi)*3.,cos(roll)*.9+t*.5);
   float n=noise3(q*2.3+vec3(0.,0.,sin(roll)))*.62+noise3(q*6.1+vec3(sin(roll)*2.,t,0.))*.38;
   float vein=pow(clamp(1.-abs(2.*n-1.),0.,1.),7.);
-  float strand=pow(.5+.5*sin(roll*2.+n*5.),9.);
+  float strand=pow(max(0.,.5+.5*sin(roll*2.+n*5.)),9.);
   float facing=abs(dot(normalize(vNormal),normalize(vView)));
   float body=.16+.5*n*facing;
   float torn=smoothstep(vShape.w*1.15-.28,vShape.w*1.15,n+.12);
@@ -85,10 +85,15 @@ function layer(scene,source,defs,vertexShader,fragmentShader,uniforms,capacity){
   const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,transparent:true,depthWrite:false,
     blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=10;scene.add(mesh);
+  const dynamic=Object.values(fields);
+  // One empty instance in the first frame gets the shader compiled early.
+  let primed=false;
   return {n:0,capacity,fields,
     upload(){
-      geo.instanceCount=this.n;mesh.visible=this.n>0;
-      for(const a of Object.values(fields)){a.clearUpdateRanges();a.addUpdateRange(0,this.n*a.itemSize);a.needsUpdate=true;}
+      if(!primed&&!this.n)this.n=1;
+      primed=true;geo.instanceCount=this.n;mesh.visible=this.n>0;
+      if(!this.n)return;
+      for(const a of dynamic){a.clearUpdateRanges();a.addUpdateRange(0,this.n*a.itemSize);a.needsUpdate=true;}
     },
     dispose(){scene.remove(mesh);geo.dispose();mat.dispose();}
   };

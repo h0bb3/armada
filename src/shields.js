@@ -36,7 +36,8 @@ export function shields(w){
   }
   // Hull and weapon traces are immutable. Resolve in *impact* order once,
   // so a late seek never grants free charge or counts a blocked salvo.
-  const at=e=>e.kind==='lance'&&!e.kill?e.t:e.end;
+  // Lightning and beams land the moment they light.
+  const at=e=>e.kind==='arc'||e.kind==='lance'&&!e.kill?e.t:e.end;
   for(const e of [...w.events].sort((a,b)=>at(a)-at(b))){
     const u=e.target;
     const generator=e.system==='shield'&&e.end===u.systems.shield.down;
@@ -44,7 +45,8 @@ export function shields(w){
     const time=at(e),charge=strength(u,generator?time-1e-6:time);
     // A mass driver slug keeps going when it breaks the field.
     const overload=generator||e.kill||e.kind==='gravity'||e.kind==='driver'&&charge<=drain.driver;
-    if(!charge&&!overload)continue;
+    // A blow to a dead field neither drains it nor delays its return.
+    if(!charge)continue;
     const target={...u,pos:vec(),rot:new T.Quaternion(),vel:vec()};
     course(target,time);
     const local=vec(),normal=vec();
@@ -58,12 +60,12 @@ export function shields(w){
       power:charge/capacity[u.rank],
       health:left/capacity[u.rank],seed:(u.shieldLog.length*.618+u.id*.137)%1};
     u.shieldLog.push(impact);
-    if(charge)e.shield=impact;
+    e.shield=impact;
   }
   // A field that went down comes back once the charge passes the threshold.
   for(const u of w.ships){
-    u.reboots=u.shieldLog.filter(h=>h.collapse&&h.power>0).map(h=>h.at+delay+restart*refill)
-      .filter(t=>t<Math.min(u.die,u.depart,u.systems?.shield.down??Infinity,timeEnd)-1&&!u.shieldLog.some(h=>h.at>t-delay-restart*refill&&h.at<t));
+    u.reboots=u.shieldLog.filter(h=>h.collapse).map(h=>h.at+delay+restart*refill)
+      .filter(t=>t<Math.min(u.die,u.depart,u.systems?.shield.down??Infinity,timeEnd)-1);
   }
 }
 
@@ -73,10 +75,10 @@ const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:
 export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex']);
 export const shieldLife=hit=>hit.collapse?2.35:1.75;
 export const rebootTime=2.1;
-export function shieldSurface(scene){
+export function shieldSurface(scene,small){
   // Escorts get fewer, larger plates. Six hundred on a small, distant hull
-  // would turn into noise.
-  const layers=shells.flatMap(r=>[plateLayer(scene,r,48,170),plateLayer(scene,r,48,620)]);
+  // would turn into noise. Phones draw half the plates on the large ones.
+  const layers=shells.flatMap(r=>[plateLayer(scene,r,48,170,small),plateLayer(scene,r,48,small?320:620,small)]);
   const layer=u=>layers[u.f.family*2+(u.rank>2)];
   return {
     reset(low){for(const l of layers)l.reset(low);},

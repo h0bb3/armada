@@ -276,3 +276,7 @@ export function muzzle(e,t,out,side=0){
   const barrel=u.model.barrels?.[e.hit.mount]??u.model.barrel;
   return out.add(dir.set(barrel,0,.0097*side).applyQuaternion(tubeQ).multiplyScalar(u.length));
 }
+
+// A field stops rings and drones on its skin, short of the armour. The point
+// follows the hull. Picture, sound and camera all aim here.
+export const strikePoint=(e,out)=>e.shield?.deflect?transform(e.target,e.shield.local,out):out.copy(e.hit.end);

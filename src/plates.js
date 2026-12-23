@@ -65,18 +65,20 @@ export function plateShell(radii,count=620){
     }
   }
   list=near();
-  const centre=[],offset=[],edge=[];
+  const centre=[],offset=[],edge=[],index=[];
   for(let i=0;i<count;i++){
     const poly=cell(i,list[i]);
     const id=(Math.sin(i*127.1)*43758.5453)%1,seed=Math.abs(id);
-    const corner=q=>{offset.push(u.x*q[0]+v.x*q[1],u.y*q[0]+v.y*q[1],u.z*q[0]+v.z*q[1]);edge.push(1,seed);};
+    const hub=edge.length/2,put=(x,y,rim)=>{
+      centre.push(p[i].x,p[i].y,p[i].z);
+      offset.push(u.x*x+v.x*y,u.y*x+v.y*y,u.z*x+v.z*y);edge.push(rim,seed);
+    };
+    put(0,0,0);
     for(let m=0;m<poly.length;m++){
-      for(let k=0;k<3;k++)centre.push(p[i].x,p[i].y,p[i].z);
-      offset.push(0,0,0);edge.push(0,seed);
-      corner(poly[m]);corner(poly[(m+1)%poly.length]);
+      put(...poly[m],1);index.push(hub,hub+1+m,hub+1+(m+1)%poly.length);
     }
   }
-  const shell={centre:new Float32Array(centre),offset:new Float32Array(offset),edge:new Float32Array(edge)};
+  const shell={centre:new Float32Array(centre),offset:new Float32Array(offset),edge:new Float32Array(edge),index:new Uint16Array(index)};
   cache.set(key,shell);
   return shell;
 }
@@ -87,7 +89,7 @@ const vertexShader=`
 attribute vec3 offset,strike,origin,ink,tint,radii;
 attribute vec2 edge;
 attribute vec4 wave,style;
-uniform float paneScale;
+uniform float paneScale,lean;
 varying vec3 vInk,vTint;
 varying vec2 vEdge,vPane;
 varying vec4 vGlow;
@@ -165,7 +167,9 @@ void main(){
     size=smoothstep(-.05,.1,s+.03*id);
     tilt=(1.-size)*1.5;
   }
-  if(lit+rim<.006||size<.01){gl_Position=vec4(0.,0.,2.,1.);return;}
+  vec3 out3=mat3(instanceMatrix)*n;
+  bool hidden=lean>.5&&dot(out3,cameraPosition-(instanceMatrix*vec4(position,1.)).xyz)<0.;
+  if(lit+rim<.006||size<.01||hidden){gl_Position=vec4(0.,0.,2.,1.);return;}
   vec3 pane=spin(offset*size*.965,axis,tilt);
   vec3 face=spin(n,axis,tilt);
   vec4 world=instanceMatrix*vec4(position+n*sink+drift+pane,1.);
@@ -176,7 +180,8 @@ void main(){
   // Plates on the far side stay behind the hull. Tilted ones catch light.
   float behind=mix(.34,1.,smoothstep(-.25,.2,dot(normalize(mat3(instanceMatrix)*n),view)));
   float glint=pow(max(0.,1.-abs(abs(facing)-.82)*3.2),3.)*min(abs(tilt),2.4)*.85;
-  float graze=pow(1.-abs(facing),3.);
+  // The dot of two unit vectors can pass one in 32 bits.
+  float graze=pow(max(0.,1.-abs(facing)),3.);
   vInk=ink;vTint=tint;vEdge=edge;
   vec3 e1=normalize(abs(n.y)>.8?cross(vec3(0.,0.,1.),n):cross(vec3(0.,1.,0.),n));
   vPane=vec2(dot(offset,e1),dot(offset,cross(n,e1)))*paneScale;
@@ -222,21 +227,28 @@ void main(){
   gl_FragColor=vec4(col*light*intensity,1.);
 }`;
 const sizes={strike:3,origin:3,ink:3,tint:3,radii:3,wave:4,style:4};
-export function plateLayer(scene,radii,limit,count){
+export function plateLayer(scene,radii,limit,count,lean=false){
   const shell=plateShell(radii,count),geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.BufferAttribute(shell.centre,3));
   geometry.setAttribute('offset',new T.BufferAttribute(shell.offset,3));
   geometry.setAttribute('edge',new T.BufferAttribute(shell.edge,2));
+  geometry.setIndex(new T.BufferAttribute(shell.index,1));
   for(const [key,n] of Object.entries(sizes)){
     geometry.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(limit*n),n).setUsage(T.DynamicDrawUsage));
   }
-  const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{intensity:{value:1},paneScale:{value:32*Math.sqrt(count/620)}},transparent:true,
+  const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{intensity:{value:1},lean:{value:+lean},paneScale:{value:32*Math.sqrt(count/620)}},transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.InstancedMesh(geometry,mat,limit);
   mesh.frustumCulled=false;mesh.renderOrder=8;scene.add(mesh);
   const attrs=geometry.attributes,matrix=new T.Matrix4(),scale=vec();
+  const dynamic=[mesh.instanceMatrix,...Object.keys(sizes).map(k=>attrs[k])];
+  // The first frame draws one unlit shell behind the title, so that the
+  // shader is ready before the first hit.
+  let primed=false;
+  attrs.radii.setXYZ(0,radii.x,radii.y,radii.z);attrs.strike.setX(0,radii.x);
+  attrs.wave.setX(0,-1);attrs.style.setW(0,1);
   return {
-    reset(low){mesh.count=0;mat.uniforms.intensity.value=low?.72:1;},
+    reset(low){mesh.count=0;mat.uniforms.intensity.value=low?.72:1;mat.uniforms.lean.value=+(lean||low);},
     add(u,p,from,age,mode,charge,beam,energy,health,seed,reach,tint){
       if(mesh.count>=limit)return;
       const i=mesh.count++,c=u.f.color;
@@ -248,9 +260,10 @@ export function plateLayer(scene,radii,limit,count){
       attrs.style.setXYZW(i,energy,health,seed,reach);
     },
     upload(){
-      mesh.visible=mesh.count>0;
+      if(!primed&&!mesh.count)mesh.count=1;
+      primed=true;mesh.visible=mesh.count>0;
       if(!mesh.count)return;
-      for(const a of [mesh.instanceMatrix,...Object.keys(sizes).map(k=>attrs[k])]){
+      for(const a of dynamic){
         a.clearUpdateRanges();a.addUpdateRange(0,mesh.count*a.itemSize);a.needsUpdate=true;
       }
     },

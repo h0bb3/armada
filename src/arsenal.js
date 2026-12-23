@@ -111,18 +111,20 @@ export function mountPoint(e,out){
   }
   if(e.kind==='arc'){
     const i=Math.max(0,(m.turrets??[]).findIndex((k,j)=>k==='ion'&&m.pivots[j].y>0));
-    return out.copy(m.pivots[i]).add(vec(0,.045,0));
+    out.copy(m.pivots[i]).y+=.045;return out;
   }
   if(!m.prow){
     // The foremost plating on the centreline, or the gap between two horns.
     const at=m.geo.attributes.position,tip=m.prow=vec(-1,0,0);
     for(let i=0;i<at.count;i++)if(Math.abs(at.getZ(i))<.035&&at.getX(i)>tip.x)tip.set(at.getX(i),at.getY(i),0);
   }
-  return out.copy(m.prow).add(vec(e.kind==='vortex'?.05:.014,0,0));
+  out.copy(m.prow).x+=e.kind==='vortex'?.05:.014;return out;
 }
 // Every drone is a function of time. The trail and sound sample the same path.
 const orbit=vec(),lift=vec(),hold=vec();
-export const droneTime=(e,k)=>[e.t+k*.045,e.end+k*.037];
+// Read the pair at once: it is reused, several hundred times a frame.
+const span=[0,0];
+export function droneTime(e,k){span[0]=e.t+k*.045;span[1]=e.end+k*.037;return span;}
 // Staggered bursts while the drone circles, for both tracers and sound.
 const beat=1/1.55;
 export const strafing=(e,k,t)=>((t-e.t)/beat+wave(e.seed+13,k))%1;

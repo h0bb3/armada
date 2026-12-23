@@ -3,7 +3,7 @@ import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses} from './arsenal.js';
-import {fired,transform} from './fireControl.js';
+import {fired,transform,strikePoint} from './fireControl.js';
 
 const blur=`
 varying vec2 vUv;
@@ -311,11 +311,20 @@ function showcase(w,segments,choices,view){
     const value=e.target.rank+(e.shield?.collapse?1.4:0)+(e.shield&&!e.shield.collapse?.5:0)+hops*.8+e.gun.rank*.3;
     return {e,start,end:e.end+after,value};
   });
+  // No scraps shorter than a proper shot on either side, and never at the
+  // cost of a death or a raid next to it. Half a second of smoke may go.
+  function bounds(o,old){
+    let first=Math.max(old.start,o.start-3),last=Math.min(old.end,o.end+3);
+    for(const [a,b] of taken){if(b<=o.start)first=Math.max(first,b-.5);if(a>=o.end)last=Math.min(last,a);}
+    const start=o.start-old.start<3?first:o.start,end=old.end-o.end<3?last:o.end;
+    const scrap=x=>x>0&&x<2.2;
+    return scrap(start-old.start)||scrap(old.end-end)?null:{start,end};
+  }
   while(picked.length<6&&options.length){
     let best=null,score=-Infinity;
     for(const o of options){
       const i=segments.findIndex(s=>s.start<=o.start&&s.end>=o.end);
-      if(i<0||!plain.has(segments[i].shot)||o.start<9)continue;
+      if(i<0||!plain.has(segments[i].shot)||o.start<9||!bounds(o,segments[i]))continue;
       if(taken.some(([a,b])=>o.start<b&&o.end>a)||picked.some(p=>o.start<p.end+7&&o.end>p.start-7))continue;
       const value=o.value-3*(used.get(o.e.kind)??0);
       if(value>score){score=value;best=o;}
@@ -323,7 +332,7 @@ function showcase(w,segments,choices,view){
     if(!best)break;
     // Test the staging from either flank. Drop shots with no clear view.
     options.splice(options.indexOf(best),1);
-    const clear=view(best);
+    const clear=view({...best,...bounds(best,segments.find(s=>s.start<=best.start&&s.end>=best.end))});
     if(!clear)continue;
     best.flank=clear;
     used.set(best.e.kind,(used.get(best.e.kind)??0)+1);picked.push(best);
@@ -331,8 +340,8 @@ function showcase(w,segments,choices,view){
   for(const o of picked){
     const i=segments.findIndex(s=>s.start<=o.start&&s.end>=o.end),old=segments[i],choice=choices[i];
     const from=old.from??old.start,to=old.to??old.end;
-    // No scraps shorter than a proper shot on either side.
-    const start=o.start-old.start<3?Math.max(old.start,o.start-3):o.start,end=old.end-o.end<3?old.end:o.end;
+    const cut=bounds(o,old);if(!cut)continue;
+    const {start,end}=cut;
     const parts=[],kept=[];
     if(start>old.start){parts.push({...old,from,to,end:start});kept.push(choice);}
     parts.push({start,end,shot:'heavy',side:o.e.gun.f.side});
@@ -382,7 +391,7 @@ export function director(w) {
       axis.subVectors(gun.pos,target.pos).normalize();
       flank.crossVectors(axis,up).normalize();
       p.copy(target.pos).addScaledVector(axis,L*(.46-.12*x)*wide).addScaledVector(flank,s*L*(1.02+.1*x)*wide).addScaledVector(up,L*.3*wide);
-      look.copy(e.hit.end).lerp(target.pos,.5).addScaledVector(axis,L*.12);
+      strikePoint(e,look).lerp(target.pos,.5).addScaledVector(axis,L*.12);
       return {mode:'heavy-hit',fov:49+13*narrow,roll:.05*s*(1-x)};
     }
     axis.subVectors(target.pos,gun.pos);
@@ -397,7 +406,7 @@ export function director(w) {
       // Roll out with the ring and let the target grow behind it.
       const q=clamp((t-e.t)/(e.end-e.t),0,1),late=smoothstep(t,e.end,e.end+2.2);
       if(t<e.t)transform(gun,mountPoint(e,ring),ring);
-      else vortexPosition(e,e.hit.launch,e.hit.end,Math.min(t,e.end),ring);
+      else vortexPosition(e,e.hit.launch,strikePoint(e,temp),Math.min(t,e.end),ring);
       const near=lerp(gun.length*.42+16,L*.72+26,q);
       p.copy(ring).addScaledVector(flank,s*near*wide*(1+.22*late)).addScaledVector(axis,-near*(.5-.34*q)*wide).addScaledVector(up,near*(.3+.12*late)*wide);
       look.copy(ring).lerp(target.pos,.12+.2*q+.2*late);
@@ -421,7 +430,7 @@ export function director(w) {
           if(struck&&e.kind!=='arc'){
             // The contact must face the lens.
             ring.copy(e.hit.normal).applyQuaternion(e.target.rot);
-            if(ring.dot(axis.subVectors(p,e.hit.end).normalize())<-.12)cost+=.5;
+            if(ring.dot(axis.subVectors(p,strikePoint(e,temp)).normalize())<-.12)cost+=.5;
           }
           for(const u of w.ships){
             if(t<u.arrive||t>u.depart)continue;

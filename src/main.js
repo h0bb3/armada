@@ -53,7 +53,7 @@ async function start(){
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
-    ships=armada(scene,w,renderer,noise);fx=effects(scene,w,noise);
+    ships=armada(scene,w,renderer,noise);fx=effects(scene,w,noise,small);
     // Resolve every shot first. The director only cuts to guns that fire.
     prepareFire(w,0);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
@@ -136,7 +136,7 @@ async function start(){
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
       next,get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
       // Test only: a scripted camera for close inspection of one event.
-      pin(f){if(manual)pin=f;}};
+      pin(f){pin=f;}};
   }
   if(manual){draw(0);$('splash').hidden=true;}
   else renderer.setAnimationLoop(draw);

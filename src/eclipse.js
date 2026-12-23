@@ -1,5 +1,5 @@
-import {rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
-import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide} from './fireControl.js';
+import {vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
+import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
 import {removed} from './breach.js';
@@ -134,6 +134,7 @@ function heavyCues(e,add){
 
 // Use the actual muzzle, shield skin or armour contact, not the carrier's
 // centre. Local points follow the same moving parts as the flashes.
+const contactPoint=vec();
 export function soundPosition(cue,out,t=cue.t){
   const {kind,unit:u,e,i,part,point}=cue;
   if(cue.position)return cue.position;
@@ -146,17 +147,18 @@ export function soundPosition(cue,out,t=cue.t){
   switch(kind){
     case 'charge':return transform(u,mountPoint(e,out),out);
     case 'drone':
-    case 'strafe':return dronePosition(e,e.hit.launch,e.hit.end,cue.t,cue.k,out);
+    case 'strafe':return dronePosition(e,e.hit.launch,strikePoint(e,contactPoint),cue.t,cue.k,out);
     case 'reboot':return u.pos;
     case 'thrust':return onHull(u,-.447,.02,0,out);
     case 'shot':
-      if(e.kind==='swarm')return dronePosition(e,e.hit.launch,e.hit.end,t,0,out);
-      if(e.kind==='vortex')return vortexPosition(e,e.hit.launch,e.hit.end,t,out);
+      if(e.kind==='swarm')return dronePosition(e,e.hit.launch,strikePoint(e,contactPoint),t,0,out);
+      if(e.kind==='vortex')return vortexPosition(e,e.hit.launch,strikePoint(e,contactPoint),t,out);
       if(e.kind==='lance')return muzzle(e,Math.min(t,e.end),out,e.side);
       return out.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
     case 'shield':
     case 'collapse':return transform(u,e.shield.local,out);
-    case 'hit':return e.kind==='lance'?aimAt(e,t,out):e.hit.end;
+    case 'hit':if(heavy.has(e.kind))return strikePoint(e,out);
+      return e.kind==='lance'?aimAt(e,t,out):e.hit.end;
     case 'failure':return transform(u,e.hit.localB,out);
     case 'rack':return onHull(u,u.breach?.bow?-.015-i*.105:.34-i*.171,.058,i%2?.055:-.055,out);
     case 'fireball': {

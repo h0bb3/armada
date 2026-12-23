@@ -126,8 +126,8 @@ function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
   },dispose(){scene.remove(mesh);geo.dispose();material.dispose();}};
 }
 
-export function effects(scene,w,randomMap) {
-  const field=shieldSurface(scene);
+export function effects(scene,w,randomMap,small=false) {
+  const field=shieldSurface(scene,small);
   const uniforms={randomMap:{value:randomMap},height:{value:800}},rings=ringLayers(scene,uniforms);
   const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400);
   const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,5900);
@@ -173,7 +173,7 @@ export function effects(scene,w,randomMap) {
     model.scale.set(scale*(flake?3.7:2.1),scale,(flake?.22:.65)*scale);model.updateMatrix();
     debris.setMatrixAt(i,model.matrix);debris.count++;
   }
-  const big=heavyEffects({line,dot,flash,fragment,shards,rings});
+  const big=heavyEffects({line,dot,flash,fragment,shards,rings,w});
   function rupture(u,time,R,low){
     const type=u.failure;
     if(type==='drive'&&time<4.2){
@@ -883,7 +883,9 @@ export function effects(scene,w,randomMap) {
         line(a,b,.091,c,.55*(1-(i-1)/n),1/(n-i+1));a.copy(b);
       }
     }
-    for(let i=eventIndex(w.events,t-9.5);i<w.events.length;i++){
+    // The last drones of a swarm strike 8.1 s after launch, and a field takes
+    // another 2.35 s to come apart.
+    for(let i=eventIndex(w.events,t-10.6);i<w.events.length;i++){
       const e=w.events[i];if(e.t>t)break;
       if(Math.max(e.end+(e.shield?.collapse?2.4:1.8),heavy.has(e.kind)?big.lasts(e):0)>=t&&fired(e))fire(e,t,low);
     }

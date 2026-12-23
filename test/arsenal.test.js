@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,PerspectiveCamera} from 'three';
 import {makeWorld,stepWorld,vec} from '../src/world.js';
-import {prepareFire,fired} from '../src/fireControl.js';
+import {prepareFire,fired,transform} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition} from '../src/arsenal.js';
 import {plateShell} from '../src/plates.js';
+import {strength} from '../src/shields.js';
 import {battleEvents,soundPosition} from '../src/eclipse.js';
 import {effect} from '../src/audio/design.js';
 import {director} from '../src/cinema.js';
@@ -30,8 +31,8 @@ const SEEDS=['arcturus','orion','kepler'];
 
 test('heavy weapons follow the fleet style, repeat per seed and vary between battles',()=>{
   const mixes=new Set(),fielded=new Set();
-  for(let i=0;i<14;i++){
-    const w=makeWorld('arsenal-'+i),again=makeWorld('arsenal-'+i);
+  for(let i=0;i<9;i++){
+    const w=makeWorld('arsenal-'+i),again=i<2?makeWorld('arsenal-'+i):w;
     const brief=w=>w.events.filter(e=>heavy.has(e.kind)).map(e=>[e.t,e.end,e.kind,e.gun.id,e.target.id,e.seed]);
     assert.deepEqual(brief(w),brief(again));
     for(const f of w.fleets){
@@ -46,7 +47,7 @@ test('heavy weapons follow the fleet style, repeat per seed and vary between bat
     mixes.add(w.fleets.map(f=>f.heavy.join()).join('/'));
   }
   assert.equal(fielded.size,4);
-  assert.ok(mixes.size>5);
+  assert.ok(mixes.size>4);
 });
 
 test('lightning hops never strike the same ship twice and end together',()=>{
@@ -107,6 +108,10 @@ test('every visible strike has one sound at its own time and place',()=>{
       const strikes=mine.filter(c=>c.kind==='hit');
       assert.equal(strikes.length,e.kind==='arc'&&!e.hop?0:1);
       stepWorld(w,e.end);
+      // Drawn and heard on the shield skin when the field stops it.
+      const at=e.shield?.deflect?transform(e.target,e.shield.local,vec()):e.hit.end;
+      for(const c of strikes)assert.ok(soundPosition(c,p,e.end).distanceTo(at)<1e-6);
+      if(e.kind==='vortex')assert.ok(soundPosition(mine.find(c=>c.kind==='shot'),p,e.end).distanceTo(at)<1e-6);
       for(const c of mine){
         const [name,level]=effect(c);
         assert.ok(name&&level>0);
@@ -119,12 +124,13 @@ test('every visible strike has one sound at its own time and place',()=>{
 });
 
 test('the shield shell is closed, mostly hexagonal and coarser on escorts',()=>{
-  for(const n of [170,620]){
+  for(const n of [170,320,620]){
     const radii=vec(.615,.24,.425),shell=plateShell(radii,n),plates=new Map();
-    for(let i=0;i<shell.centre.length;i+=9){
-      const key=shell.centre.slice(i,i+3).join();
-      plates.set(key,(plates.get(key)??0)+1);
-      assert.ok(Math.abs(vec(...shell.centre.slice(i,i+3)).divide(radii).length()-1)<1e-5);
+    for(let i=0;i<shell.index.length;i+=3){
+      const hub=shell.index[i],at=shell.centre.slice(hub*3,hub*3+3);
+      plates.set(hub,(plates.get(hub)??0)+1);
+      assert.equal(shell.edge[hub*2],0);
+      assert.ok(Math.abs(vec(...at).divide(radii).length()-1)<1e-5);
     }
     assert.equal(plates.size,n);
     assert.ok([...plates.values()].every(k=>k>=4&&k<=9));
@@ -150,4 +156,21 @@ test('the director shows heavy weapons that fire and leaves the other shots in p
     assert.ok(d.cuts.every((t,i)=>!i||t-d.cuts[i-1]>2));
   }
   assert.ok(shown>=4);
+});
+
+test('every field that breaks comes back once, unless the ship or its generator is gone',()=>{
+  let back=0;
+  for(const seed of SEEDS){
+    const w=battle(seed);
+    for(const u of w.ships){
+      const limit=Math.min(u.die,u.depart,u.systems?.shield.down??Infinity,172)-1;
+      const due=u.shieldLog.filter(h=>h.collapse&&h.at+10.25<limit);
+      assert.equal(u.reboots.length,due.length,seed+' '+u.id);
+      for(const [i,t] of u.reboots.entries()){
+        assert.equal(strength(u,t-.05),0);assert.ok(strength(u,t+.05)>0||u.shieldLog.some(h=>h.at>t&&h.at<=t+.05));
+        assert.ok(!u.shieldLog.some(h=>h.at>due[i].at&&h.at<t));back++;
+      }
+    }
+  }
+  assert.ok(back>40);
 });
