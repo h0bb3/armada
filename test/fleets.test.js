@@ -7,6 +7,9 @@ import {helm,demand,burn,burns,wanted} from '../src/helm.js';
 import {styles} from '../src/styles.js';
 import {kits} from '../src/arsenal.js';
 import {removed} from '../src/breach.js';
+import {plateSkin} from '../src/plates.js';
+import {membraneSkin} from '../src/membrane.js';
+import {harpSkin} from '../src/harp.js';
 
 function equip(seed){
   const w=makeWorld(seed);
@@ -103,4 +106,20 @@ test('large ships announce real manoeuvres, spaced out and only while they can s
       if(i)assert.ok(t-list[i-1].t>3);
     }
   }
+});
+
+test('every fleet wears its own field, on the ellipsoid that stops the shots',()=>{
+  const radii=vec(.63,.255,.38),shaders=new Set();
+  for(const skin of [(r,big,small)=>plateSkin(r,big?small?320:620:170),membraneSkin,harpSkin])for(const [big,small] of [[true,false],[true,true],[false,false]]){
+    const {geometry,vertexShader,fragmentShader}=skin(radii,big,small),p=geometry.attributes.position;
+    shaders.add(vertexShader+fragmentShader);
+    // Seven attributes per hit and four for the instance matrix.
+    assert(Object.keys(geometry.attributes).length+7+4<=16);
+    for(let i=0;i<p.count;i++){
+      const r=vec().fromBufferAttribute(p,i).divide(radii).length();
+      assert(Math.abs(r-1)<.03,`a part of the field at ${r}`);
+    }
+    assert(Math.max(...geometry.index.array)<p.count);
+  }
+  assert.equal(shaders.size,3);
 });

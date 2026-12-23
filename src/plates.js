@@ -231,16 +231,14 @@ void main(){
   gl_FragColor=vec4(col*light*intensity,1.);
 }`;
 const sizes={strike:3,origin:3,ink:3,tint:3,radii:3,wave:4,style:4};
-export function plateLayer(scene,radii,limit,count,lean=false){
-  const shell=plateShell(radii,count),geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.BufferAttribute(shell.centre,3));
-  geometry.setAttribute('offset',new T.BufferAttribute(shell.offset,3));
-  geometry.setAttribute('edge',new T.BufferAttribute(shell.edge,2));
-  geometry.setIndex(new T.BufferAttribute(shell.index,1));
+// Every fleet has its own skin, but they share contacts, charge and timing:
+// one instance per hit, collapse or restart. A skin is a geometry in hull
+// lengths and a pair of shaders reading the attributes in "sizes".
+export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean=false){
   for(const [key,n] of Object.entries(sizes)){
     geometry.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(limit*n),n).setUsage(T.DynamicDrawUsage));
   }
-  const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms:{intensity:{value:1},lean:{value:+lean},paneScale:{value:32*Math.sqrt(count/620)}},transparent:true,
+  const mat=new T.ShaderMaterial({...shaders,uniforms:{...shaders.uniforms,intensity:{value:1},lean:{value:+lean}},transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.InstancedMesh(geometry,mat,limit);
   mesh.frustumCulled=false;mesh.renderOrder=8;scene.add(mesh);
@@ -273,4 +271,12 @@ export function plateLayer(scene,radii,limit,count,lean=false){
     },
     dispose(){scene.remove(mesh);geometry.dispose();mesh.dispose();mat.dispose();}
   };
+}
+export function plateSkin(radii,count){
+  const shell=plateShell(radii,count),geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(shell.centre,3));
+  geometry.setAttribute('offset',new T.BufferAttribute(shell.offset,3));
+  geometry.setAttribute('edge',new T.BufferAttribute(shell.edge,2));
+  geometry.setIndex(new T.BufferAttribute(shell.index,1));
+  return {geometry,vertexShader,fragmentShader,uniforms:{paneScale:{value:32*Math.sqrt(count/620)}}};
 }

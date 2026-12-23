@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {vec,course,timeEnd} from './world.js';
-import {plateLayer} from './plates.js';
+import {fieldLayer,plateSkin} from './plates.js';
+import {membraneSkin} from './membrane.js';
+import {harpSkin} from './harp.js';
 
 const capacity=[0,35,56,89,138];
 const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6,prism:43,shard:52};
@@ -76,9 +78,14 @@ export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex'
 export const shieldLife=hit=>hit.collapse?2.35:1.75;
 export const rebootTime=2.1;
 export function shieldSurface(scene,small){
-  // Escorts get fewer, larger plates. Six hundred on a small, distant hull
-  // would turn into noise. Phones draw half the plates on the large ones.
-  const layers=shells.flatMap(r=>[plateLayer(scene,r,48,170,small),plateLayer(scene,r,48,small?320:620,small)]);
+  // Grey ships stand behind armoured glass, organic ones inside a living
+  // membrane and the glass fleet inside a harp of light. Escorts get fewer
+  // and larger parts. Fine detail on a small, distant hull turns into noise.
+  const skins=[
+    big=>plateSkin(shells[0],big?small?320:620:170),
+    big=>membraneSkin(shells[1],big,small),
+    big=>harpSkin(shells[2],big,small)];
+  const layers=skins.flatMap((skin,f)=>[false,true].map(big=>fieldLayer(scene,skin(big),shells[f],48,small)));
   const layer=u=>layers[u.f.family*2+(u.rank>2)];
   return {
     reset(low){for(const l of layers)l.reset(low);},
