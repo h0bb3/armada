@@ -294,6 +294,8 @@ export function skyLight({planet,size,sun,surface,tint,cloud,mist,dust,haze,star
   const ambient=hue(mist.clone().lerp(dust,.48).lerp(haze,.16)).multiplyScalar(.027);
   return {starColor,ambient,bounce,planet,limb:Math.sqrt(1-size*size)};
 }
+// Fainter and greyer gas, as long exposures show it, so that the ships stand out.
+const faintSky=skyFrag.replace('vec3 bg=panorama(deepMap,uv);','vec3 bg=panorama(deepMap,uv);\n  bg=mix(vec3(dot(bg,vec3(.25,.45,.3))),bg,.6)*.74;');
 export function createSky(scene,renderer,world,randomMap,small,mirror){
   const fields=skyFields(world,randomMap);
   const uniforms=Object.fromEntries(Object.entries(fields).map(([k,value])=>[k,{value}]));
@@ -301,7 +303,7 @@ export function createSky(scene,renderer,world,randomMap,small,mirror){
   const globe=bake(renderer,uniforms,planetFrag,small?1024:2048);
   uniforms.deepMap={value:deep.texture};uniforms.globe={value:globe.texture};
   const sky=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({
-    uniforms,vertexShader:skyVert,fragmentShader:skyFrag,side:T.BackSide,depthWrite:false,depthTest:false}));
+    uniforms,vertexShader:skyVert,fragmentShader:mirror?faintSky:skyFrag,side:T.BackSide,depthWrite:false,depthTest:false}));
   sky.frustumCulled=false;sky.renderOrder=-9999;scene.add(sky);
   world.sun=fields.sun;
   world.light=skyLight(fields);

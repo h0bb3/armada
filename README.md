@@ -41,6 +41,8 @@ In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the turret 
 
 At 0:55 a gravity torpedo tears guns off the deck and cuts through the barrels of neighbouring mounts. Watch the bow drift away as the lens fades. A drive collapses around 1:48 and the carrier's magazine detonates at 2:37. In [Vesper](https://h0bb3.github.io/armada/?seed=vesper), a glancing strike at 0:51 exposes a curved wall of molten decks and venting gas. The director slows down for major losses. VR uses a physical sphere and glow for the gravity well. Screen views also get gravitational lensing, depth-aware lens flares and a five-level bloom pass.
 
+A second look for the ships is on trial. Compare [4-0004 with it](https://h0bb3.github.io/armada/?seed=4-0004&look=real) and [without it](https://h0bb3.github.io/armada/?seed=4-0004). Metal and paint reflect the sky and the planet, plating keeps its real size on small and large ships, and hulls shade themselves. In battles whose seed starts with `4-`, large sections of wreckage also collide. They bounce, tumble and drain the shields or tear the plating of ships in their way. At 2:12 in that battle, a severed section strikes a carrier. Older links play exactly as before.
+
 Each fleet also brings one or two heavy weapons to suit its hulls. Their mix, timing and targets come from the seed.
 
 | Weapon | Fleet | Look for |

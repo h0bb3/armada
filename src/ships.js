@@ -32,7 +32,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around}}};
   function batch(f,model,capacity,shadow,small,rank=0){
     const attrs={},look=real&&{make:makes[f.family],tile:tiles[rank],shade:shadow&&shade(renderer,model,real.small)};
-    if(real&&f.family===1)soften(model.geo,.72);
+    if(real&&f.family===1)soften(model.geo,.95);
     for(const key of ['wreck','state','hitA','hitB','cavity']){
       const stride=key==='wreck'?1:4;
       const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
@@ -70,7 +70,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       model.turrets=mountKinds;
       model.barrels=mountModels.map(m=>m.barrel);
       model.barrel=maxBarrel;
-      const shadow=shadowAtlas(renderer,model.geo,rank,f,key);
+      const shadow=shadowAtlas(renderer,model.geo,rank,f,key,real&&!real.small?1.5:1);
       for(const u of units){
         u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];
         if(u.breakup)bindBreaches(u,random(w.seed+'/breaches/'+u.id));

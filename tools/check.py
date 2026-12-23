@@ -51,6 +51,22 @@ def check_director(browser,url,errors):
         assert p.locator('#intel').is_hidden()
         p.close()
 
+def check_look(browser, url, errors):
+    # The trial look: every fleet, a wreck that strikes a ship, and a link that keeps it.
+    for width,height in ((390,844),(1280,720)):
+        p=browser.new_page(viewport={'width':width,'height':height},has_touch=width<600,is_mobile=width<600)
+        for seed in ('4-0000','4-0001'):
+            inspect(p,url+'?test&look=real&seed='+seed,errors)
+            for t in (20,60,100):p.evaluate('t=>armada.frame(t)',t)
+            hit=p.evaluate("()=>armada.world.impacts.find(e=>e.debris&&e.size>8)?.t")
+            assert hit, seed
+            p.evaluate('t=>armada.frame(t)',hit+.1)
+            assert p.locator('#error').is_hidden()
+            assert p.evaluate('armada.renderer.getContext().getError()')==0
+        link=p.evaluate('location.href')
+        assert 'look=real' in link, link
+        p.close()
+
 def check_links(browser, url, errors):
     # The URL limit would bisect the final surrogate pair. Gamepads and
     # clipboard access can both be denied for embedded viewers.
@@ -181,6 +197,7 @@ def main():
         p.locator('#help').tap();p.screenshot(path=out/'help.png')
         p.close()
         check_director(browser,args.url,errors)
+        check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)

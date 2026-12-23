@@ -40,8 +40,8 @@ export function metalAtlas(){
 }
 // Cache a directional depth pass for each design in model space. The fast
 // moving ships can bank slightly without a new world-sized shadow map.
-export function shadowAtlas(renderer,geo,rank,f,light){
-  const n=rank===4?1536:rank===3?1024:512;
+export function shadowAtlas(renderer,geo,rank,f,light,sharp=1){
+  const n=(rank===4?1536:rank===3?1024:512)*sharp;
   const camera=new T.OrthographicCamera(-.6,.6,.6,-.6,.18,3.8);
   camera.position.copy(light).applyAxisAngle(vec(0,1,0),-(.3+f.side*Math.PI)).multiplyScalar(2);
   camera.lookAt(0,0,0);camera.updateMatrixWorld();

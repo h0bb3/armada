@@ -269,12 +269,18 @@ vec3 glint(vec3 n,vec3 v,vec3 l,float rough,vec3 f0){
   return min(vec3(3.5),(f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.))*(a2/(3.1416*d*d+1e-6))*vis*nl);
 }
 float sunlight(){
-  vec3 p=(shadow*vec4(vLocal+rawNormal*.002,1.)).xyz*.5+.5;
-  vec2 du=1./vec2(textureSize(depthMap,0));
+  // Further off the plating where the light only grazes it. Each tap weighs
+  // the texels under it, which turns the steps along an edge into a soft line.
+  float slant=1.-max(0.,dot(normalize(rawNormal),normalize(-vec3(shadow[0].z,shadow[1].z,shadow[2].z))));
+  vec3 p=(shadow*vec4(vLocal+normalize(rawNormal)*(.0016+.0034*slant),1.)).xyz*.5+.5;
+  ivec2 size=textureSize(depthMap,0);
+  vec2 at=p.xy*vec2(size)-.5,cell=floor(at+.5),f=at+.5-cell;
   float o=0.;
-  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)
-    o+=smoothstep(-.0007,-.0002,texture2D(depthMap,p.xy+vec2(float(x),float(y))*du*1.3).r-p.z);
-  return o/9.;
+  for(int x=0;x<3;x++)for(int y=0;y<3;y++){
+    float weight=(x==0?1.-f.x:x==1?1.:f.x)*(y==0?1.-f.y:y==1?1.:f.y);
+    o+=weight*step(p.z-.0004,texelFetch(depthMap,clamp(ivec2(cell)+ivec2(x-1,y-1),ivec2(0),size-1),0).r);
+  }
+  return o*.25;
 }
 `;
 // Takes the place of the panels and lamps in the ordinary hull shader. Sets
@@ -297,7 +303,7 @@ export const realBody=`
     vec3 q1=cross(dp2,n),q0=cross(n,dp1),tu=q1*st1.x+q0*st2.x,tv=q1*st1.y+q0*st2.y;
     vec3 even=n;
     float stretch=max(dot(tu,tu),dot(tv,tv));
-    if(stretch>0.)n=normalize(n-(tu*slope.x+tv*slope.y)*inversesqrt(stretch)*.62*sign(dot(cross(dp1,dp2),even)));
+    if(stretch>0.)n=normalize(n-(tu*slope.x+tv*slope.y)*inversesqrt(stretch)*1.05*sign(dot(cross(dp1,dp2),even)));
     float nv=clamp(dot(n,v),.02,1.);
     // Shade from the hull itself. Open corners also tell where paint wears.
     float open=.75,corner=0.;
@@ -306,7 +312,7 @@ export const realBody=`
       open=clamp(seen*1.85-.05,.03,1.);corner=smoothstep(.55,.74,seen);
       if(damage>0.)open=max(open,.3);
     }
-    float dirt=max(stock1.a*.8,stock2.a*.5);
+    float dirt=max(stock1.a*.95,stock2.a*.6);
     float weather=noise3(vLocal*vec3(5.,23.,23.)+tile);
     float soot=smoothstep(-.3,-.5,vLocal.x)*.55*(1.-.5*weather);
     float value=dot(base,vec3(.2126,.7152,.0722));
@@ -325,17 +331,17 @@ export const realBody=`
     color=starColor*3.3*direct*(matte*nl+glint(n,v,key,rough,f0)*.55);
     // The sky around, and the day side of the planet.
     vec3 sky=surroundings(n,5.5);
-    sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,.6)*1.7+nebula*.5+vec3(.012,.014,.018);
+    sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,.45)*1.25+nebula*.3+vec3(.009,.0105,.013);
     float facing=dot(n,planetDir);
     color+=matte*(sky+planetLight*1.5*max(0.,.21+.79*facing))*open*cave;
     vec3 bounceDir=reflect(-v,n);
     vec2 share=reflected(nv,rough);
     float hidden=clamp(pow(nv+open,exp2(-14.*rough-1.))-1.+open,0.,1.)*cave;
-    vec3 mirrored=surroundings(bounceDir,1.+rough*4.6)*1.9+planetLight*.5*max(0.,dot(bounceDir,planetDir));
+    vec3 mirrored=surroundings(bounceDir,1.+rough*4.6)*1.6+planetLight*.5*max(0.,dot(bounceDir,planetDir));
     color+=mirrored*(f0*share.x+share.y)*hidden;
     // A thin edge of sky light parts the dark side from the dark behind it.
     float grazing=pow(1.-max(dot(even,v),0.),4.);
-    color+=(surroundings(-v,4.5)*1.6+nebula+vec3(.02,.028,.04))*grazing*(.35+.65*bare)*open*(gem?1.5:1.);
+    color+=(surroundings(-v,4.5)*1.3+nebula*.6+vec3(.026,.03,.038))*grazing*(.35+.65*bare)*open*(gem?1.5:1.);
     if(gem){
       // Dark polished stone with a trace of film, and light in the cracks.
       vec3 film=.5+.5*cos(6.283*(grazing*.7+vLocal.x*.3+vec3(.62,.38,.2)));
