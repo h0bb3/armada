@@ -65,6 +65,7 @@ def main():
         inspect(p,args.url+'?bench&seed=rhea',errors)
         print('Start',stats(p),flush=True)
         assert stats(p)['audio']=='off'
+        p.mouse.move(400,300);p.mouse.move(420,300) # the controls hide after a while
         p.locator('#sound').click()
         p.wait_for_function('armada.stats.audio==="running"')
         p.evaluate("""()=>{
