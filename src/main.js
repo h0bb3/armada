@@ -29,7 +29,7 @@ async function start(){
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
   const post=cinema(renderer),noise=noiseMap();
-  const audio=soundscape(), ui=controls({eye,canvas,touch,renderer,audio,next,seek,toggle});
+  const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test');

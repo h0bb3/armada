@@ -15,14 +15,16 @@ MOCK="""
     environmentBlendMode='opaque';
     renderState={};
     enabledFeatures=[];
-    inputSources=[{handedness:'left',gamepad:{axes:[0,0,0,-.8]}}];
+    inputSources=['left','right'].map(handedness=>({handedness,gamepad:{axes:[0,0,0,0],buttons:Array.from({length:6},()=>({pressed:false}))}}));
     updateRenderState(state){Object.assign(this.renderState,state)}
     requestReferenceSpace(){return Promise.resolve(new EventTarget())}
     requestAnimationFrame(fn){
       return requestAnimationFrame(time=>{
+        // A visitor who sits off centre, with the head turned by window.turn.
+        const a=window.turn||0,c=Math.cos(a),s=Math.sin(a);
         const views=[-.032,.032].map(x=>({
           eye:x<0?'left':'right',
-          transform:{matrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,0,0,1])},
+          transform:{matrix:new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,.3+x*c,.1,-.2-x*s,1])},
           projectionMatrix:new Float32Array([1.13,0,0,0,0,1.13,0,0,0,0,-1.000036,-1,0,0,-.320006,0])
         }));
         fn(time,{session:this,getViewerPose:()=>({views})});
@@ -54,20 +56,49 @@ def main():
         p.wait_for_function('window.armada?.stats.mode==="dawn"')
         p.locator('#xr').click()
         p.wait_for_function('armada.stats.mode==="xr"',timeout=10000)
-        before=p.evaluate('armada.stats.camera')
-        p.wait_for_timeout(600)
         frames=p.evaluate('armada.renderer.xr.getCamera().cameras.map(c=>c.matrixWorld.elements)')
         assert len(frames)==2 and frames[0]!=frames[1]
-        assert p.evaluate('armada.stats.camera')!=before
-        p.add_style_tag(content='#hud,#splash{display:none!important}')
+        p.evaluate('''()=>{const pose=()=>{const e=armada.renderer.xr.getCamera().matrixWorld.elements;return {p:[e[12],e[13],e[14]],f:[-e[8],-e[9],-e[10]]}};
+          window.probe=()=>({...armada.ui.voyage.state(),...pose(),t:armada.stats.t});
+          window.press=(hand,i,on)=>{session.inputSources[hand].gamepad.buttons[i].pressed=on};
+          window.stick=(hand,x,y)=>{session.inputSources[hand].gamepad.axes=[0,0,x,y]};}''')
+        look=lambda:p.evaluate('probe()')
+        def tap(hand,button):
+            p.evaluate(f'press({hand},{button},true)');p.wait_for_timeout(90);p.evaluate(f'press({hand},{button},false)');p.wait_for_timeout(90)
+        far=lambda a,b:sum((x-y)**2 for x,y in zip(a['p'],b['p']))**.5
+        # The tour is the default. It drifts slowly and never turns the view.
+        p.wait_for_function('probe().stops>7&&probe().veil===0');a=look()
+        assert a['guided'] and a['sign']
         Path('review').mkdir(exist_ok=True)
+        p.add_style_tag(content='#hud,#splash{display:none!important}')
         p.screenshot(path='review/stereo.png')
+        p.wait_for_timeout(1500);c=look()
+        assert far(a,c)<9*(c['t']-a['t']) and max(abs(x-y) for x,y in zip(a['f'],c['f']))<1e-4,(a,c)
+        # The event is straight ahead, also for a visitor who looks aside.
+        aim='''()=>{const s=armada.ui.voyage.stop(),q=probe(),d=[s.focus.x-q.p[0],s.focus.y-q.p[1],s.focus.z-q.p[2]],l=Math.hypot(...d);
+          return (d[0]*q.f[0]+d[1]*q.f[1]+d[2]*q.f[2])/l}'''
+        assert p.evaluate(aim)>.9,p.evaluate(aim)
+        # The trigger goes to the next stop behind a dark blink.
+        p.evaluate('window.turn=.5');p.wait_for_timeout(80)
+        p.evaluate("session.dispatchEvent(new Event('select'))")
+        p.wait_for_function('probe().veil===1');p.wait_for_function('probe().veil===0');c=look()
+        assert c['current']==a['current']+1 and far(a,c)>20 and p.evaluate(aim)>.9,(c,p.evaluate(aim))
+        # Pause and go on.
+        tap(1,4);a=look();p.wait_for_timeout(300);assert look()['t']==a['t'];tap(1,4)
+        # The left stick takes over. The right stick turns in steps, on the spot.
+        p.evaluate('stick(0,0,-1)');p.wait_for_timeout(150);a=look();p.wait_for_timeout(1000);c=look();p.evaluate('stick(0,0,0)')
+        assert not c['guided'] and 9<far(a,c)<25,far(a,c)
+        p.wait_for_timeout(60);a=look();p.evaluate('stick(1,1,0)');p.wait_for_timeout(300);p.evaluate('stick(1,0,0)');p.wait_for_timeout(60);c=look()
+        assert far(a,c)<.02 and abs(a['yaw']-c['yaw']-3.14159/6)<1e-3,(a,c)
+        p.evaluate('stick(1,0,-1)');p.wait_for_timeout(500);p.evaluate('stick(1,0,0)');assert look()['p'][1]>c['p'][1]+3
+        tap(1,5);p.wait_for_function('probe().guided&&probe().veil===0')
         p.evaluate('armada.next("lyra")')
-        p.wait_for_function('armada.stats.mode==="xr"&&armada.stats.seed==="lyra"')
+        p.wait_for_function('armada.stats.mode==="xr"&&armada.stats.seed==="lyra"&&probe().stops>7&&probe().veil===0')
+        assert p.evaluate(aim)>.9
         p.evaluate('session.end()')
         p.wait_for_function('armada.stats.mode==="dawn"')
         assert not errors,errors
-        print('Two distinct eye transforms, stick motion, new battle and desktop return passed.')
+        print('Two eyes, guided tour, blink, skip, pause, flight, snap turn, new battle and desktop return passed.')
         browser.close()
 
 if __name__=='__main__':main()

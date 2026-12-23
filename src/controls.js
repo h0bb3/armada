@@ -1,5 +1,6 @@
-import * as T from 'three';
 import {clamp,timeEnd,vec,finale,smoothstep} from './world.js';
+import {flight} from './flight.js';
+import {voyage} from './voyage.js';
 import {integrity} from './tactics.js';
 const $=id=>document.getElementById(id);
 const paths={
@@ -25,10 +26,10 @@ function icon(id,name,label,inside=false){
   }
 }
 const sv=navigator.language.startsWith('sv'), L=(en,se)=>sv?se:en;
-export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
-  const keys=new Set(),guide=$('guide'),joystick=$('stick'),angles=new T.Euler(0,0,0,'YXZ');
-  let free=false,paused=false,t=0,w,mute=true,last=performance.now(),drag=-1;
-  let px,py,joy=-1,jx=0,jy=0,rise=0,boost=false,scrub=false,before=false,timer,showEnd=false;
+export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
+  const guide=$('guide');
+  let free=false,paused=false,t=0,w,mute=true,last=performance.now();
+  let scrub=false,before=false,timer,showEnd=false;
   document.documentElement.lang=sv?'sv':'en';
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');};
   function toast(msg,ms=2400){
@@ -64,12 +65,17 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
     [L('Look','Titta'),L('Drag the view','Dra på bilden')],
     [L('Fly','Flyg'),L('Left stick','Vänster spak')],
     [L('Boost','Öka farten'),L('Drag past the rim','Dra utanför ringen')],
-    [L('Climb / dive','Stig / sjunk'),L('Right buttons','Högerknapparna')]
+    [L('Climb / dive','Stig / sjunk'),L('Right buttons','Högerknapparna')],
+    [L('Follow a ship','Följ ett skepp'),L('Double-tap it','Dubbeltryck på det')],
+    [L('Closer / further','Närmare / längre bort'),L('Pinch','Nyp med två fingrar')]
   ]:[
-    [L('Fly','Flyg'),'W A S D'],[L('Look','Titta'),L('Drag the view','Dra med musen')],
-    [L('Ascend / descend','Stig / sjunk'),'Q / E'],[L('Boost','Öka farten'),'Shift'],
-    [L('Change camera','Byt kamera'),'F'],[L('Return to battle','Tillbaka till slaget'),'G'],[L('Pause','Paus'),L('Space','Mellanslag')],
-    [L('Sound','Ljud'),'M'],[L('Next battle','Nästa slag'),'N'],[L('Hide controls','Dölj kontroller'),'H']
+    [L('Look','Titta'),L('Drag, either button','Dra med valfri musknapp')],[L('Fly','Flyg'),'W A S D'],
+    [L('Down / up','Sjunk / stig'),'Q / E'],[L('Boost','Öka farten'),'Shift'],
+    [L('Closer / further','Närmare / längre bort'),L('Wheel','Mushjulet')],[L('Flying speed','Flyghastighet'),L('Wheel while dragging','Mushjulet medan du drar')],
+    [L('Follow a ship','Följ ett skepp'),L('F or double-click','F eller dubbelklick')],[L('Director / free flight','Regissör / fri flygning'),'C'],
+    [L('Return to battle','Tillbaka till slaget'),'G'],[L('Pause','Paus'),L('Space','Mellanslag')],
+    [L('Sound','Ljud'),'M'],[L('Next battle','Nästa slag'),'N'],[L('Hide controls','Dölj kontroller'),'H'],
+    [L('Gamepad','Handkontroll'),L('Sticks, triggers, A follows, Y switches','Spakar, avtryckare, A följer, Y växlar')]
   ];
   for(const [a,b] of shortcuts){
     const row=document.createElement('div');
@@ -101,10 +107,10 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   home.querySelector('span').textContent=L('Return to battle','Tillbaka till slaget')+(touch?'':'  ·  G');
   function regroup(){
     if(!free)return;
-    clear();wake();
+    pilot.clear();wake();
     const ship=w.fleets[w.winner].ships[0];
     eye.position.copy(ship.pos).multiplyScalar(1.25).add(dir.set(-46,74,158));
-    eye.lookAt(center);angles.setFromQuaternion(eye.quaternion,'YXZ');
+    eye.lookAt(center);pilot.take();
     home.hidden=true;
   }
   home.onclick=regroup;
@@ -114,55 +120,24 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   $('seek').oninput=e=>seek(+e.target.value);
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
-  const vel=vec(),intent=vec(),dir=vec();
-  function clear(){
-    drag=joy=-1;jx=jy=rise=0;boost=false;keys.clear();vel.setScalar(0);joystick.firstChild.style.transform='';
-  }
+  const dir=vec();
   function change(value,explain=true){
     if(free===value)return;
-    free=value;clear();wake();
+    free=value;pilot.clear(false);wake();
     $('free').setAttribute('aria-pressed',String(free));$('director').setAttribute('aria-pressed',String(!free));
     $('touch').hidden=!touch||!free;
     if(free){
-      angles.setFromQuaternion(eye.quaternion,'YXZ');angles.z=0;
-      if(explain)toast(touch?L('Drag to look · Left stick to fly','Dra för att titta · Flyg med vänster spak'):
-        L('Drag to look · WASD to fly · Shift to boost','Dra för att titta · Flyg med WASD · Shift ökar farten'),3100);
+      pilot.take();
+      if(explain)toast(touch?L('Drag to look · Left stick to fly · Double-tap a ship to follow','Dra för att titta · Flyg med vänster spak · Dubbeltryck på ett skepp för att följa det'):
+        L('Drag to look · WASD to fly · F follows a ship','Dra för att titta · Flyg med WASD · F följer ett skepp'),3400);
     }
   }
   $('director').onclick=()=>change(false);$('free').onclick=()=>change(true);
-  canvas.addEventListener('pointerdown',e=>{
-    if(drag!==-1||e.button!==0)return;
-    drag=e.pointerId;canvas.setPointerCapture(drag);px=e.clientX;py=e.clientY;
-  });
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerId!==drag)return;
-    const dx=e.clientX-px,dy=e.clientY-py;
-    if(!free&&Math.hypot(dx,dy)<4)return;
-    if(!free){change(true,false);drag=e.pointerId;}
-    const factor=e.pointerType==='touch'?.0048:.0034;
-    angles.y-=dx*factor;angles.x=clamp(angles.x-dy*factor,-1.555,1.555);px=e.clientX;py=e.clientY;
-  });
-  canvas.onlostpointercapture=()=>{drag=-1;};
-  canvas.addEventListener('wheel',e=>{
-    e.preventDefault();change(true,false);vel.addScaledVector(eye.getWorldDirection(dir),-Math.sign(e.deltaY)*55);
-  },{passive:false});
-  joystick.onpointerdown=e=>{
-    joy=e.pointerId;joystick.setPointerCapture(joy);stick(e);
-  };
-  function stick(e){
-    if(e.pointerId!==joy)return;
-    const box=joystick.getBoundingClientRect(),R=box.width*.34;
-    const dx=e.clientX-box.x-box.width*.5,dy=e.clientY-box.y-box.height*.5,len=Math.hypot(dx,dy);
-    jx=dx/Math.max(R,len);jy=dy/Math.max(R,len);boost=len>R*1.52;
-    joystick.firstChild.style.transform='translate('+jx*36+'px,'+jy*36+'px)';
-  }
-  joystick.onpointermove=stick;
-  joystick.onlostpointercapture=()=>{joy=-1;jx=jy=0;boost=false;joystick.firstChild.style.transform='';};
-  for(const [id,val] of [['up',1],['down',-1]]){
-    $(id).onpointerdown=e=>{$(id).setPointerCapture(e.pointerId);rise=val;};
-    $(id).onlostpointercapture=()=>{rise=0;};
-  }
-  const motion=['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'];
+  const ranks=[0,L('Destroyer','Jagare'),L('Cruiser','Kryssare'),L('Battleship','Slagskepp'),L('Flagship','Flaggskepp')];
+  const pilot=flight({eye,canvas,joystick:$('stick'),rise:[[$('up'),1],[$('down'),-1]],isFree:()=>free,release:()=>change(true,false),
+    actions:{director:()=>change(false),swap:()=>change(!free),next:()=>next(),pause:()=>toggle()},
+    say:(what,x)=>what==='speed'?toast(L('Speed ','Fart ')+x,900):
+      toast(L('Following: ','Följer: ')+x.f.name+' · '+ranks[x.rank]+(touch?'':L(' · Drag to orbit, wheel to zoom',' · Dra för att kretsa, zooma med hjulet')),2600)});
   // Pointer activation must not leave the previous action bound to Space.
   // Keep normal button keyboard activation after explicit Tab navigation.
   document.addEventListener('click',e=>{
@@ -182,66 +157,46 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
         document.body.classList.add('idle');last=-Infinity;return;
       }
       wake();
-      if(e.code==='KeyF')change(!free);
+      if(e.code==='KeyC')change(!free);
       if(e.code==='KeyG')regroup();
       if(e.code==='KeyM')audioToggle();
       if(e.code==='Space')toggle();
       if(e.code==='KeyN')next();
-      if(e.code==='Escape')change(false);
+      if(e.code==='Escape'){if(pilot.ship)pilot.leave();else change(false);}
       if(e.key==='?')guide.showModal();
-      if(motion.includes(e.code))change(true,false);
     }
-    keys.add(e.code);
+    pilot.key(e);
   });
-  window.addEventListener('keyup',e=>keys.delete(e.code));
-  window.addEventListener('blur',()=>{clear();endScrub();});
+  window.addEventListener('keyup',pilot.up);
+  window.addEventListener('blur',()=>{pilot.clear();endScrub();});
   for(const name of ['pointermove','pointerdown','wheel','focusin'])window.addEventListener(name,wake,{passive:true});
-  const held=code=>keys.has(code)?1:0;
-  // In an immersive session only the user moves the rig. The director never
-  // steers the viewer's head or cuts between perspectives in stereo.
-  const rig=new T.Group();rig.add(eye);
-  let session;
+  const xr=voyage({eye,scene,L,actions:{seek,pause:()=>toggle()}});
   if(navigator.xr&&isSecureContext)navigator.xr.isSessionSupported('immersive-vr')
     .then(ok=>{$('xr').hidden=!ok;}).catch(()=>{});
   $('xr').onclick=async()=>{
+    let session;
     try{
       session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
       renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local');renderer.xr.setFramebufferScaleFactor(.8);
-      rig.position.copy(eye.position);rig.rotation.y=angles.setFromQuaternion(eye.quaternion,'YXZ').y;
-      eye.position.setScalar(0);eye.quaternion.identity();rig.updateMatrixWorld(true);
+      xr.begin(session);
       session.addEventListener('end',()=>{
-        session=null;renderer.xr.enabled=false;
-        rig.position.setScalar(0);rig.rotation.set(0,0,0);rig.updateMatrixWorld(true);change(false);wake();
+        renderer.xr.enabled=false;xr.end();change(false);wake();
       },{once:true});
       await renderer.xr.setSession(session);
     }catch(error){if(session)session.end().catch(()=>{});toast(L('VR unavailable','VR är inte tillgängligt'));console.warn(error);}
   };
-  function track(dt,xr){
-    if(xr){
-      const sources=session?.inputSources||[];
-      for(const src of sources){
-        const axes=src.gamepad?.axes;if(!axes?.length)continue;
-        const x=axes.at(-2),y=axes.at(-1),s=dt*39;
-        if(src.handedness==='left'){
-          intent.set(x,0,y);if(intent.length()>.12)rig.position.addScaledVector(intent.applyQuaternion(eye.quaternion).applyQuaternion(rig.quaternion),s);
-        }else if(Math.abs(y)>.11)rig.position.y-=y*s;
-      }
-      rig.updateMatrixWorld(true);return false;
-    }
+  function track(dt,immersive){
+    if(immersive){xr.track(dt,t);return false;}
+    pilot.time(t);pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
-    eye.quaternion.setFromEuler(angles);
-    intent.set(held('KeyD')-held('KeyA')+jx,0,held('KeyS')-held('KeyW')+jy);
-    intent.applyQuaternion(eye.quaternion);
-    intent.y+=held('KeyQ')-held('KeyE')+rise;
-    intent.clampLength(0,1).multiplyScalar(boost||held('ShiftLeft')||held('ShiftRight')?204:49);
-    vel.lerp(intent,1-Math.exp(-7*dt));
-    eye.position.addScaledVector(vel,dt).clampLength(0,1650);
+    pilot.fly(dt);
+    if(pilot.ship){home.hidden=true;return false;}
     bearing.copy(center).sub(eye.position).applyQuaternion(homeRotation.copy(eye.quaternion).invert());
     home.hidden=eye.position.length()<405&&(eye.position.length()<155||bearing.z<-.21*bearing.length());
     if(!home.hidden)home.firstElementChild.style.transform='rotate('+Math.atan2(bearing.x,bearing.y)+'rad)';
     return false;
   }
-  const homeRotation=new T.Quaternion();
+  const homeRotation=eye.quaternion.clone();
   let stamp=-1;
   const intel=$('intel'),pin=intel.querySelector('circle'),point=vec(),unit=$('unit'),action=$('action');
   const card=$('callout'),back=card.querySelector('rect');
@@ -253,7 +208,7 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
   function annotate(mode,pilot){
     // Keep a single leader line clear of the controls. Explicitly hiding
     // the interface also hides annotations during a clean screening.
-    if(free||session||last===-Infinity||guide.open){intel.toggleAttribute('hidden',true);return;}
+    if(free||xr.session||last===-Infinity||guide.open){intel.toggleAttribute('hidden',true);return;}
     let u,caption,from,to;
     if(mode==='system'){
       const e=w.highlights.find(h=>t>=h.t&&t<h.end+3.46);
@@ -334,11 +289,12 @@ export function controls({eye,canvas,touch,renderer,audio,next,seek,toggle}){
       el.style.setProperty('--f',f.light);
       el.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+emblem+'"/></svg>'+f.name+'<b></b>';
     }
-    if(!session)change(false);
+    pilot.battle(world);xr.battle(world);
+    if(!xr.session)change(false);
   }
   function pause(value){
     paused=value;wake();
     icon('pause',paused?'play':'pause',paused?L('Play','Spela'):L('Pause','Pausa'));
   }
-  return {battle,track,pause,update};
+  return {battle,track,pause,update,pilot,voyage:xr};
 }
