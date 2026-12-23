@@ -7,7 +7,7 @@ import {noiseCode} from './sky.js';
 import {openingTime,removed,swallowed} from './breach.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
-import {heavy,needles,needleHit,needlePoint} from './arsenal.js';
+import {heavy,needles,needleHit,needlePoint,prismFocus} from './arsenal.js';
 import {helm,demand,burn,burns,jetPoint} from './helm.js';
 import {ringLayers} from './rings.js';
 
@@ -535,6 +535,18 @@ export function effects(scene,w,randomMap,small=false) {
       pin.seed=(hit.seed+k*.31)%1;field.add(e.target,pinned,pin,fieldPoint,fieldPoint,dt,false);
     }
   }
+  // The colours heat the field all the way to the focus.
+  const burnt={kind:'lance',gun:null};
+  function sweep(e,t){
+    if(t<e.t||t>e.end)return;
+    const hit=e.shield;burnt.gun=e.gun;pin.power=hit.power;pin.health=hit.power;
+    transform(e.target,hit.local,anchor);
+    for(let i=0;i<6;i+=3){
+      prismFocus(e,anchor,t,i,fieldPoint);
+      fieldPoint.sub(e.target.pos).applyQuaternion(turnBack.copy(e.target.rot).invert()).divideScalar(e.target.length);
+      pin.seed=(hit.seed+i*.31)%1;field.add(e.target,burnt,pin,fieldPoint,fieldPoint,.1+Math.min((t-e.t)*2,.75),false);
+    }
+  }
   function ricochet(e,t,low,beam){
     const u=e.target,hit=e.shield,c=u.f.color,dt=t-hit.at;
     fieldPoint.copy(hit.local);fieldNormal.copy(hit.normal);
@@ -583,7 +595,7 @@ export function effects(scene,w,randomMap,small=false) {
     const scale=e.kill?1.64:bolt?.64:rocket?1.34:rail?1.14:1;
     const aim=e.target;
     start.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);aimAt(e,t,end);
-    if(e.kind==='shard'&&e.shield?.deflect)pins(e,t);
+    if(e.shield?.deflect){if(e.kind==='shard')pins(e,t);if(e.kind==='prism')sweep(e,t);}
     if(e.shield)ricochet(e,t,low,laser&&e.shield.deflect);
     if(heavy.has(e.kind)){big.fire(e,t,low,start,end);return;}
     if(rocket&&impact<1.6){
@@ -866,11 +878,11 @@ export function effects(scene,w,randomMap,small=false) {
       const level=burn(u,jet,i,t,wish);
       if(level<.04||removed(u,jet,t))continue;
       jetPoint(u,jet,a);v.set(jet.dx,jet.dy,jet.dz).applyQuaternion(u.rot);
-      const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(7+17*level)*flick;
+      const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(5.5+11*level)*flick;
       // A white core inside a cone of gas that spreads and thins out.
-      line(a,b.copy(a).addScaledVector(v,far*.42),k*1.05,jetWhite,3.4*level,1);
-      line(a,b.copy(a).addScaledVector(v,far*.8),k*1.7,c,1.5*level,1);
-      dot(a,k*2.4,jetWhite,2.4*level);dot(a,k*6,c,.5*level);
+      line(a,b.copy(a).addScaledVector(v,far*.4),k*.72,jetWhite,2.5*level,1);
+      line(a,b.copy(a).addScaledVector(v,far*.8),k*1.4,c,1.05*level,1);
+      dot(a,k*1.8,jetWhite,2*level);dot(a,k*5,c,.4*level);
       const puffs=low?4:9;
       for(let j=1;j<=puffs;j++){
         const s=(j-1+(t*5+i*.37)%1)/puffs; // below one, or the power goes NaN
@@ -879,7 +891,8 @@ export function effects(scene,w,randomMap,small=false) {
     }
   }
   function update(t,camera,height,low,xr) {
-    camera.getWorldDirection(gaze);
+    // In XR this is a plain object, whose own direction would be +Z.
+    gaze.set(0,0,-1).applyQuaternion(camera.quaternion);
     field.reset(low);rings.reset();
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;

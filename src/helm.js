@@ -69,7 +69,7 @@ export function fitThrusters(yard,f,rank){
     for(const s of [1,-1]){
       const p=seat(yard,x,y,0,vec(0,0,s),size,4);
       if(!p||jets.some(j=>j.distanceTo(p)<size*6))break;
-      p.z+=s*size*1.1;
+      p.z+=s*size*.8;
       if(drop(yard,vec(.9,p.y,p.z),vec(-1,0,0))<.9-p.x-size)break;
       found.push(Object.assign(p,{dx:1,dy:0,dz:0,size}));
     }

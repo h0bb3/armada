@@ -302,4 +302,4 @@ export function muzzle(e,t,out,side=0){
 // follows the hull. Picture, sound and camera all aim here.
 // With a time after the strike, a wound in the armour moves with the ship.
 export const strikePoint=(e,out,t=0)=>e.shield?.deflect?transform(e.target,e.shield.local,out):
-  t>e.end&&e.target.die>e.end+2?transform(e.target,e.hit.local,out):out.copy(e.hit.end);
+  t>e.end&&t<e.target.die?transform(e.target,e.hit.local,out):out.copy(e.hit.end);
