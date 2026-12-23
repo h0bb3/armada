@@ -359,7 +359,7 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w}){
   }
   function prism(e,t,low,start){
     const age=t-e.t,past=t-e.end,c=deep(e.gun.f.color).clone(),size=prismSize(e),q=clamp(age/(e.end-e.t),0,1);
-    strikePoint(e,to);prismStations(e,start,to,Math.min(t,e.end+.16),posts);
+    strikePoint(e,to,t);prismStations(e,start,to,Math.min(t,e.end+.16),posts);
     frame(d.subVectors(to,posts[0]));
     const on=(1-smoothstep(past,.1,.3))*smoothstep(age,0,.05);
     const power=(.55+.75*q*q+1.5*Math.exp(-Math.abs(past)*14))*(.9+.1*rand(Math.floor(t*40),e.seed));

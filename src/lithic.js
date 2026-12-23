@@ -37,7 +37,6 @@ export function lithic(yard,f,rank,r){
     }
     yard.engine(x+size*.3,y,z,size*.8,f.color,true);
   }
-  const pads=[];
   if(rank===1){
     // Upper and lower half slide past each other over a lit cleft.
     stone(-.47,.5,.034,0,.075,.082,{belly:.34,lift:-.02});

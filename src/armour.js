@@ -229,8 +229,12 @@ void main(){
       color+=film*graze*graze*(env*1.1+starColor*(.02+.13*diff*direct));
       color+=starColor*spec*.5*direct;
       if(!small){
-        float vein=abs(noise3(vLocal*vec3(9.,21.,21.)+3.7)+.4*noise3(vLocal*vec3(31.,57.,57.))-.72);
-        float lit=smoothstep(.35,.75,noise3(vLocal*vec3(5.,11.,11.)+8.1));
+        // One octave where reflections are off, three on a full screen.
+        float vein=noise3(vLocal*vec3(9.,21.,21.)+3.7),lit=.55;
+        if(reflections){
+          vein=abs(vein+.4*noise3(vLocal*vec3(31.,57.,57.))-.72);
+          lit=smoothstep(.35,.75,noise3(vLocal*vec3(5.,11.,11.)+8.1));
+        }else vein=abs(vein-.55);
         color+=sideColor*exp(-vein*190.)*1.1*lit*exp(-damage*.6);
       }
     }

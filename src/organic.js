@@ -1,18 +1,27 @@
 import {iron,brass} from './paint.js';
 import * as T from 'three';
 
-// Scimitar shells around a ribbed spindle. Each class grows them its own way:
-//   destroyer  short claws that droop under a single tall sail
-//   cruiser    the long trident
-//   battleship a crown of four blades, the upper pair swept back
-//   carrier    a wide ark whose shells close around the bow
+// Curved shells grown around a ribbed spindle. Each class has a plan of its own:
+//   destroyer  a swallow, wings swept back from the beak
+//   cruiser    an axe, the blade far forward on a long tail
+//   battleship an open claw with a crown of raked blades
+//   carrier    an eye, two shells that meet ahead of the bow
+const {sin,PI,sqrt,min,max}=Math;
+// Half-beam z, thickness h and w (0 to 1), and height y along a shell. x has
+// to grow with u, since the shipyard lofts from stern to bow.
+const plans=[null,
+  u=>({x:-.5+.88*u,z:.014+.27*(1-u)**1.2,y:-.09*(1-u)**1.2,h:.12+1.05*sin(PI*u**1.4),w:.018+.1*sin(PI*u**1.4),bank:.22}),
+  u=>({x:-.05+.5*u,z:.012+.262*sqrt(1-u*u*.995),y:.03*(1-u)**2,h:.16+.82*u**.7*sqrt(1-u**9),w:.022+.088*u**.8*sqrt(1-u**9),bank:.12*(1-u)}),
+  u=>{const t=min(1,u/.34),hook=max(0,u-.4)/.6;return {x:-.47+.97*u,z:.05+.21*sin(t*PI/2)-.17*hook**1.5,y:-.012+.03*u*u,
+    h:(.2+1.15*sin(PI*min(1,.16+u*.8))**.9)*sqrt(1-u**10),w:(.03+.088*sin(PI*min(1,.1+u*.86)))*sqrt(1-u**12),bank:.42-.3*u};},
+  u=>({x:-.48+.985*u,z:.012+.282*sin(PI*u)**.62,y:.012*sin(PI*2*u),h:.2+1.2*sin(PI*u)**.7,w:.024+.062*sin(PI*u)**.8,bank:.34*sin(PI*u)})
+];
 export function organic(yard,f,rank,r){
   const loft=yard.loft.bind(yard);
   const hull=r.pick([0x856850,0x665144,0x62544b,0x72594d]),ceramic=r.pick([0xaa9780,0x968679,0xa9a190]);
   const ribs=0x342b28,black=0x19191b;
   const W=[0,.15,.2,.262,.315][rank]*f.arm;
-  const height=[0,.05,.058,.081,.066][rank],arch=f.fin;
-  const droop=[0,-.5,0,-.2,.1][rank];
+  const height=[0,.05,.058,.081,.066][rank],arch=min(1.16,f.fin);
   const lamp=f.color.clone().multiplyScalar(2.79);
   // A ribbed spindle floats between scimitar-shaped outer shells. Hull
   // stations follow independent curves so the central void survives in silhouette.
@@ -24,17 +33,11 @@ export function organic(yard,f,rank,r){
     loft([body(x,d*.91),body(x+.008,d),body(x+.02,d*.95)],j%5===0?brass:hull,.52,10);
   }
   for(const s of [-1,1]){
-    const curl=r.range(.98,1.02);
-    const tip=[0,.3,.5,.4,.505][rank];
+    // Keep the widest plate inside the beam that sight lines and boxes assume.
+    const curl=min(r.range(.98,1.02)*f.arm,(.337-.045*min(1.12,f.sweep))/[1,.284,.274,.26,.294][rank]);
     const wing=(u,k=1,lift=0)=>{
-      const x=-.49+(tip+.49)*u;
-      const arc=Math.sin(Math.PI*u)**.76;
-      const spread=.08+(rank===1?.74:.81)*Math.sin(Math.PI*(.1+.83*u))**1.21;
-      const hook=rank===4?1.12-.3*u:rank===1?1.24-.86*u:1.17-.66*u;
-      const z=s*(W*spread*hook+.014);
-      const y=height*(-.34+Math.sin(5.57*u)*.55)*arch+lift+droop*Math.abs(z)*Math.sin(Math.PI*u);
-      const h=height*(.085+arc*(1.35-.46*u))*k;
-      return [x,y,z*curl,h,h*(1.36+.7*arc)*f.sweep,s*(.42+.45*Math.sin(5*u))];
+      const p=plans[rank](min(1,max(0,u)));
+      return [p.x,p.y*arch+lift,s*p.z*curl,height*p.h*k*1.12,p.w*k*min(1.12,f.sweep),s*p.bank];
     };
     const strip=(a,b,k,n,mat,lift=0)=>{
       const stages=[];
@@ -43,7 +46,7 @@ export function organic(yard,f,rank,r){
     };
     strip(0,1,.78,24,ribs);
     // Interlocking matte shell scales separated by thin warm inner ribs.
-    const count=rank===1?5:rank===2?7:10;
+    const count=[0,6,6,8,11][rank];
     for(let j=0;j<count;j++){
       strip(j/count+.002,(j+1)/count-.004,1.06,4,j%4===0?hull:ceramic);
       strip(j/count+.004,j/count+.012,1.09,2,j%3===1?brass:ribs);
@@ -57,8 +60,14 @@ export function organic(yard,f,rank,r){
         }
       }
     }
-    const e=wing(.16);
-    yard.engine(e[0]-.035,e[1]-.016,e[2]*.86,rank===1?.034:.044,f.color,true);
+    // The axe carries its engines on the tail, the others on the shells.
+    if(rank===2){
+      yard.engine(-.47,.004,s*.062,.05,f.color,true);
+      loft([[-.44,.004,s*.06,.03,.03],[-.33,.004,s*.05,.05,.05],[-.16,0,s*.03,.02,.03]],hull,.5,10);
+    }else{
+      const e=wing(rank===1?.07:.16);
+      yard.engine(e[0]-.035,e[1]-.006,e[2]*(rank===1?1:.86),rank===1?.036:.044,f.color,true);
+    }
     // Sculpted torpedo launch pod seated directly onto each scimitar wing for every rank.
     const pod=wing(.62),podGlow=f.color.clone().lerp(new T.Color(0xb884ff),.55).multiplyScalar(2.4);
     const podY=pod[1]+pod[3]*.24,podZ=pod[2];
@@ -67,23 +76,32 @@ export function organic(yard,f,rank,r){
       [pod[0]+.042,podY+.005,podZ,.014,.022]],brass,.48,8);
     yard.box(pod[0],pod[1]+pod[3]*.06,podZ,.056,Math.max(.024,pod[3]*.55),.024,ribs,.5);
     yard.box(pod[0]+.036,podY+.006,podZ,.014,.009,.016,podGlow,.5);
-    for(let i=0;i<(rank===4?3:2);i++){
-      const dx=i*.106;
-      // Two swept bridges connect the fuselage to the wings, framing the void.
-      loft([[-.328+dx,.001,s*.025,.055,.061],[-.288+dx,.017,s*W*.39,.05,W*.72],
-        [-.19+dx,.01,s*W*.7,.041,W*.75],[-.128+dx,.008,s*W*.73,.016,.04]],i?iron:hull,.52,10);
+    // Swept bridges join the spindle to the shells and frame the void.
+    const bridge=(x,z,c)=>loft([[x-.2,.001,s*.025,.055,.061],[x-.16,.017,s*z*.39,.05,z*.72],
+      [x-.062,.01,s*z*.7,.041,z*.75],[x,.008,s*z*.76,.016,.04]],c,.52,10);
+    if(rank===1)bridge(-.07,.15,hull);
+    else if(rank===2){bridge(-.02,.2,hull);bridge(.29,.19,iron);}
+    else for(let i=0;i<(rank===4?3:2);i++)bridge((rank===4?-.13:-.14)+i*.12,.262*curl,i?iron:hull);
+    if(rank===2){
+      // Tail fins above and below the engines, and bronze along the edge.
+      for(const up of [1,-1])loft([[-.5,up*.15*arch,s*.03,.006,.004],[-.42,up*.105*arch,s*.034,.075,.01],[-.33,up*.045,s*.03,.06,.02],[-.24,up*.02,s*.02,.02,.02]],up>0?ceramic:hull,.45,8);
     }
-    if(rank>1){
-      // Inner rapiers: bronze edges, concave separation from the outer hull.
-      loft([[-.193,-.014,s*.041,.057,.063],[-.042,.002,s*.075,.064,.061],[.08,.015,s*.072,.044,.042],
-        [.267,.018,s*.055,.037,.026],[.526,.014,s*.036,.005,.006]],hull,.47,10);
-      loft([[.073,.028,s*.071,.011,.021],[.277,.037,s*.056,.008,.014],[.49,.018,s*.04,.002,.003]],brass,.55,8);
+    if(rank===3){
+      // A crest along each claw, and teeth inside it.
+      for(let i=0;i<4;i++){
+        const p=wing(.3+i*.115),q=wing(.37+i*.115),e=wing(.425+i*.115);
+        loft([[p[0],p[1]+p[3]*.36,p[2],.02,.02],[q[0],q[1]+q[3]*.52,q[2]*1.015,.05-.006*i,.016],[e[0],e[1]+e[3]*.44,e[2],.014,.008]],i%2?hull:ceramic,.45,8);
+      }
+      for(let i=0;i<3;i++){
+        const p=wing(.7+i*.085),l=.052-.008*i;
+        loft([[p[0]-.03,p[1],p[2]*.93,.03,.05],[p[0],p[1],p[2]*.93-s*l*.55,.024,.045],[p[0]+.045,p[1],p[2]*.93-s*l*1.35,.004,.006]],i%2?brass:hull,.5,8);
+      }
     }
     if(rank===3){
       // The upper pair rises out of the engine block and rakes aft.
       const blade=(u,k=1)=>{
         const x=-.2-.27*u,a=.62+.5*u;
-        const reach=.03+.17*Math.sin(u*1.7);
+        const reach=.03+.145*Math.sin(u*1.7);
         return [x,.03+reach*Math.sin(a+.35)*arch,s*reach*Math.cos(a)*1.25,(.075-.066*u)*k,(.034-.028*u)*k,s*(.5+.25*u)];
       };
       const run=(a,b,k,c)=>loft(Array.from({length:6},(_,i)=>blade(a+(b-a)*i/5,k)),c,.45,10);
@@ -118,7 +136,7 @@ export function organic(yard,f,rank,r){
         pt[3]=.0068;pt[4]=.0048;return pt;
       };
       for(let i=0;i<20;i++){
-        const u=.18+i*.027;
+        const u=(rank===2?.3:.2)+i*.027;
         const a=rail(u,.23,.47),b=rail(u+.026,.23,.47);
         loft([a,b],black,.52,4);
         for(let j=0;j<3;j++){

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Color} from 'three';
+import {Color,Ray} from 'three';
 import {makeWorld,nextSeed,stylePair,stepWorld,vec} from '../src/world.js';
 import {design} from '../src/hulls.js';
 import {helm,demand,burn,burns,wanted} from '../src/helm.js';
+import {styles} from '../src/styles.js';
 import {kits} from '../src/arsenal.js';
 import {removed} from '../src/breach.js';
 
@@ -51,6 +52,15 @@ test('every hull has six gun mounts, engines, a launcher and jets on its plating
       assert.ok(u.thrusters.some(j=>j.dy===s&&j.x>.1)&&u.thrusters.some(j=>j.dy===s&&j.x<-.1),seed+' '+f.family+' pitch '+s);
       assert.ok(u.thrusters.some(j=>j.dz===s&&j.x>.1)&&u.thrusters.some(j=>j.dz===s&&j.x<-.1),seed+' '+f.family+' yaw '+s);
     }
+    // Brakes come in pairs with nothing of the ship's own in front of them.
+    const brakes=u.thrusters.filter(j=>j.dx),at=u.geo.attributes.position,ray=new Ray(vec(),vec(1,0,0));
+    assert.equal(brakes.length,2,seed+' '+f.family);
+    for(const j of brakes){
+      ray.origin.copy(j).x+=j.size*.4;
+      for(let i=0;i<at.count;i+=3)assert.ok(!ray.intersectTriangle(...[0,1,2].map(k=>vec().fromBufferAttribute(at,i+k)),false,vec()),seed+' '+f.family+' brake');
+    }
+    // The hull stays inside the beam that other systems assume.
+    for(let i=0;i<at.count;i++)assert.ok(Math.abs(at.getZ(i))<=styles[f.family].half+.012,seed+' '+f.family+' '+at.getZ(i));
     for(const p of [...u.mounts.map(m=>vec(...m)),...u.thrusters.map(j=>vec(j.x,j.y,j.z))])
       assert.ok(Math.abs(p.x)<.6&&Math.abs(p.y)<.3&&Math.abs(p.z)<.36);
   }

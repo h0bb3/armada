@@ -243,7 +243,7 @@ export function soundscape(){
     voices?.fade(paused||ctx.state!=='running'?0:.016);live.clear();
   }
   function update(old,t,eye,dt=t-old,mode,low=false){
-    if(!enabled||paused||!clips||!world||!Number.isFinite(old)||!Number.isFinite(t))return;
+    if(!enabled||paused||!clips||!world||!events||!Number.isFinite(old)||!Number.isFinite(t))return;
     if(ctx.state!=='running'){wake();return;}
     const now=ctx.currentTime;
     if(!sampleClock(now)&&stalled)return;
@@ -286,6 +286,7 @@ export function soundscape(){
     if(!ctx)setup();
     enabled=!enabled;
     if(enabled){
+      if(world)events??=battleEvents(world);
       seek();
       if(!loading){
         loading=decodeClips(ctx).then(bank=>{clips=bank;});
@@ -303,7 +304,7 @@ export function soundscape(){
   const api={toggle,update,pause,seek,
     // prepareFire has already resolved turret clearance and shield contacts.
     // Index here: in the first audible frame it would delay the first sound.
-    battle(w){world=w;events=battleEvents(w);seek();},
+    battle(w){world=w;events=enabled?battleEvents(w):null;seek();},
     volume(v){level=clamp(finite(v,level),0,1);if(enabled&&bus)bus.master.gain.setTargetAtTime(level,ctx.currentTime,.04);},
     status(){return enabled?(clips?ctx.state:'loading'):'off';},
     record(){

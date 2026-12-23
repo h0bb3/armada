@@ -128,6 +128,15 @@ function resolveHeavy(e){
   const source=e.kind==='shard'?transform(target,needlePerch(e,0,vec()),vec()):launch;
   trace(target,source,e.at,e.bias,{local,normal},e.end);
   let spots;
+  if(e.kind==='prism'){
+    // Where each colour first bites, on plating, spread along the hull.
+    spots=[];
+    for(let i=0;i<6;i++){
+      const spot=vec();
+      trace(target,source,clamp(e.at+(i-2.5)*.115,-.4,.4),e.bias+(i%2?.8:-.8),{local:spot,normal:vec()},e.end);
+      spots.push(spot);
+    }
+  }
   if(e.kind==='shard'){
     spots=[];
     for(let k=1;k<needles;k++){
@@ -137,7 +146,7 @@ function resolveHeavy(e){
     }
   }
   e.hit={local,normal,localB:local.clone(),normalB:normal.clone(),end:transform(target,local,vec()),
-    launch,mount:-1,twin:vec(),...spots&&{needles:spots,source}};
+    launch,mount:-1,twin:vec(),...spots&&{[e.kind==='shard'?'needles':'spots']:spots,source}};
 }
 function resolve(e){
   if(e.hit||e.blocked)return;
@@ -291,4 +300,6 @@ export function muzzle(e,t,out,side=0){
 
 // A field stops rings and drones on its skin, short of the armour. The point
 // follows the hull. Picture, sound and camera all aim here.
-export const strikePoint=(e,out)=>e.shield?.deflect?transform(e.target,e.shield.local,out):out.copy(e.hit.end);
+// With a time after the strike, a wound in the armour moves with the ship.
+export const strikePoint=(e,out,t=0)=>e.shield?.deflect?transform(e.target,e.shield.local,out):
+  t>e.end&&e.target.die>e.end+2?transform(e.target,e.hit.local,out):out.copy(e.hit.end);

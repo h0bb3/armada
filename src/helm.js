@@ -20,26 +20,61 @@ function drop(yard,origin,dir){
   }
   return best;
 }
+// A housing needs a seat: plating on at least three sides of the nozzle, at
+// about the same depth, and nothing that stands up into the exhaust.
+const around=[[1.7,0],[-1.7,0],[0,1.7],[0,-1.7]];
+function seat(yard,x,y,z,dir,size,strict){
+  const back=dir.clone().negate(),from=vec(x,y,z).addScaledVector(dir,.8),d=drop(yard,from,back);
+  if(!(d<.79))return null;
+  let firm=0;
+  for(const [p,q] of around){
+    const o=from.clone();
+    if(dir.x){o.y+=p*size;o.z+=q*size;}else{o.x+=p*size;if(dir.y)o.z+=q*size;else o.y+=q*size;}
+    const e=drop(yard,o,back);
+    if(e<d-size*1.5)return null;
+    firm+=e<d+size*strict;
+  }
+  return firm>2?from.addScaledVector(dir,-d):null;
+}
 export function fitThrusters(yard,f,rank){
   const jets=yard.thrusters=[],size=[0,.0125,.0105,.0095,.0085][rank];
-  const place=(x,y,z,dx,dy,dz)=>{
-    // Curved hulls leave gaps. Search inwards along the keel for plating.
-    const dir=vec(dx,dy,dz),back=dir.clone().negate();
-    let p;
-    for(const [k,off] of [[1,0],[1,.025],[1,-.025],[.86,0],[.86,-.03],[.7,0],[.7,.03],[.55,0],[.55,-.03],[.4,0]]){
-      const from=vec(x*k,y+(dy?0:off),z+(dz||dx?0:off)).addScaledVector(dir,.8),d=drop(yard,from,back);
-      if(d<.8){p=from.addScaledVector(dir,-d);break;}
-      if(dx)return;
+  // Port and starboard take the same candidate, so that the pair balances.
+  const pair=(dir,places)=>{
+    for(const strict of [1.6,4])for(const [x,y,z] of places){
+      const sides=[1,-1].map(s=>vec(dir[0],dir[1],dir[2]*s)),found=[];
+      for(const [i,s] of [1,-1].entries()){
+        const p=seat(yard,x,y,z*s,sides[i],size,strict);
+        if(!p||jets.some(j=>j.distanceTo(p)<size*5))break;
+        found.push(p);
+      }
+      if(found.length<2||found[0].distanceTo(vec(found[1].x,found[1].y,-found[1].z))>.03)continue;
+      found.forEach((p,i)=>jets.push(Object.assign(p.addScaledVector(sides[i],size*.9),{dx:sides[i].x,dy:sides[i].y,dz:sides[i].z,size})));
+      return;
     }
-    if(!p)return;
-    jets.push(Object.assign(p.addScaledVector(dir,size*.9),{dx,dy,dz,size}));
   };
-  for(const x of slabs)for(const s of [-1,1]){
-    place(x,0,0,0,0,s);
-    for(const z of [-.03,.03])place(x*.94,0,z,0,s,0);
+  const along=[1,.9,1.1,.78,.66,.54,.42];
+  for(const x of slabs){
+    pair([0,0,1],along.flatMap(k=>[0,.02,-.02,.04,-.04].map(y=>[x*k,y,0])));
+    for(const up of [1,-1])pair([0,up,0],along.flatMap(k=>[.03,.045,.065,.018,.09,.125,.17].map(z=>[x*k*.94,0,z])));
   }
-  for(const s of [-1,1])for(const up of [1,-1])place(-.12,0,s*.075,0,up,0);
-  for(const s of [-1,1])place(0,0,s*.035,1,0,0);
+  for(const up of [1,-1])pair([0,up,0],[0,.06,-.06,.1,-.12].flatMap(o=>[.075,.1,.055,.14,.18,.22].map(z=>[-.12+o,0,z])));
+  // Brakes look for the foremost seat, away from the guns.
+  const bows=[.035,.055,.08,.11,.145,.18,.215,.25].flatMap(z=>[0,.02,-.02,.04,-.04].map(y=>[0,y,z]))
+    .map(c=>[drop(yard,vec(.8,c[1],c[2]),vec(-1,0,0)),c]).filter(c=>c[0]<.75).sort((a,b)=>a[0]-b[0]);
+  const count=jets.length;
+  pair([1,0,0],bows.map(c=>c[1]));
+  // A prow of blades has no such seat. Use blisters on the flanks instead.
+  if(jets.length===count)for(let i=0;i<30&&jets.length===count;i++){
+    const x=.36-.05*(i%10),y=[0,.025,-.025][Math.floor(i/10)],found=[];
+    for(const s of [1,-1]){
+      const p=seat(yard,x,y,0,vec(0,0,s),size,4);
+      if(!p||jets.some(j=>j.distanceTo(p)<size*6))break;
+      p.z+=s*size*1.1;
+      if(drop(yard,vec(.9,p.y,p.z),vec(-1,0,0))<.9-p.x-size)break;
+      found.push(Object.assign(p,{dx:1,dy:0,dz:0,size}));
+    }
+    if(found.length>1)jets.push(...found);
+  }
   // Housings go on last, so that no jet sits on another jet's block.
   const c=[steel,brass,0x3d3b50][f.family];
   for(const {x,y,z,dx,dy,dz} of jets){
@@ -102,7 +137,7 @@ export function jetPoint(u,{x,y,z},out){return out.set(x,y,z).multiplyScalar(u.l
 const order=demand();
 export function burns(u){
   // A gravity cut takes its jets with it.
-  const list=[],jets=u.model?.thrusters??[],end=Math.min(u.die,u.depart-2,u.systems?.drive.down??Infinity,170);
+  const list=[],jets=u.model?.thrusters??[],end=Math.min(u.die,u.depart-2,u.systems?.drive.down??Infinity,170)-.6;
   if(!jets.length)return list;
   const hardest=t=>{
     helm(u,t,order);

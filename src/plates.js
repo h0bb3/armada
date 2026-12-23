@@ -174,6 +174,10 @@ void main(){
   vec3 face=spin(n,axis,tilt);
   vec4 world=instanceMatrix*vec4(position+n*sink+drift+pane,1.);
   gl_Position=projectionMatrix*viewMatrix*world;
+  // A pane that drifts past the lens thins out instead of filling the view.
+  float reachOut=length(cameraPosition-(instanceMatrix*vec4(position+n*sink+drift,1.)).xyz)/max(length(mat3(instanceMatrix)*offset),1e-4);
+  float clear=smoothstep(2.4,8.,reachOut);
+  rim*=mix(.3,1.,clear);fill*=clear;
   vec3 view=normalize(cameraPosition-world.xyz);
   vec3 nw=normalize(mat3(instanceMatrix)*face);
   float facing=dot(nw,view);

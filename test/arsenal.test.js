@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,PerspectiveCamera} from 'three';
 import {makeWorld,stepWorld,vec} from '../src/world.js';
-import {prepareFire,fired,transform} from '../src/fireControl.js';
+import {prepareFire,fired,transform,strikePoint} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition,needles,needleHit,needleBlast,needlePoint,needlePosition,prismStations,prismFocus,prismSweep} from '../src/arsenal.js';
@@ -107,13 +107,19 @@ test('needles and colours meet the target at their own times and stay on it',()=
       stepWorld(battle(seed),e.end);
       prismStations(e,e.hit.launch,e.hit.end,e.end,posts);
       assert.ok(posts.every(v=>Number.isFinite(v.lengthSq())));
-      for(let i=0;i<6;i++)assert.ok(prismFocus(e,e.hit.end,e.end,i,p).distanceTo(e.hit.end)<1e-6);
+      for(let i=0;i<6;i++){
+        assert.ok(prismFocus(e,strikePoint(e,q),e.end,i,p).distanceTo(q)<1e-3);
+        // A colour that misses the ship lights empty space.
+        prismFocus(e,q,e.t,i,p).sub(e.target.pos).divideScalar(e.target.length);
+        assert.ok(p.length()<.7,'starts on the target');
+      }
       continue;
     }
     assert.equal(e.hit.needles.length,needles-1);
     for(let k=0;k<needles;k++){
       const hit=needleHit(e,k);
       assert.ok(hit>e.t&&hit<e.end&&needleBlast(e,k)>=e.end);
+      if(e.shield?.deflect)assert.ok(needleBlast(e,k)<e.end+.2,'gone before the plates');
       stepWorld(battle(seed),hit);
       needlePosition(e,e.hit.launch,hit-1e-7,k,p);needlePoint(e,k,q);
       assert.ok(p.distanceTo(q)<1e-3);

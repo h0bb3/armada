@@ -4,6 +4,8 @@ Each job is {out, url, seed, from, to, size?, pick?}. The first pass plays
 the passage live at a small size, records the mixed output and notes the
 battle time against the audio clock. The second renders each video frame at
 the battle time that was heard, including the director's slow motion. Pass
+ship {id, from, to, at?, fov?} to ride along with one hull (camera offsets
+in ship lengths, moving from one to the other over the clip). Pass
 pick (see showcase.py) to pin the camera to one event. from and to are then
 relative to it.
 """
@@ -40,6 +42,19 @@ TAP = """async([to])=>{
 }"""
 
 
+RIDE = """({ship:s,from:a,to:b})=>{
+  const u=armada.world.ships.find(u=>u.id===s.id),V=u.pos.constructor,p=new V(),q=new V();
+  armada.pin((eye,t)=>{
+    const k=Math.min(1,Math.max(0,(t-a)/(b-a)));
+    p.fromArray(s.from).lerp(q.fromArray(s.to),k).multiplyScalar(u.length).applyQuaternion(u.rot);
+    eye.position.copy(u.pos).add(p);
+    eye.up.set(0,1,0).applyQuaternion(u.rot);
+    eye.lookAt(q.fromArray(s.at??[0,0,0]).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos));
+    eye.fov=s.fov??46;eye.updateProjectionMatrix();
+  });
+}"""
+
+
 def open_page(browser, url, seed, mode, size):
     page = browser.new_page(viewport={'width': size[0], 'height': size[1]})
     page.on('pageerror', lambda e: print('ERROR', e, flush=True))
@@ -63,6 +78,8 @@ def film(browser, job):
         base = info['t']
         print(out.name, info, flush=True)
     start, end = base+job['from'], base+job['to']
+    if 'ship' in job:
+        live.evaluate(RIDE, job)
     live.keyboard.press('m')
     live.wait_for_function('armada.stats.paused&&armada.audio.status()==="suspended"')
     live.evaluate("""t=>{const s=document.querySelector('#seek');s.step='any';s.value=t;s.dispatchEvent(new Event('input'));}""", start)
@@ -75,6 +92,8 @@ def film(browser, job):
     still.evaluate('armada.frame(0)')
     if 'pick' in job:
         still.evaluate(PICK, job['pick'])
+    if 'ship' in job:
+        still.evaluate(RIDE, job)
     raw = out.with_suffix('.pcm')
     raw.write_bytes(base64.b64decode(tape['pcm']))
     skip = max(0, begin-first)

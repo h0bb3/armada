@@ -178,7 +178,7 @@ export function prismStations(e,start,end,t,out){
   const L=e.gun.length,x=clamp((t-e.t)/chargeTime.prism+1,0,1),ease=1-(1-x)**3;
   bow.set(1,0,0).applyQuaternion(e.gun.rot);
   out[0].copy(start).addScaledVector(bow,(L*.16+7)*ease);
-  aft.subVectors(end,out[0]);const D=aft.length();aft.divideScalar(D);
+  aft.subVectors(end,out[0]);const D=Math.max(1,aft.length());aft.divideScalar(D);
   wide.set(0,1,0).cross(aft).normalize();tall.crossVectors(aft,wide);
   const R=clamp(D*.085,8,20)*ease,turn=e.seed+(t-e.t)*.55*e.side;
   for(let i=0;i<3;i++){
@@ -188,17 +188,25 @@ export function prismStations(e,start,end,t,out){
   }
   return out;
 }
-// Six colours start spread along the hull and close on the focus.
+// Six colours start spread along the hull, or the field, and close on the
+// focus. The start points were traced against the armour.
 export function prismFocus(e,end,t,i,out){
-  const q=smoothstep(t,e.t,e.end),L=e.target.length,s=(i-2.5)/2.5;
-  wide.set(s*.34*L*(1-q),L*(.05*Math.sin(i*2.4+e.seed)+.03)*(1-q),e.side*.03*L*Math.cos(i*1.7)*(1-q));
-  return out.copy(end).add(wide.applyQuaternion(e.target.rot));
+  const u=e.target,q=smoothstep(t,e.t,e.end);
+  if(e.shield?.deflect){
+    const f=u.fieldSize;
+    wide.copy(e.hit.spots[i]).divide(f).setY(0).normalize();
+    out.copy(e.shield.local).divide(f).lerp(wide,(1-q)*.45).normalize().multiply(f);
+    return out.multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  }
+  out.copy(e.hit.spots[i]).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  return out.lerp(end,q);
 }
 // Needle times, in order out from the first strike.
 export const needleBorn=(e,k)=>e.t+k*.055;
 export const needleDive=(e,k)=>e.end-1.14+k*.052;
 export const needleHit=(e,k)=>needleDive(e,k)+.3;
-export const needleBlast=(e,k)=>e.end+k*.075;
+// Stuck in a field they go off almost as one, before the plates fly apart.
+export const needleBlast=(e,k)=>e.end+k*(e.shield?.deflect?.013:.075);
 // On the hull it sits where the trace met armour, otherwise in the field.
 export function needlePoint(e,k,out){
   const u=e.target;

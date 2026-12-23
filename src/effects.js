@@ -7,7 +7,7 @@ import {noiseCode} from './sky.js';
 import {openingTime,removed,swallowed} from './breach.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
-import {heavy} from './arsenal.js';
+import {heavy,needles,needleHit,needlePoint} from './arsenal.js';
 import {helm,demand,burn,burns,jetPoint} from './helm.js';
 import {ringLayers} from './rings.js';
 
@@ -521,6 +521,20 @@ export function effects(scene,w,randomMap,small=false) {
   }
   const normal=vec(),axis=vec(),anchor=vec(),tangent=vec(),prev=vec(),scratch=vec();
   const fieldPoint=vec(),fieldNormal=vec(),bounce=vec();
+  // These sink into a field or break on it. Nothing glances off.
+  const soaked=new Set(['arc','vortex','swarm','prism','shard']),gaze=vec(),turnBack=new T.Quaternion();
+  // Each needle that lands in a field shows the plates that stop it.
+  const pin={at:0,collapse:false,power:0,health:0,seed:0},pinned={kind:'cannon',gun:null};
+  function pins(e,t){
+    const hit=e.shield;pinned.gun=e.gun;pin.power=hit.power;pin.health=hit.power;
+    for(let k=0;k<needles;k+=2){
+      const dt=t-needleHit(e,k);
+      if(dt<0||dt>1.2||hit.collapse&&t>hit.at)continue;
+      needlePoint(e,k,anchor);
+      fieldPoint.subVectors(anchor,e.target.pos).applyQuaternion(turnBack.copy(e.target.rot).invert()).divideScalar(e.target.length);
+      pin.seed=(hit.seed+k*.31)%1;field.add(e.target,pinned,pin,fieldPoint,fieldPoint,dt,false);
+    }
+  }
   function ricochet(e,t,low,beam){
     const u=e.target,hit=e.shield,c=u.f.color,dt=t-hit.at;
     fieldPoint.copy(hit.local);fieldNormal.copy(hit.normal);
@@ -540,7 +554,7 @@ export function effects(scene,w,randomMap,small=false) {
     dot(anchor,size*1.35,c,2.38*pulse);
     dot(anchor,size*.55,white,3.8*pulse);
     flash(anchor,153*pulse);
-    if(!hit.deflect||e.kind==='arc'||e.kind==='vortex'||e.kind==='swarm')return;
+    if(!hit.deflect||soaked.has(e.kind))return;
     bounce.subVectors(anchor,start).normalize().reflect(fieldNormal);
     const life=beam?0:dt;
     const distance=life*247;
@@ -569,6 +583,7 @@ export function effects(scene,w,randomMap,small=false) {
     const scale=e.kill?1.64:bolt?.64:rocket?1.34:rail?1.14:1;
     const aim=e.target;
     start.copy(e.hit.launch).addScaledVector(e.hit.twin,e.side);aimAt(e,t,end);
+    if(e.kind==='shard'&&e.shield?.deflect)pins(e,t);
     if(e.shield)ricochet(e,t,low,laser&&e.shield.deflect);
     if(heavy.has(e.kind)){big.fire(e,t,low,start,end);return;}
     if(rocket&&impact<1.6){
@@ -843,25 +858,28 @@ export function effects(scene,w,randomMap,small=false) {
     // For the sync check: a sounded burn has to be lit on its own jet.
     if(w.onFlash&&u.rank>2)for(const {t:at,jet} of u.burnList??=burns(u))
       if(t>=at&&t<at+1&&burn(u,jet,jets.indexOf(jet),at,helm(u,at,wish))>.4)w.onFlash('rcs',u,at,jetPoint(u,jet,a));
-    if(camera.position.distanceToSquared(u.pos)>(L*6+36)**2)return;
+    v.subVectors(u.pos,camera.position);
+    if(v.lengthSq()>(L*(low?4:6)+36)**2||v.dot(gaze)<-L)return;
     helm(u,t,wish);
     const c=gas[u.f.family];
     for(const [i,jet] of jets.entries()){
       const level=burn(u,jet,i,t,wish);
       if(level<.04||removed(u,jet,t))continue;
       jetPoint(u,jet,a);v.set(jet.dx,jet.dy,jet.dz).applyQuaternion(u.rot);
-      const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(4.5+9*level)*flick;
-      line(a,b.copy(a).addScaledVector(v,far*.5),k*.6,jetWhite,2.6*level,1);
-      dot(a,k*1.15,jetWhite,2*level);
-      // The gas spreads and thins out as it leaves the nozzle.
-      const puffs=low?3:6;
+      const k=L*jet.size,flick=.86+.14*Math.sin(t*61+i*2.7),far=k*(7+17*level)*flick;
+      // A white core inside a cone of gas that spreads and thins out.
+      line(a,b.copy(a).addScaledVector(v,far*.42),k*1.05,jetWhite,3.4*level,1);
+      line(a,b.copy(a).addScaledVector(v,far*.8),k*1.7,c,1.5*level,1);
+      dot(a,k*2.4,jetWhite,2.4*level);dot(a,k*6,c,.5*level);
+      const puffs=low?4:9;
       for(let j=1;j<=puffs;j++){
-        const s=(j-1+(t*7+i*.37)%1)/puffs; // below one, or the power goes NaN
-        dot(b.copy(a).addScaledVector(v,far*s),k*(.75+2.5*s),c,.95*level*(1-s)**1.6);
+        const s=(j-1+(t*5+i*.37)%1)/puffs; // below one, or the power goes NaN
+        dot(b.copy(a).addScaledVector(v,far*s),k*(1.1+5.2*s),c,.85*level*(1-s)**1.6);
       }
     }
   }
   function update(t,camera,height,low,xr) {
+    camera.getWorldDirection(gaze);
     field.reset(low);rings.reset();
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;
@@ -904,10 +922,13 @@ export function effects(scene,w,randomMap,small=false) {
       if(dist<2200){
         for(const e of u.engines){onHull(u,e.x,e.y,e.z,b);dot(b,.34,c,1.9);}
         // Fighters kick off the side they turn away from.
+        // Only across the nose: the main engines do the rest.
+        const whole=t>u.arrive+.15&&t<Math.min(u.die,u.depart)-.15;
         fly(u,t-.12,prev);fly(u,t+.12,tangent);
         tangent.add(prev).addScaledVector(u.pos,-2).divideScalar(.0144);
+        prev.set(1,0,0).applyQuaternion(u.rot);tangent.addScaledVector(prev,-tangent.dot(prev));
         const pull=tangent.length();
-        if(pull>14){
+        if(whole&&pull>14){
           tangent.divideScalar(-pull);
           const level=Math.min(1,(pull-14)/40)*(.6+.4*Math.sin(t*47+u.k*2));
           onHull(u,.3,0,0,prev);b.copy(prev).addScaledVector(tangent,1.1+1.3*level);

@@ -5,7 +5,7 @@ import {plateLayer} from './plates.js';
 const capacity=[0,35,56,89,138];
 const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6,prism:43,shard:52};
 const delay=4.5, refill=25, restart=.23;
-const shells=[vec(.61,.212,.274),vec(.615,.24,.425),vec(.63,.255,.38)];
+const shells=[vec(.625,.235,.28),vec(.65,.3,.44),vec(.63,.255,.38)];
 export function strength(u,t){
   if(t>=u.systems?.shield.down)return 0;
   const max=capacity[u.rank],last=u.shieldLog.findLast(h=>h.at<=t);
