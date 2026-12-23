@@ -10,11 +10,14 @@ Click the sound button or press M to hear the battle. Fighter engines flare on l
 
 | Input | Action |
 | --- | --- |
-| Drag | Look around and enter free flight |
-| W A S D | Fly and strafe |
-| Q / E | Ascend / descend |
+| Drag, either mouse button | Look around and enter free flight |
+| W A S D or arrow keys | Fly and strafe |
+| E / Q | Up / down |
 | Shift | Boost |
-| F | Switch between director and free flight |
+| Wheel | Move closer or further away |
+| Wheel while dragging | Set the flying speed |
+| F or double-click a ship | Follow it: drag to orbit, wheel to zoom, Esc to let go |
+| C | Switch between director and free flight |
 | G | Return to the battle in free flight |
 | Space | Pause or resume |
 | M | Sound on or off |
@@ -22,7 +25,11 @@ Click the sound button or press M to hear the battle. Fighter engines flare on l
 | N | New battle |
 | ? | Controls and volume |
 
-On touch devices, use the left stick for movement, drag the view to turn and use the right buttons for altitude. Drag past the stick rim to boost. Tap the return button if you leave the battle behind. On compatible WebXR devices an experimental VR button starts a stationary viewpoint with head tracking. Fly with the left thumbstick and change altitude with the right. Headset performance and comfort require testing on physical hardware.
+On touch devices, use the left stick for movement, drag the view to turn and use the right buttons for altitude. Drag past the stick rim to boost, pinch to move closer and double-tap a ship to follow it. Tap the return button if you leave the battle behind.
+
+A gamepad works at once. The sticks fly and look, the triggers change altitude and the shoulder buttons boost. A follows a ship, X picks the next one, Y switches between director and free flight and Start pauses.
+
+On compatible WebXR devices a VR button starts a guided tour of nine to eleven stops, each with the action straight ahead. The view drifts slowly along with its subject and never turns by itself, so you are free to look anywhere. It fades to black between stops. Pull the trigger for the next stop. Push the left stick to fly where you look, turn in steps with the right stick, and press B to rejoin the tour or A to pause. Headset performance and comfort still need testing on physical hardware.
 
 ## The encounter
 
@@ -142,10 +149,11 @@ the watchdog recovers from an unexpected suspend.
 python tools/sound_live.py
 ```
 
-The headset smoke test emulates two eye transforms and a thumbstick, using the actual WebGL renderer.
+The headset smoke test emulates a visitor with two eyes and two controllers through the guided tour and free flight, using the actual WebGL renderer. The flight test does the same for mouse, keys, gamepad and touch.
 
 ```sh
 python tools/xr_check.py
+python tools/flight_check.py
 ```
 
 Make a contact sheet of every hull in a battle

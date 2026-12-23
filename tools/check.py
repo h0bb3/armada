@@ -45,7 +45,7 @@ def check_director(browser,url,errors):
         p.evaluate('t=>armada.frame(t)',t_check)
         assert p.locator('#intel').is_hidden()
         p.keyboard.press('h')
-        p.keyboard.press('f')
+        p.keyboard.press('c')
         p.evaluate('t=>armada.frame(t)',t_check)
         assert p.locator('#intel').is_hidden()
         p.close()
