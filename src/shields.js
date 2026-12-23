@@ -40,13 +40,14 @@ export function shields(w){
   // so a late seek never grants free charge or counts a blocked salvo.
   // Lightning and beams land the moment they light.
   const at=e=>e.kind==='arc'||e.kind==='lance'&&!e.kill?e.t:e.end;
-  for(const e of [...w.events].sort((a,b)=>at(a)-at(b))){
+  for(const e of [...w.events,...w.impacts].sort((a,b)=>at(a)-at(b))){
     const u=e.target;
     const generator=e.system==='shield'&&e.end===u.systems.shield.down;
-    if(!u.rank||!e.hit||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||e.t>=e.gun.die)continue;
+    if(!u.rank||!e.hit||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||!e.impact&&e.t>=e.gun.die)continue;
     const time=at(e),charge=strength(u,generator?time-1e-6:time);
     // A mass driver slug keeps going when it breaks the field.
-    const overload=generator||e.kill||e.kind==='gravity'||e.kind==='driver'&&charge<=drain.driver;
+    // Nor does it stop a hull, or the blast of one at arm's length.
+    const overload=generator||e.kill||e.kind==='gravity'||e.kind==='ram'||e.breaks||e.kind==='driver'&&charge<=drain.driver;
     // A blow to a dead field neither drains it nor delays its return.
     if(!charge)continue;
     const target={...u,pos:vec(),rot:new T.Quaternion(),vel:vec()};
@@ -57,7 +58,7 @@ export function shields(w){
       if(!overload)continue;
       normal.set(1,0,0);local.set(u.fieldSize.x,0,0);
     }
-    const left=overload?0:Math.max(0,charge-drain[e.kind]);
+    const left=overload?0:Math.max(0,charge-(e.drain??drain[e.kind]));
     const impact={at:time,left,local,normal,collapse:left===0,deflect:!overload,
       power:charge/capacity[u.rank],
       health:left/capacity[u.rank],seed:(u.shieldLog.length*.618+u.id*.137)%1};
@@ -73,7 +74,7 @@ export function shields(w){
 
 // How far a hit spreads over the skin, in metres/10 plus a share of the
 // hull, so that a fighter's bolt only wakes a few plates on a carrier.
-const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:16,gravity:46,driver:44,arc:19,vortex:40,swarm:8,prism:27,shard:34};
+const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:16,gravity:46,driver:44,arc:19,vortex:40,swarm:8,prism:27,shard:34,ram:62,blast:58};
 export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex','prism']);
 export const shieldLife=hit=>hit.collapse?2.35:1.75;
 export const rebootTime=2.1;

@@ -249,6 +249,9 @@ function buildTimeline(w,rand){
     anchors.push({start:Math.max(6,well.t-2.2),end:Math.min(endStart-1,well.t+7.25),
       shot:'gravity',side:well.source.f.side,priority:2});
   }
+  for(const m of w.rams??[]){
+    anchors.push({start:Math.max(6,m.to-5.4),end:Math.min(endStart-1,m.to+4.6),shot:'ram',side:m.b.f.side,priority:1.5,ram:m});
+  }
   anchors.sort((a,b)=>(b.priority||1)-(a.priority||1)||a.start-b.start);
   const placed=[];
   for(const a of anchors){
@@ -582,6 +585,17 @@ export function director(w) {
         }
         mode='gravity';
       }
+    }else if(shot==='ram'){
+      // Ride beside the runaway, then hold on the hull it strikes.
+      const {a:ship,b:target,to}=seg.ram,q=smoothstep(t,seg.start,to),after=Math.max(0,t-to);
+      const blow=w.impacts.find(e=>e.gun===ship&&e.target===target&&e.kind==='ram');
+      transform(target,blow.hit?.local??temp.setScalar(0),other);
+      ahead.copy(seg.ram.line??=ship.ram.delta.clone().normalize());
+      temp.crossVectors(ahead,camera.up).normalize().multiplyScalar(seg.ram.flank??=ship.id%2?1:-1);
+      const span=(ship.length*1.5+target.length*.42)*(1+.55*narrow);
+      look.copy(ship.pos).lerp(other,.25+.75*q);
+      p.copy(look).addScaledVector(temp,span*(1.05+.03*after)).addScaledVector(ahead,-span*(.62-.3*q)).addScaledVector(camera.up,span*(.34+.03*after));
+      fov=50+10*narrow;roll=.05-.1*q;mode='ram';
     }else if(shot==='heavy'){
       ({mode,fov,roll}=weapon(opts.heavy,t,narrow,opts.flank));
     }else if(kill || shot==='end'){
@@ -689,7 +703,7 @@ export function director(w) {
         inv.copy(ship.rot).invert();
         // Keep a foreground carrier from masking the reactor or the
         // torpedo. A fixed adjustment for the shot avoids camera bobbing.
-        if((m||well||choices[i].heavy||mode==='system')&&ship!==m&&ship!==choices[i].heavy?.gun&&ship!==choices[i].heavy?.target&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
+        if((m||well||choices[i].heavy||mode==='system'||mode==='ram')&&ship!==m&&ship!==seg.ram?.a&&ship!==seg.ram?.b&&ship!==choices[i].heavy?.gun&&ship!==choices[i].heavy?.target&&ship!==well?.source&&ship!==choices[i].raid?.target&&ship.rank>=2&&s<ship.die+2){
           for(let f=.12;f<=.82;f+=.077){
             sight.lerpVectors(p,look,f).sub(ship.pos).applyQuaternion(inv);
             if(Math.abs(sight.x)>l*.54+2||Math.abs(sight.z)>l*(ship.f.family?styles[ship.f.family].bay+.009:.192)+3)continue;

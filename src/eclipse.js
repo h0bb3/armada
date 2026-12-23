@@ -84,6 +84,15 @@ export function battleEvents(world){
     if(u.die>=u.arrive&&u.die<u.depart)add(u.die,'fighter',u);
   }
   for(const hit of world.collisions)add(hit.t,'collision',hit.u,{position:hit.pos});
+  for(const e of world.impacts){
+    if(e.t>=e.target.die)continue;
+    if(e.shield){
+      add(e.t,'shield',e.target,{e});
+      if(e.shield.collapse)add(e.t,'collapse',e.target,{e});
+    }
+    if(e.kind==='ram')add(e.t,'ram',e.target,{e,radius:Math.min(e.target.length,e.gun.length*2.2)*.3*e.power});
+    else if(!e.shield?.deflect&&e.power>.2)add(e.t,'buffet',e.target,{e,radius:e.target.length*.12*e.power});
+  }
   for(const field of world.wells){
     const u=field.source,cut=field.miss?null:u.breach;
     add(field.t,'well',u,{field});
@@ -190,6 +199,8 @@ export function soundPosition(cue,out,t=cue.t){
       if(e.kind==='vortex')return vortexPosition(e,e.hit.launch,strikePoint(e,contactPoint),t,out);
       if(e.kind==='lance')return muzzle(e,Math.min(t,e.end),out,e.side);
       return out.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
+    case 'ram':
+    case 'buffet':return transform(u,e.hit.local,out);
     case 'shield':
     case 'collapse':return transform(u,e.shield.local,out);
     case 'hit':if(heavy.has(e.kind))return strikePoint(e,out,t);

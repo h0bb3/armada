@@ -231,6 +231,13 @@ function reserve(w){
     log.set(e.gun,[...pending,e]);
   }
   for(const e of w.events)resolve(e);
+  // Blows from other hulls land on the plating that faces them.
+  for(const e of w.impacts){
+    if(e.hit)continue;
+    const target=pose(e.target,e.end),local=vec(),normal=vec();
+    trace(target,e.contact??e.source,e.at,0,{local,normal},e.end);
+    e.hit={local,normal,localB:local.clone(),normalB:normal.clone(),end:transform(target,local,vec()),launch:e.source,source:e.source,mount:-1,twin:vec()};
+  }
   shields(w);
   w.reserved=true;
 }
@@ -252,6 +259,12 @@ export function prepareFire(w,t){
         e.target.wounds.unshift(e);
       }
     }
+  }
+  for(const e of w.impacts){
+    const dt=t-e.end;
+    if(dt<0||dt>18||e.target.die<=t||e.shield?.deflect||e.kind==='blast'&&e.power<.3||removed(e.target,e.hit.localB,t))continue;
+    e.heat=Math.exp(-dt*.137)*(1-smoothstep(dt,14,18))*(e.kind==='ram'?1.5:e.power);
+    e.target.wounds.unshift(e);
   }
 }
 export function aimAt(e,t,out){

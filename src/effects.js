@@ -588,6 +588,73 @@ export function effects(scene,w,randomMap,small=false) {
       if(i%3===0)fragment(a,d,age,size*.023*d.power,true);
     }
   }
+  // One hull against another, or the blast of one beside another.
+  function struck(e,t,low){
+    const u=e.target,age=t-e.t,ram=e.kind==='ram',L=Math.min(u.length,e.gun.length*2.2);
+    if(t>=u.die)return;
+    if(e.shield&&age<shieldLife(e.shield))field.add(u,e,e.shield,e.shield.local,e.shield.local,age,false);
+    if(e.shield?.deflect||removed(u,e.hit.localB,t))return;
+    transform(u,e.hit.localB,anchor);normal.copy(e.hit.normalB).applyQuaternion(u.rot);
+    if(!ram){
+      // Loose plating and sparks along the side that faced the blast.
+      if(age>1.5||e.power<.2)return;
+      const k=(1-age/1.5)**2*e.power;
+      dot(anchor,u.length*.09,gold,1.5*k);
+      for(let i=0;i<(low?8:18);i++){
+        const d=shards[(u.id*7+i)%shards.length];
+        v.copy(d.dir).addScaledVector(normal,1.1).multiplyScalar(9+20*d.delay);
+        a.copy(anchor).addScaledVector(d.dir,u.length*.1).addScaledVector(v,age);
+        line(a,b.copy(a).addScaledVector(v,-.07),.13,i%3?gold:white,3.2*k,1);
+        if(i%3===0)fragment(a,d,age,u.length*.004*d.power,true);
+      }
+      return;
+    }
+    const force=e.power*(e.scrape?.62:1);
+    if(age<2.6){
+      const k=(1-age/2.6)**2*force;
+      dot(anchor,L*.2,white,3*k*Math.exp(-age*5));dot(anchor,L*(.24+.2*age),gold,1.5*k);
+      flash(anchor,900*k*Math.min(1,L/60));
+      // Sparks spray along the plating, away from the line of the blow.
+      for(let i=0;i<(low?26:64);i++){
+        const d=shards[(u.id*5+i)%shards.length],born=e.scrape?d.delay*1.5:d.delay*.45,dt=age-born;
+        if(dt<0||dt>1.3)continue;
+        v.copy(d.dir).addScaledVector(normal,.35-v.dot(normal)*.4).multiplyScalar(L*(.18+.4*d.power));
+        a.copy(anchor).addScaledVector(v,dt*(1-.24*dt));b.copy(a).addScaledVector(v,-.055);
+        line(a,b,.1+L*.0016,i%4?gold:white,4.6*(1-dt/1.3)**2*force,1);
+      }
+    }
+    // Torn plates tumble away, and the wound keeps burning.
+    for(let i=0;i<(low?9:22);i++){
+      const d=shards[(u.id*3+i)%shards.length];
+      if(age>7)break;
+      v.copy(d.dir).addScaledVector(normal,.8).multiplyScalar(L*(.05+.1*d.power));
+      fragment(a.copy(anchor).addScaledVector(v,age),d,age,L*.011*d.power*(1-smoothstep(age,5,7)),age<2.5);
+    }
+    const burn=Math.exp(-age*.2)*(1-smoothstep(age,10,14))*force;
+    dot(anchor,L*.085,ember,burn*(1.5+.4*Math.sin(13*age)),1,(age*.41)%1,u.id%107);
+    for(let i=0;i<(low?4:9);i++){
+      const d=shards[(u.id+i)%shards.length],q=(age*.37+d.delay*1.6)%1;
+      a.copy(anchor).addScaledVector(normal,L*q*.2).addScaledVector(d.dir,L*(.02+.09*q));
+      dot(a,L*(.04+q*.11),i%3?soot:ember,burn*(i%3?1:(1-q)*1.3),i%3?7:1,q,d.spin);
+    }
+  }
+  // Fire and sparks trail from a ship that no longer answers its helm.
+  const past=vec();
+  function runaway({a:u,from,to},t,low){
+    const q=(t-from)/(to-from),L=u.length,n=low?8:18;
+    onHull(u,-.3,.03,0,a);past.copy(u.vel).multiplyScalar(-1);
+    for(let i=0;i<n;i++){
+      const d=shards[(u.id+i*3)%shards.length],s=(t*.8+d.delay*2.1+i/n)%1;
+      b.copy(a).addScaledVector(past,s*1.5).addScaledVector(d.dir,L*(.03+.16*s));
+      dot(b,L*(.045+.13*s),i%2?soot:ember,(i%2?.9:1.5*(1-s))*Math.min(1,q*5),i%2?7:1,s,d.spin);
+    }
+    for(let i=0;i<5;i++){
+      const d=shards[(u.id+i)%shards.length],beat=(t*1.7+d.delay*3)%1;
+      if(beat>.3)continue;
+      onHull(u,d.dir.x*.6,.05,d.dir.z*.2,b);
+      dot(b,L*.09*(1+beat),white,2.4*(1-beat/.3),1,beat*3,d.spin);
+    }
+  }
   function fire(e,t,low){
     const c=e.gun.f.color,dur=e.end-e.t,age=t-e.t,q=age/dur,impact=t-e.end;
     const laser=e.kind==='lance',rocket=e.kind==='missile',bolt=e.kind==='bolt';
@@ -900,6 +967,11 @@ export function effects(scene,w,randomMap,small=false) {
     sphere.visible=false;
     for(const field of w.wells){pull(field,t,xr);burnRim(field,t,low);}
     for(const hit of w.collisions)crash(hit,t);
+    for(const e of w.impacts){
+      if(e.t>t)break;
+      if(t<e.t+14)struck(e,t,low);
+    }
+    for(const m of w.rams)if(t>m.from&&t<m.to+.05)runaway(m,t,low);
     for(const u of w.ships){
       const age=t-u.die;
       if(age>=0){detonate(u,age,low);continue;}

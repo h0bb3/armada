@@ -14,7 +14,7 @@ export const pools={destroyer:takes('destroyer',4),cruiser:takes('cruiser',3),ba
 export function poolOf({kind,unit:u,e}){
   switch(kind){
     case 'blast':return u.breakup.core?null:[,'destroyer','cruiser','battleship'][u.rank];
-    case 'shock':return 'cruiser';
+    case 'shock':case 'ram':return 'cruiser';
     case 'front':case 'rack':case 'tear':case 'aftershock':case 'rim':return 'chain';
     case 'hit':return e.kind==='missile'||e.kind==='gravity'?'warhead':['flak','swarm'].includes(e.kind)?'pop':null;
     case 'burst':case 'drone':case 'fighter':case 'vent':case 'fireball':return 'pop';
@@ -79,6 +79,8 @@ export function effect(cue){
       return ['whiz',.44,.32];
     }
     case 'collision':return ['collision',.59];
+    case 'ram':return [take,.5+.5*e.power,1.7];
+    case 'buffet':return ['armor',.2+.4*e.power,.5];
     case 'fighter':return [take,.62,.6];
     case 'front':return [take,.4,.8];
     case 'shock':return [take,.9,1.6];
