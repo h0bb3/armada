@@ -29,6 +29,16 @@ function equip(seed){
 const worlds=new Map(),battle=seed=>worlds.get(seed)??worlds.set(seed,equip(seed)).get(seed);
 const SEEDS=['arcturus','orion','kepler','2-0002','2-0008'];
 
+test('shared battles preserve shield contacts for glancing fighter shots',()=>{
+  for(const [seed,t,gun,target] of [['rhea',36.1473703,43,205],['3-0023',74.6892183,73,147]]){
+    const w=battle(seed);
+    const e=w.events.find(e=>e.kind==='bolt'&&e.gun.id===gun&&e.target.id===target&&Math.abs(e.t-t)<1e-6);
+    assert.ok(e?.shield?.deflect,seed);
+    assert.equal(e.shield.at,e.end);
+    assert.ok(e.target.shieldLog.includes(e.shield));
+  }
+});
+
 test('heavy weapons follow the fleet style, repeat per seed and vary between battles',()=>{
   const mixes=new Set(),fielded=new Set();
   for(let i=0;i<9;i++){

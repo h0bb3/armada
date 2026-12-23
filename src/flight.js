@@ -4,7 +4,7 @@ import {clamp,vec} from './world.js';
 // Free flight outside VR, with the conventions of common 3D editors and
 // games. Mouse, touch and gamepad all drive the same few variables.
 const least=8,most=400;
-const curve=x=>Math.abs(x)<.14?0:Math.sign(x)*((Math.abs(x)-.14)/.86)**1.6;
+const curve=x=>!Number.isFinite(x)||Math.abs(x)<.14?0:Math.sign(x)*((Math.abs(x)-.14)/.86)**1.6;
 export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   const keys=new Set(),angles=new T.Euler(0,0,0,'YXZ'),pointers=new Map();
   const vel=vec(),intent=vec(),dir=vec(),slide=vec(),offset=vec();
@@ -127,9 +127,20 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   }
   // The standard mapping, as on Xbox and PlayStation pads.
   const down=new Set();
+  // A permissions policy can disable gamepads in an embedded viewer.
+  let blocked=false;
+  function standardPad(){
+    if(blocked||!navigator.getGamepads)return;
+    try{
+      for(const pad of navigator.getGamepads())if(pad?.connected&&pad.mapping==='standard')return pad;
+    }catch(error){
+      if(error.name!=='SecurityError')throw error;
+      blocked=true;
+    }
+  }
   function pad(dt){
     gx=gy=gz=0;fast=false;
-    const g=[...navigator.getGamepads?.()??[]].find(p=>p?.connected&&p.mapping==='standard');
+    const g=standardPad();
     if(!g){down.clear();return;}
     const hit=i=>{
       const on=g.buttons[i]?.pressed,was=down.has(i);

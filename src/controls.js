@@ -1,4 +1,5 @@
 import {clamp,timeEnd,vec,finale,smoothstep} from './world.js';
+import {battleLink} from './links.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
 import {integrity} from './tactics.js';
@@ -100,9 +101,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   document.addEventListener('fullscreenchange',()=>icon('full',document.fullscreenElement?'reduce':'full',
     document.fullscreenElement?L('Exit fullscreen','Lämna helskärm'):L('Fullscreen','Helskärm')));
   $('share').onclick=async()=>{
-    const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('seed',w.seed);
-    try{await navigator.clipboard.writeText(url.href);toast(L('Battle link copied','Länk till slaget kopierad'));}
-    catch{window.prompt(L('Copy this link','Kopiera länken'),url.href);}
+    const url=battleLink(location.href,w.seed);
+    try{await navigator.clipboard.writeText(url);toast(L('Battle link copied','Länk till slaget kopierad'));}
+    catch{window.prompt(L('Copy this link','Kopiera länken'),url);}
   };
   const home=$('return'),victory=$('victory'),center=vec(),bearing=vec();
   home.querySelector('span').textContent=L('Return to battle','Tillbaka till slaget')+(touch?'':'  ·  G');

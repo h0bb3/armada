@@ -1,5 +1,6 @@
 """Exercise the actual page in Chrome, including audio, navigation and touch."""
 import argparse, base64, json, statistics, time
+from urllib.parse import quote
 from capture import launch,handle,sync_playwright,Path
 
 def inspect(page, url, errors):
@@ -49,6 +50,28 @@ def check_director(browser,url,errors):
         p.evaluate('t=>armada.frame(t)',t_check)
         assert p.locator('#intel').is_hidden()
         p.close()
+
+def check_links(browser, url, errors):
+    # The URL limit would bisect the final surrogate pair. Gamepads and
+    # clipboard access can both be denied for embedded viewers.
+    seed='3-'+'x'*61
+    p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,locale='sv-SE')
+    p.add_init_script("""navigator.getGamepads=()=>{throw new DOMException('Denied','SecurityError')};
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(Error('Denied'))}});
+        window.prompt=(_,value)=>{window.shared=value};""")
+    inspect(p,url+'?test&bench&seed='+quote(seed+'🪐')+'&seed=wrong#help',errors)
+    p.evaluate('armada.frame(100)')
+    assert stats(p)['seed']==seed
+    before=p.title()
+    p.locator('#share').tap()
+    p.wait_for_function('!!window.shared')
+    link=p.evaluate('window.shared')
+    assert link==url+'?seed='+seed, link
+    p.goto(link)
+    p.locator('#splash').wait_for(state='hidden')
+    assert p.locator('#error').is_hidden() and p.title()==before
+    assert p.evaluate('!window.armada') and p.locator('#sound').get_attribute('aria-pressed')=='false'
+    p.close()
 
 def main():
     parser=argparse.ArgumentParser()
@@ -115,7 +138,7 @@ def main():
         p.locator('#guide').wait_for(state='hidden')
         assert stats(p)['mode']=='free' and stats(p)['t']==frozen
         p.locator('#director').click();p.locator('#share').click()
-        print('Link',p.evaluate('navigator.clipboard.readText()'),flush=True)
+        assert p.evaluate('navigator.clipboard.readText()')==args.url+'?seed=rhea'
         p.locator('#help').click()
         assert p.locator('#guide').is_visible()
         p.locator('#close').click()
@@ -158,6 +181,7 @@ def main():
         p.locator('#help').tap();p.screenshot(path=out/'help.png')
         p.close()
         check_director(browser,args.url,errors)
+        check_links(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)
         assert not errors

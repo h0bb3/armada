@@ -7,7 +7,12 @@ from capture import launch, sync_playwright
 # Holding a node until disconnect() also makes missing cleanup deterministic.
 MONITOR = """(()=>{
   const nodes=new Set(), sources=new Set();
-  const m=window.monitor={nodes,sources,peak:0,maxNodes:0,started:0};
+  const m=window.monitor={nodes,sources,gains:0,peak:0,maxNodes:0,started:0};
+  const createGain=AudioContext.prototype.createGain;
+  AudioContext.prototype.createGain=function(){
+    m.gains++;
+    return createGain.call(this);
+  };
   const {connect,disconnect}=AudioNode.prototype;
   AudioNode.prototype.connect=function(dest,...args){
     const result=connect.call(this,dest,...args);
@@ -81,6 +86,7 @@ def main():
         running = 'armada.audio.status()==="running"'
         page.wait_for_function(running)
         baseline = page.evaluate('monitor.nodes.size')
+        permanent_gains = page.evaluate('monitor.gains')
         # Hold resume() pending while the score advances. No new sources
         # should queue against the frozen clock or burst out on recovery.
         page.evaluate("""async()=>{
@@ -145,11 +151,13 @@ def main():
         }""")
         drained()
         for i in range(12):
-            result = page.evaluate(PLAY, 'soak-'+str(i))
+            result = page.evaluate(PLAY, ['3-0000', '3-0001', '3-0007'][i] if i < 3 else 'soak-'+str(i))
             print(result, flush=True)
             assert result['seconds'] > 2 and result['started'] >= 96
             assert result['events'] >= 96 and result['normalPeak'] <= 96
             assert result['saturated'] == 96
+            # One fader, distance control and envelope per slot, across battles.
+            assert page.evaluate('monitor.gains') <= permanent_gains + 3 * 96
             assert result['peak'] > .01 and result['latePeak'] > .01
             assert result['voices'] == 96 and result['nodes'] <= baseline+6*96
             drained()

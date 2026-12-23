@@ -1,8 +1,9 @@
 import * as T from 'three';
+import {instanceUpload} from './instances.js';
 import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
 import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition,
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
-import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
+import {fragmentDrift,fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
 import {openingTime,removed,swallowed} from './breach.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
@@ -120,29 +121,28 @@ function stream(scene,defs,vertexShader,fragmentShader,uniforms,capacity) {
   const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,transparent:true,
     depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true});
   const mesh=new T.Mesh(geo,material);mesh.frustumCulled=false;mesh.renderOrder=10;scene.add(mesh);
-  return {fields,n:0,capacity,mesh,upload(){geo.instanceCount=this.n;
-    for(const a of Object.values(fields)){
-      a.clearUpdateRanges();a.addUpdateRange(0,this.n*a.itemSize);a.needsUpdate=true;
-    }
-  },dispose(){scene.remove(mesh);geo.dispose();material.dispose();}};
+  const send=instanceUpload(mesh,Object.values(fields));
+  return {fields,n:0,total:0,capacity,mesh,upload(){geo.instanceCount=this.n;send(this.n);},
+    dispose(){scene.remove(mesh);geo.dispose();material.dispose();}};
 }
 
-export function effects(scene,w,randomMap,small=false) {
-  const field=shieldSurface(scene,small);
+export function effects(scene,w,randomMap,small,bounds) {
+  const field=shieldSurface(scene,w.fleets,small,bounds.visible);
   const uniforms={randomMap:{value:randomMap},height:{value:800}},rings=ringLayers(scene,uniforms);
   const lines=stream(scene,{from:3,to:3,ink:3,props:2},ribbonVert,ribbonFrag,uniforms,7400);
   const dots=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,5900);
   const clouds=stream(scene,{center:3,ink:3,props:4},spriteVert,spriteFrag,uniforms,1600);
   clouds.mesh.material.blending=T.NormalBlending;clouds.mesh.renderOrder=9;
   function line(a,b,width,c,br=1,taper=0){
-    if(lines.n>=lines.capacity)return;
+    // Reserve capacity in simulation order, even for off-screen particles.
+    if(lines.total++>=lines.capacity||!bounds.ribbon(a,b,width))return;
     const i=lines.n++,f=lines.fields;
     f.from.setXYZ(i,a.x,a.y,a.z);f.to.setXYZ(i,b.x,b.y,b.z);
     f.props.setXY(i,width,taper);f.ink.setXYZ(i,br*c.r,br*c.g,br*c.b);
   }
   function dot(p,r,c,br=1,kind=0,age=0,id=0){
     const batch=kind===7?clouds:dots;
-    if(batch.n>=batch.capacity || r<.0001)return;
+    if(r<.0001||batch.total++>=batch.capacity||!bounds.sprite(p,r))return;
     const i=batch.n++,f=batch.fields;
     f.center.setXYZ(i,p.x,p.y,p.z);f.props.setXYZW(i,r,kind,age,id);
     f.ink.setXYZ(i,br*c.r,br*c.g,br*c.b);
@@ -166,12 +166,15 @@ export function effects(scene,w,randomMap,small=false) {
   debris.frustumCulled=false;scene.add(debris);
   const model=new T.Object3D(),origin=vec(),lilac=new T.Color(.53,.58,1);
   debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const sendDebris=instanceUpload(debris,[debris.instanceMatrix]);
+  let fragments=0;
   function fragment(p,d,sec,scale,flake=false){
     const i=debris.count;
-    if(i>=debris.instanceMatrix.count)return;
+    const length=scale*(flake?3.7:2.1);
+    if(fragments++>=debris.instanceMatrix.count||!bounds.visible(p,length+.001))return;
     const spin=Math.log1p(sec);
     model.position.copy(p);model.rotation.set(d.power*spin,d.spin*spin,d.spin+sec*.063);
-    model.scale.set(scale*(flake?3.7:2.1),scale,(flake?.22:.65)*scale);model.updateMatrix();
+    model.scale.set(length,scale,(flake?.22:.65)*scale);model.updateMatrix();
     debris.setMatrixAt(i,model.matrix);debris.count++;
   }
   const big=heavyEffects({line,dot,flash,fragment,shards,rings,w});
@@ -356,6 +359,21 @@ export function effects(scene,w,randomMap,small=false) {
       }
     }
   }
+  // Once the trails have gone out, an entire cloud can miss the frame.
+  // Leave the per-shard test in charge if any well could bend its path
+  // or swallow a shard (which frees a slot for a later fragment).
+  const maxSpeed=Math.max(...shards.map(d=>d.dir.length()));
+  const maxPower=Math.max(...shards.map(d=>d.power));
+  function outsideCloud(u,age,radius,rate,size){
+    const reach=fragmentDrift(age,radius,rate)*maxSpeed+size*maxPower*2.1+.001;
+    if(bounds.visible(u.pos,reach))return false;
+    for(const field of w.wells){
+      if(u.die+age<field.t)break;
+      if(u.die<=field.t+1.12&&u.pos.distanceToSquared(field.p)<=(field.radius+reach)**2)return false;
+    }
+    return true;
+  }
+  const counts=[8,24,52,81,138];
   function detonate(u,age,low) {
     const p=u.pos,L=u.length,large=u.rank>0;
     const rate=large?1:3.4,time=age*rate;
@@ -406,7 +424,8 @@ export function effects(scene,w,randomMap,small=false) {
         dot(a,radius*(.16+Math.sqrt(time)*.29)*d.power,core?smoke:soot,1,7,time/smokeLife,d.spin);
       }
     }
-    const n=large?([0,24,52,81,138][u.rank]):8;
+    const n=counts[u.rank],scale=large?radius*.014+.051:.22;
+    if(time>=3.3&&outsideCloud(u,age,radius,rate,scale)){fragments+=n;return;}
     for(let i=0;i<n;i++){
       const d=shards[(u.id+i)%shards.length];
       const sec=time-d.delay*.39;
@@ -417,7 +436,7 @@ export function effects(scene,w,randomMap,small=false) {
         line(a,b,large?.32:.12,core?ice:i%3?gold:white,6.6*power,1);
         dot(a,(large?1.7:.62)*d.power,core?ice:gold,2.6*power);
       }
-      fragment(a,d,sec,(large?radius*.014+.051:.22)*d.power);
+      fragment(a,d,sec,scale*d.power);
     }
   }
   const intact={q:new T.Quaternion(),offset:vec()};
@@ -963,6 +982,7 @@ export function effects(scene,w,randomMap,small=false) {
     // In XR this is a plain object, whose own direction would be +Z.
     gaze.set(0,0,-1).applyQuaternion(camera.quaternion);
     field.reset(low);rings.reset();
+    lines.total=dots.total=clouds.total=fragments=0;
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
@@ -1037,9 +1057,7 @@ export function effects(scene,w,randomMap,small=false) {
       if(Math.max(e.end+(e.shield?.collapse?2.4:1.8),heavy.has(e.kind)?big.lasts(e):0)>=t&&fired(e))fire(e,t,low);
     }
     for(const e of w.heavy)big.charge(e,t,low);
-    debris.instanceMatrix.clearUpdateRanges();
-    if(debris.count)debris.instanceMatrix.addUpdateRange(0,debris.count*16);
-    debris.instanceMatrix.needsUpdate=true;lines.upload();dots.upload();clouds.upload();
+    sendDebris(debris.count);lines.upload();dots.upload();clouds.upload();
     field.upload();rings.upload();
     return flashes;
   }

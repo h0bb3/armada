@@ -84,6 +84,27 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 python tools/check.py
 ```
 
+The battle benchmark covers all three fleet pairs at 1280 × 720 and in
+Chrome touch emulation at 390 × 844. It samples 344 fixed times per encounter
+at full render scale, with sound off. This measures rendering throughput for
+the same scenes across builds. The JSON in `review/battle-bench.json` includes
+frame intervals, draws, triangles, dynamic WebGL buffer uploads, and Chrome
+heap and backing storage before and after garbage collection. These memory
+figures exclude GPU memory.
+
+```sh
+python tools/battle_bench.py
+```
+
+For normal playback with sound, adaptive resolution, and live audio node
+counts, add `--live`. Compare the scale alongside fps and use the same GPU
+and system load. Emulation uses the host GPU. To time a single full battle
+in the mobile viewport, run
+
+```sh
+python tools/battle_bench.py --live --profiles mobile --seeds 3-0000 --out review/mobile-live.json
+```
+
 The WebGL soak test runs four rounds of Arcturus, Vesper and Rhea in one
 Chrome tab. In `?test` mode it draws each battle at 2, 60 and 170 seconds
 and reads the geometry and texture counts from `renderer.info.memory`.
@@ -94,6 +115,12 @@ It also fails on WebGL context loss, page errors or console errors.
 
 ```sh
 python tools/webgl_soak.py
+```
+
+To repeat the resource check while alternating the three fleet pairs, run
+
+```sh
+python tools/webgl_soak.py --fleets
 ```
 
 The lighting check renders warm and cool scenes at two widths with planetary light on, off and back on. It measures the colour change after bloom and tone mapping.

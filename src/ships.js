@@ -1,20 +1,16 @@
 import * as T from 'three';
+import {instanceUpload} from './instances.js';
 import {vec,warpDuration,warpOffset,random} from './world.js';
 import {cannon,design,turretKinds} from './hulls.js';
-import {shadowAtlas,hullMaterial,metalAtlas} from './armour.js';
+import {shadowAtlas,hullMaterial} from './armour.js';
 import {zones,cellAt,bindBreaches} from './fracture.js';
 import {layGun} from './fireControl.js';
 import {removed,cutRadius,bindRim,openingTime} from './breach.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 
-export function armada(scene,w,renderer,noise){
+export function armada(scene,w,renderer,noise,atlas,{visible}){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
   const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
-  const frustum=new T.Frustum(),sphere=new T.Sphere(),viewProjection=new T.Matrix4();
-  function visible(position,radius){
-    sphere.center.copy(position);sphere.radius=radius;
-    return frustum.intersectsSphere(sphere);
-  }
   function wreckVisible(u){
     for(const g of u.breakup.parts){
       if(g.dead)continue;
@@ -31,7 +27,7 @@ export function armada(scene,w,renderer,noise){
   const common={pieces:{value:transforms},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
     starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
-    screenOutput:{value:false},atlas:{value:metalAtlas()},randomMap:{value:noise}};
+    screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise}};
   function batch(f,model,capacity,shadow,small){
     const attrs={};
     for(const key of ['wreck','state','hitA','hitB','cavity']){
@@ -43,7 +39,7 @@ export function armada(scene,w,renderer,noise){
     const mesh=new T.InstancedMesh(model.geo,mat,capacity);
     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(mesh);
-    return {mesh,attrs,shadow,model};
+    return {mesh,attrs,shadow,model,upload:instanceUpload(mesh,[mesh.instanceMatrix,...Object.values(attrs)])};
   }
   for(const f of w.fleets){
     f.color=new T.Color(f.light);
@@ -96,23 +92,22 @@ export function armada(scene,w,renderer,noise){
       const {x,y,z}=cut.center;
       b.attrs.cavity.setXYZW(i,x,y,z,cutRadius(cut,t));
     }else b.attrs.cavity.setXYZW(i,0,0,0,0);
-    for(const [index,key] of ['hitA','hitB'].entries()){
+    for(let index=0;index<2;index++){
+      const attr=index?b.attrs.hitB:b.attrs.hitA;
       const strike=age===0&&u.wounds?.[index];
       if(strike){
         const {x,y,z}=strike.hit.localB;
-        b.attrs[key].setXYZW(i,x,y,z,strike.heat);
-      }else b.attrs[key].setXYZW(i,0,0,0,-1);
+        attr.setXYZW(i,x,y,z,strike.heat);
+      }else attr.setXYZW(i,0,0,0,-1);
     }
   }
   function upload(b){
-    b.mesh.instanceMatrix.needsUpdate=true;
-    for(const a of Object.values(b.attrs))a.needsUpdate=true;
+    b.upload(b.mesh.count);
   }
   return {
     update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
       common.reflections.value=!low;
-      if(!xr)frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
       for(const u of w.kills){
         if(t<=u.die)break;
         const {cells,core,open}=u.breakup;
@@ -122,7 +117,7 @@ export function armada(scene,w,renderer,noise){
           records[offset+7]=g.dead?-1:open[i]+(core?128:0)+g.start;
         }
       }
-      transforms.needsUpdate=true;
+      if(t>w.kills[0]?.die)transforms.needsUpdate=true;
       for(const [i,key] of ['A','B'].entries()){
         common['watt'+key].value=flashes[i]?.power||0;
         if(flashes[i])common['burst'+key].value.copy(flashes[i].p);
@@ -130,6 +125,7 @@ export function armada(scene,w,renderer,noise){
       const detailRange=height/(low?29:15);
       for(const b of batches){
         b.mesh.count=0;
+        let damaged=false;
         for(const u of b.units){
           const age=Math.max(0,t-u.die);
           if(t>u.depart+warpDuration)continue;
@@ -140,13 +136,20 @@ export function armada(scene,w,renderer,noise){
           }else if(t<u.arrive-warpDuration)continue;
           const cut=u.breach,severed=cut?.bow&&t>=cut.time+openingTime;
           // The bow is inert long before the remaining magazine detonates.
-          if(severed&&(xr||visible(cut.bow.pos,u.length*.69)))submit(b,u,cut.bow.pos,cut.bow.rot,0,t,1);
+          if(severed&&visible(cut.bow.pos,u.length*.69)){
+            submit(b,u,cut.bow.pos,cut.bow.rot,0,t,1);
+            damaged=true;
+          }
           if(!xr&&age>0&&!wreckVisible(u))continue;
           p.copy(u.pos);
           if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
-          if(!xr&&age===0&&!visible(p,u.length*.69))continue;
+          if(age===0&&!visible(p,u.length*.69))continue;
           submit(b,u,p,u.rot,age,t,severed?-1:0);
+          if(age>0||cut&&t>=cut.time)damaged=true;
         }
+        // Bent plates and cavity walls follow the last solid. An intact
+        // batch can omit the whole tail before the vertex shader runs.
+        if(b.shadow)b.mesh.geometry.setDrawRange(0,damaged?Infinity:b.model.solids.at(-1).end);
         upload(b);
       }
       for(const group of guns){
@@ -180,7 +183,7 @@ export function armada(scene,w,renderer,noise){
               offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot);
               p.add(offset);racePoint.add(offset);
             }
-            if(!xr&&!visible(p,u.length*.137))continue;
+            if(!visible(p,u.length*.137))continue;
             submit(b.race,u,racePoint,raceQ,0);submit(b,u,p,rot,0);
             if(gun&&t>=gun.hit){
               const {x,y,z}=gun.clip,j=b.mesh.count-1;
@@ -193,7 +196,7 @@ export function armada(scene,w,renderer,noise){
       }
     },
     dispose(){
-      common.atlas.value.dispose();transforms.dispose();
+      transforms.dispose();
       const turretBatches=guns.flatMap(g=>g.all);
       for(const {mesh,shadow} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();

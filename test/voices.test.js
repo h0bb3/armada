@@ -80,3 +80,19 @@ test('voices share a panner, release it on the last ending and reuse their fader
   reused.onended();
   assert.equal(faders,2);
 });
+
+test('rejected voices allocate no path and stealing releases the old controls before reuse',()=>{
+  const node=()=>({connect(){},disconnect(){},stop(){}});
+  const pool=voicePool({currentTime:7,createBufferSource:node,
+    createGain:()=>({...node(),gain:{cancelScheduledValues(){}}})},1);
+  const calls=[];
+  const play=p=>pool.source(()=>{calls.push('path '+p);return node();},{},1,p,()=>calls.push('release '+p));
+  const first=play(2);
+  assert.equal(play(1),undefined);
+  const next=play(3);
+  assert.equal(first.onended,null);
+  assert.deepEqual(calls,['path 2','release 2','path 3']);
+  pool.fade(0);
+  assert.equal(next.onended,null);
+  assert.deepEqual(calls,['path 2','release 2','path 3','release 3']);
+});

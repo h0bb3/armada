@@ -5,7 +5,8 @@ export function voicePool(ctx,limit){
   // Effects form trees pointing towards the two permanent mix buses. A
   // shared filter or panner stays connected until its last input ends.
   function route(node,dest){
-    paths.set(node,{dest,inputs:0});
+    if(dest)paths.set(node,{dest,inputs:0});
+    else paths.delete(node);
   }
   function attach(node){
     const path=paths.get(node);
@@ -21,7 +22,7 @@ export function voicePool(ctx,limit){
       detach(path.dest);
     }
   }
-  function source(dest,buffer,level=1,priority=0){
+  function source(dest,buffer,level=1,priority=0,release){
     if(active.size>=limit){
       let weakest;
       for(const slot of active){
@@ -33,6 +34,8 @@ export function voicePool(ctx,limit){
       weakest.src.stop(ctx.currentTime);
       weakest.src.onended();
     }
+    // Build the spatial path only once a voice has been admitted.
+    if(typeof dest==='function')dest=dest();
     const slot=idle.pop()??{fader:ctx.createGain()};
     const src=buffer?ctx.createBufferSource():ctx.createOscillator();
     if(buffer)src.buffer=buffer;
@@ -45,6 +48,7 @@ export function voicePool(ctx,limit){
       src.onended=null;
       src.disconnect();fader.disconnect();detach(dest);
       slot.src=null;active.delete(slot);idle.push(slot);
+      release?.();
     };
     return src;
   }

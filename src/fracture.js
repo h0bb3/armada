@@ -247,7 +247,7 @@ export function makeFracture(u,r){
       join(i+3,i+1,portCut);join(i+3,i+2,starboardCut);
     }
   }
-  u.breakup={parts,cells,core,source,energy,open};
+  u.breakup={parts,cells,core,source,energy,open,layout};
 }
 // A single set of rigid transforms drives rendering, attached weaponry,
 // flight clearance and playback after a seek. There is no scale animation.
@@ -281,5 +281,5 @@ export function zoneAt({cuts,width,top,slope},p){
   return col*4+(p.z< -width?1:p.z>width?2:p.y>top?3:0);
 }
 export function cellAt(u,p){
-  return u.breakup.cells[zoneAt(bulkheads(u.f,u.rank),p)];
+  return u.breakup.cells[zoneAt(u.breakup.layout,p)];
 }

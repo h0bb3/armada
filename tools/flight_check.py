@@ -7,6 +7,7 @@ navigator.getGamepads=()=>window.padOn?[pad]:[];"""
 HELP = """window.probe=()=>{const e=armada.eye,p=armada.ui.pilot,d=e.getWorldDirection(e.position.clone());
 return {p:e.position.toArray(),d:d.toArray(),mode:armada.stats.mode,ship:p.ship?.id??null,far:p.ship?e.position.distanceTo(p.ship.pos):null,speed:p.speed,
 middle:p.ship?p.ship.pos.clone().project(e).toArray().slice(0,2):null,len:p.ship?.length}}"""
+SEEK = """()=>{const s=document.getElementById('seek');s.value=30;s.dispatchEvent(new Event('input'))}"""
 
 
 def main():
@@ -23,7 +24,7 @@ def main():
             p.goto(url+'?bench&seed=arcturus')
             p.wait_for_function('window.armada?.stats.mode')
             p.evaluate(HELP)
-            p.evaluate("()=>{const s=document.getElementById('seek');s.value=30;s.dispatchEvent(new Event('input'))}")
+            p.evaluate(SEEK)
             p.wait_for_timeout(300)
             return p
 
@@ -63,9 +64,14 @@ def main():
         p.keyboard.press('Escape'); p.wait_for_timeout(60); c = look(p); assert c['ship'] is None and c['mode'] == 'free'
         p.keyboard.press('Escape'); p.wait_for_timeout(60); assert look(p)['mode'] not in ('free', 'xr')
         p.keyboard.press('c'); p.wait_for_timeout(60); assert look(p)['mode'] == 'free'
-        p.keyboard.press('g'); p.wait_for_timeout(100)
+        # Around 41s the nearest ship is behind the director button. Use a
+        # fixed view for this gesture regardless of the preceding test speed.
+        p.keyboard.press('Space'); p.evaluate(SEEK); look(p)
+        p.keyboard.press('g'); look(p)
         at = p.evaluate("""()=>{const e=armada.eye,s=armada.ui.pilot.find(0,0,true),v=s.pos.clone().project(e);return [(v.x+1)*500,(1-v.y)*300,s.id]}""")
-        p.mouse.dblclick(at[0], at[1]); p.wait_for_timeout(100); assert look(p)['ship'] is not None
+        assert p.evaluate('([x,y])=>document.elementFromPoint(x,y)?.id', at) == 'space', at
+        p.mouse.dblclick(at[0], at[1]); assert look(p)['ship'] == at[2], at
+        p.keyboard.press('Space')
         p.keyboard.press('w'); p.wait_for_timeout(60); assert look(p)['ship'] is None, 'keys let go'
         # Letting go halfway through the glide keeps the view.
         p.keyboard.press('g'); p.wait_for_timeout(80); p.keyboard.press('f'); p.wait_for_timeout(200)

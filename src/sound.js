@@ -46,7 +46,7 @@ export function soundscape(){
   let ctx,bus,voices,clips,loading,recording,world,events;
   let enabled=false,paused=false,level=.82,reset=true,resuming,retryAt=0,lastDuck;
   let watchTimer=null,lastClock=0,lastClockWall=0,clockRatio=1,lagCount=0,stalled=false,bouncing=false;
-  const live=new Set(),passes=flybys(),view=new Quaternion(),rel=vec(),point=vec();
+  const live=new Set(),levels=[],passes=flybys(),view=new Quaternion(),rel=vec(),point=vec();
 
   function setup(){
     ctx=new AudioContext({latencyHint:'playback'});
@@ -163,7 +163,7 @@ export function soundscape(){
     set(v.filter.frequency,freq,'freqVal',35);
     if(v.detail||cue.track)set(v.detune,detuneVal,'detuneVal',.5);
     set(v.gain,amp,'gainVal',.002);
-    if(first)v.pos={x:rel.x,y:rel.y,z:panZ};
+    if(first&&api.onstart)v.pos={x:rel.x,y:rel.y,z:panZ};
   }
 
   function perform(cue,eye,t,elapsed=0){
@@ -196,23 +196,40 @@ export function soundscape(){
 
     const now=ctx.currentTime;
     const startAt=now+LOOKAHEAD;
-    const pan=ctx.createStereoPanner(),gain=ctx.createGain(),env=ctx.createGain();
-    krate(pan.pan);
-    const filter=ctx.createBiquadFilter();
-    filter.Q.value=-3;
-    krate(filter.frequency);
-    voices.route(pan,large||chain||followup||kind==='blast'?bus.solo:bus.battle);
-    voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
     const dist=soundPosition(cue,point,t).distanceTo(eye.position);
     const priority=large?5:big?3:chain?2+(cue.radius??u.length*.2)/(30+dist):
       cue.radius?1+cue.radius/(30+dist):solo?1:1/(1+dist/128);
-    const src=voices.source(env,buffer,1,priority);
+    // The filter has a tail. Reuse only the two stateless gain stages,
+    // with their previous automation removed, and keep a panner per voice.
+    let pair,pan,filter,v;
+    function path(){
+      pair=levels.pop()??{gain:ctx.createGain(),env:ctx.createGain()};
+      const {gain,env}=pair;
+      gain.gain.cancelScheduledValues(0);env.gain.cancelScheduledValues(0);
+      // Match a fresh GainNode right up to the scheduled attack, including
+      // the sample on the boundary of the first render quantum.
+      env.gain.value=1;
+      pan=ctx.createStereoPanner();krate(pan.pan);
+      filter=ctx.createBiquadFilter();filter.Q.value=-3;krate(filter.frequency);
+      voices.route(pan,large||chain||followup||kind==='blast'?bus.solo:bus.battle);
+      voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
+      return env;
+    }
+    // A stolen voice must leave the live set before its gains are reused,
+    // even if its native ended event is still waiting in the task queue.
+    const src=voices.source(path,buffer,1,priority,()=>{
+      live.delete(v);
+      // Idle gains must not keep the filter or panner alive through paths.
+      voices.route(pair.env,null);voices.route(pair.gain,null);
+      levels.push(pair);
+    });
     if(!src)return;
     const impulse=kind==='shot'&&(!beam||e.kind==='lance')||kind==='hit'||kind==='shield'||length<.85;
-    const v={cue,solo,large,chain:chain||big||kind==='blast',detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
+    const {gain,env}=pair;
+    v={cue,solo,large,chain:chain||big||kind==='blast',detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
       panVal:0,freqVal:0,gainVal:0,detuneVal:0,lastNow:now};
     position(v,eye,t,now,true);
-    live.add(v);src.addEventListener('ended',()=>live.delete(v));
+    live.add(v);
     const amp=level*(detail?r.range(.78,1.16):r.range(.93,1.04));
     const release=Math.min(length*.36,.16);
     env.gain.setValueAtTime(0,startAt);

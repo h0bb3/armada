@@ -8,14 +8,17 @@ export function fieldStrength(age){
 }
 // Evaluate from the ejection event, even after a jump on the timeline.
 // A shard has constant dimensions. Only crossing the horizon retires it.
+export function fragmentDrift(elapsed,radius,rate){
+  return radius*(.25+2.6*Math.log1p(Math.max(0,elapsed)*rate*1.3));
+}
 export function fragmentPosition(out,fields,t,birth,origin,dir,radius,rate,spin){
-  const drift=at=>radius*(.25+2.6*Math.log1p(Math.max(0,at-birth)*rate*1.3));
-  out.copy(origin).addScaledVector(dir,drift(t));
-  for(const field of fields){
+  out.copy(origin).addScaledVector(dir,fragmentDrift(t-birth,radius,rate));
+  for(let i=0;i<fields.length;i++){
+    const field=fields[i];
     if(t<field.t)break;
     if(birth>field.t+1.12)continue;
     const start=Math.max(birth,field.t);
-    orbit.subVectors(origin,field.p).addScaledVector(dir,drift(start));
+    orbit.subVectors(origin,field.p).addScaledVector(dir,fragmentDrift(start-birth,radius,rate));
     const distance=orbit.length()/field.radius;
     if(distance>=1)continue;
     const duration=.62+distance*1.73+.54*(spin/6.29);

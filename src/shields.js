@@ -6,18 +6,20 @@ import {harpSkin} from './harp.js';
 
 const capacity=[0,35,56,89,138];
 const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6,prism:43,shard:52};
-const delay=4.5, refill=25, restart=.23;
+const delay=4.5, refill=25, restartAt=at=>at+delay+.23*refill;
 const shells=[vec(.625,.235,.28),vec(.65,.3,.44),vec(.63,.255,.38)];
 export function strength(u,t){
   if(t>=u.systems?.shield.down)return 0;
   const max=capacity[u.rank],last=u.shieldLog.findLast(h=>h.at<=t);
   if(!last)return max;
-  const charge=Math.min(max,last.left+Math.max(0,t-last.at-delay)*max/refill);
-  return last.left===0&&charge<max*restart?0:charge;
+  // Test against the same instant as the reboot event. Rounding the
+  // charge back to a percentage can miss that exact frame.
+  if(last.left===0&&t<restartAt(last.at))return 0;
+  return Math.min(max,last.left+Math.max(0,t-last.at-delay)*max/refill);
 }
 
-// Solve the incoming ray against the ellipsoid in hull coordinates. Preserve
-// the armour trace for the fire-control servos and for an overload.
+// Shared battles use the line through the two positions, including the
+// backward extension on some fighter misses. Keep the armour trace intact.
 const inv=new T.Quaternion(),ray=vec(),source=vec();
 export function contact(u,from,towards,local,normal){
   const radii=u.fieldSize;
@@ -25,7 +27,7 @@ export function contact(u,from,towards,local,normal){
   source.subVectors(from,u.pos).applyQuaternion(inv).divideScalar(u.length).divide(radii);
   ray.subVectors(towards,from).applyQuaternion(inv).divide(radii).normalize();
   const b=source.dot(ray),d=b*b-source.lengthSq()+1;
-  if(d<0||source.lengthSq()<1)return false;
+  if(d<0||source.lengthSq()<1||!ray.lengthSq())return false;
   local.copy(source).addScaledVector(ray,-b-Math.sqrt(d)).normalize();
   normal.copy(local).divide(radii).normalize();
   local.multiply(radii);
@@ -43,7 +45,7 @@ export function shields(w){
   for(const e of [...w.events,...w.impacts??[]].sort((a,b)=>at(a)-at(b))){
     const u=e.target;
     const generator=e.system==='shield'&&e.end===u.systems.shield.down;
-    if(!u.rank||!e.hit||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||!e.impact&&e.t>=e.gun.die)continue;
+    if(!u.rank||!e.hit||e.blocked||e.missedField||e.kind==='missile'&&!generator||e.end>u.die||!e.impact&&e.t>=e.gun.die)continue;
     const time=at(e),charge=strength(u,generator?time-1e-6:time);
     // A mass driver slug keeps going when it breaks the field.
     // Nor does it stop a hull, or the blast of one at arm's length.
@@ -67,7 +69,7 @@ export function shields(w){
   }
   // A field that went down comes back once the charge passes the threshold.
   for(const u of w.ships){
-    u.reboots=u.shieldLog.filter(h=>h.collapse).map(h=>h.at+delay+restart*refill)
+    u.reboots=u.shieldLog.filter(h=>h.collapse).map(h=>restartAt(h.at))
       .filter(t=>t<Math.min(u.die,u.depart,u.systems?.shield.down??Infinity,timeEnd)-1);
   }
 }
@@ -78,7 +80,7 @@ const spread={bolt:4,cannon:11,plasma:16,lance:13,rail:17,ion:21,flak:9,missile:
 export const energyWeapons=new Set(['bolt','plasma','lance','ion','arc','vortex','prism']);
 export const shieldLife=hit=>hit.collapse?2.35:1.75;
 export const rebootTime=2.1;
-export function shieldSurface(scene,small){
+export function shieldSurface(scene,fleets,small,visible){
   // Grey ships stand behind armoured glass, organic ones inside a living
   // membrane and the glass fleet inside a harp of light. Escorts get fewer
   // and larger parts. Fine detail on a small, distant hull turns into noise.
@@ -86,8 +88,10 @@ export function shieldSurface(scene,small){
     big=>plateSkin(shells[0],big?small?320:620:170),
     big=>membraneSkin(shells[1],big,small),
     big=>harpSkin(shells[2],big,small)];
-  const layers=skins.flatMap((skin,f)=>[false,true].map(big=>fieldLayer(scene,skin(big),shells[f],48,small)));
-  const layer=u=>layers[u.f.family*2+(u.rank>2)];
+  // Keep the draw order stable, but only build the two skins in this battle.
+  const families=fleets.map(f=>f.family).sort();
+  const layers=families.flatMap(f=>[false,true].map(big=>fieldLayer(scene,skins[f](big),shells[f],48,small,visible)));
+  const layer=u=>layers[families.indexOf(u.f.family)*2+(u.rank>2)];
   return {
     reset(low){for(const l of layers)l.reset(low);},
     add(u,e,hit,local,from,age,beam){

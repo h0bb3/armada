@@ -234,7 +234,7 @@ const sizes={strike:3,origin:3,ink:3,tint:3,radii:3,wave:4,style:4};
 // Every fleet has its own skin, but they share contacts, charge and timing:
 // one instance per hit, collapse or restart. A skin is a geometry in hull
 // lengths and a pair of shaders reading the attributes in "sizes".
-export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean=false){
+export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible){
   for(const [key,n] of Object.entries(sizes)){
     geometry.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(limit*n),n).setUsage(T.DynamicDrawUsage));
   }
@@ -246,13 +246,14 @@ export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean=false){
   const dynamic=[mesh.instanceMatrix,...Object.keys(sizes).map(k=>attrs[k])];
   // The first frame draws one unlit shell behind the title, so that the
   // shader is ready before the first hit.
-  let primed=false;
+  let primed=false,total=0;
   attrs.radii.setXYZ(0,radii.x,radii.y,radii.z);attrs.strike.setX(0,radii.x);
   attrs.wave.setX(0,-1);attrs.style.setW(0,1);
   return {
-    reset(low){mesh.count=0;mat.uniforms.intensity.value=low?.72:1;mat.uniforms.lean.value=+(lean||low);},
+    reset(low){total=mesh.count=0;mat.uniforms.intensity.value=low?.72:1;mat.uniforms.lean.value=+(lean||low);},
     add(u,p,from,age,mode,charge,beam,energy,health,seed,reach,tint){
-      if(mesh.count>=limit)return;
+      // Allow the full displacement of a collapsing plate or sprung hoop.
+      if(total++>=limit||!visible(u.pos,u.length*(mode===1?1.8:1.2)))return;
       const i=mesh.count++,c=u.f.color;
       mesh.setMatrixAt(i,matrix.compose(u.pos,u.rot,scale.setScalar(u.length)));
       attrs.strike.setXYZ(i,p.x,p.y,p.z);attrs.origin.setXYZ(i,from.x,from.y,from.z);

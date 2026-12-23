@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {makeWorld,stepWorld,nextSeed,timeEnd,smoothstep,clamp} from './world.js';
 import {createSky,noiseMap} from './sky.js';
+import {readSeed} from './links.js';
+import {metalAtlas} from './armour.js';
+import {viewBounds} from './instances.js';
 import {armada} from './ships.js';
 import {effects} from './effects.js';
 import {cinema,director} from './cinema.js';
@@ -28,11 +31,11 @@ async function start(){
     console.error(info);fail('Unable to render the scene. '+info);
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
-  const post=cinema(renderer),noise=noiseMap();
+  const post=cinema(renderer),noise=noiseMap(),atlas=metalAtlas(),bounds=viewBounds();
   const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
-  const manual=query.has('test');
+  const manual=query.has('test'),bench=query.has('bench');
   let resumeUntil=0,pin=null;
   const stats={};
   function resize(){
@@ -53,14 +56,14 @@ async function start(){
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small);
-    ships=armada(scene,w,renderer,noise);fx=effects(scene,w,noise,small);
+    ships=armada(scene,w,renderer,noise,atlas,bounds);fx=effects(scene,w,noise,small,bounds);
     // Resolve every shot first. The director only cuts to guns that fire.
     prepareFire(w,0);dir=director(w);t=0;
     audio.battle(w);ui.battle(w);
     prev=0;warmup=4;timing=frames=0;toggle(false);
   }
   const metrics=[],gpu=[],pending=[],listener=new T.Object3D();
-  const timer=query.has('bench')&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const timer=bench&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
   function adapt(dt){
     if(manual||document.hidden||dt<=0||renderer.xr.isPresenting)return;
     // Shader compilation and sky generation can dominate the first frames.
@@ -90,6 +93,7 @@ async function start(){
     prepareFire(w,t);
     mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
     if(!xr)eye.updateWorldMatrix(true,false);
+    bounds.update(xr?null:eye,fullHeight);
     const low=scale<.83||small||xr;
     renderer.info.reset();
     sky.update(t,xr);
@@ -120,18 +124,18 @@ async function start(){
       setTimeout(()=>$('splash').hidden=true,550);
       first=false;
     }
-    Object.assign(stats,{t,mode,paused,scale,average,seed:w.seed,draws:renderer.info.render.calls,
+    if(manual||bench)Object.assign(stats,{t,mode,paused,scale,average,seed:w.seed,draws:renderer.info.render.calls,
       triangles:renderer.info.render.triangles,hdr:post.hdr,flashes:flashes[0].power+flashes[1].power,
       audio:audio.status(),camera:viewer.position.toArray()});
-    if(query.has('bench')&&elapsed>0&&metrics.length<36000)metrics.push(elapsed*1000);
+    if(bench&&elapsed>0&&metrics.length<36000)metrics.push(elapsed*1000);
   }
   window.addEventListener('resize',resize);
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||paused);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   renderer.xr.addEventListener('sessionend',resize);
-  resize();next(query.get('seed')?.slice(0,64)||nextSeed());
-  if(manual||query.has('bench')){
+  resize();next(readSeed(query)||nextSeed());
+  if(manual||bench){
     window.armada={stats,metrics,gpu,
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
       next,get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
