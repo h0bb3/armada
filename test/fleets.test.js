@@ -5,6 +5,7 @@ import {makeWorld,nextSeed,stylePair,stepWorld,vec} from '../src/world.js';
 import {design} from '../src/hulls.js';
 import {helm,demand,burn,burns,wanted} from '../src/helm.js';
 import {kits} from '../src/arsenal.js';
+import {removed} from '../src/breach.js';
 
 function equip(seed){
   const w=makeWorld(seed);
@@ -75,6 +76,11 @@ test('jets push the way the ship really accelerates and repeat after a seek',()=
       assert.ok(level>=0&&level<=1&&level===burn(u,u.model.thrusters[0],0,t,again));
     }
   }
+  // Jets inside a gravity cut go out with the plating around them.
+  let cut=0;
+  for(const seed of ['vesper','2-0002','2-0011'])for(const u of equip(seed).ships.filter(u=>u.breach))
+    for(const j of u.model.thrusters)if(removed(u,j,u.breach.time+4))cut++;
+  assert.ok(cut>0);
   assert.equal(good,moves);assert.ok(moves>100&&turns>5,moves+' '+turns);
 });
 test('large ships announce real manoeuvres, spaced out and only while they can steer',()=>{

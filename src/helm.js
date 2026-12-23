@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {course,clamp,smoothstep,vec} from './world.js';
 import {iron,steel,carbon,brass} from './paint.js';
+import {removed} from './breach.js';
 
 // Reaction control. The jets answer the motion the ship really makes: the
 // course is a function of time, so its angular and linear acceleration give
@@ -31,7 +32,7 @@ export function fitThrusters(yard,f,rank){
       if(dx)return;
     }
     if(!p)return;
-    jets.push({x:p.x+dx*size*.9,y:p.y+dy*size*.9,z:p.z+dz*size*.9,dx,dy,dz,size});
+    jets.push(Object.assign(p.addScaledVector(dir,size*.9),{dx,dy,dz,size}));
   };
   for(const x of slabs)for(const s of [-1,1]){
     place(x,0,0,0,0,s);
@@ -100,12 +101,13 @@ export function jetPoint(u,{x,y,z},out){return out.set(x,y,z).multiplyScalar(u.l
 // plays one sound for each, from the jet that works hardest.
 const order=demand();
 export function burns(u){
+  // A gravity cut takes its jets with it.
   const list=[],jets=u.model?.thrusters??[],end=Math.min(u.die,u.depart-2,u.systems?.drive.down??Infinity,170);
   if(!jets.length)return list;
   const hardest=t=>{
     helm(u,t,order);
     let best=0,jet=null;
-    for(const j of jets){const need=wanted(j,order);if(need>best){best=need;jet=j;}}
+    for(const j of jets){const need=wanted(j,order);if(need>best&&!removed(u,j,t)){best=need;jet=j;}}
     return {best,jet};
   };
   let last=-9,was=true;
