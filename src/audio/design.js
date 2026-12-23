@@ -4,11 +4,26 @@
 const arsenal={
   charge:{driver:['drivercharge',.62,1.7],arc:['arccharge',.36,.62],vortex:['vortexcharge',.5,1.05],prism:['prismcharge',.44,1.35]},
   shot:{driver:['driver',1.12],arc:['arcbolt',.78],vortex:['vortex',.74],swarm:['swarm',.6],prism:['prism',.74],shard:['shard',.72]},
-  hit:{driver:['driverhit',.88],arc:['archop',.44],vortex:['vortexhit',.92],swarm:['rack',.3,.46],prism:['prismhit',.86],shard:['shardhit',.82]}
+  hit:{driver:['driverhit',.88],arc:['archop',.44],vortex:['vortexhit',.92],prism:['prismhit',.86],shard:['shardhit',.82]}
 };
+// Explosions are dealt like cards: every take of a pool is heard before one
+// returns. battleEvents deals them in playback order.
+const takes=(name,n)=>Array.from({length:n},(_,i)=>name+i);
+export const pools={destroyer:takes('destroyer',4),cruiser:takes('cruiser',3),battleship:takes('battleship',2),
+  chain:takes('chain',6),warhead:takes('warhead',3),pop:takes('pop',7)};
+export function poolOf({kind,unit:u,e}){
+  switch(kind){
+    case 'blast':return u.breakup.core?null:[,'destroyer','cruiser','battleship'][u.rank];
+    case 'shock':return 'cruiser';
+    case 'front':case 'rack':case 'tear':case 'aftershock':case 'rim':return 'chain';
+    case 'hit':return e.kind==='missile'||e.kind==='gravity'?'warhead':['flak','swarm'].includes(e.kind)?'pop':null;
+    case 'burst':case 'drone':case 'fighter':case 'vent':case 'fireball':return 'pop';
+  }
+}
 export function effect(cue){
-  const {kind,unit:u,e,i,field}=cue;
+  const {kind,unit:u,e,i,field}=cue,take=cue.take??pools[poolOf(cue)]?.[0];
   const heavy=arsenal[kind]?.[e?.kind];
+  if(kind==='hit'&&e.kind==='swarm')return [take,.32,.5];
   if(heavy)return kind==='shot'&&['swarm','vortex','prism'].includes(e.kind)?[...heavy,e.end-e.t]:heavy;
   switch(kind){
     case 'shot': {
@@ -24,13 +39,13 @@ export function effect(cue){
       return [e.kind,power,e.featured||e.kill||e.kind==='gravity'?1.65:.68];
     }
     case 'hit':
-      if(e.kind==='missile'||e.kind==='gravity')return ['torpedo',i?.25:.52,i?.45:1.04];
+      if(e.kind==='missile'||e.kind==='gravity')return [take,i?.3:.6,i?.6:1.08];
       if(e.kind==='rail')return ['railstrike',e.cover||e.kill?.66:.43,.65];
       if(e.kind==='lance')return ['arc',e.kill?.42:.24,.47];
-      if(e.kind==='flak')return ['rack',.32,.46];
+      if(e.kind==='flak')return [take,.34,.5];
       return [['plasma','ion','bolt'].includes(e.kind)?'scorch':'armor',
         e.system||e.kill||e.featured?.59:e.gun.rank?.36:.14,e.gun.rank?.51:.2];
-    case 'burst':return ['fighter',.24,.49];
+    case 'burst':return [take,.28,.55];
     case 'shield':return ['shield',e.cover?.83:e.gun.rank?.47:.17,e.cover?.65:.35];
     // Large fields break up plate by plate, over the original pressure hit.
     case 'collapse':return u.rank>1?['shatter',.66+.09*u.rank]:['collapse',.62];
@@ -40,12 +55,11 @@ export function effect(cue){
     case 'splinter':return ['splinter',.4];
     // The jets are felt more than heard, except on the largest hulls.
     case 'rcs':return ['rcs',.1+.05*u.rank];
-    case 'drone':return ['fighter',.24,.5];
+    case 'drone':return [take,.27,.55];
     case 'failure':return [cue.system==='drive'?'drive':'failure',.92];
     case 'blast':
-      if(u.breakup.core)return ['reactor',1.12,1.98];
-      if(u.rank===3)return ['battlecruiser',1.04];
-      return u.rank===4?['flagship',1.36]:['blast',.58+.14*u.rank];
+      if(u.breakup.core)return ['coreburst',1.16,1.98];
+      return u.rank===4?['flagship',1.42]:[take,.7+.15*u.rank];
     case 'well':return field.weapon?['well',1.06]:['corewell',.99];
     case 'implode':return [field.weapon?'implode':'singularity',1.53];
     case 'intake':return ['intake',.83,u.arrive];
@@ -65,16 +79,16 @@ export function effect(cue){
       return ['whiz',.44,.32];
     }
     case 'collision':return ['collision',.59];
-    case 'fighter':return ['fighter',.56,.78];
-    case 'front':return ['blast',.48,.58];
-    case 'shock':return ['battlecruiser',.76,.98];
-    case 'rack':return [['rack','torpedo','blast'][cue.variant],.78,.82];
+    case 'fighter':return [take,.62,.6];
+    case 'front':return [take,.4,.8];
+    case 'shock':return [take,.9,1.6];
+    case 'rack':return [take,.66,1.2];
     case 'battery':return ['battery',.58,.66];
-    case 'rim':return [['tear','battery','rack'][cue.variant],.46,.52];
-    case 'tear':return [['tear','torpedo','blast'][cue.variant],.66,.74];
-    case 'vent':return [['fighter','rack','tear'][cue.variant],.36,.42];
-    case 'aftershock':return [['torpedo','blast','battlecruiser'][cue.variant],.82,.92];
-    case 'fireball':return [['rack','fighter','battery'][cue.variant],.16*cue.shard.power,.26];
+    case 'rim':return [take,.34,.7];
+    case 'tear':return [take,.52,1];
+    case 'vent':return [take,.36,.5];
+    case 'aftershock':return [take,.64,1.2];
+    case 'fireball':return [take,.17*cue.shard.power,.4];
     default:throw Error('Missing sound for '+kind);
   }
 }

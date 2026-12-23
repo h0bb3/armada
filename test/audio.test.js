@@ -4,7 +4,7 @@ import {decodeClips} from '../src/audio/clips.js';
 import {battleEvents,soundPosition} from '../src/eclipse.js';
 import {vec} from '../src/world.js';
 import {Quaternion} from 'three';
-import {effect} from '../src/audio/design.js';
+import {effect,pools} from '../src/audio/design.js';
 
 test('escort arrivals share headroom without changing the cinematic opening',()=>{
   const warp=(rank,neighbours)=>effect({kind:'warp',unit:{rank},neighbours});
@@ -14,7 +14,7 @@ test('escort arrivals share headroom without changing the cinematic opening',()=
   assert.ok(cluster[1]>0&&cluster[1]<level&&length<.4);
 });
 
-test('breakup voices follow individual fragments and cycle clips in time order',()=>{
+test('breakup voices follow individual fragments and never repeat back to back',()=>{
   const fire=vec(.2,.1,0),point=vec(-.1,.2,0);
   const part={start:.12,after:.85,impulse:.03,fire,q:new Quaternion(),offset:vec(.1,0,0),
     breaches:[{seed:3,point,delay:.2,size:1},{seed:4,point,delay:.3,size:1}]};
@@ -27,12 +27,27 @@ test('breakup voices follow individual fragments and cycle clips in time order',
   assert.ok(soundPosition(breaks[1],vec()).distanceTo(vec(2,23,4))<1e-8);
   part.offset.x+=.2;
   assert.ok(soundPosition(breaks[2],vec()).distanceTo(vec(52,13,4))<1e-8);
-  for(const [kind,count] of [['fireball',27],['rack',4]]){
+  for(const [kind,count,takes] of [['fireball',27,7],['rack',4,3]]){
     const clips=events.filter(c=>c.kind===kind).map(c=>effect(c)[0]);
     assert.equal(clips.length,count);
-    assert.equal(new Set(clips).size,3);
+    assert.ok(new Set(clips).size>=takes);
     assert.ok(clips.every((name,i)=>name!==clips[i-1]));
   }
+  assert.deepEqual(battleEvents({ships:[u],fighters:[],events:[],wells:[],collisions:[],shards}).map(c=>c.take),events.map(c=>c.take));
+});
+
+test('every take is in the bank and bigger ships die louder',async()=>{
+  const names=new Set();
+  await decodeClips({async decodeAudioData(bytes){return bytes;}}).then(sound=>{
+    for(const [pool,takes] of Object.entries(pools))for(const take of takes){
+      const unit={rank:3,breakup:{}},cue=pool==='warhead'?{kind:'hit',e:{kind:'missile',gun:unit}}:{kind:{destroyer:'blast',cruiser:'blast',battleship:'blast',chain:'tear',pop:'burst'}[pool]};
+      assert.ok(sound({unit,take,...cue}).buffer?.byteLength>1000,take);names.add(take);
+    }
+    for(const core of [true,false])assert.ok(sound({kind:'blast',unit:{rank:4,breakup:{core}}}).buffer);
+  });
+  assert.equal(names.size,25);
+  const levels=[1,2,3,4].map(rank=>effect({kind:'blast',unit:{rank,breakup:{}}})[1]);
+  assert.ok(levels.every((v,i)=>!i||v>levels[i-1]));
 });
 
 test('each weapon has its own sound and a tracer never repeats a full broadside',async()=>{

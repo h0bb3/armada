@@ -1,8 +1,9 @@
-import {vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
+import {random,vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
 import {removed,swallowed} from './breach.js';
+import {poolOf,pools} from './audio/design.js';
 import {burns,jetPoint} from './helm.js';
 
 // Index the resolved simulation once, after prepareFire. Never sample shots
@@ -97,12 +98,19 @@ export function battleEvents(world){
     }
   }
   events.sort((a,b)=>a.t-b.t);
-  // Cycle in playback order, independent of frame rate, seeks and LOD.
-  const variants=new Map();
-  for(const cue of events)if(cue.radius){
-    const key=cue.unit.id+'/'+cue.kind;
-    cue.variant=variants.get(key)??cue.unit.id%3;
-    variants.set(key,(cue.variant+1)%3);
+  // Deal the takes in playback order, independent of frame rate, seeks and
+  // detail level. A reshuffled pool never opens with the take it ended on.
+  const decks=new Map(),r=random(world.seed+'/explosions');
+  for(const cue of events){
+    const pool=poolOf(cue);
+    if(!pool)continue;
+    const deck=decks.get(pool)??decks.set(pool,{left:[]}).get(pool);
+    if(!deck.left.length){
+      deck.left=[...pools[pool]];
+      for(let i=deck.left.length-1;i;i--){const k=Math.floor(r()*(i+1));[deck.left[i],deck.left[k]]=[deck.left[k],deck.left[i]];}
+      if(deck.left.at(-1)===deck.last)deck.left.unshift(deck.left.pop());
+    }
+    cue.take=deck.last=deck.left.pop();
   }
   return events;
 }
