@@ -598,6 +598,7 @@ export function effects(scene,w,randomMap,small=false) {
     if(!ram){
       // Loose plating and sparks along the side that faced the blast.
       if(age>1.5||e.power<.2)return;
+      w.onFlash?.('buffet',u,e.t,anchor);
       const k=(1-age/1.5)**2*e.power;
       dot(anchor,u.length*.09,gold,1.5*k);
       for(let i=0;i<(low?8:18);i++){
@@ -611,6 +612,7 @@ export function effects(scene,w,randomMap,small=false) {
     }
     const force=e.power*(e.scrape?.62:1);
     if(age<2.6){
+      w.onFlash?.('ram',u,e.t,anchor);
       const k=(1-age/2.6)**2*force;
       dot(anchor,L*.2,white,3*k*Math.exp(-age*5));dot(anchor,L*(.24+.2*age),gold,1.5*k);
       flash(anchor,900*k*Math.min(1,L/60));

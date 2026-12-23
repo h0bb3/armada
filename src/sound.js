@@ -170,14 +170,14 @@ export function soundscape(){
     const {kind,unit:u,e,i}=cue;
     if(cue.part?.dead)return;
     const large=kind==='well'||kind==='implode'||kind==='blast'&&u.rank>=3||kind==='warp'&&u.rank===4;
-    const detail=kind==='warp'&&u.rank!==4||cue.radius>0&&kind!=='blast';
+    const detail=kind==='warp'&&u.rank!==4||cue.radius>0&&kind!=='blast'&&kind!=='ram';
     // Chained breakup explosions stay above battle ducking and keep wider
     // distance reach so every visible part detonation lands with real body.
-    const chain=kind==='shock'||kind==='rack'||kind==='aftershock'||kind==='tear'||kind==='front';
+    const chain=kind==='shock'||kind==='ram'||kind==='rack'||kind==='aftershock'||kind==='tear'||kind==='front';
     const followup=u===world.kills.at(-1)&&(chain||kind==='vent');
     const beam=sustained(cue),big=heavy.has(e?.kind)&&(kind==='charge'||kind==='shot'||kind==='hit'&&e.kind!=='swarm');
     const solo=detail||kind==='intake'||kind==='crossing'||kind==='well'||kind==='implode'||
-      kind==='failure'||kind==='collapse'||kind==='blast'||u.rank===4&&kind==='warp'||
+      kind==='failure'||kind==='collapse'||kind==='blast'||kind==='ram'||u.rank===4&&kind==='warp'||
       big||(!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
     const softCap=lagCount>=2?Math.min(32,SOFT_VOICES):SOFT_VOICES;
     if(!solo&&voices.size>=softCap)return;
@@ -288,7 +288,7 @@ export function soundscape(){
       const cue=events[i];
       if(cue.kind==='fireball'&&cue.i>=fireballCount(low))continue;
       if(cue.t>old||reset&&cue.t===old)perform(cue,eye,t);
-      else if(reset&&(['intake','crossing','warp','blast','well','implode','failure'].includes(cue.kind)||
+      else if(reset&&(['intake','crossing','warp','blast','ram','well','implode','failure'].includes(cue.kind)||
         sustained(cue)&&old<sustainEnd(cue)||cue.kind==='shot'&&cue.e.kind==='driver'&&old<cue.e.t+2.4)){
         perform(cue,eye,t,playbackSeconds(world,cue.t,old));
       }

@@ -75,6 +75,7 @@ export function hides(u,from,to){
   ray.origin.subVectors(from,u.pos).applyQuaternion(inv.copy(u.rot).invert()).divideScalar(u.length);
   dest.subVectors(to,u.pos).applyQuaternion(inv).divideScalar(u.length);
   const reach=ray.origin.distanceTo(dest);
+  if(reach<1e-6)return false;
   ray.direction.subVectors(dest,ray.origin).divideScalar(reach);
   for(const solid of u.model.solids){
     if(!ray.intersectsBox(solid.box))continue;

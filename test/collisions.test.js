@@ -10,7 +10,7 @@ import {cannon,design} from '../src/hulls.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {Color} from 'three';
 
-const seeds=['3-0004','3-0005','3-0006','3-0009','3-0010'];
+const seeds=['3-0004','3-0005','3-0006','3-0007','3-0009','3-0010','3-0011'];
 const worlds=new Map();
 const ready=seed=>{
   if(!worlds.has(seed)){
@@ -78,9 +78,14 @@ test('a blow has an author, a place on the hull and a consequence',()=>{
       const e=w.impacts.find(e=>e.gun===a&&e.target===b&&!e.scrape&&e.kind==='ram');
       transform(b,e.hit.local,inv);bow.set(.46,0,0).multiplyScalar(a.length).applyQuaternion(a.rot).add(a.pos);
       assert.ok(inv.distanceTo(bow)<.1*(a.length+b.length),`${seed} missed by ${inv.distanceTo(bow)}`);
-      // The runaway leaves its lane without a jump.
-      let last=null;
-      for(let t=to-10;t<to;t+=.1){course(a,t);if(last)assert.ok(a.pos.distanceTo(last)<9);last=a.pos.clone();}
+      // The runaway leaves its lane without a jump, and has other worries than its guns.
+      let last=null,bearing=null;
+      for(let t=to-10;t<to;t+=.05){
+        course(a,t);
+        if(last)assert.ok(a.pos.distanceTo(last)<5&&a.rot.angleTo(bearing)<.09,`${seed} ${a.id} ${(t-to).toFixed(2)} ${a.rot.angleTo(bearing)}`);
+        last=a.pos.clone();bearing=a.rot.clone();
+      }
+      assert.ok(!w.events.some(e=>e.gun===a&&e.t>a.ram.from));
     }
   }
   assert.ok(rams>=4&&blasts>40&&drained>20,[rams,blasts,drained].join());

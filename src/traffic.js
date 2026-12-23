@@ -12,7 +12,8 @@ const wreckLife=16;
 
 // Half beam and height of the hulls above, in ship lengths.
 const beam=[.2,.31,.26],rise=[.17,.2,.18];
-const segA=vec(),segB=vec(),gapDir=vec();
+export const segA=vec(),segB=vec();
+const gapDir=vec();
 // Closest approach between two keels, and how much hull lies along it.
 export function clearance(a,pa,xa,ya,b,pb,xb,yb,out=gapDir){
   const ha=a.length*.34,hb=b.length*.34;
@@ -48,7 +49,7 @@ function curve(lane,t,p,v){
 const detour=vec(),pace=vec();
 // Called by course(). Adds the detour, any shove from a blow and the last
 // run of a ship without a helm. Returns the extra bank, yaw and pitch.
-const lean={bank:0,yaw:0,pitch:0,charge:0};
+export const lean={bank:0,yaw:0,pitch:0,charge:0,turn:0,run:vec()};
 export function sway(u,t,p,velocity){
   lean.bank=lean.yaw=lean.pitch=lean.charge=0;
   const down=u.systems?.drive.down??Infinity,at=Math.min(t,down);
@@ -61,7 +62,9 @@ export function sway(u,t,p,velocity){
     const dt=t-s.t;
     if(dt<=0)continue;
     const left=Math.exp(-dt/s.tau);
-    p.addScaledVector(s.push,s.tau*(1-left));velocity.addScaledVector(s.push,left);
+    p.addScaledVector(s.push,s.tau*(1-left));
+    // A runaway follows its bow. A knock moves it but does not turn it.
+    if(!u.ram||t<u.ram.from)velocity.addScaledVector(s.push,left);
     lean.yaw+=s.yaw*(1-Math.exp(-dt/2.6));
     lean.bank+=s.roll*Math.sin(dt*1.15)*Math.exp(-dt/3.4);
   }
@@ -69,8 +72,11 @@ export function sway(u,t,p,velocity){
   if(ram&&t>ram.from){
     const long=ram.to-ram.from,q=Math.min(1,(t-ram.from)/long);
     p.addScaledVector(ram.delta,q**2.2);
+    // The bow comes round to the final course over most of the run. Its old
+    // course may point the other way, and a big hull cannot whip round.
+    lean.run.copy(velocity).addScaledVector(ram.delta,2.2/long);
     velocity.addScaledVector(ram.delta,2.2*q**1.2/long);
-    lean.charge=smoothstep(q,.02,.62);
+    lean.charge=smoothstep(q,0,.82);
     lean.bank+=.5*Math.sin(q*5.2)*q*(1-q*.4);
   }
   return lean;
