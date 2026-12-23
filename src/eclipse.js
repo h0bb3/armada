@@ -1,8 +1,9 @@
-import {vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
+import {random,vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
 import {removed,swallowed} from './breach.js';
+import {poolOf,pools} from './audio/design.js';
 import {burns,jetPoint} from './helm.js';
 
 // Index the resolved simulation once, after prepareFire. Never sample shots
@@ -97,14 +98,39 @@ export function battleEvents(world){
     }
   }
   events.sort((a,b)=>a.t-b.t);
-  // Cycle in playback order, independent of frame rate, seeks and LOD.
-  const variants=new Map();
-  for(const cue of events)if(cue.radius){
-    const key=cue.unit.id+'/'+cue.kind;
-    cue.variant=variants.get(key)??cue.unit.id%3;
-    variants.set(key,(cue.variant+1)%3);
-  }
+  deal(events,random(world.seed+'/explosions'));
   return events;
+}
+
+// Deal the takes in playback order, independent of frame rate and seeks. A
+// reshuffled pool never opens with the take it ended on. Phones skip some
+// fireballs, so those are fitted in afterwards, unlike both neighbours.
+function deal(events,r){
+  const decks={},extra=cue=>cue.kind==='fireball'&&cue.i>=fireballCount(true);
+  for(const cue of events){
+    const pool=poolOf(cue);
+    if(!pool)continue;
+    const deck=decks[pool]??={left:[],cues:[]};
+    deck.cues.push(cue);
+    if(extra(cue))continue;
+    if(!deck.left.length){
+      deck.left=[...pools[pool]];
+      for(let i=deck.left.length-1;i;i--){const k=Math.floor(r()*(i+1));[deck.left[i],deck.left[k]]=[deck.left[k],deck.left[i]];}
+      if(deck.left.at(-1)===deck.last)deck.left.unshift(deck.left.pop());
+    }
+    cue.take=deck.last=deck.left.pop();
+  }
+  for(const [pool,{cues}] of Object.entries(decks)){
+    let next=null;
+    // Backwards, so that the take that follows is always known.
+    for(let i=cues.length-1;i>=0;i--){
+      if(extra(cues[i])){
+        let k=i-1;while(k>=0&&extra(cues[k]))k--;
+        cues[i].take=r.pick(pools[pool].filter(take=>take!==next&&take!==cues[k]?.take));
+      }
+      next=cues[i].take;
+    }
+  }
 }
 
 // Charge, launch, each strike and each lost drone are separate events. The

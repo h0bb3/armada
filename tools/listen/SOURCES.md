@@ -97,3 +97,40 @@ Direction A leans on thunder and cannon, B on electricity. `--only name ...`
 leaves the other clips untouched. Add
 `--direction b` to build the other one, or `--listen` to write listening
 copies to the ignored review folder without changing the game.
+
+# Explosions
+
+`explosions.py` cuts 27 effects from the recordings below and eight of the
+arsenal's. All are public HQ previews released under
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/),
+checked on each recording's page on 23 December 2026. The falling bass note
+in every bang is synthesised. `coreburst` also contains the game's original
+`reactor` clip, which stays in the bank for rebuilding.
+
+| Name | Recording |
+| --- | --- |
+| big | [Big Explosion, qubodup](https://freesound.org/s/741173/) |
+| huge | [Huge Explosion, qubodup](https://freesound.org/s/741174/) |
+| massive | [Massive Explosion, qubodup](https://freesound.org/s/741175/) |
+| illegal | [Illegal Explosion, qubodup](https://freesound.org/s/840508/) |
+| punchy | [BOOMING PUNCHY EXPLOSION - close, misosound](https://freesound.org/s/251759/) |
+| film | [Big Explosions Some Debris, craigsmith](https://freesound.org/s/483295/) |
+| scrap | [Explosion with Metallic Debris, craigsmith](https://freesound.org/s/438522/) |
+| crash | [Huge Explosion Part 3 - Long Crash, bevibeldesign](https://freesound.org/s/366086/) |
+| rubble | [Explosion and Rubble/Debris, deleted_user_1887925](https://freesound.org/s/132929/) |
+| volcano | [Volcano explosion with debris, craigsmith](https://freesound.org/s/675740/) |
+| small | [Explosion 1, magnuswaker](https://freesound.org/s/523089/) |
+| bolt | [Very close lightning strike, Simon Spiers](https://freesound.org/s/437243/) |
+| deep | [Deep Explosion with Falling Debris, Robo9418](https://freesound.org/s/841831/) |
+| fall | [Big falling debris (crash), xkeril](https://freesound.org/s/703247/) |
+| creak | [Long Metal creaking, AyaDrevis](https://freesound.org/s/878048/) |
+| plates | [Debris Falling on Tank 1, Richard27](https://freesound.org/s/530209/) |
+| rocks | [Small Rockslide, craigsmith](https://freesound.org/s/438684/) |
+| open | [Huge Explosion, unfa](https://freesound.org/s/259300/) |
+
+```sh
+uv run tools/listen/explosions.py --fetch
+```
+
+Takes of one pool are matched in loudness as the ear weighs it. `--listen`
+writes copies to the ignored review folder without changing the game.

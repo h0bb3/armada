@@ -183,8 +183,12 @@ export function soundscape(){
     if(!solo&&voices.size>=softCap)return;
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
-    const seconds=beam?playbackSeconds(world,cue.t,sustainEnd(cue)):duration;
-    const pitch=big||kind==='reboot'||kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):r.range(.93,1.08);
+    let seconds=beam?playbackSeconds(world,cue.t,sustainEnd(cue)):duration;
+    // A collapsing core swallows its own debris: silence, then the implosion.
+    const field=cue.radius>0&&world.wells.find(f=>!f.weapon&&f.source===u);
+    if(field&&cue.t<field.t+.72)seconds=Math.min(seconds,Math.max(.05,Math.min(.2,playbackSeconds(world,cue.t,field.t+.7)),playbackSeconds(world,cue.t,field.t+.55)));
+    const pitch=big||kind==='reboot'||kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):
+      kind==='blast'&&u.rank<3?r.range(.88,1.12):r.range(.93,1.08);
     const rate=beam?pitch*duration/seconds:pitch;
     const offset=elapsed*rate;
     const length=Math.min(seconds,buffer.duration/rate)-elapsed;
@@ -197,7 +201,7 @@ export function soundscape(){
     const filter=ctx.createBiquadFilter();
     filter.Q.value=-3;
     krate(filter.frequency);
-    voices.route(pan,large||chain||followup?bus.solo:bus.battle);
+    voices.route(pan,large||chain||followup||kind==='blast'?bus.solo:bus.battle);
     voices.route(gain,pan);voices.route(filter,gain);voices.route(env,filter);
     const dist=soundPosition(cue,point,t).distanceTo(eye.position);
     const priority=large?5:big?3:chain?2+(cue.radius??u.length*.2)/(30+dist):
@@ -205,7 +209,7 @@ export function soundscape(){
     const src=voices.source(env,buffer,1,priority);
     if(!src)return;
     const impulse=kind==='shot'&&(!beam||e.kind==='lance')||kind==='hit'||kind==='shield'||length<.85;
-    const v={cue,solo,large,chain:chain||big,detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
+    const v={cue,solo,large,chain:chain||big||kind==='blast',detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
       panVal:0,freqVal:0,gainVal:0,detuneVal:0,lastNow:now};
     position(v,eye,t,now,true);
     live.add(v);src.addEventListener('ended',()=>live.delete(v));
@@ -263,7 +267,16 @@ export function soundscape(){
     }
     const final=world.kills.at(-1)?.die;
     if(t>=final&&t<final+2.7)duck=Math.min(duck,.22+.78*smoothstep(t-final,1.3,2.7));
-    if(duck!==lastDuck){
+    // Every ship that goes down clears a moment of room for itself, by its
+    // size, how near it is and whether the camera sees it. Guns and fighters come back under the debris.
+    for(const u of world.kills){
+      const age=t-u.die;
+      if(age<0||age>=1.7)continue;
+      rel.subVectors(u.pos,eye.position).applyQuaternion(view);
+      const dist=Math.max(1,rel.length()),near=(.35+.65*smoothstep(-rel.z/dist,.1,.75))/(1+(dist/(90+55*u.rank))**2);
+      duck=Math.min(duck,1-(.34+.1*u.rank)*near*(1-smoothstep(age,.35,1.7)));
+    }
+    if(Math.abs(duck-(lastDuck??9))>.004){
       if(reset){bus.battle.gain.cancelScheduledValues(now);bus.battle.gain.setValueAtTime(duck,now);}
       else bus.battle.gain.setTargetAtTime(duck,now,.018);
       lastDuck=duck;

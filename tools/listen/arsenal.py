@@ -35,6 +35,7 @@ SOURCES = {
     'rolling': ('581125_9395330', 'b9df1ba92664'),
 }
 RATE = 44100
+MONO = ('drivercharge', 'arccharge', 'archop', 'vortexcharge', 'swarm', 'prismcharge', 'embed', 'splinter', 'rcs')
 OUT = Path('review/t756/audio')
 CLIPS = Path('src/audio/clips.js')
 raw = {}
@@ -48,7 +49,7 @@ def pcm(*source, data=None):
     return np.frombuffer(ffmpeg(*source, '-ar', str(RATE), '-ac', '2', '-f', 'f32le', '-', data=data), '<f4').reshape(-1, 2).astype(float)
 
 
-def load(fetch):
+def load(fetch, sources):
     folder = OUT/'raw'
     folder.mkdir(exist_ok=True, parents=True)
 
@@ -63,7 +64,7 @@ def load(fetch):
             raise ValueError(f'Check {path} against SOURCES.md. Use --fetch for missing files.')
         return name, pcm('-t', '45', '-i', str(path))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        raw.update(pool.map(one, SOURCES.items()))
+        raw.update(pool.map(one, sources.items()))
 
 
 def curve(t, keys):
@@ -293,26 +294,30 @@ def main():
     parser.add_argument('--only', nargs='+', help='Build these clips and leave the others untouched')
     parser.add_argument('--listen', action='store_true', help='Only write listening copies')
     args = parser.parse_args()
-    load(args.fetch)
+    load(args.fetch, SOURCES)
     made = build(args.direction)
     if args.only:
         made = {name: made[name] for name in args.only}
-    folder = OUT/args.direction
+    store(made, OUT/args.direction, MONO, args.listen)
+
+
+def store(made, folder, mono, listen=False, drop=(), peak=.89):
     folder.mkdir(exist_ok=True)
     text, clips = table()
     for name, (x, kbps) in made.items():
-        channels = 1 if name in ('drivercharge', 'arccharge', 'archop', 'vortexcharge', 'swarm', 'prismcharge', 'embed', 'splinter', 'rcs') else 2
+        channels = 1 if name.startswith(mono) else 2
         if channels == 1:
             x = x.mean(1, keepdims=True)
-            x = x*.89/np.abs(x).max()
+            if peak:
+                x = x*peak/np.abs(x).max()
         path = folder/(name+'.mp3')
         ffmpeg('-y', '-f', 'f32le', '-ar', str(RATE), '-ac', str(channels), '-i', 'pipe:0', '-b:a', f'{kbps}k',
                '-map_metadata', '-1', str(path), data=x.astype('<f4').tobytes())
         clips[name] = path.read_bytes()
         print(f'{name:13} {len(x)/RATE:.2f} s {len(clips[name])//1024:4} KiB  rms {20*np.log10(np.sqrt((x**2).mean())):.1f} dB')
-    if args.listen:
+    if listen:
         return
-    clips = dict(sorted(clips.items()))
+    clips = {k: v for k, v in sorted(clips.items()) if k not in drop}
     lengths = json.dumps({k: len(v) for k, v in clips.items()}, indent=2)
     text = re.sub(r'const lengths=\{.*?\};', lambda _: f'const lengths={lengths};', text, flags=re.S)
     mix = base64.b64encode(b''.join(clips.values())).decode()
