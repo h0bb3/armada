@@ -247,8 +247,6 @@ export function soundscape(){
     if(ctx.state!=='running'){wake();return;}
     const now=ctx.currentTime;
     if(!sampleClock(now)&&stalled)return;
-    // prepareFire has now resolved turret clearance and shield contacts.
-    events??=battleEvents(world);
     if(t<old){seek();old=t;}
     view.copy(eye.quaternion).invert();
     passes.update(world,events,eye,t,dt,mode,cue=>perform(cue,eye,t));
@@ -303,7 +301,9 @@ export function soundscape(){
     return enabled;
   }
   const api={toggle,update,pause,seek,
-    battle(w){world=w;events=null;seek();},
+    // prepareFire has already resolved turret clearance and shield contacts.
+    // Index here: in the first audible frame it would delay the first sound.
+    battle(w){world=w;events=battleEvents(w);seek();},
     volume(v){level=clamp(finite(v,level),0,1);if(enabled&&bus)bus.master.gain.setTargetAtTime(level,ctx.currentTime,.04);},
     status(){return enabled?(clips?ctx.state:'loading'):'off';},
     record(){

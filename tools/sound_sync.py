@@ -7,7 +7,7 @@ from capture import launch, sync_playwright
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url', nargs='?', default='http://127.0.0.1:8765/')
-    parser.add_argument('--only', choices=('mobile', 'seeks', 'full'))
+    parser.add_argument('--only', choices=('mobile', 'seeks', 'glass', 'full'))
     parser.add_argument('--window', help='arcturus from,to: repeat one passage three times')
     args = parser.parse_args()
     url = args.url
@@ -23,6 +23,7 @@ def main():
         for seed, width, mode in [
                 ('vesper', 390, 'mobile'),
                 ('vesper', 820, 'seeks'),
+                ('2-0002', 820, 'glass'),
                 ('arcturus', 820, 'full')]:
             if mode != ('full' if args.window else args.only or mode):
                 continue
@@ -37,10 +38,12 @@ def main():
               const lance=w.events.find(e=>e.kind==='lance'&&e.hit&&!e.blocked&&e.end-e.t>.5&&e.t>w.firstShot+4);
               const capKill=w.kills.find(u=>u.rank>=3&&u.die<w.finale-2)||w.kills.at(-1);
               const well=w.wells.find(f=>f.weapon);
+              const strike=kind=>w.heavy.find(e=>e.kind===kind&&e.hit&&!e.blocked&&e.gun.die>e.t&&e.target.die>e.end+1&&e.t>12);
               const maxArr=Math.max(...w.ships.map(u=>u.arrive));
               return {
                 ships:w.ships.length, fighters:w.fighters.length, maxArr,
                 lanceT:lance?lance.t+.25:null,
+                strikes:['prism','shard'].map(strike).filter(Boolean).map(e=>[e.t,e.end]),
                 capDie:capKill.die, finale:w.finale,
                 wellT:well?well.t:null, hasBreach:!!(well&&!well.miss&&well.source.breach)
               };
@@ -55,6 +58,9 @@ def main():
                 if meta['lanceT']:
                     lt = q(meta['lanceT'])
                     sections.insert(1, (lt, q(lt+2.2)))
+            elif mode == 'glass':
+                assert len(meta['strikes']) == 2
+                sections = [(q(t-1.8), q(end+1.6)) for t, end in meta['strikes']]
             else:
                 sections = [(q(meta['finale']+.5), q(meta['finale']+2.0)),
                             (q(meta['wellT']+1.0), q(meta['wellT']+5.0)),
@@ -73,6 +79,9 @@ def main():
                     assert any(x.startswith('blast ') for x in result['resumed'])
                 if start == 0 and end < 30:
                     assert result['counts']['warp'] == meta['ships'] and result['maxByKind']['warp'] <= 50
+                if mode == 'glass':
+                    counts = result['counts']
+                    assert counts['charge'] or counts['embed'] >= 12 and counts['splinter'] >= 11
                 if mode == 'mobile' and abs(start - q(meta['capDie']-.1)) < 1e-6:
                     assert result['counts']['fireball'] >= 14
                 if mode == 'full' and start == 0:

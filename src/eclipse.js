@@ -2,7 +2,7 @@ import {vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './worl
 import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint,prismStations} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
-import {removed} from './breach.js';
+import {removed,swallowed} from './breach.js';
 import {burns,jetPoint} from './helm.js';
 
 // Index the resolved simulation once, after prepareFire. Never sample shots
@@ -45,7 +45,7 @@ export function battleEvents(world){
     const neighbours=world.ships.filter(s=>Math.abs(s.arrive-u.arrive)<.16).length;
     add(u.arrive,'warp',u,{neighbours});
     add(u.depart,'exit',u);
-    if(u.rank>2)for(const {t,jet} of burns(u))add(t,'rcs',u,{jet});
+    if(u.rank>2)for(const {t,jet} of u.burnList??=burns(u))add(t,'rcs',u,{jet});
     if(u.rank>1)for(const t of u.reboots??[])add(t,'reboot',u);
     for(const zone of Object.values(u.systems??{})){
       const e=zone.hits.find(hit=>hit.end===zone.down);
@@ -71,7 +71,7 @@ export function battleEvents(world){
       if(!part.breaches?.length)continue;
       function tear(kind,point,delay,size){
         const at=u.die+delay;
-        if(!removed(u,point,at))add(at,kind,u,{part,point,radius:u.length*size});
+        if(!swallowed(u,point,at))add(at,kind,u,{part,point,radius:u.length*size});
       }
       tear('tear',part.fire,part.start,.116);
       if(part.impulse)tear('aftershock',part.fire,part.after,Math.min(.16,.047+part.impulse)*1.6);

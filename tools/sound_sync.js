@@ -62,7 +62,7 @@ async ({start,end,seek})=>{
     if(u.failure==='magazine')for(const dt of [.23,.47,.86,1.14])add(u.die+dt,'rack',u);
     for(const g of u.breakup.parts){
       if(!g.breaches.length)continue;
-      const flare=(kind,p,dt)=>{if(!removed(p,u.die+dt))add(u.die+dt,kind,u,g);};
+      const flare=(kind,p,dt)=>{if(!removed(p,u.die+dt+.12))add(u.die+dt,kind,u,g);};
       flare('tear',g.fire,g.start);
       if(g.impulse)flare('aftershock',g.fire,g.after);
       for(const b of g.breaches)if(b.seed%3)flare('vent',b.point,b.delay);
@@ -83,7 +83,7 @@ async ({start,end,seek})=>{
   expected.sort((a,b)=>a.t-b.t);
   // Sample the renderer itself, including its current detail level. Match
   // each onset to exactly one voice in the same frame and at the same point.
-  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter']);
+  const visualKinds=new Set(['warp','tear','aftershock','vent','rack','rim','front','shock','fireball','strafe','drone','embed','splinter','rcs']);
   const rendered=new Map(),visualDue=new Map(),maxByKind={};
   w.onFlash=(kind,u,t,p)=>rendered.set(key(kind,u,t),{kind,t,p:p.clone()});
 
@@ -209,7 +209,7 @@ async ({start,end,seek})=>{
       for(const [id,{kind,t:at,p}] of rendered){
         if(at>t||at<old||!first&&at===old)continue;
         visualDue.set(id,p);
-        if(kind==='front'||kind==='shock'||kind==='fireball'||kind==='strafe'||kind==='drone'||kind==='embed'||kind==='splinter')due.push(id);
+        if(kind==='front'||kind==='shock'||kind==='fireball'||kind==='strafe'||kind==='drone'||kind==='embed'||kind==='splinter'||kind==='rcs')due.push(id);
       }
       rendered.clear();
       while(index>=0&&index<expected.length&&expected[index].t<=t){

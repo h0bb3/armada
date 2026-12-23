@@ -28,7 +28,7 @@ On touch devices, use the left stick for movement, drag the view to turn and use
 
 The star sets the colour of the key light. A planet casts more reflected light as it fills more of the sky, and the nebula tints the shadows. Look along the deck in [vega at 0:18](https://h0bb3.github.io/armada/?seed=vega) or under the hull in [kepler at 1:01](https://h0bb3.github.io/armada/?seed=kepler). On mobile, in VR and at reduced resolution, the diffuse light remains while the planet's reflection on polished surfaces switches off.
 
-The fleets use different hull construction, armour, gun mounts and weapons. Six independently mounted turrets train on their targets. The barrels elevate and recoil separately from the rotating base. Each turret checks both bores against its own hull and the swept volume of neighbouring guns before firing. A ray through the plating determines where a shot lands. An ammunition rack can set off a succession of secondary blasts, an engine vents plasma and a failing warp core can collapse into a short-lived gravity well. Each large hull is partitioned into 20 zones. A blast can peel away one bank of engines, shear off the bridge or scatter several decks while the keel stays intact. The pressure front tears loose light plating first. Secondary blasts and venting gases can throw tumbling fragments off course. Fragments keep drifting until the battle ends or a well swallows them.
+Three fleet styles meet in changing pairs: armoured kinetic hulls, organic energy ships and dark glass ships grown around a burning core. Each class within a fleet has its own silhouette. Steering jets fire where a ship needs them to turn, dodge or brake. Six independently mounted turrets train on their targets. The barrels elevate and recoil separately from the rotating base. Each turret checks both bores against its own hull and the swept volume of neighbouring guns before firing. A ray through the plating determines where a shot lands. An ammunition rack can set off a succession of secondary blasts, an engine vents plasma and a failing warp core can collapse into a short-lived gravity well. Each large hull is partitioned into 20 zones. A blast can peel away one bank of engines, shear off the bridge or scatter several decks while the keel stays intact. The pressure front tears loose light plating first. Secondary blasts and venting gases can throw tumbling fragments off course. Fragments keep drifting until the battle ends or a well swallows them.
 
 In [Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus), watch the turret salvo at 0:18 and a rail round glance off the carrier's shield at 0:22. The field is a shell of glass plates that only lights up when struck. A slug drives the nearest plates in and makes them ring. Energy soaks in and spreads from rim to rim in the attacker's colour. As the charge drains, the plates burn red, crack and drop out. Sustained fire shatters the whole shell, starting at the breach, and leaves the armour exposed until the generator lays the plates down again. Torpedoes penetrate the field.
 
@@ -42,6 +42,8 @@ Each fleet also brings one or two heavy weapons to suit its hulls. Their mix, ti
 | Drone swarm | Kinetic | 36 drones circle a ship, strafe it and dive in packs |
 | Arc | Energy | Lightning jumps between up to five ships |
 | Plasma ring | Energy | A slow, rolling ring grows on its way and folds around the hull |
+| Prism | Glass | Hovering crystals split a beam into six colours that meet on the target |
+| Shards | Glass | Twelve needles hang over a ship, dig in and blow one after another |
 
 Cruisers lead pairs of destroyers around the flanks. Fighters screen the carriers or pursue enemy escorts. Ship sections concentrate fire while their command links hold. Battleships and carriers turn broadside, dodge incoming torpedoes and withdraw after critical damage.
 
@@ -142,6 +144,12 @@ The headset smoke test emulates two eye transforms and a thumbstick, using the a
 
 ```sh
 python tools/xr_check.py
+```
+
+Make a contact sheet of every hull in a battle
+
+```sh
+uv run --with playwright --with pillow python tools/shipyard.py yard.png 2-0003 9
 ```
 
 For a reproducible clip, specify the first second and duration separately.

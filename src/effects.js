@@ -4,11 +4,11 @@ import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
-import {openingTime,removed} from './breach.js';
+import {openingTime,removed,swallowed} from './breach.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
 import {heavy} from './arsenal.js';
-import {helm,demand,burn,jetPoint} from './helm.js';
+import {helm,demand,burn,burns,jetPoint} from './helm.js';
 import {ringLayers} from './rings.js';
 
 const ribbonVert=`
@@ -320,12 +320,12 @@ export function effects(scene,w,randomMap,small=false) {
     // are attached to the tumbling section, not the ship's old centre.
     for(const g of parts){
       if(g.dead||age<g.start||!g.breaches.length)continue;
-      for(const breach of g.breaches)if(!removed(u,breach.point,u.die+age))vent(u,g,breach,age,low,true);
+      for(const breach of g.breaches)if(!removed(u,breach.point,u.die+age)&&!swallowed(u,breach.point,u.die+breach.delay))vent(u,g,breach,age,low,true);
       if(removed(u,g.fire,u.die+age))continue;
       nozzle.copy(g.fire).applyQuaternion(g.q).add(g.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
       jet.copy(g.jet).applyQuaternion(g.q).applyQuaternion(u.rot);
       const sec=age-g.start;
-      if(sec<.87){
+      if(sec<.87&&!swallowed(u,g.fire,u.die+g.start)){
         w.onFlash?.('tear',u,u.die+g.start,nozzle);
         const power=(1-sec/.87)**2;
         dot(nozzle,L*.116,white,1.54*power,1,sec/.87,g.id);
@@ -337,7 +337,7 @@ export function effects(scene,w,randomMap,small=false) {
         }
       }
       const after=age-g.after;
-      if(!g.impulse||after<0||after>4.7)continue;
+      if(!g.impulse||after<0||after>4.7||swallowed(u,g.fire,u.die+g.after))continue;
       const power=Math.exp(-after*1.58);
       const R=L*Math.min(.16,.047+g.impulse);
       if(after<1.17){
@@ -840,7 +840,10 @@ export function effects(scene,w,randomMap,small=false) {
   function steering(u,t,camera,low){
     const jets=u.model?.thrusters,L=u.length;
     if(!jets?.length||t>=u.systems?.drive.down||t<u.arrive+.6)return;
-    if(camera.position.distanceToSquared(u.pos)>(L*9+120)**2)return;
+    // For the sync check: a sounded burn has to be lit on its own jet.
+    if(w.onFlash&&u.rank>2)for(const {t:at,jet} of u.burnList??=burns(u))
+      if(t>=at&&t<at+1&&burn(u,jet,jets.indexOf(jet),at,helm(u,at,wish))>.4)w.onFlash('rcs',u,at,jetPoint(u,jet,a));
+    if(camera.position.distanceToSquared(u.pos)>(L*6+36)**2)return;
     helm(u,t,wish);
     const c=gas[u.f.family];
     for(const [i,jet] of jets.entries()){

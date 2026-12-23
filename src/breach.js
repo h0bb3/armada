@@ -23,6 +23,9 @@ export function removed(u,p,t){
   return !!cut&&t>cut.time&&(p.distanceToSquared(cut.center)<cutRadius(cut,t)**2||
     (cut.bow&&t>=cut.time+openingTime&&p.x>cut.center.x));
 }
+// A blast on plating the well takes within a tenth of a second is skipped in
+// both picture and sound. A slow frame could otherwise hear it, not see it.
+export const swallowed=(u,p,at)=>removed(u,p,at+.12);
 const defaultAxis=v(.56,.82,-.48).normalize(),turn=new Quaternion();
 export function moveBow(u,t){
   const cut=u.breach,{bow,time}=cut;
