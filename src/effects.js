@@ -524,9 +524,9 @@ export function effects(scene,w,randomMap,small=false) {
   // These sink into a field or break on it. Nothing glances off.
   const soaked=new Set(['arc','vortex','swarm','prism','shard']),gaze=vec(),turnBack=new T.Quaternion();
   // Each needle that lands in a field shows the plates that stop it.
-  const pin={at:0,collapse:false,power:0,health:0,seed:0,share:.4},pinned={kind:'cannon',gun:null};
+  const pin={at:0,collapse:false,power:0,health:0,seed:0,share:1},pinned={kind:'cannon',gun:null};
   function pins(e,t){
-    const hit=e.shield;pinned.gun=e.gun;pin.power=hit.power;pin.health=hit.power;
+    const hit=e.shield;pinned.gun=e.gun;pin.power=hit.power;pin.health=hit.power;pin.share=.4;
     for(let k=0;k<needles;k+=2){
       const dt=t-needleHit(e,k);
       if(dt<0||dt>1.2||hit.collapse&&t>hit.at)continue;
@@ -539,7 +539,7 @@ export function effects(scene,w,randomMap,small=false) {
   const burnt={kind:'lance',gun:null};
   function sweep(e,t){
     if(t<e.t||t>e.end)return;
-    const hit=e.shield;burnt.gun=e.gun;pin.power=hit.power;pin.health=hit.power;
+    const hit=e.shield;burnt.gun=e.gun;pin.power=hit.power;pin.health=hit.power;pin.share=.8;
     transform(e.target,hit.local,anchor);
     for(let i=0;i<6;i+=3){
       prismFocus(e,anchor,t,i,fieldPoint);
