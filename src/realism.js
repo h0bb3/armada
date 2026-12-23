@@ -246,7 +246,7 @@ export function soften(geo,limit){
 // colour the paint keeps, and how bright it is.
 export const makes=[new T.Vector4(.14,.5,.88,1),new T.Vector4(.16,.52,.95,.85),new T.Vector4(.6,.2,.85,.7)];
 // How much of the plating shows: riveted plates, cast shells, polished stone.
-export const seams=[1,.6,.36];
+export const seams=[1,.6,.5];
 // Tiles of plating along a hull. Not in proportion to the length: a carrier
 // shows many more plates than an escort, and reads as large. Turrets are drawn
 // at the scale of their ship, and so get plates of the same size as its deck.
@@ -299,11 +299,14 @@ export const realBody=`
     vec2 uv=absN.x>max(absN.y,absN.z)?vLocal.zy:absN.y>absN.z?vLocal.xz:vLocal.xy;
     if(lip>0.||internalFace>.5)n=normalize(cross(dp1,dp2));
     uv*=tile;
-    vec4 rough1=texture2D(relief,uv),stock1=texture2D(stock,uv);
+    // Read far out of focus, the plating turns into broad cut faces: stone has
+    // no hatches, louvres or rivets.
+    float blur=gem?4.2:0.;
+    vec4 rough1=texture2D(relief,uv,blur),stock1=texture2D(stock,uv,blur);
     const vec4 evenRelief=vec4(.5,.5,.47,.5),evenStock=vec4(.5,0.,0.,.12);
     rough1=mix(evenRelief,rough1,seam);stock1=mix(evenStock,stock1,seam);
     vec4 rough2=vec4(.5,.5,.5,.5),stock2=vec4(.5,0.,0.,0.);
-    if(!small||reflections){rough2=texture2D(relief,uv.yx*4.7+.37);stock2=texture2D(stock,uv.yx*4.7+.37);
+    if(!small||reflections){rough2=texture2D(relief,uv.yx*4.7+.37,blur);stock2=texture2D(stock,uv.yx*4.7+.37,blur);
       rough2=mix(evenRelief,rough2,seam);stock2=mix(evenStock,stock2,seam);}
     plate=vec4(rough1.a,stock1.r,rough1.b,stock1.g);fine=vec4(rough2.a,stock2.r,rough2.b,stock2.g);
     // Slopes of both layers in the frame of the surface.
@@ -322,19 +325,24 @@ export const realBody=`
       if(damage>0.)open=max(open,.3);
     }
     float dirt=max(stock1.a*.95,stock2.a*.6);
-    float weather=noise3(vLocal*vec3(5.,23.,23.)+tile);
+    float weather=noise3(vLocal*vec3(5.,23.,23.)+tile),strata=.5,grit=.5;
     if(gem){
       // Clouds and layers inside the stone, and no bare metal.
       weather=smoothstep(.15,.85,.45*weather+.55*noise3(vLocal*vec3(17.,61.,31.)+weather*3.2));
       stock1.g=0.;stock2.g=0.;
+      // Strata and mineral grain, as fine on a large ship as on a small one.
+      strata=noise3(vLocal*tile*vec3(5.,44.,17.)+weather*1.7);
+      grit=noise3(vLocal*tile*vec3(83.,97.,89.));
+      n=normalize(n+(vec3(grit,strata,weather)-.5)*vec3(.05,.1,.07));
     }
     float soot=smoothstep(-.3,-.5,vLocal.x)*.55*(1.-.5*weather);
     float value=dot(base,vec3(.2126,.7152,.0722));
     vec3 paint=mix(vec3(value),base,make.z)*make.w*mix(1.,.085/max(value,.02),.5);
     paint*=(.6+.8*stock1.r)*(.8+.4*stock2.r)*mix(.72,gem?1.55:1.28,weather)*(gem?.8:1.);
+    if(gem)paint*=(.6+.8*strata)*(.9+.2*grit);
     float bare=clamp(make.x*(.4+1.2*stock1.r)+stock1.g*.75+stock2.g*.3+corner*smoothstep(.42,.66,stock2.r*.55+weather*.55)*.8,0.,1.);
     paint*=1.-.62*dirt;paint=mix(paint,vec3(.012,.012,.013),soot);bare*=(1.-.55*dirt)*(1.-soot);
-    float rough=clamp(make.y+(gem?.3*(weather-.45):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
+    float rough=clamp(make.y+(gem?.12+.3*(weather-.45)+.3*(strata-.5)+.1*(grit-.5):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
     vec3 alloy=mix(vec3(.5,.51,.52),base*(.42/max(value,.02)),gem?.72:.38);
     vec3 f0=mix(vec3(.04),alloy,bare),matte=paint*(1.-bare);
     float cave=mix(1.,.35,clamp(stock1.a*1.1,0.,1.));
@@ -342,7 +350,7 @@ export const realBody=`
     if(damage>0.)direct=mix(direct,.85,min(1.,damage));
     float nl=max(0.,dot(n,key));
     // The star. Hard, and with no fill of its own.
-    color=starColor*3.3*direct*(matte*nl+glint(n,v,key,rough,f0)*.55);
+    color=starColor*3.3*direct*(matte*nl+glint(n,v,key,rough,f0)*(gem?.12:.55));
     // The sky around, and the day side of the planet.
     vec3 sky=surroundings(n,5.5);
     sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,.45)*1.25+nebula*.3+vec3(.009,.0105,.013);

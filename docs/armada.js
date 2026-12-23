@@ -4484,7 +4484,7 @@ void main(){
     open+=smoothstep(-.012,.004,seen-(dot(p,ahead[i])/reach*.5+.5));
   }
   gl_FragColor=vec4(open/${bt}.);
-}`;function jg(V,q,A){let{geo:t,solids:e}=q,i=new GV;for(let k of e)i.union(k.box);i.expandByScalar(.03);let o=i.getSize(O()),n=A?.016:.0105,s=["x","y","z"].map(k=>Math.max(8,Math.ceil(o[k]/n))),l=.78,r=A?96:176,h=new AV(r*jt,r*bt/jt,{minFilter:qV,magFilter:qV,depthTexture:new OV(r*jt,r*bt/jt,BV)}),a=new we(-l,l,l,-l,0,l*2),p=new $V({side:rV,colorWrite:!1}),S=new LA(t,p);S.frustumCulled=!1;let E=[],c=[],m=[],u=V.getRenderTarget(),d=V.xr.enabled,g=V.autoClear,C={...t.drawRange};t.setDrawRange(0,e.at(-1).end);try{V.xr.enabled=!1,V.setRenderTarget(h),V.clear(),V.autoClear=!1;for(let k=0;k<bt;k++){let U=1-(k+.5)*2/bt,Q=k*2.39996,R=Math.sqrt(1-U*U);a.position.set(Math.cos(Q)*R,U,Math.sin(Q)*R).multiplyScalar(l),a.up.set(Math.abs(U)>.9?1:0,Math.abs(U)>.9?0:1,0),a.lookAt(0,0,0),a.updateMatrixWorld();let w=[O(),O(),O()];a.matrixWorld.extractBasis(...w),E.push(w[0]),c.push(w[1]),m.push(w[2].negate()),h.viewport.set(k%jt*r,Math.floor(k/jt)*r,r,r),V.setRenderTarget(h),V.render(S,a)}}finally{V.autoClear=g,V.setRenderTarget(u),V.xr.enabled=d,t.setDrawRange(C.start,C.count),p.dispose()}let I=new Uo(...s,{depthBuffer:!1,format:ji}),M=I.texture;return M.minFilter=M.magFilter=oV,M.generateMipmaps=!1,M.wrapR=M.wrapS=M.wrapT=at,Ah(V,I,pd,{depths:{value:h.depthTexture},lo:{value:i.min},hi:{value:i.max},side:{value:E},top:{value:c},ahead:{value:m},layer:{value:0},reach:{value:l}},{name:"layer",count:s[2]}),h.depthTexture.dispose(),h.dispose(),{target:I,lo:i.min,size:i.getSize(O())}}function zg(V,q){let A=V.attributes.position.array,t=V.attributes.normal.array,e=V.attributes.zone.array,i=new Map,o=Math.cos(q),n=r=>Math.round(A[r*3]*8e3)+","+Math.round(A[r*3+1]*8e3)+","+Math.round(A[r*3+2]*8e3);Array.from(e,(r,h)=>r<0||r>31?null:n(h)).forEach((r,h)=>{if(r){let a=i.get(r);a?a.push(h):i.set(r,[h])}});let l=t.slice();for(let r of i.values())for(let h of r){let a=0,p=0,S=0;for(let c of r)t[h*3]*t[c*3]+t[h*3+1]*t[c*3+1]+t[h*3+2]*t[c*3+2]<o||(a+=t[c*3],p+=t[c*3+1],S+=t[c*3+2]);let E=Math.hypot(a,p,S)||1;l[h*3]=a/E,l[h*3+1]=p/E,l[h*3+2]=S/E}t.set(l),V.attributes.normal.needsUpdate=!0}var Hg=[new jA(.14,.5,.88,1),new jA(.16,.52,.95,.85),new jA(.6,.2,.85,.7)],Pg=[1,.6,.36],vg="tile=max(.9,.27*pow(length(instanceMatrix[0].xyz),.62));",Xg=Oa+`
+}`;function jg(V,q,A){let{geo:t,solids:e}=q,i=new GV;for(let k of e)i.union(k.box);i.expandByScalar(.03);let o=i.getSize(O()),n=A?.016:.0105,s=["x","y","z"].map(k=>Math.max(8,Math.ceil(o[k]/n))),l=.78,r=A?96:176,h=new AV(r*jt,r*bt/jt,{minFilter:qV,magFilter:qV,depthTexture:new OV(r*jt,r*bt/jt,BV)}),a=new we(-l,l,l,-l,0,l*2),p=new $V({side:rV,colorWrite:!1}),S=new LA(t,p);S.frustumCulled=!1;let E=[],c=[],m=[],u=V.getRenderTarget(),d=V.xr.enabled,g=V.autoClear,C={...t.drawRange};t.setDrawRange(0,e.at(-1).end);try{V.xr.enabled=!1,V.setRenderTarget(h),V.clear(),V.autoClear=!1;for(let k=0;k<bt;k++){let U=1-(k+.5)*2/bt,Q=k*2.39996,R=Math.sqrt(1-U*U);a.position.set(Math.cos(Q)*R,U,Math.sin(Q)*R).multiplyScalar(l),a.up.set(Math.abs(U)>.9?1:0,Math.abs(U)>.9?0:1,0),a.lookAt(0,0,0),a.updateMatrixWorld();let w=[O(),O(),O()];a.matrixWorld.extractBasis(...w),E.push(w[0]),c.push(w[1]),m.push(w[2].negate()),h.viewport.set(k%jt*r,Math.floor(k/jt)*r,r,r),V.setRenderTarget(h),V.render(S,a)}}finally{V.autoClear=g,V.setRenderTarget(u),V.xr.enabled=d,t.setDrawRange(C.start,C.count),p.dispose()}let I=new Uo(...s,{depthBuffer:!1,format:ji}),M=I.texture;return M.minFilter=M.magFilter=oV,M.generateMipmaps=!1,M.wrapR=M.wrapS=M.wrapT=at,Ah(V,I,pd,{depths:{value:h.depthTexture},lo:{value:i.min},hi:{value:i.max},side:{value:E},top:{value:c},ahead:{value:m},layer:{value:0},reach:{value:l}},{name:"layer",count:s[2]}),h.depthTexture.dispose(),h.dispose(),{target:I,lo:i.min,size:i.getSize(O())}}function zg(V,q){let A=V.attributes.position.array,t=V.attributes.normal.array,e=V.attributes.zone.array,i=new Map,o=Math.cos(q),n=r=>Math.round(A[r*3]*8e3)+","+Math.round(A[r*3+1]*8e3)+","+Math.round(A[r*3+2]*8e3);Array.from(e,(r,h)=>r<0||r>31?null:n(h)).forEach((r,h)=>{if(r){let a=i.get(r);a?a.push(h):i.set(r,[h])}});let l=t.slice();for(let r of i.values())for(let h of r){let a=0,p=0,S=0;for(let c of r)t[h*3]*t[c*3]+t[h*3+1]*t[c*3+1]+t[h*3+2]*t[c*3+2]<o||(a+=t[c*3],p+=t[c*3+1],S+=t[c*3+2]);let E=Math.hypot(a,p,S)||1;l[h*3]=a/E,l[h*3+1]=p/E,l[h*3+2]=S/E}t.set(l),V.attributes.normal.needsUpdate=!0}var Hg=[new jA(.14,.5,.88,1),new jA(.16,.52,.95,.85),new jA(.6,.2,.85,.7)],Pg=[1,.6,.5],vg="tile=max(.9,.27*pow(length(instanceMatrix[0].xyz),.62));",Xg=Oa+`
 precision highp sampler3D;
 uniform sampler2D relief,stock,around;
 uniform sampler3D shadeMap;
@@ -4528,11 +4528,14 @@ float sunlight(){
     vec2 uv=absN.x>max(absN.y,absN.z)?vLocal.zy:absN.y>absN.z?vLocal.xz:vLocal.xy;
     if(lip>0.||internalFace>.5)n=normalize(cross(dp1,dp2));
     uv*=tile;
-    vec4 rough1=texture2D(relief,uv),stock1=texture2D(stock,uv);
+    // Read far out of focus, the plating turns into broad cut faces: stone has
+    // no hatches, louvres or rivets.
+    float blur=gem?4.2:0.;
+    vec4 rough1=texture2D(relief,uv,blur),stock1=texture2D(stock,uv,blur);
     const vec4 evenRelief=vec4(.5,.5,.47,.5),evenStock=vec4(.5,0.,0.,.12);
     rough1=mix(evenRelief,rough1,seam);stock1=mix(evenStock,stock1,seam);
     vec4 rough2=vec4(.5,.5,.5,.5),stock2=vec4(.5,0.,0.,0.);
-    if(!small||reflections){rough2=texture2D(relief,uv.yx*4.7+.37);stock2=texture2D(stock,uv.yx*4.7+.37);
+    if(!small||reflections){rough2=texture2D(relief,uv.yx*4.7+.37,blur);stock2=texture2D(stock,uv.yx*4.7+.37,blur);
       rough2=mix(evenRelief,rough2,seam);stock2=mix(evenStock,stock2,seam);}
     plate=vec4(rough1.a,stock1.r,rough1.b,stock1.g);fine=vec4(rough2.a,stock2.r,rough2.b,stock2.g);
     // Slopes of both layers in the frame of the surface.
@@ -4551,19 +4554,24 @@ float sunlight(){
       if(damage>0.)open=max(open,.3);
     }
     float dirt=max(stock1.a*.95,stock2.a*.6);
-    float weather=noise3(vLocal*vec3(5.,23.,23.)+tile);
+    float weather=noise3(vLocal*vec3(5.,23.,23.)+tile),strata=.5,grit=.5;
     if(gem){
       // Clouds and layers inside the stone, and no bare metal.
       weather=smoothstep(.15,.85,.45*weather+.55*noise3(vLocal*vec3(17.,61.,31.)+weather*3.2));
       stock1.g=0.;stock2.g=0.;
+      // Strata and mineral grain, as fine on a large ship as on a small one.
+      strata=noise3(vLocal*tile*vec3(5.,44.,17.)+weather*1.7);
+      grit=noise3(vLocal*tile*vec3(83.,97.,89.));
+      n=normalize(n+(vec3(grit,strata,weather)-.5)*vec3(.05,.1,.07));
     }
     float soot=smoothstep(-.3,-.5,vLocal.x)*.55*(1.-.5*weather);
     float value=dot(base,vec3(.2126,.7152,.0722));
     vec3 paint=mix(vec3(value),base,make.z)*make.w*mix(1.,.085/max(value,.02),.5);
     paint*=(.6+.8*stock1.r)*(.8+.4*stock2.r)*mix(.72,gem?1.55:1.28,weather)*(gem?.8:1.);
+    if(gem)paint*=(.6+.8*strata)*(.9+.2*grit);
     float bare=clamp(make.x*(.4+1.2*stock1.r)+stock1.g*.75+stock2.g*.3+corner*smoothstep(.42,.66,stock2.r*.55+weather*.55)*.8,0.,1.);
     paint*=1.-.62*dirt;paint=mix(paint,vec3(.012,.012,.013),soot);bare*=(1.-.55*dirt)*(1.-soot);
-    float rough=clamp(make.y+(gem?.3*(weather-.45):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
+    float rough=clamp(make.y+(gem?.12+.3*(weather-.45)+.3*(strata-.5)+.1*(grit-.5):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3,gem?.09:.2,.95);
     vec3 alloy=mix(vec3(.5,.51,.52),base*(.42/max(value,.02)),gem?.72:.38);
     vec3 f0=mix(vec3(.04),alloy,bare),matte=paint*(1.-bare);
     float cave=mix(1.,.35,clamp(stock1.a*1.1,0.,1.));
@@ -4571,7 +4579,7 @@ float sunlight(){
     if(damage>0.)direct=mix(direct,.85,min(1.,damage));
     float nl=max(0.,dot(n,key));
     // The star. Hard, and with no fill of its own.
-    color=starColor*3.3*direct*(matte*nl+glint(n,v,key,rough,f0)*.55);
+    color=starColor*3.3*direct*(matte*nl+glint(n,v,key,rough,f0)*(gem?.12:.55));
     // The sky around, and the day side of the planet.
     vec3 sky=surroundings(n,5.5);
     sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,.45)*1.25+nebula*.3+vec3(.009,.0105,.013);
