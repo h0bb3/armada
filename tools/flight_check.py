@@ -27,7 +27,8 @@ def main():
             p.wait_for_timeout(300)
             return p
 
-        def look(p): return p.evaluate('probe()')
+        # Read what is on screen after the last input, however slow the machine.
+        def look(p): return p.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(probe()))))')
         p = page(viewport={'width': 1000, 'height': 600})
         # Either button looks around. The view turns, the place stays.
         for button in ('left', 'right'):
@@ -66,6 +67,20 @@ def main():
         at = p.evaluate("""()=>{const e=armada.eye,s=armada.ui.pilot.find(0,0,true),v=s.pos.clone().project(e);return [(v.x+1)*500,(1-v.y)*300,s.id]}""")
         p.mouse.dblclick(at[0], at[1]); p.wait_for_timeout(100); assert look(p)['ship'] is not None
         p.keyboard.press('w'); p.wait_for_timeout(60); assert look(p)['ship'] is None, 'keys let go'
+        # Letting go halfway through the glide keeps the view.
+        p.keyboard.press('g'); p.wait_for_timeout(80); p.keyboard.press('f'); p.wait_for_timeout(200)
+        jump = p.evaluate("""async()=>{const d=()=>{const v=probe().d;return v};const a=d();dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'}));
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=d();return Math.acos(Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2]))}""")
+        assert look(p)['ship'] is None and jump < .06, jump
+        # The director button wins over a drag that is still going on.
+        p.mouse.move(400, 300); p.mouse.down(); p.mouse.move(450, 300, steps=3); p.keyboard.press('c')
+        p.mouse.move(520, 300, steps=3); p.wait_for_timeout(60); assert look(p)['mode'] != 'free'; p.mouse.up()
+        # Nothing flies behind the help.
+        p.keyboard.press('c'); p.keyboard.down('w'); p.wait_for_timeout(100); p.keyboard.press('?'); p.wait_for_timeout(60)
+        p.evaluate('window.padOn=true;pad.axes[1]=-1'); a = look(p); p.wait_for_timeout(300); c = look(p)
+        assert max(abs(x-y) for x, y in zip(a['p'], c['p'])) < 1e-6, 'flew behind the help'
+        p.evaluate('window.padOn=false;pad.axes[1]=0'); p.keyboard.up('w'); p.keyboard.press('Escape'); p.wait_for_timeout(60)
+        p.keyboard.press('c'); p.keyboard.press('c'); p.wait_for_timeout(60)
         # Gamepad: from the director straight into flight.
         p.keyboard.press('c'); p.evaluate('window.padOn=true;pad.axes[3]=0;pad.axes[1]=-1'); p.wait_for_timeout(600)
         a = look(p); assert a['mode'] == 'free'

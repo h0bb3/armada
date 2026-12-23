@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {clamp,vec} from './world.js';
+import {clamp,smoothstep,timeEnd,vec} from './world.js';
 import {tour,stopAt,spot} from './tour.js';
 
 // The immersive session. By default the visitor is taken from place to place
@@ -18,7 +18,7 @@ export function voyage({eye,scene,L,actions}){
     vertexShader:'varying float r;void main(){r=length(position.xy);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying float r;uniform float amount;void main(){gl_FragColor=vec4(0.,0.,0.,smoothstep(1.35,2.1,r)*amount);}'})),1000);
   blinkers.position.z=-2;blinkers.visible=false;
-  let session=null,world,stops=null,current=-1,guided=true,phase=0,goal=null,veil=0,clock=0,paused=false,boost=false,sign=null,until=0;
+  let session=null,world,stops=null,current=-1,guided=true,phase=0,goal=null,skip=null,veil=0,clock=0,paused=false,boost=false,sign=null,until=0;
   const pressed=new Set(),head=vec(),move=vec(),anchor=vec(),place=vec(),turn=new T.Quaternion(),up=vec(0,1,0),gaze=new T.Euler(0,0,0,'YXZ');
   function write(lines,seconds){
     sign?.material.map.dispose();sign?.material.dispose();sign?.geometry.dispose();sign?.removeFromParent();sign=null;
@@ -56,10 +56,10 @@ export function voyage({eye,scene,L,actions}){
     session=s;scene.add(rig);eye.add(dark,blinkers);
     eye.position.setScalar(0);eye.quaternion.identity();
     guided=true;boost=false;current=-1;veil=1;phase=2;clock=0;pressed.clear();
-    s.addEventListener('select',()=>{if(guided&&stops&&!goal)actions.seek(stops[(current+1)%stops.length].start+.01);});
+    s.addEventListener('select',()=>{if(guided&&stops&&!goal){skip=stops[(current+1)%stops.length].start+.01;goal=true;phase=1;}});
   }
   function end(){
-    session=null;write(null);eye.remove(dark,blinkers);rig.removeFromParent();
+    session=null;write(null);blinkers.material.uniforms.amount.value=0;blinkers.visible=false;eye.remove(dark,blinkers);rig.removeFromParent();
     rig.position.setScalar(0);rig.rotation.set(0,0,0);rig.updateMatrixWorld(true);
   }
   function mode(value){
@@ -94,9 +94,11 @@ export function voyage({eye,scene,L,actions}){
         if(flick&&!pressed.has(id)){
           pressed.add(id);
           head.copy(eye.position).applyQuaternion(rig.quaternion).add(rig.position);
+          anchor.sub(rig.position);
           rig.rotation.y-=Math.sign(x)*snap;rig.updateMatrix();
           rig.position.copy(head).sub(place.copy(eye.position).applyQuaternion(rig.quaternion));
-          anchor.copy(place).negate();
+          // A step taken in the room still counts after the turn.
+          anchor.add(rig.position);
         }else if(Math.abs(x)<.4)pressed.delete(id);
         if(!guided&&Math.abs(y)>.2&&!flick){
           rig.position.y-=(y-Math.sign(y)*.2)/.8*(boost?rush:cruise)*dt;moving=Math.max(moving,Math.abs(y));
@@ -116,11 +118,16 @@ export function voyage({eye,scene,L,actions}){
     if(phase===1){veil=Math.min(1,veil+dt/out);if(veil===1)phase=1.5;}
     else if(phase===1.5){
       veil=Math.min(1+hold/out,veil+dt/out);
-      if(veil>=1+hold/out){if(guided){arrive(t);if(clock<2)explain();}goal=null;phase=2;veil=1;}
+      if(veil>=1+hold/out){
+        // Jump in time only once it is dark.
+        if(guided){if(skip!==null)actions.seek(t=skip);arrive(t);if(clock<2)explain();}
+        goal=skip=null;phase=2;veil=1;}
     }else if(phase===2){veil=Math.max(0,veil-dt/into);if(!veil)phase=0;}
     steer(dt);
     if(guided&&!goal&&stops&&current>=0)rig.position.copy(spot(stops[current],t,place)).add(anchor);
-    dark.material.opacity=Math.min(1,veil);dark.visible=veil>.002;
+    // The battle ends in the dark, as on a screen.
+    const shade=Math.max(Math.min(1,veil),smoothstep(t,timeEnd-2.2,timeEnd-.1));
+    dark.material.opacity=shade;dark.visible=shade>.002;
     if(sign){
       const left=until-clock;sign.material.opacity=clamp(Math.min(left*1.6,1),0,1);
       if(left<=0)write(null);
@@ -128,7 +135,7 @@ export function voyage({eye,scene,L,actions}){
     rig.updateMatrixWorld(true);
   }
   function battle(w){
-    world=w;stops=null;current=-1;goal=null;
+    world=w;stops=null;current=-1;goal=skip=null;
     if(session){guided=true;veil=1;phase=2;}
   }
   return {begin,end,track,battle,get session(){return session;},

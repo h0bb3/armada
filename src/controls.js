@@ -84,7 +84,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     }
     $('shortcuts').append(row);
   }
-  $('help').onclick=()=>guide.showModal();
+  const explain=()=>{pilot.clear();guide.showModal();};
+  $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
   guide.addEventListener('click',e=>{
     const b=guide.getBoundingClientRect();
@@ -123,7 +124,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   const dir=vec();
   function change(value,explain=true){
     if(free===value)return;
-    free=value;pilot.clear(false);wake();
+    free=value;pilot.clear(!free);wake();
     $('free').setAttribute('aria-pressed',String(free));$('director').setAttribute('aria-pressed',String(!free));
     $('touch').hidden=!touch||!free;
     if(free){
@@ -163,7 +164,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       if(e.code==='Space')toggle();
       if(e.code==='KeyN')next();
       if(e.code==='Escape'){if(pilot.ship)pilot.leave();else change(false);}
-      if(e.key==='?')guide.showModal();
+      if(e.key==='?'){explain();return;}
     }
     pilot.key(e);
   });
@@ -187,7 +188,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   };
   function track(dt,immersive){
     if(immersive){xr.track(dt,t);return false;}
-    pilot.time(t);pilot.pad(dt);
+    pilot.time(t);if(!guide.open)pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
     pilot.fly(dt);
     if(pilot.ship){home.hidden=true;return false;}

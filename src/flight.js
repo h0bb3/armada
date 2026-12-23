@@ -8,16 +8,18 @@ const curve=x=>Math.abs(x)<.14?0:Math.sign(x)*((Math.abs(x)-.14)/.86)**1.6;
 export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   const keys=new Set(),angles=new T.Euler(0,0,0,'YXZ'),pointers=new Map();
   const vel=vec(),intent=vec(),dir=vec(),slide=vec(),offset=vec();
-  let speed=49,joy=-1,jx=0,jy=0,lift=0,boost=false,moved=0,tap=null,pinch=0,middle=null;
+  let speed=49,joy=-1,jx=0,jy=0,boost=false,gx=0,gy=0,gz=0,fast=false,moved=0,tap=null,pinch=0,middle=null;
   let ship=null,range=0,arrive=1,start=vec(),turned=new T.Quaternion(),world;
+  const rising=new Map();
   const held=code=>keys.has(code)?1:0;
   // A drag that started under the director carries on in free flight.
   function clear(all=true){
     if(all){pointers.clear();pinch=0;middle=null;}
-    joy=-1;jx=jy=lift=0;boost=false;keys.clear();vel.setScalar(0);
+    joy=-1;jx=jy=gx=gy=gz=0;boost=fast=false;keys.clear();rising.clear();vel.setScalar(0);
     joystick.firstChild.style.transform='';
   }
-  function leave(){ship=null;}
+  // Let go where the camera is, also halfway through the glide to a ship.
+  function leave(){if(ship&&arrive<1)take();ship=null;}
   function take(){angles.setFromQuaternion(eye.quaternion,'YXZ');angles.z=0;ship=null;}
   const live=u=>u.arrive<now&&now<Math.min(u.depart??Infinity,u.die+6);
   let now=0;
@@ -108,8 +110,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   joystick.onpointermove=stick;
   joystick.onlostpointercapture=()=>{joy=-1;jx=jy=0;boost=false;joystick.firstChild.style.transform='';};
   for(const [el,val] of rise){
-    el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);lift=val;};
-    el.onlostpointercapture=()=>{lift=0;};
+    el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);rising.set(el,val);};
+    el.onlostpointercapture=()=>{rising.delete(el);};
   }
   const motion=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   function key(e){
@@ -125,7 +127,6 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   }
   // The standard mapping, as on Xbox and PlayStation pads.
   const down=new Set();
-  let gx=0,gy=0,gz=0,fast=false;
   function pad(dt){
     gx=gy=gz=0;fast=false;
     const g=[...navigator.getGamepads?.()??[]].find(p=>p?.connected&&p.mapping==='standard');
@@ -168,7 +169,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     intent.set(held('KeyD')+held('ArrowRight')-held('KeyA')-held('ArrowLeft')+jx+gx,0,
       held('KeyS')+held('ArrowDown')-held('KeyW')-held('ArrowUp')+jy+gy);
     intent.applyQuaternion(eye.quaternion);
-    intent.y+=held('KeyE')-held('KeyQ')+lift+gz;
+    intent.y+=held('KeyE')-held('KeyQ')+gz;
+    for(const val of rising.values())intent.y+=val;
     intent.clampLength(0,1).multiplyScalar(speed*(boost||fast||held('ShiftLeft')||held('ShiftRight')?4.2:1));
     vel.lerp(intent,1-Math.exp(-7*dt));
     eye.position.addScaledVector(vel,dt).clampLength(0,1650);

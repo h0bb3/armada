@@ -24,7 +24,7 @@ MOCK="""
         const a=window.turn||0,c=Math.cos(a),s=Math.sin(a);
         const views=[-.032,.032].map(x=>({
           eye:x<0?'left':'right',
-          transform:{matrix:new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,.3+x*c,.1,-.2-x*s,1])},
+          transform:{matrix:new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,.3+x*c,.1,-.2-x*s-(window.step||0),1])},
           projectionMatrix:new Float32Array([1.13,0,0,0,0,1.13,0,0,0,0,-1.000036,-1,0,0,-.320006,0])
         }));
         fn(time,{session:this,getViewerPose:()=>({views})});
@@ -80,9 +80,16 @@ def main():
         assert p.evaluate(aim)>.9,p.evaluate(aim)
         # The trigger goes to the next stop behind a dark blink.
         p.evaluate('window.turn=.5');p.wait_for_timeout(80)
-        p.evaluate("session.dispatchEvent(new Event('select'))")
+        p.evaluate('''()=>{const old=armada.stats.t;window.leap=null;(function watch(){
+          const s=probe();if(armada.stats.t-old>2){leap=s.veil;return}requestAnimationFrame(watch)})();session.dispatchEvent(new Event('select'))}''')
         p.wait_for_function('probe().veil===1');p.wait_for_function('probe().veil===0');c=look()
         assert c['current']==a['current']+1 and far(a,c)>20 and p.evaluate(aim)>.9,(c,p.evaluate(aim))
+        assert p.evaluate('leap')>=.9,'time jumped in full view'
+        # A turn in place keeps the step the visitor took in the room.
+        p.evaluate('window.step=.5');p.wait_for_timeout(120);a=look()
+        p.evaluate('stick(1,1,0)');p.wait_for_timeout(120);p.evaluate('stick(1,0,0)');p.wait_for_timeout(60);c=look()
+        assert abs(a['yaw']-c['yaw'])>.5 and far(a,c)<4.5*(c['t']-a['t'])+.03,(a,c)
+        p.evaluate('window.step=0')
         # Pause and go on.
         tap(1,4);a=look();p.wait_for_timeout(300);assert look()['t']==a['t'];tap(1,4)
         # The left stick takes over. The right stick turns in steps, on the spot.

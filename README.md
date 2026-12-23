@@ -27,7 +27,7 @@ Click the sound button or press M to hear the battle. Fighter engines flare on l
 
 On touch devices, use the left stick for movement, drag the view to turn and use the right buttons for altitude. Drag past the stick rim to boost, pinch to move closer and double-tap a ship to follow it. Tap the return button if you leave the battle behind.
 
-A gamepad works at once. The sticks fly and look, the triggers change altitude and the shoulder buttons boost. A follows a ship, X picks the next one, Y switches between director and free flight and Start pauses.
+A gamepad works at once. The sticks fly and look, the triggers change altitude and the shoulder buttons boost. A follows a ship, X starts the next battle, Y switches between director and free flight and Start pauses.
 
 On compatible WebXR devices a VR button starts a guided tour of nine to eleven stops, each with the action straight ahead. The view drifts slowly along with its subject and never turns by itself, so you are free to look anywhere. It fades to black between stops. Pull the trigger for the next stop. Push the left stick to fly where you look, turn in steps with the right stick, and press B to rejoin the tour or A to pause. Headset performance and comfort still need testing on physical hardware.
 
