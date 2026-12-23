@@ -102,8 +102,15 @@ def main():
         p.evaluate('armada.next("lyra")')
         p.wait_for_function('armada.stats.mode==="xr"&&armada.stats.seed==="lyra"&&probe().stops>7&&probe().veil===0')
         assert p.evaluate(aim)>.9
+        # Take the headset off in the middle of a blink, then come back.
+        p.evaluate("session.dispatchEvent(new Event('select'))");p.wait_for_timeout(80)
         p.evaluate('session.end()')
-        p.wait_for_function('armada.stats.mode==="dawn"')
+        p.wait_for_function('!["xr","free"].includes(armada.stats.mode)')
+        p.evaluate("document.querySelector('#xr').click()")
+        p.wait_for_function('armada.stats.mode==="xr"&&probe().current>=0&&probe().veil===0',timeout=15000)
+        assert look()['guided'] and p.evaluate(aim)>.9
+        p.evaluate('session.end()')
+        p.wait_for_function('!["xr","free"].includes(armada.stats.mode)')
         assert not errors,errors
         print('Two eyes, guided tour, blink, skip, pause, flight, snap turn, new battle and desktop return passed.')
         browser.close()

@@ -55,7 +55,7 @@ export function voyage({eye,scene,L,actions}){
   function begin(s){
     session=s;scene.add(rig);eye.add(dark,blinkers);
     eye.position.setScalar(0);eye.quaternion.identity();
-    guided=true;boost=false;current=-1;veil=1;phase=2;clock=0;pressed.clear();
+    guided=true;boost=false;current=-1;goal=skip=null;veil=1;phase=2;clock=0;pressed.clear();
     s.addEventListener('select',()=>{if(guided&&stops&&!goal){skip=stops[(current+1)%stops.length].start+.01;goal=true;phase=1;}});
   }
   function end(){
