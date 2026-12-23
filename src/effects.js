@@ -593,7 +593,7 @@ export function effects(scene,w,randomMap,small=false) {
     const u=e.target,age=t-e.t,ram=e.kind==='ram',L=Math.min(u.length,e.gun.length*2.2);
     if(t>=u.die)return;
     if(e.shield&&age<shieldLife(e.shield))field.add(u,e,e.shield,e.shield.local,e.shield.local,age,false);
-    if(e.shield?.deflect||removed(u,e.hit.localB,t))return;
+    if(e.shield?.deflect||swallowed(u,e.hit.localB,e.t)||removed(u,e.hit.localB,t))return;
     transform(u,e.hit.localB,anchor);normal.copy(e.hit.normalB).applyQuaternion(u.rot);
     if(!ram){
       // Loose plating and sparks along the side that faced the blast.

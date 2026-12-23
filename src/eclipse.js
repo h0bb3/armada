@@ -90,6 +90,7 @@ export function battleEvents(world){
       add(e.t,'shield',e.target,{e});
       if(e.shield.collapse)add(e.t,'collapse',e.target,{e});
     }
+    if(e.hit&&swallowed(e.target,e.hit.localB,e.t))continue;
     if(e.kind==='ram')add(e.t,'ram',e.target,{e,radius:Math.min(e.target.length,e.gun.length*2.2)*.3*e.power});
     else if(!e.shield?.deflect&&e.power>.2)add(e.t,'buffet',e.target,{e,radius:e.target.length*.12*e.power});
   }
