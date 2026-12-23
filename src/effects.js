@@ -113,9 +113,10 @@ void main(){
 // A plume: gas from a narrow mouth that spreads and thins out. The part of the
 // taper above two is the width of the mouth as a share of the far end.
 const plumeFrag=ribbonFrag.replace('  float line=',`  if(vTaper>1.5){
-    float mouth=vTaper-2.,s=mouth+(1.-mouth)*pow(x,.72),q=y/s;
+    // Multisampling reads a little outside the ribbon.
+    float k=clamp(x,0.,1.),mouth=clamp(vTaper-2.,.01,1.),s=mouth+(1.-mouth)*pow(k,.72),q=y/s;
     float gas=(exp(-q*q*2.6)+.5*exp(-q*q*11.))*(1.-smoothstep(.72,1.,y));
-    gl_FragColor=vec4(vInk*gas*(1.-x)*(1.-x)*mix(1.,mouth/s,.62)*smoothstep(0.,.02,x),1.);
+    gl_FragColor=vec4(vInk*gas*(1.-k)*(1.-k)*mix(1.,mouth/s,.62)*smoothstep(0.,.02,k),1.);
     return;
   }
   float line=`);
