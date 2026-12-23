@@ -3,6 +3,8 @@ import {styles} from './styles.js';
 import {breach,moveBow} from './breach.js';
 import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
+import {careful,sway,traffic} from './traffic.js';
+import {aftermath} from './aftermath.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
@@ -35,7 +37,7 @@ const hot=['#ff9b60','#ed805d','#ffb46f','#ff7654','#f0844f'];
 const glass=['#b58cff','#7df0b4','#ef86e8','#a6f279','#8f9bff'];
 // Links from before the third fleet keep their two styles. New battles carry
 // a mark in the seed and draw their pair from all three.
-const marked=/^2-/;
+const marked=/^[23]-/;
 export function stylePair(seed){
   if(!marked.test(seed))return null;
   const c=random(seed+'/styles'),pair=c.pick([[0,1],[0,2],[0,2],[1,2],[1,2]]);
@@ -43,7 +45,7 @@ export function stylePair(seed){
   return {pair:turn?[pair[1],pair[0]]:pair,light};
 }
 export function nextSeed(){
-  return '2-'+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
+  return '3-'+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
 export const timeEnd = 172;
 export const finale = 157;
@@ -241,10 +243,11 @@ export function makeWorld(seed) {
       }
     }
   }
-  separateFormations(world.ships);
+  if(careful(seed))traffic(world);else separateFormations(world.ships);
   planGravity(world);
   world.kills.sort((a,b)=>a.die-b.die);
   setupFailures(world);
+  aftermath(world,random(seed+'/aftermath'));
   planFlights(world);
   world.events=salvos(world);
   emitGravity(world);
@@ -268,14 +271,25 @@ export function course(ship,t,p=ship.pos) {
   p.x += s*(at*rate+Math.sin(a)*5);
   p.z -= s*(at*rate*Math.sin(yaw)+8*Math.cos(a));
   p.y += Math.sin(a*1.14)*6;
+  const lean=ship.lane?sway(ship,t,p,velocity):null;
   if(p===ship.pos){
-    ship.rot.setFromEuler(orientation.set(.035*Math.cos(a)+steering.bank,yaw+(s<0?Math.PI:0)+.1*Math.sin(a)+steering.yaw,.045*Math.sin(a*1.14)));
+    orientation.set(.035*Math.cos(a)+steering.bank,yaw+(s<0?Math.PI:0)+.1*Math.sin(a)+steering.yaw,.045*Math.sin(a*1.14));
+    if(lean){
+      orientation.x+=lean.bank;orientation.y+=lean.yaw;
+      if(lean.charge){
+        // A ship that has lost its helm runs nose first into the crash.
+        const turn=Math.atan2(-velocity.z,velocity.x)-orientation.y;
+        orientation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*lean.charge;
+        orientation.z+=(Math.atan2(velocity.y,Math.hypot(velocity.x,velocity.z))-orientation.z)*lean.charge;
+      }
+    }
+    ship.rot.setFromEuler(orientation);
   }
   return p;
 }
 export function driftShip(ship,t){
   course(ship,Math.min(t,ship.die));
-  if(t>ship.die&&!ship.breakup?.core)ship.pos.addScaledVector(ship.vel,t-ship.die);
+  if(t>ship.die&&!ship.breakup?.core)ship.pos.addScaledVector(ship.wake??ship.vel,t-ship.die);
 }
 // four horizontal separating axes, accounting for both ships' changing yaw.
 // The offset is constant for the entire encounter, even when seeking.
@@ -407,7 +421,10 @@ function planFlights(w){
       forward.subVectors(pointB,pointA).clampLength(0,10);
       u.avoid*=.93;u.dodge*=.75;
       let victim=null;
-      for(const s of w.ships){
+      for(const b of w.blasts??[])if(t>=b.t&&t<b.t+.5&&t-u.arrive>2&&spot.distanceTo(b.u.pos)<b.reach*.62){
+        victim=b.u;u.scorched=true;break;
+      }
+      if(!victim)for(const s of w.ships){
         const l=s.length;
         if(spot.distanceToSquared(s.pos)>(l*.84+36)**2)continue;
         if(s===u.row.home&&t-u.arrive<1.6)continue;
@@ -465,7 +482,9 @@ function planFlights(w){
         }
       }
       if(victim){
-        u.die=t;u.collision=true;
+        u.die=t;
+        if(u.scorched){u.pos.copy(spot);spot.toArray(u.path,k*3);active.push(u);continue;}
+        u.collision=true;
         w.collisions.push({t,other:victim,u,pos:spot.clone(),velocity:forward.clone().multiplyScalar(steps)});
       }
       u.pos.copy(spot);spot.toArray(u.path,k*3);active.push(u);
@@ -528,8 +547,11 @@ function salvos(w) {
     }
   }
   for(const target of w.kills){
-    const gun = w.fleets[1-target.f.side].ships.find(u=>u.arrive+2<target.die-2&&u.die>target.die);
-    if(gun) events.push({t:target.die-(gun.f.family?1.31:.56),end:target.die,gun,target,
+    if(target.felled==='blast')continue;
+    // A ship about to run wild takes the shot that costs it the helm.
+    const last=target.ram?.from??target.die;
+    const gun = w.fleets[1-target.f.side].ships.find(u=>u.arrive+2<last-2&&u.die>target.die);
+    if(gun) events.push({t:last-(gun.f.family?1.31:.56),end:last,gun,target,
       kind:gun.f.family?'lance':'rail',side:1,at:0,bias:.1,kill:true});
   }
   return events.filter(e=>e.kill||!events.some(k=>k.kill&&e.gun===k.gun&&e.end+.55>k.t&&e.t<k.end+.55))
@@ -592,7 +614,7 @@ function batteries(w){
   const destination=vec(),p=vec(),dir=vec();
   const crashes=new Set(w.collisions.flatMap(c=>[c.u,c.other]));
   for(const victim of w.fighters){
-    if(!isFinite(victim.die)||crashes.has(victim))continue;
+    if(!isFinite(victim.die)||crashes.has(victim)||victim.scorched)continue;
     const t=victim.die-.59;fly(victim,victim.die,destination);
     let score=-Infinity,pilot=null;
     for(const row of w.fleets[1-victim.f.side].squadrons){

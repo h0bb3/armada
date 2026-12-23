@@ -1,0 +1,174 @@
+import {MathUtils,Vector3} from 'three';
+import {course,driftShip,timeEnd} from './world.js';
+import {makeFracture} from './fracture.js';
+import {clearance} from './traffic.js';
+const {clamp}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
+
+// What happens when ships fail to keep apart, and to those beside a hull
+// that blows up. Decided once, after the losses are known and before anyone
+// aims, so that picture, sound and shields share it. An impact has the shape
+// of a shot, with the culprit as its gun.
+const keel=vec(),deck=vec(),keelB=vec(),deckB=vec(),toward=vec();
+export function gapBetween(a,b,t,out=toward){
+  driftShip(a,t);driftShip(b,t);
+  return clearance(a,a.pos,keel.set(1,0,0).applyQuaternion(a.rot),deck.set(0,1,0).applyQuaternion(a.rot),
+    b,b.pos,keelB.set(1,0,0).applyQuaternion(b.rot),deckB.set(0,1,0).applyQuaternion(b.rot),out);
+}
+const present=(u,t)=>t>u.arrive+.3&&t<Math.min(u.die,u.depart);
+const mass=u=>u.length**2.4;
+function impact(w,kind,t,target,by,from,power,extra){
+  const inv=target.rot.clone().invert(),local=from.clone().sub(target.pos).applyQuaternion(inv).divideScalar(target.length);
+  const e={kind,t,end:t,target,gun:by,at:clamp(local.x,-.4,.4),bias:0,side:1,power,from:null,source:from.clone(),impact:true,...extra};
+  w.impacts.push(e);
+  return e;
+}
+// Off-centre blows turn the hull as well as moving it.
+function shove(u,t,push,at,tau){
+  const arm=at.clone().sub(u.pos).applyQuaternion(u.rot.clone().invert()).divideScalar(u.length);
+  const own=push.clone().applyQuaternion(u.rot.clone().invert()),speed=push.length();
+  (u.shoves??=[]).push({t,push,tau,yaw:clamp((arm.z*own.x-arm.x*own.z)*4/u.length,-.3,.3),
+    roll:clamp((own.z*.5+arm.z*own.y)*6/u.length+Math.sign(own.z||1)*speed/u.length*.6,-.34,.34)});
+}
+
+export function aftermath(w,r){
+  w.impacts=[];w.blasts=[];w.rams=[];
+  if(!w.ships[0].lane)return;
+  const held=new Set([w.gravityTarget,w.gravity?.gun,...w.gravity?.victims??[],...w.wells.map(f=>f.source)]);
+  planRams(w,r,held);
+  shockwaves(w,r,held);
+  contacts(w);
+  w.kills.sort((a,b)=>a.die-b.die);
+  w.impacts.sort((a,b)=>a.t-b.t);
+}
+
+// Some of the ships that are lost anyway lose the helm first and run into
+// another hull, preferably an enemy, along a path that is free.
+function planRams(w,r,held){
+  const chances=[.8,.4],delta=vec(),end=vec(),q=vec();
+  for(const chance of chances){
+    if(r()>chance)continue;
+    let best=null;
+    for(const a of w.kills){
+      const T=a.die;
+      if(a.rank>3||a.breach||a.failure==='core'||held.has(a)||a.ram||T<w.firstShot+17||T>w.finale-8||T<a.arrive+14)continue;
+      if(a.systems&&a.systems.drive.down<T||w.rams.some(o=>Math.abs(o.to-T)<16||o.b===a))continue;
+      // Nothing else may hold the camera at that moment.
+      if(w.wells.some(f=>T>f.t-8&&T<f.t+10)||(w.highlights??[]).some(h=>T>h.t-6&&T<h.end+7))continue;
+      for(const b of w.ships){
+        if(b===a||b.rank<Math.max(2,a.rank)||held.has(b)||!present(b,T-10)||b.die<T+7||b.depart<T+7)continue;
+        gapBetween(a,b,T,toward);
+        // The bow stops at the plating, not at the middle of the target.
+        const side=toward.clone().negate();
+        end.copy(b.pos);
+        const reach=b.length*Math.max(.12,Math.hypot(side.y*.1,(1-Math.abs(side.y))*(b.f.family===1?.24:.17)))+a.length*.4;
+        q.set(1,0,0).applyQuaternion(b.rot);
+        const along=clamp(a.pos.clone().sub(b.pos).dot(q),-.3*b.length,.3*b.length);
+        end.addScaledVector(q,along).addScaledVector(side.addScaledVector(q,-side.dot(q)).normalize(),reach);
+        delta.subVectors(end,a.pos);
+        const far=delta.length(),limit=[0,210,150,95][a.rank];
+        if(far>limit||far<18)continue;
+        const score=b.rank*.8+(b.f===a.f?0:1.3)+a.rank*.6-far/limit*1.4+r()*.8;
+        if(best&&score<=best.score)continue;
+        const ram={from:T-9.5,to:T,delta:delta.clone(),target:b};
+        a.ram=ram;
+        let clear=true;
+        for(let s=T-8;s<T-.2&&clear;s+=.6){
+          for(const o of w.ships){
+            if(o===a||o===b||s<o.arrive||s>Math.min(o.depart,o.die+12))continue;
+            if(gapBetween(a,o,s)<3){clear=false;break;}
+          }
+          if(clear&&s<T-1.6&&gapBetween(a,b,s)<1)clear=false;
+        }
+        delete a.ram;
+        if(clear)best={score,a,b,ram};
+      }
+    }
+    if(!best)continue;
+    const {a,b,ram}=best,T=ram.to;
+    a.ram=ram;a.felled='ram';a.failure='magazine';makeFracture(a,r);
+    driftShip(b,T);driftShip(a,T);
+    const run=a.vel.clone(),ratio=mass(a)/(mass(a)+mass(b));
+    // The wreck stays with the hull it struck.
+    a.wake=b.vel.clone().lerp(run,.16);
+    const bow=vec(.46,0,0).multiplyScalar(a.length).applyQuaternion(a.rot).add(a.pos);
+    const push=run.clone().sub(b.vel).multiplyScalar(Math.max(.05,ratio)).clampLength(0,9);
+    impact(w,'ram',T,b,a,a.pos,1,{contact:bow});
+    shove(b,T,push,bow,4.2);
+    w.rams.push({a,b,from:ram.from,to:T});
+    held.add(a);held.add(b);
+  }
+}
+
+// A hull that blows up drains the shields around it, shoves its neighbours
+// and can take a small ship with it, which then does the same.
+const reachOf=u=>u.length*[0,1.5,1.35,1.2,1.1][u.rank];
+function shockwaves(w,r,held){
+  const queue=[...w.kills].sort((a,b)=>a.die-b.die),lost=w.ships.length;
+  let chained=0;
+  const spare=w.fleets.map(f=>f.ships.filter(u=>u.die<timeEnd).length);
+  for(let i=0;i<queue.length;i++){
+    const k=queue[i],T=k.die;
+    if(k.failure==='core')continue;
+    const reach=reachOf(k);
+    w.blasts.push({t:T,u:k,reach});
+    for(const u of w.ships){
+      if(u===k||!present(u,T+.1))continue;
+      const gap=Math.max(0,gapBetween(k,u,T));
+      if(gap>reach)continue;
+      const near=1-gap/reach,force=near**1.35*Math.min(1,(k.length/u.length)**.8);
+      if(force<.07)continue;
+      const at=T+.12+gap/(reach*1.5),away=toward.clone();
+      const rammed=k.ram?.target===u;
+      const from=k.pos.clone();
+      if(!rammed)impact(w,'blast',at,u,k,from,force,{drain:20+190*force});
+      if(!rammed)shove(u,at,away.multiplyScalar(11*force*Math.sqrt(Math.min(1.6,k.length/u.length))),from,3.1);
+      const late=at+.5+r()*1.9;
+      if(u.rank<3&&u.rank<=k.rank&&!u.ram&&!held.has(u)&&chained<3&&force>.42&&r()<.62&&late<u.die-1&&late<w.finale-3&&
+        spare[u.f.side]<u.f.ships.length*.8&&late>u.arrive+4){
+        const e=w.impacts.at(-1);e.breaks=true;
+        fell(w,u,late,r);chained++;spare[u.f.side]++;
+        queue.push(u);queue.splice(i+1,Infinity,...queue.slice(i+1).sort((a,b)=>a.die-b.die));
+      }
+    }
+  }
+}
+// Bring a loss forward, and hand over the duties the ship had after it.
+function fell(w,u,t,r){
+  u.die=t;u.depart=Infinity;u.felled='blast';u.failure='magazine';
+  if(!w.kills.includes(u))w.kills.push(u);
+  makeFracture(u,r);
+  w.raids=w.raids.filter(e=>!(e.target===u&&e.end>t));
+  for(const e of w.raids)if(e.gun===u&&e.end>t-1){
+    const other=u.f.ships.find(s=>s!==u&&s.arrive+1<e.t&&s.die>e.end+1&&(s.systems?.guns.down??Infinity)>e.end);
+    if(other)e.gun=other;
+  }
+}
+
+// Ships without engines, and wrecks, can still drift into someone. Both
+// hulls take the blow and leave the place of contact.
+function contacts(w){
+  const ships=w.ships,open=new Map(),step=.5;
+  for(let t=w.firstShot;t<w.finale+4;t+=step)for(let i=1;i<ships.length;i++)for(let j=0;j<i;j++){
+    const a=ships[i],b=ships[j],key=i*1000+j;
+    if(t<a.arrive+1||t<b.arrive+1||t>Math.min(a.depart,b.depart)||t>=a.die&&t>=b.die||t>Math.min(a.die,b.die)+14||(open.get(key)??-9)>t)continue;
+    if(a.ram?.target===b||b.ram?.target===a)continue;
+    driftShip(a,t);driftShip(b,t);
+    if(a.pos.distanceTo(b.pos)>.55*(a.length+b.length))continue;
+    const deep=-gapBetween(a,b,t);
+    if(deep<.02*(a.length+b.length))continue;
+    const n=toward.clone(),spot=a.pos.clone().lerp(b.pos,a.length/(a.length+b.length));
+    const wreck=t>=a.die||t>=b.die,share=t>=a.die?0:t>=b.die?1:mass(b)/(mass(a)+mass(b));
+    // Look ahead: the push has to be enough for the whole encounter.
+    let need=deep;
+    for(let s=t+1;s<t+12;s+=1)need=Math.max(need,-gapBetween(a,b,s));
+    need=Math.min(need+4,40);
+    driftShip(a,t);driftShip(b,t);
+    const speed=a.vel.distanceTo(b.vel),power=clamp(.3+speed*.05+Math.min(a.length,b.length)/300,.3,.9);
+    for(const [u,o,part,sign] of [[a,b,share,-1],[b,a,1-share,1]]){
+      if(t>=u.die||!part)continue;
+      impact(w,'ram',t,u,o,o.pos,power*(wreck?.7:1),{contact:spot,scrape:true});
+      shove(u,t,n.clone().multiplyScalar(sign*part*need/2.4),spot,3);
+    }
+    open.set(key,t+13);
+  }
+}
