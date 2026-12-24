@@ -414,10 +414,10 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const core=u.failure==='core',fuel=u.failure==='fuel',drive=u.failure==='drive';
     // Leave the swelling hull in sight behind the fire.
     const heavy=!!u.breakup?.bent;
-    // Glass parts early, so its fire has to clear sooner.
-    const veil=heavy&&u.breakup.bent.give<1?.62:1;
     // A shorter ship is through it sooner, and burning fuel must not hide it.
     const brief=heavy&&u.rank===3;
+    // Glass parts early, so its fire has to clear sooner.
+    const veil=heavy&&u.breakup.bent.give<1?.62:brief?.8:1;
     const end=core?1.32:brief?(fuel?3.6:2.9):fuel?6.6:large?3.7:4.6;
     const f=clamp(time/end,0,1);
     const radius=L*(large?.34:2.35);

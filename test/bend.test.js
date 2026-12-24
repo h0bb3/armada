@@ -6,6 +6,7 @@ import {makeWorld,stepWorld} from '../src/world.js';
 import {movePart} from '../src/fracture.js';
 import {bends,carried,deform,refine} from '../src/bend.js';
 import {dress} from '../tools/wrecks.mjs';
+import {equip,scraps} from '../tools/cuts.mjs';
 
 const worlds=['5-0011','5-0005'].map(makeWorld);
 const flagship=w=>w.kills.find(u=>u.rank===4);
@@ -88,4 +89,12 @@ test('the finer hull covers the same surface, without gaps and with whole marks'
   assert.ok(fine.attributes.zone.array.every(z=>marks.has(z)));
   const tear=fine.attributes.tear.array;
   for(let i=3;i<tear.length;i+=4)assert.ok(tear[i]>=0&&tear[i]<128);
+});
+test('the camera never flashes past a shot when large ships fall close together',()=>{
+  // Two ships fall .26 s apart in 6-0006, and in 6-0014 an attack ends .13 s
+  // before a cut.
+  for(const seed of ['6-0006','6-0014']){
+    const w=equip(seed);
+    for(const aspect of [1.78,.46])assert.deepEqual(scraps(w,aspect),[],seed);
+  }
 });

@@ -5,7 +5,7 @@ import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
 import {movePart} from './fracture.js';
-import {bends} from './bend.js';
+import {bends,lines} from './bend.js';
 import {fired,transform,strikePoint,hides} from './fireControl.js';
 
 const blur=`
@@ -647,6 +647,34 @@ export function director(w) {
   let span=0;
   const cuts=segments.map(s=>s.start);
   const shots=segments.map(s=>s.shot);
+  // Which falling ship the camera is with. From 6- on every such shot is
+  // planned: two that fall together share one, and no scrap of a shot is left
+  // before or after.
+  const falls=w.kills.filter(m=>m.rank>=3).map(ship=>({ship,from:ship.die-2.75,to:ship.die+watched(ship),turn:0}));
+  if(lines(w.seed)){
+    falls.sort((a,b)=>a.ship.die-b.ship.die);
+    for(let i=1;i<falls.length;i++){
+      const last=falls[i-1],next=falls[i],die=next.ship.die;
+      if(last.ship.breakup?.bent)last.to=Math.min(last.to,Math.max(last.ship.die+3.45,die-.8));
+      if(next.ship.rank<4&&last.to>die+.6)falls.splice(i--,1);
+      else next.from=Math.max(next.from,last.to);
+    }
+    // An attack has a view of its own inside a shot, and some shots go first.
+    const first=new Set(['ram','wreck','heavy','gravity','opening']);
+    const edges=[...cuts,...choices.flatMap(c=>c.raid?[c.raid.t,c.raid.end+3.5]:[])].sort((a,b)=>a-b);
+    falls.forEach((f,i)=>{
+      if(f.ship.rank===4)return;
+      const next=falls[i+1]?.from??Infinity;
+      for(const c of edges)if(c>f.to&&c<f.to+1.2)f.to=c;
+      if(next<f.to+1.2)f.to=next;
+      const before=edges.findLast(c=>c<f.from),over=cuts.findIndex(c=>c>f.from&&c<f.from+1);
+      if(over>=0&&first.has(shots[over]))f.from=cuts[over];
+      else if(f.from-before<1&&!(falls[i-1]?.to>before))f.from=before;
+      // The same planet behind every death is dull.
+      f.turn=[0,.75,-.6][i%3];
+    });
+  }
+  const fall=t=>falls.find(f=>t>f.from&&t<f.to);
   for(const seg of segments){
     if(seg.shot==='ram')clearRam(seg);
     if(seg.shot==='wreck')clearWreck(seg);
@@ -661,7 +689,7 @@ export function director(w) {
     const flagship=fleet.ships[0],foe=enemy.ships[0];
     const narrow=clamp((1.32-camera.aspect)*1.02,0,1);
     let roll=opts.bank,fov=48;
-    const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+watched(m));
+    const falling=fall(t),kill=falling?.ship;
     const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
     let mode=shot;
     if(t>=departStart){
@@ -787,7 +815,7 @@ export function director(w) {
       const ship=kill||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
       const len=ship.length*(1+.72*narrow);
-      const yaw=(.28+a*.085)*(ship.f.sign);
+      const yaw=(.28+a*.085+(falling?.turn??0))*(ship.f.sign);
       // A flagship that tears slowly stays together. Move in instead of back.
       const slow=!!ship.breakup?.bent,near=slow?1-.2*(1-narrow)*smoothstep(a,.7,3.6):1;
       p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
@@ -875,15 +903,15 @@ export function director(w) {
     const seg=segments[i];
     // The last two shots from 5- on are already placed clear of hulls.
     if(seg.sway)return 0;
-    const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+watched(s)):null;
+    const m=mode==='fall'?fall(t)?.ship:null,held=m&&falls.find(f=>f.ship===m);
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
     const final=mode==='fall'&&seg.shot==='end';
     const key=well?'gravity':final?'end':m?'fall'+m.id:mode+i;
     const aspect=clamp((1.32-camera.aspect)*1.02,0,1);
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
-    const a=well?well.t-2.199:final?seg.start:m?m.die-2.749:seg.start;
-    const b=well?well.t+7.25:final?seg.end:m?m.die+watched(m):seg.end;
+    const a=well?well.t-2.199:final?seg.start:m?held.from+.001:seg.start;
+    const b=well?well.t+7.25:final?seg.end:m?held.to:seg.end;
     const barriers=[];
     for(let s=a;s<b;s+=.16){
       for(const u of w.ships)driftShip(u,s);

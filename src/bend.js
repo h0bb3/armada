@@ -8,7 +8,8 @@ import {BufferAttribute,BufferGeometry} from 'three';
 // The idea and the numbers come from h0bb3/deform-lab.
 export const bends=seed=>/^[56]-/.test(seed);
 // Battles marked "6-": the ships of the line, half as long, bend as well.
-export const yields=(w,u)=>u.rank===4?bends(w.seed):u.rank===3&&/^6-/.test(w.seed)&&!u.breach&&!u.breakup.core;
+export const lines=seed=>/^6-/.test(seed);
+export const yields=(w,u)=>u.rank===4?bends(w.seed):u.rank===3&&lines(w.seed)&&!u.breach&&!u.breakup.core;
 const {exp,sin,cos,sqrt,abs,hypot,min,max}=Math;
 const smooth=(x,a,b)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 
