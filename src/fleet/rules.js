@@ -1,4 +1,4 @@
-import {cards,campaign,topLevel,upgradeCost,enemyFleet} from './cards.js';
+import {cards,campaign,done,upgradeCost,enemyFleet} from './cards.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -36,7 +36,7 @@ export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
 export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
 export function lift(g,row,i){g[row][i]=null;}
-export function price(g,c){return c.level>=topLevel?Infinity:upgradeCost(c.kind,c.level);}
+export function price(g,c){return done(c.kind??'flagship',c.level)?Infinity:upgradeCost(c.kind,c.level);}
 export function upgrade(g,c){
   const cost=price(g,c);
   if(g.scrap<cost)return false;
@@ -70,6 +70,21 @@ export function rewards(g,n,rng=Math.random){
   return {level,picks:[ships,modules]};
 }
 export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);
+// A saved fleet may only hold what the rules allow. Anything else goes back
+// to the hand.
+export function mend(g){
+  const seen=new Set(),known=id=>{const c=card(g,id);if(!c||!cards[c.kind]||seen.has(id))return null;seen.add(id);return c;};
+  g.cards=g.cards.filter(c=>cards[c.kind]);
+  const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
+  modules(g.flag,cards.flagship.slots);
+  let left=command(g);
+  for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
+    const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
+    if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)||def.cost>left){g[row][i]=null;continue;}
+    left-=def.cost;modules(s,def.slots??0);
+  }
+  return g;
+}
 // The fleet picks up scrap while you are away.
 export const rate=g=>g.best?3+2*g.best:0;
 export const limit=8;

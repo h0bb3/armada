@@ -19,7 +19,7 @@ export const cards={
   armour:{type:'module',name:'Armour',rarity:1,tag:'+{n}% hull',n:45,
     text:'{n}% more hull.'},
   engines:{type:'module',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
-    text:'Dodges {n}% of all shots.'},
+    text:'Dodges {n}% of shots. Arcs, drones and black holes still hit.'},
   loader:{type:'module',name:'Autoloader',rarity:2,tag:'+{n}% fire rate',n:40,
     text:'Every weapon on the ship fires {n}% faster.'},
   repair:{type:'module',name:'Repair crew',rarity:2,tag:'+{n} hull/s',n:11,
@@ -57,6 +57,8 @@ export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);
   return {hp:Math.round(c.hp*k*(c.craft??1)),dmg:c.dmg*k,dps:Math.round(c.dmg*k/c.every)};
 }
+// A module that cannot get any better is done, whatever its level.
+export const done=(kind,level)=>level>=topLevel||!!cards[kind].n&&amount(kind,level+1)<=amount(kind,level);
 export const upgradeCost=(kind,level)=>Math.round([0,10,16,26][cards[kind].rarity??2]*1.75**(level-1));
 
 // The ten battles. Each is a fleet that asks for something new. After the

@@ -22,13 +22,15 @@ test('the picture tells the same battle as the numbers',()=>{
     assert.equal(w.kills.length,lost,'no ship is lost that the numbers did not lose');
     for(const u of w.ships)assert.ok(u.unit.die===Infinity?u.die===Infinity:Math.abs(u.die-u.unit.die-openAt)<1e-9);
     assert.equal(w.fleets[1-r.winner].ships[0].die<Infinity,true,'the losing flagship falls');
+    for(const e of w.events)if(e.kind==='gravity')assert.ok(w.wells.some(f=>f.weapon&&f.t===e.end),'a black hole is seen');
+    for(const e of r.events)if(e.dealt||e.field)assert.ok(e.u.die>=e.t,'nobody fires after they are gone');
     const dead=r.units.filter(u=>u.wing&&u.die<Infinity);
     for(const u of dead)assert.ok(u.squad.members.every(m=>m.die<Infinity),'a lost wing has no craft left');
     // Every hit on a ship that costs hull is flown.
     const drawn=new Set(w.events.map(e=>e.source));
     const hits=r.events.filter(e=>e.dealt&&!e.to.wing&&!e.u.wing);
     const missing=hits.filter(e=>!drawn.has(e)).length;
-    assert.ok(missing<=hits.length*.02+1,`${missing} of ${hits.length} hits are not flown`);
+    assert.ok(missing<=1,`${missing} of ${hits.length} hits are not flown`);
   }
 });
 test('the first battle is won and the odds follow the fleet',()=>{
@@ -45,6 +47,14 @@ test('rewards are always three different cards that exist',()=>{
     assert.ok(picks[0].every(k=>cards[k].type!=='module')&&picks[1].every(k=>cards[k].type==='module'));
   }
   assert.equal(campaign.length,10);
+});
+test('a broken save is mended',()=>{
+  const g=player(5),good=JSON.stringify(R.mend(JSON.parse(JSON.stringify(g))));
+  assert.equal(good,JSON.stringify(g),'a sound save is left alone');
+  const ship=R.give(g,'cruiser');g.wings[0]={id:ship.id,modules:[]};g.front[3]={id:ship.id,modules:[ship.id]};g.back[2]={id:999,modules:[]};
+  R.mend(g);
+  assert.equal(g.wings[0],null);assert.equal(g.back[2],null);assert.ok(R.used(g)<=R.command(g));
+  fight(R.fleet(g),R.enemy(g));
 });
 test('salvage grows with time and stops',()=>{
   const g=player(3);g.away=1;

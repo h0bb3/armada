@@ -126,6 +126,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
+    // What was still to be launched went down with the ship.
+    if(hit.by.die<hit.event.t){hit.event.late=true;return;}
     if(!alive(to)||hit.miss){
       if(!alive(to))hit.event.late=true;
       else note(to,{miss:true});

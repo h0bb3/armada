@@ -1,4 +1,4 @@
-import {cards,campaign,amount,fill,shipStats,topLevel,upgradeCost} from './cards.js';
+import {cards,campaign,amount,fill,shipStats,topLevel,done,upgradeCost} from './cards.js';
 import {fight,odds,wins} from './combat.js';
 import * as R from './rules.js';
 import {icon,scrap,star} from './icons.js';
@@ -11,10 +11,22 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const key='armada-fleet-1';
 let g=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return s;}catch{}
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return R.mend(s);}catch{}
   return R.fresh();
 }
-function save(){g.away=Date.now();try{localStorage.setItem(key,JSON.stringify(g));}catch{}}
+// The game may be open twice. The one that has come furthest is the one that counts.
+function stored(){try{const s=JSON.parse(localStorage.getItem(key));return s?.v===1?s:null;}catch{return null;}}
+function behind(){
+  const s=stored();
+  if(!s||(s.rev??0)<=(g.rev??0))return false;
+  g=R.mend(s);return true;
+}
+function save(){
+  if(behind())return false;
+  g.rev=(g.rev??0)+1;g.away=Date.now();
+  try{localStorage.setItem(key,JSON.stringify(g));}catch{}
+  return true;
+}
 
 // ---- small sounds for the hand -------------------------------------------
 let ctx;
@@ -119,7 +131,8 @@ function stacks(){
   const out=new Map();
   for(const c of R.hand(g)){const k=stackKey(c);if(!out.has(k))out.set(k,[]);out.get(k).push(c);}
   const order=c=>(fresh.has(c.id)||recent.has(c.id)?-100:0)+(cards[c.kind].type==='module'?10:0)-(cards[c.kind].rank??0);
-  return [...out.values()].sort((a,b)=>Math.min(...a.map(order))-Math.min(...b.map(order)));
+  const idle=s=>cards[s[0].kind].type!=='module'&&!R.affordable(g,s[0].kind)?200:0;
+  return [...out.values()].sort((a,b)=>idle(a)-idle(b)||Math.min(...a.map(order))-Math.min(...b.map(order)));
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false}={}){
   const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level);
@@ -156,12 +169,12 @@ let meterRun=0;
 function drawOdds(){
   const run=++meterRun;
   // One frame later, so that the tap is answered first.
-  requestAnimationFrame(()=>setTimeout(()=>{
+  const a=R.fleet(g),b=R.enemy(g);let won=0,n=0;
+  requestAnimationFrame(()=>setTimeout(function part(){
     if(run!==meterRun)return;
-    const a=R.fleet(g),b=R.enemy(g);
-    let won=wins(a,b,0,60),n=60;
     const t0=performance.now();
-    while(n<400&&performance.now()-t0<45){won+=wins(a,b,n,n+20);n+=20;}
+    while(n<300&&performance.now()-t0<12){won+=wins(a,b,n,n+10);n+=10;}
+    if(n<300){setTimeout(part,0);return;}
     let p=won/n;
     p=Math.max(.01,Math.min(.99,p));if(g.battle===0&&R.all(g).length)p=.99;
     const v=Math.round(p*100),m=$('.meter'),el=m.querySelector('b');
@@ -181,7 +194,9 @@ function count(el,from,to,unit=''){
 }
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(){drawTop();drawFoes();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
-function change(){save();drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
+function change(){
+  if(!save()){home();return;}
+  drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
 function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{if(!busy)coach();},2500);}
 function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}if(text)toast(text);}
 
@@ -206,6 +221,7 @@ function takes(what,row,i){
   return !(what.seat.row===row&&what.seat.i===i)&&(what.seat.row==='wings')===(row==='wings');
 }
 function apply(what,row,i,from){
+  if(busy||!takes(what,row,i)){chosen=null;change();return;}
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   if(what.card){
     const c=what.card;fresh.delete(c.id);
@@ -270,12 +286,15 @@ function tapSeat(row,i){
 }
 
 // ---- dragging -------------------------------------------------------------
-let dragged=false;
+let dragged=false,finger=null;
 function drag(el,what){
   el.addEventListener('pointerdown',e=>{
-    if(e.button||busy)return;
+    // One finger at a time.
+    if(e.button||busy||finger!==null||!e.isPrimary)return;
+    const id=finger=e.pointerId;
     const x=e.clientX,y=e.clientY;let ghost=null,over=null;dragged=false;
     const move=e=>{
+      if(e.pointerId!==id)return;
       const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
         if(Math.hypot(dx,dy)<12)return;
@@ -292,6 +311,8 @@ function drag(el,what){
       if(hit!==over){over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');}
     };
     const stop=e=>{
+      if(e&&e.pointerId!==id)return;
+      finger=null;
       removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
       el.classList.remove('gone');
       if(!ghost)return;
@@ -310,7 +331,7 @@ function takeOff(row,i){
 
 // ---- looking at a ship ----------------------------------------------------
 function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');}
-const upButton=(kind,level)=>level>=topLevel?'<button class="up" disabled>Max</button>':
+const upButton=(kind,level)=>done(kind,level)?'<button class="up" disabled>Max</button>':
   `<button class="up ${g.scrap>=upgradeCost(kind,level)?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${upgradeCost(kind,level)}</b></button>`;
 // What the next level would give.
 const better=m=>m.level<topLevel&&amount(m.kind,m.level+1)>amount(m.kind,m.level)&&m.kind!=='flak'?` <i>${amount(m.kind,m.level)} → ${amount(m.kind,m.level+1)}</i>`:'';
@@ -319,7 +340,7 @@ function openShip(row,i){
   const mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
   const el=$('#sheet');
   el.innerHTML=`<div class="panel"><button class="x round" aria-label="Close">${icon('close')}</button>
-    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front ships are hit first.':row==='back'?' Safe until the front row is gone.':''}</p>
+    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front ships are hit first.':row==='back'?' Guns reach it when the front row is gone.':''}</p>
       <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}</p></div></div>
     <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
     <div class="fitted-list"></div></div>`;
@@ -345,7 +366,7 @@ function openShip(row,i){
 }
 function raise(button,c,row,i){
   const kind=c.kind??'flagship';
-  if(c.level>=topLevel)return;
+  if(done(kind,c.level))return;
   const cost=upgradeCost(kind,c.level);
   if(g.scrap<cost){pop($('#purse'));return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
   g.scrap-=cost;c.level++;g.seen.upgrade=true;blip('up');change();openShip(row,i);
@@ -460,7 +481,9 @@ function show(w,record,e){
   for(const [u,t] of live.tags)bars(t.el,u,u.max,u.shieldMax);
   ships();
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
-  stage3d.onframe=frame;stage3d.onlost=()=>{if(live&&!live.done){live.done=true;leave();settle(record,e);}};
+  stage3d.onframe=frame;stage3d.onlost=()=>{if(live&&!live.done){live.done=true;leave();settle(record,e);}
+    // The next battle starts over with a new canvas.
+    stage3d=loading=null;const c=$('#space'),n=c.cloneNode();n.hidden=true;c.replaceWith(n);};
 }
 function bars(el,u,hp,shield){
   el.style.setProperty('--hp',Math.max(0,hp/u.max));
@@ -547,6 +570,10 @@ function work(score){
 }
 const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
 function settle(record,e){
+  // Whatever was skipped, the bars end where the battle ended.
+  if(live)for(const f of live.flags)bars(f.el,f.u,f.u.hp,f.u.shield);
+  if(behind()){home();toast('You played on in another window. This is where you are.');return;}
+  const before=R.command(g);
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
   g.scrap+=gain;
   const el=$('#result');$('#hud').classList.add('over');
@@ -555,7 +582,7 @@ function settle(record,e){
     const w=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;g.gifts=w;save();
     const all=g.battle%campaign.length===0;
     el.className='won';
-    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap <span>${star}+1 command</span></p>${all?'<p>Ten battles won. The next ten hit harder.</p>':n<3&&record.sides[0].some(u=>!u.hp)?'<p>Knocked out ships are back for the next battle.</p>':''}${report('Your damage',record.score[0])}<button class="next">Take your cards</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${R.command(g)>before?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':n<3&&record.sides[0].some(u=>!u.hp)?'<p>Knocked out ships are back for the next battle.</p>':''}${report('Your damage',record.score[0])}<button class="next">Take your cards</button></div>`;
     el.querySelector('.next').onclick=()=>gifts();blip('win');
   }else{
     g.tries++;save();
@@ -565,6 +592,8 @@ function settle(record,e){
     el.querySelector('.next').onclick=home;
   }
   el.hidden=false;
+  // A finger on its way to another button must not take this one.
+  const next=el.querySelector('.next');next.disabled=true;setTimeout(()=>{next.disabled=false;},650);
 }
 // Who comes next, so that the pick can answer it.
 function ahead(){
@@ -601,7 +630,10 @@ function home(){
 // ---- back again -----------------------------------------------------------
 function welcome(){
   const got=R.salvage(g,Date.now());
-  if(g.gifts){busy=true;$('#yard').hidden=false;draw();gifts();return;}
+  if(g.gifts){
+    if(got>=3){g.scrap+=got;save();toast(`Your fleet collected ${got} scrap while you were away.`);}
+    busy=true;$('#yard').hidden=false;draw();gifts();return;
+  }
   if(got<3){draw();save();return;}
   busy=true;draw();
   const el=$('#result');el.className='away';
@@ -623,7 +655,9 @@ root.addEventListener('pointerdown',e=>{
   if(chosen&&!e.target.closest('.seat,.card')){chosen=null;change();}
 });
 addEventListener('resize',coach);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!busy)save();else if(!document.hidden&&!busy)welcome();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!busy)save();else if(!document.hidden&&(!busy||g.gifts&&!$('#result').hidden&&$('#result').className==='gifts'))welcome();});
+// Another window has played on.
+addEventListener('storage',e=>{if(e.key===key&&!busy&&behind())home();});
 welcome();
 // The battle engine is large. It comes while the first card is being placed.
 setTimeout(()=>theatre().catch(()=>{}),250);

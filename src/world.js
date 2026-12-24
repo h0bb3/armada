@@ -962,7 +962,8 @@ function planGravity(w){
 // Times, centres and capture radii are part of the seeded encounter.
 export function setupFailures(w){
   const r=random(w.seed+'/reactors');
-  w.wells=[];
+  // The game has already placed its black holes.
+  if(!w.game)w.wells=[];
   for(const u of w.kills){
     u.failure=u.rank===4?'magazine':u.chainFailure?'magazine':r.pick(['drive','magazine','fuel','core']);
     makeFracture(u,random(w.seed+'/break/'+u.id));
