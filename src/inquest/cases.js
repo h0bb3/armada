@@ -14,20 +14,20 @@ export const cases={
     // settles it. from, to, speed: the slow motion around it. Nothing else may hit
     // the ship in that time, or the player has two answers to choose from. show: where that
     // stops when the answer is found. view: a side from which it can be seen
-    // (yaw, pitch), lean: how far to look from the ship towards the answer, over: put
+    // (yaw, pitch), zoom: how much closer to stand on a narrow screen, lean: how far to look from the ship towards the answer, over: put
     // the name above the ship, because the answer comes from below, lit: draw
     // the edges of the answer faintly.
     steps:[
-      {key:'broke',subject:22,part:0,answer:9,shard:18,at:121.67,from:120.9,to:122.4,speed:.32,show:121.6,view:[4.4,.26],over:true,lit:true},
-      {key:'tore',subject:9,part:18,answer:186,at:104.43,from:103.2,to:105,speed:.36,show:104.34,view:[5.5,.55],lean:.35},
+      {key:'broke',subject:22,part:0,answer:9,shard:18,at:121.67,from:120.9,to:122.4,speed:.32,show:121.6,view:[4.4,.26],zoom:.62,over:true,lit:true},
+      {key:'tore',subject:9,part:18,answer:186,at:104.43,from:103.2,to:105,speed:.36,show:104.34,view:[2.4,.8],zoom:.8,lean:.35},
       {key:'helm',subject:9,part:18,answer:177,at:94.93,from:94,to:95.1,speed:.26,show:94.7,view:[6.2,.24]}
     ],
     // The verdict: what to show, how fast, and from where.
     film:[
-      {key:'shot',from:92.7,to:95.7,speed:.8},
-      {key:'crash',from:101.6,to:105.6,speed:.8},
-      {key:'drift',from:105.6,to:120.4,speed:5},
-      {key:'end',from:120.4,to:125,speed:.75}
+      {key:'shot',from:92.7,to:95.7,speed:.8,names:[9,177]},
+      {key:'crash',from:101.6,to:105.6,speed:.8,names:[9,186]},
+      {key:'drift',from:105.6,to:120.4,speed:5,names:[]},
+      {key:'end',from:120.4,to:125,speed:.75,names:[22]}
     ]
   }
 };

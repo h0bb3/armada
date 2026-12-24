@@ -90,9 +90,9 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   }
   function enter(to){
     state=to;said='';told='';key=pace=0;suspect=hover=null;
-    if(to==='after'||to==='rewind')steer(quest().view);
+    if(to==='after'||to==='rewind')steer(quest(),false);
     if(to==='loss')audio.seek(t);
-    if(to==='watch'){laps=watched=missed=0;hinted=false;t=quest().from;audio.seek(t);steer(quest().view);}
+    if(to==='watch'){laps=watched=missed=0;hinted=false;t=quest().from;audio.seek(t);steer(quest());}
     if(to==='found'){audio.seek(t);$('.found .go').textContent=questions[quest().key].next;}
     refresh();
     if(to==='found')$('.found .go').focus({preventScroll:true});
@@ -100,7 +100,8 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   }
   const near=y=>{const turn=(y-yaw)%(2*Math.PI);return yaw+(turn>Math.PI?turn-2*Math.PI:turn<-Math.PI?turn+2*Math.PI:turn);};
   // Turn towards the side that the moment can be seen from, the short way.
-  function steer([y,p]){lead={yaw:near(y),pitch:p};zoom=1;}
+  const narrow=()=>eye.aspect<.8;
+  function steer({view:[y,p],zoom:z=1},close=true){lead={yaw:near(y),pitch:p};zoom=close&&narrow()?z:1;}
 
   // What the player points at in the slow motion is the answer.
   function answer(c){
@@ -177,19 +178,17 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       dir.subVectors(ram.pos,gun.pos).normalize();side.crossVectors(dir,up).normalize();
       eye.position.copy(ram.pos).addScaledVector(dir,(82-3*age)*tall).addScaledVector(side,34).addScaledVector(up,20);
       want.lerpVectors(ram.pos,gun.pos,.12);
-    }else if(s.key==='crash'){
-      const [y,p]=steps[1].view,a=y-.12+age*.045;
-      want.lerpVectors(ram.pos,wall.pos,.4);
-      eye.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(112*Math.min(tall,1.7)).add(want);
-    }else{
-      const g=piece(ram,file.shard),struck=s.key==='end';
+    }else if(s.key==='drift'){
+      const g=piece(ram,file.shard);
       carried(g,g.mid,want);
-      if(struck){const f=1-smoothstep(t,s.from,steps[0].at);want.lerp(v.pos,.5+.35*(1-f));}
-      dir.subVectors(v.pos,want);if(dir.lengthSq()<.01)dir.set(1,0,0);dir.normalize();
-      film.dir??=dir.clone();if(!struck)film.dir.copy(film.dir);
-      side.crossVectors(film.dir,up).normalize();
-      const d=struck?66*tall:34*Math.min(tall,1.6);
-      eye.position.copy(want).addScaledVector(film.dir,-d*(struck?.35:.7)).addScaledVector(side,d*(struck?.95:.5)).addScaledVector(up,d*(struck?.32:.6));
+      dir.subVectors(v.pos,want).normalize();side.crossVectors(dir,up).normalize();
+      const d=34*Math.min(tall,1.6);
+      eye.position.copy(want).addScaledVector(dir,-d*.7).addScaledVector(side,d*.5).addScaledVector(up,d*.6);
+    }else{
+      // From the side that the player knows it from.
+      const last=s.key==='end',[y,p]=steps[last?0:1].view,a=y-.12+age*.045;
+      if(last)want.copy(v.pos);else want.lerpVectors(ram.pos,wall.pos,.4);
+      eye.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(last?v.length*1.9*(narrow()?1.4:1):112*Math.min(tall,1.7)).add(want);
     }
     if(snap||s.key==='drift'){focus.copy(want);snap=false;}else focus.lerp(want,1-Math.exp(-dt*7));
     eye.lookAt(focus);
@@ -213,7 +212,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   function guide(){
     const q=questions[quest().key],die=victim().die;
     const text=clock<saidUntil&&said?said:state==='loss'?(t<die-.15?loss.alive(n.victim):t>die+.7?loss.gone:''):
-      state==='after'?loss.wreck:state==='rewind'?(t<held.die&&q.near?q.near(n):q.back(n)):state==='watch'?(hinted?q.here:q.watch)(n,touch):'';
+      state==='after'?loss.wreck:state==='rewind'?(t<held.die&&q.near?q.near(n):q.back(n)):state==='watch'?hinted?ui.here(touch):q.watch(n,touch):'';
     if(text===told)return;
     told=text;$('.line').textContent=text;
   }
@@ -365,7 +364,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   // Put the gun of a shot behind the ship in the middle of the picture.
   function along(hit){
     dir.subVectors(hit.from,focus).normalize();
-    lead={yaw:near(Math.atan2(-dir.x,-dir.z)),pitch:clamp(Math.asin(-dir.y)+.2,-1.2,1.2),rate:2.2};zoom=1.15;
+    lead={yaw:near(Math.atan2(-dir.x,-dir.z)),pitch:clamp(Math.asin(-dir.y)+.2,-1.2,1.2),rate:2.2};zoom=narrow()?1.6:1.15;
   }
   // Step through suspects without a pointer: what is in the picture, nearest
   // first, and then whoever fires at the ship from outside it.
@@ -394,6 +393,8 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     if(el.className!==kind)el.className=kind;
     if(el.lastChild.textContent!==text)el.lastChild.textContent=text;
   }
+  // A flagship is flat for its length.
+  const below=u=>u.length*(u.rank===4?.2:.36);
   const under=(pos,size)=>want.set(0,-size,0).applyQuaternion(eye.quaternion).add(pos);
   // Where the answer is right now.
   function ring(){
@@ -404,7 +405,14 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   }
   function overlay(){
     let i=0;
-    if(held&&state!=='found'){
+    if(state==='film'){
+      // The same names as in the text below.
+      const g=piece(by.get(steps[2].subject),file.shard);
+      for(const id of file.film[film.shot].names){const u=by.get(id);if(t<=u.die)tag(i++,under(u.pos,u===victim()?-below(u):below(u)),name(u),'ship');}
+      if(file.film[film.shot].key!=='crash'&&t>g.die)tag(i++,under(carried(g,g.mid,vec()),g.reach*.95),ui.piece(name(g.u)),'ship');
+    }else if(state==='found'){
+      if(suspect&&!suspect.s)tag(i++,under(suspect.u.pos,below(suspect.u)),name(suspect.u),'ship on');
+    }else if(held){
       const v=held.u,side=state==='intro'||state==='loss'||quest().over&&state==='watch'?-1:1;
       if(t<=v.die)tag(i++,under(v.pos,v.length*.36*side*Math.min(1,zoom)),name(v),'ship');
       else if(state==='rewind')tag(i++,under(spot,held.reach*1.2),ui.piece(name(v)),'ship');

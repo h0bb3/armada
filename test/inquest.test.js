@@ -77,19 +77,7 @@ test('the Lark is whole when the case opens, and is lost a few seconds later',()
   // It is whole again where the slow motion starts, and so is the Halberd.
   assert.ok(file.steps[0].from<lark.die-1&&file.steps[1].from<halberd.die-1);
 });
-// Up and to the right on the screen, for a camera on this side of the ship.
-const screenUp=([yaw,pitch])=>vec(-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch));
-test('the hints say where to look: below, ahead, along the beam',()=>{
-  const [a,b,c]=file.steps,up=screenUp(a.view),g=halberd.breakup.parts.find(g=>g.id===a.shard);
-  for(const t of [a.from,a.from+.2,a.at-.3]){
-    stepWorld(w,t);
-    assert.ok(carried({u:halberd,g},g.center,vec()).sub(lark.pos).dot(up)<-lark.length*.1,'not below at '+t);
-  }
-  for(const t of [b.from,b.at-.3]){
-    stepWorld(w,t);
-    const bow=vec(1,0,0).applyQuaternion(halberd.rot),way=briar.pos.clone().sub(halberd.pos).normalize();
-    assert.ok(way.dot(bow)>.707,'not ahead at '+t+': '+way.dot(bow));
-  }
-  const shot=w.events.find(e=>e.kill&&e.target===halberd);
-  assert.equal(shot.kind,'lance');assert.ok(shot.t<=c.from+.1&&shot.end>=c.show,shot.t+' '+shot.end);
+test('the shot in the third question is a beam that burns through the loop',()=>{
+  const q=file.steps[2],shot=w.events.find(e=>e.kill&&e.target===halberd);
+  assert.equal(shot.kind,'lance');assert.ok(shot.t<=q.from+.1&&shot.end>=q.show,shot.t+' '+shot.end);
 });
