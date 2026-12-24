@@ -81,7 +81,7 @@ test('the finer hull covers the same surface, without gaps and with whole marks'
 test('the camera never flashes past a shot when large ships fall close together',()=>{
   // Two ships fall .26 s apart in 6-0006, and in 6-0014 an attack ends .13 s
   // before a cut.
-  for(const seed of ['6-0006','6-0014','4-0001','6-0047','5-0539','4-038d']){
+  for(const seed of ['6-0006','6-0014','4-0001','6-0047','5-0539','4-038d','4-0617','5-816d']){
     const w=equip(seed);
     for(const aspect of [1.78,.46])assert.deepEqual(scraps(w,aspect),[],seed);
   }

@@ -685,14 +685,15 @@ export function director(w) {
     if(next.ship.rank<4&&last.to>die+.6)falls.splice(i--,1);
     else next.from=Math.max(next.from,last.to);
   }
-  // The view of an attack lasts until the next cut if that is close.
+  // The view of an attack reaches to the cuts around it if they are close.
+  function beforeRaid(raid){return cuts.find(c=>c<raid.t&&c>raid.t-1)??raid.t;}
   function afterRaid(raid){
     const end=raid.end+3.5;
     return cuts.find(c=>c>end&&c<end+1)??end;
   }
   // An attack has a view of its own inside a shot, and some shots go first.
   const first=new Set(['ram','wreck','heavy','gravity','opening']);
-  const edges=[...cuts,...choices.flatMap(c=>c.raid?[c.raid.t,afterRaid(c.raid)]:[])].sort((a,b)=>a-b);
+  const edges=[...cuts,...choices.flatMap(c=>c.raid?[beforeRaid(c.raid),afterRaid(c.raid)]:[])].sort((a,b)=>a-b);
   falls.forEach((f,i)=>{
     if(f.ship.rank===4)return;
     const next=falls[i+1]?.from??Infinity;
@@ -710,6 +711,14 @@ export function director(w) {
     // The same planet behind every death is dull.
     f.turn=[0,.75,-.6][i%3];
   });
+  // A collision that comes up may not cut a death short. It waits until just
+  // before its own blow.
+  for(const f of falls)if(f.ship.rank<4){
+    const {die}=f.ship,k=cuts.findIndex((c,i)=>(shots[i]==='wreck'||shots[i]==='ram')&&c>f.from&&c>die-.3&&c<die+2.4);
+    if(k<0)continue;
+    const seg=segments[k],until=Math.min(die+watched(f.ship),seg.ram?seg.ram.to-2:seg.blow.t-1.2);
+    if(until>cuts[k]+.2){f.to=until;f.hold=true;}
+  }
   const fall=t=>falls.find(f=>t>=f.from&&t<f.to);
   for(const f of falls)if(f.ship.rank<4)clearFall(f);
   for(const seg of segments){
@@ -719,7 +728,7 @@ export function director(w) {
   for(const seg of segments.slice(-2))clearEnding(seg);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
-    const seg=segments[i],shot=shots[i];
+    const seg=segments[i],shot=fall(t)?.hold?'fall':shots[i];
     const from=seg.from??seg.start,u=clamp((t-from)/Math.max(.001,(seg.to??seg.end)-from),0,1);
     const opts=choices[i],viewSide=opts.side;
     const fleet=w.fleets[viewSide], enemy=w.fleets[1-viewSide];
@@ -875,7 +884,7 @@ export function director(w) {
         const [side,lift,reach]=swayOf(seg,narrow)??[1,1,1];
         p.addScaledVector(temp.set(-.39*side*reach,.24*lift,.46*reach),len*pan);
       }
-    }else if(opts.raid&&(shot==='system'||(t>=opts.raid.t&&t<afterRaid(opts.raid)))){
+    }else if(opts.raid&&(shot==='system'||(t>=beforeRaid(opts.raid)&&t<afterRaid(opts.raid)))){
       const {target:ship,system}=opts.raid;
       const zone=ship.systems[system];
       const aft=system==='drive',guns=system==='guns',bridge=system==='command';
