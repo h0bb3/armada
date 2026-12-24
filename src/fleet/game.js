@@ -482,7 +482,7 @@ async function attack(){
 }
 let live=null,speed=1;
 function show(w,record,e){
-  const hud=$('#hud');hud.hidden=false;hud.style.setProperty('--foe',e.light);
+  const hud=$('#hud');hud.hidden=hud.inert=false;hud.style.setProperty('--foe',e.light);
   hud.querySelector('.foe span').textContent=e.name;
   const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
   live={w,record,e,at:0,done:false,skipped:false,tags:new Map(),pops:0};
@@ -625,7 +625,7 @@ function settle(record,e){
   const before=R.command(g);
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
   g.scrap+=gain;
-  const el=$('#result');$('#hud').classList.add('over');
+  const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   let html;
   if(won){
     const w=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;g.gifts=w;save();
@@ -698,8 +698,8 @@ $('#go').onclick=attack;
 $('#skip').onclick=skip;
 $('#hold').onclick=()=>stage3d.hold(!stage3d.paused);
 $('#fly').onclick=()=>stage3d.fly(!stage3d.free);
-// A click must not leave Space tied to the button.
-$('#hud').addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur();});
+// A click must not leave Space tied to the button. Its icon may be gone by now.
+$('#hud').addEventListener('click',e=>{if(e.detail)document.activeElement?.blur();});
 $('#fast').onclick=()=>{speed=speed===1?2:1;$('#fast').textContent=speed+'×';$('#fast').classList.toggle('on',speed===2);stage3d.rate(speed);pop($('#fast'));};
 $('#mute').onclick=$('#mute2').onclick=async()=>{
   g.sound=!g.sound;save();drawTop();blip('pick');

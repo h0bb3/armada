@@ -199,7 +199,7 @@ function maneuver(u,t,p){
     p.x-=s*.21*t*gather;
     p.z+=s*t*(1.03*Math.sin(u.yaw)-.82*Math.sin(m.lead.yaw))*gather;
   }
-  if(m.approach)p.x-=s*m.approach*(1-smoothstep(t,1.5,13));
+  if(m.approach)p.x-=s*m.approach*(1-smoothstep(t,1.5,10.5));
   p.x+=s*(lane*(68*d.fx*flank+21*d.cx*close)-withdraw*(u.rank===4?33:81));
   p.z+=s*wing*lane*(91*d.fz*flank-134*d.cz*close);
   if(d.weave)p.z+=lane*d.weave*Math.sin(t*.12+u.phase)*flank;

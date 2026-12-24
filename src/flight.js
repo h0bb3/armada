@@ -106,11 +106,11 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     jx=dx/Math.max(R,len);jy=dy/Math.max(R,len);boost=len>R*1.52;
     joystick.firstChild.style.transform='translate('+jx*36+'px,'+jy*36+'px)';
   }
-  joystick.onpointerdown=e=>{joy=e.pointerId;joystick.setPointerCapture(joy);stick(e);};
+  joystick.onpointerdown=e=>{leave();joy=e.pointerId;joystick.setPointerCapture(joy);stick(e);};
   joystick.onpointermove=stick;
   joystick.onlostpointercapture=()=>{joy=-1;jx=jy=0;boost=false;joystick.firstChild.style.transform='';};
   for(const [el,val] of rise){
-    el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);rising.set(el,val);};
+    el.onpointerdown=e=>{leave();el.setPointerCapture(e.pointerId);rising.set(el,val);};
     el.onlostpointercapture=()=>{rising.delete(el);};
   }
   const motion=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);

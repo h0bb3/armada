@@ -779,9 +779,9 @@ export function director(w) {
       const side=turn%2?-1:1;
       if(shot==='jump'){
         // From low behind the flagship up to the view of the whole field.
-        p.set((-900+225*x+60*narrow)*s,95+135*x+(190+140*x)*narrow,(150-90*x)*(1-.7*narrow));
-        look.set((-60+50*x-160*narrow)*s,-30,0);
-        fov=43+19*narrow;roll=.03*(1-x);
+        p.set((-960+170*x+175*narrow*x)*s,95+155*x+(190+180*x)*narrow,(150-100*x)*(1-.9*narrow));
+        look.set((-60-130*x)*s,-30,0);
+        fov=46+16*narrow;roll=.03*(1-x);
       }else{
         const lead=w.fleets[0].ships.filter(m=>m.rank<4&&m.die>seg.end+.5).sort((a,b)=>b.origin.x-a.origin.x);
         const near=turn%4===2&&lead[0];
@@ -791,9 +791,9 @@ export function director(w) {
           look.copy(near.pos).lerp(foe.pos,.4);look.y-=8;
           fov=50+11*narrow;roll=.04*side*(x-.5);
         }else{
-          p.set((-675+60*narrow+60*x)*s,230+330*narrow-20*x,(60+60*x)*(1-.7*narrow)*side);
-          look.set((-10-160*narrow+30*x)*s,-30,-6*side*x);
-          fov=43+19*narrow;roll=.028*side*(.5-x);
+          p.set((-790+175*narrow+50*x)*s,250+370*narrow-20*x,(50+50*x)*(1-.9*narrow)*side);
+          look.set((-190+30*x)*s,-30,-6*side*x);
+          fov=46+16*narrow;roll=.028*side*(.5-x);
         }
       }
       mode='line';

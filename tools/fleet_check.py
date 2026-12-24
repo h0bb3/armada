@@ -54,13 +54,16 @@ def desk(b, errors):
     p.keyboard.press('Space'); p.wait_for_timeout(200); e = look(p); assert not e['paused'] and e['t'] > d['t'] and e['free']
     # From the automatic view there is always a ship in sight to follow.
     p.keyboard.press('c'); look(p); p.keyboard.press('f'); p.wait_for_timeout(100); assert look(p)['ship'] is not None
-    p.locator('#fly').click(); assert look(p)['mode'] not in ('free',) and not look(p)['free']
+    p.locator('#fly').click(); a = look(p); assert a['mode'] != 'free' and not a['free'] and a['ship'] is None, 'auto lets go of the ship'
+    # Clicking the drawing on a button may not leave Space tied to it.
+    p.locator('#fly svg').click(); p.keyboard.press('Space'); a = still(p); assert a['free']
+    p.keyboard.press('Space'); p.locator('#fly').click()
     # Space still pauses after a click on another button.
     p.keyboard.press('Space'); still(p); p.locator('#hold').click(); assert not look(p)['paused']
     p.keyboard.press('c'); p.locator('#hold').click(); p.locator('#skip').click(); p.wait_for_timeout(200)
     c = look(p); assert not c['paused'], 'skip goes on'
     p.wait_for_function("!document.querySelector('#result').hidden", timeout=40000)
-    p.wait_for_timeout(800); a = look(p); p.keyboard.down('w'); p.wait_for_timeout(300); p.keyboard.up('w'); assert far(a['p'], look(p)['p']) < 5
+    p.wait_for_timeout(800); assert p.evaluate("document.querySelector('#hud').inert"); a = look(p); p.keyboard.down('w'); p.wait_for_timeout(300); p.keyboard.up('w'); assert far(a['p'], look(p)['p']) < 5
     p.locator('.next').click(); p.locator('#result .card').first.click(); p.wait_for_timeout(700); p.locator('#result .card').first.click()
     p.wait_for_selector('#yard:not([hidden])'); battle(p); a = look(p)
     assert not a['free'] and not a['paused'], 'a new battle starts by itself'
@@ -88,6 +91,10 @@ def phone(b, errors):
     box = p.locator('#up').bounding_box(); fingers('touchStart', (box['x']+20, box['y']+20)); p.wait_for_timeout(500); fingers('touchEnd')
     assert look(p)['p'][1] > e['p'][1]+8, 'up'
     p.screenshot(path='review/fleet-phone-free.png')
+    # The stick lets go of a ship that is being followed.
+    p.evaluate('fleetGame.theatre.pilot.focus(fleetGame.theatre.world.ships[0])'); p.wait_for_timeout(1000); a = look(p); assert a['ship'] is not None
+    box = p.locator('#stick').bounding_box(); fingers('touchStart', (box['x']+52, box['y']+86)); p.wait_for_timeout(500); fingers('touchEnd')
+    e = look(p); assert e['ship'] is None and far(a['p'], e['p']) > 10, 'stick while following'
     p.locator('#fly').tap(); a = look(p); assert not a['free'] and a['paused'] and p.locator('#steer').is_hidden()
     p.locator('#hold').tap(); assert not look(p)['paused']
 

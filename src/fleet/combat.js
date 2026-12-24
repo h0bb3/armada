@@ -6,7 +6,7 @@ import {cards,amount,grow,shipStats} from './cards.js';
 // the odds on the fleet screen are made of.
 export const rows={front:[-1.5,-.5,.5,1.5],back:[-1,0,1]};
 // Where the ships stand when they fight. They come in from farther out (stage.js).
-export const spot={front:{x:-130,step:100},back:{x:-258,step:140},flag:{x:-445}};
+export const spot={front:{x:-130,step:100},back:{x:-258,step:124},flag:{x:-445}};
 export const cap=62;
 // Seconds from the muzzle to the target, by distance.
 const flight={cannon:d=>.45+d/900,plasma:d=>.5+d/830,ion:d=>.45+d/900,rail:()=>.3,lance:()=>.82,missile:d=>1.5+d/370,

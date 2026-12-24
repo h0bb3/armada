@@ -28,7 +28,7 @@ export function theatre(canvas,{stick,up,down}){
   function fly(on){
     if(free===on)return;
     free=on;pilot.clear(!on);
-    if(on)pilot.take();
+    if(on)pilot.take();else pilot.leave();
     api.onfly?.(on);
   }
   function hold(on){
