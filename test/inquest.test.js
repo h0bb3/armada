@@ -15,6 +15,8 @@ test('the first question has one answer: a piece of the Halberd',()=>{
   assert.equal(blow[0].gun.id,q.answer);assert.ok(blow[0].debris);
   assert.equal(blow[0].section.id,file.shard);near(blow[0].t,q.at);
   assert.equal(halberd.f,lark.f);
+  // Big, next to the ship it hits.
+  assert.ok(blow[0].section.radius*2*halberd.length>lark.length*.6);
   assert.ok(halberd.die<q.at&&lark.die>q.at&&lark.die-q.at<.6);
   assert.ok(!w.events.some(e=>e.kill&&e.target===lark));
 });

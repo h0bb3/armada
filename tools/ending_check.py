@@ -1,4 +1,4 @@
-"""Look for hulls in the lens during the last two shots of 5- battles and up.
+"""Look for hulls in the lens during the last two shots.
 With --line also while ships of the line fall.
 
 Every .1 s from just before the flagship falls until the winner leaves, on a
@@ -41,6 +41,7 @@ def main():
         for seed in args.seeds:
             for width, height in ((1440, 900), (390, 844)):
                 page = browser.new_page(viewport={'width': width, 'height': height})
+                page.set_default_timeout(90000)
                 page.goto(f'{args.url}?test&seed={seed}')
                 page.wait_for_function('!!window.armada', timeout=60000)
                 hits = page.evaluate(SEARCH, args.line)

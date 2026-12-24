@@ -76,11 +76,12 @@ def play(args):
         # A short press says what to do instead.
         b1=p.locator('.back').bounding_box();press(p,b1['x']+40,b1['y']+30,touch);p.wait_for_timeout(120);assert line(p)=='Hold it down.'
         hold(p,touch,cdp,'$.t<150');p.wait_for_timeout(700);t=get(p,'t');p.wait_for_timeout(300);assert get(p,'t')==t>140
-        hold(p,touch,cdp,'$.state==="watch"');assert line(p)==f'Something hits the Lark. {verb} what hits it.'
+        # Once the ship is whole the player may let go.
+        hold(p,touch,cdp,'$.t<121.7');until(p,'$.state==="watch"');assert line(p)==f'Something big hits the Lark. {verb} what hits it.'
         # Nothing under the finger is no mistake. The wrong ship explains itself.
         for y in range(int(height*.16),int(height*.6),12):
             if p.evaluate(f'!armada.desk.target({width*.5},{y},30)'):press(p,width*.5,y,touch);break
-        p.wait_for_timeout(80);assert 'Nothing there' in line(p) and get(p,'misses')==0,line(p)
+        p.wait_for_timeout(80);assert 'Not there' in line(p) and get(p,'misses')==0,line(p)
         p.evaluate('armada.desk.answer(186)');assert '1.7 km from the Lark' in line(p) and get(p,'misses')==1
         p.evaluate('armada.desk.answer(9,17)');assert 'another piece of the Halberd' in line(p) and get(p,'misses')==2 and get(p,'state')=='watch'
         p.wait_for_timeout(200);assert get(p,'hinted') and p.locator('.marks .ring:not([hidden])').count()==1;shot('ring')

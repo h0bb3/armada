@@ -45,7 +45,7 @@ export function stylePair(seed){
   const turn=c()<.5,light=c.pick(glass);
   return {pair:turn?[pair[1],pair[0]]:pair,light};
 }
-// New battles let wreckage collide and the falling flagship bend. Those behind
+// New battles let wreckage collide. Those behind
 // ?look=classic do not.
 export function nextSeed(crumbling=true){
   return (crumbling?'5-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');

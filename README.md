@@ -55,7 +55,7 @@ Metal and paint reflect the sky and the planet, plating keeps its real size on s
 
 A wreck comes apart where its plating really ends. The game works out which plates touch, so two shells that only shared a section now tumble on their own. In [4-0003](https://h0bb3.github.io/armada/?seed=4-0003), a reactor collapses at 0:53, and at 1:34 a black hole bites through a carrier whose severed claw drifts off. [`look=classic`](https://h0bb3.github.io/armada/?seed=4-0003&look=classic) shows both as they were.
 
-The flagship that falls at the end is too large to pop. Its hull swells, the sections let go one after the other from the blast outwards, gather way slowly and stay bent. See [a metal ship](https://h0bb3.github.io/armada/?seed=5-0011&t=149), [a grown one](https://h0bb3.github.io/armada/?seed=5-0003&t=155) and [one of glass](https://h0bb3.github.io/armada/?seed=5-0005&t=147). The method comes from [Deform Lab](https://h0bb3.github.io/deform-lab/).
+The largest ships are too large to pop. The hull swells, the sections let go one after the other from the blast outwards, gather way slowly and stay bent. See [a metal ship](https://h0bb3.github.io/armada/?seed=5-0011&t=149), [a grown one](https://h0bb3.github.io/armada/?seed=5-0003&t=155) and [one of glass](https://h0bb3.github.io/armada/?seed=5-0005&t=147). Ships half as long go the same way, only faster, as [this one](https://h0bb3.github.io/armada/?seed=6-0014&t=121). The method comes from [Deform Lab](https://h0bb3.github.io/deform-lab/).
 
 Each fleet also brings one or two heavy weapons to suit its hulls. Their mix, timing and targets come from the seed.
 

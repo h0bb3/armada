@@ -16,6 +16,9 @@ test('every battle bends its largest ships, old links too, and spares those a bl
     assert.ok(u.breakup.parts.every(g=>!!g.tau===bent),seed);
   }
 });
+test('the battle that The Wreckage Remembers is told from stays stiff for now',()=>{
+  assert.ok(makeWorld('4-038d').kills.every(u=>!u.breakup.bent));
+});
 test('ships of the line bend about twice as fast as the flagship',()=>{
   const kills=['6-0003','6-0004'].flatMap(seed=>makeWorld(seed).kills),line=kills.filter(u=>u.rank===3&&u.breakup.bent),p=new Vector3(),q=new Vector3();
   assert.ok(line.length>1&&kills.some(u=>u.rank===3&&!u.breakup.bent));

@@ -463,8 +463,9 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
         if(t>=still-.02){t=still;enter('rewind');}
       }else if(state==='rewind'){
         // Fast through the long drift, slow where the pieces come together.
-        const goal=key?clamp((t-q.from)*.55,1.2,9):0;
-        pace=lerp(pace,goal,1-Math.exp(-dt*(key?5:9)));if(!key&&pace<.02)pace=0;
+        // When the ship is whole again the button has done its work, and the rest runs by itself.
+        const run=key||questions[q.key].near&&t<=held.die-.4,goal=run?clamp((t-q.from)*.55,1.2,9):0;
+        pace=lerp(pace,goal,1-Math.exp(-dt*(run?5:9)));if(!run&&pace<.02)pace=0;
         t-=pace*dt;
         if(was>held.die&&t<=held.die){veil(.5);noise.wake();}
         if(t<=q.from){press(false);enter('watch');}

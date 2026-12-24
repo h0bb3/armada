@@ -376,8 +376,8 @@ def check_next_hit(browser,url,errors):
         p.close()
 
 def check_hit_note(browser,url,errors):
-    # Kepler's last hit lands during another ship's breakup. Keep the shot,
-    # identify the selected ship and restore the ring when the director cuts.
+    # Kepler's last hit lands during another ship's breakup. Keep the shot and
+    # identify the selected ship. In vega the director cuts back in time for the ring.
     for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
         p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=width<600,has_touch=width<600)
         inspect(p,url+'?test&seed=kepler&t=65',errors)
@@ -408,10 +408,15 @@ def check_hit_note(browser,url,errors):
             assert frame(end)=='fall'
             note()
         assert p.locator('#action').text_content()=='Fleet link lost'
-        assert frame(95.5)=='system' and p.locator('#intel circle').is_visible()
-        assert p.locator('#leader').is_visible() and 'Meanwhile' not in p.locator('#unit').text_content()
+        assert frame(95.5)=='fall'
+        note()
         frame(end+3.5)
         assert p.locator('#intel').is_hidden()
+        p.goto(url+'?test&seed=vega&t=128.8')
+        p.wait_for_function('window.armada?.stats.paused')
+        assert 'Meanwhile' in p.locator('#unit').text_content() and p.locator('#intel circle').is_hidden()
+        assert frame(132.2)=='system' and p.locator('#intel circle').is_visible()
+        assert p.locator('#leader').is_visible() and 'Meanwhile' not in p.locator('#unit').text_content()
         # A rounded link selects the same raid. A manual scrub releases it.
         p.goto(url+'?test&seed=kepler&t=91.9')
         p.wait_for_function('window.armada?.stats.paused')

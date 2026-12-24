@@ -6,7 +6,7 @@ export const ui={
   title:'The Wreckage Remembers',
   why:v=>'Watch the '+v+' die, then turn back time to find out what killed it.',
   begin:'Play',bestSound:'Best with sound',on:'Sound on',off:'Sound off',full:'Fullscreen',
-  piece:v=>'Piece of the '+v,back:'Hold to turn back time',keep:'Hold it down.',nothing:'Nothing there. Watch once more.',wait:'Just watch for now.',
+  piece:v=>'Piece of the '+v,back:'Hold to turn back time',keep:'Hold it down.',nothing:'Not there. Watch once more.',wait:'Just watch for now.',
   here:touch=>'Look at the ring. '+Tap(touch)+' what is in it.',
   skip:'Skip',again:'Play again',share:'Share',dare:v=>'I found out what killed the '+v+'. Can you?',copied:'Link copied',whole:'Watch the whole battle',
   noSound:'Audio unavailable in this browser',
@@ -18,20 +18,20 @@ export const loss={
   wreck:'Now only wreckage is left.'
 };
 // goal: what the player wants to know. back: why to hold the button.
-// near: when that is done, and a little remains. watch: what to look for.
+// near: when that is done. The last bit back runs by itself. watch: what to look for.
 export const questions={
   broke:{
     goal:n=>'What killed the '+n.victim+'?',
     back:n=>'Turn back time until the '+n.victim+' is whole again.',
-    near:n=>'The '+n.victim+' is whole again. A little further.',
-    watch:(n,touch)=>'Something hits the '+n.victim+'. '+Tap(touch)+' what hits it.',
+    near:n=>'The '+n.victim+' is whole again.',
+    watch:(n,touch)=>'Something big hits the '+n.victim+'. '+Tap(touch)+' what hits it.',
     found:n=>['A piece of a wreck.','It broke off the '+n.ram+', a cruiser in the same fleet. So what broke the '+n.ram+'?'],
     next:'Follow the piece back'
   },
   tore:{
     goal:n=>'What broke the '+n.ram+'?',
     back:n=>'Turn back time until the '+n.ram+' is whole again.',
-    near:n=>'The '+n.ram+' is whole again. A little further.',
+    near:n=>'The '+n.ram+' is whole again.',
     watch:(n,touch)=>'The '+n.ram+' runs into something. '+Tap(touch)+' what it hits.',
     found:n=>['An enemy ship, the '+n.wall+'.','The '+n.ram+' flew straight into it. Why did it not turn away?'],
     next:'Go further back'
