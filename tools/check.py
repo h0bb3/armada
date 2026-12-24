@@ -236,8 +236,8 @@ def check_moment(browser, url, errors):
     ctx.close()
 
 def assert_fleet_counts(p):
-    table=p.get_by_role('table',name='Ships and fighters remaining')
-    assert table.is_visible()
+    table=p.get_by_role('table',name='Remaining',exact=True)
+    assert table.is_visible() and table.locator('caption').is_visible()
     expected=p.evaluate("""()=>armada.world.fleets.map(f=>[f.name,
         f.ships.filter(u=>u.die>armada.stats.t).length,
         f.wings.filter(u=>u.die>armada.stats.t).length])""")
@@ -249,8 +249,18 @@ def assert_fleet_counts(p):
                     '1 fighter' if fighters==1 else f'{fighters} fighters'], (stats(p),row,expected)
         assert int(total)==ships+fighters, (stats(p),row,total)
 
+def assert_fleet_columns(p):
+    # The glyphs, not just the cells, share both edges with the text and the first column of shortcuts.
+    left,right=p.evaluate("""()=>{
+        const edges=el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect()};
+        const table=document.querySelector('#remaining'),row=document.querySelector('#shortcuts>div');
+        return [[document.querySelector('#info'),table.caption,...Array.from(table.rows,r=>r.cells[0]),row.firstChild].map(el=>edges(el).left),
+                [...Array.from(table.rows,r=>r.cells[2]),row.lastChild].map(el=>edges(el).right)];
+    }""")
+    assert max(left)-min(left)<.5 and max(right)-min(right)<.5, (p.viewport_size,left,right)
+
 def check_fleet_counts(browser,url,errors):
-    for width,height,locale in [(390,844,'sv-SE'),(844,390,'en-GB'),(1440,900,'en-GB')]:
+    for width,height,locale in [(390,844,'sv-SE'),(412,915,'en-GB'),(844,390,'en-GB'),(1440,900,'en-GB')]:
         touch=width<1000
         p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=touch,has_touch=touch)
         inspect(p,url+'?test&seed=arcturus&t=0',errors)
@@ -277,6 +287,7 @@ def check_fleet_counts(browser,url,errors):
                 if touch:p.locator('#help').tap()
                 else:p.keyboard.press('?')
                 assert_fleet_counts(p)
+                assert_fleet_columns(p)
                 assert guide.evaluate('g=>g.scrollWidth<=g.clientWidth')
                 if t==66.3:
                     button=guide.get_by_role('button',name='Next hit',exact=True)
