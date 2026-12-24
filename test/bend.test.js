@@ -18,9 +18,9 @@ test('only the newest links bend a ship, and only the flagship that falls',()=>{
   assert.ok(makeWorld('4-0011').kills.every(u=>!u.breakup.bent));
 });
 test('battles marked 6- bend the ships of the line too, twice as fast and never into a black hole',()=>{
-  const w=makeWorld('6-0003'),line=w.kills.filter(u=>u.rank===3&&u.breakup.bent),p=new Vector3(),q=new Vector3();
-  assert.ok(line.length>1);
-  for(const u of w.kills)assert.equal(!!u.breakup.bent,u.rank===4||u.rank===3&&!u.breach&&!u.breakup.core);
+  const kills=['6-0003','6-0004'].flatMap(seed=>makeWorld(seed).kills),line=kills.filter(u=>u.rank===3&&u.breakup.bent),p=new Vector3(),q=new Vector3();
+  assert.ok(line.length>1&&kills.some(u=>u.rank===3&&!u.breakup.bent));
+  for(const u of kills)assert.equal(!!u.breakup.bent,u.rank===4||u.rank===3&&!u.breach&&!u.breakup.core);
   for(const u of line){
     const b=u.breakup,first=Math.min(...b.parts.map(g=>g.start));
     assert.ok(b.bent.pace>1.6&&b.bent.pace<=2);
