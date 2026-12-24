@@ -13,7 +13,7 @@ export const cases={
     // field, shard: the piece of the answer that did it. The camera drifts there until the player turns it.
     steps:[
       {key:'broke',subject:22,answer:9,shard:18,at:121.67,view:[4.4,.26]},
-      {key:'tore',subject:9,answer:186,at:104.43,part:18,view:[5.24,.3]},
+      {key:'tore',subject:9,answer:186,at:104.43,part:18,view:[5.5,.55]},
       {key:'helm',subject:9,answer:177,at:94.93,view:[6.2,.24]}
     ],
     // The verdict: what to show, how fast, and from where.

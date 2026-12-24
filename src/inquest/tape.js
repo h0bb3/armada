@@ -9,7 +9,7 @@ export const stamp=(t,fine=false)=>{
 };
 export function tape(canvas,{onpull,ongrab}){
   const g=canvas.getContext('2d');
-  let map=null,span=null,target=0,wide=0,high=0,ratio=1,drag=null,speed=0,last='';
+  let map=null,span=null,target=0,wide=0,high=0,ratio=1,drag=null,speed=0,last='',seen=Infinity;
   function fit(){
     const box=canvas.getBoundingClientRect();
     ratio=Math.min(3,devicePixelRatio||1);wide=box.width;high=box.height;
@@ -17,16 +17,24 @@ export function tape(canvas,{onpull,ongrab}){
   }
   addEventListener('resize',fit);
   const roll=dx=>{if(map)onpull(target=map.t(map.x(target)-dx));};
+  // A tap goes there, but only where it costs nothing.
+  function tap(x){
+    const box=canvas.getBoundingClientRect(),to=clamp(map.t(map.x(target)+x-box.left-wide/2),span.from,span.still);
+    if(to>=seen)onpull(target=to);
+  }
   canvas.addEventListener('pointerdown',e=>{
     if(e.button||!map)return;
-    drag={id:e.pointerId,x:e.clientX,at:performance.now()};speed=0;canvas.setPointerCapture(e.pointerId);ongrab();
+    drag={id:e.pointerId,x:e.clientX,at:performance.now(),from:e.clientX,since:performance.now(),far:0};speed=0;canvas.setPointerCapture(e.pointerId);ongrab();
   });
   canvas.addEventListener('pointermove',e=>{
     if(drag?.id!==e.pointerId)return;
     const now=performance.now(),dx=e.clientX-drag.x,dt=Math.max(1,now-drag.at)/1000;
-    speed+=(dx/dt-speed)*Math.min(1,dt*18);drag.x=e.clientX;drag.at=now;roll(dx);
+    speed+=(dx/dt-speed)*Math.min(1,dt*18);drag.x=e.clientX;drag.at=now;drag.far=Math.max(drag.far,Math.abs(e.clientX-drag.from));roll(dx);
   });
-  const free=e=>{if(drag?.id===e.pointerId){if(performance.now()-drag.at>70)speed=0;speed=clamp(speed,-1300,1300);drag=null;}};
+  const free=e=>{if(drag?.id===e.pointerId){
+    if(e.type==='pointerup'&&drag.far<4&&performance.now()-drag.since<400)tap(e.clientX);
+    if(performance.now()-drag.at>70)speed=0;speed=clamp(speed,-1300,1300);drag=null;
+  }};
   canvas.addEventListener('pointerup',free);canvas.addEventListener('lostpointercapture',free);
   return {
     fit,roll,
@@ -36,10 +44,14 @@ export function tape(canvas,{onpull,ongrab}){
     set(t){target=t;},stop(){speed=0;},
     step(dt){
       if(drag||Math.abs(speed)<=8){if(!drag)speed=0;return;}
-      // Tape costs. Let it run on just enough to feel like a weight.
-      roll(speed*dt);speed*=Math.exp(-9*dt);
+      // Tape costs. Let it run on just enough to feel like a weight, and never
+      // past the loss, which is what everyone pulls for.
+      const to=map.t(map.x(target)-speed*dt),{die}=span;
+      if((target-die)*(to-die)<0){speed=0;onpull(target=die);return;}
+      onpull(target=to);speed*=Math.exp(-9*dt);
     },
     draw(t,{known,marks,labels,limit}){
+      seen=known;
       if(!map||!wide)return;
       const key=[t.toFixed(3),known.toFixed(2),marks.length,limit.toFixed(2),wide].join();
       if(key===last)return;

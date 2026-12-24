@@ -457,6 +457,16 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     suspect={u:h.u,s:h.s};noise.tick(true);refresh();
   }
 
+  // Whether another hull stands in front of a point that is to be named.
+  let looked=0,covered=false;
+  function hidden(p,u){
+    if(clock-looked>.12){
+      looked=clock;spare.copy(p).project(eye);
+      const hit=spare.z<1&&choose((spare.x*.5+.5)*innerWidth,(.5-spare.y*.5)*innerHeight,t,0,null);
+      covered=!!hit&&hit.u!==u&&hit.u!==held?.u;
+    }
+    return covered;
+  }
   const tags=[];
   function tag(i,p,text,kind,press){
     let el=tags[i];
@@ -482,7 +492,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     const show=memory&&suspect?suspect:hover;
     if(show&&(state==='field'||state==='hold')&&!(state==='field'&&show.u===subject())){
       if(show.s)carried(show.s,show.s.mid,want);else want.copy(show.u.pos);
-      tag(n++,want,name(show.u),'name'+(show===suspect?' on':''));
+      if(show!==suspect||!hidden(want,show.u))tag(n++,want,name(show.u),'name'+(show===suspect?' on':''));
     }
     for(;n<tags.length;n++)tags[n].hidden=true;
   }

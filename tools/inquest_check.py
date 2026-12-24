@@ -125,6 +125,10 @@ def keys(args):
         assert get(p,'goal')<124.6,get(p,'goal')
         here=get(p,'goal');p.keyboard.press('Space');assert get(p,'playing');p.wait_for_timeout(500);p.keyboard.press('Space')
         assert not get(p,'playing') and get(p,'goal')>here
+        # A tap on the tape is free: it goes to what has been seen, and nowhere else.
+        box=p.locator('.strip canvas').bounding_box();left,here=get(p,'left'),get(p,'goal');y=box['y']+box['height']/2
+        p.mouse.click(box['x']+box['width']/2+90,y);assert get(p,'goal')>here+.5 and get(p,'left')==left
+        p.mouse.click(box['x']+20,y);assert get(p,'left')==left
         p.keyboard.press('Escape');assert get(p,'held') is None and get(p,'state')=='field'
         # Seen seconds are free. New ones run out, and the piece stops there.
         left=get(p,'left');p.evaluate('armada.desk.hold(22,0)');p.evaluate('armada.desk.pull(124)');assert get(p,'left')==left
