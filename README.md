@@ -2,7 +2,7 @@
 
 [Watch a battle](https://h0bb3.github.io/armada/) · [Return to Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus)
 
-[The Wreckage Remembers](https://h0bb3.github.io/armada/wreckage/) is a small game prototype in one of these battles. It was made by AI agents and is published as-is.
+[The Wreckage Remembers](https://h0bb3.github.io/armada/wreckage/) is a small game in one of these battles, made by AI agents. Its first version is [kept as it was](https://h0bb3.github.io/armada/wreckage/v0/).
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
@@ -76,7 +76,7 @@ The director briefly marks a targeted subsystem and its remaining integrity. Wat
 
 ## The Wreckage Remembers
 
-[Open the first case](https://h0bb3.github.io/armada/?case=1). A ship is destroyed in front of you. Hold the button to run the whole battle backwards until the ship is whole again. The last seconds then play in slow motion, over and over, and you tap whatever hits it. Each answer leads one step further back. There is no clock and no way to lose. A wrong answer tells you why it was wrong, and after two of them a ring shows where to look. Drag to look around, wheel or pinch to zoom. With the keyboard: hold Space to turn back time, arrow keys to step through suspects, Enter to answer.
+[Play the first case](https://h0bb3.github.io/armada/wreckage/). A ship is destroyed in front of you. Hold the button to run the whole battle backwards until the ship is whole again. The last seconds then play in slow motion, over and over, and you tap whatever hits it. Each answer leads one step further back. There is no clock and no way to lose. A wrong answer tells you why it was wrong, and after two of them, or 16 seconds, a ring shows where to look. Drag to look around, wheel or pinch to zoom. With the keyboard: hold Space to turn back time, arrow keys to step through suspects, Enter to answer.
 
 ## Development
 

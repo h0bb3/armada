@@ -22,7 +22,7 @@ export const caseFile=id=>cases[id];
 const paths={
   mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14',
   full:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',back:'M11 5 3 12l8 7Z M21 5l-8 7 8 7Z',
-  link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2'
+  share:'M12 15V3M8 7l4-4 4 4M5 11v9h14v-9'
 };
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
 const page=v=>`
@@ -37,16 +37,16 @@ const page=v=>`
 <div class="card intro"><h1>${ui.title}</h1><p>${ui.why(v)}</p><div><button class="go">${ui.begin}</button><small>${ui.bestSound}</small></div></div>
 <div class="card found" hidden role="status"><h2></h2><p></p><div><button class="go"></button></div></div>
 <div class="caption" hidden><time></time><p></p><button>${ui.skip}</button></div>
-<div class="card end" hidden><h1>${verdict.head}</h1><p class="body"></p><ol></ol><div><button class="go again">${ui.again}</button><button class="copy">${icon('link')}<span>${ui.copy}</span></button><a class="whole">${ui.whole}</a></div></div>
+<div class="card end" hidden><h1>${verdict.head}</h1><p class="score"></p><p class="body"></p><ol></ol><div><button class="go again">${ui.again}</button><button class="go share">${icon('share')}<span>${ui.share}</span></button><a class="whole">${ui.whole}</a></div></div>
 <i class="ripple"></i><div class="note" role="status"></div><div class="veil"></div>`;
 
 const vec=(x=0,y=0,z=0)=>new Vector3(x,y,z);
-export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
+export function inquest({eye,scene,canvas,touch,audio,post,file}){
   const still=file.still,steps=file.steps;
   const root=document.createElement('div'),style=document.createElement('style');
   root.id='inquest';style.textContent=css;
   document.head.append(style);document.body.append(root);document.body.classList.add('inquest');
-  document.title=ui.title+' · Armada';
+  document.title=ui.title;
   document.querySelector('#splash span').textContent=ui.title;
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,$=s=>root.querySelector(s);
   let w,ships,names,wrecks,choose,by,noise,n;
@@ -117,9 +117,11 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       return;
     }
     noise.wrong();suspect=c;flash=clock+2.6;
-    if(u!==v){misses++;missed++;if(missed>1)hinted=true;}
+    if(u!==v){misses++;if(++missed>1)hint();}
     say(alibi(u,v,q,c.s),4.6);
   }
+  // The ring is no help outside the picture. Turn back to where it can be seen.
+  function hint(){hinted=true;steer(quest());}
   function solve(){const q=quest(),u=by.get(q.answer);answer({u,s:q.shard==null?null:piece(u,q.shard)});}
   // Why it was not that one, from the battle's own record.
   function alibi(u,v,q,s){
@@ -152,12 +154,13 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   }
   function finish(){
     held=film=null;step=steps.length;t=still;audio.seek(still);[yaw,pitch]=file.open;spinYaw=spinPitch=0;lead=null;zoom=1;snap=true;veil(.8);overlook();
-    $('.end .body').textContent=verdict.body(n);
+    $('.end .score').textContent=verdict.score(misses);$('.end .body').textContent=verdict.body(n);
     $('.end ol').replaceChildren(...[...steps].reverse().map((q,i)=>{
       const li=document.createElement('li'),time=document.createElement('time');
       time.textContent=moment(q.at)[0]+' before';li.append(time,captions[['shot','crash','end'][i]](n).replace(/^Then it/,'A piece of the '+n.ram));return li;
     }));
-    $('.end .whole').href='?seed='+file.seed;
+    // The film lies beside the script, also when the game is opened at its own address.
+    $('.end .whole').href=new URL('./?seed='+file.seed,import.meta.url);
     enter('end');
   }
   // What is left of the victim, from where its larger parts can be told apart.
@@ -224,7 +227,9 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     const v=subject(),hit=choose(x,y,t,slack,v),ray=(!hit||hit.u===v)&&shot(x,y,slack+8);
     return ray?{u:ray.e.gun===v?ray.e.target:ray.e.gun,s:null}:hit;
   }
+  // Every tap leaves a mark, and the picture points out the next step.
   function tap(x,y,slack){
+    ripple(x,y);
     if(state==='watch'){
       // The ring is a promise: anything inside it counts. Where a beam lands is as
       // good an answer as the beam, also in the moment after it went out. And the first
@@ -232,11 +237,12 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       const q=quest(),r=(hinted||q.key==='helm'||q.lit)&&ring().project(eye);
       if(r&&r.z<1&&Math.hypot((r.x*.5+.5)*innerWidth-x,(.5-r.y*.5)*innerHeight-y)<44){solve();return;}
       const c=target(x,y,slack);
-      if(c)answer(c);else {noise.tick(true);ripple(x,y);say(ui.nothing,2.6);nudge('.line');}
+      if(c)answer(c);else {noise.tick(true);say(ui.nothing,2.6);nudge('.line');}
     }
-    else if(state==='rewind')nudge();
+    else if(state==='loss'||state==='after'){say(ui.wait,1.6);nudge('.line');}
+    else nudge({intro:'.intro .go',rewind:'.back',found:'.found .go',film:'.caption button',end:'.again'}[state]);
   }
-  function nudge(s='.back'){const b=$(s);b.classList.remove('nudge');b.offsetWidth;b.classList.add('nudge');}
+  function nudge(s='.back'){const b=$(s);if(!b)return;b.classList.remove('nudge');b.offsetWidth;b.classList.add('nudge');}
   // Shows that a tap was felt, and where.
   function ripple(x,y){
     const r=$('.ripple');r.style.left=x+'px';r.style.top=y+'px';r.classList.remove('on');r.offsetWidth;r.classList.add('on');
@@ -254,9 +260,10 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       if(audio.status()==='off')await sound();
     });
     go('.found .go',onward);go('.caption button',finish);go('.again',()=>{veil(.8);reset('loss');});
-    go('.copy',async()=>{
-      const url=new URL(location.href);url.search='?case='+id;url.hash='';
-      try{await navigator.clipboard.writeText(url.href);note(ui.copied);}catch{note(url.href,9000);}
+    go('.share',async()=>{
+      const url=new URL('./wreckage/',import.meta.url).href,text=ui.dare(n.victim);
+      if(touch&&navigator.share)try{await navigator.share({title:ui.title,text,url});return;}catch(e){if(e.name==='AbortError')return;}
+      try{await navigator.clipboard.writeText(url);note(ui.copied);}catch{note(url,9000);}
     });
     go('.sound',sound);go('.full',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{}));
     if(!document.documentElement.requestFullscreen)$('.full').hidden=true;
@@ -419,7 +426,11 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       else if(state==='rewind')tag(i++,under(spot,held.reach*1.2),ui.piece(name(v)),'ship');
     }
     const r=state==='watch'&&hinted&&ring();
-    if(r)tag(i++,r,'','ring');
+    if(r){
+      // Turned or zoomed away since: bring it back as soon as the player lets go.
+      if(!pointers.size){spare.copy(r).project(eye);if(spare.z>1||Math.abs(spare.x)>.9||Math.abs(spare.y)>.85)steer(quest());}
+      tag(i++,r,'','ring');
+    }
     const show=state==='watch'?suspect&&clock<flash?suspect:hover:null;
     if(show&&show.u!==subject()){
       const p=show.s?carried(show.s,show.s.mid,vec()):show.u.pos;
@@ -459,7 +470,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
         if(t<=q.from){press(false);enter('watch');}
       }else if(state==='watch'){
         // Slowest at the very moment that settles it.
-        t+=dt*q.speed*(1-.62*Math.exp(-(((t-q.at)/.11)**2)));watched+=dt;if(watched>22)hinted=true;
+        t+=dt*q.speed*(1-.62*Math.exp(-(((t-q.at)/.11)**2)));watched+=dt;if(!hinted&&watched>16)hint();
         if(t>=q.to){t=q.from;laps++;snap=true;veil(.3);audio.seek(t);}
       }else if(state==='found')t+=(q.show-t)*(1-Math.exp(-dt*7));
       return t;

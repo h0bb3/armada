@@ -13,7 +13,7 @@
 #inquest .back:hover{background:#fff}
 #inquest .back svg{width:26px;height:26px;fill:currentColor;stroke:none}
 #inquest .back.on{animation:none;background:var(--warm);transform:scale(.97)}
-#inquest .line.nudge{animation:inquest-nudge .5s ease-out}
+#inquest .card .nudge,#inquest .caption .nudge,#inquest .line.nudge{animation:inquest-nudge .5s ease-out}
 #inquest .back.nudge{animation:inquest-nudge .5s ease-out,inquest-wait 2.2s ease-out .5s infinite}
 @keyframes inquest-wait{0%{box-shadow:0 0 0 0 #cfe6ff80}70%,100%{box-shadow:0 0 0 20px #cfe6ff00}}
 @keyframes inquest-nudge{30%{transform:scale(1.08)}60%{transform:scale(.97)}}
@@ -35,6 +35,10 @@
 #inquest .card button:hover,#inquest .card a:hover,#inquest .caption button:hover{background:#24354dd9}
 #inquest .card .go{background:#f2f7ff;border-color:#f2f7ff;color:#081221;font-weight:600}
 #inquest .card .go:hover{background:#fff}
+#inquest .card button:active,#inquest .caption button:active,#inquest .tools button:active{transform:scale(.95);opacity:.75}
+#inquest .card .score{color:var(--warm);font-weight:600}
+#inquest .card .whole{height:44px;padding:0;border:0;background:none;color:var(--soft);text-decoration:underline;text-underline-offset:4px}
+#inquest .card .whole:hover{background:none;color:#fff}
 #inquest .intro,#inquest .end{left:max(var(--pad),env(safe-area-inset-left));bottom:max(var(--pad),env(safe-area-inset-bottom));width:min(480px,calc(100vw - 2*var(--pad)))}
 #inquest .card ol{list-style:none;margin:0;padding:0}
 #inquest .card li{display:grid;grid-template-columns:6.4em 1fr;margin-top:7px;line-height:1.35}
@@ -60,11 +64,12 @@
   #inquest .caption{flex-wrap:wrap;gap:4px 14px;padding-bottom:max(18px,env(safe-area-inset-bottom))}
   #inquest .caption p{flex-basis:100%;order:-1}
 }
+@media(max-height:600px){#inquest .end .body{display:none}}
 @media(max-height:520px){
   #inquest .goal{top:12px}
   #inquest footer{gap:8px;padding:40px 20px 12px}#inquest .back{height:52px}#inquest .line{max-width:none;font-size:1.1rem}
   #inquest .card{padding:14px 20px}#inquest .card h1{margin-bottom:6px;font-size:1.4rem}#inquest .card p{margin-bottom:7px;font-size:1rem}#inquest .card div{margin-top:10px}
-  #inquest .intro,#inquest .end{bottom:10px;width:min(560px,60vw)}#inquest .end .body{display:none}
+  #inquest .intro,#inquest .end{bottom:10px;width:min(560px,60vw)}
   #inquest .found{left:max(var(--pad),env(safe-area-inset-left));bottom:12px;transform:none;width:330px}
 }
 @media(prefers-reduced-motion:reduce){#inquest .back,#inquest .marks .ring i{animation:none}}
