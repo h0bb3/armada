@@ -68,6 +68,10 @@ Cruisers lead pairs of destroyers around the flanks. Fighters screen the carrier
 
 The director briefly marks a targeted subsystem and its remaining integrity. Watch for the shield generator at 0:38, the gun battery at 0:46, the drifting battleship at 1:05 and the loss of flagship communications at 1:24. A broken generator prevents recharging. A severed command link breaks up coordinated fire and formations. Press H for a clean view. Free flight and VR stay clear of tactical overlays.
 
+## The Wreckage Remembers
+
+[Open the first case](https://h0bb3.github.io/armada/?case=1). A battle is over and stands still. Take hold of one piece of a wreck and drag the tape to pull that piece alone back through time, until it joins its ship and the battle comes alive around it. Look around and point at what did it. Tap a shot to look along it to its gun. Three questions lead from a lost destroyer back to a single shot. The tape is limited and a wrong answer costs 15 seconds of it. Drag to look around, wheel or pinch to zoom, left and right arrow keys to pull, up and down to step through suspects, Enter to answer, Space to let the memory play, Esc to let go.
+
 ## Development
 
 Use a current Node.js release with npm. GitHub Pages serves the committed `docs/` directory on `main`.
@@ -92,6 +96,12 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 
 ```sh
 python tools/check.py
+```
+
+To play the case in The Wreckage Remembers from start to finish with mouse, touch and keyboard:
+
+```sh
+python tools/inquest_check.py
 ```
 
 To check when the director marks the targeted subsystem during ordinary playback, run the same 32 battles at 1440 × 900 and 390 × 844. The report in `review/hit-check.json` distinguishes a target outside the frame from one in view during a different shot. It checks the jump, the impact and 1.5 seconds later, then samples at 0.1-second intervals if needed to find a marker anywhere in the sequence. The browser checks in `tools/check.py` cover the **Meanwhile** label after a jump and the English interface with both Swedish and English browser settings.

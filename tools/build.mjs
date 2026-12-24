@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 mkdirSync('docs', {recursive:true});
 async function bundle(entry){
   const output=await build({entryPoints:[entry],bundle:true,minify:true,
-    write:false,target:'es2022',format:'esm',legalComments:'inline'});
+    write:false,loader:{'.css':'text'},target:'es2022',format:'esm',legalComments:'inline'});
   return output.outputFiles[0].text;
 }
 const revision=code=>createHash('sha256').update(code).digest('hex').slice(0,12);

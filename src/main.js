@@ -13,6 +13,7 @@ import {soundscape} from './sound.js';
 import {fieldDuration} from './gravity.js';
 import {prepareFire} from './fireControl.js';
 import {planAhead,unpack} from './plan.js';
+import {caseFile,inquest} from './inquest/inquest.js';
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
@@ -20,6 +21,8 @@ const touch=matchMedia('(pointer:coarse)').matches;
 const small=touch||innerWidth<700;
 // The first, more colourful look remains for comparison.
 const real=query.get('look')!=='classic';
+// ?case=1 opens a wreck field to investigate instead of the film.
+const file=real&&caseFile(query.get('case'));
 const canvas=$('space');
 function fail(message) {
   $('splash').hidden=true;$('hud').hidden=true;
@@ -35,8 +38,9 @@ async function start(){
     console.error(info);fail('Unable to render the scene. '+info);
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
-  const post=cinema(renderer,real),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small}:null,bounds=viewBounds();
-  const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
+  const post=cinema(renderer,real,!!file),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small,recall:!!file}:null,bounds=viewBounds();
+  const audio=soundscape(), desk=file?inquest({eye,scene,canvas,touch,audio,post,file,id:query.get('case')}):null;
+  const ui=desk??controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test'),bench=query.has('bench');
@@ -73,9 +77,11 @@ async function start(){
         if(performance.memory)load.peakBytes=Math.max(load.peakBytes??0,performance.memory.usedJSHeapSize);
       };
     }
-    const url=new URL(location.href);url.searchParams.set('seed',seed);
-    if(at===null)url.searchParams.delete('t');
-    history.replaceState(null,'',url);
+    if(!desk){
+      const url=new URL(location.href);url.searchParams.set('seed',seed);
+      if(at===null)url.searchParams.delete('t');
+      history.replaceState(null,'',url);
+    }
     sky?.dispose();ships?.dispose();fx?.dispose();
     mark?.('dispose');
     w=data?unpack(data):makeWorld(seed);mark?.('world');
@@ -87,6 +93,7 @@ async function start(){
     dir=director(w);t=0;mark?.('director');
     audio.battle(w);mark?.('audio');
     ui.battle(w,at);
+    desk?.begin(w,ships);
     if(at!==null)seek(at);
     prev=0;warmup=4;timing=frames=0;toggle(at!==null);
     mark?.('ui');
@@ -113,7 +120,8 @@ async function start(){
     const dt=Math.min(.25,elapsed);
     adapt(elapsed);
     const old=t;
-    if(!paused){
+    if(desk)t=desk.time(dt);
+    else if(!paused){
       if(resumeUntil>now&&audio.status()==='suspended')prev=0;
       else {resumeUntil=0;t+=dt*dir.speed(t);}
     }
@@ -123,8 +131,10 @@ async function start(){
     if(!manual&&!paused&&!plan&&t>=timeEnd-12&&t<timeEnd-4)prepare(nextSeed(real));
     stepWorld(w,t);
     prepareFire(w,t);
-    mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
+    desk?.pose(dt);
+    mode=pin&&!xr?(pin(eye,t,w),'pin'):desk?desk.camera(dt):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
     if(!xr)eye.updateWorldMatrix(true,false);
+    desk?.shade(dt);
     bounds.update(xr?null:eye,fullHeight);
     const low=scale<.83||small||xr;
     renderer.info.reset();
@@ -135,12 +145,13 @@ async function start(){
     const viewer=xr?listener:eye;
     const flashes=fx.update(t,viewer,fullHeight,low,xr);
     ships.update(t,xr,flashes,viewer,fullHeight,low);
-    if(!paused)audio.update(old,t,viewer,dt,mode,low);
+    if(desk)desk.sound(old,viewer,dt,low);
+    else if(!paused)audio.update(old,t,viewer,dt,mode,low);
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }
     if(xr)renderer.render(scene,eye);
-    else post.render(scene,eye,w.sun,1-smoothstep(t,timeEnd-2.2,timeEnd),
+    else post.render(scene,eye,w.sun,desk?1:1-smoothstep(t,timeEnd-2.2,timeEnd),
       w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
     if(timer){
       if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))gl.endQuery(timer.TIME_ELAPSED_EXT);
@@ -166,16 +177,16 @@ async function start(){
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   renderer.xr.addEventListener('sessionend',resize);
-  resize();next(readSeed(query)||nextSeed(real),readTime(query));
+  resize();next(file?file.seed:readSeed(query)||nextSeed(real),file?null:readTime(query));
   if(manual||bench){
     window.armada={stats,metrics,gpu,
-      frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
+      frame(time){if(!manual||desk)return;seek(time);prev=0;draw(performance.now());},
       next,prepare,get load(){return load;},get preparation(){return plan&&(plan.failed?'failed':plan.data?'ready':'running');},
-      get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
+      desk,get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
       // Test only: a scripted camera for close inspection of one event.
       pin(f){pin=f;}};
   }
-  if(manual){draw(0);$('splash').hidden=true;}
+  if(manual&&!desk){draw(0);$('splash').hidden=true;}
   else renderer.setAnimationLoop(draw);
 }
 start().catch(e=>{console.error(e);fail(String(e));});

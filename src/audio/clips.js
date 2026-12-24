@@ -19,10 +19,12 @@ export async function decodeClips(ctx){
     }
   }
   await Promise.all(Array.from({length:Math.min(6,jobs.length)},worker));
-  return cue=>{
+  const find=cue=>{
     const [name,level,duration=Infinity]=effect(cue);
     return {buffer:clips[name],level,duration};
   };
+  find.take=name=>clips[name];
+  return find;
 }
 
 // Generated in the local sound edit. No network request at playback.

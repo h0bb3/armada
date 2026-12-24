@@ -42,7 +42,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
     screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},
-    ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around}}};
+    ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around},...real.recall&&{recalled:{value:0}}}};
   function batch(f,model,capacity,shadow,small){
     const attrs={},look=real&&{make:makes[f.family],seam:seams[f.family],shade:shadow&&shade(renderer,model,real.small)};
     if(real&&f.family===1)soften(model.geo,.95);
@@ -134,6 +134,8 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     b.upload(b.mesh.count);
   }
   return {
+    // The age of the section that an inquest holds.
+    recall(age){common.recalled.value=age;},
     update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
       common.reflections.value=!low;
@@ -144,7 +146,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           for(let i=0;i<host.length;i++){
             const g=host[i],offset=(u.row*columns+i)*8;
             g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
-            records[offset+7]=g.dead||u.loose?.host[i]?-1:open[u.breakup.pieces[i].cell]+(core?128:0)+g.start;
+            records[offset+7]=g.dead||u.loose?.host[i]?-1:open[u.breakup.pieces[i].cell]+(core?128:0)+(g.held?256:0)+g.start;
           }
           continue;
         }

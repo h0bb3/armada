@@ -342,6 +342,8 @@ export function soundscape(){
     // Index here: in the first audible frame it would delay the first sound.
     battle(w){world=w;events=enabled?battleEvents(w):null;seek();},
     volume(v){level=clamp(finite(v,level),0,1);if(enabled&&bus)bus.master.gain.setTargetAtTime(level,ctx.currentTime,.04);},
+    // For sounds that do not belong to an event in the battle.
+    get desk(){return enabled&&clips?{ctx,out:bus.solo,clips}:null;},
     status(){return enabled?(clips?ctx.state:'loading'):'off';},
     record(){
       if(!recording){recording=ctx.createMediaStreamDestination();bus.master.connect(recording);}
