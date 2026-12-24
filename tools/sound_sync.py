@@ -47,7 +47,7 @@ def main():
                 ships:w.ships.length, fighters:w.fighters.length, maxArr,
                 lanceT:lance?lance.t+.25:null,
                 strikes:['prism','shard'].map(strike).filter(Boolean).map(e=>[e.t,e.end]),
-                capDie:capKill.die, finale:w.finale,
+                capDie:capKill.die, finale:w.finale, end:w.end,
                 wellT:well?well.t:null, hasBreach:!!(well&&!well.miss&&well.source.breach)
               };
             }""")
@@ -67,7 +67,7 @@ def main():
             else:
                 sections = [(q(meta['finale']+.5), q(meta['finale']+2.0)),
                             (q(meta['wellT']+1.0), q(meta['wellT']+5.0)),
-                            (0, 170)]
+                            (0, q(meta['end']-1))]
             if args.window:
                 mode, sections = 'window', [tuple(map(float, args.window.split(',')))]*3
                 window_errors = []
