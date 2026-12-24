@@ -576,11 +576,11 @@ export function director(w) {
   // side, height and distance that keep both out of the lens.
   function clearEnding(seg){
     const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0];
-    const from=last?seg.start:Math.max(seg.start,w.fleets[1-w.winner].ships[0].die+6.3);
-    const leaving=w.ships.filter(u=>u.depart>from-.72&&u.depart<seg.end&&u.die>u.depart&&!(last&&u===winner));
-    const options=[];
-    for(const reach of [1,1.3])for(const lift of [1,2.1,-1])for(const side of [1,-1])
-      options.push({sway:[side,lift,reach],cost:(side<0)*.2+(lift!==1)*.3+(reach!==1)*.3});
+    const dead=w.fleets[1-w.winner].ships[0].die,from=last?seg.start:Math.max(seg.start,dead+6.3);
+    const leaving=w.ships.filter(u=>u.depart>(last?from-.72:dead)&&u.depart<seg.end&&u.die>u.depart&&!(last&&u===winner));
+    const options=[],early=!last&&leaving.some(u=>u.depart<from+1);
+    for(const raise of early?[0,.4,-.4]:[0])for(const reach of [1,1.3])for(const lift of [1,2.1,-1])for(const side of [1,-1])
+      options.push({sway:[side,lift,reach,raise],cost:(raise!==0)*.4+(side<0)*.2+(lift!==1)*.3+(reach!==1)*.3});
     // Place everything once per moment, then try each view on it.
     function rate(t,judge){
       for(const o of options)for(const lens of views){
@@ -770,6 +770,7 @@ export function director(w) {
       // A flagship that tears slowly stays together. Move in instead of back.
       const slow=!!ship.breakup?.bent,near=slow?1-.2*(1-narrow)*smoothstep(a,.7,3.6):1;
       p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
+      if(slow&&seg.sway)p.y+=len*seg.sway[3]*smoothstep(a,.7,4.5);
       look.copy(ship.pos);
       fov=43+clamp(a,0,8)*(slow?1.5:2.7);
       roll=.057;mode='fall';
