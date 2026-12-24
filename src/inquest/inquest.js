@@ -457,18 +457,28 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     suspect={u:h.u,s:h.s};noise.tick(true);refresh();
   }
 
-  // Whether another hull stands in front of a point that is to be named.
-  let looked=0,covered=false;
-  function hidden(p,u){
-    if(clock-looked>.12){
-      looked=clock;spare.copy(p).project(eye);
-      const hit=spare.z<1&&choose((spare.x*.5+.5)*innerWidth,(.5-spare.y*.5)*innerHeight,t,0,null);
-      covered=!!hit&&hit.u!==u&&hit.u!==held?.u;
-    }
-    return covered;
+  // On which side of a point its name can stand without lying on another ship:
+  // 1 right, -1 left, 0 nowhere, or when something stands in front of the point.
+  // A look at one spot is cheap but fifteen are not, so a round takes a few frames.
+  const spots=[[0,0],...[1,-1].flatMap(s=>[0,1,2,3,4,5,6].map(k=>[s,k/6]))];
+  let flank=1,round=0,about=null,taken=new Set();
+  function berth(p,u,text){
+    spare.copy(p).project(eye);
+    if(spare.z>1)return 0;
+    const x=(spare.x*.5+.5)*innerWidth,y=(.5-spare.y*.5)*innerHeight,long=text.length*8+14;
+    const look=()=>{
+      const [s,k]=spots[round],hit=!taken.has(s)&&choose(x+s*(22+long*k),y,t,0,null);
+      if(hit&&hit.u!==u&&hit.u!==held?.u)taken.add(s);
+      if(++round<spots.length)return;
+      flank=taken.has(0)?0:x<innerWidth-170&&!taken.has(1)?1:x>170&&!taken.has(-1)?-1:0;
+      round=0;taken.clear();
+    };
+    if(about!==suspect){about=suspect;round=0;taken.clear();for(const _ of spots)look();}
+    else{look();look();}
+    return flank;
   }
   const tags=[];
-  function tag(i,p,text,kind,press){
+  function tag(i,p,text,kind,press,turn=0){
     let el=tags[i];
     if(!el||!el.isConnected){
       el=tags[i]=document.createElement('button');el.append(document.createElement('i'),document.createElement('span'));$('.marks').append(el);
@@ -479,7 +489,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
     if(el.className!==kind)el.className=kind;
     if(el.lastChild.textContent!==text)el.lastChild.textContent=text;
-    el.classList.toggle('left',x>innerWidth-170);
+    el.classList.toggle('left',turn?turn<0:x>innerWidth-170);
     el.onclick=press??null;el.tabIndex=press?0:-1;
   }
   function overlay(){
@@ -492,7 +502,8 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     const show=memory&&suspect?suspect:hover;
     if(show&&(state==='field'||state==='hold')&&!(state==='field'&&show.u===subject())){
       if(show.s)carried(show.s,show.s.mid,want);else want.copy(show.u.pos);
-      if(show!==suspect||!hidden(want,show.u))tag(n++,want,name(show.u),'name'+(show===suspect?' on':''));
+      const where=show===suspect?berth(want,show.u,name(show.u)):1;
+      if(where)tag(n++,want,name(show.u),'name'+(show===suspect?' on':''),null,show===suspect?where:0);
     }
     for(;n<tags.length;n++)tags[n].hidden=true;
   }
@@ -504,7 +515,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     get state(){return {state,step,misses,memory,playing,tau,goal,left:book?.left,room,held:held&&[held.u.id,held.g.id],suspect:suspect&&suspect.u.id,zoom};},
     // For tests that play the case without a pointer.
     look(y,p,z=zoom){lead=null;yaw=y;pitch=p;zoom=z;snap=true;},shot(x,y){const s=shot(x,y,15);return s&&[s.e.gun.id,s.e.target.id];},
-    hold:(u,g)=>hold(wrecks.get(by.get(u)).find(s=>s.g.id===g)),pull,roll,accuse(u,part){if(memory)suspect={u:by.get(u),s:part==null?null:wrecks.get(by.get(u)).find(s=>s.g.id===part)};accuse();},onward,choose:(x,y)=>choose(x,y,t,9),
+    hold:(u,g)=>hold(wrecks.get(by.get(u)).find(s=>s.g.id===g)),pull,roll,accuse(u,part){if(memory)suspect={u:by.get(u),s:part==null?null:wrecks.get(by.get(u)).find(s=>s.g.id===part)};accuse();},onward,choose:(x,y,slack=9)=>choose(x,y,t,slack),
     screen(u,g){const s=g!=null&&wrecks.get(by.get(u))?.find(s=>s.g.id===g);const p=s?carried(s,s.mid,vec()):by.get(u).pos.clone();p.project(eye);return [(p.x*.5+.5)*innerWidth,(.5-p.y*.5)*innerHeight,p.z];},
     time(dt){
       clock+=dt;
