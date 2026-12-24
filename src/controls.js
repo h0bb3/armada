@@ -28,7 +28,7 @@ function icon(id,name,label,inside=false){
 }
 const sv=navigator.language.startsWith('sv'), L=(en,se)=>sv?se:en;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
-  const guide=$('guide'),shareTime=$('shareTime');
+  const guide=$('guide'),shareTime=$('shareTime'),slider=$('seek');
   let free=false,paused=false,t=0,w,mute=true,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   document.documentElement.lang=sv?'sv':'en';
@@ -42,12 +42,12 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   icon('close','close',L('Close','Stäng'));
   icon('full','full',L('Fullscreen','Helskärm'));
   icon('share','link',L('Copy battle link','Kopiera länk till slaget'));
-  icon('shareTime','link',L('Copy link here','Kopiera länk hit'),true);
+  icon('shareTime','link',L('Copy link to this moment','Kopiera länk hit'),true);
   icon('next','next',L('Next battle','Nästa slag'),true);
   icon('director','camera',L('Director','Regissör'),true);
   icon('free','flight',L('Free flight','Fri flygning'),true);
   icon('up','up',L('Ascend','Stig'));icon('down','down',L('Descend','Sjunk'));
-  $('seek').setAttribute('aria-label',L('Battle time','Tid i slaget'));
+  slider.setAttribute('aria-label',L('Battle time','Tid i slaget'));
   const soundLabel=()=>{
     icon('sound',mute?'mute':'sound',mute?L('Sound off','Ljud av'):L('Sound on','Ljud på'),true);
     $('sound').setAttribute('aria-pressed',String(!mute));
@@ -124,8 +124,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   home.onclick=regroup;
   $('next').onclick=()=>next();
   $('pause').onclick=()=>toggle();
-  $('seek').onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
-  $('seek').oninput=e=>seek(+e.target.value);
+  const fill=time=>slider.style.setProperty('--elapsed',100*time/timeEnd+'%');
+  slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
+  slider.oninput=()=>{fill(slider.valueAsNumber);seek(slider.valueAsNumber);};
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
   const dir=vec();
@@ -267,7 +268,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
        !document.querySelector('#hud :focus-visible'))document.body.classList.add('idle');
     if(!scrub){
-      $('seek').value=String(t);$('seek').style.setProperty('--elapsed',100*t/timeEnd+'%');
+      slider.value=String(t);fill(t);
     }
     const endAt=w.finale??finale,departAt=w.departBase??168.1;
     const won=t>endAt+3.72&&t<departAt;

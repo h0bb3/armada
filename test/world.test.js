@@ -5,6 +5,7 @@ import {makeWorld,stepWorld,finale,timeEnd} from '../src/world.js';
 import {director} from '../src/cinema.js';
 import {design} from '../src/hulls.js';
 import {Color} from 'three';
+import {pack,unpack} from '../src/plan.js';
 
 function snapshot(w,t){
   const camera=new PerspectiveCamera(50,1.8,.16,9000);
@@ -19,6 +20,18 @@ test('a shared seed replays independently of frame skips',()=>{
   for(let t=0;t<159;t+=.32)stepWorld(a,t);
   assert.deepEqual(snapshot(a,15),snapshot(b,15));
   assert.notDeepEqual(snapshot(a,47),snapshot(makeWorld('helios'),47));
+});
+test('a transferred flight plan keeps ship identities, paths and seeded camera shots',()=>{
+  const seed='4-0000',live=makeWorld(seed),planned=makeWorld(seed);
+  const [data,transfer]=pack(planned);
+  const w=unpack(structuredClone(data,{transfer}));
+  assert.equal(planned.fighters[0].path.byteLength,0);
+  assert.ok(w.crashes.length);
+  for(const u of w.fighters){
+    assert.equal(u.row.members[u.k],u);
+    assert.deepEqual(u.path,live.fighters.find(v=>v.id===u.id).path);
+  }
+  for(const t of [0,77.4,158,22.4])assert.deepEqual(snapshot(w,t),snapshot(live,t));
 });
 test('both fleets have five classes, distinct designs and a single victor',()=>{
   for(const seed of ['rhea','1','sol','prelude','odin','tycho','😀']){

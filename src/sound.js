@@ -180,7 +180,10 @@ export function soundscape(){
       kind==='failure'||kind==='collapse'&&u.rank===4||kind==='blast'||kind==='ram'||u.rank===4&&kind==='warp'||
       big||(!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
     const softCap=lagCount>=2?Math.min(32,SOFT_VOICES):SOFT_VOICES;
-    if(!solo&&voices.size>=softCap)return;
+    if(!solo&&voices.size>=softCap){
+      api.onlimit?.(cue,voices.size,softCap===SOFT_VOICES?'reserve':'clock');
+      return;
+    }
     const {buffer,level,duration}=clips(cue);
     const r=random(world.seed+'/sound/'+kind+'/'+u.id+'/'+cue.t+'/'+(i??0));
     let seconds=beam?playbackSeconds(world,cue.t,sustainEnd(cue)):duration;
@@ -217,13 +220,14 @@ export function soundscape(){
     }
     // A stolen voice must leave the live set before its gains are reused,
     // even if its native ended event is still waiting in the task queue.
-    const src=voices.source(path,buffer,1,priority,()=>{
+    const src=voices.source(path,buffer,1,priority,stolen=>{
+      if(stolen)api.onlimit?.(cue,voices.size+1,'replaced');
       live.delete(v);
       // Idle gains must not keep the filter or panner alive through paths.
       voices.route(pair.env,null);voices.route(pair.gain,null);
       levels.push(pair);
     });
-    if(!src)return;
+    if(!src){api.onlimit?.(cue,voices.size,'capacity');return;}
     const impulse=kind==='shot'&&(!beam||e.kind==='lance')||kind==='hit'||kind==='shield'||length<.85;
     const {gain,env}=pair;
     v={cue,solo,large,chain:chain||big||kind==='blast',detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
@@ -237,6 +241,7 @@ export function soundscape(){
     env.gain.setValueAtTime(amp,startAt+length-release);
     env.gain.linearRampToValueAtTime(0,startAt+length);
     src.playbackRate.value=rate;
+    api.onpath?.(v);
     src.start(startAt,offset,length*rate);
     api.onstart?.(cue,src,pan,v.pos);
   }
@@ -332,6 +337,7 @@ export function soundscape(){
     return enabled;
   }
   const api={toggle,update,pause,seek,
+    get activeVoices(){return voices?.size??0;},
     // prepareFire has already resolved turret clearance and shield contacts.
     // Index here: in the first audible frame it would delay the first sound.
     battle(w){world=w;events=enabled?battleEvents(w):null;seek();},

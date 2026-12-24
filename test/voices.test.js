@@ -86,13 +86,13 @@ test('rejected voices allocate no path and stealing releases the old controls be
   const pool=voicePool({currentTime:7,createBufferSource:node,
     createGain:()=>({...node(),gain:{cancelScheduledValues(){}}})},1);
   const calls=[];
-  const play=p=>pool.source(()=>{calls.push('path '+p);return node();},{},1,p,()=>calls.push('release '+p));
+  const play=p=>pool.source(()=>{calls.push('path '+p);return node();},{},1,p,stolen=>calls.push((stolen?'steal ':'release ')+p));
   const first=play(2);
   assert.equal(play(1),undefined);
   const next=play(3);
   assert.equal(first.onended,null);
-  assert.deepEqual(calls,['path 2','release 2','path 3']);
+  assert.deepEqual(calls,['path 2','steal 2','path 3']);
   pool.fade(0);
   assert.equal(next.onended,null);
-  assert.deepEqual(calls,['path 2','release 2','path 3','release 3']);
+  assert.deepEqual(calls,['path 2','steal 2','path 3','release 3']);
 });

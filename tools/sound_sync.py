@@ -70,10 +70,13 @@ def main():
                             (0, 170)]
             if args.window:
                 mode, sections = 'window', [tuple(map(float, args.window.split(',')))]*3
+                window_errors = []
             for start, end in sections:
                 result = page.evaluate(run, dict(start=start, end=end, seek=start > 0))
                 print(seed, width, start, end, result, flush=True)
                 if mode == 'window':
+                    window_errors.extend(result['errors'])
+                    page.wait_for_function('armada.stats.paused && armada.audio.status()==="suspended"')
                     continue
                 assert not errors and not result['errors'], (errors, result)
                 if mode == 'seeks' and meta['lanceT'] and abs(start - q(meta['lanceT'])) < 1e-6:
@@ -97,6 +100,8 @@ def main():
                     assert result['counts']['thrust'] == meta['fighters']
                     assert result['counts']['projectilePass'] > 0 and result['counts']['shipPass'] > 0
                 page.wait_for_function('armada.stats.paused && armada.audio.status()==="suspended"')
+            if mode == 'window':
+                assert not errors and not window_errors, (errors, window_errors)
         browser.close()
 
 

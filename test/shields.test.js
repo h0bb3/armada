@@ -11,6 +11,10 @@ test('contacts require a distinct direction and a source outside the hull field'
   assert.ok(contact(u,from,vec(),local,normal));
   assert.deepEqual(local.toArray(),[.6,0,0]);
   assert.deepEqual(normal.toArray(),[1,0,0]);
+  assert.ok(contact(u,from,vec(),local,normal,true));
+  assert.deepEqual(local.toArray(),[.6,0,0]);
+  assert.ok(contact(u,vec(0,2,0),vec(1,2,0),local,normal,true)); // tangent
+  assert.equal(contact(u,from,vec(14,0,0),local,normal,true),false);
   for(const [a,b] of [[from,from],[vec(6,0,0),vec(6,0,0)],[vec(),from],[from,vec(12,10,0)]]){
     assert.equal(contact(u,a,b,local,normal),false);
   }

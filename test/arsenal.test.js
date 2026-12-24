@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,PerspectiveCamera} from 'three';
-import {makeWorld,stepWorld,vec} from '../src/world.js';
+import {course,makeWorld,stepWorld,vec} from '../src/world.js';
 import {prepareFire,fired,transform,strikePoint} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition,needles,needleHit,needleBlast,needlePoint,needlePosition,prismStations,prismFocus,prismSweep} from '../src/arsenal.js';
 import {plateShell} from '../src/plates.js';
-import {strength} from '../src/shields.js';
+import {contact,strength} from '../src/shields.js';
 import {battleEvents,soundPosition} from '../src/eclipse.js';
 import {effect} from '../src/audio/design.js';
 import {director} from '../src/cinema.js';
@@ -36,6 +36,13 @@ test('shared battles preserve shield contacts for glancing fighter shots',()=>{
     assert.ok(e?.shield?.deflect,seed);
     assert.equal(e.shield.at,e.end);
     assert.ok(e.target.shieldLog.includes(e.shield));
+    const u={...e.target,pos:vec(),rot:e.target.rot.clone(),vel:vec()};
+    course(u,e.end);
+    const {launch,end}=e.hit,local=vec(),normal=vec();
+    assert.ok(contact(u,launch,end,local,normal));
+    assert.deepEqual(local,e.shield.local);
+    assert.ok(transform(u,local,vec()).sub(launch).dot(end.clone().sub(launch))<0);
+    assert.equal(contact(u,launch,end,local,normal,true),false);
   }
 });
 

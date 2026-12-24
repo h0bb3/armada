@@ -40,6 +40,23 @@ function pose(u,t){
   if(u.rank)course(copy,t);else fly(copy,t);
   return copy;
 }
+// A single long plate can contain thousands of triangles after cutting
+// and sealing it. Cull short, consecutive runs without sorting the faces:
+// the first of two equally close hits determines the armour normal.
+const runs=new WeakMap();
+function plating(solid,position){
+  let list=runs.get(solid);
+  if(list)return list;
+  list=[];
+  const stride=32*3;
+  for(let start=solid.start;start<solid.end;start+=stride){
+    const end=Math.min(start+stride,solid.end);
+    const box=new T.Box3().setFromArray(position.array.subarray(start*3,end*3)).expandByScalar(1e-7);
+    list.push({start,end,box});
+  }
+  runs.set(solid,list);
+  return list;
+}
 // Intersect actual plating in model space. Cache the welded local hit so
 // scorch marks and fragments stay on the same panel as the target moves.
 function trace(target,source,at,bias,hit,t,system){
@@ -53,16 +70,18 @@ function trace(target,source,at,bias,hit,t,system){
     let best=Infinity;
     for(const solid of target.model.solids){
       if(!ray.intersectsBox(solid.box))continue;
-      for(let i=solid.start;i<solid.end;i+=3){
-      a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1);c.fromBufferAttribute(position,i+2);
-      if(!ray.intersectTriangle(a,b,c,false,p))continue;
-      if(removed(target,p,t))continue;
-      const d=p.distanceToSquared(ray.origin);
-      if(d<best){
-        best=d;hit.local.copy(p);
-        T.Triangle.getNormal(a,b,c,hit.normal);
-        if(hit.normal.dot(ray.direction)>0)hit.normal.negate();
-      }
+      for(const run of plating(solid,position)){
+        if(!ray.intersectsBox(run.box))continue;
+        for(let i=run.start;i<run.end;i+=3){
+          a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1);c.fromBufferAttribute(position,i+2);
+          if(!ray.intersectTriangle(a,b,c,false,p)||removed(target,p,t))continue;
+          const d=p.distanceToSquared(ray.origin);
+          if(d<best){
+            best=d;hit.local.copy(p);
+            T.Triangle.getNormal(a,b,c,hit.normal);
+            if(hit.normal.dot(ray.direction)>0)hit.normal.negate();
+          }
+        }
       }
     }
     if(isFinite(best))return;

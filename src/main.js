@@ -12,6 +12,7 @@ import {controls} from './controls.js';
 import {soundscape} from './sound.js';
 import {fieldDuration} from './gravity.js';
 import {prepareFire} from './fireControl.js';
+import {planAhead,unpack} from './plan.js';
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
@@ -39,7 +40,7 @@ async function start(){
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test'),bench=query.has('bench');
-  let resumeUntil=0,pin=null;
+  let resumeUntil=0,pin=null,plan,load;
   const stats={};
   function resize(){
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
@@ -54,18 +55,41 @@ async function start(){
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,timeEnd-.01);audio.seek(t);}
-  function next(seed=nextSeed(real),at=null){
+  function prepare(seed){
+    plan?.cancel?.();
+    plan=planAhead(seed);
+  }
+  function next(seed=plan?.seed??nextSeed(real),at=null){
+    const data=plan?.seed===seed?plan.data:null;
+    plan?.cancel?.();
+    plan=null;
+    let mark;
+    if(manual||bench){
+      let prev=performance.now();
+      load={prepared:!!data,workerMs:data?.ms,phases:{}};
+      mark=key=>{
+        const now=performance.now();
+        load.phases[key]=now-prev;prev=now;
+        if(performance.memory)load.peakBytes=Math.max(load.peakBytes??0,performance.memory.usedJSHeapSize);
+      };
+    }
     const url=new URL(location.href);url.searchParams.set('seed',seed);
     if(at===null)url.searchParams.delete('t');
     history.replaceState(null,'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
-    w=makeWorld(seed);sky=createSky(scene,renderer,w,noise,small,real?mirror:null);
-    ships=armada(scene,w,renderer,noise,atlas,bounds,plates);fx=effects(scene,w,noise,small,bounds,real);
+    mark?.('dispose');
+    w=data?unpack(data):makeWorld(seed);mark?.('world');
+    sky=createSky(scene,renderer,w,noise,small,real?mirror:null);mark?.('sky');
+    ships=armada(scene,w,renderer,noise,atlas,bounds,plates);mark?.('ships');
+    fx=effects(scene,w,noise,small,bounds,real);mark?.('effects');
     // Resolve every shot first. The director only cuts to guns that fire.
-    prepareFire(w,0);dir=director(w);t=0;
-    audio.battle(w);ui.battle(w);
+    prepareFire(w,0);mark?.('fire');
+    dir=director(w);t=0;mark?.('director');
+    audio.battle(w);mark?.('audio');
+    ui.battle(w);
     if(at!==null)seek(at);
     prev=0;warmup=4;timing=frames=0;toggle(at!==null);
+    mark?.('ui');
   }
   const metrics=[],gpu=[],pending=[],listener=new T.Object3D();
   const timer=bench&&gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -94,6 +118,9 @@ async function start(){
       else {resumeUntil=0;t+=dt*dir.speed(t);}
     }
     if(t>=timeEnd)next();
+    // Let the finale play out while a worker plans the next encounter.
+    // Don't start speculative work on a paused link or a jump to the end.
+    if(!manual&&!paused&&!plan&&t>=timeEnd-12&&t<timeEnd-4)prepare(nextSeed(real));
     stepWorld(w,t);
     prepareFire(w,t);
     mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
@@ -143,7 +170,8 @@ async function start(){
   if(manual||bench){
     window.armada={stats,metrics,gpu,
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},
-      next,get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
+      next,prepare,get load(){return load;},get preparation(){return plan&&(plan.failed?'failed':plan.data?'ready':'running');},
+      get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
       // Test only: a scripted camera for close inspection of one event.
       pin(f){pin=f;}};
   }

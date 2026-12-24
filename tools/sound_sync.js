@@ -128,15 +128,31 @@ async ({start,end,seek})=>{
     window.tapReady=true;
   }
   const real=audio.update,original=AudioBufferSourceNode.prototype.start;
-  // Wire up the tap at panner construction, before the source can start.
-  // A tap connected afterwards can miss the leading edge of short lasers.
-  const starts=new Map(),taps=new WeakMap(),panner=ctx.createStereoPanner;
-  ctx.createStereoPanner=function(){
-    const pan=panner.call(this);
+  // Connect both meters before start(). The second one on launches only
+  // explains movement through the mix. It never sets the timing verdict.
+  const starts=new Map(),taps=new WeakMap(),engines=[],moving=new Set();
+  const meter=node=>{
     const tap=new AudioWorkletNode(ctx,'onset',{numberOfOutputs:0});
-    pan.connect(tap);
+    node.connect(tap);
+    pending.add(tap);
+    return tap;
+  };
+  const msSince=(time,at)=>time===null?null:+((time-at)*1000).toFixed(1);
+  audio.onpath=voice=>{
+    const {cue,filter,pan,gainVal}=voice;
+    const tap=meter(pan);
     taps.set(pan,tap);
-    return pan;
+    if(cue.kind!=='thrust')return;
+    const at=clock,pre=meter(filter),id=key(cue.kind,cue.unit,cue.t);
+    const sample={id,targetStart:gainVal,targetMax:gainVal};
+    tap.engine=sample;
+    engines.push(sample);
+    moving.add({at,voice,sample});
+    pre.port.onmessage=({data})=>{
+      sample.beforeGainMs=msSince(data.onset,at);
+      pending.delete(pre);pre.port.close();
+      try{filter.disconnect(pre);}catch{} // the engine may have ended
+    };
   };
   AudioBufferSourceNode.prototype.start=function(...args){
     if(args[0]<clock)errors.push('start scheduled before the frame');
@@ -195,12 +211,13 @@ async ({start,end,seek})=>{
       }
     }
     const at=clock,tap=taps.get(pan);
-    layers++;pending.add(tap);
+    layers++;
     tap.port.onmessage=({data:{first,onset}})=>{
       // The audio thread's block start can precede the main thread clock.
       // Check skew in both directions, separately from the start schedule.
       if(onset===null)errors.push('silent or invalid '+id);
       const ms=onset===null?0:Math.abs(onset-at)*1000;
+      if(tap.engine)Object.assign(tap.engine,{firstMs:msSince(first,at),mixedMs:msSince(onset,at)});
       maxMs=Math.max(ms,maxMs);
       maxByKind[cue.kind]=Math.max(maxByKind[cue.kind]??0,ms);
       if(ms>50)errors.push('latency '+id+' '+ms+' ms, start '+(when-at)*1000+', first PCM '+(first-at)*1000);
@@ -211,7 +228,13 @@ async ({start,end,seek})=>{
       if(pending.delete(tap))errors.push('silent '+id);
     },200));
   };
-  let due=[];
+  let due=[],limits=[],peakVoices=0,peakFrame,prioritized=0,missing=0;
+  const decisions=[],byReason={};
+  audio.onlimit=(cue,active,reason)=>{
+    // Explosive hits (warheads, flak, drones) draw a take from a pool.
+    const ordinary=cue.kind==='shot'||cue.kind==='shield'||cue.kind==='hit'&&!cue.take;
+    limits.push({id:key(cue.kind,cue.unit,cue.t),ordinary,active,reason});
+  };
   const done=new Promise(resolve=>{
     audio.update=(old,t,...args)=>{
       if(ctx.state!=='running')return real(old,t,...args);
@@ -227,16 +250,48 @@ async ({start,end,seek})=>{
         const {key,part}=expected[index++];
         if(!part?.dead)due.push(key);
       }
+      const before=audio.activeVoices;
       clock=ctx.currentTime;
       real(old,t,...args);
-      if(due.length)errors.push('missing '+due.join(', '));
+      const after=audio.activeVoices;
+      if(Math.max(before,after)>peakVoices){
+        peakVoices=Math.max(before,after);
+        peakFrame={t,before,after};
+      }
+      for(const row of moving){
+        if(clock-row.at>.12)moving.delete(row);
+        else{
+          row.sample.viewStart??=args[2];
+          // Read the scheduled target. AudioParam.value can lag one frame
+          // behind a camera cut and miss the entire rise on slow hardware.
+          if(row.voice.gainVal>=row.sample.targetMax){
+            row.sample.targetMax=row.voice.gainVal;
+            row.sample.viewAtMax=args[2];
+          }
+        }
+      }
+      for(const {id,ordinary,reason,active} of limits){
+        byReason[reason]=(byReason[reason]??0)+1;
+        decisions.push({id,reason,before,active,after});
+        // Match one actual refusal to one expected background event in
+        // this frame. Never excuse an arrival, an explosion, an absent
+        // callback, clock trouble, or bad PCM on a voice that did start.
+        if(reason!=='reserve'||active<88||!ordinary)continue;
+        const i=due.indexOf(id);
+        if(i>=0){due.splice(i,1);prioritized++;}
+      }
+      limits=[];
+      if(due.length){
+        missing+=due.length;
+        errors.push('missing '+due.join(', ')+' (voices '+before+' -> '+after+')');
+      }
       if(visualDue.size)errors.push('flash without sound '+[...visualDue.keys()].join(', '));
       visualDue.clear();
       if(starts.size)errors.push('start without event');
       first=false;frames++;
       if(t>=end){
         audio.update=real;delete audio.onstart;delete w.onFlash;
-        delete ctx.createStereoPanner;
+        delete audio.onpath;delete audio.onlimit;
         AudioBufferSourceNode.prototype.start=original;
         resolve();
       }
@@ -254,5 +309,6 @@ async ({start,end,seek})=>{
   document.querySelector('#pause').click();
   if(pending.size)errors.push('no PCM for '+pending.size+' voices');
   if(seek&&!n)errors.push('no events after seek');
-  return {start,end,n,layers,frames,maxMs,maxByKind,counts,resumed,errors:errors.slice(0,8)};
+  return {start,end,n,layers,frames,maxMs,maxByKind,counts,resumed,peakVoices,peakFrame,prioritized,missing,byReason,decisions,
+    engines:engines.filter(x=>end-start<10||Math.abs(x.mixedMs)>50),errors};
 }

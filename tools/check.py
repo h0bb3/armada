@@ -111,6 +111,47 @@ def check_links(browser, url, errors):
         p.screenshot(path=f'review/moment-{width}.png')
     p.close()
 
+def check_scrubbing(browser, url, errors):
+    for locale, label in [('sv-SE','Kopiera länk hit'),('en-GB','Copy link to this moment')]:
+        for touch, sizes in [(True,[(390,844),(320,667),(844,390)]),(False,[(1440,900)])]:
+            p=browser.new_page(locale=locale,has_touch=touch,is_mobile=touch)
+            p.set_viewport_size(dict(zip(('width','height'),sizes[0])))
+            inspect(p,url+'?bench&seed=arcturus&t=22.4',errors)
+            cdp=p.context.new_cdp_session(p)
+            bar=p.locator('#seek')
+            def footer():
+                return [p.locator(s).bounding_box() for s in ('#sector','#modes','#pause')]
+            for width,height in sizes:
+                p.set_viewport_size({'width':width,'height':height})
+                p.get_by_role('button',name=label).wait_for()
+                fixed=footer()
+                for paused in (True,False):
+                    box=bar.bounding_box()
+                    assert box['width']>=width*(.51 if touch else .7), (width,box)
+                    y=box['y']+box['height']/2
+                    for i,fraction in enumerate((.26,.68,.39)):
+                        x=box['x']+4+(box['width']-8)*fraction
+                        if touch:
+                            cdp.send('Input.dispatchTouchEvent',{'type':'touchMove' if i else 'touchStart',
+                                     'touchPoints':[{'x':x,'y':y,'id':1}]})
+                        else:
+                            p.mouse.move(x,y)
+                            if not i:p.mouse.down()
+                        p.wait_for_function('''f=>{const b=document.querySelector('#seek');
+                            return armada.stats.paused && Math.abs(b.value/b.max-f)<.025 &&
+                                Math.abs(armada.stats.t-b.value)<.001}''',arg=fraction,timeout=3000)
+                        filled=bar.evaluate("""b=>parseFloat(b.style.getPropertyValue('--elapsed'))/100-b.value/b.max""")
+                        assert abs(filled)<1e-6 and bar.bounding_box()==box and footer()==fixed
+                        assert p.locator('#shareTime').is_visible()==paused
+                    if touch:cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                    else:p.mouse.up()
+                    p.wait_for_function('paused=>armada.stats.paused===paused',arg=paused)
+                    assert bar.bounding_box()==box and footer()==fixed
+                    p.keyboard.press('Space')
+                    p.wait_for_function('paused=>armada.stats.paused!==paused',arg=paused)
+                    assert footer()==fixed
+            p.close()
+
 def check_moment(browser, url, errors):
     start=url+'?seed=arcturus'
     ctx=browser.new_context(viewport={'width':1440,'height':900},locale='en-GB',
@@ -122,7 +163,7 @@ def check_moment(browser, url, errors):
     p.locator('#free').click()
     p.evaluate('armada.frame(22.4)')
     assert stats(p)['paused'] and stats(p)['mode']=='free'
-    p.get_by_role('button',name='Copy link here').click()
+    p.get_by_role('button',name='Copy link to this moment').click()
     p.locator('#toast.show').filter(has_text='0:22.4').wait_for()
     link=p.evaluate('navigator.clipboard.readText()')
     assert link==start+'&t=22.4', link
@@ -251,13 +292,33 @@ def main():
         p.locator('#pause').click()
         p.locator('#sound').click()
         p.wait_for_function('armada.stats.audio==="off"')
-        p.evaluate("""()=>{const bar=document.querySelector('#seek');bar.value=171.55;bar.dispatchEvent(new Event('input'))}""")
+        # Prepare in the outgoing battle, then skip the remaining fade.
+        scrub="""t=>{const bar=document.querySelector('#seek');bar.value=t;bar.dispatchEvent(new Event('input'))}"""
+        p.evaluate(scrub,160.1)
+        p.wait_for_function('armada.preparation==="ready"')
+        assert stats(p)['seed']=='rhea'
+        p.evaluate(scrub,171.55)
         p.wait_for_function('armada.stats.seed!=="rhea"')
         seed=stats(p)['seed']
+        assert p.evaluate('armada.load.prepared')
         print('Auto transition',seed,flush=True)
+        p.evaluate('armada.prepare("vesper")')
         p.locator('#next').click()
         p.wait_for_function('(seed)=>armada.stats.seed!==seed',arg=seed)
-        assert stats(p)['mode']=='dawn'
+        assert stats(p)['mode']=='dawn' and stats(p)['seed']=='vesper'
+        # A tab can outlive a deployment. Even a matching seed is unsafe
+        # if the server responds with a different simulation version.
+        p.route('**/planner.js*',lambda route:route.fulfill(content_type='application/javascript',
+            body="onmessage=({data:seed})=>postMessage({world:{seed},version:'old'})"))
+        p.evaluate('armada.prepare("sol")')
+        p.wait_for_function('armada.preparation==="failed"')
+        p.evaluate('armada.next()')
+        assert p.evaluate('!armada.load.prepared && armada.world.seed==="sol"')
+        p.unroute('**/planner.js*')
+        p.evaluate("""()=>{window.Worker=class{constructor(){throw new DOMException('Denied','SecurityError')}};
+                    armada.prepare('sol');armada.next('arcturus')}""")
+        p.wait_for_function('armada.stats.seed==="arcturus"')
+        assert p.evaluate('!armada.load.prepared')
         p.close()
         p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,locale='sv-SE',device_scale_factor=2)
         inspect(p,args.url+'?bench&seed=sol',errors)
@@ -290,6 +351,7 @@ def main():
         check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
+        check_scrubbing(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)
         assert not errors

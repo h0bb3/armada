@@ -31,6 +31,7 @@ export function voicePool(ctx,limit){
       if(!weakest)return;
       // Disconnect synchronously, before attaching the new source. Its
       // eventual ended event must not release the recycled slot again.
+      weakest.stolen=true;
       weakest.src.stop(ctx.currentTime);
       weakest.src.onended();
     }
@@ -43,12 +44,12 @@ export function voicePool(ctx,limit){
     fader.gain.cancelScheduledValues(0);
     fader.gain.value=level;
     src.connect(fader);fader.connect(dest);attach(dest);
-    slot.src=src;slot.priority=priority;slot.fading=false;active.add(slot);
+    slot.src=src;slot.priority=priority;slot.fading=slot.stolen=false;active.add(slot);
     src.onended=()=>{
       src.onended=null;
       src.disconnect();fader.disconnect();detach(dest);
       slot.src=null;active.delete(slot);idle.push(slot);
-      release?.();
+      release?.(slot.stolen);
     };
     return src;
   }

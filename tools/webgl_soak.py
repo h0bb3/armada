@@ -35,7 +35,7 @@ def growth(samples, seeds=SEEDS):
                     yield f'{seed} at {t}s: {key} in rounds 2–4: {baseline}, {third}, {fourth}'
 
 
-def measure(page, url, report, seeds=SEEDS):
+def measure(page, url, report, seeds=SEEDS, prepare=False):
     # inspect collects console errors in Python, even if restoration reloads the page.
     page.add_init_script("""addEventListener('webglcontextlost',
         () => console.error('WebGL context lost'), true)""")
@@ -43,7 +43,13 @@ def measure(page, url, report, seeds=SEEDS):
     report['script'] = page.locator('script[type=module]').get_attribute('src')
     for cycle in range(1, 5):
         for seed in seeds:
+            if prepare:
+                page.evaluate('seed => armada.prepare(seed)', seed)
+                page.wait_for_function('armada.preparation!=="running"')
+                assert page.evaluate('armada.preparation==="ready"'), seed
             page.evaluate('seed => armada.next(seed)', seed)
+            if prepare:
+                assert page.evaluate('armada.load.prepared'), seed
             for t in TIMES:
                 frame = page.evaluate(SAMPLE, [seed, t])
                 report['samples'].append({'round': cycle, **frame})
@@ -58,16 +64,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--url', default='http://127.0.0.1:8765/')
     parser.add_argument('--fleets', action='store_true', help='cycle all three current fleet pairs')
+    parser.add_argument('--prepare', action='store_true', help='use a worker plan for every switch')
     args = parser.parse_args()
     seeds = FLEET_PAIRS if args.fleets else SEEDS
     out = Path('review/webgl-fleets.json' if args.fleets else 'review/webgl-soak.json')
     out.parent.mkdir(exist_ok=True)
-    report = {'samples': [], 'errors': []}
+    report = {'samples': [], 'errors': [], 'prepare': args.prepare}
     try:
         with sync_playwright() as pw:
             browser = launch(pw)
             page = browser.new_page(viewport={'width': 1280, 'height': 720}, locale='sv-SE')
-            measure(page, args.url, report, seeds)
+            measure(page, args.url, report, seeds, args.prepare)
             browser.close()
         if not report['errors']:
             report['errors'].extend(growth(report['samples'], seeds))

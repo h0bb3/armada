@@ -114,7 +114,7 @@ export function makeWorld(seed) {
     if(f.family===2)f.light=styled.light;
   }
   const world = {seed,name,fleets,winner,tempo,firstShot:worldFirst,finale:worldFinale,
-    departBase,ships:[],fighters:[],kills:[],r:random(seed+'/sky')};
+    departBase,ships:[],fighters:[],kills:[]};
   world.shards=fragments(seed);
   let uid=0;
   for(const f of fleets){
@@ -407,7 +407,15 @@ const pointA=vec(),pointB=vec(),slope=vec();
 // Sample deterministic flight paths with anticipatory separation. The
 // timelines are shared by rendering, targeting, collision and camera replay.
 function planFlights(w){
-  const active=[],spot=vec(),ahead=vec(),d=vec(),forward=vec(),tangent=vec();
+  const active=new Map(),spot=vec(),ahead=vec(),d=vec(),forward=vec(),tangent=vec();
+  // Only fighters within 17 units can interact. During avoidance only
+  // height changes, so each x strip can retain the original flight order.
+  function remember(u){
+    for(let i=Math.floor((u.pos.x-17)/32);i<=Math.floor((u.pos.x+17)/32);i++){
+      if(!active.has(i))active.set(i,[]);
+      active.get(i).push(u);
+    }
+  }
   w.collisions=[];
   const count=timeEnd*steps+2;
   for(const u of w.fighters){
@@ -423,7 +431,7 @@ function planFlights(w){
       s.axis.set(1,0,0).applyQuaternion(s.rot);
       if(t>=s.die)moveParts(s,t-s.die);
     }
-    active.length=0;
+    for(const strip of active.values())strip.length=0;
     for(const u of w.fighters){
       if(k<u.first||k>Math.ceil(u.die*steps))continue;
       route(u,t,spot);
@@ -475,7 +483,7 @@ function planFlights(w){
       }
       spot.y+=u.avoid;
       // Swept closest approach catches head-on crossings between samples.
-      for(const v of active){
+      for(const v of active.get(Math.floor(spot.x/32))??[]){
         if(v.die<=t||v.row===u.row)continue;
         const dx=spot.x-v.pos.x,dy=spot.y-v.pos.y,dz=spot.z-v.pos.z;
         if(dx*dx+dy*dy+dz*dz>289)continue;
@@ -495,11 +503,11 @@ function planFlights(w){
       }
       if(victim){
         u.die=t;
-        if(u.scorched){u.pos.copy(spot);spot.toArray(u.path,k*3);active.push(u);continue;}
+        if(u.scorched){u.pos.copy(spot);spot.toArray(u.path,k*3);remember(u);continue;}
         u.collision=true;
         w.collisions.push({t,other:victim,u,pos:spot.clone(),velocity:forward.clone().multiplyScalar(steps)});
       }
-      u.pos.copy(spot);spot.toArray(u.path,k*3);active.push(u);
+      u.pos.copy(spot);spot.toArray(u.path,k*3);remember(u);
     }
   }
 }

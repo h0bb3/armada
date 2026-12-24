@@ -242,7 +242,7 @@ const stars=[
   [1.,.82,.61],[.86,.85,.96],[1.18,.78,.49],[1.06,.81,.65],[.81,.845,1.035]
 ];
 export function skyFields(world,randomMap){
-  const r=world.r;
+  const r=random(world.seed+'/sky');
   const [mist,dust,haze,tint,surface,cloud]=r.pick(palettes).map(hex=>new T.Color(hex));
   const bands=r()<.43?1:0, sun=vec(r.range(.79,.88),r.range(.018,.19),r.range(-.59,-.41)).normalize();
   const planet=vec(r.range(.06,.34),r.range(.12,.34),-1).normalize();

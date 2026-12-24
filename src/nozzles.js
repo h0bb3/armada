@@ -135,7 +135,8 @@ export function fitJets(yard,f,rank,color,fine=true){
     }
     return false;
   };
-  const rows=(list,other,cost)=>list.flatMap(x=>other.map(o=>[x,o])).sort((m,o)=>cost(...o)-cost(...m));
+  // Ranking the brake seats probes the hull. Probe each point just once.
+  const rows=(list,other,cost)=>list.flatMap(x=>other.map(o=>[x,o,cost(x,o)])).sort((a,b)=>b[2]-a[2]);
   for(const end of [1,-1]){
     // Furthest from the middle turns the ship best, close to its centreline.
     pair([0,0,1],rows(span(.44*end,.14*end,.02),span(-.07,.07,.01),(x,y)=>Math.abs(x)-Math.abs(y)*1.2).map(([x,y])=>[x,y,0]));

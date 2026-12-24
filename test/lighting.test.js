@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {random} from '../src/world.js';
 import {skyFields,skyLight} from '../src/sky.js';
 
 function system(seed){
-  return skyFields({seed,r:random(seed+'/sky')});
+  return skyFields({seed});
 }
 test('each sky lights the armour from the same star, atmosphere and nebula',()=>{
   const systems=['arcturus','kepler','vega','rhea','vesper'].map(system);

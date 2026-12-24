@@ -3,8 +3,8 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 import argparse, subprocess, time, sys
 
-def launch(pw):
-    return pw.chromium.launch(channel='chrome',headless=True,args=['--ignore-gpu-blocklist','--enable-gpu','--force-color-profile=srgb','--disable-background-timer-throttling','--disable-renderer-backgrounding'])
+def launch(pw,extra_args=()):
+    return pw.chromium.launch(channel='chrome',headless=True,args=['--ignore-gpu-blocklist','--enable-gpu','--force-color-profile=srgb','--disable-background-timer-throttling','--disable-renderer-backgrounding',*extra_args])
 
 def handle(page):
     page.on('console',lambda msg: print(msg.type,msg.text[:1200],flush=True) if msg.type in ('warning','error') else None)

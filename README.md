@@ -4,7 +4,7 @@
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
-Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link here** beside the clock. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
+Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
 Click the sound button or press M to hear the battle. Fighter engines flare on launch. Guns alternate barrels across the deck and an electric beam sweeps from the moving muzzle across its target. A deflected shot rings off the shield, while a torpedo can tear through the hull. The sound of a collapsing reactor tightens into a brief hush before the pressure wave returns. The gravity torpedo has its own longer pull and release. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. Explosions are dealt from pools of takes so the same bang never comes twice in a row. All effects are bundled with the viewer. Wide stereo blasts carry a centred low end. Turning sound on or scrubbing takes you straight to the action on screen.
 
@@ -96,6 +96,16 @@ frame intervals, draws, triangles, dynamic WebGL buffer uploads, and Chrome
 heap and backing storage before and after garbage collection. These memory
 figures exclude GPU memory.
 
+The viewer starts planning the next battle in a local worker with 12 seconds
+left. A switch uses a completed plan only if its seed and simulation version
+match. Otherwise the tab runs its own simulation immediately.
+Add `--prepare` to the benchmark to request the next seed ahead of time. Compare
+`changeMs` with and without that flag. In `load`, `phases` breaks down main-thread
+time in milliseconds, `workerMs` covers the separate simulation and `peakBytes`
+is the largest Chrome heap reading at a phase boundary. Sampling misses short
+peaks and excludes the worker's own heap. The audio index is built only with
+sound enabled.
+
 ```sh
 python tools/battle_bench.py
 ```
@@ -121,7 +131,8 @@ It also fails on WebGL context loss, page errors or console errors.
 python tools/webgl_soak.py
 ```
 
-To repeat the resource check while alternating the three fleet pairs, run
+Add `--prepare` to check the same counts after each switch with precomputed
+flight paths. To alternate all three fleet pairs, run
 
 ```sh
 python tools/webgl_soak.py --fleets
@@ -163,6 +174,20 @@ after gain, filter and pan. The first audio block reaching 20% of the peak RMS
 in the first 120 ms counts as the attack. It fails on missing or unexpected
 starts, silence or more than 50 ms of skew from the visual frame. This measures
 the browser mix before any audio device or Bluetooth latency.
+
+The report lists mixer decisions with the active voice count at the start
+of the frame, at the decision and at the end of the frame. At 88 voices the
+mixer reserves the last eight slots for higher priorities. The check counts
+a skipped background shot, shield contact or non-explosive hit as `prioritized`
+only if the mixer reported that decision for the same event in the same frame.
+Unexplained omissions, lost arrivals,
+explosions and late attacks still fail. For fighter launches, `beforeGainMs`
+measures the filtered attack before distance gain and `mixedMs` measures it
+after panning. Only the latter determines the 50 ms verdict. Compare the
+scheduled gain targets `targetStart` and `targetMax` and their camera views
+to see how a camera cut changes the level. Use `--window 15,17.7` for three
+passes over the Arcturus launch or `--seed 3-0010 --window 55.2,59.5` for
+the collision. All three passes run before the check reports any failure.
 
 ```sh
 python tools/sound_sync.py

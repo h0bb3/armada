@@ -27,7 +27,7 @@ UPLOADS = """()=>{
   return gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER);
 }"""
 
-PLAY = """async ([live,step])=>{
+PLAY = """async ([live,step,ahead])=>{
   const {stats,renderer,world,metrics,gpu}=armada, end=+document.querySelector('#seek').max;
   let frames=0, draws=0, triangles=0, scale=0, next=0;
   const samples=[], intervals=[];
@@ -41,6 +41,7 @@ PLAY = """async ([live,step])=>{
     if(armada.world!==world||renderer.getContext().isContextLost())throw Error('Battle interrupted');
     if(stats.t!==at){at=stats.t;last=now;}
     if(now-last>10000)throw Error('Battle clock stopped');
+    if(ahead&&stats.t>=end-13){armada.prepare(ahead);ahead=null;}
     intervals.push(now-prev);prev=now;
     frames++;draws+=stats.draws;triangles+=stats.triangles;scale+=stats.scale;
     if(stats.t>=next){
@@ -78,10 +79,25 @@ def measure(browser, args, profile, report):
     for index, seed in enumerate(args.seeds):
         load_ms = None
         if index:
+            if args.prepare:
+                # The fixed-step run may have skipped the preparation window.
+                if not args.live and not page.evaluate('armada.preparation'):
+                    page.evaluate('s=>armada.prepare(s)', seed)
+                page.wait_for_function('armada.preparation!=="running"')
+                assert page.evaluate('armada.preparation') == 'ready'
             load_ms = page.evaluate('s=>{const t=performance.now();armada.next(s);return performance.now()-t}', seed)
-        data = page.evaluate(PLAY, [args.live, args.step])
+        load = page.evaluate('armada.load')
+        if load:
+            assert load['prepared'] == bool(index and args.prepare)
+            print(seed, 'change ms', round(load_ms or 0), 'phases ms',
+                  {key: round(ms, 1) for key, ms in load['phases'].items()},
+                  'worker ms', round(load.get('workerMs') or 0),
+                  'sampled peak MiB', round(load.get('peakBytes', 0)/2**20, 1), flush=True)
+        ahead = args.seeds[index+1] if args.prepare and index+1<len(args.seeds) else None
+        data = page.evaluate(PLAY, [args.live, args.step, ahead])
         data['profile'] = profile
         data['changeMs'] = load_ms
+        data['load'] = load
         # MONITOR persists across battles. Count only the new nodes and
         # starts, including the first battle's permanent mix buses.
         starts, data['starts'] = data['starts'], data['starts'] - starts
@@ -108,6 +124,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--url', default='http://127.0.0.1:8765/')
     parser.add_argument('--live', action='store_true')
+    parser.add_argument('--prepare', action='store_true', help='time switches with the next flight plan ready')
     parser.add_argument('--step', type=float, default=.5)
     parser.add_argument('--profiles', nargs='+', choices=PROFILES, default=list(PROFILES))
     parser.add_argument('--seeds', nargs='+', default=FLEET_PAIRS)
@@ -118,7 +135,7 @@ def main():
     args.out.parent.mkdir(exist_ok=True, parents=True)
     report = {'live': args.live, 'step': None if args.live else args.step, 'errors': [], 'battles': []}
     with sync_playwright() as pw:
-        browser = launch(pw)
+        browser = launch(pw, ['--enable-precise-memory-info'])
         report['chrome'] = browser.version
         for profile in args.profiles:
             measure(browser, args, profile, report)

@@ -105,8 +105,9 @@ dialog input{width:53%}
   footer{padding-bottom:max(12px,env(safe-area-inset-bottom));row-gap:13px}
   #location{width:100%}.names{margin-top:4px;font-size:.75rem}
   #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
-  .scrub{height:19px}#toast{bottom:34%}
-  .scrub:has(#shareTime:not([hidden])){height:26px;gap:8px}
+  .scrub{gap:6px}#toast{bottom:34%}
+  #shareTime{min-width:36px;padding:0}
+  #shareTime span{display:none}
 }
 @media(orientation:portrait){
   /* Clear the 106px control stack and the hint's 12px entrance motion. */
@@ -115,7 +116,7 @@ dialog input{width:53%}
 @media(max-width:375px){#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
 @media(max-height:520px) and (orientation:landscape){
   header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
-  .scrub:has(#shareTime:not([hidden])){height:36px}
+  .scrub{height:36px}
   #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
   #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
 }
@@ -166,7 +167,7 @@ dialog input{width:53%}
     <button id="pause" data-icon="pause" aria-label="Pause"></button>
     <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
     <time id="clock">0:00</time>
-    <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link here</span></button>
+    <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link to this moment</span></button>
   </div>
 </footer>
 </div>
@@ -181,5 +182,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=084a623dd9a9"></script>
+<script type="module" src="./armada.js?v=986b2088c3b7"></script>
 </body></html>

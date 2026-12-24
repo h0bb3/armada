@@ -43,6 +43,12 @@ PLAY = """async seed=>{
   m.maxNodes=m.peak=0;
   const samples=new Float32Array(m.meter.fftSize);
   const before=m.started, start=m.ctx.currentTime;
+  const limits={};
+  audio.onlimit=(cue,active,reason)=>{
+    if(active!==m.sources.size+(reason==='replaced'?1:0))throw Error('incorrect active voice count');
+    if(active<({reserve:88,clock:32,replaced:96,capacity:96})[reason])throw Error('early rejection');
+    limits[reason]=(limits[reason]??0)+1;
+  };
   let peak=0,latePeak=0;
   // Keep the listener still and drive the production score faster than
   // voices can decay. The audio clock and ended events are real.
@@ -65,8 +71,9 @@ PLAY = """async seed=>{
   const endTime=armada.world.kills.at(-1).die;
   for(let i=0;i<120;i++)audio.update(endTime-1,endTime,eye,1,'free');
   const saturated=m.sources.size;
+  delete audio.onlimit;
   audio.seek();audio.update(0,0,eye,0,'free');
-  return {seed,peak,latePeak,events,normalPeak,saturated,started:m.started-before,seconds:m.ctx.currentTime-start,
+  return {seed,peak,latePeak,events,normalPeak,saturated,limits,started:m.started-before,seconds:m.ctx.currentTime-start,
           voices:m.peak,nodes:m.maxNodes};
 }"""
 
@@ -156,6 +163,7 @@ def main():
             assert result['seconds'] > 2 and result['started'] >= 96
             assert result['events'] >= 96 and result['normalPeak'] <= 96
             assert result['saturated'] == 96
+            assert all(result['limits'].get(reason, 0) > 0 for reason in ('reserve', 'capacity', 'replaced'))
             # One fader, distance control and envelope per slot, across battles.
             assert page.evaluate('monitor.gains') <= permanent_gains + 3 * 96
             assert result['peak'] > .01 and result['latePeak'] > .01

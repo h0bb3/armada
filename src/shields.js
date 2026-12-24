@@ -19,15 +19,18 @@ export function strength(u,t){
 }
 
 // Shared battles use the line through the two positions, including the
-// backward extension on some fighter misses. Keep the armour trace intact.
+// backward extension on some fighter misses. Only the regression tests opt
+// into a forward ray until a new seed generation can change shield history.
 const inv=new T.Quaternion(),ray=vec(),source=vec();
-export function contact(u,from,towards,local,normal){
+export function contact(u,from,towards,local,normal,forwardOnly=false){
   const radii=u.fieldSize;
   inv.copy(u.rot).invert();
   source.subVectors(from,u.pos).applyQuaternion(inv).divideScalar(u.length).divide(radii);
   ray.subVectors(towards,from).applyQuaternion(inv).divide(radii).normalize();
   const b=source.dot(ray),d=b*b-source.lengthSq()+1;
-  if(d<0||source.lengthSq()<1||!ray.lengthSq())return false;
+  // Outside the unit sphere both roots have the same sign. If the closest
+  // approach is behind the muzzle, the entry point is behind it too.
+  if(d<0||source.lengthSq()<1||!ray.lengthSq()||(forwardOnly&&b>0))return false;
   local.copy(source).addScaledVector(ray,-b-Math.sqrt(d)).normalize();
   normal.copy(local).divide(radii).normalize();
   local.multiply(radii);
