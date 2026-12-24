@@ -28,11 +28,29 @@ function icon(id,name,label,inside=false){
 }
 const sv=navigator.language.startsWith('sv'), L=(en,se)=>sv?se:en;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
-  const guide=$('guide'),nextHit=$('nextHit'),shareTime=$('shareTime'),slider=$('seek');
+  const guide=$('guide'),nextHit=$('nextHit'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   let free=false,paused=false,t=0,w,mute=true,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
+  let linkedHit,playedHere=false,returnFocus;
   document.documentElement.lang=sv?'sv':'en';
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');};
+  function hideControls(){
+    // Park button focus on the player. A range still needs its native arrow
+    // keys after a mouse drag, otherwise they switch to free flight.
+    const active=document.activeElement;
+    if(active.matches('#hud button')){
+      canvas.focus({preventScroll:true});
+      returnFocus=active;
+    }
+    document.body.classList.add('idle');
+  }
+  // Opening the guide or switching browser tabs temporarily blurs the
+  // player. Only navigating to another control changes the return point.
+  document.addEventListener('focusin',e=>{
+    if(e.target===canvas||guide.contains(e.target))return;
+    returnFocus=null;
+    if(e.target!==play)playedHere=false;
+  });
   function toast(msg,ms=2400){
     clearTimeout(timer);$('toast').textContent=msg;$('toast').classList.add('show');
     timer=setTimeout(()=>$('toast').classList.remove('show'),ms);
@@ -89,7 +107,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   function upcomingHit(){
     if(!paused||scrub||free||xr.session)return;
-    return w.highlights.find(h=>h.hit&&h.end-1>t);
+    return w.highlights.find(h=>h.hit&&h!==linkedHit&&h.end-1>t);
   }
   const explain=()=>{pilot.clear();nextHit.hidden=!upcomingHit();guide.showModal();};
   $('help').onclick=explain;
@@ -100,7 +118,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     t=h.end-1;
     seek(t);
     guide.close();
-    $('pause').focus();
+    play.focus();
   };
   guide.addEventListener('click',e=>{
     const b=guide.getBoundingClientRect();
@@ -136,10 +154,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   home.onclick=regroup;
   $('next').onclick=()=>next();
-  $('pause').onclick=()=>toggle();
+  play.onclick=()=>toggle();
   const fill=time=>slider.style.setProperty('--elapsed',100*time/timeEnd+'%');
   slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
-  slider.oninput=()=>{fill(slider.valueAsNumber);seek(slider.valueAsNumber);};
+  slider.oninput=()=>{linkedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
   const dir=vec();
@@ -172,12 +190,21 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       return;
     }
     if(e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.code==='KeyH'&&!e.repeat){
+      if(document.body.classList.contains('idle')){wake();returnFocus?.focus();}
+      else {hideControls();last=-Infinity;}
+      return;
+    }
+    // Resume the same tab order without activating an invisible button.
+    if(e.key==='Tab')returnFocus?.focus();
+    if(returnFocus===play&&(e.key==='Enter'||e.code==='Space')){
+      e.preventDefault();
+      if(!e.repeat){play.focus();toggle();}
+      return;
+    }
     if(e.code==='Space'&&document.activeElement?.matches('button:focus-visible'))return;
     if(e.code==='Space')e.preventDefault();
     if(!e.repeat){
-      if(e.code==='KeyH'&&!document.body.classList.contains('idle')){
-        document.body.classList.add('idle');last=-Infinity;return;
-      }
       wake();
       if(e.code==='KeyC')change(!free);
       if(e.code==='KeyG')regroup();
@@ -279,7 +306,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     t=time;
     annotate(mode,pilot);
     if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
-       !document.querySelector('#hud :focus-visible'))document.body.classList.add('idle');
+       (playedHere||!document.querySelector('#hud :focus-visible')))hideControls();
     if(!scrub){
       slider.value=String(t);fill(t);
     }
@@ -308,8 +335,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       if(+b.textContent!==alive||!b.textContent)b.textContent=String(alive);
     }
   }
-  function battle(world){
-    w=world;t=0;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
+  function battle(world,at=null){
+    w=world;t=at??0;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
+    // A shared tenth can be just before the jump that produced it. Remember
+    // only that destination, leaving playback and manual seeks at full precision.
+    linkedHit=at===null?null:w.highlights.find(h=>h.hit&&linkTenths(h.end-1)/10===at);
     $('toast').textContent='';victory.classList.remove('show');home.hidden=true;
     $('sector').textContent=w.name;
     document.title=w.name+' · Armada';
@@ -323,7 +353,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     if(!xr.session)change(false);
   }
   function pause(value){
-    paused=value;wake();updateTime();
+    paused=value;playedHere=!paused&&document.activeElement===play;wake();updateTime();
     icon('pause',paused?'play':'pause',paused?L('Play','Spela'):L('Pause','Pausa'));
   }
   return {battle,track,pause,update,pilot,voyage:xr};

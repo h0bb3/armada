@@ -12,7 +12,7 @@
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030715;color:#f5f8ff;font:16px/1.35 "Segoe UI",Arial,sans-serif;user-select:none;touch-action:none}
 [hidden]{display:none!important}
 #space,#hud,#splash,#touch{position:fixed;inset:0;width:100%;height:100%;display:block}
-#space{touch-action:none}
+#space{touch-action:none;outline:none}
 #intel{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 1px 3px #000)}
 #intel path,#intel circle{fill:none;stroke:var(--ink);stroke-width:1.2;opacity:.8}
 #intel text{fill:white;font-size:14px;font-weight:600;paint-order:stroke;stroke:#030918aa;stroke-width:2px;stroke-linejoin:round}
@@ -131,7 +131,7 @@ dialog input{width:53%}
 </style>
 </head>
 <body>
-<canvas id="space" aria-label="Armada"></canvas>
+<canvas id="space" aria-label="Armada" tabindex="-1"></canvas>
 <svg id="intel" aria-hidden="true" hidden>
   <path id="leader"/><circle r="9" stroke-dasharray="10 4"/>
   <g id="callout">
@@ -183,5 +183,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=3bffe49b7a2c"></script>
+<script type="module" src="./armada.js?v=0c21e6b8118c"></script>
 </body></html>

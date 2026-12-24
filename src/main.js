@@ -86,7 +86,7 @@ async function start(){
     prepareFire(w,0);mark?.('fire');
     dir=director(w);t=0;mark?.('director');
     audio.battle(w);mark?.('audio');
-    ui.battle(w);
+    ui.battle(w,at);
     if(at!==null)seek(at);
     prev=0;warmup=4;timing=frames=0;toggle(at!==null);
     mark?.('ui');

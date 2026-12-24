@@ -6,7 +6,9 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
-To find a strike on a ship’s systems, pause in Director mode, open **?** and choose **Next hit**. The battle stays paused one second before impact. Press **Play** to watch the strike or open **?** again to skip to the next one.
+To find a strike on a ship’s systems, pause in Director mode, open **?** and choose **Next hit**. The battle stays paused one second before impact. Try the first jump in [Kepler](https://h0bb3.github.io/armada/?seed=kepler&t=0) to see the shield generator. The director sometimes follows a simultaneous event, so the target can be out of view. Open **?** again to skip to the next strike. A link shared at a jump also continues to the following strike when you choose **Next hit**.
+
+After you start playback from **Play** and the controls fade, press Space or Enter to pause again, or Tab to continue to the timeline.
 
 Click the sound button or press M to hear the battle. Fighter engines flare on launch. Guns alternate barrels across the deck and an electric beam sweeps from the moving muzzle across its target. A deflected shot rings off the shield, while a torpedo can tear through the hull. The sound of a collapsing reactor tightens into a brief hush before the pressure wave returns. The gravity torpedo has its own longer pull and release. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. Explosions are dealt from pools of takes so the same bang never comes twice in a row. All effects are bundled with the viewer. Wide stereo blasts carry a centred low end. Turning sound on or scrubbing takes you straight to the action on screen.
 
@@ -88,6 +90,12 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 
 ```sh
 python tools/check.py
+```
+
+To check when the director marks the targeted subsystem, run the same 32 battles at 1440 × 900 and 390 × 844. The report in `review/hit-check.json` distinguishes a target outside the frame from one in view during a different shot. It checks the jump, the impact and 1.5 seconds later, then samples at 0.1-second intervals if needed to find a marker anywhere in the sequence.
+
+```sh
+python tools/hit_check.py
 ```
 
 The battle benchmark covers all three fleet pairs at 1280 × 720 and in

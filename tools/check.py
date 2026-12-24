@@ -272,6 +272,28 @@ def check_next_hit(browser,url,errors):
         p.wait_for_function("""()=>{const h=armada.world.highlights[0];
             return h.target.strikes.includes(h) && armada.stats.mode==='system'}""")
         assert not stats(p)['paused'] and p.locator('#action').text_content()==loss
+        # A jump focuses Play. Once activated, it mustn't pin the controls on
+        # screen or leave an invisible button listening for the next key.
+        p.keyboard.press('?')
+        p.keyboard.press('Escape')
+        p.wait_for_function('getComputedStyle(document.querySelector("#hud")).opacity==="0"',timeout=11000)
+        assert p.evaluate('document.activeElement.id==="space" && !armada.stats.paused')
+        p.keyboard.press('?')
+        p.keyboard.press('Escape')
+        assert p.evaluate('document.activeElement.id==="space" && getComputedStyle(document.activeElement).outlineStyle==="none"')
+        p.keyboard.press('Enter' if touch else 'Space')
+        p.wait_for_function('armada.stats.paused && document.activeElement.id==="pause"')
+        p.keyboard.press('h')
+        p.wait_for_function('document.body.matches(".idle") && document.activeElement.id==="space"')
+        p.keyboard.press('h')
+        assert p.evaluate('!document.body.matches(".idle") && document.activeElement.id==="pause"')
+        p.keyboard.press('h')
+        p.keyboard.press('Tab')
+        assert p.evaluate('!document.body.matches(".idle") && document.activeElement.id==="seek"')
+        p.keyboard.press('Shift+Tab')
+        assert p.evaluate('document.activeElement.id==="pause"')
+        p.keyboard.press('Enter')
+        p.wait_for_function('!armada.stats.paused')
         unavailable()
         p.evaluate('armada.prepare("kepler")')
         p.locator('#next').click()
@@ -280,6 +302,57 @@ def check_next_hit(browser,url,errors):
         jump(p.evaluate(hits)[0],'0:40.9')
         assert p.locator('#action').text_content().startswith('Sköldgenerator' if locale=='sv-SE' else 'Shield generator')
         p.close()
+
+def check_hit_links(browser,url,errors):
+    p=browser.new_page(locale='en-GB',permissions=['clipboard-read','clipboard-write'])
+    watch(p,errors)
+    def open_link(link):
+        p.goto(link+'&bench')
+        p.wait_for_function('window.armada?.stats.paused')
+        assert stats(p)['audio']=='off'
+    def check_jump(dest):
+        p.keyboard.press('?')
+        button=p.locator('#nextHit')
+        assert button.is_visible()==(dest is not None)
+        if dest is None:
+            p.keyboard.press('Escape')
+        else:
+            button.click()
+            p.wait_for_function('t=>armada.stats.t===t && armada.stats.paused',arg=dest)
+    for seed,at,index in [('arcturus',90,2),('4-0000',0,0)]:
+        # The last Arcturus and first 4-0000 jumps both round down.
+        start=url+'?seed='+seed+'&t='
+        open_link(start+str(at))
+        jumps=p.evaluate('armada.world.highlights.filter(h=>h.hit).map(h=>h.end-1)')
+        exact=jumps[index]
+        rounded=round(exact,1)
+        assert rounded<exact
+        check_jump(exact)
+        p.locator('#shareTime').click()
+        p.locator('#toast.show').wait_for()
+        link=p.evaluate('navigator.clipboard.readText()')
+        assert link==start+f'{rounded:.1f}'
+        open_link(link)
+        assert stats(p)['t']==rounded
+        following=jumps[index+1] if index+1<len(jumps) else None
+        check_jump(following)
+        if following is not None:
+            check_jump(jumps[index+2])
+            continue
+        # Manual input at the very same tenth is still strictly before the
+        # jump. Once there, neither exact equality nor a later time repeats it.
+        bar=p.locator('#seek')
+        bar.press('ArrowLeft')
+        bar.press('ArrowRight')
+        p.wait_for_function('t=>armada.stats.t===t',arg=rounded)
+        check_jump(exact)
+        check_jump(None)
+        bar.press('ArrowRight')
+        p.wait_for_function('t=>armada.stats.t>t',arg=exact)
+        check_jump(None)
+        open_link(start+str(exact-.0001))
+        check_jump(exact)
+    p.close()
 
 def main():
     parser=argparse.ArgumentParser()
@@ -413,6 +486,7 @@ def main():
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
+        check_hit_links(browser,args.url,errors)
         check_scrubbing(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)
