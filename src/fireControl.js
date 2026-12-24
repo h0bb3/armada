@@ -204,7 +204,7 @@ function resolveHeavy(e){
 }
 function resolve(e){
   if(e.hit||e.blocked)return;
-  if(e.gun.systems&&(e.kind==='lance'?e.end:e.t)>=e.gun.systems.guns.down){e.blocked=true;return;}
+  if(!e.game&&e.gun.systems&&(e.kind==='lance'?e.end:e.t)>=e.gun.systems.guns.down){e.blocked=true;return;}
   if(heavy.has(e.kind)){resolveHeavy(e);return;}
   for(const previous of e.overlap||[])resolve(previous);
   const from=pose(e.gun,e.t),target=pose(e.target,e.end);
@@ -264,7 +264,7 @@ function resolve(e){
     }
     // Every shot in the game counts, so one with no clear line still leaves
     // from the best gun.
-    if(mount<0&&e.game)mount=candidates[0]?.i??-1;
+    if(mount<0&&e.source)mount=candidates[0]?.i??e.overlap.find(o=>o.hit?.mount>=0)?.hit.mount??-1;
     if(mount<0){e.blocked=true;return;}
     transform(from,model.pivots[mount],pivot);
     const barrel=model.barrels?.[mount]??model.barrel;
@@ -283,7 +283,7 @@ function reserve(w){
   const log=new Map();
   for(const e of w.events){
     if(!e.gun.rank||heavy.has(e.kind))continue;
-    const pending=(log.get(e.gun)||[]).filter(o=>o.end+3.1>=e.t);
+    const pending=(log.get(e.gun)||[]).filter(o=>o.end+(w.game?1.5:3.1)>=e.t);
     e.overlap=pending;
     log.set(e.gun,[...pending,e]);
   }

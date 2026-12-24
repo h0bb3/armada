@@ -1,5 +1,5 @@
 import {cards,campaign,amount,fill,shipStats,topLevel,upgradeCost} from './cards.js';
-import {fight,odds} from './combat.js';
+import {fight,odds,wins} from './combat.js';
 import * as R from './rules.js';
 import {icon,scrap,star} from './icons.js';
 
@@ -59,7 +59,8 @@ root.innerHTML=`
 root.style.setProperty('--sky',`url(${art('sky')})`);
 const $=s=>root.querySelector(s);
 const own=$('.zone.own'),foes=$('.zone.foe');
-let chosen=null,fresh=new Set(),lastOdds=null,busy=false;
+// New cards, and cards just taken off a ship, lie first in the hand.
+let chosen=null,fresh=new Set(),recent=new Set(),lastOdds=null,busy=false;
 
 const seatAt=(row,i)=>row==='flag'?g.flag:g[row][i];
 const stackKey=c=>c.kind+c.level;
@@ -77,9 +78,9 @@ const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('s
 const numbers=(hp,shield)=>`<span class="hp">${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family=0,hull=1,slots=0}={}){
   const c=cards[kind];
-  const picture=c.type==='wing'?`<span class="craft">${icon('craft').repeat(3)}</span>`:
+  const picture=c.type==='wing'?`<span class="craft">${icon(kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:
     `<img src="${art(side?`e${family}${c.rank}-front`:`p${c.rank}-back`)}" alt="" draggable="false" class="k${c.rank}">`;
-  return `${picture}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods))}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${picture}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods))}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -117,7 +118,7 @@ function drawOwn(){
 function stacks(){
   const out=new Map();
   for(const c of R.hand(g)){const k=stackKey(c);if(!out.has(k))out.set(k,[]);out.get(k).push(c);}
-  const order=c=>(fresh.has(c.id)?-100:0)+(cards[c.kind].type==='module'?10:0)-(cards[c.kind].rank??0);
+  const order=c=>(fresh.has(c.id)||recent.has(c.id)?-100:0)+(cards[c.kind].type==='module'?10:0)-(cards[c.kind].rank??0);
   return [...out.values()].sort((a,b)=>Math.min(...a.map(order))-Math.min(...b.map(order)));
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false}={}){
@@ -157,7 +158,11 @@ function drawOdds(){
   // One frame later, so that the tap is answered first.
   requestAnimationFrame(()=>setTimeout(()=>{
     if(run!==meterRun)return;
-    let p=odds(R.fleet(g),R.enemy(g),90);
+    const a=R.fleet(g),b=R.enemy(g);
+    let won=wins(a,b,0,60),n=60;
+    const t0=performance.now();
+    while(n<400&&performance.now()-t0<45){won+=wins(a,b,n,n+20);n+=20;}
+    let p=won/n;
     p=Math.max(.01,Math.min(.99,p));if(g.battle===0&&R.all(g).length)p=.99;
     const v=Math.round(p*100),m=$('.meter'),el=m.querySelector('b');
     m.style.setProperty('--p',p);m.dataset.mood=p<.35?'bad':p<.65?'even':'good';
@@ -165,7 +170,7 @@ function drawOdds(){
       const d=make(`<em class="${v>lastOdds?'plus':'minus'}">${v>lastOdds?'+':'−'}${Math.abs(v-lastOdds)}</em>`);
       m.append(d);setTimeout(()=>d.remove(),1300);pop(m);
     }
-    count(el,lastOdds??0,v,'%');lastOdds=v;
+    count(el,lastOdds??v,v,'%');lastOdds=v;
     $('#go').dataset.mood=m.dataset.mood;
   },0));
 }
@@ -177,11 +182,14 @@ function count(el,from,to,unit=''){
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(){drawTop();drawFoes();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
 function change(){save();drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
-function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');}
+function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{if(!busy)coach();},2500);}
 function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}if(text)toast(text);}
 
 // Which places can take what is picked up.
 function mark(){
+  // The card you hold says what it does.
+  const c=chosen?.card;
+  $('#title').textContent=c?fill(cards[c.kind].text,c.kind,c.level):stacks().length?'Your cards':'';
   own.classList.toggle('choosing',!!chosen);
   for(const b of own.querySelectorAll('.seat'))b.classList.toggle('can',!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i));
 }
@@ -249,7 +257,10 @@ function tapSeat(row,i){
     if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),seatAt(row,i)?'That ship is full.':'Modules go on a ship.');return;}
     chosen=null;change();return;
   }
-  if(seatAt(row,i)){blip('pick');openShip(row,i);}
+  if(seatAt(row,i)){
+    const open=own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.contains('looked');
+    blip('pick');if(open){closeSheet();coach();}else openShip(row,i);
+  }
   else{
     const ship=stacks().map(s=>s[0]).find(c=>cards[c.kind].type!=='module'&&R.rowsFor(c.kind).includes(row));
     if(!ship)return refuse(null,row==='wings'?'Fighter and bomber cards go here.':'Ship cards go here.');
@@ -294,26 +305,29 @@ function drag(el,what){
   });
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
-function takeOff(row,i){R.lift(g,row,i);blip('off');closeSheet();change();}
+function takeOff(row,i){
+  const seat=g[row][i];recent=new Set([seat.id,...seat.modules]);R.lift(g,row,i);$('#hand').scrollLeft=0;blip('off');closeSheet();change();}
 
 // ---- looking at a ship ----------------------------------------------------
 function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');}
 const upButton=(kind,level)=>level>=topLevel?'<button class="up" disabled>Max</button>':
   `<button class="up ${g.scrap>=upgradeCost(kind,level)?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${upgradeCost(kind,level)}</b></button>`;
+// What the next level would give.
+const better=m=>m.level<topLevel&&amount(m.kind,m.level+1)>amount(m.kind,m.level)&&m.kind!=='flak'?` <i>${amount(m.kind,m.level)} → ${amount(m.kind,m.level+1)}</i>`:'';
 function openShip(row,i){
   const seat=seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
   const mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
   const el=$('#sheet');
   el.innerHTML=`<div class="panel"><button class="x round" aria-label="Close">${icon('close')}</button>
-    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}</p>
+    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front ships are hit first.':row==='back'?' Safe until the front row is gone.':''}</p>
       <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}</p></div></div>
     <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
     <div class="fitted-list"></div></div>`;
   const list=el.querySelector('.fitted-list');
   for(const m of mods){
-    const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
+    const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${better(m)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
     r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
-    r.querySelector('.out').onclick=()=>{seat.modules.splice(seat.modules.indexOf(m.id),1);blip('off');change();openShip(row,i);};
+    r.querySelector('.out').onclick=()=>{seat.modules.splice(seat.modules.indexOf(m.id),1);recent=new Set([m.id]);blip('off');change();openShip(row,i);};
     list.append(r);
   }
   const spare=R.free(g,seat);
@@ -350,7 +364,7 @@ function inspectFoe(u,e,row){
 // ---- one hint at a time ---------------------------------------------------
 function advice(){
   if(!$('#sheet').hidden||busy||$('#yard').hidden)return null;
-  if(chosen)return {at:own.querySelector('.can'),text:chosen.seat?'Tap a new place':'Tap a ship',up:true};
+  if(chosen)return {at:own.querySelector('.can'),text:chosen.seat?'Tap a new place. The front is hit first.':'Tap a ship',up:true};
   if(g.battle>3)return null;
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
   const ship=list.find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
@@ -400,7 +414,7 @@ const starfield=(()=>{
 async function attack(){
   if(busy)return;
   if(!R.all(g).length&&R.hand(g).some(c=>cards[c.kind].type!=='module')){refuse($('#go'),'Tap a ship card first.');coach();return;}
-  busy=true;closeSheet();chosen=null;blip('up');$('#coach').hidden=true;
+  busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   let record=fight(mine,e,{log:true});
   // The very first battle teaches the loop. It is always won.
@@ -482,14 +496,15 @@ function frame(t,w,eye){
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
       u.gone=true;ships();if(tag)tag.el.remove();
-      if(!quiet&&u.row!=='flag')say(u.side?`Enemy ${cards[u.kind].name.toLowerCase()} destroyed`:`You lost a ${cards[u.kind].name.toLowerCase()}`,u.side?'good':'bad');
+      if(!quiet&&u.row!=='flag')say(u.side?`Enemy ${cards[u.kind].name.toLowerCase()} destroyed`:`Your ${cards[u.kind].name.toLowerCase()} is knocked out`,u.side?'good':'bad');
     }
     if(quiet||live.pops>14)continue;
     const text=m.miss?'dodged':m.broke?'shield down':m.up?'shield up':m.dmg?m.dmg:m.mend?'+'+m.mend:m.soak;
     if(!text||(m.dmg&&m.dmg<4)||(m.soak&&!m.broke&&m.soak<8)||u.wing&&!m.dead)continue;
     if(project(u,eye)){
       const el=make(`<span class="dmg ${u.side?'onfoe':'onme'} ${m.miss?'miss':m.soak||m.up?'soak':m.mend?'mend':''} ${m.crit?'crit':''} ${m.dmg>70?'big':''}">${m.kind&&weapon[m.kind]&&m.dmg?icon(weapon[m.kind]):''}${text}</span>`);
-      el.style.left=V.x+(Math.random()-.5)*26+'px';el.style.top=V.y+'px';$('#tags').append(el);live.pops++;
+      const row=u.pop=t-(u.popAt??-9)<.8?((u.pop??0)+1)%5:0;u.popAt=t;
+      el.style.left=V.x+(row%2?17:-17)+'px';el.style.top=V.y+[0,18,-18,36,-36][row]+'px';$('#tags').append(el);live.pops++;
       setTimeout(()=>{el.remove();if(live)live.pops--;},950);
     }
   }
@@ -525,6 +540,12 @@ function tip(e){
   options.push('Upgrade a ship with your scrap, or move a strong ship to the front.');
   return options[Math.min(options.length-1,g.tries%options.length)];
 }
+// The three things that did most of the work.
+function work(score){
+  const top=Object.entries(score).filter(x=>x[1]>=1).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  return top.map(([k,n])=>`<span>${icon(cards[k].type==='module'?k:k==='fighters'?'craft':k==='bombers'?'bomber':'gun')}<b>${Math.round(n)}</b>${cards[k].type==='ship'?cards[k].name+' guns':cards[k].name}</span>`).join('');
+}
+const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
 function settle(record,e){
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
   g.scrap+=gain;
@@ -534,23 +555,28 @@ function settle(record,e){
     const w=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;g.gifts=w;save();
     const all=g.battle%campaign.length===0;
     el.className='won';
-    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap <span>${star}+1 command</span></p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}<button class="next">Take your cards</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap <span>${star}+1 command</span></p>${all?'<p>Ten battles won. The next ten hit harder.</p>':n<3&&record.sides[0].some(u=>!u.hp)?'<p>Knocked out ships are back for the next battle.</p>':''}${report('Your damage',record.score[0])}<button class="next">Take your cards</button></div>`;
     el.querySelector('.next').onclick=()=>gifts();blip('win');
   }else{
     g.tries++;save();
     const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
     el.className='lost';
-    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left. You keep every card.</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p><p class="tip">${tip(e)}</p><button class="next">Rebuild</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left. You keep every card.</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${report('What hit you most',record.score[1])}<p class="tip">${tip(e)}</p><button class="next">Rebuild</button></div>`;
     el.querySelector('.next').onclick=home;
   }
   el.hidden=false;
+}
+// Who comes next, so that the pick can answer it.
+function ahead(){
+  const e=R.enemy(g),of=u=>`<span class="k${cards[u.kind].rank??0}">${cards[u.kind].type==='wing'?icon(u.kind==='bombers'?'bomber':'craft'):`<img src="${art(`e${e.family}${cards[u.kind].rank}-front`)}" alt="${cards[u.kind].name}">`}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></span>`;
+  return `<div class="ahead" style="--light:${e.light}"><small>Next: ${e.name}</small><div>${[e.flag,...e.front,...e.back,...e.wings].map(of).join('')}</div></div>`;
 }
 // Two rounds: a ship, then a module.
 async function gifts(){
   const el=$('#result'),{picks,level}=g.gifts;
   const list=picks[0],ships=picks.length===2;
   el.className='gifts';
-  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div></div>`;
+  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:''}${ahead()}</div>`;
   const three=el.querySelector('.three');
   el.hidden=false;
   for(const kind of list){
@@ -591,8 +617,8 @@ $('#mute').onclick=$('#mute2').onclick=async()=>{
   g.sound=!g.sound;save();drawTop();blip('pick');
   if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
 };
-$('#sheet').onclick=e=>{if(e.target===$('#sheet')){closeSheet();coach();}};
 root.addEventListener('pointerdown',e=>{
+  if(!$('#sheet').hidden&&!e.target.closest('.panel,.ship,#go')){closeSheet();coach();}
   // A tap beside everything puts the picked card down.
   if(chosen&&!e.target.closest('.seat,.card')){chosen=null;change();}
 });

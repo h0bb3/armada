@@ -11,8 +11,10 @@ Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort
 
 - `src/fleet/cards.js` korten, de tio slagen och uppgraderingarna. `rules.js` vad man äger och får göra. `combat.js` avgör slaget i siffror på under en millisekund: vem som skjuter på vem, när det träffar och vad det kostar. `stage.js` gör om protokollet till en värld i Armadas motor. `theatre.js` ritar den. `game.js` är skärmarna.
 - Siffrorna bestämmer och bilden följer. Motorn får aldrig sänka ett skepp på egen hand i spelet: `w.game` stänger av rammningar, tryckvågor och vrak som dödar. Knuffar och vrakdelar syns fortfarande. `test/fleet.test.js` kontrollerar att varje förlust och träff stämmer.
-- Vinstchansen är 90 slag utan protokoll, alltså den riktiga oddsen. Den räknas om efter varje kort. Varje sida har tur eller otur med sina kanoner (`luck`), annars hoppade chansen mellan 1 och 99 procent för ett enda kort.
+- Vinstchansen är upp till 400 slag utan protokoll, alltså den riktiga oddsen. Den räknas om efter varje kort. Slag nummer i har alltid samma tur (`dice`), så att samma flotta alltid visar samma siffra. Med ny slump varje gång hoppade den tolv procentenheter och provspelaren slutade lita på den. Varje sida har tur eller otur med sina kanoner (`luck`), annars hoppade chansen mellan 1 och 99 procent för ett enda kort.
 - Svårigheten sitter i `level` i `campaign`. `node tools/campaign.mjs 100 casual` spelar igenom allt med en spelare som lägger korten på måfå och skriver ut chansen på första försöket. Kör om det när ett kort ändras. Målet är ungefär 85 procent i början och 45 mot sista bossen.
+- Det svarta hålet tar en andel av det skrov som är kvar, aldrig av hela. Annars vann två svarta hål varje slag från strid 7.
+- Spelaren har flottstil 0. Fienden har alltid stil 1 eller 2, så att man ser vem som är vem.
 - `flagship` måste vara `ships[0]` i varje flotta, och högst ett skepp per flotta och rang får bära ett gravitationssnitt.
 - Kameran `line` i `src/cinema.js` är hemma: egna skepp nederst och fiendens överst, som på flottskärmen. I stående format ser den brantare nedåt så att båda flottorna får plats.
 - Motorn är nästan 4 MB och laddas i bakgrunden medan man lägger sitt första kort. Kortskärmen får därför aldrig importera något därifrån.

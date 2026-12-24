@@ -18,7 +18,7 @@ export function muster(fleet,side){
   const add=(spec,row,index)=>{
     const c=cards[spec.kind],s=shipStats(spec.kind,spec.level),mods=spec.modules??[];
     const sum=kind=>mods.filter(m=>m.kind===kind).reduce((n,m)=>n+amount(kind,m.level),0);
-    const u={side,row,index,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',shots:[],
+    const u={side,row,index,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)),
       shield:sum('shield'),dodge:c.type==='wing'?0:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
       arms:[],die:Infinity,pending:0,back:Infinity};
@@ -48,7 +48,7 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 
 export function fight(a,b,{log=false,rng=Math.random}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
-  const events=[],marks=[],queue=[];
+  const events=[],marks=[],queue=[],score=[{},{}];
   const range=(a,b)=>a+(b-a)*rng(),pick=list=>list[Math.floor(rng()*list.length)];
   for(const u of units)for(const w of u.arms)w.next=w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3)+(u.wing?5:0);
   // A good or a bad day for each gun crew. It keeps the odds from being all or nothing.
@@ -116,11 +116,13 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
         const pool=sides[1-side].filter(v=>!v.wing&&alive(v)&&v!==to).sort((a,b)=>Math.hypot(a.x-to.x,a.z-to.z)-Math.hypot(b.x-to.x,b.z-to.z));
         chain.push(...pool.slice(0,3));
         chain.forEach((v,hop)=>{from=one(t+hop*.105+.05,dmg,{to:v,e:{t:t+hop*.105,hop,from,until:t+.72}});});
-      }else if(kind==='gravity')one(t+3,to.max*dmg/100*Math.min(1,to.max/to.max));
+      }else if(kind==='gravity')one(t+3,to.hp*dmg/100,{share:dmg/100});
       else one(t+flight[kind](d),dmg);
     }
   }
   const note=(u,extra)=>{if(log)marks.push({t,u,hp:Math.max(0,u.hp),shield:u.shield,...extra});};
+  // What did the work, for the summary: the module, or the ship's own guns.
+  function count(hit,n){const a=hit.event.arm,by=a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
@@ -130,18 +132,20 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       return;
     }
     // Late in the battle everything hits harder, so that it ends.
-    let dmg=hit.dmg*(1+Math.max(0,t-32)*.06);
+    // A black hole takes a share of what is left, so it never kills alone.
+    let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06);
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'){
       const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k);
       to.shield-=soak;dmg-=soak/k;
       if(to.shield<1){to.shield=0;to.back=t+back;}
+      count(hit,soak/k);
       e.field={before:before/to.shieldMax,after:to.shield/to.shieldMax,broke:!to.shield};
       note(to,{soak:Math.round(soak),broke:!to.shield});
-      if(dmg<.5){hit.by.shots.push(soak);return;}
+      if(dmg<.5)return;
       if(to.shield)return;
     }else if(kind==='gravity'){to.shield=0;to.back=t+back;}
-    to.hp-=dmg;hit.by.shots.push(dmg);e.dealt=dmg;
+    count(hit,Math.min(dmg,to.hp));to.hp-=dmg;e.dealt=dmg;
     if(to.wing){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
       e.downs=to.craft-left;to.craft=left;
@@ -168,10 +172,16 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
   }
   const winner=over?.winner??(sides[0][0].hp/sides[0][0].max>=sides[1][0].hp/sides[1][0].max?0:1);
-  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b]};
+  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score};
 }
-export function odds(a,b,runs=80){
+// Battle i always has the same luck, so the same two fleets get the same odds.
+export function dice(i){
+  let s=Math.imul(i+1,0x9e3779b1);
+  return ()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+}
+export function wins(a,b,from,to){
   let won=0;
-  for(let i=0;i<runs;i++)won+=fight(a,b).winner===0;
-  return won/runs;
+  for(let i=from;i<to;i++)won+=fight(a,b,{rng:dice(i)}).winner===0;
+  return won;
 }
+export const odds=(a,b,runs=80)=>wins(a,b,0,runs)/runs;

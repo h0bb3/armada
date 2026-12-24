@@ -83,7 +83,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     if(e.kind==='arc'){
       shot.until=time(e.until);shot.hop=e.hop;
       let from=e.from;while(from&&!drawn.has(from))from=from.from;
-      if(e.hop){if(!from)continue;shot.from=drawn.get(from);}
+      if(from)shot.from=drawn.get(from);else shot.hop=0;
     }
     if(e.kind==='swarm'){
       shot.pack=e.pack;shot.lead=e.lead&&drawn.get(e.lead)||null;

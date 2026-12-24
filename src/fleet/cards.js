@@ -25,26 +25,26 @@ export const cards={
   repair:{type:'module',name:'Repair crew',rarity:2,tag:'+{n} hull/s',n:11,
     text:'Mends {n} hull every second.'},
 
-  rail:{type:'module',weapon:'rail',name:'Rail gun',rarity:1,tag:'{n} damage',n:26,every:2.7,
+  rail:{type:'module',weapon:'rail',name:'Rail gun',rarity:1,tag:'{n} every 2.7 s',n:26,every:2.7,
     text:'{n} damage every 2.7 seconds.'},
-  ion:{type:'module',weapon:'ion',name:'Ion cannon',rarity:1,tag:'{n}, ×4 on shields',n:15,every:2,
-    text:'{n} damage. Four times that against shields.'},
-  torpedo:{type:'module',weapon:'missile',name:'Torpedoes',rarity:1,tag:'{n}, past shields',n:46,every:5,
-    text:'{n} damage. Goes straight through shields.'},
+  ion:{type:'module',weapon:'ion',name:'Ion cannon',rarity:1,tag:'{n} every 2 s',n:15,every:2,
+    text:'{n} damage every 2 seconds. Four times that against shields.'},
+  torpedo:{type:'module',weapon:'missile',name:'Torpedoes',rarity:1,tag:'{n} every 5 s',n:46,every:5,
+    text:'{n} damage every 5 seconds. Goes straight through shields.'},
   flak:{type:'module',weapon:'flak',name:'Flak',rarity:1,tag:'kills fighters',n:20,every:1.1,
     text:'Shoots fighters and bombers out of the sky.'},
-  lance:{type:'module',weapon:'lance',name:'Lance',rarity:2,tag:'{n} to the weakest',n:38,every:3.2,
-    text:'{n} damage to the weakest ship in reach.'},
-  driver:{type:'module',weapon:'driver',name:'Mass driver',rarity:2,tag:'{n} damage',n:130,every:8.5,
-    text:'Charges up, then hits for {n}.'},
-  arc:{type:'module',weapon:'arc',name:'Arc',rarity:2,tag:'{n} to four ships',n:32,every:6,
-    text:'Lightning. {n} damage, jumps to four ships.'},
-  swarm:{type:'module',weapon:'swarm',name:'Drone swarm',rarity:3,tag:'{n}, any ship',n:130,every:10,
-    text:'36 drones. {n} damage behind the front line.'},
-  prism:{type:'module',weapon:'prism',name:'Prism',rarity:3,tag:'{n}, melts shields',n:105,every:7,
-    text:'Six beams in one point. {n} damage, double on shields.'},
-  gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'once, {n}% of hull',n:45,max:75,once:true,
-    text:'Once per battle: takes {n}% of the enemy flagship’s hull.'}
+  lance:{type:'module',weapon:'lance',name:'Lance',rarity:2,tag:'{n} every 3.2 s',n:38,every:3.2,
+    text:'{n} damage every 3.2 seconds, to the weakest ship in reach.'},
+  driver:{type:'module',weapon:'driver',name:'Mass driver',rarity:2,tag:'{n} every 8.5 s',n:130,every:8.5,
+    text:'Charges up, then hits for {n}. Every 8.5 seconds.'},
+  arc:{type:'module',weapon:'arc',name:'Arc',rarity:2,tag:'{n} to 4 ships',n:32,every:6,
+    text:'Lightning every 6 seconds. {n} damage to each of four ships.'},
+  swarm:{type:'module',weapon:'swarm',name:'Drone swarm',rarity:3,tag:'{n} every 10 s',n:130,every:10,
+    text:'36 drones every 10 seconds. {n} damage behind the front line.'},
+  prism:{type:'module',weapon:'prism',name:'Prism',rarity:3,tag:'{n} every 7 s',n:105,every:7,
+    text:'{n} damage every 7 seconds. Double on shields.'},
+  gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'{n}% of hull, once',n:45,max:75,once:true,
+    text:'Once per battle: swallows {n}% of what is left of the enemy flagship.'}
 };
 export const topLevel=5;
 export const grow=level=>1+.3*(level-1);
@@ -65,16 +65,16 @@ export const upgradeCost=(kind,level)=>Math.round([0,10,16,26][cards[kind].rarit
 // The levels come from tools/campaign.mjs, which plays it all and prints how
 // many win each battle on the first try.
 export const campaign=[
-  {name:'Pirate patrol',family:0,light:'#ff9b60',hull:.3,level:1,f:[['destroyer']]},
-  {name:'Raiders',family:0,light:'#ff9b60',hull:.55,level:0.5,f:[['destroyer'],['destroyer']],b:[['destroyer','rail']]},
+  {name:'Pirate patrol',family:1,light:'#ff9b60',hull:.3,level:1,f:[['destroyer']]},
+  {name:'Raiders',family:1,light:'#ff9b60',hull:.55,level:0.5,f:[['destroyer'],['destroyer']],b:[['destroyer','rail']]},
   {name:'Shield wall',family:2,light:'#ef86e8',hull:.6,level:1,f:[['cruiser','shield'],['destroyer','shield']]},
   {name:'Carrier group',family:1,light:'#ff7654',hull:.75,level:2.3,f:[['cruiser'],['destroyer']],w:['fighters','bombers']},
-  {name:'The Hammer',boss:true,family:0,light:'#ff7654',hull:1.05,level:1.27,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
+  {name:'The Hammer',boss:true,family:2,light:'#ff7654',hull:1.05,level:1.23,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
   {name:'Storm coven',family:1,light:'#ffb46f',hull:.95,level:1.9,f:[['cruiser','engines'],['cruiser','engines']],b:[['cruiser','arc']],m:['ion']},
-  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:2.12,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
-  {name:'Hornets',family:0,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
-  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.57,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
-  {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.72,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
+  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:2.07,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
+  {name:'Hornets',family:1,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
+  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.51,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
+  {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.65,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
 ];
 // The fleet you meet in battle n (from 0).
 export function enemyFleet(n){
