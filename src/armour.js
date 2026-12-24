@@ -323,7 +323,7 @@ function put(source,from,part){
 // Every vertex knows which welded piece it belongs to (pieces.js). A wreck
 // reads the body that carries the piece. After a gravity cut, the plates that
 // lost their hold are drawn by an instance of their own.
-function pieced(recall){
+function pieced(){
   let s=vertexShader.replace(/\bzone\b/g,'area');
   s=put(s,'attribute float wreck,area;','attribute float wreck,zone;\nfloat area,tag;');
   s=put(s,'void main(){',`varying float tile;
@@ -348,11 +348,6 @@ void main(){
   }else if(plates){gl_Position=vec4(0.,0.,2.,1.);return;}
   if(wreck>0.){
 `);
-  // An inquest takes one section back in time on its own. Bit 8 marks it.
-  if(recall){
-    s=put(s,'uniform sampler2D pieces;','uniform sampler2D pieces;\nuniform float recalled;');
-    s=put(s,'float age=wreck-fract(shift.w);','float since=wreck;if(shift.w>=256.){since=max(.002,recalled);damage=since;}\n    float age=since-fract(shift.w);');
-  }
   return put(s,'vec4 world=instanceMatrix*',realVertex+'\n  vec4 world=instanceMatrix*');
 }
 let realShader,realHull;
@@ -366,7 +361,7 @@ function realistic(){
   return realShader=s;
 }
 export function hullMaterial(common,shadow,small,sideColor,gem=false,real=null){
-  return new T.ShaderMaterial({vertexShader:real?realHull??=pieced(!!common.recalled):vertexShader,fragmentShader:real?realistic():fragmentShader,vertexColors:true,
+  return new T.ShaderMaterial({vertexShader:real?realHull??=pieced():vertexShader,fragmentShader:real?realistic():fragmentShader,vertexColors:true,
     uniforms:{...common,small:{value:small},sideColor:{value:sideColor},gem:{value:gem},
       shadowed:{value:!!shadow},shadow:{value:shadow?.projection||new T.Matrix4()},
       depthMap:{value:shadow?.target.depthTexture||null},

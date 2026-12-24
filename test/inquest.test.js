@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeWorld,stepWorld,driftShip,vec} from '../src/world.js';
 import {cases,christen} from '../src/inquest/cases.js';
-import {recall,carried,apart,gauge,ledger} from '../src/inquest/recall.js';
+import {carried,apart} from '../src/inquest/sections.js';
 
 // The case is told in words. The battle has to bear every one of them out.
 const file=cases[1],w=makeWorld(file.seed),by=id=>w.ships.find(u=>u.id===id);
@@ -49,11 +49,6 @@ test('everyone in the case is a wreck in the field, and the living have left',()
   for(const u of [lark,halberd,briar,matriarch])assert.ok(u.die<file.still-5&&u.breakup);
   for(const u of w.ships)assert.ok(u.die<file.still||u.depart+1<file.still,u.id+' is still there');
 });
-test('the tape pays for the whole chain, with room for one mistake',()=>{
-  const book=ledger(file.limit),a={u:lark,die:lark.die,known:Infinity},b={u:halberd,die:halberd.die,known:Infinity};
-  book.pull(a,file.steps[0].at,file.still);book.pull(b,file.steps[2].at-1.3,file.still);
-  assert.ok(book.left>file.fine+30,'left '+book.left);
-});
 test('names are unique and the same every time',()=>{
   const a=christen(w,file.names),b=christen(w,file.names);
   assert.equal(new Set(a.values()).size,w.ships.length);
@@ -61,41 +56,40 @@ test('names are unique and the same every time',()=>{
   assert.equal(a.get(lark),'Lark');
 });
 
-test('a recalled section is exactly where it was in the battle',()=>{
-  for(const u of [lark,halberd,matriarch])for(const g of u.breakup.parts){
-    const s={u,g,bodies:[g],die:u.die},p=g.center;
-    for(const t of [u.die+.4,u.die+2.6,Math.min(file.still,u.die+21.3),file.still]){
-      stepWorld(w,t);const then=carried(s,p,vec()),turned=u.rot.clone().multiply(g.q);
-      stepWorld(w,file.still);recall(s,t,file.still);
-      const now=carried(s,p,vec());
-      assert.ok(then.distanceTo(now)<2e-3,u.id+'/'+g.id+' at '+t+': '+then.distanceTo(now));
-      assert.ok(turned.angleTo(u.rot.clone().multiply(g.q))<2e-3);
-    }
+test('every question is shown from before its answer until after it',()=>{
+  for(const q of file.steps){
+    assert.ok(q.from<q.at-.7&&q.show>q.from&&q.show<q.at&&q.at<q.to-.15,q.key);
+    // Between two laps there is time to look and to point.
+    assert.ok((q.to-q.from)/q.speed>4&&(q.to-q.from)/q.speed<7,q.key);
+    // Nothing else hits the ship in the meantime.
+    const hits=w.events.filter(e=>e.target===by(q.subject)&&e.gun.rank&&e.end>q.from&&e.end<=q.at+.01&&e.gun.id!==q.answer);
+    assert.ok(hits.every(e=>e.kind==='bolt'),q.key+' '+hits.map(e=>e.kind));
+    const u=by(q.subject);assert.ok(u.breakup.parts.some(g=>g.id===q.part));
+    if(q.shard!=null)assert.ok(by(q.answer).breakup.parts.some(g=>g.id===q.shard));
   }
+  // Time only ever runs back from one question to the next.
+  const [a,b,c]=file.steps;
+  assert.ok(file.still>a.from&&a.show>b.from&&b.show>c.from);
 });
-test('to recall one section leaves the rest of the field alone',()=>{
-  stepWorld(w,file.still);
-  const others=()=>halberd.breakup.parts.slice(1).map(g=>[...g.q.toArray(),...g.offset.toArray()]);
-  const before=others(),pos=halberd.pos.clone(),g=halberd.breakup.parts[0];
-  recall({u:halberd,g,bodies:[g],die:halberd.die},110,file.still);
-  assert.deepEqual(others(),before);assert.ok(pos.equals(halberd.pos));
+test('the Lark is whole when the case opens, and is lost a few seconds later',()=>{
+  const {from,to}=file.loss;
+  assert.ok(lark.die-from>3&&lark.die-from<6&&to>lark.die+2);
+  // It is whole again where the slow motion starts, and so is the Halberd.
+  assert.ok(file.steps[0].from<lark.die-1&&file.steps[1].from<halberd.die-1);
 });
-test('the tape runs both ways and never backwards',()=>{
-  const map=gauge(122.04,108,162);
-  let last=-1;
-  for(let t=108;t<=162;t+=.37){const x=map.x(t);assert.ok(x>last);last=x;near(map.t(x),t,.01);}
-  assert.equal(map.t(-50),108);assert.equal(map.t(1e6),162);
-});
-test('a second of tape is paid for once, and no more than there is',()=>{
-  const book=ledger(60),u={},b={u,die:100,known:Infinity};
-  let a={u,die:100,known:Infinity};
-  assert.equal(book.pull(a,120,160),120);near(book.left,20,1e-6);
-  book.pull(a,150,160);book.pull(a,120,160);near(book.left,20,1e-6);
-  near(book.pull(a,80,160),100,1e-3);near(book.left,0,1e-3);
-  near(book.pull(b,80,160),160,1e-3);
-  const rich=ledger(300);
-  rich.pull(a={u,die:100,known:Infinity},90,160);near(rich.left,230,1e-6);
-  // The seconds before the loss are the ship's own, for all of its pieces.
-  rich.pull(b,90,160);near(rich.left,170,1e-6);
-  rich.fine(500);assert.equal(rich.left,0);
+// Up and to the right on the screen, for a camera on this side of the ship.
+const screenUp=([yaw,pitch])=>vec(-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch));
+test('the hints say where to look: below, ahead, along the beam',()=>{
+  const [a,b,c]=file.steps,up=screenUp(a.view),g=halberd.breakup.parts.find(g=>g.id===a.shard);
+  for(const t of [a.from,a.from+.2,a.at-.3]){
+    stepWorld(w,t);
+    assert.ok(carried({u:halberd,g},g.center,vec()).sub(lark.pos).dot(up)<-lark.length*.1,'not below at '+t);
+  }
+  for(const t of [b.from,b.at-.3]){
+    stepWorld(w,t);
+    const bow=vec(1,0,0).applyQuaternion(halberd.rot),way=briar.pos.clone().sub(halberd.pos).normalize();
+    assert.ok(way.dot(bow)>.707,'not ahead at '+t+': '+way.dot(bow));
+  }
+  const shot=w.events.find(e=>e.kill&&e.target===halberd);
+  assert.equal(shot.kind,'lance');assert.ok(shot.t<=c.from+.1&&shot.end>=c.show,shot.t+' '+shot.end);
 });

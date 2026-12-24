@@ -56,9 +56,7 @@ export function noises(audio){
       if(now-last<34)return;last=now;
       voice('armor',{gain:strong?.13:.05,rate:strong?1.5:2.3,length:.05});
     },
-    knock(){voice('ram0',{gain:.4,rate:.8,length:1.1});},
     wake(){voice('battleship0',{gain:.5,rate:1.7,reverse:true,length:.62,attack:.4});voice('chain2',{gain:.5,rate:.7,when:.55,length:1.2});},
-    sleep(){voice('collapse',{gain:.2,rate:.55,reverse:true,low:1200,length:.8,attack:.3});},
     take(){voice('embed',{gain:.4,rate:.8});},
     right(){voice('chain0',{gain:.42,rate:.6,length:1.4,low:1400});voice('reboot',{gain:.4,rate:1.12});voice('reboot',{gain:.3,rate:1.68,when:.16});},
     wrong(){voice('collision',{gain:.4,rate:.6,low:700,length:.7});}

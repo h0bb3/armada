@@ -14,7 +14,7 @@ import {helm,demand,burn,burns,jetPoint,severed} from './helm.js';
 import {ringLayers} from './rings.js';
 import {muted} from './realism.js';
 
-export const ribbonVert=`
+const ribbonVert=`
 attribute vec3 from,to,ink;
 attribute vec2 props;
 uniform float height;
@@ -35,7 +35,7 @@ void main(){
   vShape=uv;vTaper=props.y;
   vInk=ink*min(1.,.11+props.x/w);
 }`;
-export const ribbonFrag=`
+const ribbonFrag=`
 varying vec3 vInk;
 varying vec2 vShape;
 varying float vTaper;

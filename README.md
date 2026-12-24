@@ -70,7 +70,7 @@ The director briefly marks a targeted subsystem and its remaining integrity. Wat
 
 ## The Wreckage Remembers
 
-[Open the first case](https://h0bb3.github.io/armada/?case=1). A battle is over and stands still. Take hold of one piece of a wreck and drag the tape to pull that piece alone back through time, until it joins its ship and the battle comes alive around it. Look around and point at what did it. Tap a shot to look along it to its gun. Three questions lead from a lost destroyer back to a single shot. The tape is limited and a wrong answer costs 15 seconds of it. Drag to look around, wheel or pinch to zoom, left and right arrow keys to pull, up and down to step through suspects, Enter to answer, Space to let the memory play, Esc to let go.
+[Open the first case](https://h0bb3.github.io/armada/?case=1). A ship is destroyed in front of you. Hold the button to run the whole battle backwards until the ship is whole again. The last seconds then play in slow motion, over and over, and you tap whatever hits it. Each answer leads one step further back. There is no clock and no way to lose. A wrong answer tells you why it was wrong, and after two of them a ring shows where to look. Drag to look around, wheel or pinch to zoom. With the keyboard: hold Space to turn back time, arrow keys to step through suspects, Enter to answer.
 
 ## Development
 

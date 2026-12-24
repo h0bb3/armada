@@ -25,139 +25,104 @@ def inside(p,selector,width,height):
         if not el.is_visible():continue
         b=el.bounding_box()
         assert b['x']>=-1 and b['y']>=-1 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(selector,el.text_content(),b)
-def drag(p,dx,touch,cdp):
-    box=p.locator('.strip canvas').bounding_box();y=box['y']+box['height']/2;x=box['x']+box['width']/2-dx/2
-    send=lambda kind,at:cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[] if at is None else [{'x':at,'y':y}]})
-    if touch:send('touchStart',x)
+def line(p):return p.locator('.line').text_content()
+def hold(p,touch,cdp,done,ms=20000):
+    """Press the button that turns back time until something has happened."""
+    b=p.locator('.back').bounding_box();x,y=b['x']+b['width']/2,b['y']+b['height']/2
+    if touch:cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
     else:p.mouse.move(x,y);p.mouse.down()
-    for i in range(10):
-        at=x+dx*(i+1)/10
-        if touch:send('touchMove',at)
-        else:p.mouse.move(at,y)
-        p.wait_for_timeout(16)
-    p.wait_for_timeout(120)
-    if touch:send('touchEnd',None)
+    until(p,done,ms)
+    if touch:cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
     else:p.mouse.up()
-def point(p,u,part,touch):
-    """Tap a hull where it can be seen, as a player would."""
-    x,y,z=p.evaluate(f'armada.desk.screen({u},{json.dumps(part)})')
-    for dx,dy in [(0,0),(0,14),(14,0),(-14,0),(0,-14),(24,10),(-24,10),(0,28),(30,-16),(-30,-16),(45,0),(-45,0)]:
-        hit=p.evaluate(f'(()=>{{const h=armada.desk.choose({x+dx},{y+dy});return h&&h.u.id}})()')
-        if hit==u:
-            press(p,x+dx,y+dy,touch);until(p,f'$.suspect==={u}');return
+def point(p,u,part,touch,seconds=14):
+    """Tap the answer while it moves, where it can be seen, as a player would."""
+    for _ in range(int(seconds/.12)):
+        at=p.evaluate("""([u,part])=>{const [x,y,z]=armada.desk.screen(u,part);if(z<1)
+          for(const [a,b] of [[0,0],[0,10],[10,0],[-10,0],[0,-10],[20,8],[-20,8],[30,-14],[-30,-14],[45,0],[-45,0]]){
+            const h=armada.desk.target(x+a,y+b,3);
+            if(h&&h[0]===u&&(part==null||h[1]===part)&&document.elementFromPoint(x+a,y+b)?.tagName==='CANVAS')return [x+a,y+b];}}""",[u,part])
+        if at:
+            press(p,*at,touch);p.wait_for_timeout(60)
+            if get(p,'state')=='found':return
+        p.wait_for_timeout(60)
     raise AssertionError(f'Ship {u} cannot be pointed at from here')
+def found(p,text):
+    until(p,'$.state==="found"');assert text in p.locator('.found').text_content(),p.locator('.found').text_content()
 
 def play(args):
+    """The whole case with a pointer, with nothing but what is on the screen."""
     url,width,height,locale=args;touch=width<600;errors=[];out=Path('review');out.mkdir(exist_ok=True)
     with sync_playwright() as pw:
         b=launch(pw);p=start(b,url,width,height,locale,errors);cdp=p.context.new_cdp_session(p)
         shot=lambda name:p.screenshot(path=out/f'inquest-{width}-{name}.png')
+        verb='Tap' if touch else 'Click'
         inside(p,'#inquest button,#inquest .card',width,height);shot('intro')
-        p.locator('.intro .go').click();p.wait_for_timeout(1300);until(p,'$.state==="field"')
-        assert p.evaluate('armada.audio.status()')in('running','loading')
-        rings=p.locator('.marks button.piece:not([hidden]) i');assert rings.count()>=3
-        shot('field')
-        # A marker under the question can not be reached. Take one that can.
-        for i in range(rings.count()):
-            box=rings.nth(i).bounding_box();x,y=box['x']+box['width']/2,box['y']+box['height']/2
-            if p.evaluate(f'!!document.elementFromPoint({x},{y})?.closest(".piece")'):break
-        press(p,x,y,touch);until(p,'$.held');assert get(p,'held')[0]==22
-        inside(p,'#inquest .deck button,#inquest .strip',width,height)
-        # Letting go shows the markers again, on any screen.
-        p.wait_for_timeout(1200);p.locator('.acts button').first.click();p.wait_for_timeout(3000);assert rings.count()>=3,rings.count()
-        for i in range(rings.count()):
-            box=rings.nth(i).bounding_box();x,y=box['x']+box['width']/2,box['y']+box['height']/2
-            if p.evaluate(f'!!document.elementFromPoint({x},{y})?.closest(".piece")'):break
-        press(p,x,y,touch);until(p,'$.held')
-        # The rest of the field stands still while one piece goes back.
-        for _ in range(30):
-            if get(p,'memory'):break
-            drag(p,min(220,width*.5) if get(p,'goal')>130 else 90,touch,cdp)
-        assert get(p,'memory') and 35<180-get(p,'left')<48,(get(p,'left'),get(p,'goal'))
-        for _ in range(30):
-            if get(p,'goal')<121.85:break
-            drag(p,34,touch,cdp)
-        assert 120<get(p,'goal')<121.86,get(p,'goal')
-        p.evaluate('armada.desk.pull(121.7)');p.wait_for_timeout(2600);shot('lark')
-        assert not p.locator('.accuse').is_enabled()
-        # The right ship is not enough. It has to be the piece that did it.
-        p.evaluate('armada.desk.accuse(9,17)');assert 'wrong piece' in p.locator('.note').text_content() and get(p,'state')=='hold' and get(p,'misses')==0
-        point(p,9,18,touch);shot('halberd');p.locator('.accuse').click();until(p,'$.state==="found"')
-        assert 'Halberd' in p.locator('.found p').text_content()
-        p.locator('.found .go').click();until(p,'$.step===1&&$.state==="field"');p.wait_for_timeout(1500);shot('field-2')
-        p.evaluate('armada.desk.hold(9,18)');p.evaluate('armada.desk.pull(104.3)');until(p,'$.memory');p.wait_for_timeout(2600);shot('crash')
-        # A wrong answer explains itself and costs tape.
-        left=get(p,'left');p.evaluate('armada.desk.accuse(177)')
-        assert abs(left-15-get(p,'left'))<1e-6 and get(p,'misses')==1
-        assert 'the hull held together' in p.locator('.note').text_content()
-        point(p,186,None,touch);p.locator('.accuse').click();until(p,'$.state==="found"')
-        p.locator('.found .go').click();until(p,'$.step===2&&$.state==="hold"')
-        p.evaluate('armada.desk.pull(94.6)');p.wait_for_timeout(2600);shot('beam')
-        p.evaluate('armada.desk.accuse(186)');assert 'already gone' in p.locator('.note').text_content()
-        # A tap on the beam turns the picture until its gun stands behind the hull.
-        ray=p.evaluate('''([w,h])=>{for(let y=h*.2;y<h*.66;y+=6)for(let x=w-20;x>20;x-=6){
-            const s=armada.desk.shot(x,y),hull=armada.desk.choose(x,y);
-            if(s&&s[0]===177&&s[1]===9&&!hull&&document.elementFromPoint(x,y)?.tagName==='CANVAS')return [x,y];}}''',[width,height])
-        assert ray,'The beam cannot be tapped';press(p,*ray,touch);p.wait_for_timeout(2600);shot('along')
-        point(p,177,None,touch);p.locator('.accuse').click();until(p,'$.state==="found"');shot('found')
+        p.locator('.intro .go').click();until(p,'$.state==="loss"');assert line(p)=='This is the Lark.'
+        p.wait_for_timeout(1300);assert p.evaluate('armada.audio.status()')in('running','loading')
+        until(p,'$.state==="after"',12000);until(p,'$.state==="rewind"',12000)
+        # One thing to do, and time stands still until it is done.
+        assert p.locator('#inquest footer button:visible').count()==1
+        inside(p,'#inquest .back,#inquest .line,#inquest .goal,#inquest .when',width,height);shot('field')
+        t=get(p,'t');assert t==162;p.wait_for_timeout(400);assert get(p,'t')==t
+        # A short press says what to do instead.
+        b1=p.locator('.back').bounding_box();press(p,b1['x']+40,b1['y']+30,touch);p.wait_for_timeout(120);assert line(p)=='Hold it down.'
+        hold(p,touch,cdp,'$.t<150');p.wait_for_timeout(700);t=get(p,'t');p.wait_for_timeout(300);assert get(p,'t')==t>140
+        hold(p,touch,cdp,'$.state==="watch"');assert line(p)==f'Something hits the Lark. {verb} what hits it.'
+        # Nothing under the finger is no mistake. The wrong ship explains itself.
+        for y in range(int(height*.16),int(height*.6),12):
+            if p.evaluate(f'!armada.desk.target({width*.5},{y},30)'):press(p,width*.5,y,touch);break
+        p.wait_for_timeout(80);assert 'Nothing there' in line(p) and get(p,'misses')==0,line(p)
+        p.evaluate('armada.desk.answer(186)');assert '1.7 km from the Lark' in line(p) and get(p,'misses')==1
+        p.evaluate('armada.desk.answer(9,17)');assert 'another piece of the Halberd' in line(p) and get(p,'misses')==2 and get(p,'state')=='watch'
+        p.wait_for_timeout(200);assert get(p,'hinted') and p.locator('.marks .ring:not([hidden])').count()==1;shot('ring')
+        point(p,9,18,touch);p.wait_for_timeout(700);shot('lark');found(p,'It broke off the Halberd')
+        inside(p,'#inquest .found,#inquest .found button',width,height)
+        p.locator('.found .go').click();until(p,'$.step===1&&$.state==="rewind"')
+        hold(p,touch,cdp,'$.state==="watch"');p.wait_for_timeout(1200);shot('crash')
+        p.evaluate('armada.desk.answer(177)');assert 'the hull held together' in line(p)
+        point(p,186,None,touch);p.wait_for_timeout(700);found(p,'the Briar')
+        p.locator('.found .go').click();until(p,'$.step===2&&$.state==="rewind"');assert 'lost control' in line(p)
+        hold(p,touch,cdp,'$.state==="watch"');p.wait_for_timeout(1500);shot('beam')
+        p.evaluate('armada.desk.answer(186)');assert 'already gone' in line(p)
+        # The gun is far outside the picture. A tap on its beam is enough.
+        for _ in range(60):
+            ray=p.evaluate("""([w,h])=>{for(let y=h*.12;y<h*.66;y+=5)for(let x=w-12;x>w*.4;x-=5){
+                const c=armada.desk.target(x,y,0);if(c&&c[0]===177&&document.elementFromPoint(x,y)?.tagName==='CANVAS')return [x,y];}}""",[width,height])
+            if ray:press(p,*ray,touch);p.wait_for_timeout(80)
+            if get(p,'state')=='found':break
+            p.wait_for_timeout(100)
+        p.wait_for_timeout(1800);shot('found');found(p,'the enemy flagship')
         p.locator('.found .go').click();until(p,'$.state==="film"');p.wait_for_timeout(1500);shot('verdict')
         p.locator('.caption button').click();until(p,'$.state==="end"');p.wait_for_timeout(800);shot('end')
         inside(p,'#inquest .end,#inquest .end button,#inquest .end a',width,height)
-        assert 'wrong answers' in p.locator('.score').text_content()
-        assert p.locator('.whole').get_attribute('href')=='?seed=4-038d'
-        p.locator('.again').click();until(p,'$.state==="field"&&$.step===0&&$.left===180&&$.misses===0')
-        text=p.evaluate('document.body.innerText')
-        assert not set(text.lower())&set('åäö'),text
+        assert p.locator('.end li').count()==3 and p.locator('.whole').get_attribute('href')=='?seed=4-038d'
+        text=p.evaluate('document.body.innerText');assert not set(text.lower())&set('åäö'),text
+        p.locator('.again').click();until(p,'$.state==="loss"&&$.step===0&&$.misses===0')
         b.close()
     return f'{width}x{height} {locale}',errors
 
 def keys(args):
-    """The keyboard, the end of the tape and the verdict to its last frame."""
+    """The same with the keyboard, the ring as a target and the verdict to its last frame."""
     url,*_=args;errors=[]
     with sync_playwright() as pw:
         b=launch(pw);p=start(b,url,960,600,'en-GB',errors)
-        p.keyboard.press('Tab');p.locator('.intro .go').focus();p.keyboard.press('Enter');until(p,'$.state==="field"')
-        # An answer needs a piece of the right ship, in its own time.
-        p.evaluate('armada.desk.hold(9,18)');assert not p.locator('.accuse').is_enabled()
-        p.evaluate('armada.desk.accuse(9)');assert get(p,'state')=='hold' and get(p,'left')==180
-        p.evaluate('armada.desk.hold(22,0)');p.keyboard.press('Enter');assert get(p,'misses')==0
-        p.keyboard.down('ArrowLeft');until(p,'$.memory',20000);p.wait_for_timeout(1500);p.keyboard.up('ArrowLeft')
-        assert get(p,'goal')<124.6,get(p,'goal')
-        here=get(p,'goal');p.keyboard.press('Space');assert get(p,'playing');p.wait_for_timeout(500);p.keyboard.press('Space')
-        assert not get(p,'playing') and get(p,'goal')>here
-        # A tap on the tape is free: it goes to what has been seen, and nowhere else.
-        box=p.locator('.strip canvas').bounding_box();left,here=get(p,'left'),get(p,'goal');y=box['y']+box['height']/2
-        p.mouse.click(box['x']+box['width']/2+90,y);assert get(p,'goal')>here+.5 and get(p,'left')==left
-        p.mouse.click(box['x']+20,y);assert get(p,'left')==left
-        p.keyboard.press('Escape');assert get(p,'held') is None and get(p,'state')=='field'
-        # Seen seconds are free. New ones run out, and the piece stops there.
-        left=get(p,'left');p.evaluate('armada.desk.hold(22,0)');p.evaluate('armada.desk.pull(124)');assert get(p,'left')==left
-        for part in (5,9,10,11,18):p.evaluate(f'armada.desk.hold(22,{part})');p.evaluate('armada.desk.pull(108)')
-        assert get(p,'left')<1e-6 and get(p,'goal')>108
-        p.wait_for_timeout(100);assert 'used up' in p.locator('.note').text_content()
-        p.evaluate('armada.desk.hold(22,0)');p.evaluate('armada.desk.pull(124)');assert abs(get(p,'goal')-124)<.01
-        until(p,'$.memory')
-        # With nothing left to lose, a wrong answer does not claim to cost.
-        p.evaluate('armada.desk.accuse(186)');assert 'tape lost' not in p.locator('.note').text_content() and get(p,'misses')==1
-        # One press of Enter answers. It must not also dismiss the explanation.
-        # Without tape any piece of the right ship will do.
-        for _ in range(20):
-            if get(p,'suspect')==9:break
-            p.keyboard.press('ArrowUp')
-        assert get(p,'suspect')==9
-        p.locator('body').press('Enter');p.wait_for_timeout(500);assert get(p,'state')=='found',(p.evaluate(state),p.locator('.note').text_content())
-        # The gun in the third question is outside the picture. Arrow keys find it.
-        p.evaluate('armada.desk.roll()');until(p,'$.state==="end"',40000);p.locator('.again').click();until(p,'$.state==="field"&&$.left===180')
-        p.evaluate('armada.desk.hold(22,0)');p.evaluate('armada.desk.pull(121.7)');until(p,'$.memory')
-        p.evaluate('armada.desk.accuse(9,18)');until(p,'$.state==="found"');p.locator('.found .go').press('Enter');until(p,'$.step===1&&$.state==="field"')
-        p.evaluate('armada.desk.hold(9,18)');p.evaluate('armada.desk.pull(104.3)');until(p,'$.memory')
-        p.evaluate('armada.desk.accuse(186)');until(p,'$.state==="found"');p.locator('.found .go').press('Enter');until(p,'$.step===2&&$.state==="hold"')
-        p.evaluate('armada.desk.pull(94.6)');p.wait_for_timeout(2000)
-        for _ in range(20):
-            if get(p,'suspect')==177:break
-            p.keyboard.press('ArrowUp')
-        p.wait_for_timeout(1200);assert get(p,'suspect')==177
-        p.locator('body').press('Enter');until(p,'$.state==="found"')
+        p.locator('.intro .go').focus();p.keyboard.press('Enter');until(p,'$.state==="rewind"',24000)
+        def back():p.keyboard.down('Space');until(p,'$.state==="watch"',20000);p.keyboard.up('Space')
+        def choose(u):
+            for _ in range(24):
+                if get(p,'suspect')==u:break
+                p.keyboard.press('ArrowRight')
+            assert get(p,'suspect')==u;assert 'Press Enter' in line(p)
+            p.keyboard.press('Enter');until(p,'$.state==="found"');p.keyboard.press('Enter')
+        back()
+        # Anything inside the ring counts, also right beside the piece.
+        for _ in range(2):p.evaluate('armada.desk.answer(186)')
+        x,y,_=p.evaluate('armada.desk.screen(9,18)');p.mouse.click(x+30,y+18);until(p,'$.state==="found"')
+        p.keyboard.press('Enter');until(p,'$.step===1&&$.state==="rewind"');back();choose(186)
+        # The gun in the third question is outside the picture.
+        until(p,'$.step===2&&$.state==="rewind"');back()
+        until(p,'$.t>94.45&&$.t<94.7');choose(177)
+        until(p,'$.state==="film"');until(p,'$.state==="end"',40000)
         b.close()
     return 'keyboard',errors
 

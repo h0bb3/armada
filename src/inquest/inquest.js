@@ -1,43 +1,44 @@
 import {Vector3,Quaternion} from 'three';
 import {clamp,smoothstep,lerp,driftShip,warpDuration} from '../world.js';
 import {fired,muzzle,aimAt} from '../fireControl.js';
+import {movePart} from '../fracture.js';
 import {cases,christen} from './cases.js';
-import {sections,recall,carried,flight,knocks,ledger,wake,depth,apart} from './recall.js';
-import {ghost,trail} from './ghost.js';
-import {tape as strip,stamp} from './tape.js';
+import {sections,carried,apart} from './sections.js';
+import {ghost} from './ghost.js';
 import {noises} from './noises.js';
 import {picker} from './pick.js';
-import {ui,coach,questions,wrong,captions,verdict,away} from './words.js';
+import {ui,loss,questions,wrong,captions,verdict,away} from './words.js';
 import css from './inquest.css';
 
-// The Wreckage Remembers. The battle stands still long after its end, and the
-// player pulls one section of a wreck back in time until it joins its ship.
+// The Wreckage Remembers. The player sees a ship die, turns back time until it is
+// whole again, and points at what did it. Every answer is the thread to
+// the next question, so the whole case is one way back.
+//
+// intro: the ship while it still flies. loss: it dies. after: time runs on until
+// only wreckage is left. rewind: the player holds a button, and time runs back.
+// watch: the last seconds in slow motion, over and over. found: the answer.
+// film: the chain in the order in which it happened. end.
 export const caseFile=id=>cases[id];
 const paths={
   mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14',
-  full:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',play:'M6 4v16l13-8Z',stop:'M7 6h10v12H7z',release:'M9 5 4 10l5 5 M4 10h10a6 6 0 0 1 0 12h-3',
-  aim:'M12 2v5m0 10v5M2 12h5m10 0h5 M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2'
+  full:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',back:'M11 5 3 12l8 7Z M21 5l-8 7 8 7Z',
+  link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2'
 };
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
-const page=place=>`
-<header>
-  <div class="reel" hidden><span>${ui.left}</span><strong></strong><i><b></b></i></div>
-  <div class="tools"><button class="sound" aria-pressed="false">${icon('mute')}</button><button class="full" aria-label="${ui.full}" title="${ui.full}">${icon('full')}</button></div>
-</header>
+const page=v=>`
+<header><div class="tools"><button class="sound" aria-pressed="false">${icon('mute')}</button><button class="full" aria-label="${ui.full}" title="${ui.full}">${icon('full')}</button></div></header>
 <div class="marks"></div>
-<section class="ask" hidden aria-live="polite"><small></small><h1></h1><p></p><button class="hint">${ui.hint}</button></section>
+<h1 class="goal" hidden></h1>
 <footer hidden>
-  <div class="deck">
-    <div class="who"><strong></strong><span></span></div>
-    <div class="acts"><button class="release">${icon('release')}<span>${ui.release}</span></button><button class="play">${icon('play')}<span>${ui.play}</span></button><button class="accuse">${icon('aim')}<span>${ui.accuse}</span></button></div>
-  </div>
-  <div class="strip"><time></time><canvas tabindex="0" role="slider" aria-label="${ui.tape}"></canvas></div>
+  <p class="line" role="status"></p>
+  <button class="back">${icon('back')}<span>${ui.back}</span></button>
+  <p class="when"><strong></strong> <span></span></p>
 </footer>
-<div class="card intro"><h1>${ui.title}</h1><p>${ui.lead(place)}</p><p>${ui.how}</p><p>${ui.price}</p><div><button class="go">${ui.begin}</button><small>${ui.bestSound}</small></div></div>
-<div class="card found" hidden role="status"><p></p><div><button class="go">${ui.next}</button></div></div>
+<div class="card intro"><h1>${ui.title}</h1><p>${ui.why(v)}</p><div><button class="go">${ui.begin}</button><small>${ui.bestSound}</small></div></div>
+<div class="card found" hidden role="status"><h2></h2><p></p><div><button class="go"></button></div></div>
 <div class="caption" hidden><time></time><p></p><button>${ui.skip}</button></div>
-<div class="card end" hidden><h1>${verdict.head}</h1><p class="body"></p><ol></ol><p class="score"></p><div><button class="go copy">${icon('link')}<span>${ui.copy}</span></button><button class="again">${ui.again}</button><a class="whole">${ui.whole}</a></div></div>
-<div class="note" role="status"></div><div class="veil"></div>`;
+<div class="card end" hidden><h1>${verdict.head}</h1><p class="body"></p><ol></ol><div><button class="go again">${ui.again}</button><button class="copy">${icon('link')}<span>${ui.copy}</span></button><a class="whole">${ui.whole}</a></div></div>
+<i class="ripple"></i><div class="note" role="status"></div><div class="veil"></div>`;
 
 const vec=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
@@ -47,156 +48,82 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   document.head.append(style);document.body.append(root);document.body.classList.add('inquest');
   document.title=ui.title+' · Armada';
   document.querySelector('#splash span').textContent=ui.title;
-  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  let w,ships,names,wrecks,choose,by,book;
-  let state='intro',step=0,misses=0,missed=0,hinted=false;
-  let held=null,tau=still,goal=still,memory=false,playing=false,suspect=null,hover=null,warned=false,told='';
-  let t=still,clock=0,film=null,awake=0,key=0,passed=0,lastTick=0,lastTau=still,speed=0,torn=true;
-  let $=s=>root.querySelector(s),strap,noise;
-  const holo=ghost(scene),mark=ghost(scene),other=ghost(scene),line=trail(scene);
+  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,$=s=>root.querySelector(s);
+  let w,ships,names,wrecks,choose,by,noise,n;
+  let state='intro',step=0,held=null,t=file.loss.from,clock=0;
+  let key=0,pace=0,pressed=0,laps=0,watched=0,missed=0,misses=0,hinted=false,film=null;
+  let suspect=null,flash=0,hover=null,said='',saidUntil=0,told='';
+  let speed=0,last=t,lastTick=0;
+  const mark=ghost(scene),other=ghost(scene),trace=ghost(scene,true);
   // Camera: a point to look at, and a place on a sphere around it.
-  const focus=vec(),want=vec(),spot=vec(),spare=vec(),field=vec();
-  let yaw=file.open[0],pitch=file.open[1],far=330,wide=330,room=1,zoom=1,spinYaw=0,spinPitch=0,snap=true,lead=null;
+  const focus=vec(),want=vec(),spot=vec(),spare=vec(),field=vec(),dir=vec(),side=vec(),up=vec(0,1,0);
+  let yaw=0,pitch=0,far=200,wide=250,room=1,zoom=1,spinYaw=0,spinPitch=0,snap=true,lead=null;
 
-  const name=u=>names.get(u),fleet=u=>u.f.name;
-  const subject=()=>by.get(steps[step].subject);
-  // The tape names only the ships that the player has worked out already.
-  const settled=u=>steps.some((q,i)=>q.subject===u.id&&i<=step||q.answer===u.id&&i<step);
-  const height=()=>innerHeight;
+  const name=u=>names.get(u),quest=()=>steps[Math.min(step,steps.length-1)],subject=()=>by.get(quest().subject),victim=()=>by.get(file.victim);
+  const piece=(u,part)=>wrecks.get(u).find(s=>s.g.id===part);
   let noteTimer;
   function note(text,ms=4200){
     clearTimeout(noteTimer);$('.note').textContent=text;$('.note').classList.add('show');
     noteTimer=setTimeout(()=>$('.note').classList.remove('show'),ms);
   }
+  // A line that takes the place of the instruction for a while.
+  function say(text,seconds){said=text;saidUntil=clock+seconds;guide();}
   function veil(strength=.6){
     const v=$('.veil');v.style.transition='none';v.style.opacity=calm?strength*.3:strength;v.offsetWidth;
     v.style.transition='opacity .55s ease-out';v.style.opacity=0;
   }
-  const open=()=>state==='field'||state==='hold';
 
-  function begin(world,fleetShips){
-    w=world;ships=fleetShips;by=new Map(w.ships.map(u=>[u.id,u]));names=christen(w,file.names);
+  function begin(world,fleet){
+    w=world;ships=fleet;by=new Map(w.ships.map(u=>[u.id,u]));names=christen(w,file.names);
     wrecks=new Map();
-    for(const u of w.kills)if(u.rank&&u.breakup.host)wrecks.set(u,sections(u).map(s=>Object.assign(s,{set:new Set(s.ids),from:Math.max(w.firstShot,u.die-depth),still})));
-    choose=picker(eye,w,wrecks);
-    root.innerHTML=page(w.name);
-    noise=noises(audio);
-    strap=strip($('.strip canvas'),{onpull:pull,ongrab(){stop();canvas.blur();}});
-    bind();reset();
+    for(const u of w.kills)if(u.rank&&u.breakup.host)wrecks.set(u,sections(u).map(s=>Object.assign(s,{set:new Set(s.ids)})));
+    n={victim:name(victim()),ram:name(by.get(steps[2].subject)),wall:name(by.get(steps[1].answer)),gun:name(by.get(steps[2].answer))};
+    choose=picker(eye,w,wrecks);noise=noises(audio);
+    // The card says it from now on.
+    document.querySelector('#splash span').textContent='';
+    root.innerHTML=page(n.victim);bind();reset('intro');
   }
-  function reset(){
-    let_go(true);
-    step=misses=missed=0;hinted=warned=false;told='';book=ledger(file.limit);film=null;t=still;
-    for(const list of wrecks.values())for(const s of list)s.known=Infinity;
-    aim(subject(),true);
+  function reset(to){
+    step=misses=0;film=null;t=to==='intro'?file.loss.from-3:file.loss.from;zoom=file.loss.zoom;
+    [yaw,pitch]=file.loss.view;spinYaw=spinPitch=0;lead=null;snap=true;
+    held=piece(victim(),steps[0].part);enter(to);
   }
-  // Look at the wreck of a ship from where its larger parts can be told apart.
-  function aim(u,cut=false,part=null){
-    driftShip(u,still);field.set(0,0,0);lead={yaw:near(file.open[0]),pitch:file.open[1]};
-    const one=part!=null&&wrecks.get(u).find(s=>s.g.id===part);
-    if(one){recall(one,still,still);carried(one,one.mid,field);wide=250;zoom=1;snap=snap||cut;return;}
-    const parts=wrecks.get(u).filter(s=>s.witness).map(s=>{recall(s,still,still);return carried(s,s.mid,vec());});
-    // A few parts fly far. Stay with the ones that lie close together.
-    let best=Infinity;
-    for(const p of parts){
-      const d=parts.map(q=>q.distanceTo(p)).sort((a,b)=>a-b)[Math.min(parts.length-1,Math.ceil(parts.length*.55))];
-      if(d<best){best=d;field.copy(p);}
-    }
-    const close=parts.filter(q=>q.distanceTo(field)<=best+1e-6);
-    field.set(0,0,0);for(const q of close)field.addScaledVector(q,1/close.length);
-    wide=clamp(best*1.35,110,420);zoom=1;snap=snap||cut;
-  }
-
-  function hold(s){
-    if(held===s)return;
-    if(held)let_go(true);
-    held=s;suspect=null;hover=null;
-    s.path??=flight(s,still);s.knocks??=knocks(w,s,still);
-    driftShip(s.u,s.die);s.home??={pos:s.u.pos.clone(),rot:s.u.rot.clone()};driftShip(s.u,still);
-    tau=goal=lastTau=still;state='hold';memory=false;zoom=1;passed=s.knocks.length;
-    steer();strap.load(s);strap.fit();noise.take();refresh();
-    requestAnimationFrame(()=>strap.fit());
+  function enter(to){
+    state=to;said='';told='';key=pace=0;suspect=hover=null;
+    if(to==='after'||to==='rewind')steer(quest().view);
+    if(to==='loss')audio.seek(t);
+    if(to==='watch'){laps=watched=missed=0;hinted=false;t=quest().from;audio.seek(t);steer(quest().view);}
+    if(to==='found'){audio.seek(t);$('.found .go').textContent=questions[quest().key].next;}
+    refresh();
+    if(to==='found')$('.found .go').focus({preventScroll:true});
+    if(to==='rewind')$('.back').focus({preventScroll:true});
   }
   const near=y=>{const turn=(y-yaw)%(2*Math.PI);return yaw+(turn>Math.PI?turn-2*Math.PI:turn<-Math.PI?turn+2*Math.PI:turn);};
   // Turn towards the side that the moment can be seen from, the short way.
-  function steer(){
-    const [y,p]=steps[Math.min(step,steps.length-1)].view;
-    lead={yaw:near(y),pitch:p};
-  }
-  function let_go(quiet=false){
-    if(!held){if(state!=='intro')state='field';return;}
-    const was=memory;
-    for(const g of held.bodies)g.held=false;
-    stop();held=null;suspect=hover=null;memory=false;tau=goal=still;strap.load(null);noise.drag(0,0);
-    if(state!=='intro')state='field';
-    if(was&&!quiet){veil(.45);noise.sleep();}
-    zoom=1;
-    if(!quiet)refresh();
-  }
-  function pull(to){
-    if(!held)return;
-    stop();
-    const got=book.pull(held,to,still);
-    if(got>to+.001){
-      strap.stop();
-      if(!warned&&book.left<.01){warned=true;note(ui.empty,6500);}
-    }
-    goal=got;strap.set(goal);
-  }
-  function play(){
-    if(!held||!memory)return;
-    if(goal>held.die+wake-.4)pull(Math.max(book.remembered(held),held.die-4));
-    playing=true;strap.stop();audio.seek(goal);refresh();
-  }
-  function stop(){
-    if(!playing)return;
-    playing=false;audio.seek(goal);refresh();
-  }
-  function wakeUp(on){
-    memory=on;suspect=hover=null;strap.stop();
-    if(on){veil(.85);noise.wake();}
-    else {stop();veil(.4);noise.sleep();}
-    refresh();
-  }
+  function steer([y,p]){lead={yaw:near(y),pitch:p};zoom=1;}
 
-  // An answer rests on what the player has seen. When the tape is gone there
-  // is no more to see, and a guess is as good as it gets. Gone is when the
-  // counter shows nothing, although a fraction of a second may remain.
-  const gone=()=>book.left+1e-6<1;
-  const witnessed=()=>held?.u===subject()&&book.remembered(held)<=steps[step].at+.35;
-  const accused=()=>state!=='hold'?null:memory?(held.u===subject()||gone()?suspect?.u:null):gone()&&held.u!==subject()?held.u:null;
-  function accuse(){
-    const u=accused();
-    if(!u)return;
-    const q=steps[step],v=subject();
-    if(u!==v&&!witnessed()&&!gone()){note(ui.unseen);return;}
-    // One piece of the wreck did it. The others were nowhere near. Without tape
-    // the right moment may be out of reach, so then the ship is enough.
-    if(!gone()&&u.id===q.answer&&q.shard!=null&&suspect?.s&&suspect.s.g.id!==q.shard){
-      const d=away(apart(suspect.s,v,q.at,t));
-      suspect=null;noise.tick();note(wrong.piece(name(u),d),7000);refresh();return;
-    }
-    if(u.id===q.answer){
-      stop();noise.right();state='found';$('.note').classList.remove('show');
-      const at={u,name:name(u)};
-      suspect=memory?suspect:null;
-      if(suspect&&q.shard!=null)suspect={u,s:wrecks.get(u).find(s=>s.g.id===q.shard)};
-      $('.found p').textContent=questions[q.key].found({u:v,name:name(v)},at);
-      refresh();$('.found .go').focus({preventScroll:true});
+  // What the player points at in the slow motion is the answer.
+  function answer(c){
+    if(state!=='watch'||!c)return;
+    const q=quest(),v=subject(),u=c.u;
+    if(u.id===q.answer&&(q.shard==null||!c.s||c.s.g.id===q.shard)){
+      noise.right();enter('found');
+      suspect={u,s:q.shard==null?null:piece(u,q.shard)};
+      const [head,text]=questions[q.key].found(n);
+      $('.found h2').textContent=head;$('.found p').textContent=text;
+      // The gun may be far away. Look along the shot until it stands behind the hull.
+      if(q.key==='helm'){const e=w.events.find(e=>e.kill&&e.target===v);t=q.show;driftShip(v,t);driftShip(u,t);along(ends(e));}
       return;
     }
-    misses++;missed++;noise.wrong();suspect=null;
-    // Say what the counter shows, which counts whole seconds.
-    const why=alibi(u,v,q),shown=Math.floor(book.left+1e-6);
-    if(u!==v)book.fine(file.fine);
-    const taken=shown-Math.floor(book.left+1e-6);
-    note(why+(taken?' '+wrong.cost(taken):''),7000);
-    if(missed>1)hinted=true;
-    refresh();
+    noise.wrong();suspect=c;flash=clock+2.6;
+    if(u!==v){misses++;missed++;if(missed>1)hinted=true;}
+    say(alibi(u,v,q,c.s),4.6);
   }
+  function solve(){const q=quest(),u=by.get(q.answer);answer({u,s:q.shard==null?null:piece(u,q.shard)});}
   // Why it was not that one, from the battle's own record.
-  function alibi(u,v,q){
+  function alibi(u,v,q,s){
     if(u===v)return wrong.own(name(v));
+    if(u.id===q.answer&&s)return wrong.piece(name(u),away(apart(s,v,q.at,t)));
     const hits=w.events.filter(e=>e.gun===u&&e.target===v&&e.hit&&!e.blocked&&e.end>v.die-20&&e.end<=v.die);
     if(q.key==='helm'){
       if(hits.some(e=>e.end>q.at+.05))return wrong.late(name(u),name(v));
@@ -205,44 +132,46 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     driftShip(u,q.at);driftShip(v,q.at);
     const d=away(u.pos.distanceTo(v.pos));
     driftShip(u,t);driftShip(v,t);
-    return (u.die<q.at?wrong.wreck:wrong.far)(name(u),name(v),d);
+    return wrong.far(name(u),name(v),d);
   }
   function onward(){
-    step++;missed=0;hinted=false;suspect=hover=null;
-    if(step>=steps.length){roll();return;}
-    $('.note').classList.remove('show');
-    if(held?.u===subject()){state='hold';steer();}
-    else {let_go();aim(subject(),false,steps[step].part);}
-    refresh();
+    if(state!=='found')return;
+    if(++step>=steps.length){roll();return;}
+    const q=quest();held=piece(by.get(q.subject),q.part);enter('rewind');
   }
 
-  // The verdict: the chain once more, in the order in which it happened.
-  function roll(){
-    $('.note').classList.remove('show');let_go(true);state='film';film={shot:-1};cut();refresh();
-  }
+  // The chain once more, in the order in which it happened.
+  function roll(){step=steps.length;held=null;film={shot:-1};state='film';suspect=hover=null;cut();refresh();}
   function cut(){
     film.shot++;
     const s=file.film[film.shot];
     if(!s){finish();return;}
-    film.t=t=s.from;film.on=0;snap=true;audio.seek(t);veil(film.shot?.8:.9);
-    const n={gun:name(by.get(steps[2].answer)),ram:name(by.get(steps[2].subject)),wall:name(by.get(steps[1].answer)),victim:name(by.get(file.victim))};
+    t=s.from;film.on=0;snap=true;audio.seek(t);veil(film.shot?.8:.9);
     $('.caption p').textContent=captions[s.key](n);
   }
   function finish(){
-    film=null;audio.seek(still);t=still;state='end';[yaw,pitch]=file.open;spinYaw=spinPitch=0;aim(by.get(file.victim),true);veil(.8);
-    const n={gun:name(by.get(steps[2].answer)),victim:name(by.get(file.victim))};
-    n.ram=name(by.get(steps[2].subject));n.wall=name(by.get(steps[1].answer));
+    held=film=null;step=steps.length;t=still;audio.seek(still);[yaw,pitch]=file.open;spinYaw=spinPitch=0;lead=null;zoom=1;snap=true;veil(.8);overlook();
     $('.end .body').textContent=verdict.body(n);
-    $('.end ol').replaceChildren(...verdict.chain(n).map((text,i)=>{
-      const li=document.createElement('li'),time=document.createElement('time');time.textContent=stamp(steps[2-i].at);li.append(time,text);return li;
+    $('.end ol').replaceChildren(...[...steps].reverse().map((q,i)=>{
+      const li=document.createElement('li'),time=document.createElement('time');
+      time.textContent=moment(q.at)[0]+' before';li.append(time,captions[['shot','crash','end'][i]](n).replace(/^Seventeen seconds later it/,'A piece of the '+n.ram));return li;
     }));
-    $('.end .score').textContent=verdict.score(stamp(book.left),misses);
     $('.end .whole').href='?seed='+file.seed;
-    refresh();
+    enter('end');
   }
-  const dir=vec(),side=vec(),up=vec(0,1,0),gunAt=vec();
+  // What is left of the victim, from where its larger parts can be told apart.
+  function overlook(){
+    const u=victim();driftShip(u,still);
+    const parts=wrecks.get(u).filter(s=>s.witness).map(s=>{movePart(s.g,still-u.die);return carried(s,s.mid,vec());});
+    let best=Infinity;
+    for(const p of parts){
+      const d=parts.map(q=>q.distanceTo(p)).sort((a,b)=>a-b)[Math.min(parts.length-1,Math.ceil(parts.length*.55))];
+      if(d<best){best=d;field.copy(p);}
+    }
+    wide=clamp(best*1.35,110,420);
+  }
   function filmCamera(dt){
-    const s=file.film[film.shot],age=film.on,ram=by.get(steps[2].subject),gun=by.get(steps[2].answer),wall=by.get(steps[1].answer),victim=by.get(file.victim);
+    const s=file.film[film.shot],age=film.on,ram=by.get(steps[2].subject),gun=by.get(steps[2].answer),wall=by.get(steps[1].answer),v=victim();
     const tall=Math.max(1,1.15/eye.aspect);
     if(s.key==='shot'){
       dir.subVectors(ram.pos,gun.pos).normalize();side.crossVectors(dir,up).normalize();
@@ -253,14 +182,11 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       want.lerpVectors(ram.pos,wall.pos,.4);
       eye.position.set(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p)).multiplyScalar(112*Math.min(tall,1.7)).add(want);
     }else{
-      const g=wrecks.get(ram).find(x=>x.g.id===file.shard),struck=s.key==='end';
+      const g=piece(ram,file.shard),struck=s.key==='end';
       carried(g,g.mid,want);
-      if(struck){
-        const f=1-smoothstep(t,s.from,121.67);
-        want.lerp(victim.pos,.5+.35*(1-f));
-      }
-      dir.subVectors(victim.pos,want);if(dir.lengthSq()<.01)dir.set(1,0,0);dir.normalize();
-      if(!struck||!film.dir){film.dir=film.dir??dir.clone();}
+      if(struck){const f=1-smoothstep(t,s.from,steps[0].at);want.lerp(v.pos,.5+.35*(1-f));}
+      dir.subVectors(v.pos,want);if(dir.lengthSq()<.01)dir.set(1,0,0);dir.normalize();
+      film.dir??=dir.clone();if(!struck)film.dir.copy(film.dir);
       side.crossVectors(film.dir,up).normalize();
       const d=struck?66*tall:34*Math.min(tall,1.6);
       eye.position.copy(want).addScaledVector(film.dir,-d*(struck?.35:.7)).addScaledVector(side,d*(struck?.95:.5)).addScaledVector(up,d*(struck?.32:.6));
@@ -269,71 +195,74 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     eye.lookAt(focus);
   }
 
+  // Time is told from the loss of the ship that the case is about.
+  function moment(at){
+    const d=at-victim().die,a=Math.abs(d);
+    return [(a<9.95?a.toFixed(1):Math.round(a))+' s',d>=0?ui.after(n.victim):ui.before(n.victim)];
+  }
   function refresh(){
     if(!w)return;
-    const q=steps[Math.min(step,steps.length-1)],v=by.get(q.subject),active=open()||state==='hold';
-    root.dataset.state=state;root.classList.toggle('memory',memory);
-    $('.intro').hidden=state!=='intro';$('.found').hidden=state!=='found';$('.caption').hidden=state!=='film';$('.end').hidden=state!=='end';
-    $('.reel').hidden=state==='intro'||state==='film'||state==='end';
-    $('.ask').hidden=!active;$('footer').hidden=!(held&&state==='hold');
-    $('.ask small').textContent=ui.of(step+1,steps.length);
-    $('.ask h1').textContent=questions[q.key].ask({u:v,name:name(v)});
-    $('.ask .hint').hidden=hinted;
+    root.dataset.state=state;
+    for(const [s,on] of [['.intro',state==='intro'],['.found',state==='found'],['.caption',state==='film'],['.end',state==='end'],
+      ['footer',state==='loss'||state==='after'||state==='rewind'||state==='watch'],['.goal',state==='rewind'||state==='watch'||state==='found'],
+      ['.back',state==='rewind'],['.when',state==='after'||state==='rewind'||state==='watch']])$(s).hidden=!on;
+    $('.goal').textContent=questions[quest().key].goal(n);
     told='';guide();
-    const p=$('.play');p.innerHTML=icon(playing?'stop':'play')+'<span>'+(playing?ui.stop:ui.play)+'</span>';
-    p.disabled=!memory;
-    const u=suspect?.u??held?.u;
-    if(u){
-      const lost=u.die<still&&(!memory||t>u.die);
-      $('.who strong').textContent=name(u);$('.who span').textContent=[ui.kind(u,lost),fleet(u)].join(' · ');
-      $('.who').style.setProperty('--ink',u.f.light);
-    }
-    $('.accuse').disabled=!accused();
-    $('.accuse').classList.toggle('ready',!!accused());
   }
-  // One line of help, for the step that the player is at.
+  // One line of text, for what is on the screen right now.
   function guide(){
-    if(state!=='field'&&state!=='hold')return;
-    const q=steps[step],v=by.get(q.subject);
-    const at=stamp(q.at),seen=held&&book.remembered(held);
-    const text=held&&held.u!==v&&!gone()?coach.astray(name(held.u),name(v)):hinted?questions[q.key].hint({u:v,name:name(v)},at):
-      !held?coach.field(name(v)):!memory?(still-goal<4?coach.pull:coach.more(stamp(held.die))):suspect?coach.sure(name(suspect.u)):
-      q.at<held.die-1?(seen>q.at-.1?coach.before(stamp(held.die)):coach.trace):coach.look(touch);
+    const q=questions[quest().key],die=victim().die;
+    const text=clock<saidUntil&&said?said:state==='loss'?(t<die-.15?loss.alive(n.victim):t>die+.7?loss.gone:''):
+      state==='after'?loss.wreck:state==='rewind'?(t<held.die&&q.near?q.near(n):q.back(n)):state==='watch'?(hinted?q.here:q.watch)(n,touch):'';
     if(text===told)return;
-    told=text;$('.ask p').textContent=text;
+    told=text;$('.line').textContent=text;
   }
 
   // Pointers on the picture: one turns the view, two change the distance.
   const pointers=new Map();
   let pinch=0,moved=0,down=0,aimed=0,mouse=null;
+  function target(x,y,slack){
+    const v=subject(),hit=choose(x,y,t,slack,v),ray=(!hit||hit.u===v)&&shot(x,y,slack+8);
+    return ray?{u:ray.e.gun===v?ray.e.target:ray.e.gun,s:null}:hit;
+  }
   function tap(x,y,slack){
-    if(state!=='field'&&state!=='hold')return;
-    const hit=choose(x,y,t,slack,memory?held.u:null);
-    if(memory){
-      const ray=(!hit||hit.u===held.u)&&shot(x,y,slack+6);
-      if(ray){along(ray);return;}
-      suspect=hit;if(hit)noise.tick(true);refresh();return;
+    if(state==='watch'){
+      // The ring is a promise: anything inside it counts. Where a beam lands is as
+      // good an answer as the beam, also in the moment after it went out.
+      const r=(hinted||quest().key==='helm')&&ring().project(eye);
+      if(r&&r.z<1&&Math.hypot((r.x*.5+.5)*innerWidth-x,(.5-r.y*.5)*innerHeight-y)<44){solve();return;}
+      const c=target(x,y,slack);
+      if(c)answer(c);else {noise.tick(true);ripple(x,y);say(ui.nothing,2.6);nudge('.line');}
     }
-    if(!hit)return;
-    if(hit.s&&!hit.s.witness){note(ui.tiny);return;}
-    if(hit.s)hold(hit.s);
+    else if(state==='rewind')nudge();
+  }
+  function nudge(s='.back'){const b=$(s);b.classList.remove('nudge');b.offsetWidth;b.classList.add('nudge');}
+  // Shows that a tap was felt, and where.
+  function ripple(x,y){
+    const r=$('.ripple');r.style.left=x+'px';r.style.top=y+'px';r.classList.remove('on');r.offsetWidth;r.classList.add('on');
+  }
+  function press(on){
+    if(on){if(state!=='rewind'||key)return;key=1;pressed=clock;noise.take();$('.back').classList.add('on');return;}
+    if(!key)return;
+    key=0;$('.back').classList.remove('on');
+    if(state==='rewind'&&clock-pressed<.4){say(ui.keep,2.4);nudge();}
   }
   function bind(){
     const go=(s,f)=>{$(s).onclick=f;};
     go('.intro .go',async()=>{
-      state='field';snap=false;refresh();canvas.focus({preventScroll:true});
+      enter('loss');canvas.focus({preventScroll:true});
       if(audio.status()==='off')await sound();
     });
-    go('.found .go',onward);go('.release',()=>let_go());go('.play',()=>playing?stop():play());go('.accuse',accuse);
-    go('.hint',()=>{hinted=true;refresh();});go('.caption button',finish);
-    go('.again',()=>{state='field';reset();state='field';refresh();});
+    go('.found .go',onward);go('.caption button',finish);go('.again',()=>{veil(.8);reset('loss');});
     go('.copy',async()=>{
       const url=new URL(location.href);url.search='?case='+id;url.hash='';
       try{await navigator.clipboard.writeText(url.href);note(ui.copied);}catch{note(url.href,9000);}
     });
     go('.sound',sound);go('.full',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{}));
     if(!document.documentElement.requestFullscreen)$('.full').hidden=true;
-    $('.strip').addEventListener('wheel',e=>{e.preventDefault();strap.roll(-(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY)*(e.deltaMode?18:.6));},{passive:false});
+    const b=$('.back');
+    b.addEventListener('pointerdown',e=>{if(e.button)return;b.setPointerCapture(e.pointerId);press(true);});
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(type,()=>press(false));
     label();
   }
   function label(){
@@ -364,23 +293,22 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   });
   const lift=e=>{
     if(!pointers.delete(e.pointerId))return;
-    if(e.type==='pointerup'&&moved<=6&&performance.now()-down<600)tap(e.clientX,e.clientY,e.pointerType==='mouse'?9:20);
+    if(e.type==='pointerup'&&moved<=6&&performance.now()-down<600)tap(e.clientX,e.clientY,e.pointerType==='mouse'?9:22);
     pinch=0;
   };
   canvas.addEventListener('pointerup',lift);canvas.addEventListener('pointercancel',lift);
   canvas.addEventListener('pointerleave',()=>{mouse=null;hover=null;});
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(clamp(e.deltaY*(e.deltaMode?18:1),-160,160)*.0011),.3,6);},{passive:false});
   document.addEventListener('contextmenu',e=>e.preventDefault());
+  const other_button=e=>e.target.matches?.('button:not(.back),a');
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){key=e.key==='ArrowLeft'?1:-1;if(held)e.preventDefault();}
-    else if(e.key==='Escape'&&state==='hold')let_go();
-    else if(e.key===' '&&state==='hold'&&!e.target.matches?.('button,a')){e.preventDefault();if(!e.repeat)playing?stop():play();}
-    else if(e.key==='Enter'&&state==='hold'&&!e.target.matches?.('button,a')){e.preventDefault();if(!e.repeat)accuse();}
-    else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&memory&&state==='hold'){e.preventDefault();cycle(e.key==='ArrowUp'?1:-1);}
+    if(state==='rewind'&&(e.key===' '||e.key==='ArrowLeft'||e.key==='Enter')&&!other_button(e)){e.preventDefault();if(!e.repeat)press(true);}
+    else if(state==='watch'&&e.key.startsWith('Arrow')){e.preventDefault();cycle(e.key==='ArrowRight'||e.key==='ArrowUp'?1:-1);}
+    else if(state==='watch'&&(e.key==='Enter'||e.key===' ')&&!other_button(e)){e.preventDefault();if(!e.repeat&&suspect)answer(suspect);}
   });
-  addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')key=0;});
-  addEventListener('blur',()=>{key=0;});
+  addEventListener('keyup',e=>{if(e.key===' '||e.key==='ArrowLeft'||e.key==='Enter')press(false);});
+  addEventListener('blur',()=>press(false));
 
   // Hulls and wrecks at this moment: what there is to run into or to point at.
   function hulls(){
@@ -434,126 +362,108 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     }
     return found;
   }
-  // Put the far end of a shot behind the ship in the middle of the picture.
-  function along(hit,who=null){
-    dir.subVectors(hit.e.gun===held.u?hit.to:hit.from,focus).normalize();
-    lead={yaw:near(Math.atan2(-dir.x,-dir.z)),pitch:clamp(Math.asin(-dir.y)+.2,-1.2,1.2),rate:2.6};
-    zoom=Math.max(zoom,1);suspect=who;noise.tick(true);refresh();
+  // Put the gun of a shot behind the ship in the middle of the picture.
+  function along(hit){
+    dir.subVectors(hit.from,focus).normalize();
+    lead={yaw:near(Math.atan2(-dir.x,-dir.z)),pitch:clamp(Math.asin(-dir.y)+.2,-1.2,1.2),rate:2.2};zoom=1.15;
   }
   // Step through suspects without a pointer: what is in the picture, nearest
   // first, and then whoever fires at the ship from outside it.
   function cycle(way){
-    const seen=new Map();
-    for(const h of hulls().sort((a,b)=>a.p.distanceTo(spot)-b.p.distanceTo(spot))){
+    const v=subject(),seen=new Map();
+    for(const h of hulls().sort((a,b)=>a.p.distanceTo(focus)-b.p.distanceTo(focus))){
       spare.copy(h.p).project(eye);
-      if(h.u!==held.u&&!seen.has(h.u)&&spare.z<1&&Math.abs(spare.x)<.95&&Math.abs(spare.y)<.9)seen.set(h.u,h);
+      if(h.u!==v&&!seen.has(h.u)&&spare.z<1&&Math.abs(spare.x)<.95&&Math.abs(spare.y)<.9)seen.set(h.u,h);
     }
-    const list=[...seen.values()].slice(0,14);
-    for(const e of flying())if(e.target===held.u&&!list.some(h=>h.u===e.gun))list.push({u:e.gun,s:null,line:ends(e)});
-    const i=list.findIndex(h=>h.u===suspect?.u);
+    const list=[...seen.values()].slice(0,10);
+    for(const e of flying())if(e.target===v&&!list.some(h=>h.u===e.gun))list.push({u:e.gun,s:null});
     if(!list.length)return;
-    const h=list[i<0?(way>0?0:list.length-1):(i+way+list.length)%list.length];
-    if(h.line){along(h.line,{u:h.u,s:null});return;}
-    suspect={u:h.u,s:h.s};noise.tick(true);refresh();
+    const i=list.findIndex(h=>h.u===suspect?.u),h=list[i<0?(way>0?0:list.length-1):(i+way+list.length)%list.length];
+    suspect={u:h.u,s:h.s};flash=clock+30;noise.tick(true);say('The '+name(h.u)+'? Press Enter.',30);
   }
 
-  // On which side of a point its name can stand without lying on another ship:
-  // 1 right, -1 left, 0 nowhere, or when something stands in front of the point.
-  // A look at one spot is cheap but fifteen are not, so a round takes a few frames.
-  const spots=[[0,0],...[1,-1].flatMap(s=>[0,1,2,3,4,5,6].map(k=>[s,k/6]))];
-  let flank=1,round=0,about=null,taken=new Set();
-  function berth(p,u,text){
-    spare.copy(p).project(eye);
-    if(spare.z>1)return 0;
-    const x=(spare.x*.5+.5)*innerWidth,y=(.5-spare.y*.5)*innerHeight,long=text.length*8+14;
-    const look=()=>{
-      const [s,k]=spots[round],hit=!taken.has(s)&&choose(x+s*(22+long*k),y,t,0,null);
-      if(hit&&hit.u!==u&&hit.u!==held?.u)taken.add(s);
-      if(++round<spots.length)return;
-      flank=taken.has(0)?0:x<innerWidth-170&&!taken.has(1)?1:x>170&&!taken.has(-1)?-1:0;
-      round=0;taken.clear();
-    };
-    if(about!==suspect){about=suspect;round=0;taken.clear();for(const _ of spots)look();}
-    else{look();look();}
-    return flank;
-  }
+  // Signs in the picture. A name hangs under its ship, a ring says where to look.
   const tags=[];
-  function tag(i,p,text,kind,press,turn=0){
+  function tag(i,p,text,kind){
     let el=tags[i];
-    if(!el||!el.isConnected){
-      el=tags[i]=document.createElement('button');el.append(document.createElement('i'),document.createElement('span'));$('.marks').append(el);
-    }
+    if(!el||!el.isConnected){el=tags[i]=document.createElement('div');el.append(document.createElement('i'),document.createElement('span'));$('.marks').append(el);}
     spare.copy(p).project(eye);
-    const x=(spare.x*.5+.5)*innerWidth,y=(.5-spare.y*.5)*innerHeight,seen=spare.z<1&&x>8&&x<innerWidth-8&&y>8&&y<innerHeight-8;
-    el.hidden=!seen;if(!seen)return;
+    const x=(spare.x*.5+.5)*innerWidth,y=(.5-spare.y*.5)*innerHeight;
+    el.hidden=!(spare.z<1&&x>8&&x<innerWidth-8&&y>8&&y<innerHeight-8);if(el.hidden)return;
     el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
     if(el.className!==kind)el.className=kind;
     if(el.lastChild.textContent!==text)el.lastChild.textContent=text;
-    el.classList.toggle('left',turn?turn<0:x>innerWidth-170);
-    el.onclick=press??null;el.tabIndex=press?0:-1;
+  }
+  const under=(pos,size)=>want.set(0,-size,0).applyQuaternion(eye.quaternion).add(pos);
+  // Where the answer is right now.
+  function ring(){
+    const q=quest(),a=by.get(q.answer);
+    if(q.key==='helm'){return ends(w.events.find(e=>e.kill&&e.target===subject())).to;}
+    if(q.shard==null)return a.pos.clone();
+    const s=piece(a,q.shard);return carried(s,s.mid,vec());
   }
   function overlay(){
-    let n=0;
-    if(state==='field')for(const s of wrecks.get(subject())){
-      if(!s.witness)continue;
-      carried(s,s.mid,want);tag(n++,want,name(s.u),'piece'+(hover?.s===s?' on':''),()=>hold(s));
+    let i=0;
+    if(held&&state!=='found'){
+      const v=held.u,side=state==='intro'||state==='loss'||quest().over&&state==='watch'?-1:1;
+      if(t<=v.die)tag(i++,under(v.pos,v.length*.36*side*Math.min(1,zoom)),name(v),'ship');
+      else if(state==='rewind')tag(i++,under(spot,held.reach*1.2),ui.piece(name(v)),'ship');
     }
-    if(state==='hold'&&!memory)tag(n++,held.home.pos,name(held.u)+' '+stamp(held.die),'home');
-    const show=memory&&suspect?suspect:hover;
-    if(show&&(state==='field'||state==='hold')&&!(state==='field'&&show.u===subject())){
-      if(show.s)carried(show.s,show.s.mid,want);else want.copy(show.u.pos);
-      const where=show===suspect?berth(want,show.u,name(show.u)):1;
-      if(where)tag(n++,want,name(show.u),'name'+(show===suspect?' on':''),null,show===suspect?where:0);
+    const r=state==='watch'&&hinted&&ring();
+    if(r)tag(i++,r,'','ring');
+    const show=state==='watch'?suspect&&clock<flash?suspect:hover:null;
+    if(show&&show.u!==subject()){
+      const p=show.s?carried(show.s,show.s.mid,vec()):show.u.pos;
+      tag(i++,under(p,show.s?show.s.reach*.9:show.u.length*.36),name(show.u),'ship'+(show===suspect?' on':''));
     }
-    for(;n<tags.length;n++)tags[n].hidden=true;
+    for(;i<tags.length;i++)tags[i].hidden=true;
   }
 
   return {
     // The parts of the ordinary controls that the film asks for.
     pause(){},track(){return false;},
     battle(){},begin,
-    get state(){return {state,step,misses,memory,playing,tau,goal,left:book?.left,room,held:held&&[held.u.id,held.g.id],suspect:suspect&&suspect.u.id,zoom};},
+    get state(){return {state,step,misses,t,laps,hinted,room,held:held&&[held.u.id,held.g.id],suspect:suspect&&suspect.u.id,line:told};},
     // For tests that play the case without a pointer.
-    look(y,p,z=zoom){lead=null;yaw=y;pitch=p;zoom=z;snap=true;},shot(x,y){const s=shot(x,y,15);return s&&[s.e.gun.id,s.e.target.id];},
-    hold:(u,g)=>hold(wrecks.get(by.get(u)).find(s=>s.g.id===g)),pull,roll,accuse(u,part){if(memory)suspect={u:by.get(u),s:part==null?null:wrecks.get(by.get(u)).find(s=>s.g.id===part)};accuse();},onward,choose:(x,y,slack=9)=>choose(x,y,t,slack),
-    screen(u,g){const s=g!=null&&wrecks.get(by.get(u))?.find(s=>s.g.id===g);const p=s?carried(s,s.mid,vec()):by.get(u).pos.clone();p.project(eye);return [(p.x*.5+.5)*innerWidth,(.5-p.y*.5)*innerHeight,p.z];},
+    view(y,p,z=zoom){lead=null;yaw=y;pitch=p;zoom=z;snap=true;},onward,roll,answer:(u,g=null)=>answer({u:by.get(u),s:g==null?null:piece(by.get(u),g)}),solve,
+    at(time){t=time;},target(x,y,slack=9){const c=target(x,y,slack);return c&&[c.u.id,c.s?.g.id??null];},
+    screen(u,g){const s=g!=null&&piece(by.get(u),g),p=s?carried(s,s.mid,vec()):by.get(u).pos.clone();p.project(eye);return [(p.x*.5+.5)*innerWidth,(.5-p.y*.5)*innerHeight,p.z];},
     time(dt){
       clock+=dt;
+      const q=quest(),was=t;
       if(state==='film'){
         const s=file.film[film.shot];
-        film.on+=dt;film.t=Math.min(s.to,film.t+dt*s.speed);t=film.t;
+        film.on+=dt;t=Math.min(s.to,t+dt*s.speed);
         if(t>=s.to)cut();
-        return t;
-      }
-      if(!held)return t=still;
-      strap.step(dt);
-      if(key&&state==='hold')pull(clamp(goal-key*dt*(goal>held.die+wake+4?9:goal>held.die+wake?4:1.6),held.from,still));
-      if(playing){
-        const end=held.die+wake-.06;
-        tau=goal=Math.min(end,goal+dt*.85);strap.set(goal);
-        if(goal>=end)stop();
-      }else{
-        tau+=(goal-tau)*(1-Math.exp(-dt*17));
-        if(Math.abs(goal-tau)<.003)tau=goal;
-      }
-      if(memory?tau>held.die+wake+.12:tau<held.die+wake)wakeUp(!memory);
-      return t=memory?tau:still;
+      }else if(state==='intro')t=Math.min(file.loss.from,t+dt*.12);
+      else if(state==='loss'){t+=dt;if(t>=file.loss.to){enter('after');pace=1;}}
+      else if(state==='after'){
+        // Seconds become a rush, and then everything has come to rest.
+        pace=lerp(pace,Math.max(1.5,(still-t)*1.7),1-Math.exp(-dt*3));t=Math.min(still,t+pace*dt);
+        if(t>=still-.02){t=still;enter('rewind');}
+      }else if(state==='rewind'){
+        // Fast through the long drift, slow where the pieces come together.
+        const goal=key?clamp((t-q.from)*.55,1.2,9):0;
+        pace=lerp(pace,goal,1-Math.exp(-dt*(key?5:9)));if(!key&&pace<.02)pace=0;
+        t-=pace*dt;
+        if(was>held.die&&t<=held.die){veil(.5);noise.wake();}
+        if(t<=q.from){press(false);enter('watch');}
+      }else if(state==='watch'){
+        // Slowest at the very moment that settles it.
+        t+=dt*q.speed*(1-.62*Math.exp(-(((t-q.at)/.11)**2)));watched+=dt;if(watched>22)hinted=true;
+        if(t>=q.to){t=q.from;laps++;snap=true;veil(.3);audio.seek(t);}
+      }else if(state==='found')t+=(q.show-t)*(1-Math.exp(-dt*7));
+      return t;
     },
-    // After the battle has taken its places: give the held section its own.
+    // After the battle has taken its places.
     pose(dt){
-      if(!held){ships.recall(0);return;}
-      for(const g of held.bodies)g.held=!memory;
-      if(!memory){recall(held,tau,still);ships.recall(tau-held.die);}
-      if(memory&&tau<=held.die)spot.copy(held.mid).multiplyScalar(held.u.length).applyQuaternion(held.u.rot).add(held.u.pos);
-      else carried(held,held.mid,spot);
-      const rate=dt?(tau-lastTau)/dt:0;speed=lerp(speed,rate,.3);lastTau=tau;
-      noise.drag(playing?0:speed,1-smoothstep(tau,held.die,held.die+20));
-      const beat=memory?4:1,n=Math.floor(tau*beat);
-      if(n!==lastTick&&!playing){lastTick=n;noise.tick(!memory&&n%10===0);}
-      const now=held.knocks.filter(k=>k.t>tau).length,all=held.knocks.length;
-      if(now!==all-passed){if(now>all-passed)noise.knock();passed=all-now;}
-      if(memory&&t>held.die!==torn){torn=t>held.die;refresh();}
-      if($('.accuse').disabled===!!accused())refresh();
+      if(!held)return;
+      carried(held,held.mid,spot);
+      if(t<=held.die)spot.copy(held.mid).multiplyScalar(held.u.length).applyQuaternion(held.u.rot).add(held.u.pos);
+      const back=state==='rewind';speed=lerp(speed,dt?(t-last)/dt:0,.3);last=t;
+      noise.drag(back?speed:0,1-smoothstep(t,held.die,held.die+20));
+      const tick=Math.floor(t*2);
+      if(tick!==lastTick&&back){lastTick=tick;noise.tick(tick%20===0);}
       guide();
     },
     camera(dt){
@@ -562,20 +472,22 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       if(!pointers.size){
         yaw+=spinYaw*dt;pitch=clamp(pitch+spinPitch*dt,-1.35,1.35);spinYaw*=Math.exp(-dt*4);spinPitch*=Math.exp(-dt*4);
         if(idle)yaw+=dt*.012;
-        if(lead&&!idle){const k=1-Math.exp(-dt*(lead.rate??(memory?1.5:.9)));yaw=lerp(yaw,lead.yaw,k);pitch=lerp(pitch,lead.pitch,k);}
+        if(lead){const k=1-Math.exp(-dt*(lead.rate??(state==='watch'||state==='found'?1.5:.9)));yaw=lerp(yaw,lead.yaw,k);pitch=lerp(pitch,lead.pitch,k);}
       }
-      const tall=Math.max(1,1.05/eye.aspect),cutTo=snap;
-      let close=0;
+      const tall=Math.max(1,1.05/eye.aspect),cutTo=snap,q=quest();
+      let close=wide;
       if(held){
-        const near=1-smoothstep(tau,held.die,held.die+9);
+        close=lerp(held.reach*8,held.u.length*2.1,1-smoothstep(t,held.die,held.die+9));
         want.copy(spot);
-        close=lerp(held.reach*6.4,held.u.length*2.1,near);
+        // The whole meeting, and not only the ship.
+        if(t<held.die||state==='watch'||state==='found')want.copy(held.u.pos).lerp(by.get(q.answer).pos,q.lean??0);
       }else want.copy(field);
-      const target=(held?close:wide)*tall*zoom;
+      const target=close*tall*zoom;
       if(snap){focus.copy(want);far=target;snap=false;}
       else{
-        const k=held&&memory?1-Math.exp(-dt*14):1-Math.exp(-dt*(held?6:2.6));
-        focus.lerp(want,k);far=Math.exp(lerp(Math.log(far),Math.log(target),1-Math.exp(-dt*(held?4:2.6))));
+        // A piece in a rush of time is quick to leave the picture.
+        focus.lerp(want,1-Math.exp(-dt*(held&&t>held.die?30:7)));
+        far=Math.exp(lerp(Math.log(far),Math.log(target),1-Math.exp(-dt*(held?4:2.6))));
       }
       dir.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
       const free=clearance(dir,far);
@@ -584,51 +496,36 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
       if(clearance(dir,far*room)<1)room=free;
       eye.position.copy(focus).addScaledVector(dir,far*room);
       eye.lookAt(focus);
-      // The deck covers the lower part of the picture.
-      const shift=idle?0:eye.aspect<.8?.08:.05;
-      eye.setViewOffset(innerWidth,innerHeight,0,innerHeight*shift,innerWidth,innerHeight);
+      // The text covers the lower part of the picture.
+      eye.setViewOffset(innerWidth,innerHeight,0,innerHeight*(idle?0:eye.aspect<.8?.07:.05),innerWidth,innerHeight);
       return 'free';
     },
     shade(dt){
-      const goalAwake=memory||state==='film'?1:0;
-      awake+=(goalAwake-awake)*(1-Math.exp(-dt*7));post.awake(awake);
-      if(mouse&&!pointers.size&&(state==='field'||state==='hold')&&!strap.moving&&clock-aimed>.07){aimed=clock;hover=choose(mouse.x,mouse.y,t,9,memory?held.u:null);}
-      else if(!mouse)hover=null;
+      // The colours leave the field with the battle, and come back with it.
+      post.awake(1-smoothstep(t,victim().die+4,victim().die+30));
+      if(state==='watch'&&mouse&&!pointers.size){if(clock-aimed>.07){aimed=clock;hover=target(mouse.x,mouse.y,9);}}else hover=null;
       canvas.style.cursor=hover?'pointer':pointers.size?'grabbing':'grab';
-      const pulse=.8+.2*Math.sin(clock*4);
-      holo.hide();mark.hide();other.hide();line.hide();
-      const part=s=>s&&{q:s.g.q,offset:s.g.offset,ids:s.ids};
-      if(held&&!memory){
-        const near=1-smoothstep(tau,held.die+wake,held.die+26);
-        holo.show(held.u,held.home,{color:held.u.f.light,power:.2+.5*near,fill:.03,scan:.55,time:clock});
-        mark.show(held.u,held.u,{color:'#cfe8ff',power:.32+.1*pulse,fill:.02,part:part(held)});
-        line.show(held.path,tau,'#a9d4ff',height(),1);
-        const k=held.knocks.find(k=>Math.abs(k.t-tau)<1.1);
-        if(k&&k.u.model)other.show(k.u,{pos:k.pos,rot:k.rot},{color:'#ffc27a',power:.75*(1-Math.abs(k.t-tau)/1.1),fill:.04,scan:.3,time:clock,part:k.whole?null:k.q?{q:k.q,offset:k.offset,ids:k.ids??=k.u.breakup.host.flatMap((h,i)=>h===k.part?[i]:[])}:null});
-      }
-      const seen=memory?suspect:null;
-      if(seen&&(t<=seen.u.die)===!seen.s)mark.show(seen.u,seen.u,{color:'#ffb45e',power:.85*pulse,fill:.05,part:part(seen.s)});
-      if(hover&&hover.u!==seen?.u&&hover.s!==held&&(t<=hover.u.die)===!hover.s)other.show(hover.u,hover.u,{color:'#d8ecff',power:.4,fill:.03,part:part(hover.s)});
+      const q=quest(),pulse=.8+.2*Math.sin(clock*4),part=s=>s&&{q:s.g.q,offset:s.g.offset,ids:s.ids},whole=c=>(t<=c.u.die)===!c.s;
+      mark.hide();other.hide();trace.hide();
+      // The piece that is followed back to its ship, also behind other hulls.
+      if(state==='rewind'&&t>held.die)trace.show(held.u,{color:'#cfe8ff',power:.34,fill:.02,part:part(held)});
+      // A dark piece in front of a dark cloud. The first question should not be hard to see.
+      if(q.lit&&state==='watch'&&!hover)trace.show(by.get(q.answer),{color:'#cfe8ff',power:.3,fill:.03,part:part(piece(by.get(q.answer),q.shard))});
+      if(suspect&&whole(suspect)&&(state==='found'||state==='watch'&&clock<flash))mark.show(suspect.u,{color:state==='found'?'#ffb45e':'#d8ecff',power:.85*pulse,fill:.05,part:part(suspect.s)});
+      if(hover&&hover.u!==subject()&&hover.u!==suspect?.u&&whole(hover))other.show(hover.u,{color:'#d8ecff',power:.5,fill:.04,part:part(hover.s)});
     },
     sound(old,viewer,dt,low){
-      noise.field(!memory&&state!=='film'&&state!=='intro');
+      noise.field(t>victim().die+12);
       const s=film&&file.film[film.shot];
-      if(playing||s&&s.speed<2)audio.update(old<t&&t-old<1?old:t,t,viewer,dt,'free',low);
+      // The slow motion is heard once. After that it would only be noise.
+      if(state==='loss'||state==='watch'&&!laps||s&&s.speed<2)audio.update(old<t&&t-old<1?old:t,t,viewer,dt,'free',low);
     },
     update(){
-      if(state==='intro')return overlay();
       overlay();
-      const left=book.left;
-      if(state==='film'){$('.caption time').textContent=stamp(t);return;}
-      const reel=$('.reel strong'),text=stamp(left);
-      if(reel.textContent!==text){reel.textContent=text;$('.reel b').style.transform='scaleX('+(left/file.limit).toFixed(4)+')';$('.reel').classList.toggle('low',left<30);}
-      if(!held)return;
-      const fine=memory,label=stamp(tau,fine);
-      if($('.strip time').textContent!==label)$('.strip time').textContent=label;
-      const c=$('.strip canvas');c.setAttribute('aria-valuemin',held.from.toFixed(0));c.setAttribute('aria-valuemax',still);c.setAttribute('aria-valuenow',tau.toFixed(1));c.setAttribute('aria-valuetext',label);
-      const known=book.remembered(held);
-      strap.draw(tau,{known,limit:book.reach(held,still,held.from),marks:held.knocks.filter(k=>k.t>=known).map(k=>({t:k.t,text:settled(k.u)?name(k.u):''})),
-        labels:{loss:ui.loss,now:ui.now}});
+      if(state==='film'){const text=moment(t)[0]+' '+(t<victim().die?'before':'after');if($('.caption time').textContent!==text)$('.caption time').textContent=text;return;}
+      const [a,b]=moment(t);
+      if($('.when strong').textContent!==a)$('.when strong').textContent=a;
+      if($('.when span').textContent!==b)$('.when span').textContent=b;
     }
   };
 }

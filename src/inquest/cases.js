@@ -4,17 +4,23 @@ import {random} from '../world.js';
 // record. test/inquest.test.js fails if the battle no longer bears them out.
 export const cases={
   1:{
-    seed:'4-038d',still:162,limit:180,fine:15,
+    seed:'4-038d',still:162,
     names:{22:'Lark',9:'Halberd',186:'Briar',177:'Matriarch'},
     victim:22,shard:18,open:[5.75,.24],
-    // subject: whose wreck to ask, answer: the hull to point at, at: the moment
-    // that settles it, view: a side from which that moment can be seen (yaw,
-    // pitch), part: the piece to look at first in the
-    // field, shard: the piece of the answer that did it. The camera drifts there until the player turns it.
+    // The ship flies, and is lost.
+    loss:{from:117.4,to:124.6,view:[1.2,.2],zoom:.62},
+    // subject: whose wreck to ask, part: the piece that remembers it, answer: the
+    // hull to point at, shard: the piece of it that did it, at: the moment that
+    // settles it. from, to, speed: the slow motion around it. Nothing else may hit
+    // the ship in that time, or the player has two answers to choose from. show: where that
+    // stops when the answer is found. view: a side from which it can be seen
+    // (yaw, pitch), lean: how far to look from the ship towards the answer, over: put
+    // the name above the ship, because the answer comes from below, lit: draw
+    // the edges of the answer faintly.
     steps:[
-      {key:'broke',subject:22,answer:9,shard:18,at:121.67,view:[4.4,.26]},
-      {key:'tore',subject:9,answer:186,at:104.43,part:18,view:[5.5,.55]},
-      {key:'helm',subject:9,answer:177,at:94.93,view:[6.2,.24]}
+      {key:'broke',subject:22,part:0,answer:9,shard:18,at:121.67,from:120.9,to:122.4,speed:.32,show:121.6,view:[4.4,.26],over:true,lit:true},
+      {key:'tore',subject:9,part:18,answer:186,at:104.43,from:103.2,to:105,speed:.36,show:104.34,view:[5.5,.55],lean:.35},
+      {key:'helm',subject:9,part:18,answer:177,at:94.93,from:94,to:95.1,speed:.26,show:94.7,view:[6.2,.24]}
     ],
     // The verdict: what to show, how fast, and from where.
     film:[

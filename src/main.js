@@ -38,7 +38,7 @@ async function start(){
     console.error(info);fail('Unable to render the scene. '+info);
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
-  const post=cinema(renderer,real,!!file),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small,recall:!!file}:null,bounds=viewBounds();
+  const post=cinema(renderer,real,!!file),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small}:null,bounds=viewBounds();
   const audio=soundscape(), desk=file?inquest({eye,scene,canvas,touch,audio,post,file,id:query.get('case')}):null;
   const ui=desk??controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
