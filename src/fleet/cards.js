@@ -22,7 +22,7 @@ export const cards={
     text:'Dodges {n}% of shots. Arcs, drones and black holes still hit.'},
   loader:{type:'module',name:'Autoloader',rarity:2,tag:'+{n}% fire rate',n:40,
     text:'Every weapon on the ship fires {n}% faster.'},
-  repair:{type:'module',name:'Repair crew',rarity:2,tag:'+{n} hull/s',n:11,
+  repair:{type:'module',name:'Repair crew',rarity:2,tag:'+{n} hull/s',n:22,
     text:'Mends {n} hull/s. Ships next to it: {s} each.'},
   hangar:{type:'module',name:'Hangar',rarity:2,tag:'wings hit +{n}%',n:35,
     text:'Your wings start here and hit {n}% harder.'},
@@ -81,7 +81,7 @@ export const campaign=[
   {name:'Storm coven',family:1,light:'#ffb46f',hull:.95,level:1.9,f:[['cruiser','engines'],['cruiser','engines']],b:[['cruiser','arc']],m:['ion']},
   {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:1.8,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
   {name:'Hornets',family:1,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
-  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.3,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
+  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.23,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
   {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.55,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
 ];
 // The fleet you meet in battle n (from 0).

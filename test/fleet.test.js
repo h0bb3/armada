@@ -76,6 +76,11 @@ test('ships help their neighbours, and only as long as they live',()=>{
   assert.ok(linked(l));for(const v of l.wall)v.hp=0;assert.ok(!linked(l));
   assert.equal(muster(fleet([],[ship('cruiser',1,'hangar')],[ship('fighters',0)]),0).find(u=>u.wing).in[0].kind,'hangar');
   // The same two ships, side by side and one behind the other.
-  assert.equal(strength(fleet([ship('cruiser',1),ship('cruiser',2)],[])).synergy,0);
-  assert.ok(strength(fleet([ship('cruiser',1)],[ship('cruiser',1)])).synergy>5);
+  const foe=enemyFleet(5),wall=enemyFleet(2);
+  assert.equal(strength(fleet([ship('cruiser',1),ship('cruiser',2)],[]),foe).synergy,0);
+  assert.ok(strength(fleet([ship('cruiser',1)],[ship('cruiser',1)]),foe).synergy>5);
+  // An ion cannon is for shields.
+  const ion=fleet([ship('cruiser',1,'ion')],[]);
+  const bare=fleet([ship('cruiser',1)],[]),adds=to=>strength(ion,to).fire-strength(bare,to).fire;
+  assert.ok(adds(wall)>adds(foe)*2);
 });

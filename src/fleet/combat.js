@@ -74,20 +74,38 @@ function link(units){
 }
 export const linked=l=>l.kind==='cover'?l.wall.some(v=>v.hp>0):l.from.hp>0;
 const gain=(u,kind)=>{let n=0;for(const l of u.in)if(l.kind===kind&&linked(l))n+=l.n;return n;};
-// How a fleet looks before the battle: damage a second, damage it can take,
-// and how much of both comes from ships that help each other.
-export function strength(fleet){
-  const sum=units=>{
-    let fire=0,guard=0;
-    for(const u of units){
-      const k=1+gain(u,u.wing?'hangar':'cover')/100;
-      for(const w of u.arms)fire+=w.kind==='gravity'?w.dmg*.25:w.dmg*k*u.quick/w.every*(w.kind==='flak'?.2:w.kind==='arc'?2.5:1);
-      guard+=(u.hp*(u.wing?.5:1)+u.shield*1.6+(u.mend+gain(u,'repair'))*18)/(1-u.dodge);
+// How a fleet looks before it meets another: how much of its fire gets
+// through, how much it stands, and what the ships add by helping each other.
+// An ion cannon is worth a lot against shields and little without them, and a
+// strong front counts for more than what hides behind it. The weights are
+// fitted to fought battles, so that the bars lean the way the chance does.
+const worth={gravity:.1,arc:2,ion:.45,missile:.5,prism:.5,swarm:.3,bolt:.15},melt={ion:9,missile:4,prism:1},stand={front:1.35,flag:1.35,back:.7};
+export function strength(fleet,foe){
+  const look=f=>{
+    const units=muster(f,0),o={units,hull:0,shield:0,mend:0,air:units.some(u=>u.wing)};
+    for(const u of units)if(!u.wing){
+      const k=1/(1-u.dodge);
+      o.hull+=u.hp*stand[u.row]*k;o.shield+=u.shield*k;o.mend+=(u.mend+gain(u,'repair'))*k;
     }
-    return {fire,guard};
+    return o;
   };
-  const a=sum(muster(fleet,0)),b=sum(muster({...fleet,alone:true},0));
-  return {...a,synergy:Math.round(100*(a.fire*a.guard/(b.fire*b.guard)-1))};
+  const fire=(o,to)=>{
+    const s=to.shield/(to.shield+to.hull);let n=0;
+    for(const u of o.units)for(const w of u.arms)if(!w.light){
+      const k=1+gain(u,u.wing?'hangar':'cover')/100;
+      n+=(w.kind==='gravity'?w.dmg:w.dmg*k*u.quick/w.every)*(w.kind==='flak'?to.air?.8:.2:(worth[w.kind]??1)*(1+(melt[w.kind]??0)*s));
+    }
+    return n;
+  };
+  const them=look(foe);
+  const sum=f=>{
+    const o=look(f),plain=o.hull+o.shield;
+    // Shields come back and crews mend for as long as the fleet lasts.
+    const time=Math.min(45,plain/Math.max(1,fire(them,o)));
+    return {fire:fire(o,them),guard:plain+o.shield*.2*time/9+o.mend*.45*time};
+  };
+  const a=sum(fleet),b=sum({...fleet,alone:true});
+  return {...a,synergy:Math.max(0,Math.round(100*(a.fire*a.guard/(b.fire*b.guard)-1)))};
 }
 // Few ships stand in the middle.
 export const spread=(n,size,i)=>(size-n)/2+i;
@@ -178,6 +196,11 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
+    // Drones that start after the cover has gone do not have its help.
+    if(hit.plus&&hit.event.pack){
+      const l=hit.by.in.find(l=>l.kind==='cover');
+      if(l&&hit.event.t>Math.max(...l.wall.map(v=>v.die))){hit.dmg*=1-hit.plus;hit.plus=0;}
+    }
     // What was still to be launched went down with the ship.
     if(hit.by.die<hit.event.t){hit.event.late=true;return;}
     if(!alive(to)||hit.miss){
@@ -223,8 +246,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       if(t>=u.back){u.back=Infinity;u.shield=cap(u)*.6;if(u.shield)note(u,{up:true});}
       for(const w of u.arms)if(t>=w.next){const wait=shoot(u,w);w.next=w.once&&wait!==.5?Infinity:t+wait;}
     }
-    if(t-mend>=1){
-      mend=t;
+    if(t>=mend+1-1e-6){
+      mend++;
       for(const u of units)if(alive(u)&&u.hp<u.max){
         const lent=gain(u,'repair'),n=Math.min(u.mend+lent,u.max-u.hp);
         if(!n)continue;

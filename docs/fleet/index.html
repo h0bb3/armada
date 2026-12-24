@@ -80,9 +80,10 @@ h2 .lv,.mod .lv{position:static;display:inline-block;margin-left:7px;vertical-al
 .links>svg path{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1 6;opacity:.75;animation:flow 1s linear infinite}
 .links>svg path.on{stroke-width:4;stroke-dasharray:7 7;opacity:1;filter:drop-shadow(0 0 5px currentColor)}
 @keyframes flow{to{stroke-dashoffset:-14}}
-.links span{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:2px;height:18px;padding:0 3px;border-radius:9px;background:#060d1fe8;border:1px solid currentColor;font-size:12px;font-weight:800;white-space:nowrap}
-.links span.on{height:23px;padding:0 6px;font-size:14px;z-index:1;box-shadow:0 0 12px currentColor;animation:in .25s}
-.zone.foe .links{opacity:.8}.choosing .links>:not(.on):not(svg),.choosing .links>svg path:not(.on){opacity:.15}
+.links span{position:absolute;transform:translate(-50%,-35%);display:flex;gap:3px;padding:2px 4px;border-radius:9px;background:#060d1fe8;font-size:12px;font-weight:800;line-height:15px;white-space:nowrap}
+.links i{display:flex;align-items:center;gap:2px;font-style:normal}
+.links span.loud{flex-direction:column;gap:1px;padding:3px 7px;font-size:14px;line-height:17px;z-index:1;box-shadow:0 0 12px #9fd8ff80;animation:in .25s;transform:translate(-50%,0)}
+.zone.foe .links{opacity:.8}.choosing .links>span:not(.loud),.choosing .links>svg path:not(.on){opacity:.15}
 .shield{color:#7fdcff}.repair{color:#74e8a9}.cover{color:#ffd27a}.hangar{color:#cfa9ff}
 .links path{stroke:currentColor}
 .offer{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;pointer-events:none}
@@ -234,10 +235,16 @@ footer{flex:none;padding:2px 12px 10px}
 #ties{display:flex;flex-wrap:wrap;gap:5px;max-width:760px;margin:5px auto 0;padding:0 12px}
 #ties span{display:flex;align-items:center;gap:4px;height:21px;padding:0 8px;border-radius:11px;background:#060d1fb8;font-size:12px;font-weight:700}
 .panel .boost.shield .i{color:#7fdcff}.panel .boost.repair .i{color:#74e8a9}.panel .boost.cover .i{color:#ffd27a}.panel .boost.hangar .i{color:#cfa9ff}
+.panel{max-height:calc(100dvh - 56px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}.panel .x{z-index:1}
+#ties span{transition:opacity .4s}#ties .out{opacity:.35;text-decoration:line-through}
+.danger{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff1c;padding-top:8px;font-size:16px}.danger span{flex:1}.danger em{font-style:normal;font-weight:800;color:var(--foe)}.danger b{color:var(--ink)}
+.links.many>svg path:not(.on){opacity:.32}
+@media(max-height:690px){.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
+.meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=3fdfe1d603"></script>
+<script type="module" src="./fleet.js?v=1c39dbe206"></script>
 </body>
 </html>

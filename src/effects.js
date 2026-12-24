@@ -1096,7 +1096,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   }
   // Fighters trail a light back to their hangar.
   function sortie(row,t){
-    if(row.home===row.base)return;
+    if(!row.hangar||t>=row.home.die)return;
     for(const u of row.members){
       const age=t-u.arrive;
       if(age>0&&age<3.2&&t<u.die)line(row.home.pos,u.pos,.7,ties.hangar,(row.f.side?.6:1.2)*(1-age/3.2));
