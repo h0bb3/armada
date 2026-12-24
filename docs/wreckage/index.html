@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#030715">
+<meta name="description" content="Drift through a procedural battle in deep space. Two fleets emerge from hyperspace in a cinematic orbital encounter. Sound effects created with ElevenLabs.">
+<title>The Wreckage Remembers</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%2307101f'/%3E%3Cpath fill='white' d='M20 3 2 35 17 26 20 12 23 26 38 35Z'/%3E%3C/svg%3E">
+<style>*{box-sizing:border-box}
+:root{color-scheme:dark;--glass:rgba(7,14,25,.58);--edge:rgba(221,238,255,.25);--pad:clamp(20px,3.3vw,64px)}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030715;color:#f5f8ff;font:16px/1.35 "Segoe UI",Arial,sans-serif;user-select:none;touch-action:none}
+[hidden]{display:none!important}
+#space,#hud,#splash,#touch{position:fixed;inset:0;width:100%;height:100%;display:block}
+#space{touch-action:none;outline:none}
+#intel{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 1px 3px #000)}
+#intel path,#intel circle{fill:none;stroke:var(--ink);stroke-width:1.2;opacity:.8}
+#intel text{fill:white;font-size:14px;font-weight:600;paint-order:stroke;stroke:#030918aa;stroke-width:2px;stroke-linejoin:round}
+#intel #unit{fill:var(--ink);letter-spacing:.13em;font-size:11px;text-transform:uppercase}
+#intel.aside path,#intel.aside circle{display:none}
+#intel.aside #callout{transform:translate(calc(max(var(--pad),env(safe-area-inset-left)) + 7px),calc(max(24px,env(safe-area-inset-top)) + 74px))}
+@media(max-width:600px){#intel text{font-size:12px}#intel #unit{font-size:10px}}
+#splash{z-index:10;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;background:#030715;letter-spacing:.55em;font-weight:600;transition:opacity .45s;pointer-events:none}
+#splash i{width:32px;height:32px;border:1px solid #fff4;border-top-color:white;border-radius:50%;animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#error{position:fixed;inset:30% 10%;text-align:center;z-index:20}
+#hud,#touch{pointer-events:none}
+#hud{display:flex;flex-direction:column;justify-content:space-between;transition:opacity .5s}
+.idle #hud{opacity:0}
+.idle,.idle #space{cursor:none}
+.idle #hud button,.idle #hud input{pointer-events:none}
+header,footer,.brand,.tools,.title,.names,#modes,.switch,button,.scrub,#toast{display:flex;align-items:center}
+header,footer{width:100%;padding-inline:max(var(--pad),env(safe-area-inset-left)) max(var(--pad),env(safe-area-inset-right));justify-content:space-between}
+header{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:7vh;background:linear-gradient(#00071799,transparent)}
+.brand{gap:14px;font-weight:600;font-size:1.04rem;letter-spacing:.41em;text-shadow:0 2px 6px #000b}
+.brand svg{width:36px;height:33px;filter:drop-shadow(0 1px 5px #0008)}
+button,input{pointer-events:auto;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{border:1px solid transparent;height:42px;min-width:42px;padding:0 9px;border-radius:50px;background:transparent;justify-content:center;gap:9px;font-weight:500;font-size:.90625rem;white-space:nowrap;transition:background .18s,color .18s,border-color .18s}
+button:hover{background:#b4d7ff21}
+button:focus-visible,input:focus-visible{outline:2px solid #89e0ff;outline-offset:3px}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.tools{gap:7px;filter:drop-shadow(0 2px 4px #0005)}
+.pill,.switch,#xr,.rise button{background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(16px)}
+.pill,#xr{padding-inline:17px}
+.pill:hover,#xr:hover{background:#213146ba;border-color:#ffffff72}
+#sound{margin-right:5px}
+#sound[aria-pressed=true] svg{color:#8ce4ff}
+footer{padding-top:12vh;padding-bottom:max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,5,14,.32) 31%,#010610c9);flex-wrap:wrap;row-gap:15px;align-items:flex-end}
+#location{text-shadow:0 2px 7px #000;min-width:0}
+.title{gap:8px}
+h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-spacing:.012em;margin:0}
+#share{opacity:.74;min-width:36px;padding:0 6px;height:36px}
+#share:hover{opacity:1}
+#share svg{width:18px;height:18px}
+.names{margin-top:9px;gap:13px;font-size:.84375rem;letter-spacing:.11em;text-transform:uppercase;font-weight:500}
+.names span{display:flex;align-items:center;gap:8px}
+.names b{font-weight:400;color:#dce7f1bd;font-size:.8125rem;font-variant-numeric:tabular-nums;letter-spacing:.035em}
+.names svg{width:16px;height:15px;fill:var(--f);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--f) 62%,transparent))}
+.names i{height:13px;width:1px;background:#c8ddf050;transform:rotate(23deg)}
+#modes{gap:14px}
+.switch{border-radius:48px;padding:4px;gap:2px}
+.switch button{padding-inline:16px;height:38px;color:#d1d9e3}
+.switch button[aria-pressed=true]{color:#091322;background:#eef5fb}
+#next{height:48px}
+.scrub{gap:12px;width:100%;height:26px}
+#pause{margin-left:-11px;height:32px;min-width:32px;padding:0 8px}
+#pause svg{width:16px;height:16px}
+input[type=range]{accent-color:#e4f3ff}
+#seek{flex:1;appearance:none;background:transparent;min-width:40px;height:24px;margin:0;border:0}
+#seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,#f3f8ff var(--elapsed,0%),#ebf3ff45 var(--elapsed,0%))}
+#seek::-webkit-slider-thumb{appearance:none;width:8px;height:8px;border-radius:100%;background:#fff;margin-top:-3px}
+#seek::-moz-range-track{height:2px;background:#ebf3ff45}
+#seek::-moz-range-progress{height:2px;background:#f3f8ff}
+#seek::-moz-range-thumb{width:8px;height:8px;border:none;background:#fff}
+time{font-variant-numeric:tabular-nums;font-kerning:none;font-size:.8125rem;color:#d1dbeb}
+#shareTime{height:32px;padding-inline:12px;gap:7px;font-size:.8125rem}
+#shareTime svg{width:16px;height:16px}
+#toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:24%;background:#060d19dd;padding:11px 20px;max-width:95vw;width:max-content;text-align:center;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .22s,transform .25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+dialog{padding:30px;border-radius:22px;color:white;border:1px solid var(--edge);background:#07101dea;backdrop-filter:blur(26px);max-width:min(440px,93vw);max-height:90dvh;touch-action:pan-y}
+dialog::backdrop{background:#0007}
+dialog h2{margin:0;font-weight:500;font-size:1.6rem}
+#close{position:absolute;top:15px;right:15px}
+dialog p,dd{color:#becde0}
+#hitHint strong{color:white;font-weight:500}
+#pausedInfo{display:flex;flex-wrap:wrap;align-items:center;gap:14px 38px}
+#remaining{border-collapse:collapse;width:min(100%,19.5rem);font-variant-numeric:tabular-nums}
+#remaining th{text-align:left;font-weight:500}
+#remaining td{text-align:right;padding:3px 0}
+@media(max-width:360px){
+  #guide:has(#pausedInfo:not([hidden])){padding:18px}
+  #guide:has(#pausedInfo:not([hidden])) h2{font-size:1.35rem}
+}
+dl{margin-block:20px;border-block:1px solid var(--edge);padding-block:14px}
+dl>div,dialog label{display:flex;align-items:center;justify-content:space-between;margin-block:7px;gap:14px}
+dd{margin:0;text-align:right}
+dialog input{width:53%}
+@media(min-width:760px){dialog{max-width:720px}dl{display:grid;grid-template-columns:1fr 1fr;column-gap:38px}}
+:root{--flight-base:calc(178px + env(safe-area-inset-bottom))}
+#stick,.rise{position:absolute;bottom:var(--flight-base);pointer-events:auto;touch-action:none}
+#stick{width:104px;height:104px;border:1px solid #fff6;background:#10253766;border-radius:50%;left:18px;display:grid;place-items:center}
+#stick i{display:block;width:40px;height:40px;background:#fff9;border-radius:50%}
+.rise{right:18px;display:grid;gap:10px}
+.rise button{height:48px;width:48px}
+@media(max-width:800px){
+  .brand{gap:9px;font-size:.875rem;letter-spacing:.31em}.brand svg{width:30px}
+  .tools{gap:2px}.tools button{min-width:38px;padding-inline:8px}#sound{padding-inline:11px}
+  #next span{display:none}#next{width:48px;padding:0}#modes{gap:9px}
+  .switch button{padding-inline:12px}footer{row-gap:11px}
+}
+@media(max-width:650px){
+  :root{--pad:18px;--flight-base:calc(205px + env(safe-area-inset-bottom))}
+  header{padding-top:max(env(safe-area-inset-top),16px)}
+  .brand{font-size:.77rem;letter-spacing:.25em}.brand svg{width:26px}
+  .tools button{height:39px;min-width:36px}#sound{margin-right:1px}#sound span{font-size:.8125rem}
+  footer{padding-bottom:max(12px,env(safe-area-inset-bottom));row-gap:13px}
+  #location{width:100%}.names{margin-top:4px;font-size:.75rem}
+  #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
+  .scrub{gap:6px}#toast{bottom:34%}
+  #shareTime{min-width:36px;padding:0}
+  #shareTime span{display:none}
+}
+@media(orientation:portrait){
+  /* Clear the 106px control stack and the hint's 12px entrance motion. */
+  #touch:not([hidden])+#toast{bottom:max(34%,calc(var(--flight-base) + 130px))}
+}
+@media(max-width:375px){#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
+@media(max-height:520px) and (orientation:landscape){
+  header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
+  .scrub{height:36px}
+  #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
+  #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
+}
+#return{position:fixed;top:17%;left:50%;transform:translateX(-50%);background:rgba(6,13,22,.84);z-index:2;cursor:pointer}
+#return i{display:block;color:#a7d6ef;font-size:1.32rem;font-style:normal;line-height:1}
+#victory{position:fixed;inset:auto 0 25%;text-align:center;pointer-events:none;color:#f5f8ff;text-shadow:0 2px 9px #040812,0 0 35px #061124;opacity:0;transform:translateY(12px);transition:opacity 1.15s,transform 1.8s}
+#victory.show{opacity:1;transform:none}
+#victory strong,#victory span{display:block;text-transform:uppercase;font-weight:450}
+#victory strong{font-size:clamp(1.34rem,3.35vw,3.25rem);letter-spacing:.24em;text-indent:.24em}
+#victory span{font-size:.77rem;letter-spacing:.35em;color:#dce1ea;margin-bottom:8px}
+@media(max-width:650px){#victory{bottom:33%}#victory strong{letter-spacing:.13em;text-indent:.13em}}
+</style>
+<!-- Frozen copy of case 1. See "The Wreckage Remembers" in AGENTS.md. Do not rebuild. -->
+<script>{const q=new URLSearchParams(location.search);if(!q.has('case')&&!q.has('seed')){q.set('case','1');history.replaceState(null,'','?'+q+location.hash);}}</script>
+<style>#proto{display:none;position:fixed;z-index:4;margin:0;top:max(20px,env(safe-area-inset-top));left:max(var(--pad),env(safe-area-inset-left));max-width:calc(22vw - var(--pad) - 8px);font-size:.8rem;line-height:1.3;color:#e2eefccc;text-shadow:0 1px 5px #000c;pointer-events:none}.inquest #proto{display:block}@media(max-width:760px){#proto{left:max(16px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));max-width:calc(100vw - 150px)}}</style>
+</head>
+<body>
+<canvas id="space" aria-label="Armada" tabindex="-1"></canvas>
+<svg id="intel" aria-hidden="true" hidden>
+  <path id="leader"/><circle r="9" stroke-dasharray="10 4"/>
+  <g id="callout">
+    <rect x="-7" y="-14" height="38" rx="4" fill="#030918" fill-opacity=".64"/>
+    <text id="unit"></text><text id="action" y="18"></text>
+  </g>
+</svg>
+<div id="splash"><i></i><span>ARMADA</span></div>
+<div id="error" hidden role="alert"></div>
+<div id="hud">
+<header>
+  <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
+  <div class="tools">
+    <button id="xr" hidden>VR</button>
+    <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
+    <button id="help" data-icon="help" aria-label="Controls and audio"></button>
+    <button id="full" data-icon="full" aria-label="Fullscreen"></button>
+  </div>
+</header>
+<footer>
+  <div id="location">
+    <div class="title"><h1 id="sector"></h1><button id="share" data-icon="link" aria-label="Copy battle link"></button></div>
+    <div class="names"><span id="one"></span><i></i><span id="two"></span></div>
+  </div>
+  <div id="modes">
+    <div class="switch">
+      <button id="director" data-icon="camera" aria-pressed="true"><span>Director</span></button>
+      <button id="free" data-icon="flight" aria-pressed="false"><span>Free flight</span></button>
+    </div>
+    <button id="next" class="pill" data-icon="next"><span>Next battle</span></button>
+  </div>
+  <div class="scrub">
+    <button id="pause" data-icon="pause" aria-label="Pause"></button>
+    <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
+    <time id="clock">0:00</time>
+    <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link to this moment</span></button>
+  </div>
+</footer>
+</div>
+<aside id="victory" role="status"><span></span><strong></strong></aside>
+<button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
+<div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
+<aside id="toast" role="status"></aside>
+<dialog id="guide" aria-labelledby="guideTitle">
+<button id="close" aria-label="Close" data-icon="close"></button>
+<h2 id="guideTitle">Controls and audio</h2>
+<p id="info">The director follows the battle until one carrier falls. The link by the title replays the battle from the start. Pause and use the button by the clock to copy a link to that moment.</p>
+<p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
+<div id="pausedInfo" hidden>
+  <table id="remaining" aria-label="Ships and fighters remaining">
+    <tr><th scope="row"></th><td></td><td></td></tr>
+    <tr><th scope="row"></th><td></td><td></td></tr>
+  </table>
+  <button id="nextHit" class="pill" data-icon="hit" hidden><span>Next hit</span></button>
+</div>
+<dl id="shortcuts"></dl>
+<label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
+</dialog>
+<script type="module" src="./armada.js?v=0cc99c25f658"></script>
+<p id="proto">Prototype made by AI agents, published as-is.</p>
+</body></html>

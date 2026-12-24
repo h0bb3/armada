@@ -30,6 +30,7 @@ Pages läser /docs på main. Ändra src och kör bygget före commit. Ta med doc
 - Två nya spelare som bara fick adressen (en på dator, en i 390 px) visste i nästan varje steg vad de skulle göra. Det de fastnade på: ett skott som träffade samma skepp strax före svaret (börja slingan efter det), en mörk vrakbit mot en mörk nebulosa (`lit`), ringen vid en stråle som just slocknat (träffpunkten räknas alltid) och ett tryck i tomma rymden utan svar (nu en rad text och en ring där man tryckte). Skriv ingen riktning i texten, för spelaren kan ha vridit kameran.
 - När en knapp göms ligger tangentbordets fokus kvar på den. Flytta fokus till stegets enda knapp.
 - `tools/inquest_check.py` spelar hela fallet med mus, pekskärm och tangentbord.
+- `docs/wreckage/` är en fryst kopia av fall 1 så som det låg live den 24 december 2026 (byggt ur `091a3d6`, taggen `wreckage-case-1`). Tobias ville publicera spelet som det är. Adressen https://h0bb3.github.io/armada/wreckage/ används i en video, så bygg inte om, flytta eller ändra den utan att han bett om det. Bygget rör den inte. Fortsatt arbete på fallet sker i `src/inquest/` och syns bara på `?case=1`. Kopian skiljer sig från bygget bara i sin `index.html`: titeln, fallet öppnas utan frågeparameter och en rad säger att det är en prototyp gjord av AI-agenter. Raden ska länka till Loggen när inlägget om spelen finns. Prova med `tools/inquest_check.py --url https://h0bb3.github.io/armada/wreckage/`.
 
 ## Scen och verifiering
 

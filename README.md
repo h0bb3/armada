@@ -2,6 +2,8 @@
 
 [Watch a battle](https://h0bb3.github.io/armada/) · [Return to Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus)
 
+[The Wreckage Remembers](https://h0bb3.github.io/armada/wreckage/) is a small game prototype in one of these battles. It was made by AI agents and is published as-is.
+
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
 Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
