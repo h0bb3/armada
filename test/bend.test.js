@@ -16,9 +16,6 @@ test('every battle bends its largest ships, old links too, and spares those a bl
     assert.ok(u.breakup.parts.every(g=>!!g.tau===bent),seed);
   }
 });
-test('the battle that The Wreckage Remembers is told from stays stiff for now',()=>{
-  assert.ok(makeWorld('4-038d').kills.every(u=>!u.breakup.bent));
-});
 test('ships of the line bend about twice as fast as the flagship',()=>{
   const kills=['6-0003','6-0004'].flatMap(seed=>makeWorld(seed).kills),line=kills.filter(u=>u.rank===3&&u.breakup.bent),p=new Vector3(),q=new Vector3();
   assert.ok(line.length>1&&kills.some(u=>u.rank===3&&!u.breakup.bent));
@@ -84,7 +81,7 @@ test('the finer hull covers the same surface, without gaps and with whole marks'
 test('the camera never flashes past a shot when large ships fall close together',()=>{
   // Two ships fall .26 s apart in 6-0006, and in 6-0014 an attack ends .13 s
   // before a cut.
-  for(const seed of ['6-0006','6-0014','4-0001','6-0047','5-0539']){
+  for(const seed of ['6-0006','6-0014','4-0001','6-0047','5-0539','4-038d']){
     const w=equip(seed);
     for(const aspect of [1.78,.46])assert.deepEqual(scraps(w,aspect),[],seed);
   }

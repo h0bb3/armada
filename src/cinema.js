@@ -102,19 +102,14 @@ const plainFinish=finish.replace('bloom*.79','bloom*.5').replace('lens(vec4(sunU
   // Film cannot hold a bright, pure colour. It goes towards white.
   .replace('c=pow(film(','float peak=max(c.r,max(c.g,c.b));\n  c=mix(c,vec3(peak)*vec3(1.,.97,.93),.55*smoothstep(.7,5.,peak));\n  c=pow(film(');
 if(!plainFinish.includes('peak'))throw Error('Finish has changed');
-// The field after the battle is drained of colour. A memory has it back. With no
-// guns and fires to light the hulls, the exposure is longer.
-const stillFinish=plainFinish.replace('uniform float aspect,strength,fade;','uniform float aspect,strength,fade,awake;')
-  .replace('vec3(lum),.2)','mix(vec3(.84,.95,1.08),vec3(1.),awake)*lum,mix(.5,.2,awake))*mix(1.5,1.,awake)');
-if(!stillFinish.includes('mix(1.5'))throw Error('Finish has changed');
-export function cinema(renderer,real=false,still=false){
+export function cinema(renderer,real=false){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
   const target=depthBuffer=>new T.WebGLRenderTarget(1,1,{depthBuffer,type:hdr?T.HalfFloatType:T.UnsignedByteType});
   const beauty=target(true),levels=Array.from({length:5},()=>target(false));
   beauty.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const camera=new T.Camera();
   const bu={source:{value:null},pixel:{value:new T.Vector2()},first:{value:false}};
-  const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1},...still&&{awake:{value:0}}};
+  const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1}};
   fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};fu.frontDepth={value:0};
   for(const name of ['well','flashA','flashB','pressure'])fu[name]={value:new T.Vector4(0,0,0,0)};
   for(const [i,l] of levels.entries())fu['halo'+i]={value:l.texture};
@@ -122,10 +117,9 @@ export function cinema(renderer,real=false,still=false){
     const q=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader:quadVert,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
     q.frustumCulled=false;return q;
   }
-  const down=pass(blur,bu),grade=pass(still?stillFinish:real?plainFinish:finish,fu);
+  const down=pass(blur,bu),grade=pass(real?plainFinish:finish,fu);
   const sunP=vec();
   return {hdr,
-    awake(value){fu.awake.value=value;},
     resize(w,h,aa=false){
       beauty.samples=aa?Math.min(renderer.capabilities.maxSamples,4):0;
       renderer.setSize(w,h,false);beauty.setSize(w,h);
@@ -710,6 +704,9 @@ export function director(w) {
     const before=edges.findLast(c=>c<f.from),over=cuts.findIndex(c=>c>f.from&&c<f.from+1);
     if(over>=0&&first.has(shots[over]))f.from=cuts[over];
     else if(f.from-before<1&&!(falls[i-1]?.to>before))f.from=before;
+    // If this one had to wait for a cut, the one before stays until then.
+    const prev=falls[i-1];
+    if(prev&&f.from>prev.to&&f.from<prev.to+1.2)prev.to=f.from;
     // The same planet behind every death is dull.
     f.turn=[0,.75,-.6][i%3];
   });

@@ -13,10 +13,7 @@ const smooth=(x,a,b)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 // The same blow is through a shorter ship sooner. The shader has the same line.
 const paceOf=L=>L>200?1:200/L;
 // Everything that breaks a ship up ends with this.
-// The Wreckage Remembers is told from this one battle, second by second (see
-// src/inquest/cases.js). It stays stiff until Tobias has said otherwise.
-const told='4-038d';
-export function slacken(w,u){if(w.seed!==told&&yields(u))soften(u,random(w.seed+'/bend/'+u.id));}
+export function slacken(w,u){if(yields(u))soften(u,random(w.seed+'/bend/'+u.id));}
 // Slow down a finished breakup. Draws from a stream of its own.
 function soften(u,r){
   const b=u.breakup,L=u.length,turn=r.range(-.6,.6)+(r()<.5?0:Math.PI);

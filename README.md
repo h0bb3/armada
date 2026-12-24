@@ -2,7 +2,7 @@
 
 [Watch a battle](https://h0bb3.github.io/armada/) · [Return to Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus)
 
-[The Wreckage Remembers](https://h0bb3.github.io/armada/wreckage/) is a small game in one of these battles, made by AI agents. Its first version is [kept as it was](https://h0bb3.github.io/armada/wreckage/v0/).
+[The Wreckage Remembers](https://h0bb3.github.io/armada/wreckage/) is a separate small game told from one of these battles, made by AI agents. It has [a branch of its own](https://github.com/h0bb3/armada/tree/wreckage).
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
@@ -74,10 +74,6 @@ Cruisers lead pairs of destroyers around the flanks. Fighters screen the carrier
 
 The director briefly marks a targeted subsystem and its remaining integrity. Watch for the shield generator at 0:38, the gun battery at 0:46, the drifting battleship at 1:05 and the loss of flagship communications at 1:24. A broken generator prevents recharging. A severed command link breaks up coordinated fire and formations. Press H for a clean view. Free flight and VR stay clear of tactical overlays.
 
-## The Wreckage Remembers
-
-[Play the first case](https://h0bb3.github.io/armada/wreckage/). A ship is destroyed in front of you. Hold the button to run the whole battle backwards until the ship is whole again. The last seconds then play in slow motion, over and over, and you tap whatever hits it. Each answer leads one step further back. There is no clock and no way to lose. A wrong answer tells you why it was wrong, and after two of them, or 16 seconds, a ring shows where to look. Drag to look around, wheel or pinch to zoom. With the keyboard: hold Space to turn back time, arrow keys to step through suspects, Enter to answer.
-
 ## Development
 
 Use a current Node.js release with npm. GitHub Pages serves the committed `docs/` directory on `main`.
@@ -102,12 +98,6 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 
 ```sh
 python tools/check.py
-```
-
-To play the case in The Wreckage Remembers from start to finish with mouse, touch and keyboard:
-
-```sh
-python tools/inquest_check.py
 ```
 
 To check when the director marks the targeted subsystem during ordinary playback, run the same 32 battles at 1440 × 900 and 390 × 844. The report in `review/hit-check.json` distinguishes a target outside the frame from one in view during a different shot. It checks the jump, the impact and 1.5 seconds later, then samples at 0.1-second intervals if needed to find a marker anywhere in the sequence. The browser checks in `tools/check.py` cover the **Meanwhile** label after a jump and the English interface with both Swedish and English browser settings.
