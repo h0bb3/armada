@@ -28,7 +28,7 @@ function icon(id,name,label,inside=false){
 }
 const sv=navigator.language.startsWith('sv'), L=(en,se)=>sv?se:en;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
-  const guide=$('guide'),shareTime=$('shareTime'),slider=$('seek');
+  const guide=$('guide'),nextHit=$('nextHit'),shareTime=$('shareTime'),slider=$('seek');
   let free=false,paused=false,t=0,w,mute=true,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   document.documentElement.lang=sv?'sv':'en';
@@ -44,6 +44,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   icon('share','link',L('Copy battle link','Kopiera länk till slaget'));
   icon('shareTime','link',L('Copy link to this moment','Kopiera länk hit'),true);
   icon('next','next',L('Next battle','Nästa slag'),true);
+  icon('nextHit','next',L('Next hit','Nästa träff'),true);
   icon('director','camera',L('Director','Regissör'),true);
   icon('free','flight',L('Free flight','Fri flygning'),true);
   icon('up','up',L('Ascend','Stig'));icon('down','down',L('Descend','Sjunk'));
@@ -86,9 +87,21 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     }
     $('shortcuts').append(row);
   }
-  const explain=()=>{pilot.clear();guide.showModal();};
+  function upcomingHit(){
+    if(!paused||scrub||free||xr.session)return;
+    return w.highlights.find(h=>h.hit&&h.end-1>t);
+  }
+  const explain=()=>{pilot.clear();nextHit.hidden=!upcomingHit();guide.showModal();};
   $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
+  nextHit.onclick=()=>{
+    const h=upcomingHit();
+    if(!h)return;
+    t=h.end-1;
+    seek(t);
+    guide.close();
+    $('pause').focus();
+  };
   guide.addEventListener('click',e=>{
     const b=guide.getBoundingClientRect();
     if(e.target===guide&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))guide.close();

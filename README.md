@@ -6,6 +6,8 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
+To find a strike on a ship’s systems, pause in Director mode, open **?** and choose **Next hit**. The battle stays paused one second before impact. Press **Play** to watch the strike or open **?** again to skip to the next one.
+
 Click the sound button or press M to hear the battle. Fighter engines flare on launch. Guns alternate barrels across the deck and an electric beam sweeps from the moving muzzle across its target. A deflected shot rings off the shield, while a torpedo can tear through the hull. The sound of a collapsing reactor tightens into a brief hush before the pressure wave returns. The gravity torpedo has its own longer pull and release. Nearby ships and rounds rush past with a Doppler shift. Each effect follows a live event and the camera controls its direction, level and distance filtering. Explosions are dealt from pools of takes so the same bang never comes twice in a row. All effects are bundled with the viewer. Wide stereo blasts carry a centred low end. Turning sound on or scrubbing takes you straight to the action on screen.
 
 | Input | Action |

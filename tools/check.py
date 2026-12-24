@@ -19,6 +19,13 @@ def inspect(page, url, errors):
 
 def stats(p):return p.evaluate('armada.stats')
 
+def audio_contexts(p):
+    audio=[]
+    cdp=p.context.new_cdp_session(p)
+    cdp.on('WebAudio.contextCreated',audio.append)
+    cdp.send('WebAudio.enable')
+    return audio
+
 def check_director(browser,url,errors):
     for width,height,locale,seed,loss in [(390,844,'sv-SE','vesper','Flottkontakt bruten'),
                                            (1280,720,'en-GB','arcturus','Fleet link lost')]:
@@ -171,10 +178,7 @@ def check_moment(browser, url, errors):
     # Open the actual clipboard URL with no test hooks or user gesture.
     tab=ctx.new_page()
     watch(tab,errors)
-    audio=[]
-    cdp=ctx.new_cdp_session(tab)
-    cdp.on('WebAudio.contextCreated',audio.append)
-    cdp.send('WebAudio.enable')
+    audio=audio_contexts(tab)
     tab.goto(link,timeout=90000)
     tab.locator('#splash').wait_for(state='hidden')
     assert tab.url==link and tab.title()==p.title() and tab.evaluate('!window.armada')
@@ -219,6 +223,63 @@ def check_moment(browser, url, errors):
         p.wait_for_function('window.armada?.stats.mode!==undefined')
         assert stats(p)['seed']=='arcturus' and stats(p)['t']==0 and not stats(p)['paused']
     ctx.close()
+
+def check_next_hit(browser,url,errors):
+    for width,height,locale,label,play,loss in [
+            (390,844,'sv-SE','Nästa träff','Spela','Flottkontakt bruten'),
+            (1440,900,'en-GB','Next hit','Play','Fleet link lost')]:
+        touch=width<600
+        p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=touch,has_touch=touch)
+        audio=audio_contexts(p)
+        # The first missile is still approaching, but its jump time has passed. Two jumps remain.
+        inspect(p,url+'?bench&seed=arcturus&t=41.5',errors)
+        hits='armada.world.highlights.filter(h=>h.hit).map(h=>h.end)'
+        first,second,last=p.evaluate(hits)
+        guide=p.locator('#guide')
+        button=guide.get_by_role('button',name=label,exact=True)
+        def unavailable():
+            p.locator('#help').click()
+            assert guide.is_visible() and guide.locator('#nextHit').is_hidden()
+            p.keyboard.press('Escape')
+        def jump(end,clock):
+            if touch:
+                p.locator('#help').tap()
+                button.tap()
+            else:
+                p.keyboard.press('?')
+                p.keyboard.press('Tab')
+                assert button.evaluate('b=>b===document.activeElement')
+                p.keyboard.press('Enter')
+            p.wait_for_function('t=>armada.stats.t===t',arg=end-1)
+            assert guide.is_hidden() and p.locator('#pause').evaluate('b=>b===document.activeElement')
+            assert p.locator('#pause').get_attribute('aria-label')==play
+            assert p.locator('#clock').text_content()==(clock.replace('.',',') if locale=='sv-SE' else clock)
+            s=stats(p)
+            assert s['paused'] and s['mode']=='system' and s['audio']=='off' and not audio, s
+            assert p.locator('#intel').is_visible()
+
+        p.locator('#free').click()
+        unavailable()
+        p.locator('#director').click()
+        jump(second,'1:06.3')
+        jump(last,'1:36.5')
+        unavailable()
+        assert stats(p)['t']==last-1
+        p.locator('#seek').press('Home')
+        p.wait_for_function('armada.stats.t===0')
+        jump(first,'0:41.3')
+        p.keyboard.press('Space')
+        p.wait_for_function("""()=>{const h=armada.world.highlights[0];
+            return h.target.strikes.includes(h) && armada.stats.mode==='system'}""")
+        assert not stats(p)['paused'] and p.locator('#action').text_content()==loss
+        unavailable()
+        p.evaluate('armada.prepare("kepler")')
+        p.locator('#next').click()
+        p.wait_for_function('armada.stats.seed==="kepler"')
+        p.locator('#pause').click()
+        jump(p.evaluate(hits)[0],'0:40.9')
+        assert p.locator('#action').text_content().startswith('Sköldgenerator' if locale=='sv-SE' else 'Shield generator')
+        p.close()
 
 def main():
     parser=argparse.ArgumentParser()
@@ -351,6 +412,7 @@ def main():
         check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
+        check_next_hit(browser,args.url,errors)
         check_scrubbing(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)
