@@ -101,6 +101,8 @@ footer{flex:none;padding:2px 12px 10px}
 #coach{position:fixed;z-index:30;transform:translate(-50%,-100%);background:#fff;color:#0a1530;font-weight:700;font-size:15px;padding:7px 13px;border-radius:12px;pointer-events:none;white-space:nowrap;animation:bob .7s infinite alternate ease-in-out}
 #coach::after{content:"";position:absolute;left:calc(50% + var(--nib,0px));bottom:-6px;width:13px;height:13px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:2px}
 @keyframes bob{to{margin-top:-6px}}
+#elsewhere{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:28px;text-align:center;background:#050a18;color:#eef4ff;font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif}
+#elsewhere h1{margin:0;font-size:25px;line-height:1.25;max-width:320px}#elsewhere button{border:0;border-radius:16px;padding:15px 34px;font-family:inherit;font-size:20px;font-weight:700;color:#2a1204;background:linear-gradient(#ffb163,#f0702f);cursor:pointer}
 #toast{position:fixed;z-index:50;left:50%;bottom:226px;transform:translateX(-50%);max-width:88%;width:max-content;background:#0a1530f5;border:1px solid #ffffff40;padding:9px 15px;border-radius:14px;opacity:0;pointer-events:none;text-align:center;font-weight:600}
 #toast.on{animation:toast 2.6s}@keyframes toast{0%{opacity:0}8%{opacity:1}80%{opacity:1}100%{opacity:0}}
 #sheet{pointer-events:none;position:absolute;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}

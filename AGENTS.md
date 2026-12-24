@@ -17,7 +17,7 @@ Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort
 - Spelaren har flottstil 0. Fienden har alltid stil 1 eller 2, så att man ser vem som är vem.
 - `setupFailures` nollställer `w.wells` i filmen. I spelet är de svarta hålen redan utplacerade då och ska ligga kvar, annars syns varken hål eller kamera.
 - Ett skott som avlossas efter att skeppet har fallit räknas inte. Drönarnas sex grupper startar under 0,65 s.
-- Sparningen har ett löpnummer (`rev`). Två öppna fönster skriver annars över varandras framsteg. `mend` i `rules.js` städar en flotta som inte följer reglerna.
+- Spelet spelas i ett fönster åt gången, med Web Locks (`claim` i `game.js`). Att slå ihop sparningar från två fönster gav förlorade kort och dubbla moduler. I en sandlådad ram, som circus-sidan, finns inga lås och inget delat sparat läge. `mend` i `rules.js` städar en flotta som inte följer reglerna.
 - Ett finger i taget vid dragning, och platserna behöver `touch-action:none`. Knappen på resultatrutan tar emot tryck först efter 0,65 s, eftersom den hamnar där stridsknapparna låg.
 - `flagship` måste vara `ships[0]` i varje flotta, och högst ett skepp per flotta och rang får bära ett gravitationssnitt.
 - Kameran `line` i `src/cinema.js` är hemma: egna skepp nederst och fiendens överst, som på flottskärmen. I stående format ser den brantare nedåt så att båda flottorna får plats.

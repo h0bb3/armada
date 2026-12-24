@@ -14,18 +14,33 @@ function load(){
   try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return R.mend(s);}catch{}
   return R.fresh();
 }
-// The game may be open twice. The one that has come furthest is the one that counts.
-function stored(){try{const s=JSON.parse(localStorage.getItem(key));return s?.v===1?s:null;}catch{return null;}}
-function behind(){
-  const s=stored();
-  if(!s||(s.rev??0)<=(g.rev??0))return false;
-  g=R.mend(s);return true;
-}
+// The fleet is played in one window at a time. The others stand still until
+// they are asked to take over, and then begin from what was saved.
+let here=true;
 function save(){
-  if(behind())return false;
-  g.rev=(g.rev??0)+1;g.away=Date.now();
+  if(!here)return;
+  g.away=Date.now();
   try{localStorage.setItem(key,JSON.stringify(g));}catch{}
-  return true;
+}
+const lock=(options,got=()=>{})=>navigator.locks.request(key,options,l=>{if(!l)return false;got();return new Promise(()=>{});});
+function elsewhere(){
+  here=false;
+  if(document.getElementById('elsewhere'))return;
+  if(live)live.done=true;
+  stage3d?.stop();root.inert=true;
+  const el=make('<div id="elsewhere"><h1>Your fleet is open in another window</h1><button>Play here</button></div>');
+  el.querySelector('button').onclick=()=>lock({steal:true},()=>location.reload()).catch(()=>{});
+  document.body.append(el);
+}
+// Without locks, as in a sandboxed frame, there is nothing to share either.
+const stolen=e=>{if(e?.name==='AbortError')elsewhere();};
+async function claim(){
+  try{
+    if(await lock({ifAvailable:true})!==false)return;
+  }catch(e){return stolen(e);}
+  // A window that is just closing gets a moment to let go.
+  here=false;
+  lock({signal:AbortSignal.timeout(500)},()=>{here=true;g=load();home();welcome();}).catch(()=>elsewhere());
 }
 
 // ---- small sounds for the hand -------------------------------------------
@@ -194,9 +209,7 @@ function count(el,from,to,unit=''){
 }
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(){drawTop();drawFoes();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
-function change(){
-  if(!save()){home();return;}
-  drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
+function change(){save();drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
 function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{if(!busy)coach();},2500);}
 function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}if(text)toast(text);}
 
@@ -318,6 +331,7 @@ function drag(el,what){
       if(!ghost)return;
       ghost.remove();setTimeout(()=>{dragged=false;},0);
       const w=chosen;chosen=null;
+      if(!w||busy)return;
       if(e?.type==='pointerup'&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
       else if(e?.type==='pointerup'&&w.seat&&document.elementFromPoint(e.clientX,e.clientY)?.closest('#deck')){takeOff(w.seat.row,w.seat.i);}
       else{change();}
@@ -433,7 +447,7 @@ const starfield=(()=>{
   return {run(v){if(v&&!on){on=true;requestAnimationFrame(frame);}on=v;}};
 })();
 async function attack(){
-  if(busy)return;
+  if(busy||finger!==null)return;
   if(!R.all(g).length&&R.hand(g).some(c=>cards[c.kind].type!=='module')){refuse($('#go'),'Tap a ship card first.');coach();return;}
   busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
@@ -447,6 +461,7 @@ async function attack(){
   try{
     if(g.sound&&stage3d&&stage3d.audio.status()==='off')stage3d.audio.toggle().catch(()=>{});
     const th=await theatre();
+    if(!here)return;
     if(g.sound&&th.audio.status()==='off')th.audio.toggle().catch(()=>{});
     if(!g.sound&&th.audio.status()!=='off')await th.audio.toggle();
     $('#space').hidden=false;
@@ -571,8 +586,11 @@ function work(score){
 const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
 function settle(record,e){
   // Whatever was skipped, the bars end where the battle ended.
-  if(live)for(const f of live.flags)bars(f.el,f.u,f.u.hp,f.u.shield);
-  if(behind()){home();toast('You played on in another window. This is where you are.');return;}
+  if(live){
+    for(const f of live.flags)bars(f.el,f.u,f.u.hp,f.u.shield);
+    for(const u of record.units)if(u.hp<=0){u.gone=true;live.tags.get(u)?.el.remove();}
+    ships();
+  }
   const before=R.command(g);
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
   g.scrap+=gain;
@@ -630,16 +648,19 @@ function home(){
 // ---- back again -----------------------------------------------------------
 function welcome(){
   const got=R.salvage(g,Date.now());
-  if(g.gifts){
-    if(got>=3){g.scrap+=got;save();toast(`Your fleet collected ${got} scrap while you were away.`);}
-    busy=true;$('#yard').hidden=false;draw();gifts();return;
+  // In the middle of something the scrap just arrives.
+  if(busy||g.gifts){
+    if(got>=3){g.scrap+=got;save();drawTop();toast(`Your fleet collected ${got} scrap while you were away.`);}
+    if(!busy){busy=true;$('#yard').hidden=false;draw();gifts();}
+    return;
   }
-  if(got<3){draw();save();return;}
-  busy=true;draw();
+  draw();
+  if(got<3){save();return;}
+  busy=true;g.scrap+=got;save();
   const el=$('#result');el.className='away';
   el.innerHTML=`<div class="panel"><h1>Welcome back</h1><p>Your fleet collected scrap while you were away.</p><p class="gain">${scrap}<b>+${got}</b></p><button class="next">Collect</button></div>`;
   el.hidden=false;
-  el.querySelector('.next').onclick=()=>{g.scrap+=got;blip('up');save();pop($('#purse'));home();};
+  el.querySelector('.next').onclick=()=>{blip('up');pop($('#purse'));home();};
 }
 
 $('#go').onclick=attack;
@@ -652,12 +673,11 @@ $('#mute').onclick=$('#mute2').onclick=async()=>{
 root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!e.target.closest('.panel,.ship,#go')){closeSheet();coach();}
   // A tap beside everything puts the picked card down.
-  if(chosen&&!e.target.closest('.seat,.card')){chosen=null;change();}
+  if(chosen&&finger===null&&!e.target.closest('.seat,.card')){chosen=null;change();}
 });
 addEventListener('resize',coach);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!busy)save();else if(!document.hidden&&(!busy||g.gifts&&!$('#result').hidden&&$('#result').className==='gifts'))welcome();});
-// Another window has played on.
-addEventListener('storage',e=>{if(e.key===key&&!busy&&behind())home();});
+document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
+claim();
 welcome();
 // The battle engine is large. It comes while the first card is being placed.
 setTimeout(()=>theatre().catch(()=>{}),250);
