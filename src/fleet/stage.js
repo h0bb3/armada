@@ -8,10 +8,13 @@ import {rows,spot} from './combat.js';
 
 // Turns a battle that has been fought in numbers into a battle that can be
 // flown. Every shot, miss and loss in the record becomes one on screen.
-export const openAt=4.3;
+export const openAt=7.5;
+// How much farther out the ships arrive. They close in while the first shots fall.
+const approach=150;
 const lengths=[1.9,40,68,112,172];
-const levels={front:[0,14,-10,8],back:[12,-14,16],flag:[-12]};
-const span={front:[.7,2.2],back:[.6,1.8]};
+const levels={front:[4,34,-28,16],back:[38,-34,46],flag:[-30]};
+// Each fleet jumps in as a wave: first the flagship, then the rest around it.
+const wave=[.45,2.3],after=[.5,2.7];
 
 export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   const r=random(seed),w={seed,game:true,name:'',winner:record.winner,tempo:'melee',firstShot:openAt,finale:openAt+record.t,
@@ -24,13 +27,13 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   for(const u of record.units){
     const f=w.fleets[u.side],s=f.sign;
     if(u.wing)continue;
-    const y=levels[u.row][u.index]??0,z=u.z+r.range(-5,5);
-    const ship=u.ship={id:uid++,f,rank:u.rank,origin:vec((u.x+r.range(-7,7))*s,y+r.range(-5,5),z*s),
+    const y=levels[u.row][u.index]??0,z=u.z+r.range(-9,9);
+    const ship=u.ship={id:uid++,f,rank:u.rank,origin:vec((u.x+r.range(-16,16))*s,y+r.range(-8,8),z*s),
       length:lengths[u.rank]*r.range(.97,1.03),die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
       phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),
       link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
-    ship.maneuver={wing:0,flank:1,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
-    ship.arrive=(u.side?1.25:.45)+(u.row==='flag'?.25:r.range(...span[u.row])*.8);
+    ship.maneuver={wing:0,flank:1,approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
+    ship.arrive=wave[u.side]+(u.row==='flag'?0:r.range(...after));
     f.ships.push(ship);w.ships.push(ship);
     if(ship.die<Infinity)w.kills.push(ship);
   }

@@ -21,6 +21,9 @@ Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort
 - Ett finger i taget vid dragning, och platserna behöver `touch-action:none`. Knappen på resultatrutan tar emot tryck först efter 0,65 s, eftersom den hamnar där stridsknapparna låg.
 - `flagship` måste vara `ships[0]` i varje flotta, och högst ett skepp per flotta och rang får bära ett gravitationssnitt.
 - Kameran `line` i `src/cinema.js` är hemma: egna skepp nederst och fiendens överst, som på flottskärmen. I stående format ser den brantare nedåt så att båda flottorna får plats.
+- Tobias tyckte att skeppen startade för nära varandra och fienden, och ville kunna pausa och flyga fritt (24 december 2026). `spot` i `combat.js` är platserna när striden är igång, och där är det ungefär 260 enheter mellan frontlinjerna. Skeppen hoppar in 150 enheter längre ut (`approach` i `stage.js`), en flotta i taget, och glider in medan de första skotten faller. Första skottet kommer vid `openAt`. Ändras `spot` ska hastigheterna i `flight` följa med, annars ändras träfftiderna och därmed oddsen. Kameran `line` och `jump` är också avpassade efter `spot`, för 390 px med fyra skepp i fronten.
+- Fri flygning är filmens `src/flight.js`, startad i `theatre.js`. Ett drag i bilden räcker för att ta över kameran, även i paus. `Auto` eller Escape ger tillbaka den och varje nytt slag börjar med automatkameran. I paus ritas bilden vidare men tiden står. Hoppa över släpper pausen.
+- `tools/fleet_check.py` provar paus och flygning med mus, tangenter och fingrar mot ett bygge. Kör det med `uv run --with playwright python tools/fleet_check.py <adress>`.
 - Motorn är nästan 4 MB och laddas i bakgrunden medan man lägger sitt första kort. Kortskärmen får därför aldrig importera något därifrån.
 - Bilderna i `src/fleet/art` är tagna ur motorn.
 

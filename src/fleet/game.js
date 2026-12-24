@@ -79,7 +79,8 @@ root.innerHTML=`
   <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div>
     <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
   <div id="tags"></div><div id="news"></div>
-  <div class="tools"><button id="fast">1×</button><button id="skip">Skip</button><button id="mute2" class="round"></button></div>
+  <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
+  <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="fast">1×</button><button id="skip">Skip</button><button id="mute2" class="round"></button></div>
 </div>
 <div id="jump" hidden><canvas></canvas><div><small></small><b></b><div class="load"><i></i></div></div></div>
 <div id="result" hidden></div>`;
@@ -428,7 +429,7 @@ function coach(){
 // ---- the battle -----------------------------------------------------------
 let stage3d,loading;
 function theatre(){
-  return loading??=import('./theatre.js').then(m=>stage3d=m.theatre($('#space'))).catch(e=>{loading=null;throw e;});
+  return loading??=import('./theatre.js').then(m=>stage3d=m.theatre($('#space'),{stick:$('#stick'),up:$('#up'),down:$('#down')})).catch(e=>{loading=null;throw e;});
 }
 const starfield=(()=>{
   const c=$('#jump canvas');let on=false;
@@ -496,10 +497,38 @@ function show(w,record,e){
   for(const [u,t] of live.tags)bars(t.el,u,u.max,u.shieldMax);
   ships();
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
+  stage3d.onpause=held;stage3d.onfly=flown;stage3d.onsay=following;held(false);flown(false);
   stage3d.onframe=frame;stage3d.onlost=()=>{if(live&&!live.done){live.done=true;leave();settle(record,e);}
     // The next battle starts over with a new canvas.
     stage3d=loading=null;const c=$('#space'),n=c.cloneNode();n.hidden=true;c.replaceWith(n);};
 }
+// ---- standing still and flying --------------------------------------------
+const touch=matchMedia('(pointer:coarse)').matches;
+function held(on){
+  const b=$('#hold');b.innerHTML=icon(on?'play':'pause');b.setAttribute('aria-label',on?'Play':'Pause');
+  b.classList.toggle('on',on);$('#hud').classList.toggle('held',on);
+}
+function flown(on){
+  const b=$('#fly');b.innerHTML=icon(on?'camera':'fly')+(on?'Auto':'Fly');b.setAttribute('aria-label',on?'Back to the automatic camera':'Fly the camera yourself');
+  b.classList.toggle('on',on);$('#hud').classList.toggle('free',on);$('#steer').hidden=!on||!touch;
+  if(on&&!g.seen.fly){g.seen.fly=true;save();toast(touch?'Drag to look, stick to fly. Double-tap a ship to follow it.':'Drag to look, W A S D to fly, Q and E for down and up. Double-click a ship to follow it.');}
+}
+function following(what,x){toast(what==='speed'?`Speed ${x}`:`Following ${x.f.side?'enemy':'your'} ${cards[x.unit.kind].name.toLowerCase()}`);}
+const fighting=()=>live&&!live.done&&!$('#hud').classList.contains('over');
+addEventListener('keydown',e=>{
+  if(!fighting()||e.metaKey||e.altKey||e.ctrlKey)return;
+  if(e.code==='Space'){
+    if(document.activeElement?.matches('button:focus-visible'))return;
+    e.preventDefault();if(!e.repeat)stage3d.hold(!stage3d.paused);
+    return;
+  }
+  if(!e.repeat&&e.code==='KeyC')stage3d.fly(!stage3d.free);
+  if(!e.repeat&&e.code==='Escape'){if(stage3d.pilot.ship)stage3d.pilot.leave();else stage3d.fly(false);}
+  stage3d.pilot.key(e);
+});
+addEventListener('keyup',e=>stage3d?.pilot.up(e));
+addEventListener('blur',()=>stage3d?.pilot.clear());
+
 function bars(el,u,hp,shield){
   el.style.setProperty('--hp',Math.max(0,hp/u.max));
   el.style.setProperty('--sh',u.shieldMax?shield/u.shieldMax:0);
@@ -547,7 +576,7 @@ function frame(t,w,eye){
     }
   }
   live.jumping=false;
-  const wide=stage3d.mode==='line'||stage3d.mode==='pass';
+  const wide=['line','pass','free'].includes(stage3d.mode);
   for(const [u,tag] of live.tags){
     if(u.gone)continue;
     const on=t>u.ship.arrive+.5&&wide&&project(u,eye);
@@ -559,6 +588,7 @@ function frame(t,w,eye){
 }
 function skip(){
   if(!live||live.done)return;
+  stage3d.hold(false);
   const w=live.w,t=stage3d.t,to=w.finale-1.6;
   if(t<to-1){live.jumping=true;live.skipped=true;stage3d.seek(to);pop($('#skip'));}
   else{live.done=true;settle(live.record,live.e);}
@@ -591,6 +621,7 @@ function settle(record,e){
     for(const u of record.units)if(u.hp<=0){u.gone=true;live.tags.get(u)?.el.remove();}
     ships();
   }
+  stage3d?.pilot.clear();
   const before=R.command(g);
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
   g.scrap+=gain;
@@ -665,6 +696,10 @@ function welcome(){
 
 $('#go').onclick=attack;
 $('#skip').onclick=skip;
+$('#hold').onclick=()=>stage3d.hold(!stage3d.paused);
+$('#fly').onclick=()=>stage3d.fly(!stage3d.free);
+// A click must not leave Space tied to the button.
+$('#hud').addEventListener('click',e=>{if(e.detail)e.target.closest('button')?.blur();});
 $('#fast').onclick=()=>{speed=speed===1?2:1;$('#fast').textContent=speed+'×';$('#fast').classList.toggle('on',speed===2);stage3d.rate(speed);pop($('#fast'));};
 $('#mute').onclick=$('#mute2').onclick=async()=>{
   g.sound=!g.sound;save();drawTop();blip('pick');

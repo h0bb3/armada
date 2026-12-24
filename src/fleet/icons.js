@@ -23,7 +23,12 @@ const p={
   sound:'<path d="M4 9v6h4l5 4V5L8 9zM16 9c1.500 1.500 1.500 4.500 0 6M18.500 6.500c3 3 3 8 0 11"/>',
   mute:'<path d="M4 9v6h4l5 4V5L8 9zM16 9.500l5 5M21 9.500l-5 5"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
-  up:'<path d="M6 14l6-6 6 6M6 19l6-6 6 6"/>'
+  up:'<path d="M6 14l6-6 6 6M6 19l6-6 6 6"/>',
+  down:'<path d="M6 10l6 6 6-6M6 5l6 6 6-6"/>',
+  pause:'<path d="M8.500 5v14M15.500 5v14"/>',
+  play:'<path d="M7 4.500v15L19.500 12z"/>',
+  fly:'<path d="M12 2.500L20 20.500l-8-4-8 4zM12 16.500V10"/>',
+  camera:'<path d="M4 6.500h10q2 0 2 2v7q0 2-2 2H4q-2 0-2-2v-7q0-2 2-2zM16 10.500l6-3v9l-6-3"/>'
 };
 export const icon=(name,extra='')=>`<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${p[name]??''}</svg>`;
 export const scrap='<svg class="i scrap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8.500 5v9L12 21.500l-8.500-5v-9z"/><circle cx="12" cy="12" r="3.300"/></svg>';

@@ -123,7 +123,7 @@ footer{flex:none;padding:2px 12px 10px}
 .mod div{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13px}.mod div b{font-size:15px}.mod div span{color:#b5c4e0}.mod div i{color:var(--good);font-style:normal;white-space:nowrap}
 .mod .up span{display:none}.mod .up{padding:0 10px!important}
 .spare{font-size:13px;padding-top:6px}
-#space{position:absolute;inset:0;width:100%;height:100%;display:block}
+#space{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #hud button{pointer-events:auto}
 .sides{display:flex;gap:16px;padding:calc(9px + env(safe-area-inset-top)) 12px 0;max-width:760px;margin:auto}
@@ -151,8 +151,17 @@ footer{flex:none;padding:2px 12px 10px}
 #news .good{color:var(--good)}#news .bad{color:#ff9d8f}
 .tools{position:absolute;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:9px;justify-content:center}
 .tools button{height:46px!important;min-width:74px;border-radius:15px!important;background:#0b1530c9!important;border:1px solid #ffffff3d!important;font-weight:700!important}
+.tools #fly{min-width:86px;display:flex;align-items:center;justify-content:center;gap:6px}.tools #hold{color:var(--ink)!important}.tools #hold.on{color:#04142b!important}
+@media(max-width:400px){.tools{gap:7px!important}.tools button{min-width:60px}.tools #fly{min-width:78px}}
+#steer{--base:calc(84px + env(safe-area-inset-bottom))}
+#stick,.rise{position:absolute;bottom:var(--base);pointer-events:auto;touch-action:none}
+#stick{left:16px;width:104px;height:104px;border-radius:50%;background:#0b153099;border:1px solid #ffffff66;display:grid;place-items:center}
+#stick i{width:40px;height:40px;border-radius:50%;background:#ffffffa6}
+.rise{right:16px;display:grid;gap:10px}
+.rise button{width:50px!important;height:50px!important;background:#0b1530c9!important;border:1px solid #ffffff3d!important;color:var(--ink)!important;touch-action:none!important}
+#hud.free #news{bottom:auto;top:calc(86px + env(safe-area-inset-top))}
 .tools .round{min-width:46px;width:46px!important}.tools .on{background:var(--me)!important;color:#04142b!important}
-#hud.over .tools,#hud.over #tags,#hud.over #news{opacity:0;pointer-events:none}#hud.over button{pointer-events:none}
+#hud.over .tools,#hud.over #steer,#hud.over #tags,#hud.over #news{opacity:0;pointer-events:none}#hud.over button,#hud.over #stick{pointer-events:none}
 #jump{position:absolute;inset:0;z-index:35;background:#02050f;display:grid;place-items:center;transition:opacity .26s;animation:in .2s}
 @keyframes in{from{opacity:0}}#jump.out{opacity:0}
 #jump canvas{position:absolute;inset:0;width:100%;height:100%}

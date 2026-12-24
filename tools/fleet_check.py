@@ -1,0 +1,105 @@
+"""Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
+   python tools/fleet_check.py [address of the game]"""
+from capture import launch, sync_playwright
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import sys
+
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/fleet/'
+PROBE = """()=>{const s=fleetGame.theatre,e=s.eye;return {t:s.t,paused:s.paused,free:s.free,mode:s.mode,
+p:e.position.toArray(),d:e.getWorldDirection(e.position.clone()).toArray(),ship:s.pilot.ship?.id??null}}"""
+
+
+def begin(p):
+    p.goto(URL)
+    p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    battle(p)
+
+
+def battle(p):
+    p.evaluate("""()=>{const g=fleetGame.state,s=g.cards.find(c=>c.kind==='cruiser'||c.kind==='destroyer');
+      if(!g.front.some(Boolean)&&s)g.front[1]={id:s.id,modules:[]};fleetGame.state=g;fleetGame.attack()}""")
+    p.wait_for_function('fleetGame.live&&fleetGame.theatre.world&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000)
+
+
+def look(p):
+    return p.evaluate(f'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(({PROBE})()))))')
+
+
+def far(a, b): return sum((x-y)**2 for x, y in zip(a, b))**.5
+
+
+def still(p):
+    a = look(p); p.wait_for_timeout(300); b = look(p)
+    assert a['paused'] and a['t'] == b['t'], ('time stands still', a, b)
+    return b
+
+
+def fits(p):
+    out = p.evaluate("""()=>[...document.querySelectorAll('.tools button,#steer:not([hidden]) #stick,#steer:not([hidden]) button')].map(b=>{
+      const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return [b.id,r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&(h===b||b.contains(h))]}).filter(x=>!x[1])""")
+    assert not out, ('buttons outside or covered', out)
+
+
+def desk(b, errors):
+    p = b.new_context(viewport={'width': 1440, 'height': 900}).new_page(); p.on('pageerror', lambda e: errors.append(str(e)))
+    begin(p); fits(p)
+    p.wait_for_timeout(2500); p.keyboard.press('Space'); a = still(p); assert not a['free']
+    p.mouse.move(700, 450); p.mouse.down(); p.mouse.move(900, 420, steps=5); p.mouse.up(); c = look(p)
+    assert c['paused'] and c['free'] and far(a['d'], c['d']) > .2 and far(a['p'], c['p']) < 1, ('look while paused', a, c)
+    p.keyboard.down('w'); p.wait_for_timeout(600); p.keyboard.up('w'); d = still(p)
+    assert far(c['p'], d['p']) > 12, 'fly while paused'
+    p.screenshot(path='review/fleet-desk-free.png')
+    p.keyboard.press('Space'); p.wait_for_timeout(200); e = look(p); assert not e['paused'] and e['t'] > d['t'] and e['free']
+    # From the automatic view there is always a ship in sight to follow.
+    p.keyboard.press('c'); look(p); p.keyboard.press('f'); p.wait_for_timeout(100); assert look(p)['ship'] is not None
+    p.locator('#fly').click(); assert look(p)['mode'] not in ('free',) and not look(p)['free']
+    # Space still pauses after a click on another button.
+    p.keyboard.press('Space'); still(p); p.locator('#hold').click(); assert not look(p)['paused']
+    p.keyboard.press('c'); p.locator('#hold').click(); p.locator('#skip').click(); p.wait_for_timeout(200)
+    c = look(p); assert not c['paused'], 'skip goes on'
+    p.wait_for_function("!document.querySelector('#result').hidden", timeout=40000)
+    p.wait_for_timeout(800); a = look(p); p.keyboard.down('w'); p.wait_for_timeout(300); p.keyboard.up('w'); assert far(a['p'], look(p)['p']) < 5
+    p.locator('.next').click(); p.locator('#result .card').first.click(); p.wait_for_timeout(700); p.locator('#result .card').first.click()
+    p.wait_for_selector('#yard:not([hidden])'); battle(p); a = look(p)
+    assert not a['free'] and not a['paused'], 'a new battle starts by itself'
+
+
+def phone(b, errors):
+    p = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, device_scale_factor=2).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    begin(p); fits(p); cdp = p.context.new_cdp_session(p)
+
+    def fingers(kind, *points):
+        cdp.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=[dict(x=x, y=y, id=i) for i, (x, y) in enumerate(points)]))
+    p.wait_for_timeout(2500); p.locator('#hold').tap(); a = still(p)
+    p.screenshot(path='review/fleet-phone-paused.png')
+    fingers('touchStart', (200, 400))
+    for i in range(1, 7): fingers('touchMove', (200+i*15, 400)); p.wait_for_timeout(16)
+    fingers('touchEnd'); c = look(p); assert c['free'] and far(a['d'], c['d']) > .2, ('drag', a, c)
+    fits(p)
+    fingers('touchStart', (150, 400), (240, 400))
+    for i in range(1, 9): fingers('touchMove', (150-i*7, 400), (240+i*7, 400)); p.wait_for_timeout(16)
+    fingers('touchEnd'); d = look(p); assert far(c['p'], d['p']) > 15 and far(c['d'], d['d']) < 1e-6, ('pinch', c, d)
+    box = p.locator('#stick').bounding_box(); x, y = box['x']+52, box['y']+52
+    fingers('touchStart', (x, y)); fingers('touchMove', (x, y-34)); p.wait_for_timeout(600); fingers('touchEnd'); e = still(p)
+    assert far(d['p'], e['p']) > 12, 'stick'
+    box = p.locator('#up').bounding_box(); fingers('touchStart', (box['x']+20, box['y']+20)); p.wait_for_timeout(500); fingers('touchEnd')
+    assert look(p)['p'][1] > e['p'][1]+8, 'up'
+    p.screenshot(path='review/fleet-phone-free.png')
+    p.locator('#fly').tap(); a = look(p); assert not a['free'] and a['paused'] and p.locator('#steer').is_hidden()
+    p.locator('#hold').tap(); assert not look(p)['paused']
+
+
+def run(part):
+    errors = []
+    with sync_playwright() as pw:
+        b = launch(pw); part(b, errors); b.close()
+    assert not errors, errors
+
+
+if __name__ == '__main__':
+    Path('review').mkdir(exist_ok=True)
+    with ThreadPoolExecutor() as ex: list(ex.map(run, (desk, phone)))
+    print('Pause, looking, flying and the way back passed on desktop and phone.')
