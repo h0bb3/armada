@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {makeWorld,course,driftShip,timeEnd,vec} from '../src/world.js';
+import {makeWorld,course,driftShip,vec} from '../src/world.js';
 import {prepareFire,transform} from '../src/fireControl.js';
 import {director} from '../src/cinema.js';
 import {battleEvents} from '../src/eclipse.js';
@@ -105,7 +105,7 @@ test('collisions are heard when they are seen, and have a view of their own',()=
     for(const m of w.rams){
       const i=d.cuts.findLastIndex(t=>t<=m.to);
       if(d.shots[i]!=='ram')continue;
-      views++;assert.ok(m.to-d.cuts[i]>2&&(d.cuts[i+1]??timeEnd)-m.to>1.5);
+      views++;assert.ok(m.to-d.cuts[i]>2&&(d.cuts[i+1]??w.end)-m.to>1.5);
     }
   }
   assert.ok(views>=3,String(views));

@@ -36,6 +36,13 @@ test('a moment link keeps just the seed and a playable tenth, even on the last f
   }
 });
 
+test('a moment link never reaches past the end of its own battle',()=>{
+  for(const end of [151.12,151.1,168.4,timeEnd])for(const back of [.01,.04,.06,.3]){
+    const t=readTime(new URL(battleLink('https://h0bb3.github.io/armada/','6-0014',end-back,end)).searchParams);
+    assert.ok(t<end&&end-back-t<.11,`${end} ${back} ${t}`);
+  }
+});
+
 test('missing, malformed and out-of-battle times leave playback alone',()=>{
   assert.equal(readTime(new URLSearchParams()),null);
   for(const t of ['',' ','NaN','Infinity','-1','22s','22,4','0x10','1e2',timeEnd,timeEnd+1])

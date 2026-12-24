@@ -9,13 +9,14 @@ from battle_bench import FLEET_PAIRS
 
 
 SEEDS = ('arcturus', 'vesper', 'rhea')
-TIMES = (2, 60, 170)  # Arrival, combat, start of the final fade.
+TIMES = (2, 60, -2)  # Arrival, combat, start of the final fade (from the battle's end).
 
 SAMPLE = """([seed, t]) => {
-  armada.frame(t);
+  const at = t < 0 ? armada.world.end + t : t;
+  armada.frame(at);
   const {renderer, stats} = armada;
   if (renderer.getContext().isContextLost()) throw Error('WebGL context lost');
-  if (stats.seed !== seed || stats.t !== t || !stats.draws)
+  if (stats.seed !== seed || stats.t !== at || !stats.draws)
     throw Error(`Expected a rendered frame for ${seed} at ${t}s`);
   const {geometries, textures} = renderer.info.memory;
   if (![geometries, textures].every(n => Number.isInteger(n) && n > 0))

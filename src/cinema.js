@@ -304,7 +304,7 @@ function buildTimeline(w,rand){
   if(endStart>cursor+.5)pushFiller(cursor,endStart);
   else if(segments.length)segments.at(-1).end=endStart;
   segments.push({start:endStart,end:departStart,shot:'end',side:1-w.winner});
-  segments.push({start:departStart,end:172,shot:'departure',side:w.winner});
+  segments.push({start:departStart,end:w.end,shot:'departure',side:w.winner});
   return {segments,departStart};
 }
 
@@ -739,7 +739,7 @@ export function director(w) {
     const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
     let mode=shot;
     if(t>=departStart){
-      const ship=w.fleets[w.winner].ships[0],x=(t-departStart)/Math.max(1,172-departStart);
+      const ship=w.fleets[w.winner].ships[0],x=(t-departStart)/Math.max(1,w.end-departStart);
       const [side,lift,reach]=swayOf(seg,narrow)??[1,1,1];
       onHull(ship,-.68+x*.43,(.21+x*.11)*lift,(.87+narrow*.74)*side*reach,p);
       onHull(ship,.04+x*.21,.014,0,look);

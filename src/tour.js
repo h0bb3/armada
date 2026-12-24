@@ -1,4 +1,4 @@
-import {driftShip,timeEnd,clamp,vec} from './world.js';
+import {driftShip,clamp,vec} from './world.js';
 import {crosses} from './arsenal.js';
 
 // The guided route in VR. Every stop is one calm place in space with an
@@ -40,7 +40,7 @@ export function tour(w){
   stops.push({t:w.departBase-.3,lead:4,unit:winner,at:null,size:winner.length*1.1});
   stops.sort((a,b)=>a.t-b.t);
   for(const [i,s] of stops.entries())s.start=i?s.t-(s.lead??lead):0;
-  for(const [i,s] of stops.entries())s.end=stops[i+1]?.start??timeEnd;
+  for(const [i,s] of stops.entries())s.end=stops[i+1]?.start??w.end;
   let before=null;
   for(const s of stops){settle(w,s,before);before=s;}
   return stops;

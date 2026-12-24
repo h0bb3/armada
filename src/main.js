@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {makeWorld,stepWorld,nextSeed,timeEnd,smoothstep,clamp} from './world.js';
+import {makeWorld,stepWorld,nextSeed,smoothstep,clamp} from './world.js';
 import {createSky,noiseMap} from './sky.js';
 import {readSeed,readTime} from './links.js';
 import {metalAtlas} from './armour.js';
@@ -54,7 +54,7 @@ async function start(){
     resumeUntil=paused&&!value&&audio.status()!=='off'?performance.now()+500:0;
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
-  function seek(value){t=clamp(value,0,timeEnd-.01);audio.seek(t);}
+  function seek(value){t=clamp(value,0,w.end-.01);audio.seek(t);}
   function prepare(seed){
     plan?.cancel?.();
     plan=planAhead(seed);
@@ -87,7 +87,8 @@ async function start(){
     dir=director(w);t=0;mark?.('director');
     audio.battle(w);mark?.('audio');
     ui.battle(w,at);
-    if(at!==null)seek(at);
+    // A link past the end opens on the last view before the fade.
+    if(at!==null)seek(at<w.end?at:w.end-2.2);
     prev=0;warmup=4;timing=frames=0;toggle(at!==null);
     mark?.('ui');
   }
@@ -117,10 +118,10 @@ async function start(){
       if(resumeUntil>now&&audio.status()==='suspended')prev=0;
       else {resumeUntil=0;t+=dt*dir.speed(t);}
     }
-    if(t>=timeEnd)next();
+    if(t>=w.end)next();
     // Let the finale play out while a worker plans the next encounter.
     // Don't start speculative work on a paused link or a jump to the end.
-    if(!manual&&!paused&&!plan&&t>=timeEnd-12&&t<timeEnd-4)prepare(nextSeed(real));
+    if(!manual&&!paused&&!plan&&t>=w.end-12&&t<w.end-4)prepare(nextSeed(real));
     stepWorld(w,t);
     prepareFire(w,t);
     mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
@@ -140,7 +141,7 @@ async function start(){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }
     if(xr)renderer.render(scene,eye);
-    else post.render(scene,eye,w.sun,1-smoothstep(t,timeEnd-2.2,timeEnd),
+    else post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),
       w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
     if(timer){
       if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))gl.endQuery(timer.TIME_ELAPSED_EXT);

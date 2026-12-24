@@ -217,7 +217,7 @@ def check_moment(browser, url, errors):
     assert float(tab.locator('#seek').input_value())<5 and tab.title()==p.title()
     assert tab.locator('#shareTime').is_hidden() and not audio
     bar=tab.locator('#seek')
-    end=int(bar.get_attribute('max'))
+    end=float(bar.get_attribute('max'))
     box=bar.bounding_box()
     tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
     tab.mouse.down()
@@ -225,7 +225,11 @@ def check_moment(browser, url, errors):
     assert tab.locator('#shareTime').is_hidden() and bar.bounding_box()==box
     tab.mouse.up()
     tab.close()
-    for t in (-1,end+1):
+    # A moment after this battle's own end opens on its last view, not on the next battle.
+    p.goto(start+'&test&t='+str(round(end+1,1)))
+    p.wait_for_function('window.armada?.stats.mode!==undefined')
+    assert stats(p)['seed']=='arcturus' and abs(stats(p)['t']-(end-2.2))<.01 and stats(p)['paused'], stats(p)
+    for t in (-1,172):
         p.goto(start+'&test&t='+str(t))
         p.wait_for_function('window.armada?.stats.mode!==undefined')
         assert stats(p)['seed']=='arcturus' and stats(p)['t']==0 and not stats(p)['paused']
@@ -263,7 +267,8 @@ def check_fleet_counts(browser,url,errors):
                 p.locator('#pause').click()
             # The first ship is lost within one displayed tenth. Rewind after the finale.
             loss=p.evaluate('armada.world.kills[0].die')
-            for t in (0,loss-.0001,loss,66.3,151,171.9,41.5):
+            finale,end=p.evaluate('[armada.world.finale,armada.world.end]')
+            for t in (0,loss-.0001,loss,66.3,finale+1,end-.1,41.5):
                 p.evaluate('t=>armada.frame(t)',t)
                 s=stats(p)
                 assert s['seed']==seed and s['paused'] and s['t']==t, s
@@ -558,10 +563,12 @@ def main():
         p.wait_for_function('armada.stats.audio==="off"')
         # Prepare in the outgoing battle, then skip the remaining fade.
         scrub="""t=>{const bar=document.querySelector('#seek');bar.value=t;bar.dispatchEvent(new Event('input'))}"""
-        p.evaluate(scrub,160.1)
+        end=p.evaluate('armada.world.end')
+        assert float(p.locator('#seek').get_attribute('max'))==end
+        p.evaluate(scrub,round(end-11.5,1))
         p.wait_for_function('armada.preparation==="ready"')
         assert stats(p)['seed']=='rhea'
-        p.evaluate(scrub,171.55)
+        p.evaluate(scrub,round(end-.45,1))
         p.wait_for_function('armada.stats.seed!=="rhea"')
         seed=stats(p)['seed']
         assert p.evaluate('armada.load.prepared')

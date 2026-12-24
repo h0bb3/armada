@@ -72,6 +72,20 @@ test('camera, trajectories and model buffers remain finite through the full batt
   }
 });
 
+test('the next battle opens soon after the winner has jumped, however early it was won',()=>{
+  const spans=[];
+  for(const seed of ['arcturus','rhea','6-0014','6-0047','5-0539','5-816d','4-0617','5-2511']){
+    const w=makeWorld(seed),flagship=w.fleets[w.winner].ships[0];
+    spans.push(w.end);
+    assert.ok(w.end<=timeEnd&&w.end-flagship.depart>3.5&&w.end-flagship.depart<=4.01,seed);
+    assert.ok(w.end-w.finale>10,seed);
+    for(const u of w.kills)if(u.rank)assert.ok(u.die<w.end-5,seed+' '+u.id);
+    const d=director(w);
+    assert.ok(d.cuts.at(-1)<flagship.depart-.5,seed+' shows the jump');
+  }
+  assert.ok(Math.max(...spans)-Math.min(...spans)>12);
+});
+
 test('director stays clear of hulls during approaches, passes and explosions',()=>{
   const p=new Vector3(),rot=new Quaternion();
   for(const seed of ['sol','g','i','k','l','m']){

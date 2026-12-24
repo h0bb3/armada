@@ -11,16 +11,16 @@ export function readTime(params){
   return /^\d+(?:\.\d+)?$/.test(raw)&&+raw<timeEnd?+raw:null;
 }
 
-// Rounding the last frame up to timeEnd would open the next battle.
-export function linkTenths(time){
-  return Math.min(Math.round(time*10),timeEnd*10-1);
+// Rounding the last frame up to the battle's end would open the next one.
+export function linkTenths(time,end=timeEnd){
+  return Math.min(Math.round(time*10),Math.ceil(end*10)-1);
 }
 
-export function battleLink(href,seed,time){
+export function battleLink(href,seed,time,end){
   const url=new URL(href),look=url.searchParams.get('look');
   url.search='';url.hash='';
   url.searchParams.set('seed',seed);
-  if(time!=null)url.searchParams.set('t',(linkTenths(time)/10).toFixed(1));
+  if(time!=null)url.searchParams.set('t',(linkTenths(time,end)/10).toFixed(1));
   else if(look==='classic')url.searchParams.set('look',look);
   return url.href;
 }

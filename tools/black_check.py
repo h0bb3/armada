@@ -32,7 +32,8 @@ def main():
             page.add_style_tag(content='#hud,#toast,#splash{display:none!important}')
             wells = page.evaluate('armada.world.wells.map(f=>f.t)')
             worst, n, t = 0, 0, 6.5
-            while t < 168:
+            end = page.evaluate('armada.world.end-4')
+            while t < end:
                 if not any(-.1 < t-at < 6 for at in wells):
                     page.evaluate('t=>armada.frame(t)', t)
                     grey = np.asarray(Image.open(io.BytesIO(page.screenshot(type='jpeg', quality=90))).convert('L'))

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {clamp,smoothstep,timeEnd,vec} from './world.js';
+import {clamp,smoothstep,vec} from './world.js';
 import {tour,stopAt,spot} from './tour.js';
 
 // The immersive session. By default the visitor is taken from place to place
@@ -126,7 +126,7 @@ export function voyage({eye,scene,actions}){
     steer(dt);
     if(guided&&!goal&&stops&&current>=0)rig.position.copy(spot(stops[current],t,place)).add(anchor);
     // The battle ends in the dark, as on a screen.
-    const shade=Math.max(Math.min(1,veil),smoothstep(t,timeEnd-2.2,timeEnd-.1));
+    const shade=Math.max(Math.min(1,veil),smoothstep(t,world.end-2.2,world.end-.1));
     dark.material.opacity=shade;dark.visible=shade>.002;
     if(sign){
       const left=until-clock;sign.material.opacity=clamp(Math.min(left*1.6,1),0,1);

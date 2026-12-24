@@ -50,7 +50,7 @@ export function stylePair(seed){
 export function nextSeed(crumbling=true){
   return (crumbling?'5-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
-export const timeEnd = 172;
+export const timeEnd = 172; // the longest battle; each one stops at its own w.end
 export const finale = 157;
 export const firstShot=12.4;
 export const warpDuration=.72;
@@ -99,6 +99,8 @@ export function makeWorld(seed) {
   const worldFirst = +sc.range(...cfg.first).toFixed(2);
   const worldFinale = +sc.range(...cfg.end).toFixed(2);
   const departBase = +Math.min(168.4,worldFinale+7.6).toFixed(2);
+  // The next battle opens a few seconds after the winner's jump, however early it was won.
+  const end = +Math.min(timeEnd,departBase+4).toFixed(2);
   const warpBases = [sc.range(...cfg.warp[0]),sc.range(...cfg.warp[1])];
   if(sc()<.5)warpBases.reverse();
   const plans=['pincer','spearhead','defense','swarm'];
@@ -116,7 +118,7 @@ export function makeWorld(seed) {
     if(f.family===2)f.light=styled.light;
   }
   const world = {seed,name,fleets,winner,tempo,firstShot:worldFirst,finale:worldFinale,
-    departBase,ships:[],fighters:[],kills:[]};
+    departBase,end,ships:[],fighters:[],kills:[]};
   world.shards=fragments(seed);
   let uid=0;
   for(const f of fleets){

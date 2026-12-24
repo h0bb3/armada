@@ -1,4 +1,4 @@
-import {clamp,timeEnd,vec,finale,smoothstep} from './world.js';
+import {clamp,vec,finale,smoothstep} from './world.js';
 import {battleLink,linkTenths} from './links.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
@@ -127,7 +127,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   document.addEventListener('fullscreenchange',()=>icon('full',document.fullscreenElement?'reduce':'full',
     document.fullscreenElement?'Exit fullscreen':'Fullscreen'));
   async function copyLink(time){
-    const url=battleLink(location.href,w.seed,time);
+    const url=battleLink(location.href,w.seed,time,w.end);
     const clock=$('clock').textContent;
     const message=time==null?'Battle link copied':'Link to '+clock+' copied';
     try{await navigator.clipboard.writeText(url);toast(message);}
@@ -148,7 +148,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   home.onclick=regroup;
   $('next').onclick=()=>next();
   play.onclick=()=>toggle();
-  const fill=time=>slider.style.setProperty('--elapsed',100*time/timeEnd+'%');
+  const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
   slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
   slider.oninput=()=>{selectedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
@@ -326,7 +326,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   function updateTime(){
     // Keep the slider's width fixed during a temporary pause for scrubbing.
     const precise=paused&&!xr.session&&(!scrub||before);
-    const tick=precise?linkTenths(t):Math.floor(t*4);
+    const tick=precise?linkTenths(t,w.end):Math.floor(t*4);
     if(stamp===tick&&shareTime.hidden===!precise)return;
     stamp=tick;
     shareTime.hidden=!precise;
@@ -350,7 +350,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     }
   }
   function battle(world,at=null){
-    w=world;t=at??0;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
+    w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.
     selectedHit=at===null?null:w.highlights.find(h=>h.hit&&linkTenths(h.end-1)/10===at);

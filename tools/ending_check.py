@@ -12,7 +12,7 @@ SEARCH = """line=>{
   const w=armada.world,fallen=w.kills.find(u=>u.rank===4),V=fallen.pos.constructor,hits={};
   const add=(name,t)=>(hits[name]??=[]).push(+t.toFixed(1));
   const times=[];
-  for(let t=fallen.die-2.5;t<Math.min(171,fallen.die+12);t+=.1)times.push(t);
+  for(let t=fallen.die-2.5;t<Math.min(w.end-1,fallen.die+12);t+=.1)times.push(t);
   if(line)for(const u of w.kills)if(u.rank===3&&!u.breakup.core)for(let a=.1;a<4.7;a+=.1)if(u.die+a<fallen.die-2.5)times.push(u.die+a);
   for(const t of times){
     armada.frame(t);

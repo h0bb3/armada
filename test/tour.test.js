@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeWorld,driftShip,timeEnd,vec} from '../src/world.js';
+import {makeWorld,driftShip,vec} from '../src/world.js';
 import {tour,stopAt,spot} from '../src/tour.js';
 
 const seeds=['arcturus','vesper','2-0002','3-0001','3-0010','3-000005a0'];
@@ -8,7 +8,7 @@ const built=seeds.map(seed=>{const w=makeWorld(seed);return {seed,w,stops:tour(w
 
 test('the tour covers the whole battle in calm stops',()=>{
   for(const {seed,w,stops} of built){
-    assert.equal(stops[0].start,0);assert.equal(stops.at(-1).end,timeEnd);
+    assert.equal(stops[0].start,0);assert.equal(stops.at(-1).end,w.end);
     assert.ok(stops.length>=8&&stops.length<=12,seed);
     stops.forEach((s,i)=>{
       if(i)assert.equal(s.start,stops[i-1].end);
