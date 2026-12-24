@@ -9,7 +9,7 @@ const {clamp}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 // events is worked out once, in time order, and kept as a few changes of
 // velocity and spin per section. movePart() stays a function of time alone,
 // so a seek, the camera and the fighters all see the same collision.
-export const crumbles=seed=>/^[45]-/.test(seed);
+export const crumbles=seed=>/^[4-6]-/.test(seed);
 const step=.25,heavy=4.6,smallest=2.1,bounce=.28,grip=.22,fastest=1.15,quickest=1.5;
 
 // Balls that fill the measured volume of the hull, from tools/ballast.mjs.

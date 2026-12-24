@@ -6,20 +6,25 @@ import {BufferAttribute,BufferGeometry} from 'three';
 // slowly and stay bent. Everything is a function of the time since the blast,
 // so a seek, the sound and the collisions all see the same wreck.
 // The idea and the numbers come from h0bb3/deform-lab.
-export const bends=seed=>/^5-/.test(seed);
+export const bends=seed=>/^[56]-/.test(seed);
+// Battles marked "6-": the ships of the line, half as long, bend as well.
+export const yields=(w,u)=>u.rank===4?bends(w.seed):u.rank===3&&/^6-/.test(w.seed)&&!u.breach&&!u.breakup.core;
 const {exp,sin,cos,sqrt,abs,hypot,min,max}=Math;
 const smooth=(x,a,b)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 
+// The same blow is through a shorter ship sooner. The shader has the same line.
+const paceOf=L=>L>200?1:200/L;
 // Slow down a finished breakup. Draws from a stream of its own.
 export function soften(u,r){
   const b=u.breakup,L=u.length,turn=r.range(-.6,.6)+(r()<.5?0:Math.PI);
   // Steel and shell yield. Glass hardly bends before it parts.
   const give=u.f.family===2?.3:1,far=.17*(.5+.5*give);
-  b.bent={tau:.9*L/120,give,fold:[cos(turn)*far,sin(turn)*far],row:-1};
+  const pace=paceOf(L);
+  b.bent={tau:.9*L/120,give,pace,fold:[cos(turn)*far,sin(turn)*far],row:-1};
   for(const g of b.parts){
     const old=g.start;
     // The front runs through the steel at about 1,100 m/s.
-    g.start=.42+g.center.distanceTo(b.source)*L*10/1100+r.range(0,.26);
+    g.start=.42/pace+g.center.distanceTo(b.source)*L*10/1100+r.range(0,.26)/pace;
     g.after+=g.start-old;
     ease(g,b,r);
   }
@@ -46,13 +51,13 @@ export function rips({cells,open},g){
 // The vertex shader below does the same sums.
 export function deform(b,g,p,age,out){
   let {x,y,z}=p;
-  const s=b.source,{fold:[foldY,foldZ],give}=b.bent;
+  const s=b.source,{fold:[foldY,foldZ],give,pace}=b.bent,time=age*pace;
   const dx=x-s.x,d=hypot(dx,y-s.y,z-s.z),r=hypot(y,z)+.004;
-  const swell=.058*exp(-d*d/.075)*(.8+.3*give*sin(x*43+y*31+s.z*50)*sin(z*37-x*19+y*23))*smooth(age-d*.55,-.05,1.05)*min(1,r/.03)/r;
+  const swell=.058*exp(-d*d/.075)*(.8+.3*give*sin(x*43+y*31+s.z*50)*sin(z*37-x*19+y*23))*smooth(time-d*.55,-.05,1.05)*min(1,r/.03)/r;
   y+=y*swell;z+=z*swell;
-  const fold=(sqrt(dx*dx+.008)-.0894)*smooth(age,.1,3.4);
+  const fold=(sqrt(dx*dx+.008)-.0894)*smooth(time,.1,3.4);
   y+=foldY*fold;z+=foldZ*fold;
-  const t=age-g.start;
+  const t=(age-g.start)*pace;
   if(t>0){
     const k=1-exp(-t/1.5),X=x-g.center.x,[bendY,bendZ,wring]=g.crook,a=wring*X*k,c=cos(a),n=sin(a);
     const oy=y-g.center.y,oz=z-g.center.z;
@@ -76,12 +81,13 @@ export const bendCode=`
 uniform sampler2D bends;
 vec3 deform(vec3 q,float age,vec4 crook,vec4 seat){
   vec3 p=q;
+  float L=length(instanceMatrix[0].xyz),pace=L>200.?1.:200./L,time=age*pace;
   float give=hitA.w;
   float d=distance(p,hitA.xyz),dx=p.x-hitA.x,r=length(p.yz)+.004;
-  float swell=.058*exp(-d*d/.075)*(.8+.3*give*sin(p.x*43.+p.y*31.+hitA.z*50.)*sin(p.z*37.-p.x*19.+p.y*23.))*smoothstep(-.05,1.05,age-d*.55)*min(1.,r/.03)/r;
+  float swell=.058*exp(-d*d/.075)*(.8+.3*give*sin(p.x*43.+p.y*31.+hitA.z*50.)*sin(p.z*37.-p.x*19.+p.y*23.))*smoothstep(-.05,1.05,time-d*.55)*min(1.,r/.03)/r;
   p.yz+=p.yz*swell;
-  p.yz+=hitB.xy*(sqrt(dx*dx+.008)-.0894)*smoothstep(.1,3.4,age);
-  float t=age-crook.w;
+  p.yz+=hitB.xy*(sqrt(dx*dx+.008)-.0894)*smoothstep(.1,3.4,time);
+  float t=(age-crook.w)*pace;
   if(t>0.){
     float k=1.-exp(-t/1.5),X=p.x-seat.x,a=crook.z*X*k,c=cos(a),n=sin(a),edge=0.;
     vec2 o=p.yz-seat.yz;

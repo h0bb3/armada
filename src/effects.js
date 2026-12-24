@@ -416,7 +416,9 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const heavy=!!u.breakup?.bent;
     // Glass parts early, so its fire has to clear sooner.
     const veil=heavy&&u.breakup.bent.give<1?.62:1;
-    const end=core?1.32:fuel?6.6:large?3.7:4.6;
+    // A shorter ship is through it sooner, and burning fuel must not hide it.
+    const brief=heavy&&u.rank===3;
+    const end=core?1.32:brief?(fuel?3.6:2.9):fuel?6.6:large?3.7:4.6;
     const f=clamp(time/end,0,1);
     const radius=L*(large?.34:2.35);
     const power=(1-f)**(2/veil);
@@ -454,9 +456,9 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
         if(large)w.onFlash?.('fireball',u,u.die+d.delay*(j?1.32:0),a);
       }
     }
-    const smokeLife=fuel?15:core?2.36:9;
+    const smokeLife=fuel&&!brief?15:core?2.36:9;
     if(time<smokeLife&&large){
-      for(let j=0;j<(fuel?22:12);j++){
+      for(let j=0;j<(fuel&&!brief?22:12);j++){
         const d=shards[(u.id+j)%shards.length];
         a.copy(p).addScaledVector(d.dir,radius*(1.14+time*.54));
         dot(a,radius*(.16+Math.sqrt(time)*.29)*d.power,core?smoke:soot,1,7,time/smokeLife,d.spin);

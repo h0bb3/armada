@@ -318,10 +318,13 @@ function buildTimeline(w,rand){
 // Give the heavy weapons a shot of their own inside the ordinary passages.
 // Runs after every draw from the camera stream: the shots around it keep the
 // movement they have always had, including where one is split in two.
+// How long the camera stays with a ship that falls. One that bends takes
+// longer to come apart.
+const watched=u=>u.failure==='core'?4.97:u.rank===3&&u.breakup?.bent?4.7:3.45;
 const showTime={driver:[2.2,3.3],arc:[1.15,2.5],vortex:[1.5,2.3],swarm:[-9,2.2],prism:[1.5,2.2],shard:[-9,2.3]};
 function showcase(w,segments,choices,view){
   const plain=new Set(['pass','duel','wide','dawn']),used=new Map();
-  const deaths=w.kills.filter(k=>k.rank>=3).map(k=>[k.die-2.9,k.die+(k.failure==='core'?5.1:3.6)]);
+  const deaths=w.kills.filter(k=>k.rank>=3).map(k=>[k.die-2.9,k.die+(k.failure==='core'?5.1:watched(k)+.15)]);
   const raids=(w.highlights??[]).map(h=>[h.t-.2,h.end+3.6]);
   const well=w.wells.find(f=>f.weapon);
   if(well)raids.push([well.t-2.4,well.t+7.4]);
@@ -658,7 +661,7 @@ export function director(w) {
     const flagship=fleet.ships[0],foe=enemy.ships[0];
     const narrow=clamp((1.32-camera.aspect)*1.02,0,1);
     let roll=opts.bank,fov=48;
-    const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+(m.failure==='core'?4.97:3.45));
+    const kill=w.kills.find(m=>m.rank>=3 && t>m.die-2.75 && t<m.die+watched(m));
     const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
     let mode=shot;
     if(t>=departStart){
@@ -870,9 +873,9 @@ export function director(w) {
     if(mode==='ram'||mode==='wreck')return 0; // clearRam has already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
-    // The last two shots of a 5- battle are already placed clear of hulls.
+    // The last two shots from 5- on are already placed clear of hulls.
     if(seg.sway)return 0;
-    const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;
+    const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+watched(s)):null;
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
     const final=mode==='fall'&&seg.shot==='end';
     const key=well?'gravity':final?'end':m?'fall'+m.id:mode+i;
@@ -880,7 +883,7 @@ export function director(w) {
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
     const a=well?well.t-2.199:final?seg.start:m?m.die-2.749:seg.start;
-    const b=well?well.t+7.25:final?seg.end:m?m.die+(m.failure==='core'?4.97:3.45):seg.end;
+    const b=well?well.t+7.25:final?seg.end:m?m.die+watched(m):seg.end;
     const barriers=[];
     for(let s=a;s<b;s+=.16){
       for(const u of w.ships)driftShip(u,s);

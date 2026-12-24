@@ -233,7 +233,7 @@ export function settle(u,w,r){
     const {box,center,n}=measure(w,s.ids),size=box.getSize(v());
     const body={id:id++,offset:v(),q:new Quaternion(),fall:g.fall,section:g,ids:s.ids,n,min:box.min,max:box.max,center,half:size.x*.5,wide:size.z*.5,high:size.y*.5,radius:size.length()*.5};
     launch(body,b,u.failure,r);
-    if(b.bent){body.start=g.start+r.range(0,.5);body.after+=body.start;ease(body,b,r);}
+    if(b.bent){body.start=g.start+r.range(0,.5)/b.bent.pace;body.after+=body.start;ease(body,b,r);}
     else body.start=Math.min(.95,Math.max(body.start,g.start));
     body.after=Math.max(body.after,body.start+.3);
     for(const i of s.ids)host[i]=body;

@@ -49,10 +49,11 @@ test('the classic look stays in a shared link, and wreckage collides in its batt
   assert.equal(battleLink('https://h0bb3.github.io/armada/?look=real','4-0000'),'https://h0bb3.github.io/armada/?seed=4-0000');
   assert.ok(crumbles('4-0000')&&careful('4-0000')&&stylePair('4-0000'));
   assert.ok(crumbles('5-0000')&&careful('5-0000')&&stylePair('5-0000'));
+  assert.ok(crumbles('6-0000')&&careful('6-0000')&&stylePair('6-0000'));
 });
 
 test('shared battles pin both sides of the draw, the glass colour and the traffic generation',()=>{
-  for(const seed of ['arcturus','foo3-0000','23-0000','3','3abc','6-0000']){
+  for(const seed of ['arcturus','foo3-0000','23-0000','3','3abc','7-0000']){
     assert.equal(stylePair(seed),null);
     assert.equal(careful(seed),false);
   }

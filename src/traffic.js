@@ -6,7 +6,7 @@ const {clamp,smoothstep}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 // around wrecks. The detours are worked out once, before anything aims at
 // the ships, and stored as a smooth curve per hull. Rendering, fire control
 // and the camera read the same curve, so a seek changes nothing.
-export const careful=seed=>/^[3-5]-/.test(seed);
+export const careful=seed=>/^[3-6]-/.test(seed);
 const knots=176; // one a second, from a second before to past timeEnd
 const wreckLife=16;
 
