@@ -97,3 +97,22 @@ test('the old look keeps its old housings',()=>{
   const w=makeWorld('vesper');
   for(const f of w.fleets){f.color=new Color(f.light);const m=design(w,f,3);assert.ok(m.thrusters.every(j=>!j.seat)&&m.solids.every(s=>!s.jet));}
 });
+
+test('the barrels of a grey carrier clear its hangar wells and launch tubes at every bearing',()=>{
+  const w=makeWorld('6-0047'),f=w.fleets.find(f=>f.family===0);f.color=new Color(f.light);
+  const model=design(w,f,4),at=model.geo.attributes.position,p=vec();
+  const guns=model.mounts.filter(m=>m[1]>0&&m[2]>=0);let seen=0;
+  for(let i=0;i<at.count;i++){
+    p.fromBufferAttribute(at,i);
+    if(p.y<.05||p.y>.09||p.z<.02||p.z>.0965||p.x<-.21||p.x>.5)continue;
+    seen++;
+    for(const [x,y,z] of guns){
+      const r=Math.hypot(p.x-x,p.z-z);
+      if(r<.05||r>.1||Math.abs(Math.atan2(p.z-z,p.x-x))>sweep.arc+.1)continue;
+      // A fitted hatch may stand a hair proud of the deck.
+      const under=y-.005-r*Math.tan(sweep.dip)+.004;
+      assert.ok(p.y<under,`${p.toArray().map(n=>n.toFixed(4))} reaches ${(p.y-under).toFixed(4)} into the sweep of the gun at ${x}, ${z.toFixed(3)}`);
+    }
+  }
+  assert.ok(seen>500);
+});
