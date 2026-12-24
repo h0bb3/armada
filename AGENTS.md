@@ -24,6 +24,11 @@ Pages läser /docs på main. Ändra src och kör bygget före commit. Ta med doc
 - `docs/wreckage/` på `main` är bara det färdiga bygget från den grenen, eftersom Pages läser `/docs` på `main`. Ändra det aldrig här. Bygget i `main` rör det inte. Det hämtas med `git checkout origin/wreckage -- docs/wreckage`.
 - `docs/wreckage/v0/` är den frysta första versionen som en video visar. Bygg inte om, flytta eller ändra den utan att Tobias bett om det.
 
+## Armada Fleet
+
+- Kortspelet Armada Fleet har en egen gren, `fleet`, med en egen kopia av motorn. Tobias bad om det den 24 december 2026. Koden, proven och besluten ligger där. Ändra inget i `main` för spelets skull.
+- `docs/fleet/` på `main` är bara det färdiga bygget från den grenen. Ändra det aldrig här. Bygget i `main` rör det inte. Det hämtas med `git checkout origin/fleet -- docs/fleet`.
+
 ## Scen och verifiering
 
 - En längdenhet motsvarar tio meter. Lokalt +X är fören, Y är uppåt. Slagets frö styr scen, skeppsformer, inflygning, eldgivning och reaktorhaverier. Händelser och rörelser samplas med stridstid så att tidshopp och olika bildfrekvenser ger samma utfall. Tobias vill ha en filmisk stil med en tydlig hyperrymdsankomst före striden. I den nuvarande mixen hörs bara ljud från scenen. Web Audio mixar medföljande effekter på plats.

@@ -2,6 +2,8 @@
 
 [Watch a battle](https://h0bb3.github.io/armada/) · [Return to Cygnus IV](https://h0bb3.github.io/armada/?seed=arcturus)
 
+[Armada Fleet](https://h0bb3.github.io/armada/fleet/) is a card game on the same engine: build a fleet, send it into battle, win new cards. It has [a branch of its own](https://github.com/h0bb3/armada/tree/fleet).
+
 [The Wreckage Remembers](https://h0bb3.github.io/armada/wreckage/) is a separate small game told from one of these battles, made by AI agents. It has [a branch of its own](https://github.com/h0bb3/armada/tree/wreckage).
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
