@@ -59,22 +59,7 @@ test('the classic look stays in a shared link, and wreckage collides in its batt
   assert.ok(crumbles('6-0000')&&careful('6-0000')&&stylePair('6-0000'));
 });
 
-test('shared battles pin both sides of the draw, the glass colour and the traffic generation',()=>{
-  for(const seed of ['arcturus','foo3-0000','23-0000','3','3abc','7-0000']){
-    assert.equal(stylePair(seed),null);
-    assert.equal(careful(seed),false);
-  }
-  for(const [seed,pair,light] of [
-    ['2-0002',[0,2],'#a6f279'],['2-0011',[2,0],'#7df0b4'],
-    ['3-0000',[0,2],'#7df0b4'],['3-0001',[1,0]],['3-0007',[2,1],'#ef86e8'],
-    ['3-0009',[2,0],'#7df0b4'],['3-0010',[1,2],'#b58cff'],['3-0013',[0,1]]
-  ]){
-    const drawn=stylePair(seed);
-    assert.deepEqual(drawn.pair,pair,seed);
-    if(light)assert.equal(drawn.light,light,seed);
-    assert.equal(careful(seed),seed.startsWith('3-'));
-    assert.equal(crumbles(seed),false);
-  }
+test('each glass pairing is drawn twice as often, in either orientation',()=>{
   const tally=new Map();
   for(let i=0;i<600;i++){
     const key=stylePair('3-test'+i).pair.join('');

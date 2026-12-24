@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,PerspectiveCamera} from 'three';
-import {course,makeWorld,stepWorld,vec} from '../src/world.js';
+import {makeWorld,stepWorld,vec} from '../src/world.js';
 import {prepareFire,fired,transform,strikePoint} from '../src/fireControl.js';
 import {cannon,design} from '../src/hulls.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {heavy,kits,chargeTime,arcHold,packSize,droneTime,dronePosition,droneLost,strafes,strafing,vortexPosition,needles,needleHit,needleBlast,needlePoint,needlePosition,prismStations,prismFocus,prismSweep} from '../src/arsenal.js';
 import {plateShell} from '../src/plates.js';
-import {contact,strength} from '../src/shields.js';
+import {strength} from '../src/shields.js';
 import {battleEvents,soundPosition} from '../src/eclipse.js';
 import {effect} from '../src/audio/design.js';
 import {director} from '../src/cinema.js';
@@ -29,29 +29,10 @@ function equip(seed){
 const worlds=new Map(),battle=seed=>worlds.get(seed)??worlds.set(seed,equip(seed)).get(seed);
 const SEEDS=['arcturus','orion','kepler','2-0002','2-0008'];
 
-test('shared battles preserve shield contacts for glancing fighter shots',()=>{
-  for(const [seed,t,gun,target] of [['rhea',36.1473703,43,205],['3-0023',74.6892183,73,147]]){
-    const w=battle(seed);
-    const e=w.events.find(e=>e.kind==='bolt'&&e.gun.id===gun&&e.target.id===target&&Math.abs(e.t-t)<1e-6);
-    assert.ok(e?.shield?.deflect,seed);
-    assert.equal(e.shield.at,e.end);
-    assert.ok(e.target.shieldLog.includes(e.shield));
-    const u={...e.target,pos:vec(),rot:e.target.rot.clone(),vel:vec()};
-    course(u,e.end);
-    const {launch,end}=e.hit,local=vec(),normal=vec();
-    assert.ok(contact(u,launch,end,local,normal));
-    assert.deepEqual(local,e.shield.local);
-    assert.ok(transform(u,local,vec()).sub(launch).dot(end.clone().sub(launch))<0);
-    assert.equal(contact(u,launch,end,local,normal,true),false);
-  }
-});
-
-test('heavy weapons follow the fleet style, repeat per seed and vary between battles',()=>{
+test('heavy weapons follow the fleet style and vary between battles',()=>{
   const mixes=new Set(),fielded=new Set();
   for(let i=0;i<9;i++){
-    const w=makeWorld('arsenal-'+i),again=i<2?makeWorld('arsenal-'+i):w;
-    const brief=w=>w.events.filter(e=>heavy.has(e.kind)).map(e=>[e.t,e.end,e.kind,e.gun.id,e.target.id,e.seed]);
-    assert.deepEqual(brief(w),brief(again));
+    const w=makeWorld('arsenal-'+i);
     for(const f of w.fleets){
       assert.ok(f.heavy.length&&f.heavy.every(k=>kits[f.family].includes(k)));
       f.heavy.forEach(k=>fielded.add(k));

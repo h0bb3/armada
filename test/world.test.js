@@ -15,7 +15,7 @@ function snapshot(w,t){
     w.ships.map(u=>u.pos.toArray()),w.fighters.filter(u=>t<u.die).map(u=>u.pos.toArray()),
     camera.position.toArray(),camera.quaternion.toArray(),w.events.map(e=>[e.t,e.target.id])];
 }
-test('a shared seed replays independently of frame skips',()=>{
+test('scrubbing to a moment shows the same as playing to it',()=>{
   const a=makeWorld('vesper'),b=makeWorld('vesper');
   for(let t=0;t<159;t+=.32)stepWorld(a,t);
   assert.deepEqual(snapshot(a,15),snapshot(b,15));

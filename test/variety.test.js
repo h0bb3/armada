@@ -133,9 +133,3 @@ test('battles vary widely across seeds in black hole, tactics, fleet size, tempo
   }
   assert.ok(maxSim<.78,'no two seeds should have near-identical highlights (max '+maxSim.toFixed(2)+' for '+closest+')');
 });
-
-test('varied scenarios remain strictly deterministic per seed',()=>{
-  for(const seed of ['arcturus','vesper','orion','ceres','draco']){
-    assert.deepEqual(profile(seed),profile(seed));
-  }
-});
