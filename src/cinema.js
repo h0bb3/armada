@@ -579,6 +579,40 @@ export function director(w) {
   // A phone camera stands farther away and meets other things, so wide and
   // upright screens each have their own view.
   const swayOf=(seg,narrow)=>seg.sway?.[narrow>.45?1:0];
+  const turned=new T.Quaternion();
+  // Go round a ship that falls until no large hull stands in front of it.
+  function clearFall(f){
+    const ship=f.ship,core=!!ship.breakup?.core,base=f.turn;
+    const make=()=>core?[[1,1],[-1,1],[1,1.9],[-1,1.9],[1,-1],[-1,-1]].map(([side,lift],i)=>({side,lift,turn:0,cost:i*.3})):
+      [0,.75,-.6,1.5,-1.35,2.3,-2.2,3.1].map((turn,i)=>({side:1,lift:1,turn,cost:turn===base?0:.4+i*.1}));
+    const sets=views.map(make);
+    for(let t=f.from+.01;t<f.to;t+=.3){
+      for(const u of w.ships)driftShip(u,t);
+      const near=w.ships.filter(u=>u!==ship&&u.rank>=2&&t<u.die+2&&t<u.depart);
+      const rocks=[];
+      for(const u of w.kills)if(t>u.die&&u.breakup)for(const g of u.breakup.parts){
+        const r=g.radius*u.length;
+        if(r>1.5&&!g.dead)rocks.push([sectionAt({gun:u,section:g},t,vec()),r]);
+      }
+      for(const [k,lens] of views.entries())for(const o of sets[k]){
+        f.view=[o,o];
+        if(compose(lens,t).mode!=='fall')continue;
+        // A torn section may drift past but not into the lens.
+        for(const [at,r] of rocks)if(at.distanceToSquared(p)<(r+3)**2)o.cost+=40;
+        for(const u of near){
+          const l=u.length;
+          turned.copy(u.rot).invert();
+          for(const s of [0,.15,.3,.45,.6,.75]){
+            ring.lerpVectors(p,look,s).sub(u.pos).applyQuaternion(turned);
+            // Close to the lens a hull covers more than its own width.
+            const room=(1-s)*ship.length*.12;
+            if(Math.abs(ring.x)<l*.54+room&&Math.abs(ring.z)<l*.22+room&&Math.abs(ring.y)<l*.13+room){o.cost+=s?1:4;break;}
+          }
+        }
+      }
+    }
+    f.view=sets.map(set=>set.reduce((a,b)=>b.cost<a.cost?b:a));
+  }
   function clearEnding(seg){
     const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0],fallen=w.fleets[1-w.winner].ships[0];
     // First one height for the whole shot: from the side unless something hits
@@ -657,21 +691,30 @@ export function director(w) {
     if(next.ship.rank<4&&last.to>die+.6)falls.splice(i--,1);
     else next.from=Math.max(next.from,last.to);
   }
+  // The view of an attack lasts until the next cut if that is close.
+  function afterRaid(raid){
+    const end=raid.end+3.5;
+    return cuts.find(c=>c>end&&c<end+1)??end;
+  }
   // An attack has a view of its own inside a shot, and some shots go first.
   const first=new Set(['ram','wreck','heavy','gravity','opening']);
-  const edges=[...cuts,...choices.flatMap(c=>c.raid?[c.raid.t,c.raid.end+3.5]:[])].sort((a,b)=>a-b);
+  const edges=[...cuts,...choices.flatMap(c=>c.raid?[c.raid.t,afterRaid(c.raid)]:[])].sort((a,b)=>a-b);
   falls.forEach((f,i)=>{
     if(f.ship.rank===4)return;
     const next=falls[i+1]?.from??Infinity;
     for(const c of edges)if(c>f.to&&c<f.to+1.2)f.to=c;
     if(next<f.to+1.2)f.to=next;
+    // Nor a scrap left over when a shot that goes first ends just before this one.
+    const late=cuts.findLastIndex(c=>c<f.to);
+    if(late>0&&first.has(shots[late-1])&&cuts[late]>f.ship.die&&f.to-cuts[late]<1)f.to=cuts[late];
     const before=edges.findLast(c=>c<f.from),over=cuts.findIndex(c=>c>f.from&&c<f.from+1);
     if(over>=0&&first.has(shots[over]))f.from=cuts[over];
     else if(f.from-before<1&&!(falls[i-1]?.to>before))f.from=before;
     // The same planet behind every death is dull.
     f.turn=[0,.75,-.6][i%3];
   });
-  const fall=t=>falls.find(f=>t>f.from&&t<f.to);
+  const fall=t=>falls.find(f=>t>=f.from&&t<f.to);
+  for(const f of falls)if(f.ship.rank<4)clearFall(f);
   for(const seg of segments){
     if(seg.shot==='ram')clearRam(seg);
     if(seg.shot==='wreck')clearWreck(seg);
@@ -812,7 +855,8 @@ export function director(w) {
       const ship=kill||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
       const len=ship.length*(1+.72*narrow);
-      const yaw=(.28+a*.085+(falling?.turn??0))*(ship.f.sign);
+      const angle=falling?.view?.[narrow>.5?1:0];
+      const yaw=(.28+a*.085+(angle?.turn??0))*(ship.f.sign);
       // A flagship that tears slowly stays together. Move in instead of back.
       const slow=!!ship.breakup?.bent,near=slow?1-.2*(1-narrow)*smoothstep(a,.7,3.6):1;
       p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
@@ -823,7 +867,7 @@ export function director(w) {
       if(ship.breakup?.core){
         // The reactor is embedded in the aft keel. View it broadside,
         // keeping the event horizon between the torn bow and engine bank.
-        onHull(ship,-.39+a*.068,.36+.085*Math.cos(a*.81),ship.f.sign*1.7,p);
+        onHull(ship,-.39+a*.068,(.36+.085*Math.cos(a*.81))*(angle?.lift??1),ship.f.sign*1.7*(angle?.side??1),p);
         p.sub(ship.pos).multiplyScalar(1+narrow*.87).add(ship.pos);
         onHull(ship,-.066-.1*smoothstep(a,-.42,2),0,0,look);
         fov=44+smoothstep(a,.12,3.8)*7;
@@ -834,7 +878,7 @@ export function director(w) {
         const [side,lift,reach]=swayOf(seg,narrow)??[1,1,1];
         p.addScaledVector(temp.set(-.39*side*reach,.24*lift,.46*reach),len*pan);
       }
-    }else if(opts.raid&&(shot==='system'||(t>=opts.raid.t&&t<opts.raid.end+3.5))){
+    }else if(opts.raid&&(shot==='system'||(t>=opts.raid.t&&t<afterRaid(opts.raid)))){
       const {target:ship,system}=opts.raid;
       const zone=ship.systems[system];
       const aft=system==='drive',guns=system==='guns',bridge=system==='command';

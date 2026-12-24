@@ -24,7 +24,7 @@ export function equip(seed){
 export function scraps(w,aspect,least=1){
   const d=director(w),camera=new PerspectiveCamera(50,aspect,.16,9000),last=vec(),found=[];
   const step=.04,times=new Set();
-  for(const u of w.kills)if(u.rank===3)for(let i=Math.floor((u.die-4)/step);i<(Math.min(u.die+7,170))/step;i++)times.add(i);
+  for(const u of w.kills)if(u.rank>=3)for(let i=Math.floor((u.die-4)/step);i<(Math.min(u.die+7,170))/step;i++)times.add(i);
   let before=-9,cut=null;
   for(const i of [...times].sort((a,b)=>a-b)){
     const t=i*step;
