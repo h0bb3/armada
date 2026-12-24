@@ -117,8 +117,8 @@ export function kinetic(yard,f,rank,r){
     yard.tube(.503,0,0,.008,.016,lamp,8);
   }
   function carrier(){
-    // Two launch pontoons under one long flight deck. The island stands to
-    // port, the runway to starboard.
+    // Two launch pontoons. The island stands to port, the open hangar wells
+    // and the launch tubes to starboard. No runway: nothing lands on wheels here.
     both(s=>{
       const z=.148;
       for(const h of [-1,1]){
@@ -137,13 +137,37 @@ export function kinetic(yard,f,rank,r){
       pod(-.375,0,s*.142,.045,.17);
       yard.engine(-.495,-.018,s*.052,.05,f.color);
     });
-    const deck=.066;
-    loft([[-.2,deck,.052,.01,.07],[-.17,deck,.052,.014,.084],[.4,deck-.012,.046,.013,.076],[.5,deck-.02,.04,.007,.05]],carbon,.5);
-    for(let i=0;i<13;i++){
-      const x=-.15+i*.046,y=deck+.0085-Math.max(0,x+.17)*.021;
-      both(s=>box(x,y,.05+s*.034,.012,.0018,.003,lamp));
-      if(i%2)box(x,y,.05,.026,.0014,.004,bright);
+    // Open wells, deep enough to keep their floors in shadow. The craft lie in
+    // cradles and lift straight out between the lit walls.
+    const mid=.052,floor=.066,rim=.087,pitch=.083;
+    box(.012,floor-.006,mid,pitch*5+.012,.012,.088,iron);
+    for(let i=0;i<=5;i++)box(-.1955+i*pitch,(floor+rim)/2,mid,.013,rim-floor,.088,i%5?steel:paint,.3);
+    for(let i=0;i<5;i++){
+      const x=-.154+i*pitch,shut=i===3;
+      both(s=>{
+        const z=mid+s*.039;
+        box(x,(floor+rim)/2-.001,z,pitch-.011,rim-floor-.002,.01,paint,.3);
+        if(shut)box(x,rim-.004,mid+s*.0172,pitch-.016,.005,.0325,mark);
+        else box(x,floor+.012,z-s*.0056,pitch-.022,.003,.0016,lamp);
+      });
+      if(shut)continue;
+      both(s=>box(x+s*(pitch/2-.0072),floor+.012,mid,.0016,.003,.05,lamp));
+      box(x,floor+.0005,mid,pitch-.016,.001,.066,shadow);
+      both(s=>box(x+s*.016,floor+.003,mid,.005,.006,.05,iron));
+      if(i===1)continue; // this one is out
+      loft([[x-.025,floor+.009,mid,.007,.012],[x,floor+.01,mid,.009,.013],[x+.029,floor+.009,mid,.002,.003]],bright,.6);
+      both(s=>loft([[x-.022,floor+.009,mid+s*.014,.002,.022],[x+.008,floor+.009,mid+s*.006,.002,.006]],i?steel:mark,.5,4));
+      box(x-.018,floor+.0145,mid,.014,.008,.0015,steel);box(x-.0258,floor+.009,mid,.0014,.004,.008,lamp);
     }
+    // An armoured trunk feeds two tubes that fire over the bow.
+    loft([[.216,.066,mid,.03,.07],[.26,.054,mid,.024,.06],[.35,.05,mid,.026,.066]],iron,.6);
+    for(let i=0;i<5;i++)box(.232+i*.024,.075-i*.0036,mid,.015,.008,.064,i===2?mark:i%2?steel:paint,.4);
+    for(const z of [.03,.072]){
+      yard.tube(.415,.048,z,.15,.03,steel,10);
+      for(let i=0;i<4;i++)yard.tube(.356+i*.04,.048,z,.012,.038,i===3?mark:iron,10);
+      yard.tube(.4915,.048,z,.003,.027,lamp,10);yard.tube(.4935,.048,z,.003,.021,shadow,10);
+    }
+    box(.42,.036,mid-.012,.12,.014,.05,iron,.5);
     box(.507,-.004,0,.012,.03,.05,shadow,.5);
   }
 
