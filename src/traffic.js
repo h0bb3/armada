@@ -2,11 +2,11 @@ import {MathUtils,Vector3} from 'three';
 import {course,timeEnd} from './world.js';
 const {clamp,smoothstep}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
-// Ships of battles marked "3-" or "4-" plan their courses around each other and
+// Ships of battles marked "3-" to "5-" plan their courses around each other and
 // around wrecks. The detours are worked out once, before anything aims at
 // the ships, and stored as a smooth curve per hull. Rendering, fire control
 // and the camera read the same curve, so a seek changes nothing.
-export const careful=seed=>/^[34]-/.test(seed);
+export const careful=seed=>/^[3-5]-/.test(seed);
 const knots=176; // one a second, from a second before to past timeEnd
 const wreckLife=16;
 

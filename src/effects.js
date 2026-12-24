@@ -1,3 +1,4 @@
+import {carried} from './bend.js';
 import * as T from 'three';
 import {instanceUpload} from './instances.js';
 import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
@@ -248,7 +249,8 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const {point,n,delay,seed,size}=breach,dt=age-delay;
     if(dt<0||dt>2.42)return;
     const L=u.length*size;
-    nozzle.copy(point).applyQuaternion(g.q).add(g.offset);
+    if(breaking)carried(u,g,point,age,nozzle);
+    else nozzle.copy(point).applyQuaternion(g.q).add(g.offset);
     transform(u,nozzle,nozzle);
     jet.copy(n).applyQuaternion(g.q).applyQuaternion(u.rot);
     const power=(1-dt/2.42)**2;
@@ -351,7 +353,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       }
       if(removed(u,g.fire,u.die+age))continue;
       if(seat.dead)continue;
-      nozzle.copy(g.fire).applyQuaternion(seat.q).add(seat.offset).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
+      carried(u,seat,g.fire,age,nozzle).multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
       jet.copy(g.jet).applyQuaternion(seat.q).applyQuaternion(u.rot);
       const sec=age-g.start;
       if(sec<.87&&!swallowed(u,g.fire,u.die+g.start)){
@@ -404,6 +406,8 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const p=u.pos,L=u.length,large=u.rank>0;
     const rate=large?1:3.4,time=age*rate;
     const core=u.failure==='core',fuel=u.failure==='fuel',drive=u.failure==='drive';
+    // Leave the swelling hull in sight behind the fire.
+    const heavy=!!u.breakup?.bent;
     const end=core?1.32:fuel?6.6:large?3.7:4.6;
     const f=clamp(time/end,0,1);
     const radius=L*(large?.34:2.35);
@@ -423,9 +427,9 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       if(large)fireballOrigin(u,origin);
       else origin.copy(p);
       const surge=large?.48*(1-Math.exp(-Math.max(0,time-.056)*13))*Math.exp(-time*.9):0;
-      const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:1);
-      dot(origin,size*2.28,core?ice:fuel?ember:gold,power*.89);
-      dot(origin,size,core?ice:white,power*1.45,1,f,u.id);
+      const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:heavy?.66:1);
+      dot(origin,size*2.28,core?ice:fuel?ember:gold,power*.89*(heavy?.45:1));
+      dot(origin,size,core?ice:white,power*1.45*(heavy?.7:1),1,f,u.id);
       if(time<1.6){
         const shock=core?1-smoothstep(time,0,1.24):Math.sqrt(time+.01);
         if(!large)dot(origin,radius*2.73*shock,white,(1-time/1.6)**2*.67,2);

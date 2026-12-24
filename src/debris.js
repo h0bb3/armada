@@ -4,12 +4,12 @@ import {movePart} from './fracture.js';
 import {ballast,lattice} from './ballast.js';
 const {clamp}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
-// Battles marked "4-": the large sections of a wreck have weight. They knock
+// Battles marked "4-" and up: the large sections of a wreck have weight. They knock
 // into each other and into ships that are still flying. The whole course of
 // events is worked out once, in time order, and kept as a few changes of
 // velocity and spin per section. movePart() stays a function of time alone,
 // so a seek, the camera and the fighters all see the same collision.
-export const crumbles=seed=>/^4-/.test(seed);
+export const crumbles=seed=>/^[45]-/.test(seed);
 const step=.25,heavy=4.6,smallest=2.1,bounce=.28,grip=.22,fastest=1.15,quickest=1.5;
 
 // Balls that fill the measured volume of the hull, from tools/ballast.mjs.

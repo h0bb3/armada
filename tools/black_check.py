@@ -12,7 +12,7 @@ from PIL import Image
 
 from capture import launch, sync_playwright
 
-SEEDS = ('4-0000', '4-0001', '4-0003', '4-0005', '4-0008', 'vesper')
+SEEDS = ('4-0000', '4-0001', '4-0003', '4-0005', '4-0008', '5-0011', '5-0005', 'vesper')
 
 
 def main():

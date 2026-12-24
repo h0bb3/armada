@@ -65,8 +65,9 @@ def main():
     parser.add_argument('--url', default='http://127.0.0.1:8765/')
     parser.add_argument('--fleets', action='store_true', help='cycle all three current fleet pairs')
     parser.add_argument('--prepare', action='store_true', help='use a worker plan for every switch')
+    parser.add_argument('--seeds', nargs='+', help='cycle these battles instead')
     args = parser.parse_args()
-    seeds = FLEET_PAIRS if args.fleets else SEEDS
+    seeds = args.seeds or (FLEET_PAIRS if args.fleets else SEEDS)
     out = Path('review/webgl-fleets.json' if args.fleets else 'review/webgl-soak.json')
     out.parent.mkdir(exist_ok=True)
     report = {'samples': [], 'errors': [], 'prepare': args.prepare}

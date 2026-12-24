@@ -1,3 +1,4 @@
+import {ease,rips} from './bend.js';
 import {Vector3,Quaternion,Box3} from 'three';
 import {zoneAt,zones,launch} from './fracture.js';
 import {openingTime,looseAt} from './breach.js';
@@ -232,11 +233,14 @@ export function settle(u,w,r){
     const {box,center,n}=measure(w,s.ids),size=box.getSize(v());
     const body={id:id++,offset:v(),q:new Quaternion(),fall:g.fall,section:g,ids:s.ids,n,min:box.min,max:box.max,center,half:size.x*.5,wide:size.z*.5,high:size.y*.5,radius:size.length()*.5};
     launch(body,b,u.failure,r);
-    body.start=Math.min(.95,Math.max(body.start,g.start));body.after=Math.max(body.after,body.start+.3);
+    if(b.bent){body.start=g.start+r.range(0,.5);body.after+=body.start;ease(body,b,r);}
+    else body.start=Math.min(.95,Math.max(body.start,g.start));
+    body.after=Math.max(body.after,body.start+.3);
     for(const i of s.ids)host[i]=body;
     bodies.push(body);
   }
   b.host=host;b.at=w.at;b.pieces=w.pieces;b.loose=bodies;
+  if(b.bent)for(const g of new Set(host))g.rips=rips(b,g);
   // Fires and vents stay on the plating they came from.
   for(const g of b.parts){
     g.fireBody=bodyAt(u,g.fire);

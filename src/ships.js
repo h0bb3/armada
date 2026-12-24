@@ -9,6 +9,7 @@ import {layGun} from './fireControl.js';
 import {removed,looseAt,cutRadius,bindRim,openingTime} from './breach.js';
 import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
+import {carried,refine} from './bend.js';
 
 export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
@@ -22,7 +23,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     return visible(p,(g.radius+.17)*frame.length);
   }
   // Which plates hang together is worked out for the realistic look only.
-  const shedding=[];
+  const shedding=[],bent=[];
   if(real){
     w.kills.forEach((u,i)=>u.row=i);
     for(const u of w.ships)if(u.breach&&u.breach.time<u.die)shedding.push(u);
@@ -38,14 +39,14 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   w.ships.forEach((s,i)=>s.slot=i);
   const key=w.sun.clone().add(vec(-.29,.87,.23)).normalize();
   const {starColor,ambient,bounce,planet,limb}=w.light;
-  const common={pieces:{value:real?null:table(w.ships.length)},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
+  const common={bends:{value:null},pieces:{value:real?null:table(w.ships.length)},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
     starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
     screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},
     ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around}}};
-  function batch(f,model,capacity,shadow,small){
-    const attrs={},look=real&&{make:makes[f.family],seam:seams[f.family],shade:shadow&&shade(renderer,model,real.small)};
-    if(real&&f.family===1)soften(model.geo,.95);
+  function batch(f,model,capacity,shadow,small,look=real&&{make:makes[f.family],seam:seams[f.family],shade:shadow&&shade(renderer,model,real.small)}){
+    const attrs={};
+    if(real&&f.family===1&&!model.fine)soften(model.geo,.95);
     for(const key of ['wreck','state','hitA','hitB','cavity']){
       const stride=key==='wreck'?1:4;
       const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
@@ -55,7 +56,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     const mesh=new T.InstancedMesh(model.geo,mat,capacity);
     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(mesh);
-    return {mesh,attrs,shadow,model,shade:look?.shade,upload:instanceUpload(mesh,[mesh.instanceMatrix,...Object.values(attrs)])};
+    return {mesh,attrs,shadow,model,shade:look?.shade,look,upload:instanceUpload(mesh,[mesh.instanceMatrix,...Object.values(attrs)])};
   }
   for(const f of w.fleets){
     f.color=new T.Color(f.light);if(real)muted(f.color);
@@ -104,10 +105,22 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           }
           if(u.breakup)settle(u,welded,random(w.seed+'/pieces/'+u.id));
         }
+        const heavy=units.filter(u=>u.breakup?.bent);
+        if(heavy.length){
+          // Only the wreck needs plating that can bend. The living ships of
+          // the class share the light hull.
+          const whole=batches.at(-1),fine={...model,fine:true,geo:refine(model.geo,real.small?.06:.042)};
+          for(const u of heavy){u.breakup.bent.row=bent.length;bent.push(u);}
+          batches.push({...batch(f,fine,heavy.length,shadow,false,whole.look),units:heavy,distant:false,wrecks:true});
+        }
       }
     }
   }
   if(real)common.pieces.value=table(w.kills.length+shedding.length||1);
+  // How each body of a bent wreck is bent never changes.
+  const creases=new T.DataTexture(new Float32Array(2*columns*Math.max(1,bent.length)*4),2*columns,Math.max(1,bent.length),T.RGBAFormat,T.FloatType);
+  bent.forEach((u,row)=>u.breakup.host.forEach((g,i)=>creases.image.data.set([...g.crook,g.start,...g.center.toArray(),g.rips],(row*columns+i)*8)));
+  creases.needsUpdate=true;common.bends.value=creases;
   function submit(b,u,position,q,age,t=0,half=0,row=u.slot||0){
     const i=b.mesh.count++;
     b.mesh.setMatrixAt(i,matrix.compose(position,q,scale.setScalar(u.length)));
@@ -129,6 +142,11 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         attr.setXYZW(i,x,y,z,strike.heat);
       }else attr.setXYZW(i,0,0,0,-1);
     }
+    if(b.wrecks){
+      const {source,bent,layout}=u.breakup;
+      b.attrs.hitA.setXYZW(i,source.x,source.y,source.z,bent.give);
+      b.attrs.hitB.setXYZW(i,...bent.fold,layout.slope,bent.row);
+    }
   }
   function upload(b){
     b.upload(b.mesh.count);
@@ -144,14 +162,14 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           for(let i=0;i<host.length;i++){
             const g=host[i],offset=(u.row*columns+i)*8;
             g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
-            records[offset+7]=g.dead||u.loose?.host[i]?-1:open[u.breakup.pieces[i].cell]+(core?128:0)+g.start;
+            records[offset+7]=g.dead||u.loose?.host[i]?-1:open[u.breakup.pieces[i].cell]+(core?128:0)+(u.breakup.bent?0:g.start);
           }
           continue;
         }
         for(let i=0;i<zones;i++){
           const g=cells[i],offset=(u.slot*zones+i)*8;
           g.q.toArray(records,offset);g.offset.toArray(records,offset+4);
-          records[offset+7]=g.dead?-1:open[i]+(core?128:0)+g.start;
+          records[offset+7]=g.dead?-1:open[i]+(core?128:0)+Math.min(.99,g.start);
         }
       }
       for(const {loose,looseRow} of shedding)if(loose&&t>=loose.from)loose.host.forEach((g,i)=>{
@@ -171,7 +189,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         for(const u of b.units){
           const age=Math.max(0,t-u.die),free=u.loose&&t>=u.loose.from?u.loose:null;
           const row=real?free?u.looseRow:-1:u.slot;
-          if(free&&free.list.some(g=>shows(g,free))){submit(b,u,free.pos,free.rot,0,t,2,row);damaged=true;}
+          if(free&&!b.wrecks&&free.list.some(g=>shows(g,free))){submit(b,u,free.pos,free.rot,0,t,2,row);damaged=true;}
           if(t>u.depart+warpDuration)continue;
           if(!u.rank){
             if(t<u.arrive||age>0)continue;
@@ -180,7 +198,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           }else if(t<u.arrive-warpDuration)continue;
           const cut=u.breach,severed=cut?.bow&&t>=cut.time+openingTime;
           // The bow is inert long before the remaining magazine detonates.
-          if(severed&&visible(cut.bow.pos,u.length*.69)){
+          if(severed&&!b.wrecks&&visible(cut.bow.pos,u.length*.69)){
             submit(b,u,cut.bow.pos,cut.bow.rot,0,t,1,row);
             damaged=true;
           }
@@ -188,12 +206,19 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           p.copy(u.pos);
           if(t<u.arrive||t>u.depart)p.add(offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot));
           if(age===0&&!visible(p,u.length*.69))continue;
+          // The finer hull takes over at the blast.
+          if(real&&u.breakup?.bent&&age>0!==!!b.wrecks)continue;
           submit(b,u,p,u.rot,age,t,severed?-1:0,real&&age>0?u.row:row);
           if(age>0||cut&&t>=cut.time)damaged=true;
         }
         // Bent plates and cavity walls follow the last solid. An intact
         // batch can omit the whole tail before the vertex shader runs.
         if(b.shadow)b.mesh.geometry.setDrawRange(0,damaged?Infinity:b.model.solids.at(-1).end);
+        // Send the finer hull to the graphics card before it is needed.
+        if(b.wrecks&&!b.sent){
+          b.sent=true;
+          if(!b.mesh.count){b.mesh.count=1;b.mesh.setMatrixAt(0,matrix.makeScale(0,0,0));b.attrs.wreck.setX(0,0);}
+        }
         upload(b);
       }
       for(const group of guns){
@@ -212,7 +237,8 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
             else if(plate||t>u.die){
               const base=u.model.pivots[i],piece=plate??bodyAt(u,base),frame=plate?u.loose:u;
               if(piece.dead)continue;
-              p.copy(base).applyQuaternion(piece.q).add(piece.offset).multiplyScalar(u.length).applyQuaternion(frame.rot).add(frame.pos);
+              if(plate)p.copy(base).applyQuaternion(piece.q).add(piece.offset);else carried(u,piece,base,t-u.die,p);
+              p.multiplyScalar(u.length).applyQuaternion(frame.rot).add(frame.pos);
               rot.copy(frame.rot).multiply(piece.q);
               racePoint.copy(p);
               if(gun){
@@ -242,7 +268,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       }
     },
     dispose(){
-      transforms.dispose();
+      transforms.dispose();creases.dispose();
       const turretBatches=guns.flatMap(g=>g.all);
       for(const {mesh,shadow,shade} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();shade?.target.dispose();

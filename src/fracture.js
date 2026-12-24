@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,MathUtils} from 'three';
 import {styles} from './styles.js';
+import {heave} from './bend.js';
 const v=(x,y,z)=>new Vector3(x,y,z);
 const {smoothstep}=MathUtils;
 export const zones=20;
@@ -269,10 +270,12 @@ export function movePart(g,age){
   const shock=1-Math.exp(-t*15);
   const kick=shock*1.02+t*.36;
   const second=Math.max(0,age-g.after);
-  const vent=g.impulse*(1-Math.exp(-second*8)+second*.34);
-  g.q.setFromAxisAngle(g.axis,g.spin*(shock*.65+t*.85));
+  // A flagship is too heavy to jump. It leans, then drifts (bend.js).
+  const way=g.tau?heave(t,g.tau):0;
+  const vent=g.impulse*(g.tau?heave(second,g.tau):1-Math.exp(-second*8)+second*.34);
+  g.q.setFromAxisAngle(g.axis,g.spin*(g.tau?way:shock*.65+t*.85));
   if(vent)g.q.multiply(g.twist.setFromAxisAngle(g.jet,vent*2.8));
-  pivot.copy(g.center).addScaledVector(g.drift,kick).addScaledVector(g.jet,vent);
+  pivot.copy(g.center).addScaledVector(g.drift,g.tau?way:kick).addScaledVector(g.jet,vent);
   if(g.warped){
     if(g.fall){
       const f=smoothstep(t,.38,g.duration);

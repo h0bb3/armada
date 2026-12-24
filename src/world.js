@@ -5,6 +5,7 @@ import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
 import {careful,lean,sway,traffic} from './traffic.js';
 import {aftermath} from './aftermath.js';
+import {bends,soften} from './bend.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
@@ -37,7 +38,7 @@ const hot=['#ff9b60','#ed805d','#ffb46f','#ff7654','#f0844f'];
 const glass=['#b58cff','#7df0b4','#ef86e8','#a6f279','#8f9bff'];
 // Links from before the third fleet keep their two styles. New battles carry
 // a mark in the seed and draw their pair from all three.
-const marked=/^[2-4]-/;
+const marked=/^[2-5]-/;
 export function stylePair(seed){
   if(!marked.test(seed))return null;
   const c=random(seed+'/styles'),pair=c.pick([[0,1],[0,2],[0,2],[1,2],[1,2]]);
@@ -973,6 +974,8 @@ function setupFailures(w){
       makeFracture(u,random(w.seed+'/break/'+u.id));
     }
   }
+  // The flagship is the one ship that is large enough to fail slowly.
+  if(bends(w.seed))for(const u of w.kills)if(u.rank===4)soften(u,random(w.seed+'/bend/'+u.id));
   // Guarantee at least one core collapse when an eligible battleship kill exists (68% of battles).
   if(!w.wells.length&&r()<.68){
     const cand=w.kills.find(u=>u.rank===3&&u!==w.gravityTarget&&!u.breach&&!u.chainFailure&&!w.breachedRanks.has(u.f.side+':'+u.rank));

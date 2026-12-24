@@ -6,6 +6,7 @@ import {removed,swallowed} from './breach.js';
 import {rimSeat} from './pieces.js';
 import {poolOf,pools} from './audio/design.js';
 import {burns,jetPoint} from './helm.js';
+import {carried} from './bend.js';
 
 // Index the resolved simulation once, after prepareFire. Never sample shots
 // by probability or leave a minimum gap between unrelated events.
@@ -183,8 +184,8 @@ export function soundPosition(cue,out,t=cue.t){
   if(cue.position)return cue.position;
   if(cue.field)return cue.field.p;
   if(point){
-    out.copy(point);
-    if(part)out.applyQuaternion(part.q).add(part.offset);
+    if(part&&!cue.hull)carried(u,part,point,t-u.die,out);
+    else{out.copy(point);if(part)out.applyQuaternion(part.q).add(part.offset);}
     return transform(cue.hull??u,out,out);
   }
   switch(kind){

@@ -715,9 +715,11 @@ export function director(w) {
       const a=t-ship.die;
       const len=ship.length*(1+.72*narrow);
       const yaw=(.28+a*.085)*(ship.f.sign);
-      p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).add(ship.pos);
+      // A flagship that tears slowly stays together. Move in instead of back.
+      const slow=!!ship.breakup?.bent,near=slow?1-.2*smoothstep(a,.7,3.6):1;
+      p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
       look.copy(ship.pos);
-      fov=43+clamp(a,0,8)*2.7;
+      fov=43+clamp(a,0,8)*(slow?1.5:2.7);
       roll=.057;mode='fall';
       if(ship.breakup?.core){
         // The reactor is embedded in the aft keel. View it broadside,
@@ -726,9 +728,9 @@ export function director(w) {
         p.sub(ship.pos).multiplyScalar(1+narrow*.87).add(ship.pos);
         onHull(ship,-.066-.1*smoothstep(a,-.42,2),0,0,look);
         fov=44+smoothstep(a,.12,3.8)*7;
-      }else if(a>3.45){
+      }else if(a>(slow?6.2:3.45)){
         const winner=w.fleets[w.winner].ships[0];
-        const pan=smoothstep(a,3.45,12);
+        const pan=smoothstep(a,slow?6.2:3.45,12);
         look.lerp(winner.pos,pan*.88);
         p.addScaledVector(temp.set(-.39,.24,.46),len*pan);
       }

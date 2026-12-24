@@ -2,6 +2,7 @@ import * as T from 'three';
 import {vec,random} from './world.js';
 import {noiseCode} from './sky.js';
 import {openingTime} from './breach.js';
+import {bendCode} from './bend.js';
 import {realHead,realBody,realLamp,realVertex} from './realism.js';
 
 // Tileable painted alloy. The atlas stores panel height, metal brightness,
@@ -68,6 +69,7 @@ varying vec4 scarsA,scarsB;
 varying vec4 cut;
 varying vec3 breachInfo;
 varying float internalFace,lip;
+${bendCode}
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
@@ -102,8 +104,18 @@ void main(){
       gl_Position=vec4(0.,0.,2.,1.);return;
     }
     float age=wreck-fract(shift.w);
-    float fold=smoothstep(-.04,.29,age);
-    p.y+=sin(10.*p.x-.65)*.012*fold;
+    bool heavy=hitB.w>=0.;
+    if(heavy){
+      vec4 crook=texelFetch(bends,ivec2(tile.x,int(hitB.w)),0),seat=texelFetch(bends,ivec2(tile.x+1,int(hitB.w)),0);
+      // Three points of the surface give its new slope.
+      vec3 side=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.))),up=cross(n,side);
+      p=deform(position,wreck,crook,seat);
+      n=normalize(cross(deform(position+side*.002,wreck,crook,seat)-p,deform(position+up*.002,wreck,crook,seat)-p));
+      age=(wreck-crook.w)*.3;
+    }else{
+      float fold=smoothstep(-.04,.29,age);
+      p.y+=sin(10.*p.x-.65)*.012*fold;
+    }
     if((int(tear.w)&seams)!=0){
       // Low frequency torsion, then individual teeth. Model-space phase
       // keeps the cap, outer plating and neighbouring triangles stitched.
