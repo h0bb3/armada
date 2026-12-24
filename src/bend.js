@@ -1,5 +1,7 @@
-import {BufferAttribute,BufferGeometry} from 'three';
+import {BufferAttribute,BufferGeometry,Vector3} from 'three';
 import {random} from './world.js';
+import {strained} from './strain.js';
+const bowed=new Vector3();
 
 // The flagship and the ships of the line are too large to pop into boxes. The
 // skin swells between the frames, the keel folds, the sections let go one after the other as the blast reaches them, gather way
@@ -72,7 +74,8 @@ export function deform(b,g,p,age,out){
 // A point of the hull on its way with the body that carries it.
 export function carried(u,g,p,age,out){
   const b=u.breakup;
-  if(b?.bent&&g.crook)deform(b,g,p,age,out);else out.copy(p);
+  strained(u,p.x,p.y,p.z,bowed);
+  if(b?.bent&&g.crook)deform(b,g,bowed,age,out);else out.copy(bowed);
   return out.applyQuaternion(g.q).add(g.offset);
 }
 // hitA holds the source and how far the hull yields, hitB the fold and the row. A wreck has no use for

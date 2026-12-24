@@ -143,12 +143,12 @@ function fighter(yard,f,distant,bomber=false){
   }
   if(!distant)loft([[-.154,.071,0,.047,.089],[.025,.086,0,.115,.126],[.258,.037,0,.034,.054]],shadow,.52);
 }
-export function design(w,f,rank,distant=false,bomber=false,real=false){
+export function design(w,f,rank,distant=false,bomber=false,real=false,medic=false){
   const yard=new Yard(rank?bulkheads(f,rank):null,rank>=3?.009:.016),r=random(w.seed+'/yard/'+f.side+'/'+rank);
   yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
   yard.sections=[];
   if(!rank)fighter(yard,f,distant,bomber);
-  else [kinetic,organic,lithic][f.family](yard,f,rank,r);
+  else [kinetic,organic,lithic][f.family](yard,f,rank,r,medic);
   // Links that open in the old look keep its plain housings.
   if(rank)real?fitJets(yard,f,rank,f.color,real!=='small'):fitThrusters(yard,f,rank);
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));

@@ -1,3 +1,4 @@
+import {strained} from './strain.js';
 import * as T from 'three';
 import {styles} from './styles.js';
 import {vec,course,driftShip,fly,clamp,smoothstep,eventIndex} from './world.js';
@@ -33,7 +34,7 @@ export function missilePosition(e,start,end,frac,p,j){
   return p;
 }
 export function transform(u,point,out){
-  return out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  return strained(u,point.x,point.y,point.z,out).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
 function pose(u,t){
   const copy={...u,vel:vec(),pos:vec(),rot:new T.Quaternion()};

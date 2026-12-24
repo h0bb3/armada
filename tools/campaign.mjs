@@ -27,7 +27,7 @@ function build(g){
   for(let i=0;i<14&&top<.95;i++){clear(g);fill(g);const o=odds(R.fleet(g),R.enemy(g),14);if(o>top){top=o;best=snap(g);}}
   back(g,best);
 }
-const tries=campaign.map(()=>[]),first=campaign.map(()=>[]),length=campaign.map(()=>[]),fielded=campaign.map(()=>[]);
+const tries=campaign.map(()=>[]),first=campaign.map(()=>[]),length=campaign.map(()=>[]),fielded=campaign.map(()=>[]),bills=campaign.map(()=>[]),hurts=campaign.map(()=>[]);
 for(let p=0;p<players;p++){
   const g=R.fresh();
   for(let n=0;n<last;n++){
@@ -37,8 +37,10 @@ for(let p=0;p<players;p++){
       const mine=R.fleet(g);
       if(tried===1)first[n].push(odds(mine,R.enemy(g),20));
       const r=fight(mine,R.enemy(g));length[n].push(r.t);
-      const won=r.winner===0;
-      g.scrap+=R.spoils(n,won);
+      const won=r.winner===0,gain=R.spoils(n,won);
+      g.scrap+=gain;R.wear(g,r.units,gain);
+      bills[n].push(R.bill(g)/gain);hurts[n].push(R.broken(g).length);
+      if(!process.env.NOFIX)for(const c of R.broken(g))R.repair(g,c);
       if(won){
         const w=R.rewards(g,n);
         for(const list of w.picks)R.give(g,pick(list),w.level);
@@ -60,4 +62,4 @@ for(let p=0;p<players;p++){
 if(process.argv[5]){console.log(JSON.stringify(first.map(l=>l.reduce((a,b)=>a+b,0)/l.length)));process.exit();}
 const mean=l=>l.reduce((a,b)=>a+b,0)/l.length,q=(l,p)=>[...l].sort((a,b)=>a-b)[Math.floor(p*(l.length-1))];
 campaign.slice(0,last).forEach((c,n)=>tries[n].length&&console.log(String(n+1).padStart(2),c.name.padEnd(15),'first try',(100*mean(first[n])).toFixed(0).padStart(3)+'%',
-  ' tries',mean(tries[n]).toFixed(1).padStart(4),'max',Math.max(...tries[n]),' seconds',q(length[n],.1).toFixed(0)+'–'+q(length[n],.5).toFixed(0)+'–'+q(length[n],.9).toFixed(0),' reached',tries[n].length,' spread',[0,.1,.35,.65,.9].map((a,i)=>first[n].filter(x=>x>=a&&x<([.1,.35,.65,.9,2][i])).length).join('/')));
+  ' tries',mean(tries[n]).toFixed(1).padStart(4),'max',Math.max(...tries[n]),' seconds',q(length[n],.1).toFixed(0)+'–'+q(length[n],.5).toFixed(0)+'–'+q(length[n],.9).toFixed(0),' reached',tries[n].length,' hurt',mean(hurts[n]).toFixed(1),'bill',(100*mean(bills[n])).toFixed(0)+'%',' spread',[0,.1,.35,.65,.9].map((a,i)=>first[n].filter(x=>x>=a&&x<([.1,.35,.65,.9,2][i])).length).join('/')));

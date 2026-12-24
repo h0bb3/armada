@@ -1078,6 +1078,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   }
   // Armada Fleet: the ships that help each other are tied together, and the
   // tie lights up when it does something.
+  const mendHot=new T.Color(.35,1,.55);
   const ties={shield:new T.Color(.1,.62,1),repair:new T.Color(.1,.95,.38),cover:new T.Color(1,.56,.12),hangar:new T.Color(.6,.3,1)};
   // Two links between the same ships take different ways, or their colours mix.
   const lifts={shield:.17,repair:-.13,cover:.03};let lift=0;
@@ -1093,6 +1094,36 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     // Light runs from the ship that gives to the ship that gets.
     for(let i=0;i<3;i++)dot(bow((t*.45+i/3)%1,a),2.6,c,mine*1.1*join);
     if(heat)dot(bow(Math.min(1,age/.35),a),5.5+heat*3,c,mine*2.4*heat);
+  }
+  // Drones from the repair ship fly to a hurt ship, crawl along its hull and
+  // weld, with two beams to light the work.
+  function weld(e,t){
+    const u=e.to,m=e.from;
+    if(t<e.t||t>e.until+.5||t>=u.die||t>=m.die)return;
+    const age=t-e.t,on=smoothstep(age,.25,.6)*(1-smoothstep(t,e.until-.1,e.until+.3)),c=ties.repair,green=mendHot;
+    for(let j=0;j<2;j++){
+      onHull(m,.5,.01,j?.075:-.075,a);
+      const x=.36*Math.sin(t*1.3+j*2.6+u.id),z=.05*Math.sin(t*2.1+j*3.3);
+      onHull(u,x,.05,z,b);
+      const beat=.75+.25*Math.sin(t*41+j*2);
+      line(a,b,1.5,c,2.1*on*beat,1);line(a,b,.55,white,1.5*on*beat,1);
+      dot(b,u.length*.075,c,1.6*on*beat);
+    }
+    for(let i=0;i<6;i++){
+      const go=smoothstep(age,i*.05,.55+i*.05)*(1-smoothstep(t,e.until-.15+i*.03,e.until+.4)),q=t*(.55+.07*i)+i*1.05;
+      onHull(m,.28,.06,i%2?.03:-.03,a);
+      onHull(u,.42*Math.sin(q*1.3+i),.085+.03*Math.sin(q*3),.13*Math.cos(q+i*2),b);
+      from.lerpVectors(a,b,go);from.y+=Math.sin(go*Math.PI)*14;
+      if(go<=0)continue;
+      dot(from,3.2,green,1.8);dot(from,1.5,white,2.4);
+      // The torch: a flicker of sparks where the drone touches the plating.
+      if(go>.97){
+        const spark=Math.sin(t*37+i*9)*.5+.5;
+        onHull(u,.42*Math.sin(q*1.3+i),.045,.1*Math.cos(q+i*2),to);
+        line(from,to,.5,green,1.6);dot(to,2.6+3*spark,white,2.6*spark);
+        for(let k=0;k<3;k++){prev.set(Math.sin(t*61+k*2+i),1.2+Math.sin(t*53+k+i),Math.cos(t*47+k*3+i)).multiplyScalar(2+3*spark).add(to);line(to,prev,.35,gold,2*spark,1);}
+      }
+    }
   }
   // Fighters trail a light back to their hangar.
   function sortie(row,t){
@@ -1113,7 +1144,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     sphere.visible=false;
     for(const field of w.wells){pull(field,t,xr);burnRim(field,t,low);}
     for(const hit of w.collisions)crash(hit,t);
-    if(w.links){for(const l of w.links)tie(l,t);for(const f of w.fleets)for(const row of f.squadrons)sortie(row,t);}
+    if(w.links){for(const l of w.links)tie(l,t);for(const f of w.fleets)for(const row of f.squadrons)sortie(row,t);for(const e of w.welds)weld(e,t);}
     for(const e of w.impacts){
       if(e.t>t)break;
       if(t<e.t+14)struck(e,t,low);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds,muster,strength,linked} from '../src/fleet/combat.js';
+import {fight,odds,muster,strength,linked,near,dice} from '../src/fleet/combat.js';
 import {cards,campaign,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import {stage,openAt} from '../src/fleet/stage.js';
@@ -83,4 +83,42 @@ test('ships help their neighbours, and only as long as they live',()=>{
   const ion=fleet([ship('cruiser',1,'ion')],[]);
   const bare=fleet([ship('cruiser',1)],[]),adds=to=>strength(ion,to).fire-strength(bare,to).fire;
   assert.ok(adds(wall)>adds(foe)*2);
+});
+
+test('damage stays on ships that went down, and is cheap to mend',()=>{
+  const g=R.fresh();g.best=6;
+  for(const [k,row,i] of [['cruiser','front',1],['battleship','front',2],['destroyer','back',1]])R.place(g,R.give(g,k).id,row,i);
+  const units=()=>muster(R.fleet(g),0),by=(l,k)=>l.find(u=>u.kind===k),card=k=>g.cards.find(c=>c.kind===k&&R.all(g).some(s=>s.id===c.id));
+  let l=units();by(l,'cruiser').hp=0;by(l,'battleship').hp*=.2;l[0].hp=0;
+  const out=R.wear(g,l,40);
+  assert.equal(out.wrecked.length,1);assert.equal(out.damaged.length,1);assert.equal(card('destroyer').hurt,0);
+  assert.ok(R.bill(g)>=8&&R.bill(g)<=16,'a fifth to two fifths of the pay, was '+R.bill(g));
+  const u=by(units(),'cruiser');
+  assert.equal(u.hp,u.max/2);assert.ok(u.arms[0].dmg<18&&u.arms[0].dmg>12);
+  g.scrap=100;const bill=R.bill(g);for(const c of R.broken(g))assert.ok(R.repair(g,c));
+  assert.equal(g.scrap,100-bill);assert.equal(R.broken(g).length,0);
+  // The whole fleet down is still no more than two fifths, and a medic that lives halves it.
+  l=units();for(const u of l)u.hp=0;R.wear(g,l,40);assert.ok(R.bill(g)<=18);
+  for(const c of R.broken(g)){c.hurt=0;delete c.fix;}
+  R.place(g,R.give(g,'medic').id,'back',0);
+  l=units();by(l,'cruiser').hp=0;R.wear(g,l,40);assert.equal(card('cruiser').hurt,.25);
+});
+test('a repair ship mends its neighbours, best from behind the front',()=>{
+  const s=(kind,slot)=>({kind,level:2,slot,modules:[]}),f=(front,back)=>({family:0,hull:1,flag:{kind:'flagship',level:2,modules:[]},front,back,wings:[]});
+  const foe=enemyFleet(4),front=[s('cruiser',1),s('cruiser',2)];
+  const r=fight(f(front,[s('medic',1)]),foe,{log:true});
+  assert.ok(r.welds.length&&r.team[0].medic>0);
+  for(const e of r.welds)assert.ok(near(e.from,e.to));
+  assert.ok(odds(f(front,[s('medic',1)]),foe,200)>odds(f([...front,s('medic',3)],[]),foe,200)+.1);
+});
+test('fighters beat bombers, bombers go for big ships, flak and big ships beat fighters',()=>{
+  const s=(kind,...m)=>({kind,level:2,modules:m.map(kind=>({kind,level:2}))}),f=(front,wings,m=[])=>({family:0,hull:1.5,flag:{kind:'flagship',level:2,modules:m},front,back:[],wings});
+  // How long wings of one kind last.
+  const last=(mine,foe,kind)=>{let n=0;for(let i=0;i<60;i++){const r=fight(mine,foe,{rng:dice(i)});n+=Math.min(r.t,r.sides[1].find(u=>u.kind===kind).die);}return n/60;};
+  const wall=[s('cruiser'),s('cruiser')];
+  assert.ok(last(f(wall,[s('fighters')]),f(wall,[s('bombers')]),'bombers')<last(f(wall,[]),f(wall,[s('bombers')]),'bombers')-3);
+  assert.ok(last(f(wall,[],[{kind:'flak',level:2}].map(x=>x)),f(wall,[s('fighters')]),'fighters')<last(f(wall,[]),f(wall,[s('fighters')]),'fighters')-3);
+  assert.ok(last(f([s('battleship'),s('battleship')],[]),f(wall,[s('fighters')]),'fighters')<last(f(wall,[]),f(wall,[s('fighters')]),'fighters')-1);
+  const r=fight(f(wall,[s('bombers')]),f([s('battleship'),s('destroyer')],[]),{log:true});
+  assert.ok(r.events.filter(e=>e.u.kind==='bombers').every(e=>e.to.rank>=3));
 });

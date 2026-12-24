@@ -18,11 +18,12 @@ function along(stations,x){
   const [a,p]=stations[i-1],[b,q]=stations[i];
   return lerp(p,q,clamp((x-a)/(b-a),0,1));
 }
-export function kinetic(yard,f,rank,r){
+export function kinetic(yard,f,rank,r,medic=false){
   const box=yard.box.bind(yard),loft=yard.loft.bind(yard);
   const plan=plans[rank],W=plan.W*f.arm,H=plan.H;
   const lamp=f.color.clone().lerp(new T.Color(1,.92,.79),.64).multiplyScalar(2.6);
-  const paint=r.pick([armor,steel,0x697077,0x73736a]),mark=r.pick([enamel,brass,0x5c4235,0x3f5563]);
+  const paint=medic?0xb4bab4:r.pick([armor,steel,0x697077,0x73736a]),mark=medic?0x1f7a4a:r.pick([enamel,brass,0x5c4235,0x3f5563]);
+  const aid=new T.Color(.25,1,.5).multiplyScalar(2.4);
   const height=x=>H*along(plan.high,x),beam=x=>W*along(plan.beam,x);
   const both=fn=>{fn(-1);fn(1);};
 
@@ -59,8 +60,36 @@ export function kinetic(yard,f,rank,r){
     for(let j=0;j<4;j++)box(x-l*.3+j*l*.13,y,z,l*.045,size*2.05,size*1.9,j===2?mark:iron,.6);
     yard.engine(x-l*.5-size*.75,y,z,size,f.color);
   };
-  ({1:destroyer,2:cruiser,3:battleship,4:carrier})[rank]();
+  if(medic)tender();else ({1:destroyer,2:cruiser,3:battleship,4:carrier})[rank]();
 
+  function tender(){
+    // A yard that flies: four white drums amidships, two long arms that close
+    // round a hurt ship, and a rack of drones between them.
+    both(s=>{
+      for(const x of [-.17,-.055]){
+        yard.tube(x,.004,s*.094,.098,.074,paint,14);
+        for(const d of [-.036,.036])yard.tube(x+d,.004,s*.094,.008,.079,mark,14);
+        yard.tube(x,.004,s*.094,.006,.0785,aid,14);
+      }
+      loft([[-.42,.004,s*.04,.03,.05],[-.36,.008,s*.09,.03,.07],[-.24,.006,s*.09,.024,.05]],iron,.5);
+      pod(-.33,.004,s*.1,.036,.17);
+      // Shoulder, elbow and the working hand with its lamps.
+      loft([[.1,.004,s*.05,.05,.05],[.17,.008,s*.12,.04,.04],[.215,.01,s*.142,.036,.034]],paint,.5);
+      yard.tube(.215,.01,s*.142,.03,.05,mark,12);
+      loft([[.22,.01,s*.142,.03,.026],[.36,.012,s*.138,.026,.022],[.45,.01,s*.112,.022,.02]],paint,.5);
+      loft([[.25,.027,s*.142,.004,.008],[.4,.027,s*.132,.004,.008]],aid,.5,4);
+      yard.tube(.45,.01,s*.112,.024,.036,mark,12);
+      loft([[.455,.01,s*.11,.018,.018],[.5,.006,s*.084,.014,.012],[.515,.004,s*.07,.006,.006]],steel,.5);
+      box(.508,.005,s*.076,.008,.01,.012,aid);
+    });
+    for(let i=0;i<4;i++)for(const s of [-1,1]){
+      box(.19+i*.044,.034,s*.022,.034,.006,.03,iron,.4);
+      loft([[.177+i*.044,.043,s*.022,.006,.008],[.192+i*.044,.044,s*.022,.009,.02],[.207+i*.044,.043,s*.022,.004,.006]],i%2?paint:mark,.5,6);
+    }
+    // The green cross can be read from above and below.
+    for(const h of [-1,1]){box(-.1,h*.046,0,.1,.006,.026,aid,.2);box(-.1,h*.046,0,.028,.006,.084,aid,.2);}
+    yard.engine(-.5,0,0,.056,f.color);
+  }
   function destroyer(){
     // A gun boat on two booms, with a tall ventral sail for the sensors.
     both(s=>{

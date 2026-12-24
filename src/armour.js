@@ -3,6 +3,7 @@ import {vec,random} from './world.js';
 import {noiseCode} from './sky.js';
 import {openingTime} from './breach.js';
 import {bendCode} from './bend.js';
+import {strainCode} from './strain.js';
 import {realHead,realBody,realLamp,realVertex} from './realism.js';
 
 // Tileable painted alloy. The atlas stores panel height, metal brightness,
@@ -70,6 +71,8 @@ varying vec4 cut;
 varying vec3 breachInfo;
 varying float internalFace,lip;
 ${bendCode}
+${strainCode}
+varying vec2 worn;
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
@@ -77,7 +80,10 @@ void main(){
   vent=nozzle;
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
-  damage=wreck;blackout=mod(state.x,4.);faults=floor(state.x*.25);
+  damage=wreck;blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
+  // How far a hull has given way, and which way.
+  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,64.)/63.,floor(load/64.));
+  bool bent=worn.x>0.;
   float rowId=state.w;
   internalFace=step(31.5,zone);lip=0.;
   cut=cavity;
@@ -96,6 +102,13 @@ void main(){
   }else if(wall&&state.y<${openingTime}){gl_Position=vec4(0.,0.,2.,1.);return;}
   breachInfo=vec3(state.yz,wall?1.:0.);
   scarsA=hitA;scarsB=hitB;
+  vec3 side0=vec3(0.),up0=vec3(0.);
+  if(bent&&!wall&&zone> -90.){
+    // Three points of the surface give its new slope.
+    side0=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.)));up0=cross(n,side0);
+    p=strained(position,worn.x,worn.y);
+    n=normalize(cross(strained(position+side0*.002,worn.x,worn.y)-p,strained(position+up0*.002,worn.x,worn.y)-p));
+  }
   if(wreck>0.){
     ivec2 tile=ivec2(int(wall?-zone-1.:mod(zone,32.))*2,int(rowId));
     vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
@@ -109,8 +122,9 @@ void main(){
       vec4 crook=texelFetch(bends,ivec2(tile.x,int(hitB.w)),0),seat=texelFetch(bends,ivec2(tile.x+1,int(hitB.w)),0);
       // Three points of the surface give its new slope.
       vec3 side=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.))),up=cross(n,side);
-      p=deform(position,wreck,crook,seat);
-      n=normalize(cross(deform(position+side*.002,wreck,crook,seat)-p,deform(position+up*.002,wreck,crook,seat)-p));
+      vec3 whole=p;
+      p=deform(whole,wreck,crook,seat);
+      n=normalize(cross(deform(whole+side*.002,wreck,crook,seat)-p,deform(whole+up*.002,wreck,crook,seat)-p));
       age=(wreck-crook.w)*.3;
     }else{
       float fold=smoothstep(-.04,.29,age);
@@ -142,6 +156,7 @@ varying vec4 cut;
 varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
+varying vec2 worn;
 uniform vec3 key,sideColor,burstA,burstB;
 uniform vec3 starColor,nebula,planetLight,planetDir;
 uniform float planetLimb;
@@ -181,6 +196,13 @@ void main(){
   if(cut.w>0.){
     if(!wall&&cutDist<0.)discard;
     if((vLocal.x-cut.x)*breachInfo.y<0.)discard;
+  }
+  // Plates have gone where the hull gave way. What is under them shows.
+  float torn=0.;
+  if(worn.x>.12&&!wall&&internalFace<.5){
+    float gash=noise3(vLocal*vec3(11.,25.,25.)+worn.y*3.7)+.35*noise3(vLocal*vec3(43.,79.,79.)+worn.y);
+    torn=gash-(1.13-.42*worn.x);
+    if(torn>.07)discard;
   }
   vec3 n=normalize(vNormal);
   vec3 v=cameraPosition-vWorld;
@@ -279,6 +301,12 @@ void main(){
     if(blackout>0.)color*=.014+.986*smoothstep(0.,.09,abs(vLocal.x+.5-blackout*.7)-.45);
     if(faults>1.5)color*=.045;
     if(damage>0.)color*=exp(-damage*5.);
+  }
+  if(worn.x>.12&&torn> -.2){
+    color*=1.-.9*smoothstep(-.2,.02,torn);
+    // Only here and there does a lip of the gash still glow.
+    float ember=smoothstep(.62,.95,noise3(vLocal*vec3(9.,17.,17.)+worn.y*1.3+4.));
+    color+=vec3(1.35,.2,.024)*smoothstep(.03,.068,torn)*(.05+.95*ember)*(.3+.7*noise3(vLocal*vec3(31.,53.,53.)))*exp(-damage*.5);
   }
   if(cut.w>0.&&cutDist<.071){
     float age=max(0.,breachInfo.x);

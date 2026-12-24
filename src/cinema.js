@@ -240,11 +240,15 @@ function gameTimeline(w,rand){
   const segments=[{start:0,end:begin,shot:'jump',side:0}],cuts=[];
   for(const well of w.wells)if(well.weapon)cuts.push({start:well.t-2.2,end:well.t+4.4,shot:'gravity',side:well.source.f.side});
   for(const u of w.kills)if(u.rank<3&&u.rank>0)cuts.push({start:u.die-1.7,end:u.die+2.2,shot:'loss',side:u.f.side,ship:u});
-  cuts.sort((a,b)=>(b.shot==='gravity')-(a.shot==='gravity')||(b.ship?.rank??0)-(a.ship?.rank??0));
+  // Your repair ship at work, close up, once or twice in a battle.
+  for(const e of w.welds??[])if(!e.to.f.side&&e.to.die>e.t+4.4&&e.from.die>e.t+4.4)cuts.push({start:e.t-.5,end:e.t+3.3,shot:'weld',side:0,weld:e,first:!cuts.some(c=>c.weld)});
+  const first=c=>c.shot==='gravity'?9:c.shot==='weld'?c.first?2.5:.5:c.ship?.rank??0;
+  cuts.sort((a,b)=>first(b)-first(a));
   const busy=w.kills.filter(u=>u.rank>=3).map(u=>[u.die-2.75,u.die+3.5]),placed=[];
   for(const c of cuts){
     if(c.start<begin||c.end>endStart)continue;
-    if(placed.some(p=>c.start<p.end+3&&c.end>p.start-3)||c.shot==='loss'&&busy.some(([a,b])=>c.start<b&&c.end>a))continue;
+    if(placed.some(p=>c.start<p.end+3&&c.end>p.start-3)||c.shot!=='gravity'&&busy.some(([a,b])=>c.start<b&&c.end>a))continue;
+    if(c.shot==='weld'&&placed.filter(p=>p.shot==='weld').length>1)continue;
     placed.push(c);
   }
   placed.sort((a,b)=>a.start-b.start);
@@ -797,6 +801,14 @@ export function director(w) {
         }
       }
       mode='line';
+    }else if(shot==='weld'&&!kill&&!anomaly){
+      // Over the medic's shoulder, so that the beams lead to the ship they mend.
+      const {from,to,t:lit}=seg.weld,x=clamp((t-lit+.5)/3.8,0,1),away=other.copy(from.pos).sub(to.pos),gap=away.length();
+      away.y=0;away.normalize();
+      const across=away.z>0?1:-1,back=gap+from.length*(.9+.9*narrow)-gap*.1*x,wide=gap*.34*(1-.5*x)*(1-.6*narrow)*across;
+      p.set(away.x*back+away.z*wide,gap*(.36+.2*narrow)+from.length*.2,away.z*back-away.x*wide).add(to.pos);
+      look.copy(to.pos).lerp(from.pos,.55-.25*narrow);
+      fov=50+6*narrow;roll=.03;mode='weld';
     }else if(shot==='loss'&&!kill&&!anomaly){
       const ship=seg.ship,a=t-ship.die,L=ship.length*(1+.5*narrow),turn=.5+.11*(a+2);
       p.set(-Math.cos(turn)*ship.f.sign*1.75,.62,Math.sin(turn)*1.75).multiplyScalar(L).add(ship.pos);
@@ -1076,5 +1088,5 @@ export function director(w) {
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     return choices[i].lead;
   }
-  return {update,speed:t=>battleSpeed(w,t),subject,cuts,shots,heavy:choices.map(c=>c.heavy??null)};
+  return {update,segments,speed:t=>battleSpeed(w,t),subject,cuts,shots,heavy:choices.map(c=>c.heavy??null)};
 }

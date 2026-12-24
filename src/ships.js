@@ -5,11 +5,12 @@ import {cannon,design,turretKinds} from './hulls.js';
 import {shadowAtlas,hullMaterial} from './armour.js';
 import {zones,bindBreaches,bulkheads} from './fracture.js';
 import {weld,stamp,shed,settle,bodyAt} from './pieces.js';
-import {layGun} from './fireControl.js';
+import {layGun,transform} from './fireControl.js';
 import {removed,looseAt,cutRadius,bindRim,openingTime} from './breach.js';
 import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 import {carried,refine} from './bend.js';
+import {pack} from './strain.js';
 
 export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
@@ -78,10 +79,11 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       if(!distant)for(const u of units){u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];}
       batches.push({...batch(f,model,Math.max(1,units.length),null,true),units,distant});
     }
-    for(let rank=1;rank<=4;rank++){
-      const units=f.ships.filter(s=>s.rank===rank);
+    // The repair ship is as large as an escort but has a hull of its own.
+    for(const [rank,medic] of [[1,false],[1,true],[2,false],[3,false],[4,false]]){
+      const units=f.ships.filter(s=>s.rank===rank&&!!s.medic===medic);
       if(!units.length)continue;
-      const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'));
+      const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'),medic);
       model.pivots=model.mounts.map(a=>vec(...a));
       model.turrets=mountKinds;
       model.barrels=mountModels.map(m=>m.barrel);
@@ -131,7 +133,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     // The ion sweep is always shorter than four units. Pack persistent
     // failures above it without spending another instanced attribute.
     const faults=u.systems?(t>=u.systems.drive.down?4:0)+(t>=u.systems.command.down?8:0):0;
-    b.attrs.state.setXYZW(i,(u.ion||0)+faults,elapsed,half,row);
+    b.attrs.state.setXYZW(i,(u.ion||0)+faults+(b.units?pack(u):0),elapsed,half,row);
     if(elapsed){
       const {x,y,z}=cut.center;
       b.attrs.cavity.setXYZW(i,x,y,z,cutRadius(cut,t));
@@ -251,7 +253,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
                 raceQ.copy(rot);
               }
             }else{
-              racePoint.copy(u.model.pivots[i]).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+              transform(u,u.model.pivots[i],racePoint);
               layGun(u,i,t,p,rot,raceQ);
             }
             if(!plate&&(t<u.arrive||t>u.depart)){

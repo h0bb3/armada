@@ -73,7 +73,7 @@ export function theatre(canvas,{stick,up,down}){
     return world;
   }
   function draw(old,dt){
-    stepWorld(w,t);prepareFire(w,t);
+    stepWorld(w,t);w.wear(t,dt);prepareFire(w,t);
     pilot.time(t);
     let mode='free';
     if(api.pin){api.pin(eye,t,w);mode='pin';}

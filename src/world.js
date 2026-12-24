@@ -1,3 +1,4 @@
+import {strained} from './strain.js';
 import {makeFracture,moveParts} from './fracture.js';
 import {styles} from './styles.js';
 import {breach,moveBow,moveLoose} from './breach.js';
@@ -1007,7 +1008,7 @@ function emitGravity(w){
   w.events.sort((a,b)=>a.t-b.t);w.wells.sort((a,b)=>a.t-b.t);
 }
 export function onHull(u,x,y,z,out=vec()){
-  return out.set(x,y,z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  return strained(u,x,y,z,out).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
 export function eventIndex(list,start){
   let a=0,b=list.length;

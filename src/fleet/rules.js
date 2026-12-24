@@ -1,4 +1,4 @@
-import {cards,campaign,done,upgradeCost,enemyFleet} from './cards.js';
+import {cards,campaign,done,upgradeCost,enemyFleet,wrecked,damaged} from './cards.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -44,11 +44,37 @@ export function upgrade(g,c){
 }
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
-  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,modules:mods(seat),slot};
+  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
   return {...me,hull:1,flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
 export const enemy=g=>enemyFleet(g.battle);
+// What the battle left behind. Only ships that went down or were badly hurt
+// keep a mark; the flagship is always made ready, and wings get new craft. The
+// repairs of one battle cost a fifth to two fifths of what it paid.
+export function wear(g,units,gain){
+  const mine=units.filter(u=>!u.side&&u.spec.id&&!u.wing),medic=mine.some(u=>u.kind==='medic'&&u.hp>0);
+  const out={wrecked:[],damaged:[],eased:0},fresh=[];
+  if(!g.best)return out; // the first battle is for learning to place a ship
+  for(const u of mine){
+    const c=card(g,u.spec.id),old=c.hurt??0,left=Math.max(0,u.hp)/u.max;
+    let now=!left?wrecked:left<.35?Math.max(old,damaged):left<=1-old+.05?old:left<.8?Math.min(old,damaged):0;
+    if(now&&medic){now-=damaged;out.eased++;}
+    if(now>old||now&&!left)fresh.push(c);else if(now&&now<old)c.fix=Math.max(1,Math.round(c.fix*now/old));
+    c.hurt=now;if(!now)delete c.fix;
+    if(now)out[now>=wrecked?'wrecked':'damaged'].push(c);
+  }
+  const heavy=c=>cards[c.kind].cost*c.hurt/wrecked,sum=fresh.reduce((n,c)=>n+heavy(c),0);
+  const all=mine.reduce((n,u)=>n+cards[u.kind].cost,0),bill=gain*(.2+.2*sum/Math.max(1,all));
+  for(const c of fresh)c.fix=Math.max(1,Math.floor(bill*heavy(c)/sum));
+  return out;
+}
+export const broken=g=>all(g).map(s=>card(g,s.id)).filter(c=>c.hurt).sort((a,b)=>b.hurt*cards[b.kind].cost-a.hurt*cards[a.kind].cost);
+export const bill=g=>broken(g).reduce((n,c)=>n+c.fix,0);
+export function repair(g,c){
+  if(!c.hurt||g.scrap<c.fix)return false;
+  g.scrap-=c.fix;c.hurt=0;delete c.fix;return true;
+}
 const draw=(list,n,rng)=>{
   const out=[];list=[...list];
   while(out.length<n&&list.length){
@@ -62,7 +88,9 @@ const draw=(list,n,rng)=>{
 export function rewards(g,n,rng=Math.random){
   const level=1+Math.floor(n/4),boss=campaign[n%campaign.length].boss;
   const ships=n===0?['cruiser','destroyer','fighters']:
-    draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3?[['bombers',3]]:[])],3,rng);
+    draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3?[['bombers',3],['medic',2.5]]:[])],3,rng);
+  // The medic is on offer once the first ships have come home hurt.
+  if(n===2)ships[2]='medic';
   const rare=n>=4;
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
   const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['repair','engines',wings?'hangar':'flak']:
@@ -76,6 +104,7 @@ export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);
 export function mend(g){
   const seen=new Set(),known=id=>{const c=card(g,id);if(!c||!cards[c.kind]||seen.has(id))return null;seen.add(id);return c;};
   g.cards=g.cards.filter(c=>cards[c.kind]);
+  for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&(c.hurt===wrecked||c.hurt===damaged)&&c.fix>0)){delete c.hurt;delete c.fix;}
   const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
   modules(g.flag,cards.flagship.slots);
   let left=command(g);
