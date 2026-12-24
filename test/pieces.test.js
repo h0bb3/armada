@@ -21,7 +21,7 @@ for(const seed of ['4-0003','4-0001','vesper'])test('no section of a wreck holds
       }
       for(const [i,a] of welded.pieces.entries())assert.ok(host[i]===cells[a.cell]||host[i].section===cells[a.cell]);
       for(const g of loose){
-        assert.ok(g.start>=g.section.start&&g.start<1&&g.after>g.start);
+        assert.ok(g.start>=g.section.start&&g.start<(u.breakup.bent?3.1:1)&&g.after>g.start);
         assert.ok(Number.isFinite(g.drift.x+g.spin+g.axis.x)&&g.spin>0);
       }
     }

@@ -5,7 +5,7 @@ import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
 import {careful,lean,sway,traffic} from './traffic.js';
 import {aftermath} from './aftermath.js';
-import {yields,soften} from './bend.js';
+import {slacken} from './bend.js';
 import {Vector3, Quaternion, Euler, MathUtils} from 'three';
 export const vec = (x,y,z)=>new Vector3(x,y,z);
 export const {clamp,lerp, smoothstep} = MathUtils;
@@ -988,7 +988,7 @@ function setupFailures(w){
     }
   }
   // Only the largest ships are large enough to fail slowly.
-  for(const u of w.kills)if(yields(w,u))soften(u,random(w.seed+'/bend/'+u.id));
+  for(const u of w.kills)slacken(w,u);
 }
 function emitGravity(w){
   const g=w.gravity;

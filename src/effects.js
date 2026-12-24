@@ -1,4 +1,4 @@
-import {bends,carried} from './bend.js';
+import {carried} from './bend.js';
 import * as T from 'three';
 import {instanceUpload} from './instances.js';
 import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
@@ -189,15 +189,12 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const sendDebris=instanceUpload(debris,[debris.instanceMatrix]);
   let fragments=0;
-  const bend=bends(w.seed);
   function fragment(p,d,sec,scale,flake=false){
     const i=debris.count;
     let length=scale*(flake?3.7:2.1);
-    if(bend){
-      // A splinter that flies into the lens is a grey wall. Let it go.
-      const near=smoothstep(bounds.depth(p),length*3,length*9);
-      scale*=near;length*=near;
-    }
+    // A splinter that flies into the lens is a grey wall. Let it go.
+    const near=smoothstep(bounds.depth(p),length*3,length*9);
+    scale*=near;length*=near;
     if(fragments++>=debris.instanceMatrix.count||!bounds.visible(p,length+.001))return;
     const spin=Math.log1p(sec);
     model.position.copy(p);model.rotation.set(d.power*spin,d.spin*spin,d.spin+sec*.063);

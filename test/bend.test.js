@@ -1,27 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {Vector3} from 'three';
 import {makeWorld,stepWorld} from '../src/world.js';
 import {movePart} from '../src/fracture.js';
-import {bends,carried,deform,refine} from '../src/bend.js';
+import {carried,deform,refine} from '../src/bend.js';
 import {dress} from '../tools/wrecks.mjs';
 import {equip,scraps} from '../tools/cuts.mjs';
 
 const worlds=['5-0011','5-0005'].map(makeWorld);
 const flagship=w=>w.kills.find(u=>u.rank===4);
-test('only the newest links bend a ship, and only the flagship that falls',()=>{
-  assert.ok(bends('5-0011')&&!bends('4-0011')&&!bends('arcturus'));
-  for(const w of worlds)for(const u of w.kills){
-    assert.equal(!!u.breakup.bent,u.rank===4);
-    assert.ok(u.breakup.parts.every(g=>!!g.tau===(u.rank===4)));
+test('every battle bends its largest ships, old links too, and spares those a black hole takes',()=>{
+  for(const seed of ['arcturus','vesper','2-0011','3-0000','4-0001','5-0011'])for(const u of makeWorld(seed).kills){
+    const bent=u.rank===4||u.rank===3&&!u.breach&&!u.breakup.core;
+    assert.equal(!!u.breakup.bent,bent,seed);
+    assert.ok(u.breakup.parts.every(g=>!!g.tau===bent),seed);
   }
-  assert.ok(makeWorld('4-0011').kills.every(u=>!u.breakup.bent));
 });
-test('battles marked 6- bend the ships of the line too, twice as fast and never into a black hole',()=>{
+test('ships of the line bend about twice as fast as the flagship',()=>{
   const kills=['6-0003','6-0004'].flatMap(seed=>makeWorld(seed).kills),line=kills.filter(u=>u.rank===3&&u.breakup.bent),p=new Vector3(),q=new Vector3();
   assert.ok(line.length>1&&kills.some(u=>u.rank===3&&!u.breakup.bent));
-  for(const u of kills)assert.equal(!!u.breakup.bent,u.rank===4||u.rank===3&&!u.breach&&!u.breakup.core);
   for(const u of line){
     const b=u.breakup,first=Math.min(...b.parts.map(g=>g.start));
     assert.ok(b.bent.pace>1.6&&b.bent.pace<=2);
@@ -32,15 +29,6 @@ test('battles marked 6- bend the ships of the line too, twice as fast and never 
       for(const g of b.parts)assert.ok(deform(b,g,at,first-.01,q).distanceTo(p)<1e-9);
     }
   }
-});
-test('battles marked 4- play as they did before the flagship could bend',()=>{
-  const w=makeWorld('4-0001'),h=createHash('sha256');
-  for(const t of [31,77,120,160]){
-    stepWorld(w,t);
-    for(const u of w.ships)h.update(u.pos.toArray().map(x=>x.toFixed(3)).join()+u.die.toFixed(3));
-    for(const u of w.kills)for(const g of u.breakup.parts)if(t>u.die)h.update([...g.offset.toArray(),...g.q.toArray()].map(x=>x.toFixed(4)).join());
-  }
-  assert.equal(h.digest('hex').slice(0,16),'e5518cc060142f73');
 });
 test('sections let go outwards from the blast, lean before they drift and never jump',()=>{
   for(const w of worlds){

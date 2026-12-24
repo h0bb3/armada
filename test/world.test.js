@@ -82,7 +82,7 @@ test('director stays clear of hulls during approaches, passes and explosions',()
         const t=i*.2;
         stepWorld(w,t);d.update(camera,t);
         for(const u of w.ships){
-          if(u.die+6<t)continue;
+          if(u.die+6<t||u.depart+2<t)continue;
           p.subVectors(camera.position,u.pos).applyQuaternion(rot.copy(u.rot).invert()).divideScalar(u.length);
           if(Math.abs(p.x)<.54&&Math.abs(p.y)<.13&&Math.abs(p.z)<.18)
             assert.fail('Camera intersects hull '+u.id+' on '+seed+' at '+t+' s');

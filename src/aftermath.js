@@ -1,6 +1,7 @@
 import {MathUtils,Vector3} from 'three';
 import {course,driftShip,settleTurn,timeEnd} from './world.js';
 import {makeFracture} from './fracture.js';
+import {slacken} from './bend.js';
 import {clearance,segA,segB} from './traffic.js';
 import {girth} from './girth.js';
 import {crumbles,debris} from './debris.js';
@@ -139,7 +140,7 @@ function planRams(w,r,held){
     }
     if(!best)continue;
     const {a,b,ram}=best,T=ram.to;
-    a.ram=ram;settleTurn(a);relieve(w,a,ram.from);a.felled='ram';a.failure='magazine';makeFracture(a,r);
+    a.ram=ram;settleTurn(a);relieve(w,a,ram.from);a.felled='ram';a.failure='magazine';makeFracture(a,r);slacken(w,a);
     driftShip(b,T);driftShip(a,T);
     const run=a.vel.clone(),ratio=mass(a)/(mass(a)+mass(b));
     // The wreck stays with the hull it struck.
@@ -191,7 +192,7 @@ function shockwaves(w,r,held){
 function fell(w,u,t,r){
   u.die=t;u.depart=Infinity;u.felled='blast';u.failure='magazine';
   if(!w.kills.includes(u))w.kills.push(u);
-  makeFracture(u,r);
+  makeFracture(u,r);slacken(w,u);
   w.raids=w.raids.filter(e=>!(e.target===u&&e.end>t));
   relieve(w,u,t);
 }

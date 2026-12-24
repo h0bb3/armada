@@ -5,7 +5,6 @@ import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
 import {movePart} from './fracture.js';
-import {bends,lines} from './bend.js';
 import {fired,transform,strikePoint,hides} from './fireControl.js';
 
 const blur=`
@@ -647,39 +646,37 @@ export function director(w) {
   let span=0;
   const cuts=segments.map(s=>s.start);
   const shots=segments.map(s=>s.shot);
-  // Which falling ship the camera is with. From 6- on every such shot is
+  // Which falling ship the camera is with. Every such shot is
   // planned: two that fall together share one, and no scrap of a shot is left
   // before or after.
   const falls=w.kills.filter(m=>m.rank>=3).map(ship=>({ship,from:ship.die-2.75,to:ship.die+watched(ship),turn:0}));
-  if(lines(w.seed)){
-    falls.sort((a,b)=>a.ship.die-b.ship.die);
-    for(let i=1;i<falls.length;i++){
-      const last=falls[i-1],next=falls[i],die=next.ship.die;
-      if(last.ship.breakup?.bent)last.to=Math.min(last.to,Math.max(last.ship.die+3.45,die-.8));
-      if(next.ship.rank<4&&last.to>die+.6)falls.splice(i--,1);
-      else next.from=Math.max(next.from,last.to);
-    }
-    // An attack has a view of its own inside a shot, and some shots go first.
-    const first=new Set(['ram','wreck','heavy','gravity','opening']);
-    const edges=[...cuts,...choices.flatMap(c=>c.raid?[c.raid.t,c.raid.end+3.5]:[])].sort((a,b)=>a-b);
-    falls.forEach((f,i)=>{
-      if(f.ship.rank===4)return;
-      const next=falls[i+1]?.from??Infinity;
-      for(const c of edges)if(c>f.to&&c<f.to+1.2)f.to=c;
-      if(next<f.to+1.2)f.to=next;
-      const before=edges.findLast(c=>c<f.from),over=cuts.findIndex(c=>c>f.from&&c<f.from+1);
-      if(over>=0&&first.has(shots[over]))f.from=cuts[over];
-      else if(f.from-before<1&&!(falls[i-1]?.to>before))f.from=before;
-      // The same planet behind every death is dull.
-      f.turn=[0,.75,-.6][i%3];
-    });
+  falls.sort((a,b)=>a.ship.die-b.ship.die);
+  for(let i=1;i<falls.length;i++){
+    const last=falls[i-1],next=falls[i],die=next.ship.die;
+    if(last.ship.breakup?.bent)last.to=Math.min(last.to,Math.max(last.ship.die+3.45,die-.8));
+    if(next.ship.rank<4&&last.to>die+.6)falls.splice(i--,1);
+    else next.from=Math.max(next.from,last.to);
   }
+  // An attack has a view of its own inside a shot, and some shots go first.
+  const first=new Set(['ram','wreck','heavy','gravity','opening']);
+  const edges=[...cuts,...choices.flatMap(c=>c.raid?[c.raid.t,c.raid.end+3.5]:[])].sort((a,b)=>a-b);
+  falls.forEach((f,i)=>{
+    if(f.ship.rank===4)return;
+    const next=falls[i+1]?.from??Infinity;
+    for(const c of edges)if(c>f.to&&c<f.to+1.2)f.to=c;
+    if(next<f.to+1.2)f.to=next;
+    const before=edges.findLast(c=>c<f.from),over=cuts.findIndex(c=>c>f.from&&c<f.from+1);
+    if(over>=0&&first.has(shots[over]))f.from=cuts[over];
+    else if(f.from-before<1&&!(falls[i-1]?.to>before))f.from=before;
+    // The same planet behind every death is dull.
+    f.turn=[0,.75,-.6][i%3];
+  });
   const fall=t=>falls.find(f=>t>f.from&&t<f.to);
   for(const seg of segments){
     if(seg.shot==='ram')clearRam(seg);
     if(seg.shot==='wreck')clearWreck(seg);
   }
-  if(bends(w.seed))for(const seg of segments.slice(-2))clearEnding(seg);
+  for(const seg of segments.slice(-2))clearEnding(seg);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=shots[i];
@@ -901,7 +898,7 @@ export function director(w) {
     if(mode==='ram'||mode==='wreck')return 0; // clearRam has already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
-    // The last two shots from 5- on are already placed clear of hulls.
+    // The last two shots are already placed clear of hulls.
     if(seg.sway)return 0;
     const m=mode==='fall'?fall(t)?.ship:null,held=m&&falls.find(f=>f.ship===m);
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;

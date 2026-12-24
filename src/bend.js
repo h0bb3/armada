@@ -1,22 +1,21 @@
 import {BufferAttribute,BufferGeometry} from 'three';
+import {random} from './world.js';
 
-// Battles marked "5-": the flagship that falls in the finale is too large to
-// pop into boxes. The skin swells between the frames, the keel folds, the
-// sections let go one after the other as the blast reaches them, gather way
+// The flagship and the ships of the line are too large to pop into boxes. The
+// skin swells between the frames, the keel folds, the sections let go one after the other as the blast reaches them, gather way
 // slowly and stay bent. Everything is a function of the time since the blast,
 // so a seek, the sound and the collisions all see the same wreck.
 // The idea and the numbers come from h0bb3/deform-lab.
-export const bends=seed=>/^[56]-/.test(seed);
-// Battles marked "6-": the ships of the line, half as long, bend as well.
-export const lines=seed=>/^6-/.test(seed);
-export const yields=(w,u)=>u.rank===4?bends(w.seed):u.rank===3&&lines(w.seed)&&!u.breach&&!u.breakup.core;
+const yields=u=>u.rank===4||u.rank===3&&!u.breach&&!u.breakup.core;
 const {exp,sin,cos,sqrt,abs,hypot,min,max}=Math;
 const smooth=(x,a,b)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 
 // The same blow is through a shorter ship sooner. The shader has the same line.
 const paceOf=L=>L>200?1:200/L;
+// Everything that breaks a ship up ends with this.
+export function slacken(w,u){if(yields(u))soften(u,random(w.seed+'/bend/'+u.id));}
 // Slow down a finished breakup. Draws from a stream of its own.
-export function soften(u,r){
+function soften(u,r){
   const b=u.breakup,L=u.length,turn=r.range(-.6,.6)+(r()<.5?0:Math.PI);
   // Steel and shell yield. Glass hardly bends before it parts.
   const give=u.f.family===2?.3:1,far=.17*(.5+.5*give);

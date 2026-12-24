@@ -4,11 +4,11 @@ export const away=d=>(d/100).toFixed(1)+' km';
 const Tap=touch=>touch?'Tap':'Click';
 export const ui={
   title:'The Wreckage Remembers',
-  why:v=>'In a few seconds the '+v+' will be destroyed. Watch it. Then turn back time and find out what killed it.',
-  begin:'Begin',bestSound:'Best with sound',on:'Sound on',off:'Sound off',full:'Fullscreen',
-  piece:v=>'Piece of the '+v,back:'Hold to turn back time',keep:'Hold it down.',nothing:'Nothing there. Watch once more.',
+  why:v=>'Watch the '+v+' die, then turn back time to find out what killed it.',
+  begin:'Play',bestSound:'Best with sound',on:'Sound on',off:'Sound off',full:'Fullscreen',
+  piece:v=>'Piece of the '+v,back:'Hold to turn back time',keep:'Hold it down.',nothing:'Nothing there. Watch once more.',wait:'Just watch for now.',
   here:touch=>'Look at the ring. '+Tap(touch)+' what is in it.',
-  skip:'Skip',again:'Start again',copy:'Copy link',copied:'Link copied',whole:'Watch the whole battle',
+  skip:'Skip',again:'Play again',share:'Share',dare:v=>'I found out what killed the '+v+'. Can you?',copied:'Link copied',whole:'Watch the whole battle',
   noSound:'Audio unavailable in this browser',
   after:v=>'after the '+v+' was lost',before:v=>'before the '+v+' was lost'
 };
@@ -59,6 +59,7 @@ export const captions={
   end:n=>'Then it hits the '+n.victim+'.'
 };
 export const verdict={
-  head:'One shot. Two ships.',
+  head:'Case solved',
+  score:misses=>'You made '+(misses||'no')+' wrong '+(misses===1?'guess.':'guesses.'),
   body:n=>'The shot that killed the '+n.victim+' was aimed at another ship, twenty-seven seconds earlier.'
 };

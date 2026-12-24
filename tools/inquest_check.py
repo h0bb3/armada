@@ -10,7 +10,7 @@ def start(browser,url,width,height,locale,errors):
     p=c.new_page();p.set_default_timeout(15000)
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.on('console',lambda m:errors.append(m.text[:400]) if m.type=='error' else None)
-    p.goto(url+'?case=1&test',wait_until='commit',timeout=60000)
+    p.goto(url+('?test' if url.endswith('/wreckage/') else '?case=1&test'),wait_until='commit',timeout=60000)
     p.wait_for_function('!!window.armada&&document.querySelector("#splash").hidden',timeout=90000)
     assert p.locator('html').get_attribute('lang')=='en'
     assert p.locator('#inquest .intro h1').text_content()=='The Wreckage Remembers'
@@ -57,12 +57,21 @@ def play(args):
         shot=lambda name:p.screenshot(path=out/f'inquest-{width}-{name}.png')
         verb='Tap' if touch else 'Click'
         inside(p,'#inquest button,#inquest .card',width,height);shot('intro')
+        # Every tap on the picture leaves a mark and points out what to do.
+        def tapped(selector):
+            p.evaluate("document.querySelector('.ripple').classList.remove('on')")
+            press(p,width/2,height*.3,touch);p.wait_for_timeout(60)
+            assert p.evaluate("s=>document.querySelector('.ripple').classList.contains('on')&&document.querySelector(s).classList.contains('nudge')",selector),selector
+        assert p.locator('.intro p').text_content()=='Watch the Lark die, then turn back time to find out what killed it.'
+        tapped('.intro .go')
         p.locator('.intro .go').click();until(p,'$.state==="loss"');assert line(p)=='This is the Lark.'
+        tapped('.line');assert line(p)=='Just watch for now.'
         p.wait_for_timeout(1300);assert p.evaluate('armada.audio.status()')in('running','loading')
         until(p,'$.state==="after"',12000);until(p,'$.state==="rewind"',12000)
         # One thing to do, and time stands still until it is done.
         assert p.locator('#inquest footer button:visible').count()==1
         inside(p,'#inquest .back,#inquest .line,#inquest .goal,#inquest .when',width,height);shot('field')
+        tapped('.back')
         t=get(p,'t');assert t==162;p.wait_for_timeout(400);assert get(p,'t')==t
         # A short press says what to do instead.
         b1=p.locator('.back').bounding_box();press(p,b1['x']+40,b1['y']+30,touch);p.wait_for_timeout(120);assert line(p)=='Hold it down.'
@@ -75,7 +84,10 @@ def play(args):
         p.evaluate('armada.desk.answer(186)');assert '1.7 km from the Lark' in line(p) and get(p,'misses')==1
         p.evaluate('armada.desk.answer(9,17)');assert 'another piece of the Halberd' in line(p) and get(p,'misses')==2 and get(p,'state')=='watch'
         p.wait_for_timeout(200);assert get(p,'hinted') and p.locator('.marks .ring:not([hidden])').count()==1;shot('ring')
-        point(p,9,18,touch);p.wait_for_timeout(700);shot('lark');found(p,'It broke off the Halberd')
+        # Turned and zoomed away, the ring comes back into the picture.
+        p.evaluate('armada.desk.view(1.3,-1.2,.3)');p.wait_for_timeout(3000)
+        b1=p.locator('.marks .ring:not([hidden])').bounding_box();assert b1 and 0<b1['x']<width and 0<b1['y']<height*.8,b1
+        point(p,9,18,touch);p.wait_for_timeout(700);shot('lark');found(p,'It broke off the Halberd');tapped('.found .go')
         inside(p,'#inquest .found,#inquest .found button',width,height)
         p.locator('.found .go').click();until(p,'$.step===1&&$.state==="rewind"')
         hold(p,touch,cdp,'$.state==="watch"');p.wait_for_timeout(1200);shot('crash')
@@ -92,10 +104,18 @@ def play(args):
             if get(p,'state')=='found':break
             p.wait_for_timeout(100)
         p.wait_for_timeout(1800);shot('found');found(p,'the enemy flagship')
-        p.locator('.found .go').click();until(p,'$.state==="film"');p.wait_for_timeout(1500);shot('verdict')
+        p.locator('.found .go').click();until(p,'$.state==="film"');p.wait_for_timeout(1500);shot('verdict');tapped('.caption button')
         p.locator('.caption button').click();until(p,'$.state==="end"');p.wait_for_timeout(800);shot('end')
         inside(p,'#inquest .end,#inquest .end button,#inquest .end a',width,height)
-        assert p.locator('.end li').count()==3 and p.locator('.whole').get_attribute('href')=='?seed=4-038d'
+        assert p.locator('.end li').count()==3 and p.locator('.whole').get_attribute('href').endswith(('/armada/' if '/armada/' in url else ':'+url.split(':')[2].split('/')[0]+'/')+'?seed=4-038d')
+        assert p.locator('.score').text_content()=='You made 4 wrong guesses.';tapped('.again')
+        # The phone's own list of places to share to is out of reach here.
+        p.evaluate("Object.defineProperty(navigator,'share',{value:async d=>{window.shared=d;},configurable:true})")
+        p.evaluate("Object.defineProperty(navigator.clipboard,'writeText',{value:async s=>{window.shared={url:s};}})")
+        p.locator('.share').click();p.wait_for_timeout(200)
+        assert p.evaluate('shared.url').endswith('/wreckage/'),p.evaluate('shared')
+        if touch:assert p.evaluate('shared.text')=='I found out what killed the Lark. Can you?'
+        else:assert 'Link copied' in p.locator('.note').text_content()
         text=p.evaluate('document.body.innerText');assert not set(text.lower())&set('åäö'),text
         p.locator('.again').click();until(p,'$.state==="loss"&&$.step===0&&$.misses===0')
         b.close()

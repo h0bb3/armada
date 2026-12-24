@@ -158,7 +158,7 @@ test('guided runs hit independent deck zones and disable the corresponding syste
   }
 });
 test('fracture waits for the pressure front and lighter sections accelerate harder',()=>{
-  const w=makeWorld('arcturus'),u=w.kills.at(-1),parts=u.breakup.parts;
+  const w=makeWorld('arcturus'),u=w.kills.findLast(u=>u.rank===2&&!u.breakup.core),parts=u.breakup.parts;
   const displacement=(g,t)=>{
     stepWorld(w,u.die+t);
     return g.center.clone().applyQuaternion(g.q).add(g.offset).distanceTo(g.center);
@@ -180,7 +180,8 @@ test('only separated sections expose torn rims and seed repeatable breach sites'
       assert.equal(!!(open[i+4]&bit),apart);
     }
     // The fractional component of the per-zone texture stores release time.
-    assert.ok(parts.every(g=>g.start>0&&g.start<1));
+    // A bent wreck has it in a texture of its own.
+    assert.ok(parts.every(g=>g.start>0&&g.start<(u.breakup.bent?2.6:1)));
     const locate=()=>{
       bindBreaches(u,random(w.seed+'/breaches/'+u.id));
       return parts.flatMap(g=>g.breaches);

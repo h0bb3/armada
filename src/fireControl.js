@@ -318,7 +318,11 @@ function holdAim(w,u){
   });
 }
 export function prepareFire(w,t){
-  if(!w.reserved)reserve(w);
+  if(!w.reserved){
+    reserve(w);
+    // The held guns were laid at the moment each ship died.
+    for(const u of w.ships)driftShip(u,t);
+  }
   for(const u of w.ships){u.ion=0;u.orders.length=0;u.strikes.length=0;(u.wounds??=[]).length=0;}
   for(let i=eventIndex(w.events,t-24);i<w.events.length;i++){
     const e=w.events[i];
