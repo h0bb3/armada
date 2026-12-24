@@ -98,6 +98,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   function explain(){
     pilot.clear();
+    const info=$('pausedInfo');
+    info.hidden=!paused||scrub||!!xr.session;
+    if(!info.hidden)updateFleets($('remaining').rows);
     showHitOption();
     guide.showModal();
   }
@@ -329,10 +332,21 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     shareTime.hidden=!precise;
     const seconds=precise?Math.floor(tick/10):Math.floor(t);
     $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(precise?'.'+tick%10:'');
+    updateFleets();
+  }
+  function updateFleets(rows){
+    const count=(n,u)=>n+Number(u.die>t);
     for(const f of w.fleets){
-      const name=$(f.side?'two':'one'),alive=f.ships.reduce((n,u)=>n+Number(u.die>t),0)+f.wings.reduce((n,u)=>n+Number(u.die>t),0);
-      const b=name.querySelector('b');
-      if(+b.textContent!==alive||!b.textContent)b.textContent=String(alive);
+      const ships=f.ships.reduce(count,0),fighters=f.wings.reduce(count,0);
+      const b=$(f.side?'two':'one').querySelector('b'),total=String(ships+fighters);
+      if(b.textContent!==total)b.textContent=total;
+      if(rows){
+        const [name,hulls,craft]=rows[f.side].cells;
+        name.style.color=f.light;
+        name.textContent=f.name;
+        hulls.textContent=ships+(ships===1?' ship':' ships');
+        craft.textContent=fighters+(fighters===1?' fighter':' fighters');
+      }
     }
   }
   function battle(world,at=null){

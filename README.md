@@ -6,6 +6,8 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
+Pause and open **?** to see how many ships and fighters each fleet has left. In [Cygnus IV at 0:39.4](https://h0bb3.github.io/armada/?seed=arcturus&t=39.4), both fleets have 174 units. Pavo has two more ships and Nadir has two more fighters.
+
 To find a strike on a ship’s systems, pause in Director mode, open **?** and choose **Next hit** beside the crosshair. The battle stays paused one second before impact. Try the first jump in [Kepler](https://h0bb3.github.io/armada/?seed=kepler&t=0) to see the shield generator. Open **?** again to skip to the next strike. A link shared at a jump also continues to the following strike when you choose **Next hit**.
 
 If the director is following another event, **Meanwhile** identifies the target and shows the damage below the Armada logo. Try [Kepler at 1:31.9](https://h0bb3.github.io/armada/?seed=kepler&t=91.9) and press **Play**. When the camera returns to the flagship, the ring marks the point of impact. Scrubbing the timeline clears the selection.

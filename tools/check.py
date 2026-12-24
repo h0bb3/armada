@@ -231,6 +231,57 @@ def check_moment(browser, url, errors):
         assert stats(p)['seed']=='arcturus' and stats(p)['t']==0 and not stats(p)['paused']
     ctx.close()
 
+def assert_fleet_counts(p):
+    table=p.get_by_role('table',name='Ships and fighters remaining')
+    assert table.is_visible()
+    expected=p.evaluate("""()=>armada.world.fleets.map(f=>[f.name,
+        f.ships.filter(u=>u.die>armada.stats.t).length,
+        f.wings.filter(u=>u.die>armada.stats.t).length])""")
+    rows=table.evaluate('el=>Array.from(el.rows,r=>Array.from(r.cells,c=>c.innerText))')
+    totals=p.locator('.names b').all_text_contents()
+    assert len(rows)==len(totals)==len(expected)==2
+    for row,total,(name,ships,fighters) in zip(rows,totals,expected):
+        assert row==[name,'1 ship' if ships==1 else f'{ships} ships',
+                    '1 fighter' if fighters==1 else f'{fighters} fighters'], (stats(p),row,expected)
+        assert int(total)==ships+fighters, (stats(p),row,total)
+
+def check_fleet_counts(browser,url,errors):
+    for width,height,locale in [(390,844,'sv-SE'),(844,390,'en-GB'),(1440,900,'en-GB')]:
+        touch=width<1000
+        p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?test&seed=arcturus&t=0',errors)
+        guide=p.locator('#guide')
+        for seed in ('arcturus','kepler'):
+            if seed=='kepler':
+                p.evaluate('armada.prepare("kepler")')
+                p.locator('#next').click()
+                p.evaluate('armada.frame(0)')
+                assert not stats(p)['paused']
+                p.locator('#help').click()
+                assert guide.is_visible() and p.locator('#remaining').is_hidden()
+                p.keyboard.press('Escape')
+                p.locator('#pause').click()
+            # The first ship is lost within one displayed tenth. Rewind after the finale.
+            loss=p.evaluate('armada.world.kills[0].die')
+            for t in (0,loss-.0001,loss,66.3,151,171.9,41.5):
+                p.evaluate('t=>armada.frame(t)',t)
+                s=stats(p)
+                assert s['seed']==seed and s['paused'] and s['t']==t, s
+                clock=p.locator('#clock').text_content()
+                assert p.locator('#remaining').is_hidden()
+                if touch:p.locator('#help').tap()
+                else:p.keyboard.press('?')
+                assert_fleet_counts(p)
+                assert guide.evaluate('g=>g.scrollWidth<=g.clientWidth')
+                if t==66.3:
+                    button=guide.get_by_role('button',name='Next hit',exact=True)
+                    button.click(trial=True)
+                    p.screenshot(path=f'review/fleets-{seed}-{width}.png')
+                p.keyboard.press('Escape')
+                assert guide.is_hidden() and p.locator('#pause').get_attribute('aria-label')=='Play'
+                assert p.locator('#clock').text_content()==clock
+        p.close()
+
 def check_next_hit(browser,url,errors):
     for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
         touch=width<600
@@ -249,6 +300,8 @@ def check_next_hit(browser,url,errors):
         def unavailable(expect_hint=False):
             p.locator('#help').click()
             assert guide.is_visible() and guide.locator('#nextHit').is_hidden()
+            if stats(p)['paused']:assert_fleet_counts(p)
+            else:assert guide.locator('#remaining').is_hidden()
             assert hint.is_visible()==expect_hint
             p.keyboard.press('Escape')
         def jump(end,clock):
@@ -256,6 +309,7 @@ def check_next_hit(browser,url,errors):
             if touch:p.locator('#help').tap()
             else:p.keyboard.press('?')
             assert button.is_visible() and hint.is_hidden()
+            assert_fleet_counts(p)
             assert guide.evaluate('g=>g.scrollWidth<=g.clientWidth && g.scrollHeight<=g.clientHeight')
             if touch:
                 button.tap()
@@ -557,6 +611,7 @@ def main():
         check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
+        check_fleet_counts(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
         check_hit_note(browser,args.url,errors)
         check_hit_links(browser,args.url,errors)
