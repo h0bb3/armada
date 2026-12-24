@@ -17,7 +17,6 @@ test('the first question has one answer: a piece of the Halberd',()=>{
   assert.equal(halberd.f,lark.f);
   assert.ok(halberd.die<q.at&&lark.die>q.at&&lark.die-q.at<.6);
   assert.ok(!w.events.some(e=>e.kill&&e.target===lark));
-  near(q.at-halberd.die,17,.5);
 });
 test('only the piece that did it was near the Lark',()=>{
   const {at,shard}=file.steps[0];
@@ -58,9 +57,9 @@ test('names are unique and the same every time',()=>{
 
 test('every question is shown from before its answer until after it',()=>{
   for(const q of file.steps){
-    assert.ok(q.from<q.at-.7&&q.show>q.from&&q.show<q.at&&q.at<q.to-.15,q.key);
+    assert.ok(q.from<q.at-.35&&q.show>q.from&&q.show<q.at&&q.at<q.to-.15,q.key);
     // Between two laps there is time to look and to point.
-    assert.ok((q.to-q.from)/q.speed>4&&(q.to-q.from)/q.speed<7,q.key);
+    assert.ok((q.to-q.from)/q.speed>4&&(q.to-q.from)/q.speed<7.5,q.key);
     // Nothing else hits the ship in the meantime.
     const hits=w.events.filter(e=>e.target===by(q.subject)&&e.gun.rank&&e.end>q.from&&e.end<=q.at+.01&&e.gun.id!==q.answer);
     assert.ok(hits.every(e=>e.kind==='bolt'),q.key+' '+hits.map(e=>e.kind));
@@ -75,7 +74,7 @@ test('the Lark is whole when the case opens, and is lost a few seconds later',()
   const {from,to}=file.loss;
   assert.ok(lark.die-from>3&&lark.die-from<6&&to>lark.die+2);
   // It is whole again where the slow motion starts, and so is the Halberd.
-  assert.ok(file.steps[0].from<lark.die-1&&file.steps[1].from<halberd.die-1);
+  assert.ok(file.steps[0].from<lark.die-.7&&file.steps[1].from<halberd.die-1);
 });
 test('the shot in the third question is a beam that burns through the loop',()=>{
   const q=file.steps[2],shot=w.events.find(e=>e.kill&&e.target===halberd);

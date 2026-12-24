@@ -18,7 +18,7 @@ export const cases={
     // the name above the ship, because the answer comes from below, lit: draw
     // the edges of the answer faintly.
     steps:[
-      {key:'broke',subject:22,part:0,answer:9,shard:18,at:121.67,from:120.9,to:122.4,speed:.32,show:121.6,view:[4.4,.26],zoom:.62,over:true,lit:true},
+      {key:'broke',subject:22,part:0,answer:9,shard:18,at:121.67,from:121.29,to:122.35,speed:.19,show:121.6,view:[4.4,.26],zoom:.62,over:true,lit:true},
       {key:'tore',subject:9,part:18,answer:186,at:104.43,from:103.2,to:105,speed:.36,show:104.34,view:[2.4,.8],zoom:.8,lean:.35},
       {key:'helm',subject:9,part:18,answer:177,at:94.93,from:94,to:95.1,speed:.26,show:94.7,view:[6.2,.24]}
     ],

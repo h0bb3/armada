@@ -155,7 +155,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
     $('.end .body').textContent=verdict.body(n);
     $('.end ol').replaceChildren(...[...steps].reverse().map((q,i)=>{
       const li=document.createElement('li'),time=document.createElement('time');
-      time.textContent=moment(q.at)[0]+' before';li.append(time,captions[['shot','crash','end'][i]](n).replace(/^Seventeen seconds later it/,'A piece of the '+n.ram));return li;
+      time.textContent=moment(q.at)[0]+' before';li.append(time,captions[['shot','crash','end'][i]](n).replace(/^Then it/,'A piece of the '+n.ram));return li;
     }));
     $('.end .whole').href='?seed='+file.seed;
     enter('end');
@@ -212,7 +212,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   function guide(){
     const q=questions[quest().key],die=victim().die;
     const text=clock<saidUntil&&said?said:state==='loss'?(t<die-.15?loss.alive(n.victim):t>die+.7?loss.gone:''):
-      state==='after'?loss.wreck:state==='rewind'?(t<held.die&&q.near?q.near(n):q.back(n)):state==='watch'?hinted?ui.here(touch):q.watch(n,touch):'';
+      state==='after'?loss.wreck:state==='rewind'?(t<held.die-.4&&q.near?q.near(n):q.back(n)):state==='watch'?hinted?ui.here(touch):q.watch(n,touch):'';
     if(text===told)return;
     told=text;$('.line').textContent=text;
   }
@@ -227,8 +227,9 @@ export function inquest({eye,scene,canvas,touch,audio,post,file,id}){
   function tap(x,y,slack){
     if(state==='watch'){
       // The ring is a promise: anything inside it counts. Where a beam lands is as
-      // good an answer as the beam, also in the moment after it went out.
-      const r=(hinted||quest().key==='helm')&&ring().project(eye);
+      // good an answer as the beam, also in the moment after it went out. And the first
+      // target of all moves, so it need not be hit exactly.
+      const q=quest(),r=(hinted||q.key==='helm'||q.lit)&&ring().project(eye);
       if(r&&r.z<1&&Math.hypot((r.x*.5+.5)*innerWidth-x,(.5-r.y*.5)*innerHeight-y)<44){solve();return;}
       const c=target(x,y,slack);
       if(c)answer(c);else {noise.tick(true);ripple(x,y);say(ui.nothing,2.6);nudge('.line');}

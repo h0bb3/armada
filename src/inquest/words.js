@@ -56,7 +56,7 @@ export const captions={
   shot:n=>'One shot from the '+n.gun+' takes out the steering of the '+n.ram+'.',
   crash:n=>'The '+n.ram+' runs into the '+n.wall+' and breaks apart.',
   drift:n=>'A piece of the '+n.ram+' drifts on through the battle.',
-  end:n=>'Seventeen seconds later it finds the '+n.victim+'.'
+  end:n=>'Then it hits the '+n.victim+'.'
 };
 export const verdict={
   head:'One shot. Two ships.',
