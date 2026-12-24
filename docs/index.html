@@ -83,6 +83,14 @@ dialog h2{margin:0;font-weight:500;font-size:1.6rem}
 #close{position:absolute;top:15px;right:15px}
 dialog p,dd{color:#becde0}
 #hitHint strong{color:white;font-weight:500}
+#pausedInfo{display:flex;flex-wrap:wrap;align-items:center;gap:14px 38px}
+#remaining{border-collapse:collapse;width:min(100%,19.5rem);font-variant-numeric:tabular-nums}
+#remaining th{text-align:left;font-weight:500}
+#remaining td{text-align:right;padding:3px 0}
+@media(max-width:360px){
+  #guide:has(#pausedInfo:not([hidden])){padding:18px}
+  #guide:has(#pausedInfo:not([hidden])) h2{font-size:1.35rem}
+}
 dl{margin-block:20px;border-block:1px solid var(--edge);padding-block:14px}
 dl>div,dialog label{display:flex;align-items:center;justify-content:space-between;margin-block:7px;gap:14px}
 dd{margin:0;text-align:right}
@@ -183,9 +191,15 @@ dialog input{width:53%}
 <h2 id="guideTitle">Controls and audio</h2>
 <p id="info">The director follows the battle until one carrier falls. The link by the title replays the battle from the start. Pause and use the button by the clock to copy a link to that moment.</p>
 <p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
-<button id="nextHit" class="pill" data-icon="hit" hidden><span>Next hit</span></button>
+<div id="pausedInfo" hidden>
+  <table id="remaining" aria-label="Ships and fighters remaining">
+    <tr><th scope="row"></th><td></td><td></td></tr>
+    <tr><th scope="row"></th><td></td><td></td></tr>
+  </table>
+  <button id="nextHit" class="pill" data-icon="hit" hidden><span>Next hit</span></button>
+</div>
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=32232969d96c"></script>
+<script type="module" src="./armada.js?v=58d05be33cb4"></script>
 </body></html>
