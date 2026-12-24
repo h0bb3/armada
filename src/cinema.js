@@ -575,12 +575,19 @@ export function director(w) {
   // The last two shots pass slow wreckage and ships that jump away. Pick the
   // side, height and distance that keep both out of the lens.
   function clearEnding(seg){
-    const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0];
-    const dead=w.fleets[1-w.winner].ships[0].die,from=last?seg.start:Math.max(seg.start,dead+6.3);
-    const leaving=w.ships.filter(u=>u.depart>(last?from-.72:dead)&&u.depart<seg.end&&u.die>u.depart&&!(last&&u===winner));
-    const options=[],early=!last&&leaving.some(u=>u.depart<from+1);
-    for(const raise of early?[0,.4,-.4]:[0])for(const reach of [1,1.3])for(const lift of [1,2.1,-1])for(const side of [1,-1])
-      options.push({sway:[side,lift,reach,raise],cost:(raise!==0)*.4+(side<0)*.2+(lift!==1)*.3+(reach!==1)*.3});
+    const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0],fallen=w.fleets[1-w.winner].ships[0];
+    seg.sway=[1,1,1,0];
+    // First one height for the whole shot, then the way to the winner.
+    if(!last)seg.sway=clearest([0,.4,-.4,.75].map(raise=>({sway:[1,1,1,raise],cost:Math.abs(raise)*3})),seg,Math.max(seg.start,fallen.die-2.5),fallen);
+    const options=[],raise=seg.sway[3];
+    for(const reach of [1,1.3])for(const lift of [1,2.1,-1])for(const side of [1,-1])
+      options.push({sway:[side,lift,reach,raise],cost:(side<0)*.2+(lift!==1)*.3+(reach!==1)*.3});
+    seg.sway=clearest(options,seg,last?seg.start:Math.max(seg.start,fallen.die+6.3),last?winner:null);
+  }
+  // The subject may fill the picture but never the lens.
+  function clearest(options,seg,from,subject){
+    // A hull in the lens is worse than any number of things that pass in front.
+    const hit=15;
     // Place everything once per moment, then try each view on it.
     function rate(t,judge){
       for(const o of options)for(const lens of views){
@@ -588,6 +595,7 @@ export function director(w) {
         o.cost+=judge();
       }
     }
+    const winner=w.fleets[w.winner].ships[0];
     for(let t=from;t<seg.end;t+=.45){
       for(const u of w.ships)driftShip(u,t);
       const rocks=[];
@@ -595,31 +603,37 @@ export function director(w) {
         const r=g.radius*u.length;
         if(r<1.5)continue;
         const at=sectionAt({gun:u,section:g},t,vec());
-        if(!g.dead)rocks.push({at,r});
+        if(!g.dead)rocks.push({at,r,own:u===subject});
       }
       const near=w.ships.filter(u=>t<u.die&&t<u.depart&&u!==winner);
       rate(t,()=>{
         let cost=0;
         const deep=other.subVectors(look,p).length();
-        for(const {at,r} of rocks){
-          axis.subVectors(at,p);
-          const along=axis.dot(other)/deep;
-          if(axis.lengthSq()<(r+5)**2)cost+=2;
-          else if(along>0&&along<deep*.85&&axis.lengthSq()-along*along<(r+along*.12)**2)cost+=Math.min(1,r/along*1.4);
+        const covers=(at,r)=>{
+          const along=axis.subVectors(at,p).dot(other)/deep;
+          return along>0&&along<deep*.85&&axis.lengthSq()-along*along<(r+along*.12)**2?Math.min(1,r/along*1.4):0;
+        };
+        for(const {at,r,own} of rocks){
+          // The lens moves up to 16 units between two moments.
+          if(at.distanceToSquared(p)<(r+14)**2)cost+=hit;
+          else if(!own)cost+=covers(at,r);
         }
-        for(const u of near)if(p.distanceTo(u.pos)<u.length*.55+4)cost+=1;
+        for(const u of near){
+          if(p.distanceTo(u.pos)<u.length*.55+4)cost+=hit;
+          else if(u.rank)cost+=covers(u.pos,u.length*.25);
+        }
         return cost;
       });
     }
-    for(const u of leaving)for(const at of [.1,.4,.7]){
+    for(const u of w.ships)if(u!==subject&&u.die>u.depart&&u.depart>from-.72&&u.depart<seg.end)for(const at of [.1,.4,.7]){
       for(const ship of w.ships)driftShip(ship,u.depart+at);
       ring.set(1,0,0).applyQuaternion(u.rot);
       rate(Math.min(seg.end-.01,u.depart+at),()=>{
         other.subVectors(p,u.pos);
-        return other.addScaledVector(ring,-Math.max(0,other.dot(ring))).length()<u.length*.3+12?2:0;
+        return other.addScaledVector(ring,-Math.max(0,other.dot(ring))).length()<u.length*.3+12?hit:0;
       });
     }
-    seg.sway=options.reduce((a,b)=>b.cost<a.cost?b:a).sway;
+    return options.reduce((a,b)=>b.cost<a.cost?b:a).sway;
   }
   // Wide and upright screens.
   const views=[1.78,.46].map(aspect=>({aspect,up}));
@@ -770,7 +784,7 @@ export function director(w) {
       // A flagship that tears slowly stays together. Move in instead of back.
       const slow=!!ship.breakup?.bent,near=slow?1-.2*(1-narrow)*smoothstep(a,.7,3.6):1;
       p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
-      if(slow&&seg.sway)p.y+=len*seg.sway[3]*smoothstep(a,.7,4.5);
+      if(slow&&seg.sway)p.y+=len*seg.sway[3];
       look.copy(ship.pos);
       fov=43+clamp(a,0,8)*(slow?1.5:2.7);
       roll=.057;mode='fall';
@@ -852,6 +866,8 @@ export function director(w) {
     if(mode==='ram'||mode==='wreck')return 0; // clearRam has already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
+    // The last two shots of a 5- battle are already placed clear of hulls.
+    if(seg.sway)return 0;
     const m=mode==='fall'?w.kills.find(s=>s.rank>=3&&t>s.die-2.75&&t<s.die+(s.failure==='core'?4.97:3.45)):null;
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
     const final=mode==='fall'&&seg.shot==='end';
