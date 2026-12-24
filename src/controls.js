@@ -14,25 +14,24 @@ const paths={
   camera:'M4 6h10q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 10l6-3v10l-6-3',
   flight:'M12 2 2 21l10-5 10 5Z M12 16V9',
   next:'M5 5v14l11-7z M19 5v14',
+  hit:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01',
   link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2',
   pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7'
 };
-function icon(id,name,label,inside=false){
-  const el=$(id);
+function icon(id,name,label){
+  const el=$(id),span=el.querySelector('span');
   el.querySelector('svg')?.remove();
   el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>');
-  if(label){
-    el.setAttribute('aria-label',label);el.title=label;
-    if(inside)el.querySelector('span').textContent=label;
-  }
+  // Narrow screens hide the text of some buttons. Keep their full names.
+  if(label&&span)span.textContent=label;
+  label??=span?.textContent??el.getAttribute('aria-label');
+  el.setAttribute('aria-label',label);el.title=label;
 }
-const sv=navigator.language.startsWith('sv'), L=(en,se)=>sv?se:en;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
-  const guide=$('guide'),nextHit=$('nextHit'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
-  let free=false,paused=false,t=0,w,mute=true,last=performance.now();
+  const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
+  let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
-  let linkedHit,playedHere=false,returnFocus;
-  document.documentElement.lang=sv?'sv':'en';
+  let selectedHit,playedHere=false,returnFocus;
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');};
   function hideControls(){
     // Park button focus on the player. A range still needs its native arrow
@@ -56,47 +55,30 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     timer=setTimeout(()=>$('toast').classList.remove('show'),ms);
   }
   for(const el of document.querySelectorAll('[data-icon]'))icon(el.id,el.dataset.icon);
-  icon('help','help',L('Controls and audio','Styrning och ljud'));
-  icon('close','close',L('Close','Stäng'));
-  icon('full','full',L('Fullscreen','Helskärm'));
-  icon('share','link',L('Copy battle link','Kopiera länk till slaget'));
-  icon('shareTime','link',L('Copy link to this moment','Kopiera länk hit'),true);
-  icon('next','next',L('Next battle','Nästa slag'),true);
-  icon('nextHit','next',L('Next hit','Nästa träff'),true);
-  icon('director','camera',L('Director','Regissör'),true);
-  icon('free','flight',L('Free flight','Fri flygning'),true);
-  icon('up','up',L('Ascend','Stig'));icon('down','down',L('Descend','Sjunk'));
-  slider.setAttribute('aria-label',L('Battle time','Tid i slaget'));
-  const soundLabel=()=>{
-    icon('sound',mute?'mute':'sound',mute?L('Sound off','Ljud av'):L('Sound on','Ljud på'),true);
-    $('sound').setAttribute('aria-pressed',String(!mute));
-  };
-  soundLabel();
   async function audioToggle(){
-    try {mute=!(await audio.toggle(t));soundLabel();}
-    catch(e){toast(L('Audio unavailable in this browser','Ljud saknas i den här webbläsaren'));console.warn(e);}
+    try {
+      const on=await audio.toggle(t);
+      icon('sound',on?'sound':'mute',on?'Sound on':'Sound off');
+      $('sound').setAttribute('aria-pressed',String(on));
+    }catch(e){toast('Audio unavailable in this browser');console.warn(e);}
   }
   $('sound').onclick=audioToggle;
   $('sfx').oninput=()=>audio.volume(+$('sfx').value);
-  $('fxlevel').firstElementChild.textContent=L('Volume','Volym');
-  $('guide').querySelector('h2').textContent=L('Controls and audio','Styrning och ljud');
-  $('info').textContent=L('The director follows the battle until one carrier falls. The link by the title replays the battle from the start. Pause and use the button by the clock to copy a link to that moment.',
-    'Regissören följer striden tills ett av bärarskeppen faller. Länken vid titeln visar slaget från början. Pausa och använd knappen vid klockan för att kopiera en länk till just det ögonblicket.');
   const shortcuts=touch?[
-    [L('Look','Titta'),L('Drag the view','Dra på bilden')],
-    [L('Fly','Flyg'),L('Left stick','Vänster spak')],
-    [L('Boost','Öka farten'),L('Drag past the rim','Dra utanför ringen')],
-    [L('Climb / dive','Stig / sjunk'),L('Right buttons','Högerknapparna')],
-    [L('Follow a ship','Följ ett skepp'),L('Double-tap it','Dubbeltryck på det')],
-    [L('Closer / further','Närmare / längre bort'),L('Pinch','Nyp med två fingrar')]
+    ['Look','Drag the view'],
+    ['Fly','Left stick'],
+    ['Boost','Drag past the rim'],
+    ['Climb / dive','Right buttons'],
+    ['Follow a ship','Double-tap it'],
+    ['Closer / further','Pinch']
   ]:[
-    [L('Look','Titta'),L('Drag, either button','Dra med valfri musknapp')],[L('Fly','Flyg'),'W A S D'],
-    [L('Down / up','Sjunk / stig'),'Q / E'],[L('Boost','Öka farten'),'Shift'],
-    [L('Closer / further','Närmare / längre bort'),L('Wheel','Mushjulet')],[L('Flying speed','Flyghastighet'),L('Wheel while dragging','Mushjulet medan du drar')],
-    [L('Follow a ship','Följ ett skepp'),L('F or double-click','F eller dubbelklick')],[L('Director / free flight','Regissör / fri flygning'),'C'],
-    [L('Return to battle','Tillbaka till slaget'),'G'],[L('Pause','Paus'),L('Space','Mellanslag')],
-    [L('Sound','Ljud'),'M'],[L('Next battle','Nästa slag'),'N'],[L('Hide controls','Dölj kontroller'),'H'],
-    [L('Gamepad','Handkontroll'),L('Sticks, triggers, A follows, Y switches','Spakar, avtryckare, A följer, Y växlar')]
+    ['Look','Drag, either button'],['Fly','W A S D'],
+    ['Down / up','Q / E'],['Boost','Shift'],
+    ['Closer / further','Wheel'],['Flying speed','Wheel while dragging'],
+    ['Follow a ship','F or double-click'],['Director / free flight','C'],
+    ['Return to battle','G'],['Pause','Space'],
+    ['Sound','M'],['Next battle','N'],['Hide controls','H'],
+    ['Gamepad','Sticks, triggers, A follows, Y switches']
   ];
   for(const [a,b] of shortcuts){
     const row=document.createElement('div');
@@ -106,16 +88,25 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     $('shortcuts').append(row);
   }
   function upcomingHit(){
-    if(!paused||scrub||free||xr.session)return;
-    return w.highlights.find(h=>h.hit&&h!==linkedHit&&h.end-1>t);
+    if(scrub||free||xr.session)return;
+    return w.highlights.find(h=>h.hit&&h!==selectedHit&&h.end-1>t);
   }
-  const explain=()=>{pilot.clear();nextHit.hidden=!upcomingHit();guide.showModal();};
+  function showHitOption(){
+    const h=upcomingHit(),hideButton=!paused||!h,hideHint=paused||!h;
+    if(nextHit.hidden!==hideButton)nextHit.hidden=hideButton;
+    if(hitHint.hidden!==hideHint)hitHint.hidden=hideHint;
+  }
+  function explain(){
+    pilot.clear();
+    showHitOption();
+    guide.showModal();
+  }
   $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
   nextHit.onclick=()=>{
     const h=upcomingHit();
-    if(!h)return;
-    t=h.end-1;
+    if(!paused||!h)return;
+    selectedHit=h;t=h.end-1;
     seek(t);
     guide.close();
     play.focus();
@@ -128,22 +119,21 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   $('full').hidden=!document.fullscreenEnabled;
   $('full').onclick=async()=>{
     try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
-    catch{toast(L('Fullscreen unavailable','Helskärm är inte tillgänglig'));}
+    catch{toast('Fullscreen unavailable');}
   };
   document.addEventListener('fullscreenchange',()=>icon('full',document.fullscreenElement?'reduce':'full',
-    document.fullscreenElement?L('Exit fullscreen','Lämna helskärm'):L('Fullscreen','Helskärm')));
+    document.fullscreenElement?'Exit fullscreen':'Fullscreen'));
   async function copyLink(time){
     const url=battleLink(location.href,w.seed,time);
     const clock=$('clock').textContent;
-    const message=time==null?L('Battle link copied','Länk till slaget kopierad'):
-      L('Link to '+clock+' copied','Länk till '+clock+' kopierad');
+    const message=time==null?'Battle link copied':'Link to '+clock+' copied';
     try{await navigator.clipboard.writeText(url);toast(message);}
-    catch{window.prompt(L('Copy this link','Kopiera länken'),url);}
+    catch{window.prompt('Copy this link',url);}
   }
   $('share').onclick=()=>copyLink();
   shareTime.onclick=()=>copyLink(t);
   const home=$('return'),victory=$('victory'),center=vec(),bearing=vec();
-  home.querySelector('span').textContent=L('Return to battle','Tillbaka till slaget')+(touch?'':'  ·  G');
+  if(!touch)home.querySelector('span').textContent+='  ·  G';
   function regroup(){
     if(!free)return;
     pilot.clear();wake();
@@ -157,7 +147,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   play.onclick=()=>toggle();
   const fill=time=>slider.style.setProperty('--elapsed',100*time/timeEnd+'%');
   slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
-  slider.oninput=()=>{linkedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
+  slider.oninput=()=>{selectedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
   const dir=vec();
@@ -168,16 +158,16 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     $('touch').hidden=!touch||!free;
     if(free){
       pilot.take();
-      if(explain)toast(touch?L('Drag to look · Left stick to fly · Double-tap a ship to follow','Dra för att titta · Flyg med vänster spak · Dubbeltryck på ett skepp för att följa det'):
-        L('Drag to look · WASD to fly · F follows a ship','Dra för att titta · Flyg med WASD · F följer ett skepp'),3400);
+      if(explain)toast(touch?'Drag to look · Left stick to fly · Double-tap a ship to follow':
+        'Drag to look · WASD to fly · F follows a ship',3400);
     }
   }
   $('director').onclick=()=>change(false);$('free').onclick=()=>change(true);
-  const ranks=[0,L('Destroyer','Jagare'),L('Cruiser','Kryssare'),L('Battleship','Slagskepp'),L('Flagship','Flaggskepp')];
+  const ranks=[0,'Destroyer','Cruiser','Battleship','Flagship'];
   const pilot=flight({eye,canvas,joystick:$('stick'),rise:[[$('up'),1],[$('down'),-1]],isFree:()=>free,release:()=>change(true,false),
     actions:{director:()=>change(false),swap:()=>change(!free),next:()=>next(),pause:()=>toggle()},
-    say:(what,x)=>what==='speed'?toast(L('Speed ','Fart ')+x,900):
-      toast(L('Following: ','Följer: ')+x.f.name+' · '+ranks[x.rank]+(touch?'':L(' · Drag to orbit, wheel to zoom',' · Dra för att kretsa, zooma med hjulet')),2600)});
+    say:(what,x)=>what==='speed'?toast('Speed '+x,900):
+      toast('Following: '+x.f.name+' · '+ranks[x.rank]+(touch?'':' · Drag to orbit, wheel to zoom'),2600)});
   // Pointer activation must not leave the previous action bound to Space.
   // Keep normal button keyboard activation after explicit Tab navigation.
   document.addEventListener('click',e=>{
@@ -219,7 +209,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   window.addEventListener('keyup',pilot.up);
   window.addEventListener('blur',()=>{pilot.clear();endScrub();});
   for(const name of ['pointermove','pointerdown','wheel','focusin'])window.addEventListener(name,wake,{passive:true});
-  const xr=voyage({eye,scene,L,actions:{seek,pause:()=>toggle()}});
+  const xr=voyage({eye,scene,actions:{seek,pause:()=>toggle()}});
   if(navigator.xr&&isSecureContext)navigator.xr.isSessionSupported('immersive-vr')
     .then(ok=>{$('xr').hidden=!ok;}).catch(()=>{});
   $('xr').onclick=async()=>{
@@ -232,7 +222,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
         renderer.xr.enabled=false;xr.end();change(false);wake();
       },{once:true});
       await renderer.xr.setSession(session);
-    }catch(error){if(session)session.end().catch(()=>{});toast(L('VR unavailable','VR är inte tillgängligt'));console.warn(error);}
+    }catch(error){if(session)session.end().catch(()=>{});toast('VR unavailable');console.warn(error);}
   };
   function track(dt,immersive){
     if(immersive){xr.track(dt,t);return false;}
@@ -249,54 +239,63 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   let stamp=-1;
   const intel=$('intel'),pin=intel.querySelector('circle'),point=vec(),unit=$('unit'),action=$('action');
   const card=$('callout'),back=card.querySelector('rect');
-  const zones={guns:L('Gunnery','Vapen'),shield:L('Shield generator','Sköldgenerator'),
-    drive:L('Propulsion','Drivning'),command:L('Command','Ledning')};
-  const outcomes={guns:L('Battery silenced','Batteri utslaget'),shield:L('Shields down','Sköld utslagen'),
-    drive:L('Drifting','Driver fritt'),command:L('Fleet link lost','Flottkontakt bruten')};
-  const missions={escort:L('Escort','Eskort'),hunt:L('Pursuit','Förföljande'),strike:L('Attack run','Anfall')};
+  const zones={guns:'Gunnery',shield:'Shield generator',
+    drive:'Propulsion',command:'Command'};
+  const outcomes={guns:'Battery silenced',shield:'Shields down',
+    drive:'Drifting',command:'Fleet link lost'};
+  const missions={escort:'Escort',hunt:'Pursuit',strike:'Attack run'};
+  const hitEnd=h=>h.end+3.46;
+  const activeHit=h=>t>=h.t&&t<hitEnd(h);
   function annotate(mode,pilot){
     // Keep a single leader line clear of the controls. Explicitly hiding
     // the interface also hides annotations during a clean screening.
     if(free||xr.session||last===-Infinity||guide.open){intel.toggleAttribute('hidden',true);return;}
     let u,caption,from,to;
-    if(mode==='system'){
-      const e=w.highlights.find(h=>t>=h.t&&t<h.end+3.46);
+    // Only a jump or its shared link can displace another shot's label.
+    // Once the result has been visible for 1.5s, let a new escort shot take over.
+    const chosen=selectedHit&&activeHit(selectedHit)&&(!pilot||t<selectedHit.end+1.5);
+    if(mode==='system'||chosen){
+      const e=chosen?selectedHit:w.highlights.find(activeHit);
       if(!e?.hit){intel.toggleAttribute('hidden',true);return;}
-      u=e.target;from=e.t;to=e.end+3.46;
+      u=e.target;from=e.t;to=hitEnd(e);
       const zone=u.systems[e.system],hp=integrity(zone,t);
       caption=hp?zones[zone.key]+'  ·  '+hp+'%':outcomes[zone.key];
       if(!hp&&zone.key==='shield'&&e.shield?.collapse&&t<e.end+1.1)
-        caption=L('Shields collapsing','Skölden kollapsar');
+        caption='Shields collapsing';
       point.copy(e.hit.localB).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
     }else if(mode==='retreat'){
       u=w.fleets[1-w.winner].ships[0];
       const base=Number.isFinite(u.f.blackout)?u.f.blackout+1.6:89.4;
       from=base;to=base+4.6;
-      point.copy(u.pos);caption=L('Withdrawing','Drar sig undan');
+      point.copy(u.pos);caption='Withdrawing';
     }else if(pilot){
       u=pilot;
       const win=w.escortWindows?.find(slot=>t>=slot[0]&&t<slot[1]);
       from=win?win[0]+.5:(t<34?25.5:t<80?70.5:99.5);to=from+3.4;
       const home=u.row.home;
       const linked=t<Math.min(home.die,home.link.down,u.f.blackout);
-      caption=linked?missions[u.row.mission]:L('Link lost','Kontakt förlorad');
+      caption=linked?missions[u.row.mission]:'Link lost';
       point.copy(u.pos);
     }else{intel.toggleAttribute('hidden',true);return;}
     if(t<from||t>to){intel.toggleAttribute('hidden',true);return;}
     point.project(eye);
     const x=(point.x+1)*innerWidth/2,y=(1-point.y)*innerHeight/2;
-    if(point.z>1||x<10||x>innerWidth-10||y<30||y>innerHeight-35){intel.toggleAttribute('hidden',true);return;}
+    const outside=Math.abs(point.z)>1||x<10||x>innerWidth-10||y<30||y>innerHeight-35;
+    if(outside&&!chosen){intel.toggleAttribute('hidden',true);return;}
+    const aside=!!chosen&&(mode!=='system'||outside);
+    intel.classList.toggle('aside',aside);
     intel.toggleAttribute('hidden',false);
     intel.style.opacity=.93*smoothstep(t,from,from+.4)*(1-smoothstep(t,to-.66,to));
     intel.style.setProperty('--ink',u.f.light);
-    pin.setAttribute('cx',x);pin.setAttribute('cy',y);
-    const left=clamp(x-innerWidth*.235,20,innerWidth-196);
-    const top=clamp(y-Math.min(155,innerHeight*.22),Math.min(88,innerHeight*.21),innerHeight-115);
-    const dx=left+84-x,dy=top+26-y,len=Math.hypot(dx,dy)||1;
-    $('leader').setAttribute('d',`M${x+dx*10/len} ${y+dy*10/len} L${left+84} ${top+26} h-84`);
-    const title=u.f.name+'   /   '+(pilot?L('Wing ','Grupp ')+(pilot.row.index+1):
-      u.rank===4?L('Flagship','Flaggskepp'):L('Battleship','Slagskepp'));
-    card.setAttribute('transform',`translate(${left} ${top})`);
+    if(!aside){
+      pin.setAttribute('cx',x);pin.setAttribute('cy',y);
+      const left=clamp(x-innerWidth*.235,20,innerWidth-196);
+      const top=clamp(y-Math.min(155,innerHeight*.22),Math.min(88,innerHeight*.21),innerHeight-115);
+      const dx=left+84-x,dy=top+26-y,len=Math.hypot(dx,dy)||1;
+      $('leader').setAttribute('d',`M${x+dx*10/len} ${y+dy*10/len} L${left+84} ${top+26} h-84`);
+      card.setAttribute('transform',`translate(${left} ${top})`);
+    }
+    const title=(aside?'Meanwhile  ·  ':'')+u.f.name+'   /   '+(u===pilot?'Wing '+(u.row.index+1):ranks[u.rank]);
     if(unit.textContent!==title||action.textContent!==caption){
       unit.textContent=title;action.textContent=caption;
       back.setAttribute('width',Math.ceil(Math.max(unit.getComputedTextLength(),action.getComputedTextLength()))+14);
@@ -304,6 +303,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   function update(time,stopped,now,mode,pilot){
     t=time;
+    if(guide.open)showHitOption();
     annotate(mode,pilot);
     if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
        (playedHere||!document.querySelector('#hud :focus-visible')))hideControls();
@@ -315,7 +315,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     if(won!==showEnd){
       showEnd=won;
       victory.firstElementChild.textContent=won?w.name:'';
-      victory.lastElementChild.textContent=won?w.fleets[w.winner].name+L(' victorious',' segrar'):'';
+      victory.lastElementChild.textContent=won?w.fleets[w.winner].name+' victorious':'';
       victory.classList.toggle('show',won);
     }
     updateTime();
@@ -328,7 +328,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     stamp=tick;
     shareTime.hidden=!precise;
     const seconds=precise?Math.floor(tick/10):Math.floor(t);
-    $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(precise?L('.',',')+tick%10:'');
+    $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(precise?'.'+tick%10:'');
     for(const f of w.fleets){
       const name=$(f.side?'two':'one'),alive=f.ships.reduce((n,u)=>n+Number(u.die>t),0)+f.wings.reduce((n,u)=>n+Number(u.die>t),0);
       const b=name.querySelector('b');
@@ -339,7 +339,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     w=world;t=at??0;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.
-    linkedHit=at===null?null:w.highlights.find(h=>h.hit&&linkTenths(h.end-1)/10===at);
+    selectedHit=at===null?null:w.highlights.find(h=>h.hit&&linkTenths(h.end-1)/10===at);
     $('toast').textContent='';victory.classList.remove('show');home.hidden=true;
     $('sector').textContent=w.name;
     document.title=w.name+' · Armada';
@@ -354,7 +354,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   function pause(value){
     paused=value;playedHere=!paused&&document.activeElement===play;wake();updateTime();
-    icon('pause',paused?'play':'pause',paused?L('Play','Spela'):L('Pause','Pausa'));
+    icon('pause',paused?'play':'pause',paused?'Play':'Pause');
   }
   return {battle,track,pause,update,pilot,voyage:xr};
 }

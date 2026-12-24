@@ -46,12 +46,20 @@ def main():
     url=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8765/'
     with sync_playwright() as pw:
         browser=launch(pw)
-        p=browser.new_page(viewport={'width':1200,'height':600})
+        p=browser.new_page(viewport={'width':1200,'height':600},locale='sv-SE')
         errors=[]
         handle(p)
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
         p.add_init_script(MOCK)
+        p.add_init_script("""(()=>{
+          const ctx=CanvasRenderingContext2D.prototype,draw=ctx.fillText;
+          window.signs=[];
+          ctx.fillText=function(text,...args){
+            signs.push(text);
+            return draw.call(this,text,...args);
+          };
+        })()""")
         p.goto(url+'?bench&seed=sol')
         p.wait_for_function('window.armada?.stats.mode==="dawn"')
         p.locator('#xr').click()
@@ -69,6 +77,7 @@ def main():
         # The tour is the default. It drifts slowly and never turns the view.
         p.wait_for_function('probe().stops>7&&probe().veil===0');a=look()
         assert a['guided'] and a['sign']
+        assert 'Guided tour' in p.evaluate('signs')
         Path('review').mkdir(exist_ok=True)
         p.add_style_tag(content='#hud,#splash{display:none!important}')
         p.screenshot(path='review/stereo.png')
@@ -96,6 +105,7 @@ def main():
         # The left stick takes over. The right stick turns in steps, on the spot.
         p.evaluate('stick(0,0,-1)');p.wait_for_timeout(150);a=look();p.wait_for_timeout(1000);c=look();p.evaluate('stick(0,0,0)')
         assert not c['guided'] and 9<far(a,c)<25,far(a,c)
+        assert 'Free flight' in p.evaluate('signs')
         p.wait_for_timeout(60);a=look();p.evaluate('stick(1,1,0)');p.wait_for_timeout(300);p.evaluate('stick(1,0,0)');p.wait_for_timeout(60);c=look()
         assert far(a,c)<.02 and abs(a['yaw']-c['yaw']-3.14159/6)<1e-3,(a,c)
         p.evaluate('stick(1,0,-1)');p.wait_for_timeout(500);p.evaluate('stick(1,0,0)');assert look()['p'][1]>c['p'][1]+3

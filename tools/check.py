@@ -14,6 +14,8 @@ def inspect(page, url, errors):
     page.wait_for_function('window.armada?.stats.mode!==undefined')
     page.wait_for_timeout(650)
     assert page.locator('#error').is_hidden()
+    assert page.locator('html').get_attribute('lang')=='en'
+    assert page.locator('#help').get_attribute('aria-label')=='Controls and audio'
     assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
     assert page.evaluate('!!new URL(location.href).searchParams.get("seed")')
 
@@ -27,8 +29,7 @@ def audio_contexts(p):
     return audio
 
 def check_director(browser,url,errors):
-    for width,height,locale,seed,loss in [(390,844,'sv-SE','vesper','Flottkontakt bruten'),
-                                           (1280,720,'en-GB','arcturus','Fleet link lost')]:
+    for width,height,locale,seed in [(390,844,'sv-SE','vesper'),(1280,720,'en-GB','arcturus')]:
         p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=width<600)
         inspect(p,url+'?test&seed='+seed,errors)
         # Query actual event-driven highlight raids for this seed (avoiding gravity/kill overrides).
@@ -51,7 +52,7 @@ def check_director(browser,url,errors):
         t_check=info['cmd'] or info['times'][0]
         p.evaluate('t=>armada.frame(t)',t_check)
         if info['cmd']:
-            assert p.locator('#action').text_content()==loss
+            assert p.locator('#action').text_content()=='Fleet link lost'
         p.keyboard.press('h')
         p.evaluate('t=>armada.frame(t)',t_check)
         assert p.locator('#intel').is_hidden()
@@ -104,14 +105,20 @@ def check_links(browser, url, errors):
     first=stats(p)
     assert first['seed']=='arcturus' and first['t']==22.4 and first['paused']
     assert first['audio']=='off' and first['mode'] not in ('free','xr')
-    assert p.locator('#clock').text_content()=='0:22,4'
-    p.get_by_role('button',name='Kopiera länk hit').tap()
+    assert p.locator('#clock').text_content()=='0:22.4'
+    p.get_by_role('button',name='Copy link to this moment').tap()
     p.wait_for_function('!!window.shared')
     assert p.evaluate('window.shared')==moment
     for width,height in ((390,844),(844,390)):
         p.set_viewport_size({'width':width,'height':height})
         # Resize clears the canvas. Wait for the resize handler before the manual frame.
         p.evaluate('new Promise(done=>requestAnimationFrame(()=>{armada.frame(22.4);done()}))')
+        # A pair of ones can be kerned even with tabular digits.
+        bar=p.locator('#seek').bounding_box()
+        p.evaluate('armada.frame(71)')
+        assert p.locator('#clock').text_content()=='1:11.0'
+        assert p.locator('#seek').bounding_box()==bar
+        p.evaluate('armada.frame(22.4)')
         modes,clock,button=[p.locator(sel).bounding_box() for sel in ('#modes','#clock','#shareTime')]
         assert modes['y']+modes['height']+6<=button['y'] and button['y']+button['height']+6<=height
         assert clock['x']+clock['width']<=button['x'] and button['x']+button['width']<=width
@@ -119,7 +126,7 @@ def check_links(browser, url, errors):
     p.close()
 
 def check_scrubbing(browser, url, errors):
-    for locale, label in [('sv-SE','Kopiera länk hit'),('en-GB','Copy link to this moment')]:
+    for locale in ('sv-SE','en-GB'):
         for touch, sizes in [(True,[(390,844),(320,667),(844,390)]),(False,[(1440,900)])]:
             p=browser.new_page(locale=locale,has_touch=touch,is_mobile=touch)
             p.set_viewport_size(dict(zip(('width','height'),sizes[0])))
@@ -130,7 +137,7 @@ def check_scrubbing(browser, url, errors):
                 return [p.locator(s).bounding_box() for s in ('#sector','#modes','#pause')]
             for width,height in sizes:
                 p.set_viewport_size({'width':width,'height':height})
-                p.get_by_role('button',name=label).wait_for()
+                p.get_by_role('button',name='Copy link to this moment').wait_for()
                 fixed=footer()
                 for paused in (True,False):
                     box=bar.bounding_box()
@@ -225,9 +232,7 @@ def check_moment(browser, url, errors):
     ctx.close()
 
 def check_next_hit(browser,url,errors):
-    for width,height,locale,label,play,loss in [
-            (390,844,'sv-SE','Nästa träff','Spela','Flottkontakt bruten'),
-            (1440,900,'en-GB','Next hit','Play','Fleet link lost')]:
+    for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
         touch=width<600
         p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=touch,has_touch=touch)
         audio=audio_contexts(p)
@@ -236,27 +241,37 @@ def check_next_hit(browser,url,errors):
         hits='armada.world.highlights.filter(h=>h.hit).map(h=>h.end)'
         first,second,last=p.evaluate(hits)
         guide=p.locator('#guide')
-        button=guide.get_by_role('button',name=label,exact=True)
-        def unavailable():
+        button=guide.get_by_role('button',name='Next hit',exact=True)
+        hint=guide.locator('#hitHint')
+        assert 'Pause in Director mode' in hint.text_content() and 'next hit' in hint.text_content()
+        assert p.locator('#next').get_attribute('aria-label')=='Next battle'
+        assert p.locator('#nextHit path').get_attribute('d')!=p.locator('#next path').get_attribute('d')
+        def unavailable(expect_hint=False):
             p.locator('#help').click()
             assert guide.is_visible() and guide.locator('#nextHit').is_hidden()
+            assert hint.is_visible()==expect_hint
             p.keyboard.press('Escape')
         def jump(end,clock):
+            slider=p.locator('#seek').bounding_box()
+            if touch:p.locator('#help').tap()
+            else:p.keyboard.press('?')
+            assert button.is_visible() and hint.is_hidden()
+            assert guide.evaluate('g=>g.scrollWidth<=g.clientWidth && g.scrollHeight<=g.clientHeight')
             if touch:
-                p.locator('#help').tap()
                 button.tap()
             else:
-                p.keyboard.press('?')
                 p.keyboard.press('Tab')
                 assert button.evaluate('b=>b===document.activeElement')
                 p.keyboard.press('Enter')
             p.wait_for_function('t=>armada.stats.t===t',arg=end-1)
             assert guide.is_hidden() and p.locator('#pause').evaluate('b=>b===document.activeElement')
-            assert p.locator('#pause').get_attribute('aria-label')==play
-            assert p.locator('#clock').text_content()==(clock.replace('.',',') if locale=='sv-SE' else clock)
+            assert p.locator('#pause').get_attribute('aria-label')=='Play'
+            assert p.locator('#clock').text_content()==clock
+            assert p.locator('#seek').bounding_box()==slider
             s=stats(p)
             assert s['paused'] and s['mode']=='system' and s['audio']=='off' and not audio, s
-            assert p.locator('#intel').is_visible()
+            assert p.locator('#intel circle').is_visible()
+            assert not p.locator('#unit').text_content().startswith('Meanwhile')
 
         p.locator('#free').click()
         unavailable()
@@ -271,7 +286,7 @@ def check_next_hit(browser,url,errors):
         p.keyboard.press('Space')
         p.wait_for_function("""()=>{const h=armada.world.highlights[0];
             return h.target.strikes.includes(h) && armada.stats.mode==='system'}""")
-        assert not stats(p)['paused'] and p.locator('#action').text_content()==loss
+        assert not stats(p)['paused'] and p.locator('#action').text_content()=='Fleet link lost'
         # A jump focuses Play. Once activated, it mustn't pin the controls on
         # screen or leave an invisible button listening for the next key.
         p.keyboard.press('?')
@@ -294,13 +309,68 @@ def check_next_hit(browser,url,errors):
         assert p.evaluate('document.activeElement.id==="pause"')
         p.keyboard.press('Enter')
         p.wait_for_function('!armada.stats.paused')
+        unavailable(expect_hint=True)
+        p.locator('#free').click()
         unavailable()
+        p.locator('#director').click()
         p.evaluate('armada.prepare("kepler")')
         p.locator('#next').click()
         p.wait_for_function('armada.stats.seed==="kepler"')
         p.locator('#pause').click()
         jump(p.evaluate(hits)[0],'0:40.9')
-        assert p.locator('#action').text_content().startswith('Sköldgenerator' if locale=='sv-SE' else 'Shield generator')
+        assert p.locator('#action').text_content().startswith('Shield generator')
+        p.close()
+
+def check_hit_note(browser,url,errors):
+    # Kepler's last hit lands during another ship's breakup. Keep the shot,
+    # identify the selected ship and restore the ring when the director cuts.
+    for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
+        p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=width<600,has_touch=width<600)
+        inspect(p,url+'?test&seed=kepler&t=65',errors)
+        def frame(t):
+            return p.evaluate('t=>{armada.frame(t);return armada.stats.mode}',t)
+        def note():
+            assert p.locator('#intel.aside').is_visible()
+            assert p.locator('#leader').is_hidden() and p.locator('#intel circle').is_hidden()
+            assert ' '.join(p.locator('#unit').text_content().split())=='Meanwhile · Cygnus / Flagship'
+            box=p.locator('#callout').bounding_box()
+            logo=p.locator('.brand').bounding_box()
+            assert box['x']>=0 and box['x']+box['width']<=width and box['y']>logo['y']+logo['height']
+        end=p.evaluate('armada.world.highlights.at(-1).end')
+        # Watching normally does not opt into an extra annotation.
+        assert frame(end-1)=='fall' and p.locator('#intel').is_hidden()
+        frame(65)
+        p.locator('#help').click()
+        p.get_by_role('button',name='Next hit',exact=True).click()
+        assert frame(end-1)=='fall'
+        assert p.locator('#clock').text_content()=='1:31.9'
+        note()
+        assert p.locator('#action').text_content().startswith('Command')
+        for key in ('h','c'):
+            p.keyboard.press(key)
+            frame(end)
+            assert p.locator('#intel').is_hidden()
+            p.keyboard.press(key)
+            assert frame(end)=='fall'
+            note()
+        assert p.locator('#action').text_content()=='Fleet link lost'
+        assert frame(95.5)=='system' and p.locator('#intel circle').is_visible()
+        assert p.locator('#leader').is_visible() and 'Meanwhile' not in p.locator('#unit').text_content()
+        frame(end+3.5)
+        assert p.locator('#intel').is_hidden()
+        # A rounded link selects the same raid. A manual scrub releases it.
+        p.goto(url+'?test&seed=kepler&t=91.9')
+        p.wait_for_function('window.armada?.stats.paused')
+        note()
+        p.locator('#seek').press('ArrowRight')
+        frame(92)
+        assert p.locator('#intel').is_hidden()
+        p.keyboard.press('Space')
+        frame(end-1.1)
+        p.keyboard.press('?')
+        assert p.locator('#hitHint').is_visible() and p.locator('#nextHit').is_hidden()
+        frame(end-1)
+        assert p.locator('#hitHint').is_hidden() and p.locator('#nextHit').is_hidden()
         p.close()
 
 def check_hit_links(browser,url,errors):
@@ -372,6 +442,7 @@ def main():
         p.mouse.move(400,300);p.mouse.move(420,300) # the controls hide after a while
         p.locator('#sound').click()
         p.wait_for_function('armada.stats.audio==="running"')
+        p.get_by_role('button',name='Sound on').wait_for()
         p.evaluate("""()=>{
           const chunks=[];
           const r=window.rec=new MediaRecorder(armada.audio.record());
@@ -460,6 +531,7 @@ def main():
         p.locator('#free').tap()
         p.wait_for_timeout(150)
         assert p.locator('#stick').is_visible() and p.locator('#toast.show').is_visible()
+        assert 'Double-tap a ship' in p.locator('#toast').text_content()
         gap=p.evaluate("""()=>{
           const rect=id=>document.getElementById(id).getBoundingClientRect();
           return Math.min(rect('stick').top,rect('up').top)-rect('toast').bottom;
@@ -486,6 +558,7 @@ def main():
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
+        check_hit_note(browser,args.url,errors)
         check_hit_links(browser,args.url,errors)
         check_scrubbing(browser,args.url,errors)
         browser.close()

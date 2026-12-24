@@ -17,6 +17,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030715;col
 #intel path,#intel circle{fill:none;stroke:var(--ink);stroke-width:1.2;opacity:.8}
 #intel text{fill:white;font-size:14px;font-weight:600;paint-order:stroke;stroke:#030918aa;stroke-width:2px;stroke-linejoin:round}
 #intel #unit{fill:var(--ink);letter-spacing:.13em;font-size:11px;text-transform:uppercase}
+#intel.aside path,#intel.aside circle{display:none}
+#intel.aside #callout{transform:translate(calc(max(var(--pad),env(safe-area-inset-left)) + 7px),calc(max(24px,env(safe-area-inset-top)) + 74px))}
 @media(max-width:600px){#intel text{font-size:12px}#intel #unit{font-size:10px}}
 #splash{z-index:10;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;background:#030715;letter-spacing:.55em;font-weight:600;transition:opacity .45s;pointer-events:none}
 #splash i{width:32px;height:32px;border:1px solid #fff4;border-top-color:white;border-radius:50%;animation:spin 1.2s linear infinite}
@@ -70,7 +72,7 @@ input[type=range]{accent-color:#e4f3ff}
 #seek::-moz-range-track{height:2px;background:#ebf3ff45}
 #seek::-moz-range-progress{height:2px;background:#f3f8ff}
 #seek::-moz-range-thumb{width:8px;height:8px;border:none;background:#fff}
-time{font-variant-numeric:tabular-nums;font-size:.8125rem;color:#d1dbeb}
+time{font-variant-numeric:tabular-nums;font-kerning:none;font-size:.8125rem;color:#d1dbeb}
 #shareTime{height:32px;padding-inline:12px;gap:7px;font-size:.8125rem}
 #shareTime svg{width:16px;height:16px}
 #toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:24%;background:#060d19dd;padding:11px 20px;max-width:95vw;width:max-content;text-align:center;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .22s,transform .25s}
@@ -80,6 +82,7 @@ dialog::backdrop{background:#0007}
 dialog h2{margin:0;font-weight:500;font-size:1.6rem}
 #close{position:absolute;top:15px;right:15px}
 dialog p,dd{color:#becde0}
+#hitHint strong{color:white;font-weight:500}
 dl{margin-block:20px;border-block:1px solid var(--edge);padding-block:14px}
 dl>div,dialog label{display:flex;align-items:center;justify-content:space-between;margin-block:7px;gap:14px}
 dd{margin:0;text-align:right}
@@ -146,8 +149,8 @@ dialog input{width:53%}
   <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
   <div class="tools">
     <button id="xr" hidden>VR</button>
-    <button id="sound" class="pill" data-icon="mute"><span>Sound off</span></button>
-    <button id="help" data-icon="help" aria-label="Controls"></button>
+    <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
+    <button id="help" data-icon="help" aria-label="Controls and audio"></button>
     <button id="full" data-icon="full" aria-label="Fullscreen"></button>
   </div>
 </header>
@@ -175,13 +178,14 @@ dialog input{width:53%}
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <aside id="toast" role="status"></aside>
-<dialog id="guide">
+<dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
-<h2>Flight controls</h2>
-<p id="info"></p>
-<button id="nextHit" class="pill" data-icon="next" hidden><span>Next hit</span></button>
+<h2 id="guideTitle">Controls and audio</h2>
+<p id="info">The director follows the battle until one carrier falls. The link by the title replays the battle from the start. Pause and use the button by the clock to copy a link to that moment.</p>
+<p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
+<button id="nextHit" class="pill" data-icon="hit" hidden><span>Next hit</span></button>
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=0c21e6b8118c"></script>
+<script type="module" src="./armada.js?v=8c995d3b1f77"></script>
 </body></html>

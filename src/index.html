@@ -25,8 +25,8 @@
   <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
   <div class="tools">
     <button id="xr" hidden>VR</button>
-    <button id="sound" class="pill" data-icon="mute"><span>Sound off</span></button>
-    <button id="help" data-icon="help" aria-label="Controls"></button>
+    <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
+    <button id="help" data-icon="help" aria-label="Controls and audio"></button>
     <button id="full" data-icon="full" aria-label="Fullscreen"></button>
   </div>
 </header>
@@ -54,11 +54,12 @@
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <aside id="toast" role="status"></aside>
-<dialog id="guide">
+<dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
-<h2>Flight controls</h2>
-<p id="info"></p>
-<button id="nextHit" class="pill" data-icon="next" hidden><span>Next hit</span></button>
+<h2 id="guideTitle">Controls and audio</h2>
+<p id="info">The director follows the battle until one carrier falls. The link by the title replays the battle from the start. Pause and use the button by the clock to copy a link to that moment.</p>
+<p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
+<button id="nextHit" class="pill" data-icon="hit" hidden><span>Next hit</span></button>
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>

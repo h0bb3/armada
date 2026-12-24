@@ -7,7 +7,7 @@ import {tour,stopAt,spot} from './tour.js';
 // time. Nothing here ever rotates the view smoothly.
 const cruise=15,rush=46,snap=Math.PI/6,out=.24,hold=.08,into=.28;
 const front=(mesh,order)=>{mesh.frustumCulled=false;mesh.renderOrder=order;return mesh;};
-export function voyage({eye,scene,L,actions}){
+export function voyage({eye,scene,actions}){
   const rig=new T.Group();rig.add(eye);
   const flat={transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false};
   const dark=front(new T.Mesh(new T.PlaneGeometry(8,8),new T.MeshBasicMaterial({...flat,color:0,opacity:0})),1002);
@@ -34,12 +34,12 @@ export function voyage({eye,scene,L,actions}){
     sign.position.set(-Math.sin(gaze.y)*2.3,-.42,-Math.cos(gaze.y)*2.3).add(eye.position);sign.rotation.y=gaze.y;
     rig.add(sign);until=clock+seconds;
   }
-  const explain=()=>guided?write([L('Guided tour','Guidad tur'),
-      L('Look around freely · Trigger: next stop','Titta fritt · Avtryckare: nästa plats'),
-      L('Left stick or B: fly yourself · A: pause','Vänster spak eller B: flyg själv · A: paus')],9):
-    write([L('Free flight','Fri flygning'),
-      L('Left stick: fly where you look (press: faster)','Vänster spak: flyg dit du tittar (tryck: fortare)'),
-      L('Right stick: turn and height · B: guided tour','Höger spak: vrid och höjd · B: guidad tur')],9);
+  const explain=()=>guided?write(['Guided tour',
+      'Look around freely · Trigger: next stop',
+      'Left stick or B: fly yourself · A: pause'],9):
+    write(['Free flight',
+      'Left stick: fly where you look (press: faster)',
+      'Right stick: turn and height · B: guided tour'],9);
   // Put the visitor's head at a place, with an event in front of the face.
   function stand(p,yaw){
     gaze.setFromQuaternion(eye.quaternion,'YXZ');
