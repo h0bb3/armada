@@ -1,5 +1,5 @@
 import {cards,campaign,amount,fill,shipStats,topLevel,done,upgradeCost} from './cards.js';
-import {fight,odds,wins} from './combat.js';
+import {fight,odds,wins,muster,strength} from './combat.js';
 import * as R from './rules.js';
 import {icon,scrap,star} from './icons.js';
 
@@ -65,7 +65,7 @@ root.innerHTML=`
     <div class="purse" id="purse" aria-label="Scrap">${scrap}<b>0</b></div><button id="mute" class="round"></button></header>
   <section id="board">
     <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div></div>
-    <div id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span></div></div>
+    <button id="line" aria-label="What decides the battle"><div class="meter"><i></i><span>Win chance <b>0%</b></span></div><div id="why"></div></button>
     <div class="zone own"><div class="row front" data-row="front"></div><div class="row back" data-row="back"></div><div class="row flag" data-row="flag"></div></div>
   </section>
   <section id="deck"><div class="bar"><span id="title"></span><span id="command">${star}<b></b></span></div><div id="hand"></div></section>
@@ -78,7 +78,7 @@ root.innerHTML=`
 <div id="hud" hidden>
   <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div>
     <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
-  <div id="tags"></div><div id="news"></div>
+  <div id="ties"></div><div id="tags"></div><div id="news"></div>
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
   <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="fast">1×</button><button id="skip">Skip</button><button id="mute2" class="round"></button></div>
 </div>
@@ -118,14 +118,17 @@ function drawFoes(){
     for(const u of list){
       const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,hull:row==='flag'&&u.kind==='flagship'?e.hull:1})}</button>`);
       b.onclick=()=>{blip('pick');inspectFoe(u,e,row);};
+      b.dataset.seat=u.kind==='flagship'&&row==='flag'?'flag':row==='flag'?'wings':row;b.dataset.i=row==='flag'?u===e.flag?0:e.wings.indexOf(u):list.indexOf(u);
       el.append(b);
     }
   };
   const half=e.wings.slice(0,Math.ceil(e.wings.length/2)),rest=e.wings.slice(half.length);
   put('flag',[...half,e.flag,...rest]);put('back',e.back);put('front',e.front);
   foes.querySelector('[data-row=back]').hidden=!e.back.length;
+  drawLinks(foes,muster(e,1));
 }
 function drawOwn(){
+  const now=muster(R.fleet(g),0),at=(r,i)=>now.find(u=>place(u)===(r==='flag'?'flag0':r+i));
   own.style.setProperty('--light',R.me.light);
   for(const row of ['front','back','flag']){
     const el=own.querySelector(`[data-row=${row}]`);el.innerHTML=row==='flag'?'':`<label>${row}</label>`;
@@ -134,14 +137,131 @@ function drawOwn(){
       const seat=seatAt(r,i),c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
       const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat)})}</button>`:
-        `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place"><span>${r==='wings'?'wing':''}</span></button>`);
+        `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place"><span>${r==='wings'?'wing':r==='front'?'Hit first':'Safe behind the front'}</span></button>`);
+      if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;
       b.onclick=()=>tapSeat(r,i);
       if(c&&r!=='flag')drag(b,{seat:{row:r,i}});
       el.append(b);
     }
   }
+  drawLinks(own,now);
   mark();
+}
+// ---- who helps whom -------------------------------------------------------
+const place=u=>(u.wing?'wings':u.row)+u.n;
+const nameOf=u=>cards[u.kind].name;
+const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
+const linkIcon={shield:'shield',repair:'repair',cover:'cover',hangar:'hangar'};
+const linkGain=l=>l.kind==='cover'?`+${l.n}% damage`:l.kind==='hangar'?`+${l.n}% damage`:l.kind==='shield'?`+${l.n} shield`:`+${l.n} hull/s`;
+// The shield a ship borrows shows in its numbers.
+function lend(b,u){
+  const n=u.shield-u.own,el=b.querySelector('.hp');
+  if(n)el.innerHTML=`${u.hp}<b>+${u.shield}</b>`;
+}
+const linksOf=units=>units.flatMap(u=>u.in);
+function drawLinks(zone,units,bright=new Set(),words=false){
+  zone.querySelector('.links')?.remove();
+  const list=linksOf(units);
+  if(!list.length)return;
+  const z=zone.getBoundingClientRect(),box=make('<div class="links"><svg></svg></div>'),spots=new Map();
+  if(!z.width)return;
+  const mid=u=>{const r=zone.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.getBoundingClientRect();
+    return r&&{row:r.top,top:r.top-z.top,x:r.left-z.left+r.width/2,y:r.top-z.top+r.height*.42};};
+  let lines='';
+  for(const l of list){
+    const a=mid(l.from),b=mid(l.to);
+    if(!a||!b)continue;
+    const on=bright.has(linkKey(l)),d=Math.hypot(b.x-a.x,b.y-a.y)||1,q=Math.min(.3,20/d);
+    // Two boosts between the same ships run side by side.
+    const pair=[place(l.from),place(l.to)].sort().join(),n=spots.get(pair)??0;spots.set(pair,n+1);
+    const ox=-(b.y-a.y)/d*(n*9),oy=(b.x-a.x)/d*(n*9),X=t=>a.x+(b.x-a.x)*t+ox,Y=t=>a.y+(b.y-a.y)*t+oy;
+    lines+=`<path class="${l.kind} ${on?'on':''}" d="M${X(q)} ${Y(q)}L${X(1-q)} ${Y(1-q)}"/>`;
+    const text=on&&words?l.kind==='repair'?l.n+'/s':linkGain(l).split(' ')[0]:'';
+    // Between the rows, where it covers no numbers.
+    const m=a.row===b.row?.5:Math.max(.2,Math.min(.8,(Math.max(a.top,b.top)+(on?4:8)-a.y)/(b.y-a.y)));
+    box.append(make(`<span class="${l.kind} ${on?'on':''}" style="left:${X(m)}px;top:${Y(m)}px">${icon(linkIcon[l.kind])}${text}</span>`));
+  }
+  box.firstElementChild.innerHTML=lines;zone.append(box);
+}
+// The fleet as it would be with this card, or this ship, in that place.
+function suppose(what,row,i){
+  const copy=s=>s&&{...s,modules:[...s.modules]};
+  const n={...g,flag:copy(g.flag),front:g.front.map(copy),back:g.back.map(copy),wings:g.wings.map(copy)};
+  if(!what.card){const s=what.seat;[n[s.row][s.i],n[row][i]]=[n[row][i],n[s.row][s.i]];}
+  else if(cards[what.card.kind].type==='module')R.fit(n,what.card.id,row==='flag'?n.flag:n[row][i]);
+  else R.place(n,what.card.id,row,i);
+  return muster(R.fleet(n),0);
+}
+// What a place gives, in a word or two.
+function offer(what,row,i){
+  const units=suppose(what,row,i),u=units.find(u=>place(u)===(row==='flag'?'flag0':row+i)),out=[];
+  if(!u)return out;
+  if(what.card&&cards[what.card.kind].type==='module'){
+    const n=kind=>u.out.filter(l=>l.kind===kind).length,kind=what.card.kind;
+    if((kind==='shield'||kind==='repair')&&n(kind))out.push([kind,`helps ${n(kind)} more`]);
+    if(kind==='hangar'&&n(kind))out.push([kind,`boosts ${n(kind)}`]);
+    return out;
+  }
+  for(const l of u.in)if(!out.some(o=>o[0]===l.kind))out.push([l.kind,linkGain({...l,n:l.kind==='cover'?l.n:u.in.filter(x=>x.kind===l.kind).reduce((n,x)=>n+x.n,0)})]);
+  for(const kind of ['shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.push([kind,`helps ${n}`]);}
+  const covers=u.out.filter(l=>l.kind==='cover');
+  if(covers.length)out.push(['cover',`covers ${covers.length}`]);
+  if(!out.length&&row==='front')out.push(['','Hit first']);
+  if(!out.length&&row==='back')out.push(['','No ship in front']);
+  return out.slice(0,2);
+}
+// What the last change did, in a sentence.
+let reason='',before=new Set(),glowing;
+function sentence(list){
+  if(!list.length)return '';
+  const order=['shield','repair','hangar','cover'],kind=order.find(k=>list.some(l=>l.kind===k)),of=list.filter(l=>l.kind===kind);
+  if(kind==='cover')return `Cover: +${of[0].n}% damage for the ship behind`;
+  if(kind==='hangar')return `Hangar: +${of[0].n}% damage for your wings`;
+  const who=of.length>1?`${of.length} neighbours`:'the ship next to it';
+  return kind==='shield'?`+${of[0].n} shield for ${who}`:`+${of[0].n} hull/s for ${who}`;
+}
+function newLinks(row){
+  const units=muster(R.fleet(g),0),list=linksOf(units),fresh=list.filter(l=>!before.has(linkKey(l)));
+  before=new Set(list.map(linkKey));
+  clearTimeout(glowing);
+  reason=sentence(fresh)||(row==='front'?'Front: hit first, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
+  if(!fresh.length)return;
+  drawLinks(own,units,new Set(fresh.map(linkKey)),true);
+  glowing=setTimeout(()=>{if(!chosen)drawLinks(own,muster(R.fleet(g),0));},3600);
+}
+// While a card is held over a place, the boosts it would make light up.
+function preview(b){
+  if(!chosen||!b?.classList.contains('can')){if(chosen)drawLinks(own,muster(R.fleet(g),0));return;}
+  const units=suppose(chosen,b.dataset.seat,+b.dataset.i);
+  drawLinks(own,units,new Set(linksOf(units).map(linkKey).filter(k=>!before.has(k))),true);
+}
+// The three things behind the win chance, yours against theirs.
+let forces=null;
+function drawWhy(){
+  const a=strength(R.fleet(g)),b=strength(R.enemy(g)),el=$('#why'),old=forces;
+  const rows=[['Firepower','hit',a.fire,b.fire,1],['Protection','shield',a.guard,b.guard,10],['Synergy','link',a.synergy,b.synergy,1]];
+  forces={battle:g.battle,now:rows.map(r=>Math.round(r[2]/r[4])*r[4])};
+  const show=(v,i)=>i===2?`+${v}%`:v;
+  el.innerHTML=rows.map(([name,pic,x,y,unit],i)=>{
+    const X=forces.now[i],Y=Math.round(y/unit)*unit,part=Math.max(.27,Math.min(.73,i===2?(X+1)/(X+Y+2):x/(x+y))),d=old?.battle===g.battle?X-old.now[i]:0;
+    return `<div class="${i===2?'syn':''}"><small>${icon(pic)}${name}${d?`<em class="${d>0?'plus':'minus'}">${d>0?'+':'−'}${Math.abs(d)}</em>`:''}</small><p style="--p:${part}"><b>${show(X,i)}</b><b>${show(Y,i)}</b></p></div>`;
+  }).join('');
+}
+function openWhy(){
+  const el=$('#sheet'),a=strength(R.fleet(g)),b=strength(R.enemy(g)),units=muster(R.fleet(g),0),e=R.enemy(g);
+  const list=linksOf(units),said=new Set(),lines=[];
+  for(const l of list){
+    const key=l.kind==='cover'?linkKey(l):l.kind+place(l.from);if(said.has(key))continue;said.add(key);
+    const of=list.filter(x=>x.kind===l.kind&&x.from===l.from),to=of.map(x=>nameOf(x.to)).join(', ');
+    lines.push(`<p class="boost ${l.kind}">${icon(linkIcon[l.kind])}<span><b>${nameOf(l.from)}</b> → ${l.kind==='cover'?nameOf(l.to):to}</span><em>${linkGain(l)}</em></p>`);
+  }
+  const row=(name,x,y,text)=>`<div class="force"><b>${name}</b><span class="you">${x}</span><span class="them">${y}</span><small>${text}</small></div>`;
+  el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
+    <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
+    ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'from ships that help each other')}
+    <h3>Your boosts</h3>${lines.join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+  el.querySelector('.x').onclick=()=>{closeSheet();coach();};el.hidden=false;$('#coach').hidden=true;
 }
 function stacks(){
   const out=new Map();
@@ -168,7 +288,6 @@ function drawHand(){
     b.onclick=()=>tapCard(c,b);drag(b,{card:c});el.append(b);
   }
   if(!list.length)el.innerHTML=`<p>Every card is in your fleet. Win to get more.</p>`;
-  $('#title').textContent=list.length?'Your cards':'';
 }
 const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
 function drawTop(){
@@ -209,8 +328,8 @@ function count(el,from,to,unit=''){
   (function f(now){if(el._run!==id)return;const x=Math.min(1,Math.max(0,(now-t0)/420));el.textContent=Math.round(from+(to-from)*x)+unit;if(x<1)requestAnimationFrame(f);})(t0);
 }
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
-function draw(){drawTop();drawFoes();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
-function change(){save();drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
+function draw(){drawTop();reason='';drawHand();drawWhy();drawFoes();drawOwn();before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));drawOdds();requestAnimationFrame(coach);}
+function change(row){save();drawTop();reason='';drawOwn();newLinks(row);drawHand();mark();drawWhy();drawOdds();requestAnimationFrame(coach);}
 function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{if(!busy)coach();},2500);}
 function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}if(text)toast(text);}
 
@@ -218,9 +337,17 @@ function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.
 function mark(){
   // The card you hold says what it does.
   const c=chosen?.card;
-  $('#title').textContent=c?fill(cards[c.kind].text,c.kind,c.level):stacks().length?'Your cards':'';
+  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?'Front: hit first. Behind a ship: +25% damage':reason||(stacks().length?'Your cards':'');
+  $('#title').classList.toggle('told',!chosen&&!!reason);
   own.classList.toggle('choosing',!!chosen);
-  for(const b of own.querySelectorAll('.seat'))b.classList.toggle('can',!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i));
+  for(const b of own.querySelectorAll('.seat')){
+    const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
+    b.classList.toggle('can',can);b.querySelector('.offer')?.remove();
+    if(can){
+      const list=chosen.card&&cards[chosen.card.kind].type!=='module'&&b.classList.contains('ship')?[['','Swap']]:offer(chosen,b.dataset.seat,+b.dataset.i);
+      if(list.length)b.append(make(`<span class="offer">${list.map(([k,t])=>`<i class="${k}">${k?icon(linkIcon[k]):''}${t}</i>`).join('')}</span>`));
+    }
+  }
 }
 function takes(what,row,i){
   const seat=seatAt(row,i);
@@ -247,7 +374,7 @@ function apply(what,row,i,from){
     const s=what.seat;[g[s.row][s.i],g[row][i]]=[g[row][i],g[s.row][s.i]];
     chosen=null;blip('place');
   }
-  change();
+  change(what.card&&cards[what.card.kind].type==='module'?'':row);
   const now=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   now.classList.add(what.card&&cards[what.card.kind].type==='module'?'fitted':'landed');
 }
@@ -272,12 +399,17 @@ function tapCard(c,b){
     for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',chosen?.card?.id===+x.dataset.id);
     mark();coach();return;
   }
-  chosen=null;
+  const held=chosen?.card?.id===c.id;chosen=null;mark();
   const seat=R.firstSeat(g,c.kind);
   if(!seat)return refuse(b,def.type==='wing'?'Both wings are flying already.':'No room. Take a ship off first.');
   if(!R.affordable(g,c.kind)){pop($('#command'));$('#command').classList.add('short');setTimeout(()=>$('#command').classList.remove('short'),900);
     return refuse(b,`Needs ${def.cost} command. You have ${R.command(g)-R.used(g)} left.`);}
-  apply({card:c},seat.row,seat.i);
+  // Where a wing flies makes no difference. Where a ship stands does.
+  if(def.type==='wing')return apply({card:c},seat.row,seat.i);
+  if(held){change();return;}
+  chosen={card:c};blip('pick');
+  for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',c.id===+x.dataset.id);
+  mark();coach();
 }
 function tapSeat(row,i){
   if(busy||dragged)return;
@@ -322,7 +454,7 @@ function drag(el,what){
       e.preventDefault();
       ghost.style.transform=`translate(${e.clientX}px,${e.clientY-(e.pointerType==='touch'?34:0)}px)`;
       const hit=document.elementFromPoint(e.clientX,e.clientY-(e.pointerType==='touch'?34:0))?.closest('.seat');
-      if(hit!==over){over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');}
+      if(hit!==over){over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');preview(over);}
     };
     const stop=e=>{
       if(e&&e.pointerId!==id)return;
@@ -355,11 +487,12 @@ function openShip(row,i){
   const mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
   const el=$('#sheet');
   el.innerHTML=`<div class="panel"><button class="x round" aria-label="Close">${icon('close')}</button>
-    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front ships are hit first.':row==='back'?' Guns reach it when the front row is gone.':''}</p>
+    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front: hit first.':row==='back'?' Back: safe while the front stands.':''}</p>
       <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}</p></div></div>
     <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
     <div class="fitted-list"></div></div>`;
   const list=el.querySelector('.fitted-list');
+  boosts(list,muster(R.fleet(g),0).find(u=>place(u)===(row==='flag'?'flag0':row+i)));
   for(const m of mods){
     const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${better(m)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
     r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
@@ -378,6 +511,9 @@ function openShip(row,i){
   for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`)?.classList.add('looked');
   $('#coach').hidden=true;
+}
+function boosts(list,u){
+  for(const l of u?.in??[])list.before(make(`<p class="boost ${l.kind}">${icon(linkIcon[l.kind])}<span>${l.kind==='cover'?'Behind':'From'} <b>${nameOf(l.from)}</b></span><em>${linkGain(l)}</em></p>`));
 }
 function raise(button,c,row,i){
   const kind=c.kind??'flagship';
@@ -400,7 +536,11 @@ function inspectFoe(u,e,row){
 // ---- one hint at a time ---------------------------------------------------
 function advice(){
   if(!$('#sheet').hidden||busy||$('#yard').hidden)return null;
-  if(chosen)return {at:own.querySelector('.can'),text:chosen.seat?'Tap a new place. The front is hit first.':'Tap a ship',up:true};
+  if(chosen){
+    const kind=chosen.card?.kind,ship=!kind||cards[kind].type!=='module';
+    const s=kind&&ship&&bestSeat(kind);
+    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):own.querySelector('.can'),text:ship?'Tap a place':'Tap a ship',up:true};
+  }
   if(g.battle>3)return null;
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
   const ship=list.find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
@@ -411,12 +551,24 @@ function advice(){
   if(g.battle>=1&&!g.seen.upgrade&&g.scrap>=upgradeCost('flagship',g.flag.level))return {at:own.querySelector('[data-seat=flag]'),text:'Tap to upgrade'};
   return {at:$('#go'),text:g.battle?'':'Ready. Attack!'};
 }
+// The free place that gives a new ship the most boosts.
+function bestSeat(kind){
+  const first=R.firstSeat(g,kind);let best=first,most=0;
+  if(first&&g.front.some(Boolean))for(const row of ['back','front'])g[row].forEach((s,i)=>{
+    if(s||!takes(chosen,row,i))return;
+    const u=suppose(chosen,row,i),n=linksOf(u).length-before.size;
+    if(n>most){most=n;best={row,i};}
+  });
+  return best;
+}
 function coach(){
   const a=advice(),el=$('#coach');
   for(const x of root.querySelectorAll('.hint'))x.classList.remove('hint');
   if(!a?.at){el.hidden=true;return;}
   a.at.classList.add('hint');
-  el.hidden=!a.text;if(!a.text)return;
+  // Between the rows it would cover what the places say.
+  const quiet=!a.text||a.at.dataset.seat==='back'||g.battle>0&&a.at.dataset.seat;
+  el.hidden=quiet;if(quiet)return;
   const inHand=a.at.closest('#hand');
   if(inHand)inHand.scrollTo({left:Math.max(0,a.at.offsetLeft-inHand.clientWidth/2+a.at.offsetWidth/2)});
   const r=a.at.getBoundingClientRect(),w=root.clientWidth;
@@ -484,6 +636,9 @@ let live=null,speed=1;
 function show(w,record,e){
   const hud=$('#hud');hud.hidden=hud.inert=false;hud.style.setProperty('--foe',e.light);
   hud.querySelector('.foe span').textContent=e.name;
+  // The colours of the links between your ships.
+  const kinds=[...new Set(record.sides[0].flatMap(u=>u.in).map(l=>l.kind))];
+  $('#ties').innerHTML=kinds.map(k=>`<span class="${k}">${icon(linkIcon[k])}${{shield:'Shield',repair:'Repair',cover:'Cover',hangar:'Hangar'}[k]}</span>`).join('');
   const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
   live={w,record,e,at:0,done:false,skipped:false,tags:new Map(),pops:0};
   for(const u of record.units){
@@ -600,6 +755,7 @@ function tip(e){
   const mods=[e.flag,...e.front,...e.back].flatMap(u=>u.modules.map(m=>m.kind)),has=k=>mods.includes(k);
   const mine=g.cards.map(c=>c.kind);
   const options=[];
+  if(strength(R.fleet(g)).synergy<8&&R.all(g).length>1)options.push('Put a ship right behind another. It hits 25% harder there.');
   if(e.wings.length&&!R.fleet(g).wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
   if(has('shield'))options.push('Ion cannons melt shields. Torpedoes go past them.');
   if(has('engines'))options.push('Arcs and drones never miss a dodging ship.');
@@ -614,6 +770,12 @@ function work(score){
   return top.map(([k,n])=>`<span>${icon(cards[k].type==='module'?k:k==='fighters'?'craft':k==='bombers'?'bomber':'gun')}<b>${Math.round(n)}</b>${cards[k].type==='ship'?cards[k].name+' guns':cards[k].name}</span>`).join('');
 }
 const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
+// What the ships did for each other.
+function together(team){
+  const text={shield:'shield shared',repair:'hull mended',cover:'damage from cover',hangar:'damage from the hangar'};
+  const list=Object.entries(team).filter(x=>x[1]>=1);
+  return list.length?`<div class="work team"><small>Your synergies added</small><div>${list.map(([k,n])=>`<span class="${k}">${icon(linkIcon[k])}<b>${Math.round(n)}</b>${text[k]}</span>`).join('')}</div></div>`:'';
+}
 function settle(record,e){
   // Whatever was skipped, the bars end where the battle ended.
   if(live){
@@ -631,7 +793,7 @@ function settle(record,e){
     const w=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;g.gifts=w;save();
     const all=g.battle%campaign.length===0;
     el.className='won';
-    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${R.command(g)>before?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':n<3&&record.sides[0].some(u=>!u.hp)?'<p>Knocked out ships are back for the next battle.</p>':''}${report('Your damage',record.score[0])}<button class="next">Take your cards</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${R.command(g)>before?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':n<3&&record.sides[0].some(u=>!u.hp)?'<p>Knocked out ships are back for the next battle.</p>':''}${report('Your damage',record.score[0])}${together(record.team[0])}<button class="next">Take your cards</button></div>`;
     el.querySelector('.next').onclick=()=>gifts();blip('win');
   }else{
     g.tries++;save();
@@ -695,6 +857,8 @@ function welcome(){
 }
 
 $('#go').onclick=attack;
+$('#line').onclick=()=>{if(busy)return;blip('pick');openWhy();};
+own.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&chosen&&finger===null)preview(e.target.closest('.seat'));});
 $('#skip').onclick=skip;
 $('#hold').onclick=()=>stage3d.hold(!stage3d.paused);
 $('#fly').onclick=()=>stage3d.fly(!stage3d.free);
@@ -706,11 +870,11 @@ $('#mute').onclick=$('#mute2').onclick=async()=>{
   if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
 };
 root.addEventListener('pointerdown',e=>{
-  if(!$('#sheet').hidden&&!e.target.closest('.panel,.ship,#go')){closeSheet();coach();}
+  if(!$('#sheet').hidden&&!e.target.closest('.panel,.ship,#go,#line')){closeSheet();coach();}
   // A tap beside everything puts the picked card down.
   if(chosen&&finger===null&&!e.target.closest('.seat,.card')){chosen=null;change();}
 });
-addEventListener('resize',coach);
+addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();}coach();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
 claim();
 welcome();

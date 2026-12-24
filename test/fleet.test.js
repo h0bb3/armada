@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds} from '../src/fleet/combat.js';
+import {fight,odds,muster,strength,linked} from '../src/fleet/combat.js';
 import {cards,campaign,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import {stage,openAt} from '../src/fleet/stage.js';
@@ -61,4 +61,21 @@ test('salvage grows with time and stops',()=>{
   assert.equal(R.salvage(g,1),0);
   assert.equal(R.salvage(g,1+3.6e6),9);
   assert.equal(R.salvage(g,1+3.6e6*500),72);
+});
+
+test('ships help their neighbours, and only as long as they live',()=>{
+  const ship=(kind,slot,...modules)=>({kind,level:1,slot,modules:modules.map(kind=>({kind,level:1}))});
+  const fleet=(front,back,wings=[])=>({family:0,hull:1,flag:{kind:'flagship',level:1,modules:[]},front,back,wings});
+  const kinds=(units,row,n)=>units.find(u=>u.row===row&&u.n===n).in.map(l=>l.kind).sort().join();
+  const a=muster(fleet([null,ship('cruiser',1,'shield','repair'),null,ship('destroyer',3)],[ship('destroyer',0),ship('destroyer',1),ship('destroyer',2)],[ship('fighters',0)]),0);
+  assert.equal(kinds(a,'back',0),'cover,repair,shield');
+  assert.equal(kinds(a,'back',1),'cover,repair,shield');
+  assert.equal(kinds(a,'back',2),'cover','the shield two places away does not reach');
+  assert.equal(kinds(a,'front',3),'');
+  const l=a.find(u=>u.row==='back'&&u.n===0).in.find(l=>l.kind==='cover');
+  assert.ok(linked(l));for(const v of l.wall)v.hp=0;assert.ok(!linked(l));
+  assert.equal(muster(fleet([],[ship('cruiser',1,'hangar')],[ship('fighters',0)]),0).find(u=>u.wing).in[0].kind,'hangar');
+  // The same two ships, side by side and one behind the other.
+  assert.equal(strength(fleet([ship('cruiser',1),ship('cruiser',2)],[])).synergy,0);
+  assert.ok(strength(fleet([ship('cruiser',1)],[ship('cruiser',1)])).synergy>5);
 });

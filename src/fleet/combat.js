@@ -1,4 +1,4 @@
-import {cards,amount,grow,shipStats} from './cards.js';
+import {cards,amount,grow,shipStats,shared,cover} from './cards.js';
 
 // The battle itself. It knows nothing about pictures: it decides who fires at
 // whom, when it lands and what it costs. The stage then flies exactly these
@@ -16,14 +16,16 @@ const back=9;
 
 export function muster(fleet,side){
   const units=[];
-  const add=(spec,row,index)=>{
+  const add=(spec,row,index,n=0)=>{
     const c=cards[spec.kind],s=shipStats(spec.kind,spec.level),mods=spec.modules??[];
     const sum=kind=>mods.filter(m=>m.kind===kind).reduce((n,m)=>n+amount(kind,m.level),0);
-    const u={side,row,index,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
+    const u={side,row,index,n,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)),
       shield:sum('shield'),dodge:c.type==='wing'?0:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
-      arms:[],die:Infinity,pending:0,back:Infinity};
-    u.max=u.hp;u.shieldMax=u.shield;
+      arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
+    u.max=u.hp;u.own=u.shield;
+    u.gives={shield:mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+shared('shield',m.level),0),
+      repair:mods.filter(m=>m.kind==='repair').reduce((n,m)=>n+shared('repair',m.level),0),hangar:sum('hangar')};
     u.x=row==='wing'?-140:spot[row].x;u.z=row==='flag'||row==='wing'?0:lane(row,index)*spot[row].step;
     if(u.wing){
       u.craft=c.craft;u.each=u.hp/c.craft;
@@ -38,10 +40,54 @@ export function muster(fleet,side){
     units.push(u);
   };
   add(fleet.flag,'flag',0);
-  fleet.front.forEach((s,i)=>s&&add(s,'front',s.slot??spread(fleet.front.length,4,i)));
-  fleet.back.forEach((s,i)=>s&&add(s,'back',s.slot??spread(fleet.back.length,3,i)));
-  fleet.wings.forEach((s,i)=>s&&add(s,'wing',i));
+  fleet.front.forEach((s,i)=>s&&add(s,'front',s.slot??spread(fleet.front.length,4,i),i));
+  fleet.back.forEach((s,i)=>s&&add(s,'back',s.slot??spread(fleet.back.length,3,i),i));
+  fleet.wings.forEach((s,i)=>s&&add(s,'wing',i,i));
+  if(!fleet.alone)link(units);
+  for(const u of units)u.shieldMax=u.shield;
   return units;
+}
+// The ships of the back row stand in the gaps of the front row, and the
+// flagship behind all three of them.
+export function near(a,b){
+  if(a===b||a.wing||b.wing)return false;
+  if(a.row===b.row)return Math.abs(a.index-b.index)<1.1;
+  const rows=[a.row,b.row];
+  if(rows.includes('flag'))return rows.includes('back');
+  return Math.abs(lane(a.row,a.index)-lane(b.row,b.index))<.8;
+}
+// Who boosts whom. A boost lasts as long as the ship that gives it.
+function link(units){
+  const join=(kind,from,to,n)=>{const l={kind,from,to,n};from.out.push(l);to.in.push(l);return l;};
+  for(const u of units){
+    if(u.wing)continue;
+    for(const kind of ['shield','repair'])if(u.gives[kind])for(const v of units)if(near(u,v)){
+      join(kind,u,v,u.gives[kind]);if(kind==='shield')v.shield+=u.gives.shield;
+    }
+    if(u.gives.hangar)for(const v of units)if(v.wing)join('hangar',u,v,u.gives.hangar);
+    // One ship is cover enough. The other one takes over if it falls.
+    if(u.row==='back'){
+      const wall=units.filter(v=>v.row==='front'&&near(u,v)).sort((a,b)=>b.hp-a.hp);
+      if(wall.length)join('cover',wall[0],u,cover).wall=wall;
+    }
+  }
+}
+export const linked=l=>l.kind==='cover'?l.wall.some(v=>v.hp>0):l.from.hp>0;
+const gain=(u,kind)=>{let n=0;for(const l of u.in)if(l.kind===kind&&linked(l))n+=l.n;return n;};
+// How a fleet looks before the battle: damage a second, damage it can take,
+// and how much of both comes from ships that help each other.
+export function strength(fleet){
+  const sum=units=>{
+    let fire=0,guard=0;
+    for(const u of units){
+      const k=1+gain(u,u.wing?'hangar':'cover')/100;
+      for(const w of u.arms)fire+=w.kind==='gravity'?w.dmg*.25:w.dmg*k*u.quick/w.every*(w.kind==='flak'?.2:w.kind==='arc'?2.5:1);
+      guard+=(u.hp*(u.wing?.5:1)+u.shield*1.6+(u.mend+gain(u,'repair'))*18)/(1-u.dodge);
+    }
+    return {fire,guard};
+  };
+  const a=sum(muster(fleet,0)),b=sum(muster({...fleet,alone:true},0));
+  return {...a,synergy:Math.round(100*(a.fire*a.guard/(b.fire*b.guard)-1))};
 }
 // Few ships stand in the middle.
 export const spread=(n,size,i)=>(size-n)/2+i;
@@ -49,7 +95,9 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 
 export function fight(a,b,{log=false,rng=Math.random}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
-  const events=[],marks=[],queue=[],score=[{},{}];
+  const events=[],marks=[],queue=[],score=[{},{}],team=[{},{}];
+  const helped=(u,kind,n)=>{const o=team[u.side];o[kind]=(o[kind]??0)+n;};
+  const cap=u=>u.own+gain(u,'shield');
   const range=(a,b)=>a+(b-a)*rng(),pick=list=>list[Math.floor(rng()*list.length)];
   for(const u of units)for(const w of u.arms)w.next=w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3)+(u.wing?5:0);
   // A good or a bad day for each gun crew. It keeps the odds from being all or nothing.
@@ -72,6 +120,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   const far=(u,v)=>Math.hypot(u.x+v.x,u.z+v.z);
   function shoot(u,w){
     const side=u.side,flag=sides[1-side][0];
+    const boost=w.kind==='gravity'?0:gain(u,w.wing?'hangar':'cover')/100,plus=boost/(1+boost);
     let to,kind=w.kind==='gun'?own((side?b:a).family):w.kind,reach=1;
     const flyers=wings(side);
     if(w.kind==='flak'){
@@ -87,13 +136,13 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       to=w.kind==='lance'?list.reduce((a,b)=>b.hp+b.shield<a.hp+a.shield?b:a):pick(list);
     }
     if(!to||!alive(to))return .5;
-    launch(kind,to,w.dmg);
+    launch(kind,to,w.dmg*(1+boost));
     return w.every/u.quick*range(.88,1.12);
 
     function guns(){
       // Flak with nothing in the air helps against the front line.
       const foes=ready(line(side));
-      if(foes.length)launch('cannon',pick(foes),w.dmg*.4);
+      if(foes.length)launch('cannon',pick(foes),w.dmg*.4*(1+boost));
       return w.every*2/u.quick;
     }
     function launch(kind,to,dmg){
@@ -102,7 +151,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
         const sure=kind==='gravity'||kind==='arc'||kind==='swarm';
         const miss=!sure&&!to.wing&&rng()<(extra?.to??to).dodge;
         const crit=!sure&&rng()<.1;
-        const hit={at,by:u,to,kind,dmg:miss?0:dmg*(kind==='gravity'?1:luck[side])*range(.85,1.15)*(crit?2:1),miss,crit,...extra};
+        const hit={at,by:u,to,kind,plus,dmg:miss?0:dmg*(kind==='gravity'?1:luck[side])*range(.85,1.15)*(crit?2:1),miss,crit,...extra};
         push(hit);
         const e={...base,end:at,hit,to:hit.to,miss,...extra?.e};
         hit.event=e;
@@ -123,7 +172,9 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   }
   const note=(u,extra)=>{if(log)marks.push({t,u,hp:Math.max(0,u.hp),shield:u.shield,...extra});};
   // What did the work, for the summary: the module, or the ship's own guns.
-  function count(hit,n){const a=hit.event.arm,by=a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
+  function count(hit,n){
+    if(hit.plus)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
+    const a=hit.event.arm,by=a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
@@ -139,7 +190,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06);
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'){
-      const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k);
+      const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k),all=cap(to);
+      if(all)helped(to,'shield',soak*(1-to.own/all));
       to.shield-=soak;dmg-=soak/k;
       if(to.shield<1){to.shield=0;to.back=t+back;}
       count(hit,soak/k);
@@ -154,6 +206,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       e.downs=to.craft-left;to.craft=left;
     }
     if(to.hp<=0){to.hp=0;to.die=t;e.kill=true;if(to.row==='flag')over??={winner:1-to.side,t};}
+    // The shield it lent to the others goes with it.
+    if(to.hp<=0)for(const l of to.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
     note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind});
   }
   const step=.1;let mend=0;
@@ -166,16 +220,19 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     t+=step;
     for(const u of units){
       if(!alive(u))continue;
-      if(t>=u.back){u.back=Infinity;u.shield=u.shieldMax*.6;note(u,{up:true});}
+      if(t>=u.back){u.back=Infinity;u.shield=cap(u)*.6;if(u.shield)note(u,{up:true});}
       for(const w of u.arms)if(t>=w.next){const wait=shoot(u,w);w.next=w.once&&wait!==.5?Infinity:t+wait;}
     }
     if(t-mend>=1){
       mend=t;
-      for(const u of units)if(u.mend&&alive(u)&&u.hp<u.max){const n=Math.min(u.mend,u.max-u.hp);u.hp+=n;note(u,{mend:Math.round(n)});}
+      for(const u of units)if(alive(u)&&u.hp<u.max){
+        const lent=gain(u,'repair'),n=Math.min(u.mend+lent,u.max-u.hp);
+        if(!n)continue;
+        u.hp+=n;if(lent)helped(u,'repair',n*lent/(u.mend+lent));note(u,{mend:Math.round(n)});}
     }
   }
   const winner=over?.winner??(sides[0][0].hp/sides[0][0].max>=sides[1][0].hp/sides[1][0].max?0:1);
-  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score};
+  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.
 export function dice(i){

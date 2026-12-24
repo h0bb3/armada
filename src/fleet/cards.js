@@ -15,7 +15,7 @@ export const cards={
     text:'Flies past the front line and bombs the flagship.'},
 
   shield:{type:'module',name:'Shield',rarity:1,tag:'+{n} shield',n:140,
-    text:'Soaks up {n} damage. Comes back after 9 seconds.'},
+    text:'Soaks up {n}. Ships next to it get {s} each.'},
   armour:{type:'module',name:'Armour',rarity:1,tag:'+{n}% hull',n:45,
     text:'{n}% more hull.'},
   engines:{type:'module',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
@@ -23,7 +23,9 @@ export const cards={
   loader:{type:'module',name:'Autoloader',rarity:2,tag:'+{n}% fire rate',n:40,
     text:'Every weapon on the ship fires {n}% faster.'},
   repair:{type:'module',name:'Repair crew',rarity:2,tag:'+{n} hull/s',n:11,
-    text:'Mends {n} hull every second.'},
+    text:'Mends {n} hull/s. Ships next to it: {s} each.'},
+  hangar:{type:'module',name:'Hangar',rarity:2,tag:'wings hit +{n}%',n:35,
+    text:'Your wings start here and hit {n}% harder.'},
 
   rail:{type:'module',weapon:'rail',name:'Rail gun',rarity:1,tag:'{n} every 2.7 s',n:26,every:2.7,
     text:'{n} damage every 2.7 seconds.'},
@@ -52,7 +54,11 @@ export function amount(kind,level=1){
   const c=cards[kind];
   return Math.min(c.max??Infinity,Math.round(c.n*grow(level)));
 }
-export const fill=(text,kind,level)=>text.replace('{n}',cards[kind].n?amount(kind,level):'');
+// What a module gives to each ship next to its own, and what a ship in the
+// front does for the one behind it.
+export const share={shield:.3,repair:.5},cover=25;
+export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
+export const fill=(text,kind,level)=>text.replace('{n}',cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
 export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);
   return {hp:Math.round(c.hp*k*(c.craft??1)),dmg:c.dmg*k,dps:Math.round(c.dmg*k/c.every)};
@@ -68,15 +74,15 @@ export const upgradeCost=(kind,level)=>Math.round([0,10,16,26][cards[kind].rarit
 // many win each battle on the first try.
 export const campaign=[
   {name:'Pirate patrol',family:1,light:'#ff9b60',hull:.3,level:1,f:[['destroyer']]},
-  {name:'Raiders',family:1,light:'#ff9b60',hull:.55,level:0.5,f:[['destroyer'],['destroyer']],b:[['destroyer','rail']]},
-  {name:'Shield wall',family:2,light:'#ef86e8',hull:.6,level:1,f:[['cruiser','shield'],['destroyer','shield']]},
-  {name:'Carrier group',family:1,light:'#ff7654',hull:.75,level:2.3,f:[['cruiser'],['destroyer']],w:['fighters','bombers']},
-  {name:'The Hammer',boss:true,family:2,light:'#ff7654',hull:1.05,level:1.23,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
+  {name:'Raiders',family:1,light:'#ff9b60',hull:.55,level:0.48,f:[['destroyer'],['destroyer']],b:[['destroyer','rail']]},
+  {name:'Shield wall',family:2,light:'#ef86e8',hull:.6,level:0.95,f:[['cruiser','shield'],['destroyer','shield']]},
+  {name:'Carrier group',family:1,light:'#ff7654',hull:.75,level:1.95,f:[['cruiser'],['destroyer']],b:[['destroyer','hangar']],w:['fighters','bombers']},
+  {name:'The Hammer',boss:true,family:2,light:'#ff7654',hull:1.05,level:1.4,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
   {name:'Storm coven',family:1,light:'#ffb46f',hull:.95,level:1.9,f:[['cruiser','engines'],['cruiser','engines']],b:[['cruiser','arc']],m:['ion']},
-  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:2.07,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
+  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:1.8,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
   {name:'Hornets',family:1,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
-  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.51,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
-  {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.65,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
+  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.3,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
+  {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.55,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
 ];
 // The fleet you meet in battle n (from 0).
 export function enemyFleet(n){

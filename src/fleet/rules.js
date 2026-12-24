@@ -64,9 +64,10 @@ export function rewards(g,n,rng=Math.random){
   const ships=n===0?['cruiser','destroyer','fighters']:
     draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3?[['bombers',3]]:[])],3,rng);
   const rare=n>=4;
-  const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['flak','engines',rng()<.5?'loader':'arc']:
+  const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
+  const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['repair','engines',wings?'hangar':'flak']:
     boss?draw([['swarm',1],['prism',1],['gravity',1]],3,rng):
-    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
   return {level,picks:[ships,modules]};
 }
 export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);

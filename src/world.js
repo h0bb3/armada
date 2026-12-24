@@ -358,7 +358,7 @@ function route(u,t,p=u.pos) {
     r.y+Math.cos(b)*r.high+wing*1.85+1.6*Math.cos(wave),
     (r.z+r.cross*Math.sin(a*2+r.bank)+wing*6.2+Math.cos(wave)*4)*s);
   const age=t-u.arrive;
-  const home=r.home,link=Math.min(home.link.down,f.blackout,home.die);
+  const home=r.home,link=Math.min(home.link.down,f.blackout,(r.base??home).die);
   const join=smoothstep(age,6,r.mission==='hunt'?18:13)*(1-smoothstep(t,link,link+7));
   if(join>0&&r.mission==='escort'){
     const turn=t*.171+r.bank+wing*.046;
