@@ -197,3 +197,14 @@ test('only separated sections expose torn rims and seed repeatable breach sites'
     assert.ok(geo.attributes.tear.count>solids.at(-1).end,'curled plates outside collision mesh');
   }
 });
+test('the guns of a flagship that bends stay where they pointed when it died',()=>{
+  const w=makeWorld('5-0011');equip(w);prepareFire(w,0);
+  const u=w.kills.find(u=>u.rank===4),{aims}=u.breakup.bent,point=vec(),tube=new Quaternion(),race=new Quaternion();
+  assert.equal(aims.length,u.model.pivots.length);
+  stepWorld(w,u.die);prepareFire(w,u.die);
+  for(const [i,aim] of aims.entries()){
+    layGun(u,i,u.die,point,tube,race);
+    assert.ok(u.rot.clone().multiply(aim.tube).angleTo(tube)<1e-6);
+    assert.ok(u.rot.clone().multiply(aim.race).angleTo(race)<1e-6);
+  }
+});

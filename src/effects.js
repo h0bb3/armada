@@ -1,4 +1,4 @@
-import {carried} from './bend.js';
+import {bends,carried} from './bend.js';
 import * as T from 'three';
 import {instanceUpload} from './instances.js';
 import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
@@ -189,9 +189,15 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   debris.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const sendDebris=instanceUpload(debris,[debris.instanceMatrix]);
   let fragments=0;
+  const bend=bends(w.seed);
   function fragment(p,d,sec,scale,flake=false){
     const i=debris.count;
-    const length=scale*(flake?3.7:2.1);
+    let length=scale*(flake?3.7:2.1);
+    if(bend){
+      // A splinter that flies into the lens is a grey wall. Let it go.
+      const near=smoothstep(bounds.depth(p),length*3,length*9);
+      scale*=near;length*=near;
+    }
     if(fragments++>=debris.instanceMatrix.count||!bounds.visible(p,length+.001))return;
     const spin=Math.log1p(sec);
     model.position.copy(p);model.rotation.set(d.power*spin,d.spin*spin,d.spin+sec*.063);
@@ -408,16 +414,18 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const core=u.failure==='core',fuel=u.failure==='fuel',drive=u.failure==='drive';
     // Leave the swelling hull in sight behind the fire.
     const heavy=!!u.breakup?.bent;
+    // Glass parts early, so its fire has to clear sooner.
+    const veil=heavy&&u.breakup.bent.give<1?.62:1;
     const end=core?1.32:fuel?6.6:large?3.7:4.6;
     const f=clamp(time/end,0,1);
     const radius=L*(large?.34:2.35);
-    const power=(1-f)**2;
+    const power=(1-f)**(2/veil);
     if(large)splinters(u,age);
     if(large&&time<7.4)tearApart(u,time,low);
     if(large&&time<4.2)rupture(u,time,radius,low);
     if(u.rank===4&&time<3.8){
       const q=clamp((time-.37)/3.43,0,1);
-      const power=Math.exp(-Math.abs(time-.53)*6);
+      const power=Math.exp(-Math.abs(time-.53)*6/veil)*veil;
       dot(p,L*2.32,white,power*4.6,6);dot(p,L*1.75,white,power*2.31);
       dot(p,L*(.12+Math.sqrt(q)*2.1),white,(1-q)**3*1.38,2);
       flash(p,L*L*power*1.62);
@@ -427,7 +435,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       if(large)fireballOrigin(u,origin);
       else origin.copy(p);
       const surge=large?.48*(1-Math.exp(-Math.max(0,time-.056)*13))*Math.exp(-time*.9):0;
-      const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:heavy?.66:1);
+      const size=radius*(.16+surge+Math.sqrt(time)*.76)*(core?.52:drive?.81:heavy?.66*veil:1);
       dot(origin,size*2.28,core?ice:fuel?ember:gold,power*.89*(heavy?.45:1));
       dot(origin,size,core?ice:white,power*1.45*(heavy?.7:1),1,f,u.id);
       if(time<1.6){

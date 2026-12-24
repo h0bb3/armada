@@ -30,7 +30,7 @@ export function viewBounds(){
     }
     return true;
   }
-  return {update,visible,sprite,ribbon};
+  return {update,visible,depth:p=>view?depth(p):Infinity,sprite,ribbon};
 }
 
 // Leave an empty mesh in the first render list for shader warmup. A zero

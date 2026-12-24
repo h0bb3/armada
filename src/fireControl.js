@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {styles} from './styles.js';
-import {vec,course,fly,clamp,smoothstep,eventIndex} from './world.js';
+import {vec,course,driftShip,fly,clamp,smoothstep,eventIndex} from './world.js';
 import {removed} from './breach.js';
 import {shields} from './shields.js';
 import {heavy,mountPoint,needles,needlePerch} from './arsenal.js';
@@ -304,6 +304,18 @@ function reserve(w){
   });
   shields(w);
   w.reserved=true;
+  for(const u of w.kills)if(u.breakup?.bent)holdAim(w,u);
+}
+// The guns of a bent wreck stay where they pointed when the ship died.
+function holdAim(w,u){
+  for(const other of w.ships)driftShip(other,u.die);
+  prepareFire(w,u.die);
+  const point=vec(),back=u.rot.clone().invert();
+  u.breakup.bent.aims=u.model.pivots.map((_,i)=>{
+    const tube=new T.Quaternion(),race=new T.Quaternion();
+    layGun(u,i,u.die,point,tube,race);
+    return {tube:tube.premultiply(back),race:race.premultiply(back)};
+  });
 }
 export function prepareFire(w,t){
   if(!w.reserved)reserve(w);

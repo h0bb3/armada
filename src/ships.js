@@ -241,8 +241,9 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
               p.multiplyScalar(u.length).applyQuaternion(frame.rot).add(frame.pos);
               rot.copy(frame.rot).multiply(piece.q);
               racePoint.copy(p);
-              if(gun){
-                raceQ.multiplyQuaternions(rot,gun.race);rot.multiply(gun.tube);
+              const aim=gun??u.breakup?.bent?.aims?.[i];
+              if(aim){
+                raceQ.multiplyQuaternions(rot,aim.race);rot.multiply(aim.tube);
               }else{
                 if(base.y<0)rot.multiply(flip);
                 raceQ.copy(rot);

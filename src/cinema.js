@@ -5,6 +5,7 @@ import {quadVert} from './sky.js';
 import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
 import {movePart} from './fracture.js';
+import {bends} from './bend.js';
 import {fired,transform,strikePoint,hides} from './fireControl.js';
 
 const blur=`
@@ -571,6 +572,55 @@ export function director(w) {
     }
     seg.view=best;
   }
+  // The last two shots pass slow wreckage and ships that jump away. Pick the
+  // side, height and distance that keep both out of the lens.
+  function clearEnding(seg){
+    const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0];
+    const from=last?seg.start:Math.max(seg.start,w.fleets[1-w.winner].ships[0].die+6.3);
+    const leaving=w.ships.filter(u=>u.depart>from-.72&&u.depart<seg.end&&u.die>u.depart&&!(last&&u===winner));
+    const options=[];
+    for(const reach of [1,1.3])for(const lift of [1,2.1,-1])for(const side of [1,-1])
+      options.push({sway:[side,lift,reach],cost:(side<0)*.2+(lift!==1)*.3+(reach!==1)*.3});
+    // Place everything once per moment, then try each view on it.
+    function rate(t,judge){
+      for(const o of options)for(const lens of views){
+        seg.sway=o.sway;compose(lens,t);
+        o.cost+=judge();
+      }
+    }
+    for(let t=from;t<seg.end;t+=.45){
+      for(const u of w.ships)driftShip(u,t);
+      const rocks=[];
+      for(const u of w.kills)if(t>u.die&&u.breakup)for(const g of u.breakup.parts){
+        const r=g.radius*u.length;
+        if(r<1.5)continue;
+        const at=sectionAt({gun:u,section:g},t,vec());
+        if(!g.dead)rocks.push({at,r});
+      }
+      const near=w.ships.filter(u=>t<u.die&&t<u.depart&&u!==winner);
+      rate(t,()=>{
+        let cost=0;
+        const deep=other.subVectors(look,p).length();
+        for(const {at,r} of rocks){
+          axis.subVectors(at,p);
+          const along=axis.dot(other)/deep;
+          if(axis.lengthSq()<(r+5)**2)cost+=2;
+          else if(along>0&&along<deep*.85&&axis.lengthSq()-along*along<(r+along*.12)**2)cost+=Math.min(1,r/along*1.4);
+        }
+        for(const u of near)if(p.distanceTo(u.pos)<u.length*.55+4)cost+=1;
+        return cost;
+      });
+    }
+    for(const u of leaving)for(const at of [.1,.4,.7]){
+      for(const ship of w.ships)driftShip(ship,u.depart+at);
+      ring.set(1,0,0).applyQuaternion(u.rot);
+      rate(Math.min(seg.end-.01,u.depart+at),()=>{
+        other.subVectors(p,u.pos);
+        return other.addScaledVector(ring,-Math.max(0,other.dot(ring))).length()<u.length*.3+12?2:0;
+      });
+    }
+    seg.sway=options.reduce((a,b)=>b.cost<a.cost?b:a).sway;
+  }
   // Wide and upright screens.
   const views=[1.78,.46].map(aspect=>({aspect,up}));
   let span=0;
@@ -580,6 +630,7 @@ export function director(w) {
     if(seg.shot==='ram')clearRam(seg);
     if(seg.shot==='wreck')clearWreck(seg);
   }
+  if(bends(w.seed))for(const seg of segments.slice(-2))clearEnding(seg);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=shots[i];
@@ -594,7 +645,8 @@ export function director(w) {
     let mode=shot;
     if(t>=departStart){
       const ship=w.fleets[w.winner].ships[0],x=(t-departStart)/Math.max(1,172-departStart);
-      onHull(ship,-.68+x*.43,.21+x*.11,.87+narrow*.74,p);
+      const [side,lift,reach]=seg.sway??[1,1,1];
+      onHull(ship,-.68+x*.43,(.21+x*.11)*lift,(.87+narrow*.74)*side*reach,p);
       onHull(ship,.04+x*.21,.014,0,look);
       fov=49+narrow*16;roll=.05-.12*x;mode='departure';
     }else if(shot==='opening'&&w.opening){
@@ -716,7 +768,7 @@ export function director(w) {
       const len=ship.length*(1+.72*narrow);
       const yaw=(.28+a*.085)*(ship.f.sign);
       // A flagship that tears slowly stays together. Move in instead of back.
-      const slow=!!ship.breakup?.bent,near=slow?1-.2*smoothstep(a,.7,3.6):1;
+      const slow=!!ship.breakup?.bent,near=slow?1-.2*(1-narrow)*smoothstep(a,.7,3.6):1;
       p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
       look.copy(ship.pos);
       fov=43+clamp(a,0,8)*(slow?1.5:2.7);
@@ -732,7 +784,8 @@ export function director(w) {
         const winner=w.fleets[w.winner].ships[0];
         const pan=smoothstep(a,slow?6.2:3.45,12);
         look.lerp(winner.pos,pan*.88);
-        p.addScaledVector(temp.set(-.39,.24,.46),len*pan);
+        const [side,lift,reach]=seg.sway??[1,1,1];
+        p.addScaledVector(temp.set(-.39*side*reach,.24*lift,.46*reach),len*pan);
       }
     }else if(opts.raid&&(shot==='system'||(t>=opts.raid.t&&t<opts.raid.end+3.5))){
       const {target:ship,system}=opts.raid;
