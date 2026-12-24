@@ -175,7 +175,7 @@ function resolveHeavy(e){
     launch=e.from.hit.end.clone();
   }else{
     const from=pose(e.gun,e.t),mount=mountPoint(e,vec());
-    if(removed(from,mount,e.end)){e.blocked=true;return;}
+    if(!e.game&&removed(from,mount,e.end)){e.blocked=true;return;}
     launch=transform(from,mount,mount);
   }
   // Needles strike from above. Every one has its own spot on the plating.
@@ -262,6 +262,9 @@ function resolve(e){
       }
       mount=i;break;
     }
+    // Every shot in the game counts, so one with no clear line still leaves
+    // from the best gun.
+    if(mount<0&&e.game)mount=candidates[0]?.i??-1;
     if(mount<0){e.blocked=true;return;}
     transform(from,model.pivots[mount],pivot);
     const barrel=model.barrels?.[mount]??model.barrel;

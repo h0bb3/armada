@@ -72,6 +72,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     guns.push({f,byKind:styleBatches,all:Object.values(styleBatches)});
     for(const [bomber,distant] of [[false,false],[false,true],[true,false],[true,true]]){
       const units=f.wings.filter(u=>!!u.bomber===bomber);
+      if(!units.length)continue;
       const model=design(w,f,0,distant,bomber);
       model.pivots=[];model.barrel=maxBarrel;
       if(!distant)for(const u of units){u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];}
@@ -79,6 +80,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     }
     for(let rank=1;rank<=4;rank++){
       const units=f.ships.filter(s=>s.rank===rank);
+      if(!units.length)continue;
       const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'));
       model.pivots=model.mounts.map(a=>vec(...a));
       model.turrets=mountKinds;

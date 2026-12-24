@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fight,odds} from '../src/fleet/combat.js';
+import {cards,campaign,enemyFleet} from '../src/fleet/cards.js';
+import * as R from '../src/fleet/rules.js';
+import {stage,openAt} from '../src/fleet/stage.js';
+import {timeEnd} from '../src/world.js';
+
+// A fleet as a player would have it before battle n.
+function player(n){
+  const g=R.fresh();
+  for(let i=0;i<n;i++){const w=R.rewards(g,i);for(const l of w.picks)R.give(g,l[Math.floor(Math.random()*l.length)],w.level);g.battle=g.best=i+1;}
+  for(const c of R.hand(g))if(cards[c.kind].type!=='module'&&R.affordable(g,c.kind)){const s=R.firstSeat(g,c.kind);if(s)R.place(g,c.id,s.row,s.i);}
+  for(const c of R.hand(g))if(cards[c.kind].type==='module'){const s=[...R.all(g),g.flag].find(s=>R.free(g,s)>0);if(s)R.fit(g,c.id,s);}
+  return g;
+}
+test('the picture tells the same battle as the numbers',()=>{
+  for(let n=0;n<20;n++)for(let k=0;k<3;k++){
+    const g=player(n),r=fight(R.fleet(g),enemyFleet(n),{log:true}),w=stage(r);
+    assert.ok(w.end<timeEnd,`battle ${n+1} ends after ${w.end}`);
+    const lost=r.units.filter(u=>!u.wing&&u.die<Infinity).length;
+    assert.equal(w.kills.length,lost,'no ship is lost that the numbers did not lose');
+    for(const u of w.ships)assert.ok(u.unit.die===Infinity?u.die===Infinity:Math.abs(u.die-u.unit.die-openAt)<1e-9);
+    assert.equal(w.fleets[1-r.winner].ships[0].die<Infinity,true,'the losing flagship falls');
+    const dead=r.units.filter(u=>u.wing&&u.die<Infinity);
+    for(const u of dead)assert.ok(u.squad.members.every(m=>m.die<Infinity),'a lost wing has no craft left');
+    // Every hit on a ship that costs hull is flown.
+    const drawn=new Set(w.events.map(e=>e.source));
+    const hits=r.events.filter(e=>e.dealt&&!e.to.wing&&!e.u.wing);
+    const missing=hits.filter(e=>!drawn.has(e)).length;
+    assert.ok(missing<=hits.length*.02+1,`${missing} of ${hits.length} hits are not flown`);
+  }
+});
+test('the first battle is won and the odds follow the fleet',()=>{
+  const g=player(0);
+  assert.ok(odds(R.fleet(g),enemyFleet(0),200)>.97);
+  const weak=player(0);g.battle=weak.battle=4;
+  assert.ok(odds(R.fleet(weak),enemyFleet(4),60)<.1);
+});
+test('rewards are always three different cards that exist',()=>{
+  for(let n=0;n<40;n++){
+    const {picks}=R.rewards({},n);
+    assert.equal(picks.length,2);
+    for(const p of picks){assert.equal(new Set(p).size,3);for(const k of p)assert.ok(cards[k]);}
+    assert.ok(picks[0].every(k=>cards[k].type!=='module')&&picks[1].every(k=>cards[k].type==='module'));
+  }
+  assert.equal(campaign.length,10);
+});
+test('salvage grows with time and stops',()=>{
+  const g=player(3);g.away=1;
+  assert.equal(R.salvage(g,1),0);
+  assert.equal(R.salvage(g,1+3.6e6),9);
+  assert.equal(R.salvage(g,1+3.6e6*500),72);
+});

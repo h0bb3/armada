@@ -1,4 +1,26 @@
-# Armada
+# Armada Fleet
+
+Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort och skickar den i slag. Tobias bad om det den 24 december 2026: det mest raka man kan göra på Armadas motor, mobilen först. Filmen Armada bor i `main` och The Wreckage Remembers i `wreckage`. Grenen har en egen kopia av motorn och får ändra den fritt. Merga aldrig `fleet` till `main`.
+
+- Bygg med `npm run build`. Det skriver bara `docs/fleet/`. Pages läser `/docs` på `main`, så ett nytt bygge publiceras genom att i en arbetskopia av `main` köra `git checkout origin/fleet -- docs/fleet`, committa och pusha. Rör inget annat där. Adress: https://h0bb3.github.io/armada/fleet/
+- `npm test` kör bara spelets prov. Filmens prov följer med från `main` men hör inte till spelet.
+- Slagen är slumpade. Frön och reproducerbara slag är inget krav (Tobias 24 december 2026).
+- Texten i spelet är på engelska. Inga textväggar: en sak i taget, det som ska tryckas på lyser, och varje tryck syns direkt. Första slaget vinns alltid.
+
+## Så hänger det ihop
+
+- `src/fleet/cards.js` korten, de tio slagen och uppgraderingarna. `rules.js` vad man äger och får göra. `combat.js` avgör slaget i siffror på under en millisekund: vem som skjuter på vem, när det träffar och vad det kostar. `stage.js` gör om protokollet till en värld i Armadas motor. `theatre.js` ritar den. `game.js` är skärmarna.
+- Siffrorna bestämmer och bilden följer. Motorn får aldrig sänka ett skepp på egen hand i spelet: `w.game` stänger av rammningar, tryckvågor och vrak som dödar. Knuffar och vrakdelar syns fortfarande. `test/fleet.test.js` kontrollerar att varje förlust och träff stämmer.
+- Vinstchansen är 90 slag utan protokoll, alltså den riktiga oddsen. Den räknas om efter varje kort. Varje sida har tur eller otur med sina kanoner (`luck`), annars hoppade chansen mellan 1 och 99 procent för ett enda kort.
+- Svårigheten sitter i `level` i `campaign`. `node tools/campaign.mjs 100 casual` spelar igenom allt med en spelare som lägger korten på måfå och skriver ut chansen på första försöket. Kör om det när ett kort ändras. Målet är ungefär 85 procent i början och 45 mot sista bossen.
+- `flagship` måste vara `ships[0]` i varje flotta, och högst ett skepp per flotta och rang får bära ett gravitationssnitt.
+- Kameran `line` i `src/cinema.js` är hemma: egna skepp nederst och fiendens överst, som på flottskärmen. I stående format ser den brantare nedåt så att båda flottorna får plats.
+- Motorn är nästan 4 MB och laddas i bakgrunden medan man lägger sitt första kort. Kortskärmen får därför aldrig importera något därifrån.
+- Bilderna i `src/fleet/art` är tagna ur motorn.
+
+# Motorn
+
+Resten kommer från filmen Armada och gäller motorn. Där raderna talar om publicering, frön eller regissören gäller de filmen, inte spelet.
 
 En självgående 3D-upplevelse. Länken ska öppna direkt i slaget och ljudet får börja först efter en användargest. Ingen telemetri eller extern medieserver.
 

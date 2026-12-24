@@ -36,11 +36,34 @@ export function contact(u,from,towards,local,normal,forwardOnly=false){
   local.multiply(radii);
   return true;
 }
+// The game has already counted what every field takes. Only the place on the
+// shell is worked out here.
+function countedShields(w){
+  for(const e of [...w.events,...w.impacts??[]].sort((a,b)=>a.end-b.end)){
+    const u=e.target;
+    if(!u.rank||!e.hit||e.blocked||e.end>u.die)continue;
+    const field=e.impact?w.fieldAt(u,e.end):e.field_;
+    if(!field||!field.before)continue;
+    const time=e.kind==='arc'||e.kind==='lance'&&!e.kill?e.t:e.end,target={...u,pos:vec(),rot:new T.Quaternion(),vel:vec()};
+    course(target,time);
+    const local=vec(),normal=vec();
+    const aim=time===e.t?e.hit.local.clone().multiplyScalar(u.length).applyQuaternion(target.rot).add(target.pos):e.hit.end;
+    if(e.debris||!contact(target,e.hit.source??e.hit.launch,aim,local,normal)){
+      local.copy(aim).sub(target.pos).applyQuaternion(inv.copy(target.rot).invert()).divide(u.fieldSize);
+      if(local.lengthSq()<1e-9)local.set(0,1,0);
+      normal.copy(local.normalize()).divide(u.fieldSize).normalize();local.multiply(u.fieldSize);
+    }
+    const impact={at:time,left:field.after,local,normal,collapse:!!field.broke,deflect:!e.debris&&!field.through,
+      power:field.before,health:field.after,seed:(u.shieldLog.length*.618+u.id*.137)%1};
+    u.shieldLog.push(impact);e.shield=impact;
+  }
+}
 export function shields(w){
   for(const u of w.ships){
     u.shieldLog=[];
     u.fieldSize=shells[u.f.family];
   }
+  if(w.game){countedShields(w);return;}
   // Hull and weapon traces are immutable. Resolve in *impact* order once,
   // so a late seek never grants free charge or counts a blocked salvo.
   // Lightning and beams land the moment they light.

@@ -1,0 +1,86 @@
+// Every card in the game. Ships and wings go into the fleet and cost command.
+// Modules go into a ship. A card in a collection is {id,kind,level}.
+export const cards={
+  flagship:{type:'ship',rank:4,name:'Flagship',cost:0,hp:620,dmg:22,every:1.9,slots:2,
+    text:'If it falls, the battle is lost.'},
+  destroyer:{type:'ship',rank:1,name:'Destroyer',cost:1,hp:155,dmg:9,every:1.45,slots:1,rarity:1,
+    text:'Small, cheap and quick to fire.'},
+  cruiser:{type:'ship',rank:2,name:'Cruiser',cost:2,hp:340,dmg:18,every:1.7,slots:2,rarity:1,
+    text:'Tough enough to hold the front.'},
+  battleship:{type:'ship',rank:3,name:'Battleship',cost:4,hp:760,dmg:40,every:2.1,slots:3,rarity:2,
+    text:'Slow, heavy guns and thick armour.'},
+  fighters:{type:'wing',name:'Fighter wing',cost:1,craft:8,hp:20,dmg:3.2,every:.5,rarity:1,
+    text:'Hunts enemy fighters, then strafes ships.'},
+  bombers:{type:'wing',name:'Bomber wing',cost:2,craft:6,hp:30,dmg:26,every:1.7,rarity:2,
+    text:'Flies past the front line and bombs the flagship.'},
+
+  shield:{type:'module',name:'Shield',rarity:1,tag:'+{n} shield',n:140,
+    text:'Soaks up {n} damage. Comes back after 9 seconds.'},
+  armour:{type:'module',name:'Armour',rarity:1,tag:'+{n}% hull',n:45,
+    text:'{n}% more hull.'},
+  engines:{type:'module',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
+    text:'Dodges {n}% of all shots.'},
+  loader:{type:'module',name:'Autoloader',rarity:2,tag:'+{n}% fire rate',n:40,
+    text:'Every weapon on the ship fires {n}% faster.'},
+  repair:{type:'module',name:'Repair crew',rarity:2,tag:'+{n} hull/s',n:11,
+    text:'Mends {n} hull every second.'},
+
+  rail:{type:'module',weapon:'rail',name:'Rail gun',rarity:1,tag:'{n} damage',n:26,every:2.7,
+    text:'{n} damage every 2.7 seconds.'},
+  ion:{type:'module',weapon:'ion',name:'Ion cannon',rarity:1,tag:'{n}, ×4 on shields',n:15,every:2,
+    text:'{n} damage. Four times that against shields.'},
+  torpedo:{type:'module',weapon:'missile',name:'Torpedoes',rarity:1,tag:'{n}, past shields',n:46,every:5,
+    text:'{n} damage. Goes straight through shields.'},
+  flak:{type:'module',weapon:'flak',name:'Flak',rarity:1,tag:'kills fighters',n:20,every:1.1,
+    text:'Shoots fighters and bombers out of the sky.'},
+  lance:{type:'module',weapon:'lance',name:'Lance',rarity:2,tag:'{n} to the weakest',n:38,every:3.2,
+    text:'{n} damage to the weakest ship in reach.'},
+  driver:{type:'module',weapon:'driver',name:'Mass driver',rarity:2,tag:'{n} damage',n:130,every:8.5,
+    text:'Charges up, then hits for {n}.'},
+  arc:{type:'module',weapon:'arc',name:'Arc',rarity:2,tag:'{n} to four ships',n:32,every:6,
+    text:'Lightning. {n} damage, jumps to four ships.'},
+  swarm:{type:'module',weapon:'swarm',name:'Drone swarm',rarity:3,tag:'{n}, any ship',n:130,every:10,
+    text:'36 drones. {n} damage behind the front line.'},
+  prism:{type:'module',weapon:'prism',name:'Prism',rarity:3,tag:'{n}, melts shields',n:105,every:7,
+    text:'Six beams in one point. {n} damage, double on shields.'},
+  gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'once, {n}% of hull',n:45,max:75,once:true,
+    text:'Once per battle: takes {n}% of the enemy flagship’s hull.'}
+};
+export const topLevel=5;
+export const grow=level=>1+.3*(level-1);
+export function amount(kind,level=1){
+  const c=cards[kind];
+  return Math.min(c.max??Infinity,Math.round(c.n*grow(level)));
+}
+export const fill=(text,kind,level)=>text.replace('{n}',cards[kind].n?amount(kind,level):'');
+export function shipStats(kind,level=1){
+  const c=cards[kind],k=grow(level);
+  return {hp:Math.round(c.hp*k*(c.craft??1)),dmg:c.dmg*k,dps:Math.round(c.dmg*k/c.every)};
+}
+export const upgradeCost=(kind,level)=>Math.round([0,10,16,26][cards[kind].rarity??2]*1.75**(level-1));
+
+// The ten battles. Each is a fleet that asks for something new. After the
+// last, the same ten come back stronger.
+//   f front row, b back row, w wings, m modules on the flagship
+// The levels come from tools/campaign.mjs, which plays it all and prints how
+// many win each battle on the first try.
+export const campaign=[
+  {name:'Pirate patrol',family:0,light:'#ff9b60',hull:.3,level:1,f:[['destroyer']]},
+  {name:'Raiders',family:0,light:'#ff9b60',hull:.55,level:0.5,f:[['destroyer'],['destroyer']],b:[['destroyer','rail']]},
+  {name:'Shield wall',family:2,light:'#ef86e8',hull:.6,level:1,f:[['cruiser','shield'],['destroyer','shield']]},
+  {name:'Carrier group',family:1,light:'#ff7654',hull:.75,level:2.3,f:[['cruiser'],['destroyer']],w:['fighters','bombers']},
+  {name:'The Hammer',boss:true,family:0,light:'#ff7654',hull:1.05,level:1.27,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
+  {name:'Storm coven',family:1,light:'#ffb46f',hull:.95,level:1.9,f:[['cruiser','engines'],['cruiser','engines']],b:[['cruiser','arc']],m:['ion']},
+  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:2.12,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
+  {name:'Hornets',family:0,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
+  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.57,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
+  {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.72,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
+];
+// The fleet you meet in battle n (from 0).
+export function enemyFleet(n){
+  const lap=Math.floor(n/campaign.length),c=campaign[n%campaign.length],level=(c.level??1)+lap*2.2;
+  const unit=([kind,...modules])=>({kind,level,modules:modules.map(kind=>({kind,level}))});
+  return {name:c.name,boss:c.boss,family:c.family,light:c.light,hull:c.hull,lap,
+    flag:{kind:'flagship',level,modules:(c.m??[]).map(kind=>({kind,level}))},
+    front:(c.f??[]).map(unit),back:(c.b??[]).map(unit),wings:(c.w??[]).map(kind=>({kind,level,modules:[]}))};
+}

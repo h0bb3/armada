@@ -1,0 +1,79 @@
+import {cards,campaign,topLevel,upgradeCost,enemyFleet} from './cards.js';
+
+// What the player owns and what may be done with it. No pictures here, so the
+// balance test can play the whole campaign in Node.
+export const seats={front:4,back:3,wings:2};
+export const me={family:0,light:'#86c6f4',name:'Your fleet'};
+export function fresh(){
+  const g={v:1,battle:0,best:0,scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,
+    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null]};
+  give(g,'destroyer');
+  return g;
+}
+export function give(g,kind,level=1){const c={id:++g.uid,kind,level};g.cards.push(c);return c;}
+export const card=(g,id)=>g.cards.find(c=>c.id===id);
+// Every won battle lets you command one more.
+export const command=g=>4+Math.min(g.best,14);
+export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
+export const used=g=>all(g).reduce((n,s)=>n+cards[card(g,s.id).kind].cost,0);
+export function hand(g){
+  const out=new Set([...g.flag.modules,...all(g).flatMap(s=>[s.id,...s.modules])]);
+  return g.cards.filter(c=>!out.has(c.id));
+}
+export const sockets=(g,seat)=>seat===g.flag?cards.flagship.slots:cards[card(g,seat.id).kind].slots??0;
+export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
+export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
+export function firstSeat(g,kind){
+  for(const row of rowsFor(kind)){
+    // The middle of a row is where ships look and work best.
+    const order=row==='front'?[1,2,0,3]:row==='back'?[1,0,2]:[0,1];
+    const i=order.find(i=>!g[row][i]);
+    if(i!==undefined)return {row,i};
+  }
+  return null;
+}
+export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
+export function place(g,id,row,i){g[row][i]={id,modules:[]};}
+export function fit(g,id,seat){seat.modules.push(id);}
+export function lift(g,row,i){g[row][i]=null;}
+export function price(g,c){return c.level>=topLevel?Infinity:upgradeCost(c.kind,c.level);}
+export function upgrade(g,c){
+  const cost=price(g,c);
+  if(g.scrap<cost)return false;
+  g.scrap-=cost;c.level++;return true;
+}
+export function fleet(g){
+  const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
+  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,modules:mods(seat),slot};
+  return {...me,hull:1,flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
+    front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
+}
+export const enemy=g=>enemyFleet(g.battle);
+const draw=(list,n,rng)=>{
+  const out=[];list=[...list];
+  while(out.length<n&&list.length){
+    let sum=list.reduce((s,k)=>s+k[1],0)*rng(),i=0;
+    while(i<list.length-1&&(sum-=list[i][1])>0)i++;
+    out.push(list.splice(i,1)[0][0]);
+  }
+  return out;
+};
+// What you may choose from after winning battle n (from 0).
+export function rewards(g,n,rng=Math.random){
+  const level=1+Math.floor(n/4),boss=campaign[n%campaign.length].boss;
+  const ships=n===0?['cruiser','destroyer','fighters']:
+    draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3?[['bombers',3]]:[])],3,rng);
+  const rare=n>=4;
+  const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['flak','engines',rng()<.5?'loader':'arc']:
+    boss?draw([['swarm',1],['prism',1],['gravity',1]],3,rng):
+    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+  return {level,picks:[ships,modules]};
+}
+export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);
+// The fleet picks up scrap while you are away.
+export const rate=g=>g.best?3+2*g.best:0;
+export const limit=8;
+export function salvage(g,now){
+  if(!g.away||!g.best)return 0;
+  return Math.floor(Math.min(limit,Math.max(0,now-g.away)/3.6e6)*rate(g));
+}

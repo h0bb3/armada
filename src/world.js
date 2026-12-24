@@ -50,14 +50,14 @@ export function stylePair(seed){
 export function nextSeed(crumbling=true){
   return (crumbling?'5-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
 }
-export const timeEnd = 172; // the longest battle; each one stops at its own w.end
+export const timeEnd = 150; // the longest battle; each one stops at its own w.end
 export const finale = 157;
 export const firstShot=12.4;
 export const warpDuration=.72;
 export const rackDelays=[.23,.47,.86,1.14];
 export const fireballCount=low=>low?14:27;
 // The same fragments drive the visible fireballs and their spatial voices.
-function fragments(seed){
+export function fragments(seed){
   const rng=random(seed+'/fragments');
   return Array.from({length:187},()=>{
     const speed=rng.range(.06,.68);
@@ -366,7 +366,7 @@ function route(u,t,p=u.pos) {
       18+10*Math.sin(turn*2)+wing*2.7,r.side*(home.length*.33+28)+Math.sin(turn)*23+wing*4.4);
     p.lerp(rally.applyQuaternion(home.rot).add(home.pos),join);
   }else if(join>0&&r.mission==='hunt'){
-    const prey=r.prey.members[u.k],trailTime=t-1.05-Math.abs(wing)*.19;
+    const prey=r.prey.members[u.k%r.prey.members.length],trailTime=t-1.05-Math.abs(wing)*.19;
     const chase=join*(1-smoothstep(trailTime,prey.die,prey.die+8));
     if(trailTime>prey.arrive&&chase>0){
       fly(prey,Math.min(trailTime,prey.die),rally);
@@ -410,7 +410,7 @@ const steps=6;
 const pointA=vec(),pointB=vec(),slope=vec();
 // Sample deterministic flight paths with anticipatory separation. The
 // timelines are shared by rendering, targeting, collision and camera replay.
-function planFlights(w){
+export function planFlights(w){
   const active=new Map(),spot=vec(),ahead=vec(),d=vec(),forward=vec(),tangent=vec();
   // Only fighters within 17 units can interact. During avoidance only
   // height changes, so each x strip can retain the original flight order.
@@ -445,7 +445,7 @@ function planFlights(w){
       forward.subVectors(pointB,pointA).clampLength(0,10);
       u.avoid*=.93;u.dodge*=.75;
       let victim=null;
-      for(const b of w.blasts??[])if(t>=b.t&&t<b.t+.5&&t-u.arrive>2&&spot.distanceTo(b.u.pos)<b.reach*.62){
+      if(!w.game)for(const b of w.blasts??[])if(t>=b.t&&t<b.t+.5&&t-u.arrive>2&&spot.distanceTo(b.u.pos)<b.reach*.62){
         victim=b.u;u.scorched=true;break;
       }
       if(!victim)for(const s of w.ships){
@@ -496,7 +496,7 @@ function planFlights(w){
         ahead.set(dx,dy,dz).sub(d);
         const rate=ahead.lengthSq(),f=clamp(-d.dot(ahead)/Math.max(.0001,rate),0,1);
         const near=d.addScaledVector(ahead,f).length();
-        if(near<1.32&&rate>7&&t-u.arrive>1&&t-v.arrive>1){
+        if(!w.game&&near<1.32&&rate>7&&t-u.arrive>1&&t-v.arrive>1){
           spot.lerp(pointA,1-f);v.die=t;v.pos.copy(spot);spot.toArray(v.path,k*3);
           victim=v;break;
         }
@@ -505,6 +505,7 @@ function planFlights(w){
           u.avoid+=step;spot.y+=step;
         }
       }
+      if(victim&&w.game)victim=null;
       if(victim){
         u.die=t;
         if(u.scorched){u.pos.copy(spot);spot.toArray(u.path,k*3);remember(u);continue;}
@@ -959,7 +960,7 @@ function planGravity(w){
 }
 // A rare gravity torpedo and a collapsing drive use the same local field.
 // Times, centres and capture radii are part of the seeded encounter.
-function setupFailures(w){
+export function setupFailures(w){
   const r=random(w.seed+'/reactors');
   w.wells=[];
   for(const u of w.kills){

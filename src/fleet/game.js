@@ -1,0 +1,604 @@
+import {cards,campaign,amount,fill,shipStats,topLevel,upgradeCost} from './cards.js';
+import {fight,odds} from './combat.js';
+import * as R from './rules.js';
+import {icon,scrap,star} from './icons.js';
+
+const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
+const root=document.getElementById('fleet');
+const make=(html)=>{const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild;};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const key='armada-fleet-1';
+let g=load();
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return s;}catch{}
+  return R.fresh();
+}
+function save(){g.away=Date.now();try{localStorage.setItem(key,JSON.stringify(g));}catch{}}
+
+// ---- small sounds for the hand -------------------------------------------
+let ctx;
+function blip(kind){
+  if(!g.sound)return;
+  try{
+    ctx??=new AudioContext();if(ctx.state!=='running')ctx.resume();
+    const [from,to,time,type,level]={pick:[520,700,.07,'triangle',.05],place:[190,70,.22,'sine',.22],fit:[640,1180,.12,'triangle',.06],
+      up:[420,1260,.3,'triangle',.07],no:[180,130,.14,'square',.03],off:[420,240,.1,'triangle',.05],win:[330,990,.5,'triangle',.07]}[kind];
+    const o=ctx.createOscillator(),a=ctx.createGain(),t=ctx.currentTime;
+    o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+time);
+    a.gain.setValueAtTime(level,t);a.gain.exponentialRampToValueAtTime(.0008,t+time);
+    o.connect(a).connect(ctx.destination);o.start(t);o.stop(t+time);
+  }catch{}
+}
+
+// ---- the fleet screen -----------------------------------------------------
+root.innerHTML=`
+<main id="yard">
+  <header><div class="where"><b id="nr"></b><span id="foe"></span></div><div id="pips"></div>
+    <div class="purse" id="purse" aria-label="Scrap">${scrap}<b>0</b></div><button id="mute" class="round"></button></header>
+  <section id="board">
+    <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div></div>
+    <div id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span></div></div>
+    <div class="zone own"><div class="row front" data-row="front"></div><div class="row back" data-row="back"></div><div class="row flag" data-row="flag"></div></div>
+  </section>
+  <section id="deck"><div class="bar"><span id="title"></span><span id="command">${star}<b></b></span></div><div id="hand"></div></section>
+  <footer><button id="go">Attack</button></footer>
+</main>
+<div id="sheet" hidden></div>
+<div id="coach" hidden></div>
+<div id="toast" role="status"></div>
+<canvas id="space" hidden></canvas>
+<div id="hud" hidden>
+  <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div>
+    <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
+  <div id="tags"></div><div id="news"></div>
+  <div class="tools"><button id="fast">1×</button><button id="skip">Skip</button><button id="mute2" class="round"></button></div>
+</div>
+<div id="jump" hidden><canvas></canvas><div><small></small><b></b><div class="load"><i></i></div></div></div>
+<div id="result" hidden></div>`;
+root.style.setProperty('--sky',`url(${art('sky')})`);
+const $=s=>root.querySelector(s);
+const own=$('.zone.own'),foes=$('.zone.foe');
+let chosen=null,fresh=new Set(),lastOdds=null,busy=false;
+
+const seatAt=(row,i)=>row==='flag'?g.flag:g[row][i];
+const stackKey=c=>c.kind+c.level;
+const levelMark=l=>l>1?`<u class="lv">${l}</u>`:'';
+function moduleDots(mods,slots){
+  let out='';
+  for(let i=0;i<slots;i++){const m=mods[i];out+=m?`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`:'<s class="empty"></s>';}
+  return `<span class="mods">${out}</span>`;
+}
+function hullOf(kind,level,mods,hull=1){
+  const plate=mods.filter(m=>m.kind==='armour').reduce((n,m)=>n+amount('armour',m.level),0);
+  return Math.round(shipStats(kind,level).hp*(1+plate/100)*hull);
+}
+const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('shield',m.level),0);
+const numbers=(hp,shield)=>`<span class="hp">${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
+function shipFace(kind,level,mods,side,{family=0,hull=1,slots=0}={}){
+  const c=cards[kind];
+  const picture=c.type==='wing'?`<span class="craft">${icon('craft').repeat(3)}</span>`:
+    `<img src="${art(side?`e${family}${c.rank}-front`:`p${c.rank}-back`)}" alt="" draggable="false" class="k${c.rank}">`;
+  return `${picture}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods))}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+}
+function drawFoes(){
+  const e=R.enemy(g);
+  foes.style.setProperty('--light',e.light);foes.dataset.family=e.family;
+  const put=(row,list)=>{
+    const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
+    for(const u of list){
+      const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,hull:row==='flag'&&u.kind==='flagship'?e.hull:1})}</button>`);
+      b.onclick=()=>{blip('pick');inspectFoe(u,e,row);};
+      el.append(b);
+    }
+  };
+  const half=e.wings.slice(0,Math.ceil(e.wings.length/2)),rest=e.wings.slice(half.length);
+  put('flag',[...half,e.flag,...rest]);put('back',e.back);put('front',e.front);
+  foes.querySelector('[data-row=back]').hidden=!e.back.length;
+}
+function drawOwn(){
+  own.style.setProperty('--light',R.me.light);
+  for(const row of ['front','back','flag']){
+    const el=own.querySelector(`[data-row=${row}]`);el.innerHTML=row==='flag'?'':`<label>${row}</label>`;
+    const cells=row==='flag'?[['wings',0],['flag',0],['wings',1]]:g[row].map((_,i)=>[row,i]);
+    for(const [r,i] of cells){
+      const seat=seatAt(r,i),c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
+      const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat)})}</button>`:
+        `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place"><span>${r==='wings'?'wing':''}</span></button>`);
+      b.dataset.seat=r;b.dataset.i=i;
+      b.onclick=()=>tapSeat(r,i);
+      if(c&&r!=='flag')drag(b,{seat:{row:r,i}});
+      el.append(b);
+    }
+  }
+  mark();
+}
+function stacks(){
+  const out=new Map();
+  for(const c of R.hand(g)){const k=stackKey(c);if(!out.has(k))out.set(k,[]);out.get(k).push(c);}
+  const order=c=>(fresh.has(c.id)?-100:0)+(cards[c.kind].type==='module'?10:0)-(cards[c.kind].rank??0);
+  return [...out.values()].sort((a,b)=>Math.min(...a.map(order))-Math.min(...b.map(order)));
+}
+function cardFace(kind,level,{n=1,isNew=false,big=false}={}){
+  const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level);
+  const picture=c.type==='ship'?`p${c.rank}-card`:`m-${kind}`;
+  return `<span class="pic t-${c.type}" style="background-image:url(${art(picture)})"></span>
+    ${c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>`}
+    ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${isNew?'<span class="new">new</span>':''}
+    <span class="name">${c.name}</span><span class="tag">${s?`${icon('heart')}${s.hp} ${icon('hit')}${s.dps}/s`:fill(c.tag,kind,level)}</span>
+    ${big?`<span class="text">${fill(c.text,kind,level)}</span>`:''}`;
+}
+function drawHand(){
+  const list=stacks(),el=$('#hand');el.innerHTML='';
+  for(const s of list){
+    const c=s.find(c=>fresh.has(c.id))??s[0],def=cards[c.kind];
+    const can=def.type==='module'?anySocket():R.affordable(g,c.kind)&&R.firstSeat(g,c.kind);
+    const b=make(`<button class="card r${def.rarity} t-${def.type} ${can?'':'cannot'}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(c=>fresh.has(c.id))})}</button>`);
+    b.onclick=()=>tapCard(c,b);drag(b,{card:c});el.append(b);
+  }
+  if(!list.length)el.innerHTML=`<p>Every card is in your fleet. Win to get more.</p>`;
+  $('#title').textContent=list.length?'Your cards':'';
+}
+const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
+function drawTop(){
+  const e=R.enemy(g),n=g.battle%campaign.length;
+  $('#nr').textContent=`Battle ${g.battle+1}`;$('#foe').textContent=e.name;
+  $('#pips').innerHTML=campaign.map((c,i)=>`<i class="${i<n?'won':i===n?'now':''} ${c.boss?'boss':''}"></i>`).join('');
+  $('#purse b').textContent=g.scrap;
+  for(const b of [$('#mute'),$('#mute2')]){b.innerHTML=icon(g.sound?'sound':'mute');b.setAttribute('aria-label',g.sound?'Sound on':'Sound off');}
+  const c=$('#command b'),v=`${R.used(g)}/${R.command(g)}`;
+  if(c.textContent!==v){c.textContent=v;pop($('#command'));}
+  $('#command').setAttribute('aria-label',`Command ${v}`);
+}
+let meterRun=0;
+function drawOdds(){
+  const run=++meterRun;
+  // One frame later, so that the tap is answered first.
+  requestAnimationFrame(()=>setTimeout(()=>{
+    if(run!==meterRun)return;
+    let p=odds(R.fleet(g),R.enemy(g),90);
+    p=Math.max(.01,Math.min(.99,p));if(g.battle===0&&R.all(g).length)p=.99;
+    const v=Math.round(p*100),m=$('.meter'),el=m.querySelector('b');
+    m.style.setProperty('--p',p);m.dataset.mood=p<.35?'bad':p<.65?'even':'good';
+    if(lastOdds!==null&&Math.abs(v-lastOdds)>1){
+      const d=make(`<em class="${v>lastOdds?'plus':'minus'}">${v>lastOdds?'+':'−'}${Math.abs(v-lastOdds)}</em>`);
+      m.append(d);setTimeout(()=>d.remove(),1300);pop(m);
+    }
+    count(el,lastOdds??0,v,'%');lastOdds=v;
+    $('#go').dataset.mood=m.dataset.mood;
+  },0));
+}
+function count(el,from,to,unit=''){
+  if(still||from===to){el.textContent=to+unit;return;}
+  const t0=performance.now(),id=el._run=(el._run??0)+1;
+  (function f(now){if(el._run!==id)return;const x=Math.min(1,Math.max(0,(now-t0)/420));el.textContent=Math.round(from+(to-from)*x)+unit;if(x<1)requestAnimationFrame(f);})(t0);
+}
+function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
+function draw(){drawTop();drawFoes();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
+function change(){save();drawTop();drawOwn();drawHand();drawOdds();requestAnimationFrame(coach);}
+function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');}
+function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}if(text)toast(text);}
+
+// Which places can take what is picked up.
+function mark(){
+  own.classList.toggle('choosing',!!chosen);
+  for(const b of own.querySelectorAll('.seat'))b.classList.toggle('can',!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i));
+}
+function takes(what,row,i){
+  const seat=seatAt(row,i);
+  if(what.card){
+    const c=what.card,def=cards[c.kind];
+    if(def.type==='module')return !!seat&&row!=='wings'&&R.free(g,seat)>0;
+    if(!R.rowsFor(c.kind).includes(row))return false;
+    const old=seat?cards[R.card(g,seat.id).kind].cost:0;
+    return R.used(g)-old+def.cost<=R.command(g);
+  }
+  if(row==='flag')return false;
+  return !(what.seat.row===row&&what.seat.i===i)&&(what.seat.row==='wings')===(row==='wings');
+}
+function apply(what,row,i,from){
+  const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
+  if(what.card){
+    const c=what.card;fresh.delete(c.id);
+    const f=from??root.querySelector(`#hand [data-id="${c.id}"]`)?.getBoundingClientRect();
+    if(cards[c.kind].type==='module')R.fit(g,c.id,seatAt(row,i));else R.place(g,c.id,row,i);
+    chosen=null;
+    fly(c,f,target);
+  }else{
+    const s=what.seat;[g[s.row][s.i],g[row][i]]=[g[row][i],g[s.row][s.i]];
+    chosen=null;blip('place');
+  }
+  change();
+  const now=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
+  now.classList.add(what.card&&cards[what.card.kind].type==='module'?'fitted':'landed');
+}
+function fly(c,from,target){
+  const module=cards[c.kind].type==='module';blip(module?'fit':'place');
+  if(!from||!target||still)return;
+  const to=target.getBoundingClientRect();
+  const ghost=make(`<div class="ghost">${module?icon(c.kind):`<img src="${art(cards[c.kind].type==='wing'?'m-'+c.kind:`p${cards[c.kind].rank}-back`)}" alt="">`}</div>`);
+  root.append(ghost);
+  const x=from.left+from.width/2,y=from.top+from.height/2,X=to.left+to.width/2,Y=to.top+to.height/2;
+  ghost.animate([{transform:`translate(${x}px,${y}px) scale(.8)`,opacity:.9},{transform:`translate(${X}px,${Y}px) scale(1)`,opacity:1,offset:.85},{transform:`translate(${X}px,${Y}px) scale(1.15)`,opacity:0}],
+    {duration:270,easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish=()=>ghost.remove();
+}
+function tapCard(c,b){
+  if(busy)return;
+  closeSheet();
+  const def=cards[c.kind];
+  if(def.type==='module'){
+    if(chosen?.card?.id===c.id){chosen=null;}
+    else if(!anySocket()){refuse(b,R.all(g).length?'Every ship is full. Tap a ship to take a module off.':'Place a ship first.');return;}
+    else{chosen={card:c};blip('pick');}
+    for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',chosen?.card?.id===+x.dataset.id);
+    mark();coach();return;
+  }
+  chosen=null;
+  const seat=R.firstSeat(g,c.kind);
+  if(!seat)return refuse(b,def.type==='wing'?'Both wings are flying already.':'No room. Take a ship off first.');
+  if(!R.affordable(g,c.kind)){pop($('#command'));$('#command').classList.add('short');setTimeout(()=>$('#command').classList.remove('short'),900);
+    return refuse(b,`Needs ${def.cost} command. You have ${R.command(g)-R.used(g)} left.`);}
+  apply({card:c},seat.row,seat.i);
+}
+function tapSeat(row,i){
+  if(busy||dragged)return;
+  if(chosen){
+    if(takes(chosen,row,i))return apply(chosen,row,i);
+    const same=chosen.seat&&chosen.seat.row===row&&chosen.seat.i===i;
+    if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),seatAt(row,i)?'That ship is full.':'Modules go on a ship.');return;}
+    chosen=null;change();return;
+  }
+  if(seatAt(row,i)){blip('pick');openShip(row,i);}
+  else{
+    const ship=stacks().map(s=>s[0]).find(c=>cards[c.kind].type!=='module'&&R.rowsFor(c.kind).includes(row));
+    if(!ship)return refuse(null,row==='wings'?'Fighter and bomber cards go here.':'Ship cards go here.');
+    if(!R.affordable(g,ship.kind))return refuse($('#command'),`Needs ${cards[ship.kind].cost} command. You have ${R.command(g)-R.used(g)} left.`);
+    apply({card:ship},row,i);
+  }
+}
+
+// ---- dragging -------------------------------------------------------------
+let dragged=false;
+function drag(el,what){
+  el.addEventListener('pointerdown',e=>{
+    if(e.button||busy)return;
+    const x=e.clientX,y=e.clientY;let ghost=null,over=null;dragged=false;
+    const move=e=>{
+      const dx=e.clientX-x,dy=e.clientY-y;
+      if(!ghost){
+        if(Math.hypot(dx,dy)<12)return;
+        // Along the hand is a scroll, out of it is a card on its way.
+        if(what.card&&e.pointerType!=='mouse'&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
+        dragged=true;closeSheet();chosen=what;mark();$('#coach').hidden=true;blip('pick');
+        const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
+        ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):`<img src="${art(def.type==='wing'?'m-'+c.kind:`p${def.rank}-back`)}" alt="">`}</div>`);
+        root.append(ghost);el.classList.add('gone');
+      }
+      e.preventDefault();
+      ghost.style.transform=`translate(${e.clientX}px,${e.clientY-(e.pointerType==='touch'?34:0)}px)`;
+      const hit=document.elementFromPoint(e.clientX,e.clientY-(e.pointerType==='touch'?34:0))?.closest('.seat');
+      if(hit!==over){over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');}
+    };
+    const stop=e=>{
+      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
+      el.classList.remove('gone');
+      if(!ghost)return;
+      ghost.remove();setTimeout(()=>{dragged=false;},0);
+      const w=chosen;chosen=null;
+      if(e?.type==='pointerup'&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
+      else if(e?.type==='pointerup'&&w.seat&&document.elementFromPoint(e.clientX,e.clientY)?.closest('#deck')){takeOff(w.seat.row,w.seat.i);}
+      else{change();}
+    };
+    addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+  });
+  el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
+}
+function takeOff(row,i){R.lift(g,row,i);blip('off');closeSheet();change();}
+
+// ---- looking at a ship ----------------------------------------------------
+function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');}
+const upButton=(kind,level)=>level>=topLevel?'<button class="up" disabled>Max</button>':
+  `<button class="up ${g.scrap>=upgradeCost(kind,level)?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${upgradeCost(kind,level)}</b></button>`;
+function openShip(row,i){
+  const seat=seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
+  const mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
+  const el=$('#sheet');
+  el.innerHTML=`<div class="panel"><button class="x round" aria-label="Close">${icon('close')}</button>
+    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}</p>
+      <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}</p></div></div>
+    <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
+    <div class="fitted-list"></div></div>`;
+  const list=el.querySelector('.fitted-list');
+  for(const m of mods){
+    const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
+    r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
+    r.querySelector('.out').onclick=()=>{seat.modules.splice(seat.modules.indexOf(m.id),1);blip('off');change();openShip(row,i);};
+    list.append(r);
+  }
+  const spare=R.free(g,seat);
+  if(row!=='wings'&&spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
+  el.querySelector('.acts .up').onclick=e=>raise(e.currentTarget,c??g.flag,row,i);
+  el.querySelector('.x').onclick=()=>{closeSheet();coach();};
+  if(row!=='flag'){
+    el.querySelector('.off').onclick=()=>takeOff(row,i);
+    el.querySelector('.move').onclick=()=>{closeSheet();chosen={seat:{row,i}};blip('pick');mark();coach();};
+  }
+  el.hidden=false;
+  for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');
+  own.querySelector(`[data-seat=${row}][data-i="${i}"]`)?.classList.add('looked');
+  $('#coach').hidden=true;
+}
+function raise(button,c,row,i){
+  const kind=c.kind??'flagship';
+  if(c.level>=topLevel)return;
+  const cost=upgradeCost(kind,c.level);
+  if(g.scrap<cost){pop($('#purse'));return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
+  g.scrap-=cost;c.level++;g.seen.upgrade=true;blip('up');change();openShip(row,i);
+  own.querySelector(`[data-seat=${row}][data-i="${i}"]`)?.classList.add('fitted');
+  pop($('#sheet h2'));
+}
+function inspectFoe(u,e,row){
+  const el=$('#sheet'),def=cards[u.kind];
+  el.innerHTML=`<div class="panel foe" style="--light:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button>
+    <h2>Enemy ${def.name.toLowerCase()}</h2><p>${row==='flag'&&u.kind==='flagship'?'Destroy it to win.':def.text}</p>
+    <p class="stats">${icon('heart')}<b>${hullOf(u.kind,u.level,u.modules,u.kind==='flagship'?e.hull:1)}</b> ${icon('hit')}<b>${shipStats(u.kind,u.level).dps}/s</b></p>
+    <div class="fitted-list">${u.modules.map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${fill(cards[m.kind].text,m.kind,m.level).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div></div>`;
+  el.querySelector('.x').onclick=()=>{closeSheet();coach();};el.hidden=false;$('#coach').hidden=true;
+}
+
+// ---- one hint at a time ---------------------------------------------------
+function advice(){
+  if(!$('#sheet').hidden||busy||$('#yard').hidden)return null;
+  if(chosen)return {at:own.querySelector('.can'),text:chosen.seat?'Tap a new place':'Tap a ship',up:true};
+  if(g.battle>3)return null;
+  const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
+  const ship=list.find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
+  const by=c=>root.querySelector(`#hand [data-id="${c.id}"]`);
+  if(ship)return {at:by(ship),text:g.battle?'Tap your new ship':'Tap your first ship'};
+  const module=list.find(c=>cards[c.kind].type==='module');
+  if(module&&anySocket())return {at:by(module),text:'Tap your new module'};
+  if(g.battle>=1&&!g.seen.upgrade&&g.scrap>=upgradeCost('flagship',g.flag.level))return {at:own.querySelector('[data-seat=flag]'),text:'Tap to upgrade'};
+  return {at:$('#go'),text:g.battle?'':'Ready. Attack!'};
+}
+function coach(){
+  const a=advice(),el=$('#coach');
+  for(const x of root.querySelectorAll('.hint'))x.classList.remove('hint');
+  if(!a?.at){el.hidden=true;return;}
+  a.at.classList.add('hint');
+  el.hidden=!a.text;if(!a.text)return;
+  const inHand=a.at.closest('#hand');
+  if(inHand)inHand.scrollTo({left:Math.max(0,a.at.offsetLeft-inHand.clientWidth/2+a.at.offsetWidth/2)});
+  const r=a.at.getBoundingClientRect(),w=root.clientWidth;
+  el.textContent=a.text;
+  const half=el.offsetWidth/2+8,x=Math.max(half,Math.min(w-half,r.left+r.width/2));
+  el.style.left=x+'px';el.style.top=r.top-8+'px';
+  el.style.setProperty('--nib',Math.max(-half+20,Math.min(half-20,r.left+r.width/2-x))+'px');
+}
+
+// ---- the battle -----------------------------------------------------------
+let stage3d,loading;
+function theatre(){
+  return loading??=import('./theatre.js').then(m=>stage3d=m.theatre($('#space'))).catch(e=>{loading=null;throw e;});
+}
+const starfield=(()=>{
+  const c=$('#jump canvas');let on=false;
+  const stars=Array.from({length:130},()=>[Math.random()*6.283,.05+Math.random(),.4+Math.random()]);
+  function frame(now){
+    if(!on)return;requestAnimationFrame(frame);
+    const w=c.width=c.clientWidth,h=c.height=c.clientHeight,x=c.getContext('2d'),R=Math.hypot(w,h)/2;
+    x.lineCap='round';
+    for(const s of stars){
+      s[1]+=.004+s[1]*.045*s[2];if(s[1]>1.1)s[1]=.03+Math.random()*.1;
+      const a=s[1]*R,b=a*(1+.16*s[2])+2;
+      x.strokeStyle=`rgba(${150+60*s[2]|0},${205+20*s[2]|0},255,${Math.min(1,s[1]*2.2)})`;x.lineWidth=.6+s[1]*1.8;
+      x.beginPath();x.moveTo(w/2+Math.cos(s[0])*a,h/2+Math.sin(s[0])*a);x.lineTo(w/2+Math.cos(s[0])*b,h/2+Math.sin(s[0])*b);x.stroke();
+    }
+  }
+  return {run(v){if(v&&!on){on=true;requestAnimationFrame(frame);}on=v;}};
+})();
+async function attack(){
+  if(busy)return;
+  if(!R.all(g).length&&R.hand(g).some(c=>cards[c.kind].type!=='module')){refuse($('#go'),'Tap a ship card first.');coach();return;}
+  busy=true;closeSheet();chosen=null;blip('up');$('#coach').hidden=true;
+  const e=R.enemy(g),mine=R.fleet(g);
+  let record=fight(mine,e,{log:true});
+  // The very first battle teaches the loop. It is always won.
+  if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true});
+  const j=$('#jump');j.querySelector('small').textContent=e.boss?'Boss battle':`Battle ${g.battle+1}`;j.querySelector('b').textContent=e.name;
+  const bar=j.querySelector('.load i');bar.style.transform='scaleX(.04)';
+  j.hidden=false;starfield.run(true);$('#yard').classList.add('leaving');
+  const t0=performance.now();
+  try{
+    if(g.sound&&stage3d&&stage3d.audio.status()==='off')stage3d.audio.toggle().catch(()=>{});
+    const th=await theatre();
+    if(g.sound&&th.audio.status()==='off')th.audio.toggle().catch(()=>{});
+    if(!g.sound&&th.audio.status()!=='off')await th.audio.toggle();
+    $('#space').hidden=false;
+    await wait(60);
+    const w=await th.load(record,x=>{bar.style.transform=`scaleX(${.1+.9*x})`;});
+    await wait(Math.max(0,900-(performance.now()-t0)));
+    $('#yard').hidden=true;$('#yard').classList.remove('leaving');
+    show(w,record,e);
+    starfield.run(false);j.classList.add('out');setTimeout(()=>{j.hidden=true;j.classList.remove('out');},260);
+    th.play();
+  }catch(error){
+    console.error(error);
+    starfield.run(false);j.hidden=true;$('#space').hidden=true;$('#yard').hidden=false;$('#yard').classList.remove('leaving');
+    // Without 3D the battle still counts.
+    settle(record,e);
+  }
+}
+let live=null,speed=1;
+function show(w,record,e){
+  const hud=$('#hud');hud.hidden=false;hud.style.setProperty('--foe',e.light);
+  hud.querySelector('.foe span').textContent=e.name;
+  const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
+  live={w,record,e,at:0,done:false,skipped:false,tags:new Map(),pops:0};
+  for(const u of record.units){
+    if(u.wing||u.row==='flag')continue;
+    const el=make(`<div class="tagbar ${u.side?'foe':'me'}"><i class="field"></i><i class="hull"></i></div>`);
+    tags.append(el);live.tags.set(u,{el,hp:u.max,shield:u.shieldMax,y:0});
+    el.style.setProperty('--w',22+u.rank*8+'px');
+  }
+  live.flags=[...hud.querySelectorAll('.side')].map((el,i)=>({u:record.sides[i][0],el}));
+  for(const f of live.flags){bars(f.el,f.u,f.u.max,f.u.shieldMax);f.el.classList.remove('hurt');}
+  for(const [u,t] of live.tags)bars(t.el,u,u.max,u.shieldMax);
+  ships();
+  $('#fast').textContent=speed+'×';stage3d.rate(speed);
+  stage3d.onframe=frame;stage3d.onlost=()=>{if(live&&!live.done){live.done=true;leave();settle(record,e);}};
+}
+function bars(el,u,hp,shield){
+  el.style.setProperty('--hp',Math.max(0,hp/u.max));
+  el.style.setProperty('--sh',u.shieldMax?shield/u.shieldMax:0);
+}
+function ships(){
+  live.flags.forEach((f,i)=>{
+    const rest=live.record.sides[i].filter(u=>u.row!=='flag');
+    f.el.querySelector('em').innerHTML=rest.map(u=>`<s class="${u.gone?'gone':''} ${u.wing?'wing':'k'+u.rank}"></s>`).join('');
+  });
+}
+const V={x:0,y:0};
+function project(u,eye){
+  const s=u.wing?(u.squad.members.find(m=>m.die>stage3d.t)??u.squad.members[0]):u.ship;
+  const p=s.pos.clone();p.y+=(u.wing?3:s.length*.2);p.project(eye);
+  const W=root.clientWidth,H=root.clientHeight;
+  V.x=(p.x*.5+.5)*W;V.y=(-.5*p.y+.5)*H;
+  return p.z<1&&V.x>-30&&V.x<W+30&&V.y>60&&V.y<H-40;
+}
+function say(html,cls=''){
+  const n=make(`<div class="${cls}">${html}</div>`),box=$('#news');box.prepend(n);
+  while(box.children.length>2)box.lastChild.remove();
+  setTimeout(()=>n.remove(),2600);
+}
+const weapon={missile:'torpedo',driver:'driver',gravity:'gravity',prism:'prism',lance:'lance',swarm:'swarm',arc:'arc',rail:'rail'};
+function frame(t,w,eye){
+  if(!live||live.done)return;
+  const marks=w.marks;
+  while(live.at<marks.length&&marks[live.at].t<=t){
+    const m=marks[live.at++],u=m.u,quiet=live.jumping;
+    const f=live.flags.find(f=>f.u===u),tag=live.tags.get(u);
+    if(f){bars(f.el,u,m.hp,m.shield);if(m.dmg&&!quiet){f.el.classList.remove('hurt');void f.el.offsetWidth;f.el.classList.add('hurt');}}
+    if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
+    if(m.dead){
+      u.gone=true;ships();if(tag)tag.el.remove();
+      if(!quiet&&u.row!=='flag')say(u.side?`Enemy ${cards[u.kind].name.toLowerCase()} destroyed`:`You lost a ${cards[u.kind].name.toLowerCase()}`,u.side?'good':'bad');
+    }
+    if(quiet||live.pops>14)continue;
+    const text=m.miss?'dodged':m.broke?'shield down':m.up?'shield up':m.dmg?m.dmg:m.mend?'+'+m.mend:m.soak;
+    if(!text||(m.dmg&&m.dmg<4)||(m.soak&&!m.broke&&m.soak<8)||u.wing&&!m.dead)continue;
+    if(project(u,eye)){
+      const el=make(`<span class="dmg ${u.side?'onfoe':'onme'} ${m.miss?'miss':m.soak||m.up?'soak':m.mend?'mend':''} ${m.crit?'crit':''} ${m.dmg>70?'big':''}">${m.kind&&weapon[m.kind]&&m.dmg?icon(weapon[m.kind]):''}${text}</span>`);
+      el.style.left=V.x+(Math.random()-.5)*26+'px';el.style.top=V.y+'px';$('#tags').append(el);live.pops++;
+      setTimeout(()=>{el.remove();if(live)live.pops--;},950);
+    }
+  }
+  live.jumping=false;
+  const wide=stage3d.mode==='line'||stage3d.mode==='pass';
+  for(const [u,tag] of live.tags){
+    if(u.gone)continue;
+    const on=t>u.ship.arrive+.5&&wide&&project(u,eye);
+    tag.el.style.opacity=on?1:0;
+    if(on)tag.el.style.transform=`translate(${V.x}px,${V.y}px) translate(-50%,-100%)`;
+  }
+  $('#tags').classList.toggle('close',!wide);
+  if(t>w.finale+(live.skipped?3.6:4.6)){live.done=true;settle(live.record,live.e);}
+}
+function skip(){
+  if(!live||live.done)return;
+  const w=live.w,t=stage3d.t,to=w.finale-1.6;
+  if(t<to-1){live.jumping=true;live.skipped=true;stage3d.seek(to);pop($('#skip'));}
+  else{live.done=true;settle(live.record,live.e);}
+}
+function leave(){stage3d?.stop();$('#hud').hidden=true;$('#space').hidden=true;live=null;}
+
+// ---- what it was worth ----------------------------------------------------
+function tip(e){
+  const mods=[e.flag,...e.front,...e.back].flatMap(u=>u.modules.map(m=>m.kind)),has=k=>mods.includes(k);
+  const mine=g.cards.map(c=>c.kind);
+  const options=[];
+  if(e.wings.length&&!R.fleet(g).wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
+  if(has('shield'))options.push('Ion cannons melt shields. Torpedoes go past them.');
+  if(has('engines'))options.push('Arcs and drones never miss a dodging ship.');
+  if(has('repair'))options.push('One big hit beats a repair crew.');
+  if(R.hand(g).some(c=>cards[c.kind].type==='module')&&anySocket())options.push('You have modules that are not on a ship.');
+  options.push('Upgrade a ship with your scrap, or move a strong ship to the front.');
+  return options[Math.min(options.length-1,g.tries%options.length)];
+}
+function settle(record,e){
+  const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
+  g.scrap+=gain;
+  const el=$('#result');$('#hud').classList.add('over');
+  let html;
+  if(won){
+    const w=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;g.gifts=w;save();
+    const all=g.battle%campaign.length===0;
+    el.className='won';
+    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap <span>${star}+1 command</span></p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}<button class="next">Take your cards</button></div>`;
+    el.querySelector('.next').onclick=()=>gifts();blip('win');
+  }else{
+    g.tries++;save();
+    const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
+    el.className='lost';
+    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left. You keep every card.</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p><p class="tip">${tip(e)}</p><button class="next">Rebuild</button></div>`;
+    el.querySelector('.next').onclick=home;
+  }
+  el.hidden=false;
+}
+// Two rounds: a ship, then a module.
+async function gifts(){
+  const el=$('#result'),{picks,level}=g.gifts;
+  const list=picks[0],ships=picks.length===2;
+  el.className='gifts';
+  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div></div>`;
+  const three=el.querySelector('.three');
+  el.hidden=false;
+  for(const kind of list){
+    const b=make(`<button class="card big r${cards[kind].rarity} t-${cards[kind].type}">${cardFace(kind,level,{big:true})}</button>`);
+    b.onclick=async()=>{
+      if(b.parentNode.classList.contains('taken'))return;
+      three.classList.add('taken');b.classList.add('taken');blip('fit');
+      const c=R.give(g,kind,level);fresh.add(c.id);
+      picks.shift();if(!picks.length)g.gifts=null;save();
+      await wait(still?80:430);
+      if(g.gifts)gifts();else home();
+    };
+    three.append(b);
+  }
+}
+function home(){
+  if(stage3d&&!$('#hud').hidden)leave();
+  $('#hud').classList.remove('over');
+  $('#result').hidden=true;$('#yard').hidden=false;busy=false;lastOdds=null;
+  $('#hand').scrollLeft=0;draw();
+}
+// ---- back again -----------------------------------------------------------
+function welcome(){
+  const got=R.salvage(g,Date.now());
+  if(g.gifts){busy=true;$('#yard').hidden=false;draw();gifts();return;}
+  if(got<3){draw();save();return;}
+  busy=true;draw();
+  const el=$('#result');el.className='away';
+  el.innerHTML=`<div class="panel"><h1>Welcome back</h1><p>Your fleet collected scrap while you were away.</p><p class="gain">${scrap}<b>+${got}</b></p><button class="next">Collect</button></div>`;
+  el.hidden=false;
+  el.querySelector('.next').onclick=()=>{g.scrap+=got;blip('up');save();pop($('#purse'));home();};
+}
+
+$('#go').onclick=attack;
+$('#skip').onclick=skip;
+$('#fast').onclick=()=>{speed=speed===1?2:1;$('#fast').textContent=speed+'×';$('#fast').classList.toggle('on',speed===2);stage3d.rate(speed);pop($('#fast'));};
+$('#mute').onclick=$('#mute2').onclick=async()=>{
+  g.sound=!g.sound;save();drawTop();blip('pick');
+  if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
+};
+$('#sheet').onclick=e=>{if(e.target===$('#sheet')){closeSheet();coach();}};
+root.addEventListener('pointerdown',e=>{
+  // A tap beside everything puts the picked card down.
+  if(chosen&&!e.target.closest('.seat,.card')){chosen=null;change();}
+});
+addEventListener('resize',coach);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!busy)save();else if(!document.hidden&&!busy)welcome();});
+welcome();
+// The battle engine is large. It comes while the first card is being placed.
+setTimeout(()=>theatre().catch(()=>{}),250);
+window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get live(){return live;},attack,skip,home,odds:()=>odds(R.fleet(g),R.enemy(g),200)};

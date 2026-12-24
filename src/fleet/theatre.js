@@ -1,0 +1,97 @@
+import * as T from 'three';
+import {stepWorld,smoothstep,clamp} from '../world.js';
+import {createSky,noiseMap} from '../sky.js';
+import {metalAtlas} from '../armour.js';
+import {plating,mirror} from '../realism.js';
+import {viewBounds} from '../instances.js';
+import {armada} from '../ships.js';
+import {effects} from '../effects.js';
+import {cinema,director} from '../cinema.js';
+import {soundscape} from '../sound.js';
+import {fieldDuration} from '../gravity.js';
+import {prepareFire} from '../fireControl.js';
+import {stage} from './stage.js';
+
+// Plays a fought battle on a canvas with Armada's renderer.
+export function theatre(canvas){
+  const small=matchMedia('(pointer:coarse)').matches||innerWidth<700;
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  if(!gl)throw Error('This game needs WebGL 2.');
+  const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false});
+  renderer.info.autoReset=false;
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,1,.16,9000);
+  const post=cinema(renderer,true),noise=noiseMap(),atlas=metalAtlas(),plates={...plating(renderer,noise,small),small},bounds=viewBounds();
+  const audio=soundscape();
+  let w,sky,ships,fx,dir,t=0,prev=0,scale=1,fullHeight=2,rate=1,running=false,timing=0,frames=0,slow=0,fast=0,warm=4;
+  function resize(){
+    const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
+    const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(width*height)));
+    eye.aspect=width/height;eye.updateProjectionMatrix();
+    fullHeight=Math.max(2,Math.round(height*base*scale));
+    post.resize(Math.max(2,Math.round(width*base*scale)),fullHeight,!small&&scale>.9);
+  }
+  function adapt(dt){
+    if(document.hidden||dt<=0)return;
+    if(warm>0){warm--;return;}
+    timing+=Math.min(.55,dt);frames++;
+    if(timing<1.2)return;
+    const average=frames/timing;frames=timing=0;
+    slow=average<50?slow+1:0;fast=average>56?fast+1:0;
+    let next=scale;
+    if(slow>=2||average<24)next=Math.max(.45,scale*(average<35?.73:.88));
+    if(fast>=7)next=Math.min(1,scale+.06);
+    if(next!==scale){scale=next;slow=fast=0;resize();}
+  }
+  const pause=()=>new Promise(done=>setTimeout(done,0));
+  function clear(){sky?.dispose();ships?.dispose();fx?.dispose();sky=ships=fx=w=null;}
+  // Between the steps the page gets to draw its own animation.
+  async function load(record,step=()=>{},seed){
+    running=false;clear();
+    const world=stage(record,seed);step(.15);await pause();
+    sky=createSky(scene,renderer,world,noise,small,mirror);step(.3);await pause();
+    ships=armada(scene,world,renderer,noise,atlas,bounds,plates);step(.7);await pause();
+    fx=effects(scene,world,noise,small,bounds,true);
+    prepareFire(world,0);step(.85);await pause();
+    dir=director(world);audio.battle(world);
+    w=world;t=0;warm=4;timing=frames=0;resize();
+    draw(0,0);step(1);
+    return world;
+  }
+  function draw(old,dt){
+    stepWorld(w,t);prepareFire(w,t);
+    const mode=api.pin?(api.pin(eye,t,w),'pin'):dir.update(eye,t);
+    eye.updateWorldMatrix(true,false);
+    bounds.update(eye,fullHeight);
+    const low=scale<.83||small;
+    renderer.info.reset();
+    sky.update(t,false);
+    const flashes=fx.update(t,eye,fullHeight,low,false);
+    ships.update(t,false,flashes,eye,fullHeight,low);
+    if(dt)audio.update(old,t,eye,dt,mode,low);
+    post.render(scene,eye,w.sun,smoothstep(t,0,.35),
+      w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
+    api.mode=mode;
+  }
+  function frame(now){
+    if(!running)return;
+    requestAnimationFrame(frame);
+    const elapsed=prev?Math.max(0,(now-prev)/1000):0;prev=now;
+    adapt(elapsed);
+    const old=t,dt=Math.min(.25,elapsed);
+    // Twice the speed is for the fight. A flagship falls at its own pace.
+    t=Math.min(w.end+30,t+dt*(t<w.finale-.4?rate:1)*dir.speed(t));
+    draw(old,dt);
+    api.onframe?.(t,w,eye);
+  }
+  addEventListener('resize',()=>{if(w)resize();});
+  document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||!running);});
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;api.onlost?.();});
+  const api={load,audio,eye,renderer,scene,mode:'',
+    play(){running=true;prev=0;audio.pause(false);requestAnimationFrame(frame);},
+    stop(){running=false;audio.pause(true);clear();},
+    seek(at){t=clamp(at,0,w.end);audio.seek(t);},
+    show(at){t=at;draw(at,0);},
+    rate(v){rate=v;},
+    get t(){return t;},get world(){return w;},get director(){return dir;},get scale(){return scale;}};
+  return api;
+}

@@ -1,0 +1,132 @@
+import {Quaternion} from 'three';
+import {vec,random,TAU,course,onHull,fragments,planFlights,setupFailures,settleTurn} from '../world.js';
+import {heavy} from '../arsenal.js';
+import {aftermath} from '../aftermath.js';
+import {breach} from '../breach.js';
+import {cards} from './cards.js';
+import {rows,spot} from './combat.js';
+
+// Turns a battle that has been fought in numbers into a battle that can be
+// flown. Every shot, miss and loss in the record becomes one on screen.
+export const openAt=4.3;
+const lengths=[1.9,40,68,112,172];
+const levels={front:[0,14,-10,8],back:[12,-14,16],flag:[-12]};
+const span={front:[.7,2.2],back:[.6,1.8]};
+
+export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
+  const r=random(seed),w={seed,game:true,name:'',winner:record.winner,tempo:'melee',firstShot:openAt,finale:openAt+record.t,
+    ships:[],fighters:[],kills:[],raids:[],highlights:[],collisions:[],wells:[],breachedRanks:new Set(),shards:fragments(seed)};
+  w.departBase=w.finale+99;w.end=w.finale+16;
+  w.fleets=record.fleets.map((f,side)=>({side,sign:1-side*2,name:f.name,light:f.light,family:f.family,
+    sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25),plan:'game',arrival:'echelon',blackout:Infinity,
+    ships:[],wings:[],squadrons:[],heavy:[]}));
+  let uid=0;const time=t=>t+openAt;
+  for(const u of record.units){
+    const f=w.fleets[u.side],s=f.sign;
+    if(u.wing)continue;
+    const y=levels[u.row][u.index]??0,z=u.z+r.range(-5,5);
+    const ship=u.ship={id:uid++,f,rank:u.rank,origin:vec((u.x+r.range(-7,7))*s,y+r.range(-5,5),z*s),
+      length:lengths[u.rank]*r.range(.97,1.03),die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
+      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),
+      link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
+    ship.maneuver={wing:0,flank:1,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
+    ship.arrive=(u.side?1.25:.45)+(u.row==='flag'?.25:r.range(...span[u.row])*.8);
+    f.ships.push(ship);w.ships.push(ship);
+    if(ship.die<Infinity)w.kills.push(ship);
+  }
+  for(const f of w.fleets)f.ships.sort((a,b)=>b.rank-a.rank);
+  // Wings. Losses fall on one craft after the other.
+  for(const u of record.units){
+    if(!u.wing)continue;
+    const f=w.fleets[u.side],bomber=u.kind==='bombers';
+    const row=u.squad={f,index:f.squadrons.length,phase:r()*TAU,speed:r.range(.13,.19),high:r.range(20,46),range:r.range(70,130),
+      y:r.range(-20,30),z:r.range(-60,60),bank:r()*TAU,x:r.range(-60,40),cross:r.range(25,60),members:[],
+      home:f.ships[0],side:u.index%2?1:-1,launch:openAt-1.1+u.index*.5,mission:'strike',target:w.fleets[1-u.side].ships[0]};
+    for(let k=0;k<cards[u.kind].craft;k++){
+      const craft={id:uid++,f,row,k,wing:(k%2?1:-1)*Math.ceil(k/2),rank:0,pos:vec(),rot:new Quaternion(),vel:vec(),
+        phase:r()*TAU,length:lengths[0]*r.range(.95,1.15)*(bomber?1.38:1),bomber,arrive:row.launch+k*.15,die:Infinity,depart:Infinity};
+      row.members.push(craft);f.wings.push(craft);w.fighters.push(craft);
+    }
+    row.left=[...row.members];
+    f.squadrons.push(row);
+  }
+  for(const f of w.fleets)for(const row of f.squadrons){
+    const foes=w.fleets[1-f.side],prey=foes.squadrons[row.index%Math.max(1,foes.squadrons.length)];
+    if(!row.members[0].bomber&&prey){row.mission='hunt';row.prey=prey;}
+    else if(!row.members[0].bomber)row.target=r.pick(foes.ships);
+  }
+  // The shots.
+  const events=[],drawn=new Map(),turns=new Map();
+  const craft=(u,k=0)=>u.squad.left[(k)%Math.max(1,u.squad.left.length)]??u.squad.members.at(-1);
+  // Losses are handed out in the order the hits land.
+  for(const e of [...record.events].sort((a,b)=>a.end-b.end)){
+    if(!e.to.wing||e.late)continue;
+    const list=e.to.squad.left,end=time(e.end);
+    if(e.downs&&list.length){
+      e.victim=list.shift();e.victim.die=end;
+      for(let i=1;i<e.downs&&list.length;i++)list.shift().die=end+i*.11;
+    }
+  }
+  for(const e of record.events){
+    if(e.late)continue;
+    const n=(turns.get(e.u)??0)+1;turns.set(e.u,n);
+    const t=time(e.t),end=time(e.end);
+    const flying=(u,from,until)=>u.squad.members.filter(m=>m.arrive<from&&m.die>=until);
+    const gun=e.u.wing?flying(e.u,t,t+.01)[n%2]??flying(e.u,t,t+.01)[0]:e.u.ship;
+    const target=e.to.wing?e.victim??r.pick(flying(e.to,t,end+.01).concat(e.to.squad.members.filter(m=>m.die>=end)).slice(0,6)):e.to.ship;
+    if(!gun||!target||gun.die<t||target.die<end)continue;
+    const shot={game:true,t,end,gun,target,kind:e.kind,side:r()<.5?-1:1,at:r.range(-.36,.36),bias:r.range(-1,1),seed:Math.floor(r()*997),source:e};
+    if(e.miss&&target.rank)shot.miss=vec(0,(r()<.5?-1:1)*(5+target.length*.14),(r()<.5?-1:1)*(9+target.length*.2));
+    if(!target.rank)shot.intercept=true;
+    if(e.kill&&target.rank)shot.kill=true;
+    if(e.field)shot.field_={...e.field,through:!!e.dealt};
+    if(e.kind==='arc'){
+      shot.until=time(e.until);shot.hop=e.hop;
+      let from=e.from;while(from&&!drawn.has(from))from=from.from;
+      if(e.hop){if(!from)continue;shot.from=drawn.get(from);}
+    }
+    if(e.kind==='swarm'){
+      shot.pack=e.pack;shot.lead=e.lead&&drawn.get(e.lead)||null;
+      if(shot.lead){shot.seed=shot.lead.seed+e.pack*31;shot.side=e.pack%2?-shot.lead.side:shot.lead.side;}
+      else shot.pack=0;
+    }
+    drawn.set(e,shot);events.push(shot);
+    // A capital ship fires a salvo. The last round is the one that counts.
+    if(target.rank&&gun.rank>=3&&['cannon','plasma','ion'].includes(e.kind)&&e.u.arms[0].every===e.arm?.every){
+      shot.mount=0;shot.broadside=true;
+      for(let i=1;i<gun.rank-1;i++)events.push({...shot,source:null,kill:false,mount:i,t:t-i*.15,end:end-i*.15,at:Math.max(-.4,Math.min(.4,shot.at+i*.09)),
+        field_:shot.field_&&{before:shot.field_.before,after:shot.field_.before,broke:false,through:false}});
+    }
+  }
+  // Black holes tear a piece out of the flagship.
+  for(const e of events){
+    if(e.kind!=='gravity')continue;
+    const u=e.target,split=u.die<Infinity&&u.die>e.end+9;
+    const center=split?vec(r.range(.17,.23),0,0):vec(r.range(-.02,.2),r.range(0,.03),(r()<.5?1:-1)*r.range(.1,.13)),size=split?.21:.19;
+    course(u,e.end);
+    if(u.die>e.end+1.2&&!u.breach)u.breach=breach(u,e.end,true,{split,center,radius:size});
+    const p=onHull(u,center.x,center.y,center.z);
+    const radius=Math.min(140,size*u.length*.66/.164);
+    Object.assign(e,{field:p,outcome:split?'split':'graze'});
+    w.breachedRanks.add(u.f.side+':'+u.rank);w.gravityTarget=u;
+    w.wells.push({t:e.end,p,radius,source:u,weapon:true,outcome:e.outcome,victims:[u],miss:u.breach?.time!==e.end});
+  }
+  w.kills.sort((a,b)=>a.die-b.die);
+  setupFailures(w);
+  aftermath(w,random(seed+'/aftermath'));
+  planFlights(w);
+  w.wells.sort((a,b)=>a.t-b.t);
+  w.events=events.sort((a,b)=>a.t-b.t);
+  w.heavy=w.events.filter(e=>heavy.has(e.kind)&&!e.hop&&!e.pack);
+  // What the field of a ship held at any time.
+  const tracks=new Map();
+  for(const m of record.marks)if(m.u.ship){if(!tracks.has(m.u.ship))tracks.set(m.u.ship,[]);tracks.get(m.u.ship).push(m);}
+  w.fieldAt=(ship,t)=>{
+    const m=tracks.get(ship)?.findLast(m=>time(m.t)<=t),u=ship.unit;
+    const now=u.shieldMax?(m?m.shield:u.shieldMax)/u.shieldMax:0;
+    return now?{before:now,after:now,broke:false}:null;
+  };
+  for(const u of w.ships)u.reboots=(tracks.get(u)??[]).filter(m=>m.up).map(m=>time(m.t)).filter(t=>t<u.die-.5);
+  w.marks=record.marks.map(m=>({...m,t:time(m.t)}));
+  return w;
+}

@@ -232,8 +232,37 @@ function chooseEscort(w,side,start,end){
   return lead;
 }
 
+// The game's battles are short, and the player has to see who is winning. The
+// view from behind the player's own line is home. Losses and heavy weapons
+// get a cut of their own.
+function gameTimeline(w,rand){
+  const begin=w.firstShot+.6,endStart=Math.max(begin+1,w.finale-2.6);
+  const segments=[{start:0,end:begin,shot:'jump',side:0}],cuts=[];
+  for(const well of w.wells)if(well.weapon)cuts.push({start:well.t-2.2,end:well.t+4.4,shot:'gravity',side:well.source.f.side});
+  for(const u of w.kills)if(u.rank<3&&u.rank>0)cuts.push({start:u.die-1.7,end:u.die+2.2,shot:'loss',side:u.f.side,ship:u});
+  cuts.sort((a,b)=>(b.shot==='gravity')-(a.shot==='gravity')||(b.ship?.rank??0)-(a.ship?.rank??0));
+  const busy=w.kills.filter(u=>u.rank>=3).map(u=>[u.die-2.75,u.die+3.5]),placed=[];
+  for(const c of cuts){
+    if(c.start<begin||c.end>endStart)continue;
+    if(placed.some(p=>c.start<p.end+3&&c.end>p.start-3)||c.shot==='loss'&&busy.some(([a,b])=>c.start<b&&c.end>a))continue;
+    placed.push(c);
+  }
+  placed.sort((a,b)=>a.start-b.start);
+  let cursor=begin,n=0;
+  const fillUp=to=>{
+    while(to-cursor>.01){
+      const left=to-cursor,long=rand.range(5.5,7.5),end=left<long*1.5?to:cursor+long;
+      segments.push({start:cursor,end,shot:n%3===2?'pass':'line',side:0,turn:n++});cursor=end;
+    }
+  };
+  for(const c of placed){fillUp(c.start);segments.push(c);cursor=c.end;}
+  fillUp(endStart);
+  segments.push({start:endStart,end:w.end,shot:'end',side:1-w.winner});
+  return {segments,departStart:Infinity};
+}
 // Build an event-driven cut list from what actually happens in this battle.
 function buildTimeline(w,rand){
+  if(w.game)return gameTimeline(w,rand);
   const endT=w.finale??157;
   const departStart=Math.max(endT+6.8,(w.departBase??168.1)-4.3);
   const endStart=Math.max(endT-rand.range(5.2,7.2),110);
@@ -316,13 +345,13 @@ function buildTimeline(w,rand){
 const watched=u=>u.failure==='core'?4.97:u.rank===3&&u.breakup?.bent?4.7:3.45;
 const showTime={driver:[2.2,3.3],arc:[1.15,2.5],vortex:[1.5,2.3],swarm:[-9,2.2],prism:[1.5,2.2],shard:[-9,2.3]};
 function showcase(w,segments,choices,view){
-  const plain=new Set(['pass','duel','wide','dawn']),used=new Map();
+  const plain=new Set(['pass','duel','wide','dawn','line']),used=new Map();
   const deaths=w.kills.filter(k=>k.rank>=3).map(k=>[k.die-2.9,k.die+(k.failure==='core'?5.1:watched(k)+.15)]);
   const raids=(w.highlights??[]).map(h=>[h.t-.2,h.end+3.6]);
   const well=w.wells.find(f=>f.weapon);
   if(well)raids.push([well.t-2.4,well.t+7.4]);
   const taken=[...deaths,...raids],picked=[];
-  const options=(w.heavy??[]).filter(e=>e.hit&&fired(e)&&e.target.rank>1).map(e=>{
+  const options=(w.heavy??[]).filter(e=>e.hit&&fired(e)&&e.target.rank>(w.game?0:1)).map(e=>{
     const [before,after]=showTime[e.kind];
     const start=e.kind==='swarm'?Math.max(e.t+.6,e.end-4.3):e.kind==='shard'?Math.max(e.t+.4,e.end-3):e.t-before;
     const hops=e.kind==='arc'?w.events.filter(o=>o.kind==='arc'&&o.gun===e.gun&&o.until===e.until&&fired(o)).length:0;
@@ -335,14 +364,14 @@ function showcase(w,segments,choices,view){
     let first=Math.max(old.start,o.start-3),last=Math.min(old.end,o.end+3);
     for(const [a,b] of taken){if(b<=o.start)first=Math.max(first,b-.5);if(a>=o.end)last=Math.min(last,a);}
     const start=o.start-old.start<3?first:o.start,end=old.end-o.end<3?last:o.end;
-    const scrap=x=>x>0&&x<2.2;
+    const scrap=x=>x>0&&x<(w.game?1.6:2.2);
     return scrap(start-old.start)||scrap(old.end-end)?null:{start,end};
   }
   while(picked.length<6&&options.length){
     let best=null,score=-Infinity;
     for(const o of options){
       const i=segments.findIndex(s=>s.start<=o.start&&s.end>=o.end);
-      if(i<0||!plain.has(segments[i].shot)||o.start<9||!bounds(o,segments[i]))continue;
+      if(i<0||!plain.has(segments[i].shot)||o.start<(w.game?w.firstShot+.6:9)||!bounds(o,segments[i]))continue;
       if(taken.some(([a,b])=>o.start<b&&o.end>a)||picked.some(p=>o.start<p.end+7&&o.end>p.start-7))continue;
       const value=o.value-3*(used.get(o.e.kind)??0);
       if(value>score){score=value;best=o;}
@@ -725,7 +754,7 @@ export function director(w) {
     if(seg.shot==='ram')clearRam(seg);
     if(seg.shot==='wreck')clearWreck(seg);
   }
-  for(const seg of segments.slice(-2))clearEnding(seg);
+  for(const seg of segments.slice(w.game?-1:-2))clearEnding(seg);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=fall(t)?.hold?'fall':shots[i];
@@ -744,6 +773,34 @@ export function director(w) {
       onHull(ship,-.68+x*.43,(.21+x*.11)*lift,(.87+narrow*.74)*side*reach,p);
       onHull(ship,.04+x*.21,.014,0,look);
       fov=49+narrow*16;roll=.05-.12*x;mode='departure';
+    }else if((shot==='jump'||shot==='line')&&!kill&&!anomaly){
+      // Your ships below, theirs above, as on the fleet screen.
+      const s=fleet.sign,x=shot==='jump'?smoothstep(t,.4,seg.end):u,turn=seg.turn??0;
+      const side=turn%2?-1:1;
+      if(shot==='jump'){
+        p.set((-470+85*x-(110-40*x)*narrow)*s,120+48*x+(60+82*x)*narrow,74-36*x);
+        look.set((-30+82*x-(60+90*x)*narrow)*s,-20,0);
+        fov=43+14*narrow;roll=.03*(1-x);
+      }else{
+        const lead=w.fleets[0].ships.filter(m=>m.rank<4&&m.die>seg.end+.5).sort((a,b)=>b.origin.x-a.origin.x);
+        const near=turn%4===2&&lead[0];
+        if(near){
+          // Over the shoulder of a ship in the front line.
+          onHull(near,-1.5-.62*narrow+.2*x,.62+.22*narrow,(.62-.3*x)*side,p);
+          look.copy(near.pos).lerp(foe.pos,.4);look.y-=8;
+          fov=50+11*narrow;roll=.04*side*(x-.5);
+        }else{
+          p.set((-385-70*narrow+36*x)*s,168+142*narrow-14*x,(38+44*x)*side);
+          look.set((52-150*narrow+18*x)*s,-20,-6*side*x);
+          fov=43+14*narrow;roll=.028*side*(.5-x);
+        }
+      }
+      mode='line';
+    }else if(shot==='loss'&&!kill&&!anomaly){
+      const ship=seg.ship,a=t-ship.die,L=ship.length*(1+.5*narrow),turn=.5+.11*(a+2);
+      p.set(-Math.cos(turn)*ship.f.sign*1.75,.62,Math.sin(turn)*1.75).multiplyScalar(L).add(ship.pos);
+      look.copy(ship.pos);
+      fov=44+clamp(a,0,3)*4;roll=.04;mode='loss';
     }else if(shot==='opening'&&w.opening){
       const {gun:ship,target,start,mid,end}=w.opening;
       if(t<mid){

@@ -21,12 +21,12 @@ function gapBetween(a,b,t,out=toward){
 // ship is costly, and most pairs are nowhere near each other.
 const places=new Map();
 function note(u){
-  const p=new Float32Array(345*3);
-  for(let i=0;i<345;i++){driftShip(u,i/2);u.pos.toArray(p,i*3);}
+  const p=new Float32Array((2*timeEnd+1)*3);
+  for(let i=0;i<(2*timeEnd+1);i++){driftShip(u,i/2);u.pos.toArray(p,i*3);}
   places.set(u,p);
 }
 function apart(a,b,t,room){
-  const p=places.get(a),q=places.get(b),i=Math.min(344,Math.round(t*2))*3,far=.51*(a.length+b.length)+room;
+  const p=places.get(a),q=places.get(b),i=Math.min(2*timeEnd,Math.round(t*2))*3,far=.51*(a.length+b.length)+room;
   return (p[i]-q[i])**2+(p[i+1]-q[i+1])**2+(p[i+2]-q[i+2])**2>far*far;
 }
 const present=(u,t)=>t>u.arrive+.3&&t<Math.min(u.die,u.depart);
@@ -54,7 +54,7 @@ export function aftermath(w,r){
   if(!w.ships[0].lane)return;
   const held=new Set([w.gravityTarget,w.gravity?.gun,...w.gravity?.victims??[],...w.wells.map(f=>f.source)]);
   for(const u of w.ships)note(u);
-  planRams(w,r,held);
+  if(!w.game)planRams(w,r,held);
   shockwaves(w,r,held);
   correct(w);
   for(const u of w.ships)if(u.shoves||u.ram)note(u);
@@ -128,7 +128,7 @@ function planRams(w,r,held){
         for(let s=T-8;s<T-.2&&clear;s+=.6){
           driftShip(a,s);q.copy(a.pos);
           for(const o of w.ships){
-            const n=Math.min(344,Math.round(s*2))*3,at=places.get(o),far=.51*(a.length+o.length)+9;
+            const n=Math.min(2*timeEnd,Math.round(s*2))*3,at=places.get(o),far=.51*(a.length+o.length)+9;
             if(o===a||o===b||(at[n]-q.x)**2+(at[n+1]-q.y)**2+(at[n+2]-q.z)**2>far*far||s<o.arrive||s>Math.min(o.depart,o.die+12))continue;
             if(gapBetween(a,o,s)<3){clear=false;break;}
           }
@@ -179,7 +179,7 @@ function shockwaves(w,r,held){
       if(!rammed)impact(w,'blast',at,u,k,from,force,{drain:20+190*force});
       if(!rammed)shove(u,at,away.multiplyScalar(11*force*Math.sqrt(Math.min(1.6,k.length/u.length))),from,3.1);
       const late=at+.5+r()*1.9;
-      if(u.rank<3&&u.rank<=k.rank&&!u.ram&&!held.has(u)&&chained<3&&force>.42&&r()<.62&&late<u.die-1&&late<w.finale-3&&
+      if(!w.game&&u.rank<3&&u.rank<=k.rank&&!u.ram&&!held.has(u)&&chained<3&&force>.42&&r()<.62&&late<u.die-1&&late<w.finale-3&&
         spare[u.f.side]<u.f.ships.length*.8&&late>u.arrive+4){
         const e=w.impacts.at(-1);e.breaks=true;
         fell(w,u,late,r);chained++;spare[u.f.side]++;
@@ -259,7 +259,7 @@ function wreckage(w,r,held){
     const late=t+.35+r()*.5;
     // Only a ship that would have come through. One with a loss ahead of it has
     // already given its neighbours the blast from that.
-    if(blow&&u.die>=timeEnd&&s.big&&broken<2&&u.rank===1&&share>.3&&closing>4.5&&!held.has(u)&&!u.ram&&!w.rams.some(m=>m.b===u)&&late<w.finale-3&&spare[u.f.side]<u.f.ships.length*.8){
+    if(!w.game&&blow&&u.die>=timeEnd&&s.big&&broken<2&&u.rank===1&&share>.3&&closing>4.5&&!held.has(u)&&!u.ram&&!w.rams.some(m=>m.b===u)&&late<w.finale-3&&spare[u.f.side]<u.f.ships.length*.8){
       blow.breaks=true;broken++;spare[u.f.side]++;
       // Later scrapes against others will not happen.
       for(const e of w.impacts)if(e.gun===u&&!e.debris&&e.t>late&&e.target.shoves)e.target.shoves=e.target.shoves.filter(m=>m.t!==e.t);

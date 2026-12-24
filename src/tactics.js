@@ -179,6 +179,7 @@ const doctrine={
   pincer:{fx:1.0,fz:1.48,cx:1.0,cz:1.38,br:1.0,weave:0},
   spearhead:{fx:1.58,fz:.42,cx:1.55,cz:.48,br:.84,weave:0},
   defense:{fx:.34,fz:.72,cx:.25,cz:.45,br:1.24,weave:0},
+  game:{fx:0,fz:0,cx:0,cz:0,br:.42,weave:0},
   swarm:{fx:1.26,fz:1.08,cx:1.15,cz:1.15,br:.94,weave:26}
 };
 // Extra displacement in fleet coordinates, evaluated independently at any
