@@ -159,7 +159,6 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
       const li=document.createElement('li'),time=document.createElement('time');
       time.textContent=moment(q.at)[0]+' before';li.append(time,captions[['shot','crash','end'][i]](n).replace(/^Then it/,'A piece of the '+n.ram));return li;
     }));
-    // The film lies beside the script, also when the game is opened at its own address.
     $('.end .whole').href=new URL('./?seed='+file.seed,import.meta.url);
     enter('end');
   }
@@ -261,7 +260,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     });
     go('.found .go',onward);go('.caption button',finish);go('.again',()=>{veil(.8);reset('loss');});
     go('.share',async()=>{
-      const url=new URL('./wreckage/',import.meta.url).href,text=ui.dare(n.victim);
+      const url=new URL('./',import.meta.url).href,text=ui.dare(n.victim);
       if(touch&&navigator.share)try{await navigator.share({title:ui.title,text,url});return;}catch(e){if(e.name==='AbortError')return;}
       try{await navigator.clipboard.writeText(url);note(ui.copied);}catch{note(url,9000);}
     });

@@ -21,9 +21,9 @@ const touch=matchMedia('(pointer:coarse)').matches;
 const small=touch||innerWidth<700;
 // The first, more colourful look remains for comparison.
 const real=query.get('look')!=='classic';
-// ?case=1 opens a wreck field to investigate instead of the film. So does the
-// page of the game itself, docs/wreckage/.
-const file=real&&caseFile(query.get('case')??document.documentElement.dataset.case);
+// The page opens the case. With ?seed it shows a battle as a film, which is how
+// the last screen lets the player watch the whole one.
+const file=!real||query.has('seed')?null:caseFile(query.get('case')??1);
 const canvas=$('space');
 function fail(message) {
   $('splash').hidden=true;$('hud').hidden=true;
@@ -31,7 +31,7 @@ function fail(message) {
 }
 async function start(){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
-  if(!gl){fail((file?'This game':'Armada')+' needs WebGL 2. Enable hardware acceleration or try a different browser.');return;}
+  if(!gl){fail('This game needs WebGL 2. Enable hardware acceleration or try a different browser.');return;}
   const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false});
   renderer.info.autoReset=false;
   renderer.debug.onShaderError=(gl,program,vs,fs)=>{

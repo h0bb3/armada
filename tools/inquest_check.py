@@ -10,7 +10,7 @@ def start(browser,url,width,height,locale,errors):
     p=c.new_page();p.set_default_timeout(15000)
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.on('console',lambda m:errors.append(m.text[:400]) if m.type=='error' else None)
-    p.goto(url+('?test' if url.endswith('/wreckage/') else '?case=1&test'),wait_until='commit',timeout=60000)
+    p.goto(url+'?test',wait_until='commit',timeout=60000)
     p.wait_for_function('!!window.armada&&document.querySelector("#splash").hidden',timeout=90000)
     assert p.locator('html').get_attribute('lang')=='en'
     assert p.locator('#inquest .intro h1').text_content()=='The Wreckage Remembers'
@@ -108,7 +108,7 @@ def play(args):
         p.locator('.found .go').click();until(p,'$.state==="film"');p.wait_for_timeout(1500);shot('verdict');tapped('.caption button')
         p.locator('.caption button').click();until(p,'$.state==="end"');p.wait_for_timeout(800);shot('end')
         inside(p,'#inquest .end,#inquest .end button,#inquest .end a',width,height)
-        assert p.locator('.end li').count()==3 and p.locator('.whole').get_attribute('href').endswith(('/armada/' if '/armada/' in url else ':'+url.split(':')[2].split('/')[0]+'/')+'?seed=4-038d')
+        assert p.locator('.end li').count()==3 and p.locator('.whole').get_attribute('href')==url+'?seed=4-038d'
         assert p.locator('.score').text_content()=='You made 4 wrong guesses.';tapped('.again')
         # The phone's own list of places to share to is out of reach here.
         p.evaluate("Object.defineProperty(navigator,'share',{value:async d=>{window.shared=d;},configurable:true})")
@@ -148,7 +148,7 @@ def keys(args):
     return 'keyboard',errors
 
 def main():
-    a=argparse.ArgumentParser();a.add_argument('--url',default='http://127.0.0.1:8765/');url=a.parse_args().url
+    a=argparse.ArgumentParser();a.add_argument('--url',default='http://127.0.0.1:8765/wreckage/');url=a.parse_args().url
     with ProcessPoolExecutor(3) as pool:
         jobs=[pool.submit(play,(url,1280,720,'sv-SE')),pool.submit(play,(url,390,844,'en-GB')),pool.submit(keys,(url,))]
         for j in jobs:

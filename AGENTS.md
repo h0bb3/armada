@@ -1,4 +1,12 @@
-# Armada
+# The Wreckage Remembers
+
+Grenen `wreckage` är spelet The Wreckage Remembers. Tobias bestämde den 24 december 2026 att spelet ska ha en egen gren och inte vara en del av Armada. Den utgår från Armadas motor vid 681d316 och får gå sin egen väg. Sammanfoga inte grenen med `main` åt något håll. Vill man ha en rättning från Armada får den plockas över för sig, och `test/inquest.test.js` ska fortfarande vara grönt, eftersom fallet är skrivet för hand kring ett bestämt slag.
+
+Bygget skriver bara `docs/wreckage/`. Pages läser `/docs` på `main`, så publicera så här: bygg, prova och committa här, pusha grenen, och hämta sedan det färdiga i ett träd på `main` med `git checkout origin/wreckage -- docs/wreckage`, committa och pusha. Inget annat går över till `main`. Reglerna för publicering är desamma som i Armada.
+
+Resten av filen kommer från Armada och beskriver motorn. Rader om filmens adress, `?case=1` eller om att spelet delar skript med filmen gäller inte längre här.
+
+# Armada, motorn
 
 En självgående 3D-upplevelse. Länken ska öppna direkt i slaget och ljudet får börja först efter en användargest. Ingen telemetri eller extern medieserver.
 
@@ -30,7 +38,7 @@ Pages läser /docs på main. Ändra src och kör bygget före commit. Ta med doc
 - Två nya spelare som bara fick adressen (en på dator, en i 390 px) visste i nästan varje steg vad de skulle göra. Det de fastnade på: ett skott som träffade samma skepp strax före svaret (börja slingan efter det), en mörk vrakbit mot en mörk nebulosa (`lit`), ringen vid en stråle som just slocknat (träffpunkten räknas alltid) och ett tryck i tomma rymden utan svar (nu en rad text och en ring där man tryckte). Skriv ingen riktning i texten, för spelaren kan ha vridit kameran.
 - När en knapp göms ligger tangentbordets fokus kvar på den. Flytta fokus till stegets enda knapp.
 - `tools/inquest_check.py` spelar hela fallet med mus, pekskärm och tangentbord.
-- https://h0bb3.github.io/armada/wreckage/ är spelets egen adress och den som delas. Tobias bad den 24 december 2026 om en version som främlingar kan spela, gjord på enklast möjliga sätt. `tools/build.mjs` skriver `docs/wreckage/index.html` ur `src/index.html` med `data-case="1"`. Sidan läser samma `armada.js` som filmen, så en ändring i `src/` når båda. `?case=1` öppnar samma sak.
+- https://h0bb3.github.io/armada/wreckage/ är spelets egen adress och den som delas. Tobias bad den 24 december 2026 om en version som främlingar kan spela, gjord på enklast möjliga sätt. ”Watch the whole battle” öppnar samma sida med `?seed=4-038d` och visar slaget som film ur spelets eget skript, så att filmen visar det som spelet berättar.
 - `docs/wreckage/v0/` är den frysta första versionen (byggd ur `091a3d6`, taggen `wreckage-case-1`) som en video visar. Bygg inte om, flytta eller ändra den utan att Tobias bett om det. Den låg först på `/armada/wreckage/`. Raden om att det är en prototyp gjord av AI-agenter ska länka till Loggen när inlägget om spelen finns.
 - Varje tryck på bilden ger en ring där man tryckte och pekar ut nästa steg, även när det bara är att titta. När ringen runt svaret tänds vrider kameran tillbaka dit den syns, annars kan en spelare som vridit eller zoomat bort sig bli stående. Slutet säger att fallet är löst, hur många fel svar det blev och hur allt hängde ihop. Antalet visas bara där, inte som en mätare under spelet. När skeppet är helt igen går den sista biten tillbaka av sig själv även om knappen släpps.
 - Tre nya spelare från andra modellfamiljer (två Codex, en Gemini) fick bara adressen, i 390 × 844 med pekskärm. De slog fast målet och löste fallet utan hjälp. Två av dem tog först ett skott som passerar samtidigt för svaret i första frågan, tills ringen tändes. Därför säger raden nu att något stort träffar Lark, och ett tryck bredvid svarar ”Not there” i stället för att påstå att inget fanns där.
