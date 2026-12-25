@@ -204,9 +204,11 @@ test('a scrapped ship is gone, pays a part of its upgrades and leaves its module
   const g=R.fresh();g.best=g.battle=8;g.scrap=5;
   const c=R.give(g,'cruiser'),m=R.give(g,'shield',2),n=g.cards.length;c.level=3; // 10 and 18 scrap
   R.place(g,c.id,'front',1);R.remember(g);R.fit(g,m.id,g.front[1]);
-  assert.equal(R.dismantle(g,'front',1),11);assert.equal(g.scrap,16);assert.equal(g.cards.length,n-1);assert.equal(g.front[1],null);
+  assert.equal(R.dismantle(g,c),16);assert.equal(g.scrap,21);assert.equal(g.cards.length,n-1);assert.equal(g.front[1],null);
   assert.ok(R.hand(g).includes(m));assert.equal(R.undo(g),false,'no way back to a ship that is gone');
-  assert.equal(R.worth({kind:'destroyer',level:1}),0);
+  // One in the hand goes the same way, and even a new one is worth something.
+  const d=R.give(g,'destroyer'),fleet=JSON.stringify(R.layout(g));
+  assert.equal(R.dismantle(g,d),5);assert.equal(g.scrap,26);assert.ok(!g.cards.includes(d));assert.equal(JSON.stringify(R.layout(g)),fleet);
   const all=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(all))),all);
 });
 test('what a ship is said to do is what the record says',()=>{

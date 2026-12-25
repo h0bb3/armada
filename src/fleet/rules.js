@@ -49,12 +49,14 @@ export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
 export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
 export function lift(g,row,i){g[row][i]=null;}
-// A ship taken apart for good. A part of what its level costs comes back as
-// scrap, and what it carried goes to the hand.
-export const worth=c=>Math.round(.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0));
-export function dismantle(g,row,i){
-  const c=card(g,g[row][i].id),got=worth(c);
-  lift(g,row,i);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);
+// A ship taken apart for good, from its place or from the hand. It always pays
+// a little, and a part of what its level costs. What it carried goes to the hand.
+export const hulk=5;
+export const worth=c=>hulk+Math.round(.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0));
+export function dismantle(g,c){
+  const got=worth(c);
+  for(const row of ['front','back','wings'])g[row].forEach((s,i)=>{if(s?.id===c.id)lift(g,row,i);});
+  g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);
   return got;
 }
 // Where everything stands, without what the cards themselves have become. A

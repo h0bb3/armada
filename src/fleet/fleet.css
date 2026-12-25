@@ -313,3 +313,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .cancel{width:100%;height:44px;margin-top:8px!important;border-radius:12px!important;background:#223359!important;font-weight:700!important}
 @media(hover:hover){.swap .mod:not(:disabled):hover{background:#ffffff0f}}
 @media(orientation:landscape) and (max-height:500px){.seat .worn{left:5px;top:24px}}
+/* The details of a ship in the hand, while it is held. */
+#more{flex:none;height:34px;padding:0 11px!important;border-radius:10px!important;background:#223359!important;color:var(--ink)!important;font-size:13px!important;font-weight:700!important;position:relative}#more:after{content:'';position:absolute;inset:-5px 0}
+.landing #sheet *{pointer-events:none!important}
+.nogo{color:#ffb39f!important}.nogo .i{margin-right:5px}
+@media(orientation:landscape) and (max-height:500px){#title{max-height:44px;line-height:14.500px}}

@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain]
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
@@ -401,8 +401,75 @@ def brain(width, height, b, errors):
     had = cards(); details(tap, '.own [data-seat=front][data-i="1"]'); p.locator('.wreckit').scroll_into_view_if_needed(); p.wait_for_timeout(250); p.locator('.wreckit').dblclick(); p.wait_for_timeout(200); assert cards() == had
     p.screenshot(path=f'review/fleet-scrap-{width}.png'); p.wait_for_timeout(600); p.locator('.keep').click(); assert cards() == had and p.locator('.wreckit').count()
     p.locator('.wreckit').click(); p.wait_for_timeout(700); p.locator('.over').click(); p.wait_for_timeout(300)
-    assert cards() == [had[0]-1, had[1]+18], (had, cards()); assert p.locator('#sheet').is_hidden() and p.locator('.own [data-seat=front][data-i="1"].empty').count() == 1
+    assert cards() == [had[0]-1, had[1]+23], (had, cards()); assert p.locator('#sheet').is_hidden() and p.locator('.own [data-seat=front][data-i="1"].empty').count() == 1
     now = [p.locator('#hand .card.t-module').count(), p.locator('#undo').is_hidden(), count()]; assert now == [1, True, ['6/8']], now; p.screenshot(path=f'review/fleet-scrapped-{width}.png'); p.close()
+
+
+def hand(width, height, b, errors):
+    """A ship in the hand opens like one in the fleet and can be scrapped there. Holding still opens any ship."""
+    small = width < 900
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    at = lambda q: (lambda r: (r['x']+r['width']/2, r['y']+r['height']/2))(p.locator(q).first.bounding_box())
+    tap = (lambda q: p.touchscreen.tap(*at(q))) if small else (lambda q: p.mouse.click(*at(q)))
+    cdp = p.context.new_cdp_session(p)
+
+    def hold(q, ms=700):
+        x, y = at(q)
+        if small: cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+        else: p.mouse.move(x, y); p.mouse.down()
+        p.wait_for_timeout(ms); up = p.locator('#sheet.full').count()
+        if small: cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        else: p.mouse.up()
+        p.wait_for_timeout(450); return up
+    p.goto(URL); p.wait_for_selector('.own .seat')
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1,x={})=>{const c={id:++g.uid,kind:k,level,...x};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=4;g.scrap=100;g.seen={brain:1,upgrade:1,repair:1};
+      g.front=[null,{id:add('cruiser'),modules:[add('shield')]},{id:add('cruiser'),modules:[]},{id:add('cruiser'),modules:[]}];g.back=[{id:add('destroyer'),modules:[]},null,null];g.wings=[null,null];g.was={flag:[],front:[null,null,null,null],back:[null,null,null],wings:[null,null]};
+      add('destroyer');add('destroyer');add('battleship',3);add('fighters');add('rail');fleetGame.state=g}""")
+    own = lambda: p.evaluate('[fleetGame.state.cards.length,fleetGame.state.scrap]')
+    card = lambda k: f'#hand [data-id="{p.evaluate("k=>{const g=fleetGame.state,out=new Set([...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id));return g.cards.find(c=>c.kind===k&&!out.has(c.id)).id}", k)}"]'
+    reach = lambda q: p.locator(q).first.evaluate('e=>e.scrollIntoView({inline:"center",block:"nearest"})')
+    sheet, more = p.locator('#sheet'), p.locator('#more')
+    had = own(); assert p.locator('#undo').is_visible() and more.is_hidden()
+    # A ship that fits: the first tap holds it, and the button shows what it is.
+    q = card('destroyer'); reach(q); tap(q); assert more.is_visible() and p.locator('#undo').is_visible() and p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); p.screenshot(path=f'review/fleet-hand-{width}-held.png')
+    tap('#more'); assert 'Destroyer' in sheet.inner_text() and 'You have 2 like this' in sheet.inner_text() and p.locator('.move').inner_text() == 'Place' and more.is_hidden()
+    p.wait_for_function("document.querySelector('#space').classList.contains('ready')", timeout=60000); p.wait_for_timeout(500); p.screenshot(path=f'review/fleet-hand-{width}.png')
+    reach('.wreckit'); p.wait_for_timeout(200); p.locator('.wreckit').dblclick(); p.wait_for_timeout(200); assert own() == had, 'a double tap is no yes'
+    p.screenshot(path=f'review/fleet-hand-{width}-ask.png'); p.wait_for_timeout(600); tap('.keep'); assert own() == had and p.locator('.wreckit').count()
+    reach('.wreckit'); tap('.wreckit'); p.wait_for_timeout(750); tap('.over'); p.wait_for_timeout(300)
+    assert own() == [had[0]-1, had[1]+5] and sheet.is_hidden() and p.locator('#undo').is_hidden() and '+5 scrap' in p.locator('#toast').inner_text(); p.screenshot(path=f'review/fleet-hand-{width}-done.png')
+    # One without room says why, and the next tap opens it. It can be upgraded there as well.
+    q = card('battleship'); reach(q); tap(q); assert 'Needs' in p.locator('#toast').inner_text() and more.is_visible(); tap(q); assert 'Needs 4 command' in p.locator('.nogo').inner_text() and p.locator('.move').count() == 0
+    n = own(); tap('.acts .up'); p.wait_for_timeout(100); assert own()[1] < n[1] and p.locator('#sheet h2 .lv').inner_text() == '4'; tap('#sheet .x'); assert sheet.is_hidden()
+    # While such a card is held a ship can still be looked at.
+    q = card('battleship'); reach(q); tap(q); tap('.own [data-seat=front][data-i="1"]'); assert p.locator('.own .looked').count() == 1 and more.is_hidden(); tap('.own [data-seat=front][data-i="1"]'); assert 'Cruiser' in sheet.inner_text(); tap('#sheet .x')
+    # Holding still opens every ship at once, and letting go presses nothing.
+    for q, name in ((card('fighters'), 'Fighter'), (card('battleship'), 'Battleship'), ('.own [data-seat=front][data-i="1"]', 'Cruiser'), ('.own [data-seat=flag]', 'Flagship'), ('.foe .ship', 'Enemy')):
+        n = own(); reach(q); assert hold(q) and sheet.is_visible() and name.lower() in sheet.inner_text().lower(), q
+        assert own() == n and p.locator('.wreckit').count() == (name not in ('Flagship', 'Enemy')), q; tap('#sheet .x'); assert sheet.is_hidden()
+    # A module has nothing to open, and a short press is a tap.
+    assert not hold('.t-module', 700); p.keyboard.press('Escape'); q = card('fighters'); reach(q); assert not hold(q, 200); assert p.locator('#sheet').is_hidden()
+    q = '.own [data-seat=front][data-i="1"]'; x, y = at(q); tx, ty = at('.own [data-seat=back][data-i="1"]')
+    if small:
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+        for k in range(1, 9): cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x+(tx-x)*k/8, 'y': y+(ty-y)*k/8}]}); p.wait_for_timeout(90)
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    else: p.mouse.move(x, y); p.mouse.down(); p.mouse.move(tx, ty, steps=6); p.wait_for_timeout(600); p.mouse.up()
+    p.wait_for_timeout(200); assert p.evaluate('!!fleetGame.state.back[1]') and sheet.is_hidden(), 'a slow drag is a drag'
+    n = own(); p.reload(); p.wait_for_selector('.own .ship'); assert own() == n
+    # An upgrade can put a card on another pile: it is still the one that is held, and Escape goes back to it.
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.scrap=100;g.front=[null,{id:add('cruiser'),modules:[add('brain')]},null,null];g.back=[null,null,null];g.wings=[null,null];
+      g.was={flag:[],front:[null,null,null,null],back:[null,null,null],wings:[null,null]};add('destroyer',2);add('destroyer');add('medic');add('fighters');fleetGame.state=g}""")
+    q = f"#hand [data-id=\"{p.evaluate('fleetGame.state.cards.find(c=>c.kind===`destroyer`&&c.level===1).id')}\"]"; reach(q); hold(q); tap('.acts .up'); p.wait_for_timeout(100); p.keyboard.press('Escape')
+    assert p.evaluate("document.activeElement.classList.contains('card')"); q = '#hand .card:has(.n)'; reach(q); hold(q); tap('.move'); assert p.locator('#hand .card.held .n').count() == 1; tap(q); assert p.locator('#hand .card.held').count() == 0
+    q = card('medic'); reach(q); tap(q); assert more.is_visible() and p.locator('#undo').is_visible() and p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); p.screenshot(path=f'review/fleet-hand-{width}-full.png'); tap(q)
+    # Holding a ship works beside an open panel, and a key that places the card in the meantime wins.
+    tap('#line'); q = '.foe .ship'; assert sheet.is_visible(); assert hold(q) and 'Enemy' in sheet.inner_text(); tap('#sheet .x')
+    if not small:
+        q = card('fighters'); x, y = at(q); p.mouse.move(x, y); p.mouse.down(); p.locator(q).focus(); p.keyboard.press('Enter'); p.wait_for_timeout(700); p.mouse.up(); p.wait_for_timeout(400)
+        assert sheet.is_hidden() and p.evaluate('fleetGame.state.wings.filter(Boolean).length') == 1
+    p.close()
 
 
 def swap(width, height, b, errors):
@@ -490,7 +557,8 @@ if __name__ == '__main__':
     phone_, desk_ = (390, 844), (1440, 900)
     parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, desk_)], fly=[desk, phone],
-                 follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)])
+                 follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
+                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')
