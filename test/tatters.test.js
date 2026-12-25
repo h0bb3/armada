@@ -4,7 +4,7 @@ import {Vector3} from 'three';
 import {makeWorld,random} from '../src/world.js';
 import {movePart} from '../src/fracture.js';
 import {carried} from '../src/bend.js';
-import {tatter,hearth,burnt,glow} from '../src/tatters.js';
+import {tatter,held,hearth,burnt,glow} from '../src/tatters.js';
 import {dress} from '../tools/wrecks.mjs';
 
 const w=makeWorld('5-0011');dress(w);
@@ -20,6 +20,10 @@ test('bands of plating span the cuts, let go at one end and stay on the other',(
       assert.ok(s.root.distanceTo(s.mate)<.013&&Math.abs(s.dir.dot(s.out))<1e-6);
       const at=age=>{movePart(s.a,age);movePart(s.c,age);return carried(u,s.a,s.root,age,p).distanceTo(carried(u,s.c,s.mate,age,q));};
       assert.ok(at(s.start-.01)<.02,'the ends are apart before the cut opens');
+      // Before it snaps it is never pulled out beyond its length, however hard the blast.
+      const gap=age=>{movePart(s.a,age);movePart(s.c,age);return held(u,s.a,s.root,s.hold,age,p).distanceTo(held(u,s.c,s.mate,s.grab,age,q));};
+      if(s.snap<Infinity&&s.snap>s.start+.01)assert.ok(gap(s.snap-.002)<=s.len*1.25,`${gap(s.snap-.002)} of ${s.len}`);
+      assert.ok(held(u,s.a,s.root,s.hold,s.start+2,p).distanceTo(carried(u,s.a,s.root,s.start+2,q))<.045,'the root follows the frayed edge');
       if(s.snap<Infinity&&!s.a.dead)assert.ok(s.rest.length()<=s.len+1e-9&&s.snap>s.start);
     }
     assert.ok(bands.some(s=>s.snap<Infinity));
