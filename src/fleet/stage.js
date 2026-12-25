@@ -143,12 +143,6 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     ship.strains=out;
   }
   for(const u of w.ships)u.reboots=(tracks.get(u)??[]).filter(m=>m.up).map(m=>time(m.t)).filter(t=>t<u.die-.5);
-  // Who helps whom, and when it shows: a shared shield takes a hit, a crew
-  // mends a neighbour, a ship behind cover fires.
-  w.links=record.units.flatMap(u=>u.in).filter(l=>l.kind!=='hangar'&&l.kind!=='medic').map(l=>({kind:l.kind,to:l.to.ship,
-    from:(l.wall??[l.from]).map(v=>v.ship),
-    pulses:(l.kind==='cover'?record.events.filter(e=>e.u===l.to&&!e.late&&!e.pack&&!e.hop&&e.kind!=='gravity').map(e=>time(e.t)-.35)
-      :record.marks.filter(m=>m.u===l.to&&(l.kind==='shield'?m.soak||m.up:m.mend)).map(m=>time(m.t))).sort((a,b)=>a-b)}));
   w.welds=record.welds.map(e=>({from:e.from.ship,to:e.to.ship,t:time(e.t),until:time(e.until)}));
   w.marks=record.marks.map(m=>({...m,t:time(m.t)}));
   return w;

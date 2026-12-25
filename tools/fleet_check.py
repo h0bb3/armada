@@ -37,7 +37,7 @@ def still(p):
 
 
 def fits(p):
-    out = p.evaluate("""()=>[...document.querySelectorAll('.tools button,#steer:not([hidden]) #stick,#steer:not([hidden]) button')].map(b=>{
+    out = p.evaluate("""()=>[...document.querySelectorAll('.tools button,#steer:not([hidden]) #stick,#steer:not([hidden]) button')].filter(b=>b.offsetWidth).map(b=>{
       const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
       return [b.id,r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&(h===b||b.contains(h))]}).filter(x=>!x[1])""")
     assert not out, ('buttons outside or covered', out)
@@ -57,7 +57,8 @@ def desk(b, errors):
     p.keyboard.press('c'); look(p); p.keyboard.press('f'); p.wait_for_timeout(100); assert look(p)['ship'] is not None
     p.locator('#fly').click(); a = look(p); assert a['mode'] != 'free' and not a['free'] and a['ship'] is None, 'auto lets go of the ship'
     # Clicking the drawing on a button may not leave Space tied to it.
-    p.locator('#fly svg').click(); p.keyboard.press('Space'); a = still(p); assert a['free']
+    assert p.locator('#fly').is_hidden(), 'only what is needed while the battle runs'
+    p.keyboard.press('Space'); p.locator('#fly svg').click(); p.keyboard.press('Space'); a = look(p); assert a['free'] and not a['paused']; p.keyboard.press('Space'); still(p)
     p.keyboard.press('Space'); p.locator('#fly').click()
     # Space still pauses after a click on another button.
     p.keyboard.press('Space'); still(p); p.locator('#hold').click(); assert not look(p)['paused']
@@ -126,9 +127,10 @@ def first(b, errors):
         for _ in range(3): tap('#go'); said(coach='Tap your first ship', toast='', **shut)
         p.screenshot(path=f'review/fleet-first-{width}-refused.png')
         # A toast for a wrong place is gone as soon as the card is picked.
-        tap('.own [data-seat=wings]') if p.locator('.own [data-seat=wings]').count() else tap('#go')
+        assert p.locator('.own .seat.empty[data-seat=wings]').first.is_hidden(), 'no wing places before there is a wing'
         tap('#hand .card'); said(coach='', toast='', **shut)
-        tap('.own [data-seat=wings]'); said(toast='Ships go in the front or the back.', **shut)
+        tap('.own [data-seat=flag]'); said(**shut); p.wait_for_timeout(100)
+        if not p.locator('.own.choosing').count(): tap('#hand .card')
         # Attack with the card in hand puts it down and points at it again.
         tap('#go'); said(coach='Tap your first ship', toast='', **shut)
         tap('#hand .card'); tap('#hand .card'); p.wait_for_function("document.querySelector('.meter b').textContent==='99%'")
@@ -148,7 +150,7 @@ def first(b, errors):
 
 FLEET = """()=>({seats:[...document.querySelectorAll('.own .seat')].map(b=>[b.dataset.seat+b.dataset.i,b.dataset.card??'',b.querySelectorAll('.mods s:not(.empty)').length]),
 hand:[...document.querySelectorAll('#hand .card')].map(c=>c.dataset.id+(c.querySelector('.new')?.textContent??'')+(c.querySelector('.n')?.textContent??'')),
-bars:[...document.querySelectorAll('#why p')].map(p=>p.textContent)})"""
+bars:document.querySelector('#line').ariaLabel})"""
 
 
 def undo(width, height, b, errors):
@@ -166,9 +168,9 @@ def undo(width, height, b, errors):
 
     def change(act):
         """Do it, take it back, make it again and take it back."""
-        a = look(); act(); c = look(); assert a != c and button.text_content() == 'Undo', (width, a, c)
+        a = look(); act(); c = look(); assert a != c and button.get_attribute('title').startswith('Undo'), (width, a, c)
         tap('#undo'); d = look(); assert d == a, (width, a, d)
-        assert button.text_content() == 'Redo'; p.reload(); p.wait_for_selector('.own .seat')
+        assert button.get_attribute('title').startswith('Redo'); p.reload(); p.wait_for_selector('.own .seat')
         tap('#undo'); d = look(); assert (d['seats'], d['bars'], d['odds']) == (c['seats'], c['bars'], c['odds']), (width, c, d)
         tap('#undo'); d = look(); assert (d['seats'], d['bars'], d['odds']) == (a['seats'], a['bars'], a['odds']), (width, a, d)
         return a, c
@@ -177,7 +179,7 @@ def undo(width, height, b, errors):
     change(lambda: (tap('#hand .card'), tap('.own [data-seat=front][data-i="0"]'))); tap('#undo')
     move = lambda row, i, to, j: (tap(f'.own [data-seat={row}][data-i="{i}"]'), tap('#sheet .move'), tap(f'.own [data-seat={to}][data-i="{j}"]'))
     a, c = change(lambda: move('front', 0, 'back', 0))
-    assert a['bars'][1].startswith('1160') and c['bars'][1].startswith('1030'), (a, c)
+    assert 'Protection 1160 ' in a['bars'] and 'Protection 1030 ' in c['bars'], (a, c)
     p.screenshot(path=f'review/fleet-undo-{width}.png')
     # A larger fleet: one ship takes the place of another with its modules on.
     p.evaluate("""()=>{const g=fleetGame.state,add=(kind,x={})=>{const c={id:++g.uid,kind,level:1,...x};g.cards.push(c);return c.id};
@@ -190,7 +192,7 @@ def undo(width, height, b, errors):
     change(lambda: move('front', 1, 'front', 2))
     change(lambda: (tap('#hand .t-module'), tap('.own [data-seat=flag]')))
     change(lambda: (tap('.own [data-seat=front][data-i="1"]'), tap('#sheet .acts .off')))
-    change(lambda: (tap('.own [data-seat=front][data-i="1"]'), tap('#sheet .out'), tap('#sheet .x')))
+    change(lambda: (tap('.own [data-seat=front][data-i="1"]'), p.wait_for_timeout(350), tap('#sheet .out'), p.wait_for_timeout(350), tap('#sheet .x')))
     # What is bought in between stays. A picked card is put down.
     tap('.own [data-seat=flag]'); tap('#sheet .acts .up'); tap('#sheet .x'); tap('#mend'); tap('#hand .card'); tap('#undo'); look()
     assert p.evaluate('()=>{const g=fleetGame.state;return [g.flag.level,g.cards.some(c=>c.hurt)]}') == [2, False]
@@ -203,6 +205,34 @@ def undo(width, height, b, errors):
     p.wait_for_selector('#result:not([hidden])', timeout=60000); assert p.evaluate('fleetGame.state.was===undefined'); p.close()
 
 
+def app(width, height, b, errors):
+    """The menu, a new game, the lines that only answer a question, and all of it without a connection."""
+    small = width < 600
+    c = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = c.new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(URL); p.wait_for_selector('.own .seat')
+    p.evaluate("""()=>{const g=fleetGame.state,add=(kind,level=2)=>{const c={id:++g.uid,kind,level};g.cards.push(c);return c.id};
+      g.battle=g.best=8;g.scrap=77;g.front=[null,{id:add('cruiser'),modules:[add('shield')]},{id:add('cruiser'),modules:[]},null];add('rail');delete g.foe;fleetGame.state=g}""")
+    p.wait_for_timeout(400); assert p.locator('.links').count() == 0, 'a clean board'
+    p.locator('.own [data-seat=front][data-i="1"]').click(); assert p.locator('.own .links path').count(); p.screenshot(path=f'review/fleet-links-{width}.png')
+    p.locator('#sheet .x').click(); assert p.locator('.links').count() == 0
+    # Everything is there without a connection, the fleet too.
+    p.wait_for_function('navigator.serviceWorker.ready.then(()=>true)', timeout=60000); c.set_offline(True); p.reload(); p.wait_for_selector('.own .ship')
+    assert p.evaluate('[fleetGame.state.battle,fleetGame.state.scrap,fleetGame.state.cards.length]') == [8, 77, 5]
+    assert p.evaluate("fetch('art/p4-card.webp').then(r=>r.ok)"); battle(p); p.screenshot(path=f'review/fleet-offline-{width}.png'); p.locator('#skip').click()
+    p.wait_for_selector('#result:not([hidden])', timeout=60000); c.set_offline(False); p.reload(); p.wait_for_selector('.own .ship')
+    # A new game asks first.
+    p.locator('#menu').click(); p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-menu-{width}.png'); p.locator('.again').click(); p.wait_for_timeout(200)
+    p.screenshot(path=f'review/fleet-again-{width}.png'); p.locator('.keep').click(); assert p.evaluate('fleetGame.state.cards.length') >= 5
+    p.locator('#menu').click(); p.locator('.again').click(); p.locator('.over').click(); p.wait_for_selector('#coach:not([hidden])')
+    for _ in range(2):
+        assert p.evaluate('[fleetGame.state.battle,fleetGame.state.best,fleetGame.state.scrap,fleetGame.state.cards.length]') == [0, 0, 0, 1]
+        p.reload(); p.wait_for_selector('.own .seat')
+    cdp = c.new_cdp_session(p); found = cdp.send('Page.getAppManifest'); assert found['url'] and not found['errors'], found
+    problems = [e['errorId'] for e in cdp.send('Page.getInstallabilityErrors')['installabilityErrors']]
+    assert not [e for e in problems if e != 'in-incognito'], problems; c.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -212,5 +242,5 @@ def run(part):
 
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
-    with ThreadPoolExecutor() as ex: list(ex.map(run, (first, *(partial(undo, *size) for size in ((390, 844), (360, 640), (1440, 900))), desk, phone)))
-    print('The first card, undo, pause, looking, flying and the way back passed on desktop and phone.')
+    with ThreadPoolExecutor(4) as ex: list(ex.map(run, (first, *(partial(undo, *size) for size in ((390, 844), (360, 640), (1440, 900))), *(partial(app, *size) for size in ((390, 844), (1440, 900))), desk, phone)))
+    print('The first card, undo, the menu, a new game, no connection, pause, looking, flying and the way back passed on desktop and phone.')

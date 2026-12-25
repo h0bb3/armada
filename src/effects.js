@@ -1076,39 +1076,13 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       }
     }
   }
-  // Armada Fleet: the ships that help each other are tied together, and the
-  // tie lights up when it does something.
-  const mendHot=new T.Color(.35,1,.55);
-  const ties={shield:new T.Color(.1,.62,1),repair:new T.Color(.1,.95,.38),cover:new T.Color(1,.56,.12),hangar:new T.Color(.6,.3,1)};
-  // Two links between the same ships take different ways, or their colours mix.
-  const lifts={shield:.17,repair:-.13,cover:.03};let lift=0;
-  const from=vec(),to=vec(),bow=(k,p)=>{p.lerpVectors(from,to,k);p.y+=Math.sin(k*Math.PI)*from.distanceTo(to)*lift;return p;};
-  function tie(l,t){
-    const gun=l.from.find(u=>t<u.die),u=l.to;
-    if(!gun||t>=u.die||t<gun.arrive+1||t<u.arrive+1)return;
-    const c=ties[l.kind],mine=gun.f.side?.55:1,join=Math.min(1,(t-Math.max(gun.arrive,u.arrive)-1)/.8);
-    from.copy(gun.pos);to.copy(u.pos);lift=lifts[l.kind];
-    let last=-9;for(const p of l.pulses){if(p>t)break;last=p;}
-    const age=t-last,heat=age<.8?(1-age/.8)**2:0,n=14;
-    for(let i=0;i<n*join;i++)line(bow(i/n,a),bow((i+1)/n,b),1.1+heat*1.6,c,mine*(.34+heat*1.7));
-    // Light runs from the ship that gives to the ship that gets.
-    for(let i=0;i<3;i++)dot(bow((t*.45+i/3)%1,a),2.6,c,mine*1.1*join);
-    if(heat)dot(bow(Math.min(1,age/.35),a),5.5+heat*3,c,mine*2.4*heat);
-  }
   // Drones from the repair ship fly to a hurt ship, crawl along its hull and
-  // weld, with two beams to light the work.
+  // weld.
+  const mendHot=new T.Color(.35,1,.55),from=vec(),to=vec();
   function weld(e,t){
     const u=e.to,m=e.from;
     if(t<e.t||t>e.until+.5||t>=u.die||t>=m.die)return;
-    const age=t-e.t,on=smoothstep(age,.25,.6)*(1-smoothstep(t,e.until-.1,e.until+.3)),c=ties.repair,green=mendHot;
-    for(let j=0;j<2;j++){
-      onHull(m,.5,.01,j?.075:-.075,a);
-      const x=.36*Math.sin(t*1.3+j*2.6+u.id),z=.05*Math.sin(t*2.1+j*3.3);
-      onHull(u,x,.05,z,b);
-      const beat=.75+.25*Math.sin(t*41+j*2);
-      line(a,b,1.5,c,2.1*on*beat,1);line(a,b,.55,white,1.5*on*beat,1);
-      dot(b,u.length*.075,c,1.6*on*beat);
-    }
+    const age=t-e.t,green=mendHot;
     for(let i=0;i<6;i++){
       const go=smoothstep(age,i*.05,.55+i*.05)*(1-smoothstep(t,e.until-.15+i*.03,e.until+.4)),q=t*(.55+.07*i)+i*1.05;
       onHull(m,.28,.06,i%2?.03:-.03,a);
@@ -1125,14 +1099,6 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       }
     }
   }
-  // Fighters trail a light back to their hangar.
-  function sortie(row,t){
-    if(!row.hangar||t>=row.home.die)return;
-    for(const u of row.members){
-      const age=t-u.arrive;
-      if(age>0&&age<3.2&&t<u.die)line(row.home.pos,u.pos,.7,ties.hangar,(row.f.side?.6:1.2)*(1-age/3.2));
-    }
-  }
   function update(t,camera,height,low,xr) {
     // In XR this is a plain object, whose own direction would be +Z.
     gaze.set(0,0,-1).applyQuaternion(camera.quaternion);
@@ -1144,7 +1110,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     sphere.visible=false;
     for(const field of w.wells){pull(field,t,xr);burnRim(field,t,low);}
     for(const hit of w.collisions)crash(hit,t);
-    if(w.links){for(const l of w.links)tie(l,t);for(const f of w.fleets)for(const row of f.squadrons)sortie(row,t);for(const e of w.welds)weld(e,t);}
+    if(w.welds)for(const e of w.welds)weld(e,t);
     for(const e of w.impacts){
       if(e.t>t)break;
       if(t<e.t+14)struck(e,t,low);

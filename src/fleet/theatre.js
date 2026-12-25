@@ -12,6 +12,7 @@ import {fieldDuration} from '../gravity.js';
 import {prepareFire} from '../fireControl.js';
 import {flight} from '../flight.js';
 import {stage} from './stage.js';
+import {handSounds} from './sounds.js';
 
 // Plays a fought battle on a canvas with Armada's renderer. The stick and the
 // two buttons fly the camera on a touch screen.
@@ -104,7 +105,7 @@ export function theatre(canvas,{stick,up,down}){
   addEventListener('resize',()=>{if(w)resize();});
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||!running||paused);});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;api.onlost?.();});
-  const api={load,audio,eye,renderer,scene,pilot,fly,hold,mode:'',
+  const api={load,audio,sounds:handSounds(),eye,renderer,scene,pilot,fly,hold,mode:'',
     play(){running=true;paused=false;prev=0;audio.pause(false);requestAnimationFrame(frame);},
     stop(){running=paused=false;pilot.clear();audio.pause(true);clear();},
     seek(at){t=clamp(at,0,w.end);audio.seek(t);},

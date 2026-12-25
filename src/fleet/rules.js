@@ -1,4 +1,5 @@
 import {cards,campaign,done,upgradeCost,enemyFleet,wrecked,damaged} from './cards.js';
+import {odds} from './combat.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -65,7 +66,25 @@ export function fleet(g){
   return {...me,hull:1,flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
-export const enemy=g=>enemyFleet(g.battle);
+// The enemy is met at the level of the campaign, or higher when the fleet that
+// won the last battle would walk over it. That is settled once for each battle,
+// so everything done before the attack still counts.
+const reach=n=>n<campaign.length?.9:.8-.03*(n%campaign.length);
+export function enemy(g){
+  const n=g.battle;
+  if(g.foe?.n!==n){
+    const low=campaign[n%campaign.length].level,mine=fleet(g),whole=u=>u&&{...u,hurt:0};
+    for(const row of ['front','back','wings'])mine[row]=mine[row].map(whole);
+    const easy=level=>odds(mine,enemyFleet(n,level),60)>reach(n);
+    let a=low,b=low;
+    if(n>1&&easy(low)){
+      while(b<200&&easy(b*=1.4))a=b;
+      for(let i=0;i<5;i++){const m=(a+b)/2;if(easy(m))a=m;else b=m;}
+    }
+    g.foe={n,level:Math.round(a*100)/100};
+  }
+  return enemyFleet(n,g.foe.level);
+}
 // What the battle left behind. Only ships that went down or were badly hurt
 // keep a mark; the flagship is always made ready, and wings get new craft. The
 // repairs of one battle cost a fifth to two fifths of what it paid.
@@ -134,6 +153,7 @@ export function mend(g){
     if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)||def.cost>left){g[row][i]=null;continue;}
     left-=def.cost;modules(s,def.slots??0);
   }
+  if(g.foe&&!(g.foe.level>0))delete g.foe;
   // The step back must be a fleet that the rules allow as well.
   if(g.was||g.redo){
     let sound=false;

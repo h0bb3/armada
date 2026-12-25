@@ -167,3 +167,17 @@ test('the last change to the fleet can be taken back and made again',()=>{
     assert.equal(s.was,undefined);assert.equal(JSON.stringify(R.layout(s)),after);
   }
 });
+
+test('the enemy keeps up with a fleet that would walk over it, once for each battle',()=>{
+  const g=R.fresh(),s=(k,l,...m)=>({id:R.give(g,k,l).id,modules:m.map(x=>R.give(g,x,l).id)});
+  assert.deepEqual(R.enemy(g),enemyFleet(0)); // the first one is always won
+  g.best=14;g.front=[s('battleship',4,'shield','armour'),s('battleship',4,'repair','lance'),s('cruiser',3,'shield'),null];g.back=[s('cruiser',3,'arc'),s('medic',3),null];
+  for(const n of [3,10,13]){
+    g.battle=n;assert.ok(odds(R.fleet(g),enemyFleet(n),100)>.95);
+    const foe=R.enemy(g),chance=odds(R.fleet(g),foe,200);
+    assert.ok(chance>.5&&chance<.97,`battle ${n}: ${chance}`);
+    // What is bought afterwards counts: the enemy stays as it was.
+    g.flag.level++;assert.deepEqual(R.enemy(g),foe);g.flag.level--;
+  }
+  g.foe={n:13,level:'x'};R.mend(g);assert.equal(g.foe,undefined);
+});

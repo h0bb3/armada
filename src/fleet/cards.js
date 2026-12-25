@@ -92,9 +92,13 @@ export const campaign=[
   {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.17,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
   {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.48,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
 ];
-// The fleet you meet in battle n (from 0).
-export function enemyFleet(n){
-  const lap=Math.floor(n/campaign.length),c=campaign[n%campaign.length],level=(c.level??1)+lap*2.2;
+// The second time around nobody comes with two ships and half a flagship.
+const more={f:[['cruiser','shield'],['cruiser','armour']],b:[['cruiser','rail'],['destroyer','torpedo']]};
+const filled=(row,extra,n)=>[...row,...extra].slice(0,Math.max(n,row.length));
+// The fleet you meet in battle n (from 0). rules.js says at which level.
+export function enemyFleet(n,level=campaign[n%campaign.length].level){
+  const lap=Math.floor(n/campaign.length),of=campaign[n%campaign.length];
+  const c=lap?{...of,hull:Math.max(1,of.hull),f:filled(of.f,more.f,3),b:filled(of.b??[],more.b,2)}:of;
   const unit=([kind,...modules])=>({kind,level,modules:modules.map(kind=>({kind,level}))});
   return {name:c.name,boss:c.boss,family:c.family,light:c.light,hull:c.hull,lap,
     flag:{kind:'flagship',level,modules:(c.m??[]).map(kind=>({kind,level}))},

@@ -1,5 +1,5 @@
 import {build} from 'esbuild';
-import {readFileSync,writeFileSync,mkdirSync,rmSync,cpSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,rmSync,cpSync,existsSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
 // Armada Fleet only. This branch never touches the film or its build.
@@ -14,4 +14,10 @@ if(existsSync('src/fleet/art'))cpSync('src/fleet/art',`${out}/art`,{recursive:tr
 writeFileSync(`${out}/three-license.txt`,readFileSync('node_modules/three/LICENSE'));
 writeFileSync(`${out}/index.html`,readFileSync('src/fleet/index.html','utf8')
   .replace('/* STYLE */',()=>readFileSync('src/fleet/fleet.css','utf8')).replace('REVISION',names['fleet.js']));
+// The installable app: what it is called, its icon and everything it keeps.
+cpSync('src/fleet/icon',out,{recursive:true});cpSync('src/fleet/manifest.webmanifest',`${out}/manifest.webmanifest`);
+const kept=readdirSync(out,{recursive:true,withFileTypes:true}).filter(f=>f.isFile()&&!f.name.endsWith('.txt')&&f.name!=='index.html').map(f=>`${f.parentPath}/${f.name}`.slice(out.length+1)).sort();
+const all=revision(['index.html',...kept].map(f=>revision(readFileSync(`${out}/${f}`))).join());
+writeFileSync(`${out}/sw.js`,readFileSync('src/fleet/sw.js','utf8').replace('VERSION',all)
+  .replace("'FILES'",()=>['./',...kept.map(f=>f==='fleet.js'?`fleet.js?v=${names[f]}`:f)].map(f=>`'${f}'`).join()));
 console.log(names,Math.round(total/1024)+' KiB');

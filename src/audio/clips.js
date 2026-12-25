@@ -3,12 +3,12 @@ import {effect} from './design.js';
 // Game-specific mixdowns of original synthesis and ElevenLabs SFX.
 // Keep the material inside Armada, including on source builds. The byte
 // ranges are independent effects with no playback order or event times.
-export async function decodeClips(ctx){
+export async function decodeClips(ctx,only){
   const bytes=Uint8Array.from(atob(mix),c=>c.charCodeAt(0));
   const clips={},jobs=[];
   let start=0;
   for(const [name,size] of Object.entries(lengths)){
-    jobs.push([name,bytes.slice(start,start+size)]);
+    if(!only||only.includes(name))jobs.push([name,bytes.slice(start,start+size)]);
     start+=size;
   }
   let next=0;
