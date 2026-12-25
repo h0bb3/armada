@@ -58,12 +58,24 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   // How far away the whole hull fits in the part of the screen that is free,
   // whichever way it is seen.
   const side=vec(),half=vec();
+  const girth=()=>half.set(.5,.17,styles[ship.f.family].half).multiplyScalar(ship.length);
+  // Does the hull reach into this part of the screen, in fractions of it?
+  function reaches({left,right,top,bottom}){
+    girth();let l=9,r=-9,t=9,b=-9;
+    for(let i=0;i<8;i++){
+      side.set(i&1?1:-1,i&2?1:-1,i&4?1:-1).multiply(half).applyQuaternion(ship.rot).add(ship.pos).applyMatrix4(eye.matrixWorldInverse);
+      if(side.z>-1)return true;
+      side.applyMatrix4(eye.projectionMatrix);
+      l=Math.min(l,side.x);r=Math.max(r,side.x);t=Math.min(t,-side.y);b=Math.max(b,-side.y);
+    }
+    return l<right*2-1&&r>left*2-1&&t<bottom*2-1&&b>top*2-1;
+  }
   function fitted(){
-    const L=ship.length,tan=Math.tan(eye.fov*Math.PI/360),span=(x,y,z)=>{
+    const tan=Math.tan(eye.fov*Math.PI/360),span=(x,y,z)=>{
       side.set(x,y,z).applyQuaternion(aim).applyQuaternion(back.copy(ship.rot).invert());
       return Math.abs(side.x)*half.x+Math.abs(side.y)*half.y+Math.abs(side.z)*half.z;
     };
-    half.set(.5,.17,styles[ship.f.family].half).multiplyScalar(L);
+    girth();
     return Math.max(span(1,0,0)/(tan*eye.aspect*(1-room.left-room.right)),span(0,1,0)/(tan*(1-room.top-room.bottom)))/.88+span(0,0,1);
   }
   const look=(dx,dy,k)=>{angles.y-=dx*k;angles.x=clamp(angles.x-dy*k,-1.555,1.555);};
@@ -204,7 +216,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     vel.lerp(intent,1-Math.exp(-7*dt));
     eye.position.addScaledVector(vel,dt).clampLength(0,1650);
   }
-  return {clear,take,leave,key,set room(v){room=v;},up:e=>keys.delete(e.code),pad,fly,focus,orbit,find,angles,
+  return {clear,take,leave,key,set room(v){room=v;},up:e=>keys.delete(e.code),pad,fly,focus,orbit,find,reaches,angles,
     get dragging(){return pointers.size>0;},
     get ship(){return ship;},get speed(){return speed;},
     time(t){now=t;},battle(w){world=w;ship=null;now=0;}};

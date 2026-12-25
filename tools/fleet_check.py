@@ -1,6 +1,6 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
    python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow brain]
-   Without names everything runs. The parts do not depend on each other."""
+   Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -321,7 +321,7 @@ def follow(width, height, b, errors):
     tap = p.touchscreen.tap if small else p.mouse.click
     box = """()=>{const s=fleetGame.theatre,u=s.pilot.ship;if(!u)return null;let l=1e9,r=-1e9,t=1e9,b=-1e9;for(const i of [-.5,.5])for(const j of [-.1,.1])for(const k of [-.2,.2]){
       const q=u.pos.clone().set(i,j,k).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos).project(s.eye),x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
-      const q=document.querySelector('#focus').getBoundingClientRect();return {id:u.id,clear:r<q.left||l>q.right||b<q.top||t>q.bottom,inside:l>-3&&r<innerWidth+3&&t>40&&b<innerHeight,side:u.f.side,hull:[l,t,r,b],panel:[q.left,q.top,q.right,q.bottom]}}"""
+      const q=document.querySelector('#focus').getBoundingClientRect();return {id:u.id,away:document.querySelector('#focus').classList.contains('away'),clear:r<q.left||l>q.right||b<q.top||t>q.bottom,inside:l>-3&&r<innerWidth+3&&t>40&&b<innerHeight,side:u.f.side,hull:[l,t,r,b],panel:[q.left,q.top,q.right,q.bottom]}}"""
     # Moments when the whole field is in sight.
     lines = p.evaluate("()=>{const s=fleetGame.theatre,f=fleetGame.live.w.finale,out=[];s.hold(true);for(let t=9.5;t<f-3;t+=1.5){s.show(t);if(s.mode==='line')out.push(t)}return out}")
     tried = 0
@@ -330,20 +330,32 @@ def follow(width, height, b, errors):
             at = p.evaluate("""([t,i])=>{const s=fleetGame.theatre;s.fly(false);s.show(t);const u=s.world.ships[i],q=u.pos.clone().project(s.eye),x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;
               return u.die>t+1&&document.elementFromPoint(x,y)?.id==='space'?[x,y,u.id]:null}""", [t, i])
             if not at: continue
-            tap(*at[:2]); p.wait_for_timeout(1000); now = p.evaluate(box); tried += 1
-            assert now and now['clear'] and now['inside'], (width, t, i, now)
+            tap(*at[:2]); p.wait_for_timeout(950); p.wait_for_function("!document.querySelector('#focus').classList.contains('away')", timeout=4000); now = p.evaluate(box); tried += 1
+            assert now and now['clear'] and now['inside'] and not now['away'], (width, t, i, now)
             # Two hulls can lie over each other. The nearer one is meant then.
     assert tried > 5, tried
+    # One that has arrived and lives on, whatever the last tap met.
+    keep = "()=>{const s=fleetGame.theatre;s.hold(true);s.show(fleetGame.live.w.firstShot+3);s.pilot.focus(s.world.ships.filter(u=>u.arrive<s.t-1).sort((a,b)=>b.die-a.die)[0])}"
+    p.evaluate(keep); p.wait_for_timeout(1100)
     panel = p.locator('#focus'); text = panel.inner_text(); assert '%' in text and p.locator('#focus .act.main span').text_content(), text
     assert p.locator('#fly').is_visible() and p.locator('#steer').is_hidden(); p.screenshot(path=f'review/fleet-follow-{width}.png'); fits(p)
     # It turns with a drag and stays with the ship. A tap on the panel changes nothing.
     ship = look(p)['ship']; q = panel.bounding_box(); tap(q['x']+q['width']/2, q['y']+12); assert look(p)['ship'] == ship
     a = look(p); p.mouse.move(width*.75, height*.4); p.mouse.down(); p.mouse.move(width*.75-90, height*.4, steps=4); p.mouse.up(); c = look(p); assert c['ship'] == ship and far(a['d'], c['d']) > .2
     p.wait_for_timeout(100); now = p.evaluate(box); assert now['clear'] and now['inside'], now
+    # Close up the hull fills the screen, and then the panel makes way.
+    for k in (-1, 1):
+        for _ in range(7): p.evaluate("k=>document.querySelector('#space').dispatchEvent(new WheelEvent('wheel',{deltaY:k*100,bubbles:true,cancelable:true}))", k)
+        p.wait_for_timeout(300); now = p.evaluate(box); assert now['away'] or now['clear'] and (k > 0 or not now['inside']), (k, now)
+    # On the way in it waits until the hull has left its place.
+    seen = p.evaluate(f"()=>new Promise(done=>{{const s=fleetGame.theatre,box={box},out=[];s.fly(false);s.pilot.focus(s.world.ships.filter(u=>!u.f.side&&u.arrive<s.t).sort((a,b)=>b.die-a.die)[0]);let n=0;const go=()=>{{const b=box();out.push(b.clear||b.away);++n<90?requestAnimationFrame(go):done(out)}};requestAnimationFrame(()=>requestAnimationFrame(go))}})")
+    assert sum(not x for x in seen) <= 1, seen
     # Time goes on, and the panel with it.
     p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.unit.arms.some(w=>w.module==='driver')))}"); p.evaluate('fleetGame.theatre.show(fleetGame.live.w.firstShot+2)')
-    p.wait_for_timeout(150); a = p.locator('#focus .main em').text_content(); p.locator('#hold').click(); p.wait_for_timeout(700); b2 = p.locator('#focus .main em').text_content(); assert a != b2, (a, b2)
+    p.locator('#hold').click(); em = "document.querySelector('#focus .main em').textContent"
+    p.wait_for_function(em+".endsWith(' s')", timeout=8000); a = p.evaluate(em); p.wait_for_function(f"a=>{em}!==a", arg=a, timeout=3000)
     # A tap beside the ship, or Auto, and the camera goes on by itself.
+    p.evaluate(keep); p.wait_for_timeout(1100)
     spot = p.evaluate(f"""()=>{{const n=({box})();for(const y of [.2,.3,.5,.62])for(const x of [.06,.94,.5]){{const X=x*innerWidth,Y=y*innerHeight;if(document.elementFromPoint(X,Y)?.id==='space'&&(X<n.hull[0]-60||X>n.hull[2]+60||Y<n.hull[1]-60||Y>n.hull[3]+60))return [X,Y]}}}}""")
     for _ in range(4):
         tap(*spot); p.wait_for_timeout(100)
@@ -351,7 +363,7 @@ def follow(width, height, b, errors):
     a = look(p); assert not a['free'] and a['ship'] is None and panel.is_hidden(), a
     p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); assert panel.is_visible(); p.locator('#fly').click(); assert panel.is_hidden() and not look(p)['free']
     # A ship that falls lets go of the camera, and so does Skip.
-    p.evaluate("()=>{const s=fleetGame.theatre,u=s.world.kills[0];s.fly(false);fleetGame.live.jumping=true;s.seek(u.die-.6);s.pilot.focus(u)}"); p.wait_for_timeout(1200)
+    p.evaluate("()=>{const s=fleetGame.theatre,u=s.world.kills[0];s.fly(false);s.hold(false);fleetGame.live.jumping=true;s.seek(u.die-.6);s.pilot.focus(u)}"); p.wait_for_timeout(1200)
     if p.locator('#result').is_hidden() and panel.is_visible(): assert p.locator('#focus .main span').text_content() in ('Destroyed', 'Knocked out')
     p.wait_for_function('!fleetGame.theatre.pilot.ship||fleetGame.live.done', timeout=9000)
     if p.locator('#result').is_hidden():
@@ -365,7 +377,7 @@ def follow(width, height, b, errors):
 
 def brain(width, height, b, errors):
     """The battle brain makes room for more, and a ship can be scrapped for good."""
-    small = width < 600
+    small = width < 900
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
     p.on('pageerror', lambda e: errors.append(str(e)))
     tap = (lambda q: p.locator(q).first.tap(force=True)) if small else (lambda q: p.locator(q).first.click(force=True))
@@ -376,7 +388,7 @@ def brain(width, height, b, errors):
     assert count() == ['8/8'], count(); assert '−2' in p.locator('#hand .t-module .less').text_content()
     tap('#hand .t-module'); assert '−2' in p.locator('.own [data-seat=front][data-i="1"] .offer').text_content() and 'no command' in p.locator('.own [data-seat=flag] .offer').text_content()
     p.screenshot(path=f'review/fleet-brain-{width}-held.png'); tap('.own [data-seat=front][data-i="1"]'); assert count() == ['−2', '6/8'], count()
-    assert '2 command free' in p.locator('#title').text_content(); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-brain-{width}.png')
+    assert '2 command free' in p.locator('#title').text_content(); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-brain-{width}.png')
     tap('#hand .t-ship'); tap('.own [data-seat=back][data-i="0"]'); assert count() == ['−2', '8/8']
     # Now the fleet cannot do without it. An upgrade saves one more.
     details(tap, '.own [data-seat=front][data-i="1"]'); assert p.locator('#sheet .takes b').inner_text() == '2' and p.locator('#sheet .takes s').inner_text() == '4'
@@ -405,7 +417,7 @@ if __name__ == '__main__':
     phone_, desk_ = (390, 844), (1440, 900)
     parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, desk_)], fly=[desk, phone],
-                 follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, desk_)])
+                 follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)])
     chosen = sys.argv[2:] or list(parts)
-    with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for f in parts[name]]))
+    with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

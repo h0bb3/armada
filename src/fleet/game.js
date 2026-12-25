@@ -550,7 +550,7 @@ function apply(what,row,i,from){
     chosen=null;sound('place');
   }
   change(what.card&&cards[what.card.kind].type==='module'?'':row,i);
-  if(what.card?.kind==='brain'){const less=had-R.used(g);reason=less?`Battle brain: ${less} command free for more ships`:'It costs no command here, so the brain saves nothing';mark();}
+  if(what.card?.kind==='brain'){const less=had-R.used(g);reason=less?`Battle brain: ${less} command free`:'No command to save here';mark();}
   const now=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   now.classList.add(what.card&&cards[what.card.kind].type==='module'?'fitted':'landed');
 }
@@ -990,7 +990,7 @@ function follow(ship){
   hush();
   const row=cls=>`<p class="act ${cls}"><span></span><em></em><i></i></p>`,meter=(cls,name)=>`<div class="${cls}">${icon(name)}<div><i></i></div><b></b></div>`;
   el.setAttribute('role','group');el.setAttribute('aria-label',`${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}`);
-  el.className=u.side?'foe':'me';
+  el.className=(u.side?'foe':'me')+' away';
   el.innerHTML=`<p class="who"><b>${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}</b><span></span></p><div class="meters">${u.shieldMax?meter('sh','shield'):''}${meter('hu','heart')}</div>${row('main')}${see(0).care?row('care'):''}<p class="chips"></p>`;
   el.hidden=false;readout();steering();room();
 }
@@ -1000,6 +1000,7 @@ function unfollow(){if(!watched)return;watched.mark.remove();watched=null;$('#fo
 function room(){
   if(!watched)return;
   const W=root.clientWidth,H=root.clientHeight,p=$('#focus').getBoundingClientRect(),top=$('.sides').getBoundingClientRect().bottom+6;
+  watched.panel={left:p.left/W,right:p.right/W,top:p.top/H,bottom:p.bottom/H};
   stage3d.pilot.room=p.right<W*.6?{left:(p.right+8)/W,right:0,top:top/H,bottom:(H-$('.tools').getBoundingClientRect().top+6)/H}:{left:0,right:0,top:top/H,bottom:(H-p.top+8)/H};
 }
 const put=(el,html)=>{if(el._html!==html)el.innerHTML=el._html=html;};
@@ -1157,7 +1158,9 @@ function frame(t,w,eye){
     else if(!stage3d.pilot.ship)unfollow();
     else if(now>watched.due){watched.due=now+90;readout();}
     // Which one it is, when others lie close.
-    if(watched){const m=watched.mark,on=project(watched.u,eye);m.style.opacity=on?1:0;m.style.transform=`translate(${V.x}px,${V.y-10}px)`;}
+    if(watched){const m=watched.mark,on=project(watched.u,eye);m.style.opacity=on?1:0;m.style.transform=`translate(${V.x}px,${V.y-10}px)`;
+      // The panel never lies over the ship, not on the way there and not close up.
+      $('#focus').classList.toggle('away',stage3d.pilot.reaches(watched.panel));}
   }else if(!g.seen.follow&&!live.hinted&&!live.replay&&t>w.firstShot+2.5&&stage3d.mode==='line'){live.hinted=true;toast(`${touch?'Tap':'Click'} a ship to follow it`);}
   if(live.replay)return;
   if(t>=w.finale)book(live.record);

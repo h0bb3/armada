@@ -230,3 +230,14 @@ test('what a ship is said to do is what the record says',()=>{
   }
   assert.ok(waits.size>3&&seen.has('Firing guns'),[...seen].join());
 });
+test('a repair ship with a weapon says so, and no one welds a wreck',()=>{
+  let shots=0,cut=0;
+  for(let k=0;k<40;k++){
+    const g=R.fresh();g.best=g.battle=9;const put=(kind,row,i,...mods)=>{R.place(g,R.give(g,kind,2).id,row,i);for(const m of mods)R.fit(g,R.give(g,m).id,g[row][i]);};
+    put('destroyer','front',1,'armour');put('medic','back',1,k%2?'lance':'rail');put('medic','back',2);
+    const r=fight(R.fleet(g),enemyFleet(5+k%6),{log:true});
+    for(const e of r.events)if(e.u.kind==='medic'&&e.arm.module&&!e.late&&e.t<r.t&&e.t<e.u.die){const d=watch(r,e.u)(e.t+.01).doing;assert.match(d.text,/^Firing/);assert.ok(d.to);shots++;}
+    for(const e of r.welds)if(e.to.die<e.until&&e.to.die>e.t&&e.from.die>e.until&&e.to.die<r.t){assert.notEqual(watch(r,e.from)(e.to.die+.01).doing.text,'Welding');cut++;}
+  }
+  assert.ok(shots>20&&cut>3,`${shots} ${cut}`);
+});

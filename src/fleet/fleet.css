@@ -290,7 +290,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .wreckit{display:flex!important;align-items:center;gap:8px;height:44px;margin-top:8px!important;color:#ffb39f!important;font-size:14px!important;font-weight:600!important}.wreckit .i{font-size:18px}
 .about .gain small{color:var(--soft);font-size:13px;margin-left:8px}.about .acts .over{background:#8c2f22!important}.about .acts .over:disabled{opacity:.5}.about .acts .keep{flex:1}
 /* The ship the camera follows, and what it is doing. */
-#focus{position:absolute;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:400px;margin:auto;padding:9px 13px 10px;border-radius:15px;background:#0b1530d9;border:1px solid #ffffff30;border-top:2px solid var(--c);--c:var(--me);pointer-events:auto;animation:in .2s;font-size:14px;line-height:19px}
+#focus{position:absolute;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:400px;margin:auto;padding:9px 13px 10px;border-radius:15px;background:#0b1530d9;border:1px solid #ffffff30;border-top:2px solid var(--c);--c:var(--me);pointer-events:auto;transition:opacity .15s;font-size:14px;line-height:19px}
+#focus.away{opacity:0;pointer-events:none}
 #focus.foe{--c:var(--foe)}#focus p{margin:0}
 #hud.replay #focus{bottom:calc(126px + env(safe-area-inset-bottom))}
 .who{display:flex;justify-content:space-between;gap:12px;white-space:nowrap}.who b{color:var(--c);font-size:15px}.who span{color:var(--soft)}.who u{text-decoration:none;font-weight:700;color:var(--me);margin-left:4px}.who u.foe{color:var(--foe)}

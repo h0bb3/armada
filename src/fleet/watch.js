@@ -19,14 +19,16 @@ export function watch(record,u){
   for(const e of record.events)if(e.u===u&&!e.late){const list=shots.get(e.arm);if(!(e.t-list.at(-1)?.t<.9))list.push(e);}
   const heavy=u.arms.filter(slow),light=u.arms.filter(w=>!slow(w)&&!w.light).sort((a,b)=>!!b.module-!!a.module);
   const last=(list,t)=>list.findLast(e=>e.t<=t),next=(list,t)=>list.find(e=>e.t>t);
+  const on=(e,t)=>e.t<=t&&t<Math.min(e.until,e.from.die,e.to.die);
   function doing(t){
     if(t>=u.die)return {text:u.side?'Destroyed':'Knocked out'};
     if(t>=record.t)return {text:'Holding fire'};
-    if(u.weld){
-      const e=welds.find(e=>e.from===u&&e.t<=t&&t<e.until);
-      return e?{text:'Welding',to:e.to,part:(t-e.t)/(e.until-e.t)}:{text:t<0?'Closing in':'Ready to weld'};
-    }
     for(const w of heavy){const e=last(shots.get(w),t);if(e&&t-e.t<.8)return {text:words[w.module][1],to:e.to,part:1};}
+    // A repair ship with a weapon welds first.
+    if(u.weld){
+      const e=welds.find(e=>e.from===u&&on(e,t));
+      if(e)return {text:'Welding',to:e.to,part:(t-e.t)/(e.until-e.t)};
+    }
     let best=null;
     for(const w of heavy){
       const list=shots.get(w),a=last(list,t),b=next(list,t);
@@ -42,7 +44,7 @@ export function watch(record,u){
       if(a&&t-a.t<each)return {text:w.module?words[w.module][1]:'Firing guns',to:a.to};
       if(b&&b.t-t<.5)return {text:w.module?words[w.module][1]:'Firing guns',to:b.to};
     }
-    return {text:t<0?'Closing in':'Holding fire'};
+    return {text:t<0?'Closing in':u.weld?'Ready to weld':'Holding fire'};
   }
   // What it does to stay in one piece.
   const keeps=!!u.shieldMax||!!u.mend||u.in.some(l=>l.kind==='repair'||l.kind==='medic');
@@ -52,7 +54,7 @@ export function watch(record,u){
       const up=marks.find(m=>m.up&&m.t>t);
       return up?{text:'Restarting shield',wait:up.t-t,part:Math.max(0,1-(up.t-t)/9)}:{text:'Shield down'};
     }
-    const rate=u.mend+u.in.filter(l=>l.kind==='repair'&&giver(l,t)).reduce((n,l)=>n+l.n,0),weld=welds.find(e=>e.to===u&&e.t<=t&&t<e.until);
+    const rate=u.mend+u.in.filter(l=>l.kind==='repair'&&giver(l,t)).reduce((n,l)=>n+l.n,0),weld=welds.find(e=>e.to===u&&on(e,t));
     if(hp<u.max-.5&&weld)return {text:'Repair ship at work',part:(t-weld.t)/(weld.until-weld.t)};
     if(hp<u.max-.5&&rate)return {text:'Repairing hull',rate:Math.round(rate)};
     return {text:hp>=u.max-.5?'Hull whole':u.shieldMax?'Shield up':'Waiting for repairs',idle:true};
