@@ -54,7 +54,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     const order={kind:d.kind,side:+d.side,family:+d.family,light:d.light};
     const hull=new Promise(ok=>{if(!worker)return ok(null);calls.set(++nr,ok);try{worker.postMessage({id:nr,...order});}catch{alone();}})
       .then(h=>h||import('./yard.js').then(m=>m.lay(order)));
-    hull.catch(()=>{}).then(()=>asked.delete(name));
+    hull.catch(()=>asked.delete(name));
     asked.set(name,hull);return hull;
   }
   // It starts on the first two while the graphics are made ready.
@@ -76,6 +76,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
   // ---- building -------------------------------------------------------------
   async function build(kind,side,family,light){
     const {position,normal,color,nozzle,low,high,engines,length}=await lay({kind,side,family,light});
+    asked.delete(nameOf({kind,side,family,light}));
     const rank=cards[kind].rank??0,tint=muted(new T.Color(light)),geo=new T.BufferGeometry();let shadow=null,open=null;
     geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3,true));
     geo.setAttribute('color',new T.BufferAttribute(color,3));geo.setAttribute('nozzle',new T.BufferAttribute(nozzle,2));
@@ -178,9 +179,10 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     }
   }
   // One ship at a time, and the page answers in between.
-  const failed=new Map(),idOf=d=>nameOf(d)+d.hurt;
+  const failed=new Map(),idOf=d=>nameOf(d)+d.hurt;let making='';
   function want(el,d){
-    const id=idOf(d),at=turnOf(el),q=queue.find(q=>q.id===id);
+    const id=idOf(d);if(id===making)return;
+    const at=turnOf(el),q=queue.find(q=>q.id===id);
     if(q)q.at=min(q.at,at);else if(!(failed.get(id)?.until>performance.now()))queue.push({...d,id,at});
   }
   async function next(){
@@ -188,6 +190,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     while(queue.length&&!gone){
       queue.sort((a,b)=>a.at-b.at);
       const d=queue.shift(),name=nameOf(d);if(has(d))continue;
+      making=d.id;
       try{
         tidy();
         if(!hulls.has(name)){
@@ -202,6 +205,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
         console.error(e);const n=(failed.get(d.id)?.n??0)+1,wait=min(30000,500*2**n);
         failed.set(d.id,{n,until:performance.now()+wait});setTimeout(()=>{if(!gone)paint([...known.keys()]);},wait+20);
       }
+      making='';
       paint([...known.keys()]);
     }
     building=false;

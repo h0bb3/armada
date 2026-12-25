@@ -224,7 +224,7 @@ footer{flex:none;padding:2px 12px 10px}
 .three.taken .card{opacity:.2}.three .card.taken{opacity:1;transform:scale(1.08);box-shadow:0 0 0 2px #fff,0 0 40px #86c6f4}
 @media(max-height:690px){#hand{height:112px}.card{height:98px}.card .n,.card .new{top:46px}#go{height:48px}#toast{bottom:200px}
 #deck .bar{height:32px}header{height:44px;padding-top:4px}.card.big{height:226px}.card.big .pic{bottom:113px}}
-@media(prefers-reduced-motion:reduce){#fleet *{animation-duration:.01s!important;transition-duration:.01s!important}#toast.on{animation-duration:2.6s!important}}
+@media(prefers-reduced-motion:reduce){#fleet .vessel:not([data-on]){animation:none}#fleet *{animation-duration:.01s!important;transition-duration:.01s!important}#toast.on{animation-duration:2.6s!important}}
 .panel .boost.shield .i{color:#7fdcff}.panel .boost.repair .i{color:#74e8a9}.panel .boost.cover .i{color:#ffd27a}.panel .boost.hangar .i{color:#cfa9ff}
 .panel{max-height:calc(100dvh - 56px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}.panel .x{z-index:1}
 .danger{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff1c;padding-top:8px;font-size:16px}.danger span{flex:1}.danger em{font-style:normal;font-weight:800;color:var(--foe)}.danger b{color:var(--ink)}

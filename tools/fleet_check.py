@@ -757,10 +757,13 @@ def dock(width, height, way, b, errors):
     if way == 'flaky': p.add_init_script("""let bad=2,calls=0;const get=HTMLCanvasElement.prototype.getContext,post=Worker.prototype.postMessage;
       HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)&&!this.id&&bad-->0?null:get.call(this,t,...a)};
       Worker.prototype.postMessage=function(...a){if(calls++===1)throw Error('no');return post.apply(this,a)}""")
+    p.add_init_script("window.orders=[];{const post=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...a){orders.push([m.kind,m.side,m.family,m.light].join());return post.call(this,m,...a)}}")
     def drawn(q='.vessel'):
         p.wait_for_function("q=>fleetGame.dock&&[...document.querySelectorAll(q)].every(e=>{const k=fleetGame.dock.known.get(e);return k&&(!e.offsetWidth||!k.seen||e.dataset.on)})", arg=q, timeout=20000)
         out = p.evaluate(DRAWN, q); assert out and all(x[1] > .015 for x in out), (width, way, q, out); return out
-    p.goto(URL); p.wait_for_function('window.fleetGame?.dock'); p.evaluate(SHIPS); a = drawn(); assert len({x[0] for x in a}) == 7, a
+    p.goto(URL); p.wait_for_function('window.fleetGame?.dock')
+    if way == 'still': assert p.evaluate("(()=>{const c=document.querySelector('.vessel').cloneNode();delete c.dataset.on;c.classList.remove('late');document.querySelector('#yard').append(c);const n=getComputedStyle(c).animationName;c.remove();return n})()") == 'none', 'a silhouette stands still'
+    p.evaluate(SHIPS); a = drawn(); assert way != 'worker' or p.evaluate('orders.length===new Set(orders).size&&orders.length>8'), ('each hull once', p.evaluate('orders')); assert len({x[0] for x in a}) == 7, a
     assert p.evaluate("document.querySelectorAll('#yard img').length") == 0
     p.screenshot(path=f'review/fleet-dock-{width}-{way}.png'); p.wait_for_timeout(500); c = drawn()
     assert all((x[2] == y[2]) == (way == 'still') for x, y in zip(a, c)), (width, way, 'motion', a, c)
