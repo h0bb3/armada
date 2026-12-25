@@ -9,7 +9,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   const keys=new Set(),angles=new T.Euler(0,0,0,'YXZ'),pointers=new Map();
   const vel=vec(),intent=vec(),dir=vec(),slide=vec(),offset=vec();
   let speed=49,joy=-1,jx=0,jy=0,boost=false,gx=0,gy=0,gz=0,fast=false,moved=0,tap=null,pinch=0,middle=null;
-  let ship=null,range=0,arrive=1,start=vec(),turned=new T.Quaternion(),world;
+  let ship=null,range=0,farthest=900,arrive=1,start=vec(),turned=new T.Quaternion(),world;
   const rising=new Map();
   const held=code=>keys.has(code)?1:0;
   // A drag that started under the director carries on in free flight.
@@ -45,12 +45,14 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     release();ship=u;arrive=0;start.copy(eye.position).sub(u.pos);turned.copy(eye.quaternion);
     const l=start.length()||1;
     angles.set(clamp(-Math.asin(start.y/l),-1.2,1.2),Math.atan2(start.x,start.z),0);
-    range=clamp(l,u.length*.95+8,u.length*1.7+14);vel.setScalar(0);
+    farthest=900;range=clamp(l,u.length*.95+8,u.length*1.7+14);vel.setScalar(0);
     say('focus',u);
     return true;
   }
   const look=(dx,dy,k)=>{angles.y-=dx*k;angles.x=clamp(angles.x-dy*k,-1.555,1.555);};
-  const zoom=k=>{range=clamp(range*k,ship.length*.55+5,900);};
+  // To look at one ship and nothing else: from there, at that distance.
+  function orbit(u,far,yaw,pitch){release();ship=u;arrive=1;range=far;angles.set(-pitch,yaw,0);farthest=far*2.2;}
+  const zoom=k=>{range=clamp(range*k,ship.length*.55+5,farthest);};
   function faster(k){speed=clamp(speed*k,least,most);say('speed',Math.round(speed));}
 
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -186,7 +188,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     vel.lerp(intent,1-Math.exp(-7*dt));
     eye.position.addScaledVector(vel,dt).clampLength(0,1650);
   }
-  return {clear,take,leave,key,up:e=>keys.delete(e.code),pad,fly,focus,find,angles,
+  return {clear,take,leave,key,up:e=>keys.delete(e.code),pad,fly,focus,orbit,find,angles,
+    get dragging(){return pointers.size>0;},
     get ship(){return ship;},get speed(){return speed;},
     time(t){now=t;},battle(w){world=w;ship=null;now=0;}};
 }

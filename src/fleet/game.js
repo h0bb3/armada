@@ -69,7 +69,8 @@ root.innerHTML=`
     <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
   <div id="tags"></div><div id="news"></div>
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
-  <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="mute" class="round"></button><button id="fast">1×</button><button id="skip">Skip</button></div>
+  <div id="reel" hidden><div class="falls"></div><input type="range" min="0" step=".1" aria-label="Time in the battle"><output></output></div>
+  <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="mute" class="round"></button><button id="fast">1×</button><button id="skip">Skip</button><button id="done" hidden>Done</button></div>
 </div>
 <div id="jump" hidden><canvas></canvas><div><small></small><b></b><div class="load"><i></i></div></div></div>
 <div id="result" hidden></div>`;
@@ -109,8 +110,8 @@ function drawFoes(){
     const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
     for(const u of list){
       const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,hull:row==='flag'&&u.kind==='flagship'?e.hull:1})}</button>`);
-      b.onclick=()=>inspectFoe(u,e,row);
       b.dataset.seat=u.kind==='flagship'&&row==='flag'?'flag':row==='flag'?'wings':row;b.dataset.i=row==='flag'?u===e.flag?0:e.wings.indexOf(u):list.indexOf(u);
+      const at={side:1,row:b.dataset.seat,i:+b.dataset.i};b.onclick=()=>pick(at);
       el.append(b);
     }
   };
@@ -264,8 +265,40 @@ function weakness(u){
   const list=[...nemesis[u.kind]??[]];if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);
   return list.length?`<p class="weak"><span>Good against it</span>${list.slice(0,4).map(([p,t])=>`<i>${icon(p)}${t}</i>`).join('')}</p>`:'';
 }
+// ---- the ship that is picked ----------------------------------------------
+// The first tap on a ship shows whom it helps and who helps it, with nothing in
+// the way. The second one opens everything about it.
+let picked=null;
+const zoneOf=at=>at.side?foes:own,sameSeat=(a,b)=>a&&b&&a.side===b.side&&a.row===b.row&&a.i===b.i;
+const buttonOf=at=>zoneOf(at).querySelector(`[data-seat=${at.row}][data-i="${at.i}"]`);
+const unitsOf=side=>side?muster(R.enemy(g),1):muster(R.fleet(g),0);
+const unitAt=(at,units=unitsOf(at.side))=>units.find(u=>place(u)===at.row+at.i);
+function pick(at){
+  if(busy)return;
+  hush();
+  if(sameSeat(at,picked))return openDetails(at);
+  closeSheet();if(chosen){chosen=null;change();}
+  clearTimeout(glowing);$('#why').replaceChildren();reason='';previewing=false;
+  picked=at;aim();showPick();mark();coach();
+}
+function unpick(){if(!picked)return;picked=null;showPick();mark();}
+function showPick(){
+  for(const b of root.querySelectorAll('.looked,.tied'))b.classList.remove('looked','tied');
+  drawLinks(own);drawLinks(foes);
+  own.classList.toggle('picking',picked?.side===0);foes.classList.toggle('picking',picked?.side===1);
+  if(!picked)return;
+  const units=unitsOf(picked.side),u=unitAt(picked,units);if(!u){picked=null;return showPick();}
+  const list=linksOf(units).filter(l=>l.from===u||l.to===u);
+  drawLinks(zoneOf(picked),units,new Set(list.map(linkKey)));
+  for(const l of list)for(const v of [l.from,l.to])buttonOf({side:picked.side,row:v.wing?'wings':v.row,i:v.row==='flag'?0:v.n})?.classList.add('tied');
+  buttonOf(picked).classList.add('looked');
+}
+function aboutPick(){
+  const u=unitAt(picked),name=`${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}`;
+  return `<b class="${u.side?'them':'you'}" style="--light:${R.enemy(g).light}">${name}</b>${u.in.length||u.out.length?'':', no boosts'}. Tap again for details`;
+}
 let previewing=false;
-function plainLinks(){previewing=false;drawLinks(own);}
+function plainLinks(){previewing=false;if(picked)showPick();else drawLinks(own);}
 // While a card is held over a place, the boosts it would make light up.
 function preview(b){
   if(!chosen||!b?.classList.contains('can')){if(chosen&&previewing)plainLinks();return;}
@@ -447,8 +480,8 @@ function count(el,from,to,unit=''){
   (function f(now){if(el._run!==id)return;const x=Math.min(1,Math.max(0,(now-t0)/420));el.textContent=Math.round(from+(to-from)*x)+unit;if(x<1)requestAnimationFrame(f);})(t0);
 }
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
-function draw(){drawTop();reason='';drawHand();drawWhy();drawFoes();drawOwn();before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));drawOdds();requestAnimationFrame(coach);}
-function change(row,i){hush();save();drawTop();reason='';drawOwn();newLinks(row,i);drawHand();mark();drawWhy();drawOdds();calm=performance.now()+2600;clearTimeout(later);later=setTimeout(()=>{if(!busy)coach();},2700);requestAnimationFrame(coach);}
+function draw(){picked=null;showPick();drawTop();reason='';drawHand();drawWhy();drawFoes();drawOwn();before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));drawOdds();requestAnimationFrame(coach);}
+function change(row,i){picked=null;showPick();hush();save();drawTop();reason='';drawOwn();newLinks(row,i);drawHand();mark();drawWhy();drawOdds();calm=performance.now()+2600;clearTimeout(later);later=setTimeout(()=>{if(!busy)coach();},2700);requestAnimationFrame(coach);}
 function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{hush();if(!busy)coach();},2600);}
 // What was said about the last tap is over with the next one.
 function hush(){const t=$('#toast');clearTimeout(t._later);t.classList.remove('on');}
@@ -473,7 +506,8 @@ function mark(){
   // The card you hold says what it does.
   const c=chosen?.card;
   $('#title').textContent=c?g.battle||cards[c.kind].type==='module'?about(c):'Tap a place. The front takes the hits.':reason||(needed()?'':warning());
-  $('#title').classList.toggle('told',!chosen&&!!reason);$('#title').classList.toggle('warned',!chosen&&!reason&&!needed()&&!!warning());
+  if(picked)$('#title').innerHTML=aboutPick();
+  $('#title').classList.toggle('told',!chosen&&!!reason);$('#title').classList.toggle('warned',!chosen&&!picked&&!reason&&!needed()&&!!warning());
   own.classList.toggle('choosing',!!chosen);own.classList.toggle('fitting',!!c&&cards[c.kind].type==='module');
   for(const b of own.querySelectorAll('.seat')){
     const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
@@ -526,7 +560,7 @@ function fly(c,from,target){
 }
 function tapCard(c,b){
   if(busy)return;
-  closeSheet();
+  closeSheet();unpick();
   const def=cards[c.kind];
   if(def.type==='module'){
     if(chosen?.card?.id===c.id){chosen=null;reason='';drawTop();}
@@ -559,6 +593,7 @@ function wrong(c,row,i){
 }
 function tapSeat(row,i){
   if(busy||dragged)return;
+  if(!chosen&&seatAt(row,i))return pick({side:0,row,i});
   hush();
   if(chosen){
     if(takes(chosen,row,i))return apply(chosen,row,i);
@@ -566,11 +601,8 @@ function tapSeat(row,i){
     if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),wrong(chosen.card,row,i));return;}
     chosen=null;change();return;
   }
-  if(seatAt(row,i)){
-    const open=own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.contains('looked');
-    if(open){closeSheet();coach();}else openShip(row,i);
-  }
-  else{
+  unpick();
+  {
     const ship=stacks().map(s=>s[0]).find(c=>cards[c.kind].type!=='module'&&R.rowsFor(c.kind).includes(row));
     if(!ship)return refuse(null,row==='wings'?'Fighter and bomber cards go here.':'Ship cards go here.');
     if(!R.affordable(g,ship.kind))return refuse($('#command'),`Needs ${cards[ship.kind].cost} command. You have ${R.command(g)-R.used(g)} left.`);
@@ -593,7 +625,7 @@ function drag(el,what){
         if(Math.hypot(dx,dy)<12)return;
         // Along the hand is a scroll, out of it is a card on its way.
         if(what.card&&e.pointerType!=='mouse'&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
-        dragged=true;closeSheet();chosen=what;mark();$('#coach').hidden=true;
+        dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
         ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):`<img src="${def.type==='wing'?art('m-'+c.kind):portrait(c.kind,'back',c.hurt)}" alt="">`}</div>`);
         root.append(ghost);el.classList.add('gone');
@@ -633,11 +665,46 @@ function opened(){
 }
 addEventListener('keydown',e=>{
   const el=$('#sheet');if(el.hidden||e.key!=='Tab'&&e.key!=='Escape')return;
-  if(e.key==='Escape'){e.preventDefault();const back=opener;closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
+  if(e.key==='Escape'){e.preventDefault();const back=opener;unpick();closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled])')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
-function closeSheet(){hush();$('#sheet').hidden=true;$('#sheet').innerHTML='';drawLinks(own);drawLinks(foes);for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');}
+function closeSheet(){
+  hush();undock();
+  const el=$('#sheet');if(el.hidden)return;
+  el.hidden=true;el.innerHTML='';el.className='';
+}
+// Everything about one ship fills the screen, with the ship itself to turn
+// around. The picture is there at once, the ship when the engine has built it.
+let docked=null;
+function undock(){
+  if(!docked)return;
+  docked=null;root.classList.remove('docked');$('#yard').inert=false;
+  $('#space').hidden=true;$('#space').classList.remove('dock','ready');
+  if(!busy)stage3d?.stop();
+}
+function details(at,u,html){
+  const el=$('#sheet'),e=R.enemy(g),before=el.querySelector('.about')?.scrollTop,looks=[at.side,at.row,at.i,u.kind,u.hurt,g.battle].join();
+  el.className='full';el.style.setProperty('--light',at.side?e.light:R.me.light);
+  const pic=u.wing?`<span class="craft">${icon(u.kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:`<img src="${at.side?art(`e${e.family}${u.rank}-front`):portrait(u.kind,'back',u.hurt)}" alt="" class="${at.side?'f'+e.family:''}">`;
+  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${pic}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="panel about ${before===undefined?'':'again'}">${html}</div>`;
+  el.querySelector('.x').onclick=()=>{unpick();closeSheet();coach();};
+  el.querySelector('.about').scrollTop=before??0;
+  picked=null;showPick();mark();opened();$('#yard').inert=true;
+  if(docked?.looks===looks)return;
+  const mine=docked={looks};root.classList.add('docked');
+  const c=$('#space');c.classList.remove('ready');
+  theatre().then(async th=>{
+    if(docked!==mine)return;
+    const c=$('#space');c.classList.add('dock');c.hidden=false;
+    th.onframe=th.onpause=th.onfly=th.onsay=null;th.onlost=()=>{renew();closeSheet();};
+    if(await th.exhibit(u,unitsOf(at.side),[R.fleet(g),e])&&docked===mine){c.classList.add('ready');$('#sheet .view')?.classList.add('gone3d');}
+  }).catch(console.error);
+}
+// A canvas that has lost its context is of no use to the next battle.
+function renew(){stage3d=loading=null;const c=$('#space'),n=c.cloneNode();n.className='';n.hidden=true;c.replaceWith(n);}
+const openDetails=at=>at.side?inspectFoe(at):openShip(at.row,at.i);
 const upButton=(kind,level)=>done(kind,level)?'<button class="up" disabled>Max</button>':
   `<button class="up ${g.scrap>=upgradeCost(kind,level)?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${upgradeCost(kind,level)}</b></button>`;
 // What the next level would give.
@@ -645,19 +712,18 @@ const better=m=>m.level<topLevel&&amount(m.kind,m.level+1)>amount(m.kind,m.level
 function openShip(row,i){
   const seat=seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
   const mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
-  const el=$('#sheet');
-  el.innerHTML=`<div class="panel"><button class="x round" aria-label="Close">${icon('close')}</button>
-    <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>
-      <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}</p></div></div>
+  const u=unitAt({side:0,row,i}),el=$('#sheet');
+  details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>
+    <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}</p>
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
-    <div class="fitted-list"></div></div>`;
+    <div class="fitted-list"></div>`);
   const list=el.querySelector('.fitted-list'),fix=el.querySelector('.fix');
   if(fix)fix.onclick=()=>{
-    if(g.scrap<c.fix){pop($('#purse'));return refuse(fix,`You need ${c.fix-g.scrap} more scrap. It can fight as it is.`);}
+    if(g.scrap<c.fix){pop(purse());return refuse(fix,`You need ${c.fix-g.scrap} more scrap. It can fight as it is.`);}
     R.repair(g,c);g.seen.repair=true;sound('power');closeSheet();straighten([c]);
   };
-  boosts(list,muster(R.fleet(g),0).find(u=>place(u)===(row==='flag'?'flag0':row+i)));
+  boosts(list,u);
   for(const m of mods){
     const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${better(m)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
     r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
@@ -667,43 +733,36 @@ function openShip(row,i){
   const spare=R.free(g,seat);
   if(row!=='wings'&&spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
   el.querySelector('.acts .up').onclick=e=>raise(e.currentTarget,c??g.flag,row,i);
-  el.querySelector('.x').onclick=()=>{closeSheet();coach();};
   if(row!=='flag'){
     el.querySelector('.off').onclick=()=>takeOff(row,i);
     el.querySelector('.move').onclick=()=>{closeSheet();chosen={seat:{row,i}};mark();coach();};
   }
-  opened();showHelp(own,muster(R.fleet(g),0),row==='flag'?'flag0':row+i);
-  for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');
-  own.querySelector(`[data-seat=${row}][data-i="${i}"]`)?.classList.add('looked');
-  $('#coach').hidden=true;
 }
-// While you look at a ship, those it helps and those that help it.
-function showHelp(zone,units,at){
-  drawLinks(own);drawLinks(foes);
-  drawLinks(zone,units,new Set(linksOf(units).filter(l=>place(l.from)===at||place(l.to)===at).map(linkKey)));
-}
+const purse=()=>$('#sheet .purse')??$('#purse');
+// What it gets from the others, and what it gives them.
 function boosts(list,u){
-  for(const kind of kinds)if((u?.in??[]).filter(l=>l.kind===kind).length>1)list.before(make(`<p class="boost ${kind}">${icon(linkIcon[kind])}<span>Together</span><em>${linkGain({kind,to:u,n:total(u,kind)})}</em></p>`));
-  for(const l of u?.in??[])list.before(make(`<p class="boost ${l.kind}">${icon(linkIcon[l.kind])}<span>${l.kind==='cover'?'Behind':'From'} <b>${nameOf(l.from)}</b></span><em>${linkGain(l)}</em></p>`));
+  const add=(kind,text,gain)=>list.before(make(`<p class="boost ${kind}">${icon(linkIcon[kind])}<span>${text}</span><em>${gain}</em></p>`));
+  for(const kind of kinds){
+    const got=u.in.filter(l=>l.kind===kind),given=u.out.filter(l=>l.kind===kind),names=(l,k)=>[...new Set(l.map(x=>nameOf(x[k])))].join(', ');
+    if(got.length)add(kind,`${kind==='cover'?'Behind':'From'} <b>${names(got,'from')}</b>`,linkGain({kind,to:u,n:total(u,kind)}));
+    if(given.length)add(kind,`${kind==='cover'?'Covers':'Helps'} <b>${names(given,'to')}</b>`,linkGain(given[0])+(given.length>1&&kind!=='medic'?' each':''));
+  }
 }
 function raise(button,c,row,i){
   const kind=c.kind??'flagship';
   if(done(kind,c.level))return;
   const cost=upgradeCost(kind,c.level);
-  if(g.scrap<cost){pop($('#purse'));return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
+  if(g.scrap<cost){pop(purse());return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
   g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');change();openShip(row,i);
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`)?.classList.add('fitted');
   pop($('#sheet h2'));
 }
-function inspectFoe(u,e,row){
-  const el=$('#sheet'),def=cards[u.kind];
-  el.innerHTML=`<div class="panel foe" style="--light:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button>
-    <h2>Enemy ${def.name.toLowerCase()}</h2><p>${row==='flag'&&u.kind==='flagship'?'Destroy it to win.':def.text}</p>
-    <p class="stats">${icon('heart')}<b>${hullOf(u.kind,u.level,u.modules,u.kind==='flagship'?e.hull:1)}</b> ${icon('hit')}<b>${shipStats(u.kind,u.level).dps}/s</b></p>${weakness(muster(e,1).find(x=>x.spec===u)??u)}
-    <div class="fitted-list">${u.modules.map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${fill(cards[m.kind].text,m.kind,m.level).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div></div>`;
-  const units=muster(e,1),me=units.find(x=>x.spec===u);
-  boosts(el.querySelector('.fitted-list'),me);
-  el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();showHelp(foes,units,place(me));
+function inspectFoe(at){
+  const e=R.enemy(g),u=unitAt(at),def=cards[u.kind],s=shipStats(u.kind,u.level);
+  details(at,u,`<p>${u.row==='flag'?'Destroy it to win.':def.text}</p>
+    <p class="stats">${icon('heart')}<b>${u.max}</b> ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>`:`${icon('hit')}<b>${s.dps}/s</b>`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}</p>${weakness(u)}
+    <div class="fitted-list">${(u.spec.modules??[]).map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${fill(cards[m.kind].text,m.kind,m.level).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div>`);
+  boosts($('#sheet .fitted-list'),u);
 }
 
 // ---- the menu, the app and a new beginning --------------------------------
@@ -763,7 +822,7 @@ function advice(){
   const module=list.filter(c=>cards[c.kind].type==='module').sort((a,b)=>fresh.has(b.id)-fresh.has(a.id))[0];
   if(module&&anySocket())return {at:by(module),text:'Tap your new module'};
   if(!g.seen.repair&&R.broken(g).some(c=>c.fix<=g.scrap))return {at:$('#mend'),text:'Tap to repair'};
-  if(g.battle>=1&&!g.seen.upgrade&&g.scrap>=upgradeCost('flagship',g.flag.level))return {at:own.querySelector('[data-seat=flag]'),text:'Tap to upgrade'};
+  if(g.battle>=1&&!g.seen.upgrade&&g.scrap>=upgradeCost('flagship',g.flag.level))return {at:own.querySelector('[data-seat=flag]'),text:picked?'Tap it again':'Tap to upgrade'};
   return {at:$('#go'),text:g.battle?'':'Ready. Attack!'};
 }
 // The free place that gives a new ship the most boosts.
@@ -819,6 +878,7 @@ const starfield=(()=>{
 })();
 async function attack(tap){
   if(busy||finger!==null)return;
+  unpick();
   // The second tap of a double tap on Repair lands where the button was.
   if(tap?.clientX<mended.x&&performance.now()<mended.until)return;
   if(needed()){closeSheet();needShip($('#go'));return;}
@@ -857,7 +917,7 @@ function show(w,record,e){
   const hud=$('#hud');hud.hidden=hud.inert=false;hud.style.setProperty('--foe',e.light);
   hud.querySelector('.foe span').textContent=e.name;
   const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
-  live={w,record,e,at:0,done:false,skipped:false,tags:new Map(),pops:0};
+  live={w,record,e,at:0,t:0,replay:false,done:false,skipped:false,tags:new Map(),pops:0};
   for(const u of record.units){
     if(u.wing||u.row==='flag')continue;
     const el=make(`<div class="tagbar ${u.side?'foe':'me'}"><i class="field"></i><i class="hull"></i></div>`);
@@ -870,9 +930,7 @@ function show(w,record,e){
   ships();
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
   stage3d.onpause=held;stage3d.onfly=flown;stage3d.onsay=following;held(false);flown(false);
-  stage3d.onframe=frame;stage3d.onlost=()=>{if(live&&!live.done){live.done=true;leave();settle(record,e);}
-    // The next battle starts over with a new canvas.
-    stage3d=loading=null;const c=$('#space'),n=c.cloneNode();n.hidden=true;c.replaceWith(n);};
+  stage3d.onframe=frame;stage3d.onlost=()=>{const on=live&&!live.done;if(on)live.done=true;leave();renew();$('#result .again')?.remove();if(on)settle(record,e);};
 }
 // ---- standing still and flying --------------------------------------------
 const touch=matchMedia('(pointer:coarse)').matches;
@@ -886,12 +944,56 @@ function flown(on){
   if(on&&!g.seen.fly){g.seen.fly=true;save();toast(touch?'Drag to look, stick to fly. Double-tap a ship to follow it.':'Drag to look, W A S D to fly, Q and E for down and up. Double-click a ship to follow it.');}
 }
 function following(what,x){toast(what==='speed'?`Speed ${x}`:`Following ${x.f.side?'enemy':'your'} ${cards[x.unit.kind].name.toLowerCase()}`);}
+// ---- the battle once more --------------------------------------------------
+// From the result back into the same battle: any time, any camera.
+const lasts=w=>w.finale+9;
+function replay(){
+  if(!live||!stage3d)return;
+  const hud=$('#hud'),w=live.w,range=$('#reel input');
+  live.replay=true;live.done=false;
+  $('#result').hidden=true;hud.classList.remove('over');hud.classList.add('replay');hud.inert=false;
+  $('#skip').hidden=true;$('#done').hidden=$('#reel').hidden=false;
+  range.max=lasts(w).toFixed(1);
+  $('#reel .falls').innerHTML=live.record.marks.filter(m=>m.dead).map(m=>w.marks[live.record.marks.indexOf(m)]).map(m=>`<i class="${m.u.side?'foe':'me'} ${m.u.row==='flag'?'big':''}" style="left:${100*m.t/lasts(w)}%"></i>`).join('');
+  stage3d.fly(false);stage3d.seek(0);stage3d.hold(false);$('#hold').focus({preventScroll:true});
+}
+const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+let scrub=null;
+function reel(t){
+  const range=$('#reel input'),end=lasts(live.w);
+  if(t>=end&&!stage3d.paused)stage3d.hold(true);
+  if(scrub===null)range.value=t;
+  $('#reel').style.setProperty('--at',Math.min(1,range.value/end));
+  const text=`${clock(+range.value)} / ${clock(end)}`;
+  $('#reel output').textContent=text;range.setAttribute('aria-valuetext',text);
+}
+{
+  const range=$('#reel input');
+  const free=()=>{if(scrub===null)return;const on=scrub;scrub=null;stage3d?.hold(on);};
+  range.addEventListener('pointerdown',()=>{scrub=stage3d.paused;stage3d.hold(true);});
+  range.addEventListener('input',()=>{stage3d.seek(+range.value);});
+  for(const kind of ['pointerup','pointercancel','change','blur'])range.addEventListener(kind,free);
+}
+$('#done').onclick=()=>{
+  if(!live?.replay)return;
+  const w=live.w;
+  stage3d.hold(false);stage3d.fly(false);stage3d.seek(w.finale+5);
+  finish();$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;$('#result .next').focus({preventScroll:true});
+};
+// The outcome stays on the bars.
+function finish(){
+  live.done=true;live.replay=false;
+  for(const f of live.flags)bars(f.el,f.u,f.u.hp,f.u.shield);
+  for(const u of live.record.units)if(u.hp<=0){u.gone=true;const tag=live.tags.get(u);if(tag)tag.el.hidden=true;}
+  ships();plainHud();
+}
+function plainHud(){$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#done').hidden=$('#reel').hidden=true;}
 const fighting=()=>live&&!live.done&&!$('#hud').classList.contains('over');
 addEventListener('keydown',e=>{
   if(!fighting()||e.metaKey||e.altKey||e.ctrlKey)return;
   if(e.code==='Space'){
     if(document.activeElement?.matches('button:focus-visible'))return;
-    e.preventDefault();if(!e.repeat)stage3d.hold(!stage3d.paused);
+    e.preventDefault();if(!e.repeat)toggleHold();
     return;
   }
   if(!e.repeat&&e.code==='KeyC')stage3d.fly(!stage3d.free);
@@ -924,16 +1026,28 @@ function say(html,cls=''){
   while(box.children.length>1)box.lastChild.remove();
   setTimeout(()=>n.remove(),2600);
 }
+// The bars are what the marks up to now have made them. Back in time they
+// begin again.
+function rewind(){
+  live.at=0;live.jumping=true;$('#news').replaceChildren();
+  for(const u of live.record.units){u.gone=false;u.popAt=-9;}
+  for(const f of live.flags)bars(f.el,f.u,f.u.hp0,f.u.shieldMax);
+  for(const [u,tag] of live.tags){tag.el.hidden=false;bars(tag.el,u,u.hp0,u.shieldMax);}
+  ships();
+}
 function frame(t,w,eye){
   if(!live||live.done)return;
   const marks=w.marks;
+  if(live.replay)reel(t);
+  if(t<live.t-1e-6)rewind();
+  live.t=t;
   while(live.at<marks.length&&marks[live.at].t<=t){
     const m=marks[live.at++],u=m.u,quiet=live.jumping;
     const f=live.flags.find(f=>f.u===u),tag=live.tags.get(u);
     if(f){bars(f.el,u,m.hp,m.shield);if(m.dmg&&!quiet){f.el.classList.remove('hurt');void f.el.offsetWidth;f.el.classList.add('hurt');}}
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
-      u.gone=true;ships();if(tag)tag.el.remove();
+      u.gone=true;ships();if(tag)tag.el.hidden=true;
       if(!quiet&&u.row!=='flag')say(u.side?`Enemy ${cards[u.kind].name.toLowerCase()} destroyed`:`Your ${cards[u.kind].name.toLowerCase()} is knocked out`,u.side?'good':'bad');
     }
     // Only a blow worth looking at gets a number. The bars tell the rest.
@@ -956,17 +1070,18 @@ function frame(t,w,eye){
     if(on)tag.el.style.transform=`translate(${V.x}px,${V.y}px) translate(-50%,-100%)`;
   }
   $('#tags').classList.toggle('close',!wide);
+  if(live.replay)return;
   if(t>=w.finale)book(live.record);
   if(t>w.finale+(live.skipped?3.6:4.6)){live.done=true;settle(live.record,live.e);}
 }
 function skip(){
-  if(!live||live.done)return;
+  if(!live||live.done||live.replay)return;
   stage3d.hold(false);
   const w=live.w,t=stage3d.t,to=w.finale-1.6;
   if(t<to-1){live.jumping=true;live.skipped=true;stage3d.seek(to);pop($('#skip'));}
   else{live.done=true;settle(live.record,live.e);}
 }
-function leave(){stage3d?.stop();$('#hud').hidden=true;$('#space').hidden=true;live=null;}
+function leave(){stage3d?.stop();plainHud();$('#hud').hidden=true;$('#space').hidden=true;live=null;}
 
 // ---- what it was worth ----------------------------------------------------
 function tip(e){
@@ -994,7 +1109,8 @@ function together(team){
   const list=Object.entries(team).filter(x=>x[1]>=1);
   return list.length?`<div class="work team"><small>Your synergies added</small><div>${list.map(([k,n])=>`<span class="${k}">${icon(linkIcon[k])}<b>${Math.round(n)}</b>${text[k]}</span>`).join('')}</div></div>`:'';
 }
-const details=html=>`<details><summary>Battle report</summary>${html}</details>`;
+const acts=text=>`<div class="ends">${live?`<button class="again">${icon('loader')}Replay</button>`:''}<button class="next">${text}</button></div>`;
+const more=html=>`<details><summary>Battle report</summary>${html}</details>`;
 // Who came home bent.
 function homecoming({wrecked,damaged,eased}){
   const list=[...wrecked,...damaged],most=4;
@@ -1015,9 +1131,7 @@ function book(record){
 function settle(record,e){
   // Whatever was skipped, the bars end where the battle ended.
   if(live){
-    for(const f of live.flags)bars(f.el,f.u,f.u.hp,f.u.shield);
-    for(const u of record.units)if(u.hp<=0){u.gone=true;live.tags.get(u)?.el.remove();}
-    ships();
+    finish();
   }
   stage3d?.pilot.clear();
   const {won,gain,worn,promoted}=book(record);
@@ -1026,17 +1140,18 @@ function settle(record,e){
   if(won){
     const all=g.battle%campaign.length===0;
     el.className='won';
-    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}${homecoming(worn)}${details(report('Your damage',record.score[0])+together(record.team[0]))}<button class="next">Take your cards</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Take your cards')}</div>`;
     el.querySelector('.next').onclick=()=>gifts();
   }else{
     const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
     el.className='lost';
-    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${homecoming(worn)}<p class="tip">${tip(e)}</p>${details(report('What hit you most',record.score[1]))}<button class="next">Rebuild</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Rebuild')}</div>`;
     el.querySelector('.next').onclick=home;
   }
+  if(live)el.querySelector('.again').onclick=replay;
   el.hidden=false;
   // A finger on its way to another button must not take this one.
-  const next=el.querySelector('.next');next.disabled=true;setTimeout(()=>{next.disabled=false;},650);
+  const both=el.querySelectorAll('.ends button');for(const b of both)b.disabled=true;setTimeout(()=>{for(const b of both)b.disabled=false;},650);
 }
 // Who comes next, so that the pick can answer it.
 function ahead(){
@@ -1093,7 +1208,11 @@ $('#line').onclick=()=>{if(!busy)openWhy();};
 own.addEventListener('pointerleave',()=>{if(previewing)plainLinks();});
 own.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&chosen&&finger===null)preview(e.target.closest('.seat'));});
 $('#skip').onclick=skip;
-$('#hold').onclick=()=>stage3d.hold(!stage3d.paused);
+const toggleHold=()=>{
+  if(live?.replay&&stage3d.paused&&stage3d.t>=lasts(live.w)-.05)stage3d.seek(0);
+  stage3d.hold(!stage3d.paused);
+};
+$('#hold').onclick=toggleHold;
 $('#fly').onclick=()=>stage3d.fly(!stage3d.free);
 // A click must not leave Space tied to the button. Its icon may be gone by now.
 $('#hud').addEventListener('click',e=>{if(e.detail)document.activeElement?.blur();});
@@ -1104,11 +1223,12 @@ function toggleSound(){
 }
 $('#mute').onclick=toggleSound;$('#menu').onclick=()=>{if(!busy)openMenu();};$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
-  if(!$('#sheet').hidden&&!e.target.closest('.panel,.ship,#go,#line,#menu')){closeSheet();coach();}
+  if(!$('#sheet').hidden&&!docked&&!e.target.closest('.panel,.ship,#go,#line,#menu')){closeSheet();coach();}
+  if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
   // A tap beside everything puts the picked card down.
   if(chosen&&finger===null&&!e.target.closest('.seat,.card')){chosen=null;change();}
 });
-addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();}coach();});
+addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
 claim();
 welcome();
