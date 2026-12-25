@@ -747,11 +747,15 @@ g.uid=id;g.seen={map:2};Object.assign(g,{battle:7,best:7,scrap:99,xp:700,gifts:n
 
 
 def dock(width, height, way, b, errors):
-    """Every ship of the interface is drawn from its model, and moves. way: also without a worker, or for one who wants no motion."""
+    """Every ship of the interface is drawn from its model, and moves. way: also without a worker, when the start fails, or for one who wants no motion."""
     small = min(width, height) < 700
     cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, reduced_motion='reduce' if way == 'still' else 'no-preference')
     p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); tap = p.tap if small else p.click
     if way == 'alone': p.add_init_script("window.Worker=class{constructor(){throw new DOMException('no','SecurityError')}}")
+    # The graphics are busy at first, and the worker fails once.
+    if way == 'flaky': p.add_init_script("""let bad=2,calls=0;const get=HTMLCanvasElement.prototype.getContext,post=Worker.prototype.postMessage;
+      HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)&&!this.id&&bad-->0?null:get.call(this,t,...a)};
+      Worker.prototype.postMessage=function(...a){if(calls++===1)throw Error('no');return post.apply(this,a)}""")
     def drawn(q='.vessel'):
         p.wait_for_function("q=>fleetGame.dock&&[...document.querySelectorAll(q)].every(e=>{const k=fleetGame.dock.known.get(e);return k&&(!e.offsetWidth||!k.seen||e.dataset.on)})", arg=q, timeout=20000)
         out = p.evaluate(DRAWN, q); assert out and all(x[1] > .015 for x in out), (width, way, q, out); return out
@@ -787,7 +791,7 @@ if __name__ == '__main__':
                  module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
-                 dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still')])
+                 dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still'), partial(dock, *phone_, 'flaky')])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

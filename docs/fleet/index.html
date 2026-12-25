@@ -42,6 +42,11 @@ header{display:flex;align-items:center;gap:10px;padding:8px 12px 2px;height:48px
 /* Ships are drawn into these by dock.js. The light behind them is a plain
    gradient: a filter would be worked out again for every one of them, every frame. */
 .vessel{display:block;object-fit:contain;background:radial-gradient(closest-side,color-mix(in srgb,var(--light,#86c6f4) 38%,transparent),transparent 92%)}
+.vessel:not([data-on]){background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='%239cc3ee' fill-opacity='.26'%3E%3Cpath d='M48 9h4l5 17v10l8 7v23l-6 6 4 5v11h-9v5h-8v-5h-9V77l4-5-6-6V43l8-7V26z'/%3E%3C/g%3E%3C/svg%3E")!important;animation:await 1.3s ease-in-out infinite alternate}@keyframes await{from{opacity:.45}}
+.vessel[data-side="1"]:not([data-on]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='%239cc3ee' fill-opacity='.26'%3E%3Cpath transform='rotate(180 50 50)' d='M48 9h4l5 17v10l8 7v23l-6 6 4 5v11h-9v5h-8v-5h-9V77l4-5-6-6V43l8-7V26z'/%3E%3C/g%3E%3C/svg%3E")!important}
+.vessel[data-view=card]:not([data-on]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 92 80'%3E%3Cg fill='%239cc3ee' fill-opacity='.26'%3E%3Cpath transform='translate(46 41) rotate(80) scale(.86) translate(-50 -51)' d='M48 9h4l5 17v10l8 7v23l-6 6 4 5v11h-9v5h-8v-5h-9V77l4-5-6-6V43l8-7V26z'/%3E%3C/g%3E%3C/svg%3E")!important}
+.vessel[data-kind=fighters][data-side="0"]:not([data-on]),.vessel[data-kind=bombers][data-side="0"]:not([data-on]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 72'%3E%3Cg fill='%239cc3ee' fill-opacity='.26'%3E%3Cpath d='M48 15l11 18-11 -4-11 4z'/%3E%3Cpath d='M22 39l11 18-11 -4-11 4z'/%3E%3Cpath d='M74 39l11 18-11 -4-11 4z'/%3E%3C/g%3E%3C/svg%3E")!important}
+.vessel[data-kind=fighters][data-side="1"]:not([data-on]),.vessel[data-kind=bombers][data-side="1"]:not([data-on]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 72'%3E%3Cg fill='%239cc3ee' fill-opacity='.26'%3E%3Cpath d='M48 57l11 -18-11 4-11 -4z'/%3E%3Cpath d='M22 33l11 -18-11 4-11 -4z'/%3E%3Cpath d='M74 33l11 -18-11 4-11 -4z'/%3E%3C/g%3E%3C/svg%3E")!important}
 .vessel.late{animation:in .35s}.ship .vessel,.ghost .vessel{pointer-events:none}
 .ship .vessel{position:absolute;left:50%;top:0;height:calc(108% - 17px);width:auto;transform:translate(-50%,-4%) scale(var(--big,1))}
 .ship .vessel.k1{height:calc(94% - 14px);top:6%}.ship .vessel.k2{height:calc(103% - 16px);top:2%}.ship .vessel.k0{height:calc(100% - 40px);top:2%;max-width:100%}
@@ -248,6 +253,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .seat.mended{animation:fit .8s}
 .links{--medic:#a8ffd0}.medic{color:#a8ffd0}.offer .medic{color:#a8ffd0}.panel .boost.medic .i,.work.team span.medic .i,.work.team span.medic b{color:#a8ffd0}
 .aim{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:4;padding:0 7px;border-radius:10px;background:#0f5a38f2;color:#d9ffe9;font-size:13px;font-weight:800;line-height:18px;white-space:nowrap;animation:in .25s;pointer-events:none;box-shadow:0 0 12px #6fe3a5a0}
+[data-seat=wings]>.aim{top:auto;bottom:0}@container (min-height:67px){[data-seat=wings]>.aim{bottom:15px}}
 .aim.bad{background:#7a2316f2;color:#ffe1d8;box-shadow:0 0 12px #ff8a70a0}
 .rival{display:flex;align-items:center;gap:8px;font-size:15px;margin:5px 0!important}.rival .i{font-size:20px}.rival span{flex:1;min-width:0;color:var(--ink)}.rival em{font-style:normal;font-weight:800;white-space:nowrap}.rival.good .i,.rival.good em{color:var(--good)}.rival.bad .i,.rival.bad em{color:#ff9d8f}
 .weak{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0!important}.weak span{color:var(--soft);font-size:14px}.weak i{display:flex;align-items:center;gap:4px;font-style:normal;font-weight:700;font-size:14px;padding:3px 8px;border-radius:9px;background:#0f5a3899;color:#d9ffe9}
@@ -265,7 +271,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .menu .acts button{flex:1}.menu .over{background:#8c2f22!important}
 details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;line-height:34px;list-style-position:inside}
 /* One ship on the whole screen: above to turn around, below to read. */
-#space.dock{z-index:19;inset:0 0 auto;height:47%;opacity:0;transition:opacity .35s;background:#040817}#space.dock.ready{opacity:1}
+#space.dock{z-index:19;inset:0 0 auto;height:47%;opacity:0;transition:opacity .35s;background:#040817}#space.dock.ready{opacity:1;transition:none}
 .docked #yard{visibility:hidden}.docked #coach{display:none}
 #sheet.full{background:none}
 .view{position:absolute;inset:0 0 53%;z-index:-1;background:var(--sky) center/cover #040817;display:grid;place-items:center;transition:opacity .35s}.view.gone3d,.view.old{opacity:0}
@@ -420,6 +426,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=9e7c8891e2"></script>
+<script type="module" src="./fleet.js?v=eb5f35d019"></script>
 </body>
 </html>

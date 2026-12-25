@@ -1557,7 +1557,13 @@ document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hi
 claim();
 welcome();
 // The ships of this screen first.
-const moor=()=>import('./dock.js').then(m=>{ships3d=m.dock(root,{still,onlost:()=>setTimeout(moor,500)});}).catch(console.error);
+// A phone can be out of graphics memory for a while, so it is tried again.
+let patience=500;
+function moor(){
+  let worker=null;try{worker=new Worker(new URL(BERTH,import.meta.url),{type:'module'});}catch{}
+  import('./dock.js').then(m=>{ships3d=m.dock(root,{still,worker,onlost:()=>setTimeout(moor,500)});patience=500;})
+    .catch(e=>{console.error(e);worker?.terminate();setTimeout(moor,patience);patience=Math.min(20000,patience*2);});
+}
 moor();
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
