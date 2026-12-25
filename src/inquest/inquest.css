@@ -17,6 +17,10 @@
 #inquest .back.nudge{animation:inquest-nudge .5s ease-out,inquest-wait 2.2s ease-out .5s infinite}
 @keyframes inquest-wait{0%{box-shadow:0 0 0 0 #cfe6ff80}70%,100%{box-shadow:0 0 0 20px #cfe6ff00}}
 @keyframes inquest-nudge{30%{transform:scale(1.08)}60%{transform:scale(.97)}}
+#inquest .stop{height:52px;min-width:150px;justify-content:center;padding:0 22px;gap:10px;border:1px solid #dceaff66;border-radius:26px;background:#0c1626c7;color:#fff;font-size:1.08rem;font-weight:600;user-select:none;-webkit-user-select:none}
+#inquest .stop:hover{background:#24354dd9}
+#inquest .stop:active{transform:scale(.96)}
+#inquest .stop svg{width:22px;height:22px;fill:currentColor;stroke:none}
 #inquest .when{margin:0;color:var(--soft);font-variant-numeric:tabular-nums}
 #inquest .when strong{color:#fff;font-weight:600}
 #inquest .marks div{position:absolute;left:0;top:0}
@@ -67,7 +71,7 @@
 @media(max-height:600px){#inquest .end .body{display:none}}
 @media(max-height:520px){
   #inquest .goal{top:12px}
-  #inquest footer{gap:8px;padding:40px 20px 12px}#inquest .back{height:52px}#inquest .line{max-width:none;font-size:1.1rem}
+  #inquest footer{gap:8px;padding:40px 20px 12px}#inquest .back{height:52px}#inquest .stop{height:44px}#inquest .line{max-width:none;font-size:1.1rem}
   #inquest .card{padding:14px 20px}#inquest .card h1{margin-bottom:6px;font-size:1.4rem}#inquest .card p{margin-bottom:7px;font-size:1rem}#inquest .card div{margin-top:10px}
   #inquest .intro,#inquest .end{bottom:10px;width:min(560px,60vw)}
   #inquest .found{left:max(var(--pad),env(safe-area-inset-left));bottom:12px;transform:none;width:330px}

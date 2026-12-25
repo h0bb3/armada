@@ -16,12 +16,13 @@ import css from './inquest.css';
 //
 // intro: the ship while it still flies. loss: it dies. after: time runs on until
 // only wreckage is left. rewind: the player holds a button, and time runs back.
-// watch: the last seconds in slow motion, over and over. found: the answer.
+// watch: the last seconds in slow motion, over and over, until the player stops
+// time to look around. found: the answer.
 // film: the chain in the order in which it happened. end.
 export const caseFile=id=>cases[id];
 const paths={
   mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14',
-  full:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',back:'M11 5 3 12l8 7Z M21 5l-8 7 8 7Z',
+  full:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',back:'M11 5 3 12l8 7Z M21 5l-8 7 8 7Z',stop:'M7 5h4v14H7Z M14 5h4v14h-4Z',go:'M7 4l13 8-13 8Z',
   share:'M12 15V3M8 7l4-4 4 4M5 11v9h14v-9'
 };
 const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
@@ -32,6 +33,7 @@ const page=v=>`
 <footer hidden>
   <p class="line" role="status"></p>
   <button class="back">${icon('back')}<span>${ui.back}</span></button>
+  <button class="stop"></button>
   <p class="when"><strong></strong> <span></span></p>
 </footer>
 <div class="card intro"><h1>${ui.title}</h1><p>${ui.why(v)}</p><div><button class="go">${ui.begin}</button><small>${ui.bestSound}</small></div></div>
@@ -51,13 +53,13 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,$=s=>root.querySelector(s);
   let w,ships,names,wrecks,choose,by,noise,n;
   let state='intro',step=0,held=null,t=file.loss.from,clock=0;
-  let key=0,pace=0,pressed=0,laps=0,watched=0,missed=0,misses=0,hinted=false,film=null;
+  let key=0,pace=0,pressed=0,laps=0,watched=0,missed=0,misses=0,hinted=false,film=null,halted=false,picked=false;
   let suspect=null,flash=0,hover=null,said='',saidUntil=0,told='';
   let speed=0,last=t,lastTick=0;
   const mark=ghost(scene),other=ghost(scene),trace=ghost(scene,true);
   // Camera: a point to look at, and a place on a sphere around it.
   const focus=vec(),want=vec(),spot=vec(),spare=vec(),field=vec(),dir=vec(),side=vec(),up=vec(0,1,0);
-  let yaw=0,pitch=0,far=200,wide=250,room=1,zoom=1,spinYaw=0,spinPitch=0,snap=true,lead=null;
+  let yaw=0,pitch=0,far=200,wide=250,room=1,zoom=1,raise=.07,spinYaw=0,spinPitch=0,snap=true,lead=null;
 
   const name=u=>names.get(u),quest=()=>steps[Math.min(step,steps.length-1)],subject=()=>by.get(quest().subject),victim=()=>by.get(file.victim);
   const piece=(u,part)=>wrecks.get(u).find(s=>s.g.id===part);
@@ -89,7 +91,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     held=piece(victim(),steps[0].part);enter(to);
   }
   function enter(to){
-    state=to;said='';told='';key=pace=0;suspect=hover=null;
+    state=to;said='';told='';key=pace=0;suspect=hover=null;halted=picked=false;
     if(to==='after'||to==='rewind')steer(quest(),false);
     if(to==='loss')audio.seek(t);
     if(to==='watch'){laps=watched=missed=0;hinted=false;t=quest().from;audio.seek(t);steer(quest());}
@@ -97,6 +99,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     refresh();
     if(to==='found')$('.found .go').focus({preventScroll:true});
     if(to==='rewind')$('.back').focus({preventScroll:true});
+    if(to==='watch')$('.stop').focus({preventScroll:true});
   }
   const near=y=>{const turn=(y-yaw)%(2*Math.PI);return yaw+(turn>Math.PI?turn-2*Math.PI:turn<-Math.PI?turn+2*Math.PI:turn);};
   // Turn towards the side that the moment can be seen from, the short way.
@@ -106,6 +109,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
   // What the player points at in the slow motion is the answer.
   function answer(c){
     if(state!=='watch'||!c)return;
+    picked=false;
     const q=quest(),v=subject(),u=c.u;
     if(u.id===q.answer&&(q.shard==null||!c.s||c.s.g.id===q.shard)){
       noise.right();enter('found');
@@ -206,9 +210,20 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     root.dataset.state=state;
     for(const [s,on] of [['.intro',state==='intro'],['.found',state==='found'],['.caption',state==='film'],['.end',state==='end'],
       ['footer',state==='loss'||state==='after'||state==='rewind'||state==='watch'],['.goal',state==='rewind'||state==='watch'||state==='found'],
-      ['.back',state==='rewind'],['.when',state==='after'||state==='rewind'||state==='watch']])$(s).hidden=!on;
+      ['.back',state==='rewind'],['.stop',state==='watch'],['.when',state==='after'||state==='rewind'||state==='watch']])$(s).hidden=!on;
     $('.goal').textContent=questions[quest().key].goal(n);
-    told='';guide();
+    told='';halt();guide();
+  }
+  // Stop time in the slow motion, or let it run on from the same moment.
+  function halt(on=halted){
+    if(on!==halted){
+      halted=on;
+      // A name chosen with the keys belongs to the moment it was chosen in.
+      if(picked&&!on){suspect=null;picked=false;said='';}
+      else if(said===ui.look)said='';
+      if(on&&!(said&&clock<saidUntil))say(ui.look,3.5);
+    }
+    const b=$('.stop');b.innerHTML=icon(halted?'go':'stop')+'<span>'+(halted?ui.run:ui.stop)+'</span>';
   }
   // One line of text, for what is on the screen right now.
   function guide(){
@@ -236,7 +251,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
       const q=quest(),r=(hinted||q.key==='helm'||q.lit)&&ring().project(eye);
       if(r&&r.z<1&&Math.hypot((r.x*.5+.5)*innerWidth-x,(.5-r.y*.5)*innerHeight-y)<44){solve();return;}
       const c=target(x,y,slack);
-      if(c)answer(c);else {noise.tick(true);say(ui.nothing,2.6);nudge('.line');}
+      if(c)answer(c);else {noise.tick(true);say(halted?ui.elsewhere:ui.nothing,2.6);nudge('.line');}
     }
     else if(state==='loss'||state==='after'){say(ui.wait,1.6);nudge('.line');}
     else nudge({intro:'.intro .go',rewind:'.back',found:'.found .go',film:'.caption button',end:'.again'}[state]);
@@ -258,6 +273,11 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
       enter('loss');canvas.focus({preventScroll:true});
       if(audio.status()==='off')await sound();
     });
+    // The finger that turned back time is lifted where this button has just appeared.
+    // Only a press that began here counts, or one without a pointer.
+    let armed=false;
+    $('.stop').addEventListener('pointerdown',()=>{armed=true;});
+    go('.stop',e=>{if(armed||!e.detail)halt(!halted);armed=false;});
     go('.found .go',onward);go('.caption button',finish);go('.again',()=>{veil(.8);reset('loss');});
     go('.share',async()=>{
       const url=new URL('./',import.meta.url).href,text=ui.dare(n.victim);
@@ -306,12 +326,16 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
   canvas.addEventListener('pointerleave',()=>{mouse=null;hover=null;});
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(clamp(e.deltaY*(e.deltaMode?18:1),-160,160)*.0011),.3,6);},{passive:false});
   document.addEventListener('contextmenu',e=>e.preventDefault());
-  const other_button=e=>e.target.matches?.('button:not(.back),a');
+  const other_button=e=>e.target.matches?.('button:not(.back,.stop),a');
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(state==='rewind'&&(e.key===' '||e.key==='ArrowLeft'||e.key==='Enter')&&!other_button(e)){e.preventDefault();if(!e.repeat)press(true);}
     else if(state==='watch'&&e.key.startsWith('Arrow')){e.preventDefault();cycle(e.key==='ArrowRight'||e.key==='ArrowUp'?1:-1);}
-    else if(state==='watch'&&(e.key==='Enter'||e.key===' ')&&!other_button(e)){e.preventDefault();if(!e.repeat&&suspect)answer(suspect);}
+    // The space bar may still be down from turning back time. That is no new press.
+    else if(state==='watch'&&(e.key==='Enter'||e.key===' ')&&!other_button(e)){
+      e.preventDefault();if(e.repeat)return;
+      if(e.key==='Enter'&&picked)answer(suspect);else if(e.key===' '||e.target===$('.stop'))halt(!halted);
+    }
   });
   addEventListener('keyup',e=>{if(e.key===' '||e.key==='ArrowLeft'||e.key==='Enter')press(false);});
   addEventListener('blur',()=>press(false));
@@ -385,7 +409,8 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     for(const e of flying())if(e.target===v&&!list.some(h=>h.u===e.gun))list.push({u:e.gun,s:null});
     if(!list.length)return;
     const i=list.findIndex(h=>h.u===suspect?.u),h=list[i<0?(way>0?0:list.length-1):(i+way+list.length)%list.length];
-    suspect={u:h.u,s:h.s};flash=clock+30;noise.tick(true);say('The '+name(h.u)+'? Press Enter.',30);
+    // Time stops, so that the name is still true when the answer is given.
+    suspect={u:h.u,s:h.s};picked=true;flash=Infinity;halt(true);noise.tick(true);say('The '+name(h.u)+'? Press Enter.',Infinity);
   }
 
   // Signs in the picture. A name hangs under its ship, a ring says where to look.
@@ -442,7 +467,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     // The parts of the ordinary controls that the film asks for.
     pause(){},track(){return false;},
     battle(){},begin,
-    get state(){return {state,step,misses,t,laps,hinted,room,held:held&&[held.u.id,held.g.id],suspect:suspect&&suspect.u.id,line:told};},
+    get state(){return {state,step,misses,t,laps,hinted,halted,room,held:held&&[held.u.id,held.g.id],suspect:suspect&&suspect.u.id,line:told};},
     // For tests that play the case without a pointer.
     view(y,p,z=zoom){lead=null;yaw=y;pitch=p;zoom=z;snap=true;},onward,roll,answer:(u,g=null)=>answer({u:by.get(u),s:g==null?null:piece(by.get(u),g)}),solve,
     at(time){t=time;},target(x,y,slack=9){const c=target(x,y,slack);return c&&[c.u.id,c.s?.g.id??null];},
@@ -468,7 +493,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
         t-=pace*dt;
         if(was>held.die&&t<=held.die){veil(.5);noise.wake();}
         if(t<=q.from){press(false);enter('watch');}
-      }else if(state==='watch'){
+      }else if(state==='watch'&&!halted){
         // Slowest at the very moment that settles it.
         t+=dt*q.speed*(1-.62*Math.exp(-(((t-q.at)/.11)**2)));watched+=dt;if(!hinted&&watched>16)hint();
         if(t>=q.to){t=q.from;laps++;snap=true;veil(.3);audio.seek(t);}
@@ -517,7 +542,9 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
       eye.position.copy(focus).addScaledVector(dir,far*room);
       eye.lookAt(focus);
       // The text covers the lower part of the picture.
-      eye.setViewOffset(innerWidth,innerHeight,0,innerHeight*(idle?0:eye.aspect<.8?.07:.05),innerWidth,innerHeight);
+      // On a phone, upright or on its side, the answer comes from below, and would start behind the pause button.
+      raise=lerp(raise,state==='watch'||state==='found'?.13:.07,cutTo?1:1-Math.exp(-dt*3));
+      eye.setViewOffset(innerWidth,innerHeight,0,innerHeight*(idle?0:eye.aspect<.8||innerHeight<520?raise:.05),innerWidth,innerHeight);
       return 'free';
     },
     shade(dt){
