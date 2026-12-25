@@ -22,6 +22,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     ships:[],fighters:[],kills:[],raids:[],highlights:[],collisions:[],wells:[],breachedRanks:new Set(),shards:fragments(seed)};
   // Every sector has its own sky.
   w.sky=record.fleets[1].sky;
+  w.boss=!!record.fleets[1].boss;
   w.departBase=w.finale+99;w.end=w.finale+16;
   w.fleets=record.fleets.map((f,side)=>({side,sign:1-side*2,name:f.name,light:f.light,family:f.family,
     sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25),plan:'game',arrival:'echelon',blackout:Infinity,

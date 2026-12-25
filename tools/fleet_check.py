@@ -690,7 +690,7 @@ def ahead(width, height, b, errors):
 
 JOURNEY = """([n,xp,level])=>{const g=fleetGame.state;let id=0;g.cards=[];const c=(kind)=>{g.cards.push({id:++id,kind,level});return id};
 g.front=[null,{id:c('battleship'),modules:[c('shield'),c('armour')]},{id:c('battleship'),modules:[c('driver')]},null];g.back=[null,{id:c('cruiser'),modules:[c('rail')]},null];g.wings=[null,null];g.uid=id;
-Object.assign(g,{battle:n,best:n,xp,scrap:0,flag:{level,modules:[]},foe:{n,level:.3},gifts:null,records:{fast:99,hit:3,streak:4,run:4},tour:null});g.seen={map:Math.floor(n/5)+1,brain:1,cloak:1,install:1,repair:1,upgrade:1,fly:1,follow:1};fleetGame.state=g}"""
+g.tour={i:Math.floor(n/5),from:n-n%5,fights:0,kills:0,fallen:0,score:{}};Object.assign(g,{battle:n,best:n,xp,scrap:0,flag:{level,modules:[]},foe:{n,level:.3},gifts:null,records:{fast:99,hit:3,streak:4,run:4}});g.seen={map:Math.floor(n/5)+1,brain:1,cloak:1,install:1,repair:1,upgrade:1,fly:1,follow:1};fleetGame.state=g}"""
 HIDDEN = """q=>[...document.querySelectorAll(q)].filter(b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
 return !(r.width&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&h&&(h===b||b.contains(h)))}).map(b=>b.outerHTML.slice(0,90))"""
 
@@ -711,16 +711,16 @@ def journey(width, height, b, errors):
     assert text('#nr') == 'Boss battle' and text('#foe') == 'The Eclipse' and p.locator('#leg .won').count() == 4; shot('boss')
     tap('.where'); p.wait_for_timeout(500); assert 'Ember Gate' in text('.here h2') and 'Beat The Eclipse' in text('.fog') and p.locator('.leg.done').count() == 1
     seen('#map .x,#map .next,#map .here .boss img'); assert p.locator('#map .me').is_visible(); shot('map')
-    assert p.evaluate("[...document.querySelectorAll('.here .stop span')].every(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})"), 'every name is on the screen'
+    assert p.evaluate("[...document.querySelectorAll('.here .stop span')].every(b=>{const r=b.getBoundingClientRect();return r.width>40&&b.scrollWidth<=r.width+1&&r.left>=0&&r.right<=innerWidth})"), 'every name is on the screen'
     p.keyboard.press('Tab'); p.keyboard.press('Escape'); assert p.locator('#map').is_hidden() and p.evaluate("!document.querySelector('#yard').inert")
     tap('#menu'); tap('#sheet .chart'); p.wait_for_selector('#map:not([hidden])'); tap('#map .x'); assert p.locator('#map').is_hidden()
     big = p.evaluate("()=>{const r=q=>document.querySelector(q).getBoundingClientRect().height;return r('.foe [data-seat=flag] img')/r('.foe [data-seat=front] img')}"); assert big > 1.3, ('a boss is large', big)
     battle(p); size = p.evaluate("fleetGame.theatre.world.fleets.map(f=>f.ships.find(u=>u.unit.row==='flag').length)"); assert size[1] > 215 and 160 < size[0] < 180, size
     assert p.evaluate("fleetGame.theatre.world.sky.seed==='ember1'"), 'the sector has its sky'
     outcome(); shot('cleared')
-    assert text('#result h1') == 'Ember Gate cleared' and 'Commodore' in text('#result .rank') and p.locator('#result .feats span').count() and '1battle' in text('.tour'), text('#result')
+    assert text('#result h1') == 'Ember Gate cleared' and 'Captain' in text('#result .rank') and '550 / 550' in text('#result .rank') and p.locator('#result .feats span').count() and '1battle' in text('.tour'), text('#result'); seen('#result .feats span')
     seen('#result .ends button')
-    fill = p.evaluate("document.querySelector('.rank .bar i').offsetWidth/document.querySelector('.rank .bar').offsetWidth"); assert .05 < fill < .5, fill
+    fill = p.evaluate("document.querySelector('.rank .bar i').offsetWidth/document.querySelector('.rank .bar').offsetWidth"); assert fill > .98, ('the old rank is full', fill)
     tap('#result .next'); p.wait_for_selector('#result.promo .next:not([disabled])'); p.wait_for_timeout(1700); shot('promoted'); assert text('#result h1') == 'Commodore'; seen('#result .next,#result li,#result .grown img')
     tap('#result .next'); p.wait_for_selector('.three'); assert 'Next: Frost scouts' in text('.ahead')
     for _ in range(2): p.wait_for_timeout(700); tap('#result .card >> nth=0')
@@ -728,10 +728,13 @@ def journey(width, height, b, errors):
     assert 'Jade Reach' in text('.here h2') and text('.here .stop.now').endswith('Frost scouts'); seen('#map .next,#map .x')
     ashore(p); assert text('#nr') == 'Battle 11' and p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--sky').includes('sky3')")
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.locator('#map').is_hidden(), 'it comes once'
+    # The name of the battle one stands at has room on the map, on both sides of the way.
+    for n in (3, 16):
+        p.evaluate(JOURNEY, [n, 700, 2]); tap('.where'); p.wait_for_timeout(300); assert p.evaluate("(b=>{const r=b.getBoundingClientRect();return r.width>40&&b.scrollWidth<=r.width+1&&r.left>=0})(document.querySelector('.stop.now span'))"), (width, n); tap('#map .x')
     # A lost battle counts too, and a rank with a slot says so.
     p.evaluate(JOURNEY, [6, 845, 1]); p.evaluate("()=>{const g=fleetGame.state;g.foe.level=40;fleetGame.state=g}"); battle(p); outcome(); shot('lost')
     assert text('#result h1') == 'Defeat'; seen('#result .ends button'); tap('#result .next'); p.wait_for_selector('#result.promo .next:not([disabled])'); p.wait_for_timeout(1700)
-    assert text('#result h1') == 'Captain' and '+1 module slot' in text('.promo ul'); seen('#result .next,#result li'); shot('captain'); tap('#result .next'); p.wait_for_selector('#result', state='hidden')
+    assert text('#result h1') == 'Captain' and '+1 flagship module slot' in text('.promo ul'); seen('#result .next,#result li'); shot('captain'); tap('#result .next'); p.wait_for_selector('#result', state='hidden')
     assert p.evaluate("document.querySelectorAll('.own [data-seat=flag] .mods s').length") == 3
     p.close()
 

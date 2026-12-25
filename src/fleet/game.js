@@ -1438,10 +1438,10 @@ function settle(record,e){
   // A finger on its way to another button must not take this one.
   const both=el.querySelectorAll('.ends button');for(const b of both)b.disabled=true;setTimeout(()=>{for(const b of both)b.disabled=false;},650);
 }
-// The bar runs to the end when there is a new rank, and on from there.
+// The bar runs to the end when there is a new rank. The next screen shows it.
 function fillRank(el,was,xp){
   const bar=el.querySelector('.rank'),up=rankOf(xp)>rankOf(was);
-  setTimeout(()=>{bar.style.setProperty('--p',progress(xp));if(up)pop(bar.querySelector('.badge'));},still?0:550);
+  setTimeout(()=>{bar.style.setProperty('--p',up?1:progress(xp));if(up)pop(bar.querySelector('.badge'));},still?0:550);
 }
 // A new rank gets the screen for itself, between the outcome and the cards.
 function promote(from,to,then){

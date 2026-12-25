@@ -13,11 +13,12 @@ export function badge(rank){
     Array.from({length:rank+1},(_,i)=>`<rect x="9" y="${18.2-rank*3.5+i*7}" width="22" height="3.6" rx="1"/>`).join('');
   return `<svg class="badge ${grand?'grand':''}" viewBox="0 0 40 40" aria-hidden="true"><path class="plate" d="M20 1.500L36 7v17c0 7-8 12-16 14.500C12 36 4 31 4 24V7z"/>${inside}</svg>`;
 }
-export const gives=rank=>[`+${tougher}% flagship hull`,'Larger flagship',...(ranks[rank].slot?['+1 module slot on it']:[])];
+export const gives=rank=>[`+${tougher}% flagship hull`,'Larger flagship',...(ranks[rank].slot?['+1 flagship module slot']:[])];
 // The rank with what is missing to the next one. from is where the bar begins.
 export function rankLine(xp,from=xp){
-  const r=rankOf(from),next=ranks[rankOf(xp)+1];
-  return `<div class="rank" style="--p:${rankOf(xp)>r?0:progress(from)}">${badge(rankOf(xp))}<div><p><b>${ranks[rankOf(xp)].name}</b><span>${next?`${xp} / ${next.at}`:`${xp}`}</span></p><div class="bar"><i></i></div></div>${xp>from?`<em>+${xp-from}</em>`:''}</div>`;
+  // A battle that brings a new rank fills the bar of the old one.
+  const r=rankOf(from),at=ranks[r].at,next=ranks[r+1];
+  return `<div class="rank" style="--p:${progress(from)}">${badge(r)}<div><p><b>${ranks[r].name}</b><span>${next?`${Math.min(xp,next.at)-at} / ${next.at-at}`:xp}</span></p><div class="bar"><i></i></div></div>${xp>from?`<em>+${xp-from}</em>`:''}</div>`;
 }
 // The five battles of a sector in a row. n is where the fleet stands.
 export function route(n,at=sectorOf(n),struck=-1){
@@ -53,6 +54,8 @@ export const records=(beaten,whole)=>{
   return list.length?`<div class="feats">${list.map(([t,v,s])=>`<span>${star}<b>${t}${v!==''?` ${v}`:''}</b>${s?`<small>${s}</small>`:''}</span>`).join('')}</div>`:'';
 };
 export const tour=(t,cards)=>{
+  // Only for a sector that was counted from its first battle.
+  if(t.from%legs)return '';
   const best=Object.entries(t.score).sort((a,b)=>b[1]-a[1])[0];
   return `<div class="tour">${[[t.fights,t.fights>1?'battles':'battle'],[t.kills,'ships destroyed'],[t.fallen,t.fallen===1?'ship lost':'ships lost']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>${best?`<p>Best weapon: ${cards[best[0]].name}${cards[best[0]].type==='ship'?' guns':''}</p>`:''}`;
 };

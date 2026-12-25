@@ -21,7 +21,7 @@ export const sectors=[
   {name:'The Black Sun',hue:'#ff6a5e',big:1.42,battles:['Last storm','Silent choir','The Plague','Final wall','The Devourer'],
     sky:{seed:'blacksun',biome:0,colours:[0x33220f,0x1d1410,0xc99a5a,0xffc27a,0x050404,0x1c1512],planet:[.3,.2,-1],sun:[.59,.41,-1],size:.33}}
 ];
-const again=k=>k?' '+['II','III','IV','V','VI','VII','VIII','IX','X'][k-1]??k+1:'';
+const again=k=>k?' '+(['II','III','IV','V','VI','VII','VIII','IX','X'][k-1]??k+1):'';
 export const sectorOf=n=>Math.floor(n/legs);
 export function sector(i){
   const s=sectors[i%sectors.length],lap=again(Math.floor(i/sectors.length));
@@ -48,14 +48,14 @@ export const earned=wins=>100*wins+150*Math.floor(wins/legs);
 
 // The records, and what went on in this sector. Gives what was beaten.
 export function log(g,n,r){
-  const won=r.winner===0,mine=r.units.filter(u=>!u.side&&!u.wing&&u.row!=='flag'),foes=r.units.filter(u=>u.side&&u.hp<=0).length;
+  const won=r.winner===0,mine=r.units.filter(u=>!u.side&&!u.wing&&u.row!=='flag'),foes=r.units.filter(u=>u.side&&!u.wing&&u.hp<=0).length;
   const hit=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg).map(m=>m.dmg)),fallen=mine.filter(u=>u.hp<=0).length,old={...g.records},rec=g.records;
   rec.streak=won?(old.streak??0)+1:0;rec.kills=(old.kills??0)+foes;rec.fights=(old.fights??0)+1;rec.wins=(old.wins??0)+won;
   const beaten=[],best=(key,v,better)=>{if(old[key]===undefined||better(v,old[key])){rec[key]=v;if(old[key]!==undefined&&n>1)beaten.push({key,v,was:old[key]});}};
   if(won)best('fast',Math.round(r.t*10)/10,(a,b)=>a<b);
   if(hit)best('hit',hit,(a,b)=>a>b);
   if(won)best('run',rec.streak,(a,b)=>a>b&&a>2);
-  const s=g.tour?.i===sectorOf(n)?g.tour:g.tour={i:sectorOf(n),fights:0,kills:0,fallen:0,score:{}};
+  const s=g.tour?.i===sectorOf(n)?g.tour:g.tour={i:sectorOf(n),from:n,fights:0,kills:0,fallen:0,score:{}};
   s.fights++;s.kills+=foes;s.fallen+=fallen;
   for(const [k,v] of Object.entries(r.score[0]))s.score[k]=Math.round((s.score[k]??0)+v);
   return {beaten,whole:won&&mine.length>0&&!fallen};

@@ -258,7 +258,8 @@ function chooseEscort(w,side,start,end){
 // get a cut of their own.
 function gameTimeline(w,rand){
   const begin=w.firstShot+.6,endStart=Math.max(begin+1,w.finale-2.6);
-  const segments=[{start:0,end:begin,shot:'jump',side:0}],cuts=[];
+  // A boss makes an entrance before the view of the whole field.
+  const segments=w.boss?[{start:0,end:2.2,to:begin,shot:'jump',side:0},{start:2.2,end:5.9,shot:'boss',side:1},{start:5.9,end:begin,from:0,to:begin,shot:'jump',side:0}]:[{start:0,end:begin,shot:'jump',side:0}],cuts=[];
   for(const well of w.wells)if(well.weapon)cuts.push({start:well.t-2.2,end:well.t+4.4,shot:'gravity',side:well.source.f.side});
   for(const u of w.kills)if(u.rank<3&&u.rank>0)cuts.push({start:u.die-1.7,end:u.die+2.2,shot:'loss',side:u.f.side,ship:u});
   // Your repair ship at work, close up, once or twice in a battle.
@@ -800,7 +801,7 @@ export function director(w) {
       fov=49+narrow*16;roll=.05-.12*x;mode='departure';
     }else if((shot==='jump'||shot==='line')&&!kill&&!anomaly){
       // Your ships below, theirs above, as on the fleet screen.
-      const s=fleet.sign,x=shot==='jump'?smoothstep(t,.4,seg.end):u,turn=seg.turn??0;
+      const s=fleet.sign,x=shot==='jump'?smoothstep(t,.4,seg.to??seg.end):u,turn=seg.turn??0;
       const side=turn%2?-1:1;
       if(shot==='jump'){
         // From low behind the flagship up to the view of the whole field.
@@ -822,6 +823,11 @@ export function director(w) {
         }
       }
       mode='line';
+    }else if(shot==='boss'&&!kill&&!anomaly){
+      // From below its bow, with the whole of it above the ships in front.
+      onHull(flagship,1.05-.2*u+.5*narrow,-.3+.12*u,.62+.55*narrow-.1*u,p);
+      onHull(flagship,.02,.01,0,look);
+      fov=47+15*narrow;roll=-.05+.05*u;mode='boss';
     }else if(shot==='weld'&&!kill&&!anomaly){
       // Over the medic's shoulder, so that the beams lead to the ship they mend.
       const {from,to,t:lit}=seg.weld,x=clamp((t-lit+.5)/3.8,0,1),away=other.copy(from.pos).sub(to.pos),gap=away.length();

@@ -368,6 +368,7 @@ test('the sectors, the ranks and the records lead somewhere',()=>{
   assert.ok(ranks.every((r,i)=>!i||r.at>ranks[i-1].at));
   const h=R.fresh();assert.equal(R.sockets(h,h.flag),2);h.xp=ranks.find(r=>r.slot).at;assert.equal(R.sockets(h,h.flag),3);assert.ok(R.fleet(h).hull>1);
   assert.ok(fame(3,false,{left:1})>0&&fame(3,true)>fame(3,false,{left:0})&&fame(4,true)>fame(3,true));
+  assert.ok([5,59,66,99].every(i=>{const s=sector(i);return ![s.title,...s.battles].join().includes('undefined');}));
   // A fleet from before there were ranks gets what its battles are worth.
   const old=player(12);delete old.xp;delete old.records;R.mend(old);
   assert.equal(old.xp,earned(12));assert.ok(rankOf(old.xp)>2);
