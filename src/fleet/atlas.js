@@ -83,10 +83,12 @@ export function show(el,g,ui){
   let round=0;
   function ask(){
     const run=++round,list=[...cells.querySelectorAll('.hex.open.held')];ui.forget();
+    // An old number is worse than none, as after a repair.
+    for(const b of list){const c=b.querySelector('.chance');if(c&&!pending&&!known.has(key(M.now(g),M.guardOf(g,+b.dataset.i)))){c.textContent='…';delete c.dataset.mood;}}
     const next=()=>{
       const b=list.shift();if(!b||run!==round||el.hidden)return;
       const f=M.now(g);
-      setTimeout(()=>{if(run!==round||el.hidden)return;
+      setTimeout(()=>{if(run!==round||el.hidden||g.map!==m)return;
         chance(f,M.guardOf(g,+b.dataset.i),p=>{const c=b.querySelector('.chance');if(c){c.textContent=p<0?'!':percent(p);c.dataset.mood=mood(p);}marks();next();});},0);
     };
     if(!pending)next();marks();
@@ -104,6 +106,8 @@ export function show(el,g,ui){
   const face=f=>{const e=R.met(f);return vessel('flagship',{side:1,family:e.family,light:e.light});};
   const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text?`<span>${text}</span>`:''}</div></div>`;
   const chips=()=>many&&M.manned(g).length>1?`<div class="from">${M.manned(g).map(f=>`<button data-f="${f}" aria-pressed="${f===M.now(g)}">${vessel(f?'cruiser':'flagship')}Fleet ${f+1}<small data-chance="${f}">…</small></button>`).join('')}</div>`:'';
+  // Why a system falls: this fleet leaves it, or nobody was there.
+  const gone=l=>!l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${M.guards(g,l[0].to).includes(M.now(g))?' when you leave it':'. Nobody is there'}`);
   function panel(){
     let html,go=null,act,extra='';
     for(const b of cells.querySelectorAll('.hex'))b.classList.toggle('on',+b.dataset.i===sel);
@@ -113,14 +117,14 @@ export function show(el,g,ui){
       html=ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',M.now(g))+flat(`${many?`Fleet ${M.now(g)+1}`:'Your fleet'} is there to meet them`);
       extra='<button class="quick">Just the result</button>';go='Defend';act=()=>ui.fight();
     }else if(m.joined&&sel===null){
-      html=ask1(vessel('cruiser'),`Fleet ${m.joined} joins you`,'One can guard while another attacks. It took ships from your hand, and brings 4 command.');
+      html=ask1(vessel('cruiser'),`Fleet ${m.joined} joins you`,M.crew(g,m.joined-1).length?'One can guard while another attacks. It took ships from your hand, and brings 4 command.':'It brings 4 command but has no ships yet. Give it some, and it can guard while another attacks.');
       extra=`<button class="other">See fleet ${m.joined}</button>`;go='OK';act=()=>{delete m.joined;ui.save();panel();};
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
-      html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next attack. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
+      html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
+        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,`Each system you hold makes the boss weaker. ${spare?`First, place your ${spare===1?'new card':`${spare} new cards`}.`:'Tap one next to yours.'}`)
         :spare?ask1(icon('cardgift'),`${spare} ${spare===1?'card':'cards'} to place`,'Your chances grow when they are in the fleet.')
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
-        :M.mine(m).length<3?ask1(icon('fly'),`Take ${s.boss}`,'Tap a system next to yours. Each one you hold makes the boss weaker.')
         :ask1(icon('fly'),'Where to?','Tap a system next to yours.');
     }else{
       const c=at(sel),t=places[c.kind],pays=`+${M.pay(c)} scrap a battle`;
@@ -129,6 +133,8 @@ export function show(el,g,ui){
         const perk=c.kind==='yard'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'battle':'battles'}`):'';
         if(r){
           html=ask1(face(r.foe),`Raiders strike ${c.name} next`,'',M.now(g))+chips()+(here.length?good(`${many?`Fleet ${here[0]+1}`:'Your fleet'} is there`):bad(`Nobody is there. ${s.boss} would grow to ${strength([],[sel])}`));
+          // To wait for one is to let the others do as they please.
+          if(now)html+=gone(m.raids.filter(x=>x!==r&&!M.guards(g,x.to).length));
           if(now){go='Wait for them';act=()=>{M.wait(g);ui.save();ui.again();};}
           else{go='Fly here <small>free</small>';act=()=>{M.move(g,sel);ui.sound('power');ui.save();tiles();panel();};}
         }else{
@@ -144,8 +150,8 @@ export function show(el,g,ui){
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(c.kind==='boss')html+=good('Win here and the sector is yours');
         else html+=good(`${!f||f.plain?'':c.kind==='elite'?'Better cards, ':'New cards, '}${pays}`)+(after===strength()?'':(M.might(m,[sel],lost.map(r=>r.to))<M.might(m)?good:bad)(`${s.boss} ${strength()} → ${after}`));
-        if(stops)html+=good(`Stops the raid on ${at(stops.to).name}`);
-        for(const r of lost)html+=bad(`${at(r.to).name} falls. Nobody is there`);
+        if(stops)html+=good(`${f?'A win stops':'Stops'} the raid on ${at(stops.to).name}`);
+        html+=gone(lost);
         go=f?'Attack':'Fly there <small>one turn</small>';
         act=()=>{
           if(f){M.aim(g,sel);ui.save();return ui.fight();}
