@@ -752,6 +752,7 @@ def dock(width, height, way, b, errors):
     cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, reduced_motion='reduce' if way == 'still' else 'no-preference')
     p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); tap = p.tap if small else p.click
     if way == 'alone': p.add_init_script("window.Worker=class{constructor(){throw new DOMException('no','SecurityError')}}")
+    if way == 'blocked': p.route('**/*berth-*.js*', lambda r: r.abort())
     # The graphics are busy at first, and the worker fails once.
     if way == 'flaky': p.add_init_script("""let bad=2,calls=0;const get=HTMLCanvasElement.prototype.getContext,post=Worker.prototype.postMessage;
       HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)&&!this.id&&bad-->0?null:get.call(this,t,...a)};
@@ -791,7 +792,7 @@ if __name__ == '__main__':
                  module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
-                 dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still'), partial(dock, *phone_, 'flaky')])
+                 dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still'), partial(dock, *phone_, 'flaky'), partial(dock, *phone_, 'blocked'), partial(dock, *desk_, 'blocked')])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

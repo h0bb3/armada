@@ -1560,7 +1560,8 @@ welcome();
 // A phone can be out of graphics memory for a while, so it is tried again.
 let patience=500;
 function moor(){
-  let worker=null;try{worker=new Worker(new URL(BERTH,import.meta.url),{type:'module'});}catch{}
+  // It can fail before the dock is here to hear of it.
+  let worker=null;try{worker=new Worker(new URL(BERTH,import.meta.url),{type:'module'});worker.onerror=()=>{worker=null;};}catch{}
   import('./dock.js').then(m=>{ships3d=m.dock(root,{still,worker,onlost:()=>setTimeout(moor,500)});patience=500;})
     .catch(e=>{console.error(e);worker?.terminate();setTimeout(moor,patience);patience=Math.min(20000,patience*2);});
 }
