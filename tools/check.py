@@ -24,7 +24,7 @@ def stats(p):return p.evaluate('armada.stats')
 def audio_contexts(p):
     audio=[]
     cdp=p.context.new_cdp_session(p)
-    cdp.on('WebAudio.contextCreated',audio.append)
+    cdp.on('WebAudio.contextCreated',lambda e:audio.append(e))
     cdp.send('WebAudio.enable')
     return audio
 

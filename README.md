@@ -59,6 +59,8 @@ A wreck comes apart where its plating really ends. The game works out which plat
 
 The largest ships are too large to pop. The hull swells, the sections let go one after the other from the blast outwards, gather way slowly and stay bent. See [a metal ship](https://h0bb3.github.io/armada/?seed=5-0011&t=149), [a grown one](https://h0bb3.github.io/armada/?seed=5-0003&t=155) and [one of glass](https://h0bb3.github.io/armada/?seed=5-0005&t=147). Ships half as long go the same way, only faster, as [this one](https://h0bb3.github.io/armada/?seed=6-0014&t=121). The method comes from [Deform Lab](https://h0bb3.github.io/deform-lab/).
 
+Bands of plating hold on across each break until the gap is too wide, then snap and curl back on one side. Gas and torn plates blow out of the cuts, and the edges glow only where the hull burned and are dark after about three seconds. Watch [this flagship](https://h0bb3.github.io/armada/?seed=5-0011&t=152) for all of it (`src/tatters.js`).
+
 Each fleet also brings one or two heavy weapons to suit its hulls. Their mix, timing and targets come from the seed.
 
 | Weapon | Fleet | Look for |
