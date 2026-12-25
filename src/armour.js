@@ -3,6 +3,7 @@ import {vec,random} from './world.js';
 import {noiseCode} from './sky.js';
 import {openingTime} from './breach.js';
 import {bendCode} from './bend.js';
+import {heatCode,glowCode} from './tatters.js';
 import {realHead,realBody,realLamp,realVertex} from './realism.js';
 
 // Tileable painted alloy. The atlas stores panel height, metal brightness,
@@ -70,6 +71,7 @@ varying vec4 cut;
 varying vec3 breachInfo;
 varying float internalFace,lip;
 ${bendCode}
+${heatCode}
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
@@ -105,8 +107,15 @@ void main(){
     }
     float age=wreck-fract(shift.w);
     bool heavy=hitB.w>=0.;
+    // Where it burned, and the time since the plating here let go.
+    scarsB=vec4(age,1.,0.,0.);
+    ivec2 row=ivec2(tile.x/2*3,int(heavy?hitB.w:-2.-hitB.w));
+    vec4 crook=vec4(0.),seat=vec4(0.);
+    if(hitB.w!=-1.){
+      crook=texelFetch(bends,row,0);seat=texelFetch(bends,row+ivec2(1,0),0);
+      scarsB=vec4(wreck-crook.w,burnt(position,hitA.xyz,texelFetch(bends,row+ivec2(2,0),0)),0.,0.);
+    }
     if(heavy){
-      vec4 crook=texelFetch(bends,ivec2(tile.x,int(hitB.w)),0),seat=texelFetch(bends,ivec2(tile.x+1,int(hitB.w)),0);
       // Three points of the surface give its new slope.
       vec3 side=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.))),up=cross(n,side);
       p=deform(position,wreck,crook,seat);
@@ -134,7 +143,7 @@ void main(){
   vWorld=world.xyz;
   gl_Position=projectionMatrix*viewMatrix*world;
 }`;
-const fragmentShader=noiseCode+`
+const fragmentShader=noiseCode+glowCode+`
 varying vec2 vent;
 varying vec4 scarsA,scarsB;
 varying float internalFace,lip;
@@ -269,7 +278,9 @@ void main(){
       float vein=.5+.5*sin(dot(vLocal,vec3(117.,82.,62.))+3.1*plate.g);
       float edgeHeat=pow(rimHeat,7.)*(.11+hot*3.84);
       float cavities=internalFace*(.021+.69*hot*hot);
-      float heat=(edgeHeat+cavities)*(.21+vein*vein)*exp(-damage*.34);
+      // Hot only where it burned, and dark again after some three seconds.
+      float burned=clamp(scarsB.y*1.25+(hot-.5)*.35*step(.02,scarsB.y),0.,1.);
+      float heat=(edgeHeat+cavities)*(.21+vein*vein)*burned*glow(scarsB.x);
       color*=1.-.61*max(internalFace,rimHeat);
       color+=vec3(2.47,.26,.014)*heat+vec3(.39,.27,.078)*heat*heat;
     }else if(shadowed){

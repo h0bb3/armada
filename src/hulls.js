@@ -10,7 +10,7 @@ import {fitThrusters} from './helm.js';
 import {fitJets} from './nozzles.js';
 
 const palette=new Map();
-const pigment=hex=>{
+export const pigment=hex=>{
   if(hex.isColor)return hex;
   if(!palette.has(hex))palette.set(hex,new T.Color(hex));
   return palette.get(hex);

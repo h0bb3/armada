@@ -60,7 +60,7 @@ function cutNormal(id,bit,slope){
 }
 // Sample both sides of each sawn edge at the same intervals. Only vertices
 // on an exposed seam will move. Recess the cap behind a lip of torn armour.
-function rim(yard,face,id){
+function rim(yard,face,id,mat){
   const cap=face.interior;
   if(!cap&&!face.some((p,i)=>p.seam&face[(i+1)%face.length].seam))return face;
   const center=v(),points=[center];
@@ -70,7 +70,7 @@ function rim(yard,face,id){
     if(!bit)continue;
     const length=a.distanceTo(b);
     if(!cap&&length>.009){
-      yard.edges.push({a,b,id,bit,normal:cutNormal(id,bit,yard.layout.slope)});
+      yard.edges.push({a,b,id,bit,color:mat,normal:cutNormal(id,bit,yard.layout.slope)});
     }
     const n=Math.ceil(length/yard.pitch);
     for(let j=1;j<n;j++){
@@ -140,7 +140,7 @@ export function partition(yard,faces,mat,stations){
   const {cuts,width,top,slope}=yard.layout;
   const along=p=>fore(p)+slope*p.y-.14*p.z;
   function emit(list,id){
-    for(const face of list)yard.poly(rim(yard,face,id),face.interior?0x29272a:mat,id,face.interior);
+    for(const face of list)yard.poly(rim(yard,face,id,mat),face.interior?0x29272a:mat,id,face.interior);
   }
   // Keep small fittings intact and bolted to their parent plate.
   if(stations.length===2&&stations[1][0]-stations[0][0]<.061&&stations[0][3]<.048&&stations[0][4]<.066){

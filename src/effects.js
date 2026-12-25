@@ -302,6 +302,60 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       }
     }
   }
+  // The rooms behind a cut empty into space. A thin hiss through the cracks
+  // before the section lets go, then a jet that dies as the pressure falls,
+  // and puffs, plates and sparks that keep the way they left with.
+  const breath=new T.Color(.5,.53,.57),dust=new T.Color(.3,.25,.2),gust=new T.Color(),side=vec(),there=vec();
+  const outflow=2.6,lasting=3.4;
+  function leak(u,s,age,low){
+    const L=u.length,dt=age-s.start;
+    if(dt<-.4||dt>16||s.a.dead||removed(u,s.root,u.die+Math.min(age,s.start)))return;
+    if(!bounds.visible(u.pos,L*(1+.12*Math.max(0,dt))))return;
+    if(dt<outflow+lasting){
+      carried(u,s.a,s.root,age,nozzle);
+      if(!s.c.dead)nozzle.lerp(carried(u,s.c,s.mate,age,there),.5);
+      nozzle.multiplyScalar(L).applyQuaternion(u.rot).add(u.pos);
+      jet.copy(s.out).addScaledVector(s.dir,.25*(s.seed%3-1)).applyQuaternion(s.a.q).applyQuaternion(u.rot).normalize();
+      side.copy(s.along).applyQuaternion(s.a.q).applyQuaternion(u.rot);
+      gust.copy(breath).lerp(dust,.75*s.hot);
+      const press=dt<0?.35*(1+dt/.4):Math.exp(-1.25*dt),n=low?2:4;
+      if(press>.03)for(let i=0;i<n;i++){
+        const d=shards[(s.seed+i)%shards.length],k=(i+.5)/n*2-1,flick=.8+.2*Math.sin(age*(37+i*5)+s.seed+i*2);
+        a.copy(nozzle).addScaledVector(side,k*s.reach*L*(dt<0?1:.8));
+        v.copy(jet).addScaledVector(d.dir,.4);
+        b.copy(a).addScaledVector(v,L*(.07+.2*s.power*press)*flick*(dt<0?.5:1));
+        line(a,b,L*(dt<0?.003:.008+.024*Math.min(1,dt*2)*s.power),gust,2.6*press*flick*s.power,dt<0?2.1:2.14);
+      }
+      // Each puff leaves at its own moment, with the pressure of that moment.
+      const puffs=low?7:15,each=outflow/puffs;
+      for(let j=0;j<puffs;j++){
+        const d=shards[(s.seed+j*7)%shards.length],born=(j+d.delay)*each,sec=dt-born,life=lasting*(.4+.7*d.delay);
+        if(sec<=0||sec>life)continue;
+        // A train down one line, slower and thinner car by car.
+        const push=Math.exp(-.8*born)*s.power;
+        a.copy(nozzle).addScaledVector(side,d.dir.x*.8*s.reach*L)
+          .addScaledVector(jet,L*sec*(.035+.15*push)).addScaledVector(d.dir,L*sec*.026);
+        dot(a,L*(.007+sec*(.008+.024*push)),gust,.7+.7*push,7,Math.min(.99,sec/life),d.spin);
+      }
+      if(s.hot>.25&&dt>0&&dt<2.6)for(let i=0;i<(low?4:9);i++){
+        const d=shards[(s.seed+i*5+3)%shards.length],sec=dt-d.delay*1.6;
+        if(sec<=0||sec>1.1)continue;
+        const glow=(1-sec/1.1)**2;
+        v.copy(jet).multiplyScalar(.2).add(d.dir);
+        a.copy(nozzle).addScaledVector(v,L*.3*sec*d.power);b.copy(a).addScaledVector(v,-L*.014);
+        line(a,b,L*.0009,i%3?gold:white,4*glow*s.hot,1);
+      }
+    }
+    // Torn plates from inside, still tumbling long after the gas is gone.
+    if(dt<=0)return;
+    transform(u,s.root,origin);
+    for(let i=0;i<(low?1:3);i++){
+      const d=shards[(s.seed+i*11+5)%shards.length];
+      v.copy(s.out).multiplyScalar(.3+.25*s.power).add(d.dir).applyQuaternion(u.rot);
+      if(!fragmentPosition(a,w.wells,u.die+age,u.die+s.start,origin,v,L*.085,1,d.spin))continue;
+      fragment(a,d,dt,L*.0024*d.power*(1-smoothstep(dt,12,16)),true);
+    }
+  }
   const shockwave={p:vec(),radius:0,age:0};
   function tearApart(u,age,low){
     const L=u.length,{parts,core,source:focus,energy}=u.breakup;
@@ -420,6 +474,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     const radius=L*(large?.34:2.35);
     const power=(1-f)**(2/veil);
     if(large)splinters(u,age);
+    if(u.breakup?.leaks)for(const s of u.breakup.leaks)leak(u,s,age,low);
     if(large&&time<7.4)tearApart(u,time,low);
     if(large&&time<4.2)rupture(u,time,radius,low);
     if(u.rank===4&&time<3.8){
