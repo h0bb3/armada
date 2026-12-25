@@ -27,6 +27,7 @@ const p={
   trade:'<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
   event:'<path d="M8 9c0-3 2-4.500 4.300-4.500S16.500 6 16.500 8.500c0 3-4.300 3.300-4.300 6.500M12.200 19v.500"/>',
   boss:'<path d="M4 18L3 7l5 4 4-7 4 7 5-4-1 11z"/>',
+  note:'<circle cx="7" cy="18" r="2.500"/><circle cx="17" cy="16" r="2.500"/><path d="M9.500 18V6l10-2v12"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   more:'<path d="M9 6l6 6-6 6"/>',
   install:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',

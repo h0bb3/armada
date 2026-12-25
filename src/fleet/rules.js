@@ -8,7 +8,7 @@ import {placeAt,heading,open,isFight} from './way.js';
 export const seats={front:4,back:3,wings:2};
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
 export function fresh(){
-  const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,steps:legs,
+  const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null]};
   give(g,'destroyer');
   return g;
@@ -189,7 +189,7 @@ export function mend(g){
   if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.foe;delete g.way;delete g.tour;if(g.seen.map)delete g.seen.map;}
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
-  g.records??={};
+  g.records??={};g.music??=true;
   modules(g.flag,flagSlots(g));
   let left=command(g);
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){

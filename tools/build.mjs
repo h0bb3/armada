@@ -12,7 +12,7 @@ const {outputFiles}=await build({entryPoints:{fleet:'src/fleet/game.js'},bundle:
 const revision=code=>createHash('sha256').update(code).digest('hex').slice(0,10);
 let total=0;const names={};
 for(const f of [...berth,...outputFiles]){const name=f.path.split('/').pop();writeFileSync(`${out}/${name}`,f.contents);total+=f.contents.length;names[name]=revision(f.contents);}
-if(existsSync('src/fleet/art'))cpSync('src/fleet/art',`${out}/art`,{recursive:true});
+for(const kind of ['art','music'])if(existsSync('src/fleet/'+kind))cpSync('src/fleet/'+kind,`${out}/${kind}`,{recursive:true});
 writeFileSync(`${out}/three-license.txt`,readFileSync('node_modules/three/LICENSE'));
 writeFileSync(`${out}/index.html`,readFileSync('src/fleet/index.html','utf8')
   .replace('/* STYLE */',()=>readFileSync('src/fleet/fleet.css','utf8')).replace('REVISION',names['fleet.js']));

@@ -8,6 +8,7 @@ import {sector,sectorOf,legs,isBoss,ranks,rankOf,progress,sizeAt,hullAt,fame,log
 import {route,chart,places,promotion,rankLine,records,tour} from './journey.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
+import {soundtrack} from './music.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
 const root=document.getElementById('fleet');
@@ -51,6 +52,11 @@ async function claim(){
 
 // Only what is done to the fleet is heard, never a tap that just looks around.
 // The recordings are the battle's own and arrive with its engine.
+const music=soundtrack();
+// Which piece belongs to the screen. No browser plays before the first touch.
+let touched=false;
+function tune(name=busy?null:'yard',how){if(!g.music)music.stop();else if(touched&&name)music.play(name,how);}
+for(const type of ['pointerup','keydown'])addEventListener(type,()=>{if(touched)return;touched=true;tune();},{capture:true});
 const sound=name=>{if(g.sound)stage3d?.sounds.play(name);};
 
 // ---- the fleet screen -----------------------------------------------------
@@ -453,7 +459,7 @@ function drawTop(){
   $('.where').setAttribute('aria-label',`${what}. ${s.title}, step ${g.battle%legs+1} of ${legs}. Open the map`);
   root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);root.style.setProperty('--hue',s.hue);
   $('#purse b').textContent=g.scrap;
-  $('#mute').innerHTML=icon(g.sound?'sound':'mute');$('#mute').setAttribute('aria-label',g.sound?'Sound on':'Sound off');
+  {const on=g.sound||g.music;$('#mute').innerHTML=icon(on?'sound':'mute');$('#mute').setAttribute('aria-label',on?'Sound on':'Sound off');}
   drawInstall();
   const c=$('#command b'),less=$('#command em'),v=`${R.used(g)}/${R.command(g)}`,saved=R.saved(g);
   if(c.textContent!==v){c.textContent=v;pop($('#command'));}
@@ -990,10 +996,12 @@ function openMenu(){
   el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(sectorOf(g.battle)).title}</h2>
     ${route(g.battle)}${rankLine(g.xp)}
     <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>Step ${g.battle%legs+1} of ${legs}</em></button>
-    <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound</b></span><em>${g.sound?'On':'Off'}</em></button>
+    <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
+    <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     <button class="line again">${icon('loader')}<span><b>New game</b></span></button></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
+  el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
   el.querySelector('.chart').onclick=()=>{closeSheet();openMap();};
   if(installer)el.querySelector('.get').onclick=install;
   el.querySelector('.again').onclick=askAgain;
@@ -1008,7 +1016,7 @@ function askAgain(){
   // It comes up under the finger that asked for it.
   const over=el.querySelector('.over');over.disabled=true;setTimeout(()=>{over.disabled=false;},650);
   over.onclick=()=>{
-    g={...R.fresh(),sound:g.sound};g.seen.install=true;
+    g={...R.fresh(),sound:g.sound,music:g.music};g.seen.install=true;
     fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();
   };
   opened();
@@ -1101,6 +1109,7 @@ async function attack(tap){
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true});
   const j=$('#jump');j.querySelector('small').textContent=e.boss?`Boss of ${sector(sectorOf(g.battle)).title}`:label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
+  music.heat(0);tune(e.boss?'boss':'battle');if(g.music)['win','lose'].forEach(music.ready);
   const bar=j.querySelector('.load i');bar.style.transform='scaleX(.04)';
   j.hidden=false;starfield.run(true);$('#yard').classList.add('leaving');
   const t0=performance.now();
@@ -1149,7 +1158,7 @@ function show(w,record,e){
 const touch=matchMedia('(pointer:coarse)').matches;
 function held(on){
   const b=$('#hold');b.innerHTML=icon(on?'play':'pause');b.setAttribute('aria-label',on?'Play':'Pause');
-  b.classList.toggle('on',on);$('#hud').classList.toggle('held',on);
+  b.classList.toggle('on',on);$('#hud').classList.toggle('held',on);music.duck(on);
 }
 function flown(on){
   const b=$('#fly');b.innerHTML=icon(on?'camera':'fly')+(on?'Auto':'Fly');b.setAttribute('aria-label',on?'Back to the automatic camera':'Fly the camera yourself');
@@ -1223,6 +1232,7 @@ function replay(){
     $('#reel .falls').insertAdjacentHTML('beforeend',`<b style="left:${100*tear.t/lasts(w)}%"></b>`);
     b.innerHTML=`<i></i>First tear <span>${clock(tear.t)}</span>`;b.setAttribute('aria-label',`Jump to the first tear, at ${clock(tear.t)}`);
   }
+  tune(live.e.boss?'boss':'battle');
   stage3d.fly(false);stage3d.seek(0);stage3d.hold(false);$('#hold').focus({preventScroll:true});
 }
 // It stops there, with the camera on the ship that breaks.
@@ -1254,7 +1264,7 @@ $('#done').onclick=()=>{
   if(!live?.replay)return;
   hush();const w=live.w;
   stage3d.hold(false);stage3d.fly(false);stage3d.seek(w.finale+5);
-  finish();$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;$('#result .next').focus({preventScroll:true});
+  finish();tune('yard');$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;$('#result .next').focus({preventScroll:true});
 };
 // The outcome stays on the bars.
 function finish(){
@@ -1311,7 +1321,7 @@ function say(html,cls=''){
 // begin again.
 function rewind(){
   live.at=0;live.jumping=true;$('#news').replaceChildren();
-  for(const u of live.record.units){u.gone=false;u.popAt=-9;}
+  for(const u of live.record.units){u.gone=false;u.popAt=-9;u.at=1;}
   for(const f of live.flags)bars(f.el,f.u,f.u.hp0,f.u.shieldMax);
   for(const [u,tag] of live.tags){tag.el.hidden=false;bars(tag.el,u,u.hp0,u.shieldMax);}
   ships();
@@ -1325,7 +1335,7 @@ function frame(t,w,eye){
   while(live.at<marks.length&&marks[live.at].t<=t){
     const m=marks[live.at++],u=m.u,quiet=live.jumping;
     const f=live.flags.find(f=>f.u===u),tag=live.tags.get(u);
-    if(f){bars(f.el,u,m.hp,m.shield);if(m.dmg&&!quiet){f.el.classList.remove('hurt');void f.el.offsetWidth;f.el.classList.add('hurt');}}
+    if(f){u.at=m.hp/u.max;bars(f.el,u,m.hp,m.shield);if(m.dmg&&!quiet){f.el.classList.remove('hurt');void f.el.offsetWidth;f.el.classList.add('hurt');}}
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
       u.gone=true;ships();if(tag)tag.el.hidden=true;
@@ -1343,6 +1353,12 @@ function frame(t,w,eye){
     }
   }
   live.jumping=false;
+  // The second layer comes with the first shots, the third when a flagship
+  // is badly hurt or half of a fleet is gone.
+  if(t<w.finale){
+    const worn=Math.max(...live.record.sides.map(side=>Math.max(1-(side[0].at??1),side.filter(u=>u.gone).length/side.length)));
+    music.heat(t<w.firstShot?0:Math.min(1,.3+.75*worn));
+  }else if(!live.replay)ending(live.record,w.finale+.7-t);
   const wide=['line','pass','free'].includes(stage3d.mode);
   for(const [u,tag] of live.tags){
     if(u.gone)continue;
@@ -1422,7 +1438,14 @@ function book(record){
   save();
   return record.booked={won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
 }
+// The battle's own end, once: a few bars for how it went, and then the calm.
+function ending(record,wait=0){
+  if(record.sung)return;record.sung=true;
+  if(!g.music||!touched)return;
+  wait=Math.max(0,wait);music.sting(record.winner?'lose':'win',wait);music.play('yard',{over:3,after:wait+(record.winner?8.5:6)});
+}
 function settle(record,e){
+  ending(record);
   // Whatever was skipped, the bars end where the battle ended.
   if(live){
     finish();
@@ -1637,7 +1660,8 @@ function toggleSound(){
   g.sound=!g.sound;save();drawTop();
   if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
 }
-$('#mute').onclick=toggleSound;$('#menu').onclick=()=>{if(!busy)openMenu();};$('.where').onclick=$('#ways').onclick=()=>openMap();$('#install').onclick=install;
+// The loudspeaker at the top is everything at once.
+$('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('.where').onclick=$('#ways').onclick=()=>openMap();$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('.swap,.panel,.ship,#go,#line,#menu')){closeSheet();coach();}
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
@@ -1661,7 +1685,7 @@ moor();
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
 setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250);
-window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get live(){return live;},attack,skip,home,
+window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get live(){return live;},music,attack,skip,home,
   // For the checks: the fleet is on its way to a place of this kind.
   to(kind,of=1){const c=W.open(g)[0];W.way(g).rows[g.battle%legs][c]={kind,of};delete g.foe;delete g.way.stop;W.head(g,c);save();home();if(!W.isFight(W.node(g)))visit();},
   sail(){if(W.undecided(g))this.to('fight');},

@@ -1,6 +1,7 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak module ahead journey ways dock]
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak module ahead journey ways dock music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
+import math
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -371,7 +372,9 @@ def follow(width, height, b, errors):
     assert p.locator('#fly').is_visible() and p.locator('#steer').is_hidden(); p.screenshot(path=f'review/fleet-follow-{width}.png'); fits(p)
     # It turns with a drag and stays with the ship. A tap on the panel changes nothing.
     ship = look(p)['ship']; q = panel.bounding_box(); tap(q['x']+q['width']/2, q['y']+12); assert look(p)['ship'] == ship
-    a = look(p); p.mouse.move(width*.75, height*.4); p.mouse.down(); p.mouse.move(width*.75-90, height*.4, steps=4); p.mouse.up(); c = look(p); assert c['ship'] == ship and far(a['d'], c['d']) > .2
+    a = look(p); p.mouse.move(width*.75, height*.4); p.mouse.down(); p.mouse.move(width*.75-90, height*.4, steps=4); p.mouse.up(); c = look(p)
+    # The heading is what turns. Seen from high above, the two directions are close to each other all the same.
+    turn = abs(math.remainder(math.atan2(a['d'][2], a['d'][0])-math.atan2(c['d'][2], c['d'][0]), math.tau)); assert c['ship'] == ship and turn > .2, (turn, a, c)
     p.wait_for_timeout(100); now = p.evaluate(box); assert now['clear'] and now['inside'], now
     # Close up the hull fills the screen, and then the panel makes way.
     for k in (-1, 1):
@@ -386,7 +389,11 @@ def follow(width, height, b, errors):
     p.wait_for_function(em+".endsWith(' s')", timeout=8000); a = p.evaluate(em); p.wait_for_function(f"a=>{em}!==a", arg=a, timeout=3000)
     # A tap beside the ship, or Auto, and the camera goes on by itself.
     p.evaluate(keep); p.wait_for_timeout(1100)
-    spot = p.evaluate(f"""()=>{{const n=({box})();for(const y of [.2,.3,.5,.62])for(const x of [.06,.94,.5]){{const X=x*innerWidth,Y=y*innerHeight;if(document.elementFromPoint(X,Y)?.id==='space'&&(X<n.hull[0]-60||X>n.hull[2]+60||Y<n.hull[1]-60||Y>n.hull[3]+60))return [X,Y]}}}}""")
+    # A long hull can fill a narrow screen. Then the camera backs away first.
+    for _ in range(12):
+        spot = p.evaluate(f"""()=>{{const n=({box})();for(const y of [.2,.3,.5,.62])for(const x of [.06,.94,.5]){{const X=x*innerWidth,Y=y*innerHeight;if(document.elementFromPoint(X,Y)?.id==='space'&&(X<n.hull[0]-60||X>n.hull[2]+60||Y<n.hull[1]-60||Y>n.hull[3]+60))return [X,Y]}}}}""")
+        if spot: break
+        p.evaluate("document.querySelector('#space').dispatchEvent(new WheelEvent('wheel',{deltaY:100,bubbles:true,cancelable:true}))"); p.wait_for_timeout(200)
     for _ in range(4):
         tap(*spot); p.wait_for_timeout(100)
         if look(p)['ship'] is None: break  # another ship may lie under the first tap
@@ -848,6 +855,29 @@ def ways(width, height, b, errors):
     p.close()
 
 
+def music(width, height, b, errors):
+    """Every screen has its piece. A battle gets its layers one by one, ends with a few bars and is switched off apart from the sound."""
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=width < 700, is_mobile=width < 700); p.on('pageerror', lambda e: errors.append(str(e))); tap = p.tap if width < 700 else p.click
+    p.add_init_script("window.contexts=[];const A=AudioContext;window.AudioContext=class extends A{constructor(o){super(o);contexts.push(this)}}")
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.evaluate('contexts.length') == 0, 'nothing before the first touch'
+    now = lambda name: p.wait_for_function("n=>fleetGame.music.now?.name===n", arg=name, timeout=30000)
+    level = lambda: p.evaluate("""async()=>{const {ctx,out}=fleetGame.music,a=ctx.createAnalyser(),d=new Float32Array(a.fftSize=8192);out.connect(a);let top=0;
+      for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,60));a.getFloatTimeDomainData(d);top=Math.max(top,...d.map(Math.abs))}out.disconnect(a);return top}""")
+    share = lambda: p.evaluate('fleetGame.music.now.layers.map(g=>g.gain.value)')
+    tap('#hand .card'); now('yard'); p.wait_for_timeout(1500); quiet = level(); assert .01 < quiet < .8, quiet
+    p.evaluate(JOURNEY, [13, 1390, 5]); p.wait_for_timeout(300); battle(p); now("boss")
+    p.evaluate('fleetGame.theatre.rate(1)'); first = p.evaluate('fleetGame.theatre.world.firstShot'); assert p.evaluate('fleetGame.theatre.t') < first and share()[1] < .1, ('one layer to begin with', share())
+    tap('#hold'); p.wait_for_timeout(1500); assert p.evaluate('fleetGame.music.out.gain.value') < .5; tap('#hold'); p.wait_for_timeout(1500); assert p.evaluate('fleetGame.music.out.gain.value') > .8
+    p.wait_for_function('t=>fleetGame.theatre.t>t+4', arg=first, timeout=60000); assert share()[1] > .8, share(); loud = level(); assert .03 < loud < .95, loud
+    p.wait_for_function('fleetGame.music.last', timeout=90000); assert p.evaluate("fleetGame.music.last.name") == 'win'; sting = level(); assert .03 < sting < .95, sting
+    now('yard'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert p.evaluate("[...document.querySelectorAll('#result .route i')].every(i=>{const r=i.getBoundingClientRect(),m=document.querySelector('#result .panel').getBoundingClientRect();return r.left>=m.left+8&&r.right<=m.right-8})"); p.screenshot(path=f'review/fleet-music-{width}-won.png'); tap('#result .again'); now('boss'); p.wait_for_timeout(900); tap('#done'); now('yard'); p.wait_for_timeout(500)
+    again(p); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.seen.map=3;fleetGame.state=g}")
+    if p.locator('#map').is_visible(): ashore(p)
+    if p.locator('#result').is_visible(): p.evaluate("document.querySelector('#result').hidden=true;document.querySelector('#yard').hidden=false;document.querySelector('#yard').inert=false")
+    tap('#menu'); p.wait_for_timeout(500); assert p.evaluate("[...document.querySelectorAll('#sheet .route i')].every(i=>{const r=i.getBoundingClientRect(),m=document.querySelector('#sheet').getBoundingClientRect();return r.left>=m.left+8&&r.right<=m.right-8})"), 'every step of the sector fits'; tap('#sheet .tune'); assert p.evaluate("!fleetGame.state.music&&fleetGame.state.sound&&!fleetGame.music.playing"), 'the music alone'; p.screenshot(path=f'review/fleet-music-{width}.png')
+    tap('#sheet .x'); battle(p); p.wait_for_timeout(1500); assert p.evaluate("!fleetGame.music.now&&fleetGame.theatre.audio.status()==='running'"); p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -866,7 +896,8 @@ if __name__ == '__main__':
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ways=[partial(ways, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
-                 dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still'), partial(dock, *phone_, 'flaky'), partial(dock, *phone_, 'blocked'), partial(dock, *desk_, 'blocked')])
+                 dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still'), partial(dock, *phone_, 'flaky'), partial(dock, *phone_, 'blocked'), partial(dock, *desk_, 'blocked')],
+                 music=[partial(music, *size) for size in (phone_, (360, 640), desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

@@ -364,10 +364,10 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .route i.boss.now{background:#ff8d7a;box-shadow:0 0 9px 1px #ff8d7a}.route i.boss.won{background:var(--hue);box-shadow:none}
 .zone.foe.boss{--light:#ff6d5c}.zone.foe.boss .row.flag .ship .vessel{transform-origin:50% 30%}
 .zone.foe.boss .row.flag{flex:1.55}.zone.own .row.flag .seat .vessel{transform-origin:50% 60%}
-.panel .route,.menu .route{justify-content:center;gap:0;margin:11px auto 13px;max-width:250px}.menu .route{margin:8px 0 14px}
+.panel .route,.menu .route{justify-content:center;gap:0;margin:11px auto 13px}.menu .route{margin:8px auto 14px}
 .panel .route i{flex:none;width:12px;height:12px}.panel .route i.boss{width:16px;height:16px;border-radius:3px;margin:0}
-.panel .route i+i{margin-left:38px;position:relative}.panel .route i.boss{margin-left:40px}
-.panel .route i.won+i::before{background:var(--hue)}.panel .route i+i::before{content:"";position:absolute;right:calc(100% + 5px);top:5px;width:28px;height:2px;border-radius:2px;background:#ffffff33}
+.panel .route i+i{margin-left:30px;position:relative}.panel .route i.boss{margin-left:32px}
+.panel .route i.won+i::before{background:var(--hue)}.panel .route i+i::before{content:"";position:absolute;right:calc(100% + 5px);top:5px;width:20px;height:2px;border-radius:2px;background:#ffffff33}
 .panel .route i.boss::before{transform:rotate(-45deg);transform-origin:calc(100% + 13px) 50%;top:7px}
 .route i.struck{animation:struck .7s .25s both cubic-bezier(.2,1.6,.4,1)}@keyframes struck{from{background:#ffffff4a;scale:.4}50%{scale:1.9;box-shadow:0 0 18px 4px var(--hue)}}
 .rank{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:8px 12px 8px 8px;border-radius:14px;background:#1a2a50;text-align:left}.rank>div{flex:1;min-width:0}
@@ -422,4 +422,3 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #map>.x{right:calc(10px + env(safe-area-inset-right))}
 .promo .panel{display:grid;grid-template-columns:1fr 210px;column-gap:20px;align-items:center;max-width:620px!important}.promo .panel>*{grid-column:1}.promo .grown{grid-area:1/2/4/3}.promo ul{grid-area:4/1/5/3}.promo .next{grid-area:5/1/6/3}.promo .badge{width:62px;height:62px;margin:2px auto}
 #jump .face .vessel{height:44vh;margin-bottom:4px}}
-@media(min-width:800px){.panel .route{max-width:none}}
