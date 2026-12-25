@@ -388,7 +388,10 @@ def check_next_hit(browser,url,errors):
         p.wait_for_function('armada.stats.seed==="kepler"')
         p.locator('#pause').click()
         jump(p.evaluate(hits)[0],'0:40.9')
-        assert p.locator('#action').text_content().startswith('Shield generator')
+        # What is left of it, not the damage. The longest label has to fit.
+        assert ' '.join(p.locator('#action').text_content().split())=='Shield generator · 64% left'
+        box=p.locator('#callout').bounding_box()
+        assert box['x']>=0 and box['x']+box['width']<=p.viewport_size['width']
         p.close()
 
 def check_hit_note(browser,url,errors):

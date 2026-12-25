@@ -262,7 +262,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       if(!e?.hit){intel.toggleAttribute('hidden',true);return;}
       u=e.target;from=e.t;to=hitEnd(e);
       const zone=u.systems[e.system],hp=integrity(zone,t);
-      caption=hp?zones[zone.key]+'  ·  '+hp+'%':outcomes[zone.key];
+      caption=hp?zones[zone.key]+'  ·  '+hp+'% left':outcomes[zone.key];
       if(!hp&&zone.key==='shield'&&e.shield?.collapse&&t<e.end+1.1)
         caption='Shields collapsing';
       point.copy(e.hit.localB).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
