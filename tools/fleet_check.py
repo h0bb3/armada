@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak module]
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak module ahead]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
@@ -624,6 +624,57 @@ def module(width, height, b, errors):
     battle(p); assert p.evaluate("getComputedStyle(document.querySelector('#space')).height===innerHeight+'px'"); p.close()
 
 
+def ahead(width, height, b, errors):
+    """Who comes next opens from the prizes, and the same pick goes on after it."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    tap = p.tap if small else p.click; shot = lambda name: p.screenshot(path=f'review/fleet-ahead-{width}-{name}.png')
+    picks = lambda: p.evaluate('JSON.stringify([fleetGame.state.gifts,fleetGame.state.cards.length,fleetGame.state.foe])')
+    rail = '.ahead [data-row=back][data-i="0"]'; sheet = p.locator('#sheet')
+    def shown():
+        assert 'Rail gun' in sheet.text_content() and 'Enemy' in sheet.text_content(), sheet.text_content()
+        assert p.evaluate("""()=>{const x=document.querySelector('#sheet .x').getBoundingClientRect(),h=document.elementFromPoint(x.x+x.width/2,x.y+x.height/2);return !!h.closest('.x')&&document.querySelector('#result').inert}"""), 'the sheet lies over the prizes'
+        p.wait_for_selector('#space.dock.ready', timeout=60000)
+    def closed(was):
+        assert sheet.is_hidden() and p.locator('#result.gifts').is_visible() and picks() == was, 'the same pick goes on'
+        assert p.evaluate("!document.querySelector('#result').inert&&document.querySelector('#yard').inert&&document.querySelector('#coach').hidden&&!fleetGame.theatre.world"), 'only the prizes are left'
+    begin(p)
+    for _ in range(3):
+        if p.locator('#result .next').count(): break
+        p.evaluate('fleetGame.skip()'); p.wait_for_timeout(900)
+    p.wait_for_selector('#result .next:not([disabled])', timeout=60000); tap('#result .next'); p.wait_for_selector('.ahead'); p.wait_for_timeout(500); shot('pick')
+    assert p.evaluate("[...document.querySelectorAll('.ahead button')].every(b=>{const r=b.getBoundingClientRect();return r.bottom<=innerHeight&&r.right<=innerWidth})"), 'the next enemy is on the screen'
+    had = picks(); tap(rail); shown(); p.wait_for_timeout(500); shot('open'); tap('#sheet .x'); closed(had); shot('back')
+    p.locator(rail).focus(); p.keyboard.press('Enter'); shown(); p.keyboard.press('Escape'); closed(had)
+    assert p.evaluate(f"document.activeElement===document.querySelector('{rail}')"), 'the focus comes back'
+    p.reload(); p.wait_for_selector('.ahead'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); had = picks()
+    tap(rail); shown(); tap('#sheet .x'); closed(had)
+    tap('.three .card >> nth=0'); p.wait_for_function("document.querySelector('#result h1').textContent.includes('module')")
+    had = picks(); tap(rail); shown(); tap('#sheet .x'); closed(had)
+    tap('.three .card >> nth=0'); p.wait_for_selector('#result', state='hidden'); assert not p.evaluate('fleetGame.state.gifts') and p.evaluate("!document.querySelector('#yard').inert")
+    battle(p); assert p.locator('#space').is_visible() and p.evaluate("!document.querySelector('#space').classList.contains('dock')")
+    # The largest fleets keep every ship on the screen and large enough for a finger.
+    for n in (7, 9, 17, 19):
+        p.evaluate("""n=>{const g=fleetGame.state;g.battle=n;delete g.foe;g.gifts={level:2,picks:[['cruiser','fighters','medic'],['rail','brain','cloak']]};fleetGame.state=g}""", n)
+        p.reload(); p.wait_for_selector('.ahead'); p.wait_for_timeout(500); shot(f'battle{n+1}')
+        out = p.evaluate("""()=>[...document.querySelectorAll('.ahead button,.three .card')].map(b=>{const r=b.getBoundingClientRect();return [r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&r.width>=33&&r.height>=44,r.left,r.right,r.top,r.bottom]}).filter(x=>!x[0])""")
+        assert not out, (n, out)
+        # The wings keep the size and the colour of the enemy.
+        assert p.evaluate("[...document.querySelectorAll('.ahead [data-row=wings]')].every(b=>b.querySelector('svg').getBoundingClientRect().width>25&&getComputedStyle(b).color!=='rgb(238, 244, 255)')"), n
+    # The text of every card can be read beside the largest fleet, also on a small phone.
+    kinds = 'gravity lance arc|rail driver swarm|ion torpedo prism|flak bombers armour|shield repair engines|loader hangar brain|cloak armour ion|destroyer cruiser battleship|fighters bombers medic'
+    for size in [(width, height), *([(640, 360), (667, 375), (568, 320)] if height == 390 else [])]:
+        p.set_viewport_size({'width': size[0], 'height': size[1]})
+        for three in kinds.split('|'):
+            p.evaluate("k=>{const g=fleetGame.state;g.gifts={level:1,picks:k[0]==='destroyer'||k[0]==='fighters'?[k,['rail']]:[k]};localStorage.setItem('armada-fleet-1',JSON.stringify(g))}", three.split()); p.reload(); p.wait_for_selector('.ahead')
+            out = p.evaluate("""()=>[...document.querySelectorAll('.three .card')].flatMap(c=>{const b=c.getBoundingClientRect(),t=c.querySelector('.text'),range=document.createRange();range.selectNodeContents(t);
+              return [...range.getClientRects()].some(r=>r.bottom>b.bottom||r.right>b.right)?[c.textContent]:[]}).concat([...document.querySelectorAll('.ahead button')].filter(b=>{const r=b.getBoundingClientRect();return r.top<0||r.bottom>innerHeight||r.right>innerWidth}).map(b=>b.ariaLabel))""")
+            assert not out, (size, out)
+        a = p.evaluate("(e=>[e.scrollHeight,e.clientHeight])(document.querySelector('#result .panel'))"); assert a[0] <= a[1]+1, (size, a)
+        p.wait_for_timeout(500); p.screenshot(path=f'review/fleet-ahead-{size[0]}x{size[1]}.png')
+    p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -638,7 +689,8 @@ if __name__ == '__main__':
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
-                 module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)])
+                 module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

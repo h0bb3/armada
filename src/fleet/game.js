@@ -782,7 +782,7 @@ function closeSheet(){
 let docked=null;
 function undock(){
   if(!docked)return;
-  docked=null;root.classList.remove('docked');$('#yard').inert=!$('#result').hidden;
+  docked=null;root.classList.remove('docked');$('#yard').inert=!$('#result').hidden;$('#result').inert=false;
   $('#space').hidden=true;$('#space').classList.remove('dock','ready');
   if(!busy||!$('#result').hidden)stage3d?.stop();
 }
@@ -792,7 +792,7 @@ function details(at,u,html,units=unitsOf(at.side)){
   const pic=u.wing?`<span class="craft">${icon(u.kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:`<img src="${at.side?art(`e${e.family}${u.rank}-front`):portrait(u.kind,'back',u.hurt)}" alt="" class="${at.side?'f'+e.family:''}">`;
   el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${pic}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="panel about ${before===undefined?'':'stay'}">${html}</div>`;
-  el.querySelector('.x').onclick=()=>{unpick();closeSheet();coach();};
+  el.querySelector('.x').onclick=()=>{const back=opener;unpick();closeSheet();coach();if(back?.closest('#result'))back.focus({preventScroll:true});};
   el.querySelector('.about').scrollTop=before??0;
   picked=null;showPick();mark();opened();$('#yard').inert=true;
   dock(looks,th=>th.exhibit(u,units,[R.fleet(g),e]));
@@ -800,7 +800,7 @@ function details(at,u,html,units=unitsOf(at.side)){
 // The engine draws in the upper part of the sheet, once it has built what to show.
 function dock(looks,show,ready=()=>{}){
   if(docked?.looks===looks)return;
-  const mine=docked={looks};root.classList.add('docked');root.classList.toggle('gifting',!$('#result').hidden);root.classList.toggle('showing',looks.startsWith('module'));
+  const mine=docked={looks};root.classList.add('docked');root.classList.toggle('gifting',!$('#result').hidden);root.classList.toggle('showing',looks.startsWith('module'));$('#result').inert=true;
   const c=$('#space');c.classList.remove('ready');
   theatre().then(async th=>{
     if(docked!==mine)return;
@@ -873,8 +873,7 @@ function openModule({kind,level=1},{foe=false,back}={}){
   const [,lead,unit]=c.tag.match(/([+−]?)\{n\}(%?)/)??[,'',''];
   let rungs='';
   for(let l=1;l<=topLevel;l++){rungs+=`<li class="${l===level?'now':l<level?'had':''}" ${l===level?'aria-current="true"':''}><b>${lead}${amount(kind,l)}${unit}</b><small>Level ${l}</small></li>`;if(done(kind,l))break;}
-  // What is left of the battle behind the prizes makes room for it.
-  if(live){leave();$('#yard').hidden=false;draw();}
+  makeRoom();
   el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
     <div class="crown"><div><small>${foe?'Enemy module':'Module'}</small><h2>${c.name}${levelMark(level)}</h2></div><button class="x round" aria-label="Close">${icon('close')}</button></div>
@@ -1427,8 +1426,17 @@ function settle(record,e){
 }
 // Who comes next, so that the pick can answer it.
 function ahead(){
-  const e=R.enemy(g),of=u=>`<span class="k${cards[u.kind].rank??0}">${cards[u.kind].type==='wing'?icon(u.kind==='bombers'?'bomber':'craft'):`<img src="${art(`e${e.family}${cards[u.kind].rank}-front`)}" alt="${cards[u.kind].name}">`}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></span>`;
-  return `<div class="ahead" style="--light:${e.light}"><small>Next: ${e.name}</small><div>${[e.flag,...e.front,...e.back,...e.wings].map(of).join('')}</div></div>`;
+  const e=R.enemy(g),of=row=>(u,i)=>`<button class="k${cards[u.kind].rank??0}" data-row="${row}" data-i="${i}" aria-label="${[`Enemy ${cards[u.kind].name}`,...u.modules.map(m=>cards[m.kind].name)].join(', ')}">${cards[u.kind].type==='wing'?icon(u.kind==='bombers'?'bomber':'craft'):`<img src="${art(`e${e.family}${cards[u.kind].rank}-front`)}" alt="" draggable="false">`}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></button>`;
+  return `<div class="ahead" style="--light:${e.light}"><small>Next: ${e.name}</small><div>${[[e.flag].map(of('flag')),e.front.map(of('front')),e.back.map(of('back')),e.wings.map(of('wings'))].flat().join('')}</div></div>`;
+}
+// What is left of the battle behind the prizes makes room for what is looked at.
+function makeRoom(){if(!live)return;leave();lastOdds=null;$('#yard').hidden=false;draw();}
+// One of them, before a card is picked. Closing it leads back to the same pick.
+function lookAhead(b){
+  if($('#result .taken'))return;
+  makeRoom();
+  b.focus({preventScroll:true});
+  inspectFoe({side:1,row:b.dataset.row,i:+b.dataset.i});
 }
 // Two rounds: a ship, then a module.
 async function gifts(){
@@ -1437,6 +1445,7 @@ async function gifts(){
   el.className='gifts';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:''}${ahead()}</div>`;
   const three=el.querySelector('.three');
+  for(const b of el.querySelectorAll('.ahead button')){b.onclick=()=>lookAhead(b);press(b,()=>lookAhead(b));}
   el.hidden=false;
   for(const kind of list){
     const b=make(`<button class="card big r${cards[kind].rarity} t-${cards[kind].type}">${cardFace(kind,level,{big:true})}</button>`);
