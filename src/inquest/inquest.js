@@ -330,8 +330,8 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(state==='rewind'&&(e.key===' '||e.key==='ArrowLeft'||e.key==='Enter')&&!other_button(e)){e.preventDefault();if(!e.repeat)press(true);}
-    else if(state==='watch'&&e.key.startsWith('Arrow')){e.preventDefault();cycle(e.key==='ArrowRight'||e.key==='ArrowUp'?1:-1);}
-    // The space bar may still be down from turning back time. That is no new press.
+    // A key may still be down from turning back time. That is no new press.
+    else if(state==='watch'&&e.key.startsWith('Arrow')){e.preventDefault();if(!e.repeat)cycle(e.key==='ArrowRight'||e.key==='ArrowUp'?1:-1);}
     else if(state==='watch'&&(e.key==='Enter'||e.key===' ')&&!other_button(e)){
       e.preventDefault();if(e.repeat)return;
       if(e.key==='Enter'&&picked)answer(suspect);else if(e.key===' '||e.target===$('.stop'))halt(!halted);
@@ -410,7 +410,7 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     if(!list.length)return;
     const i=list.findIndex(h=>h.u===suspect?.u),h=list[i<0?(way>0?0:list.length-1):(i+way+list.length)%list.length];
     // Time stops, so that the name is still true when the answer is given.
-    suspect={u:h.u,s:h.s};picked=true;flash=Infinity;halt(true);noise.tick(true);say('The '+name(h.u)+'? Press Enter.',Infinity);
+    suspect={u:h.u,s:h.s};picked=true;flash=Infinity;halt(true);$('.stop').focus({preventScroll:true});noise.tick(true);say('The '+name(h.u)+'? Press Enter.',Infinity);
   }
 
   // Signs in the picture. A name hangs under its ship, a ring says where to look.
@@ -419,8 +419,12 @@ export function inquest({eye,scene,canvas,touch,audio,post,file}){
     let el=tags[i];
     if(!el||!el.isConnected){el=tags[i]=document.createElement('div');el.append(document.createElement('i'),document.createElement('span'));$('.marks').append(el);}
     spare.copy(p).project(eye);
-    const x=(spare.x*.5+.5)*innerWidth,y=(.5-spare.y*.5)*innerHeight;
-    el.hidden=!(spare.z<1&&x>8&&x<innerWidth-8&&y>8&&y<innerHeight-8);if(el.hidden)return;
+    const x=(spare.x*.5+.5)*innerWidth,row=kind!=='ring'&&!$('footer').hidden&&$('.line').getBoundingClientRect();
+    let y=(.5-spare.y*.5)*innerHeight;
+    // A name stays clear of the line of text, or gives way to it.
+    const low=row&&row.width&&Math.abs(x-innerWidth/2)<row.width/2+70?y-(row.top-28):0;
+    if(low>0)y-=low;
+    el.hidden=!(spare.z<1&&x>8&&x<innerWidth-8&&y>8&&y<innerHeight-8&&low<56);if(el.hidden)return;
     el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';
     if(el.className!==kind)el.className=kind;
     if(el.lastChild.textContent!==text)el.lastChild.textContent=text;

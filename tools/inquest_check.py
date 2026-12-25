@@ -163,6 +163,10 @@ def keys(args):
         def back():
             # Space may be held a little too long. That does not stop time.
             p.keyboard.down('Space');until(p,'$.state==="watch"',20000);p.keyboard.down('Space');p.keyboard.up('Space');p.wait_for_timeout(60);assert not get(p,'halted')
+        def back_with_arrow():
+            p.keyboard.down('ArrowLeft');until(p,'$.state==="watch"',20000)
+            for _ in range(3):p.keyboard.down('ArrowLeft')
+            p.keyboard.up('ArrowLeft');p.wait_for_timeout(60);assert not get(p,'halted') and get(p,'suspect') is None
         def choose(u):
             for _ in range(24):
                 if get(p,'suspect')==u:break
@@ -173,7 +177,9 @@ def keys(args):
         # Anything inside the ring counts, also right beside the piece.
         for _ in range(2):p.evaluate('armada.desk.answer(186)')
         x,y,_=p.evaluate('armada.desk.screen(9,18)');p.mouse.click(x+30,y+18);until(p,'$.state==="found"')
-        p.keyboard.press('Enter');until(p,'$.step===1&&$.state==="rewind"');back();choose(186)
+        p.keyboard.press('Enter');until(p,'$.step===1&&$.state==="rewind"');back_with_arrow()
+        # Enter answers, also when another button had the focus.
+        p.locator('.sound').focus();choose(186)
         # The gun in the third question is outside the picture.
         until(p,'$.step===2&&$.state==="rewind"');back()
         until(p,'$.t>94.45&&$.t<94.7');p.keyboard.press('ArrowRight');t=still(p);assert 'Press Enter' in line(p)
