@@ -674,7 +674,7 @@ let dragged=false,finger=null,letGo=null;
 // finger, which must not press anything there when it lets go.
 function press(el,open){
   el.addEventListener('pointerdown',e=>{
-    const prize=!!el.closest('#result'),inner=e.target.closest('button');
+    const prize=!$('#result').hidden&&!!el.closest('#result,#sheet'),inner=e.target.closest('button');
     if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
     const id=e.pointerId,x=e.clientX,y=e.clientY;let on=false;
     const timer=setTimeout(()=>{
@@ -870,15 +870,17 @@ function openShip(row,i){
 // it. back is where it was opened from.
 function openModule({kind,level=1},{foe=false,back}={}){
   const c=cards[kind],el=$('#sheet'),say=text=>foe?text.replace('the enemy flagship','your flagship').replace(/\bYour\b/,'Their'):text;
-  const [,lead,unit]=c.tag.match(/([+−]?)\{n\}(%?)/)??[,'',''];
-  let rungs='';
+  // What is saved is a plain number, and only what a player can reach has steps:
+  // the enemy's strength lies between them.
+  const [,lead,unit]=c.tag.match(/(\+?)\{n\}(%?)/)??[,'',''];
+  let rungs='';if(!foe&&!g.seen.hold){g.seen.hold=true;save();}
   for(let l=1;l<=topLevel;l++){rungs+=`<li class="${l===level?'now':l<level?'had':''}" ${l===level?'aria-current="true"':''}><b>${lead}${amount(kind,l)}${unit}</b><small>Level ${l}</small></li>`;if(done(kind,l))break;}
   makeRoom();
   el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
-    <div class="crown"><div><small>${foe?'Enemy module':'Module'}</small><h2>${c.name}${levelMark(level)}</h2></div><button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p><p class="when">${c.tip}</p>
-    <h3>${c.gives}</h3><ol class="rungs">${rungs}</ol></div>`;
+    <div class="crown"><div><small>${foe?'Enemy module':'Module'}</small><h2>${c.name}${foe?'':levelMark(level)}</h2></div><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}
+    ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   picked=null;showPick();mark();opened();$('#yard').inert=true;
   dock('module '+kind+level,th=>th.explain(kind,level),(th,d)=>{th.onframe=caption(d,$('#sheet .over3d'));});
@@ -887,7 +889,7 @@ function openModule({kind,level=1},{foe=false,back}={}){
 function caption(d,box){
   const {marks}=d.record,tags=new Map(),names=new Map(),pops=new Map();let at=0,last=Infinity;
   for(const u of d.units){
-    if(u.wing||d.net)continue;
+    if(d.net)continue;
     const el=make(`<div class="tagbar ${u.side?'foe':'me'}" style="--w:${30+u.rank*9}px"><i class="field"></i><i class="hull"></i></div>`);tags.set(u,el);box.append(el);
   }
   for(const [u,text,cls] of d.labels){const el=make(`<span class="name ${cls}">${text}</span>`);names.set(u,el);box.append(el);}
@@ -898,14 +900,14 @@ function caption(d,box){
     last=t;
     for(;at<marks.length&&marks[at].t<=now;at++){
       const m=marks[at],{u}=m,el=tags.get(u);if(el){bars(el,u,m.hp,m.shield);if(m.dead)el.hidden=true;}
-      const text=m.miss?'dodged':m.soak?`−${m.soak}`:m.dmg?`−${m.dmg}`:m.mend?`+${m.mend}`:'';
-      if(!text||u.wing||now-m.t>.5||!project(u,eye,box))continue;
+      const text=m.miss?'dodged':m.soak?`${icon('shield')}${m.soak}`:m.dmg?`−${m.dmg}`:m.mend?`+${m.mend}`:'';
+      if(!text||now-m.t>.5||!project(u,eye,box))continue;
       const n=pops.get(u)??0;pops.set(u,n+1);
       const pop=make(`<span class="dmg ${m.mend||m.miss?'help':u.side?'onfoe':'onme'} ${m.soak?'soak':''} ${m.dmg>70?'big':''}">${text}</span>`);
-      pop.style.left=V.x+(n%2?20:-20)+'px';pop.style.top=V.y-(names.has(u)?38:14)+'px';box.append(pop);setTimeout(()=>pop.remove(),950);
+      pop.style.left=V.x+(n%2?20:-20)+'px';pop.style.top=V.y-(names.has(u)?40:m.dmg>70?25:20)+'px';box.append(pop);setTimeout(()=>pop.remove(),950);
     }
     for(const [list,up] of [[tags,0],[names,11]])for(const [u,el] of list){
-      const on=!(u.die<now)&&project(u,eye,box);el.style.opacity=on?u.ship.veils?.some(v=>t>v.from+.5&&t<v.until)?.35:1:0;
+      const on=!(u.die<now)&&project(u,eye,box);el.style.opacity=on?u.ship?.veils?.some(v=>t>v.from+.5&&t<v.until)?.35:1:0;
       if(on)el.style.transform=`translate(${V.x}px,${V.y-up}px) translate(-50%,-100%)`;
     }
   };
@@ -1275,7 +1277,10 @@ function ships(){
 const V={x:0,y:0};
 function project(u,eye,box=root){
   const s=u.wing?(u.squad.members.find(m=>m.die>stage3d.t)??u.squad.members[0]):u.ship;
-  const p=s.pos.clone();p.y+=(u.wing?3:s.length*.2);p.project(eye);
+  const p=s.pos.clone(),wing=u.wing&&box!==root?u.squad.members.filter(m=>m.die>stage3d.t):[];
+  // On a card the name is about the whole wing.
+  if(wing.length){p.set(0,0,0);for(const m of wing)p.addScaledVector(m.pos,1/wing.length);}
+  p.y+=(u.wing?3:s.length*.2);p.project(eye);
   const W=box.clientWidth,H=box.clientHeight;
   V.x=(p.x*.5+.5)*W;V.y=(-.5*p.y+.5)*H;
   return p.z<1&&V.x>-30&&V.x<W+30&&V.y>60&&V.y<H-40;
@@ -1443,7 +1448,7 @@ async function gifts(){
   const el=$('#result'),{picks,level}=g.gifts;
   const list=picks[0],ships=picks.length===2;
   el.className='gifts';$('#yard').inert=true;
-  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:''}${ahead()}</div>`;
+  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}${ahead()}</div>`;
   const three=el.querySelector('.three');
   for(const b of el.querySelectorAll('.ahead button')){b.onclick=()=>lookAhead(b);press(b,()=>lookAhead(b));}
   el.hidden=false;

@@ -94,12 +94,17 @@ export function theatre(canvas,{stick,up,down}){
   function lively(world,d){for(const [u,end,side] of d.dodges)u.ship.maneuver.dodges.push({end:end+openAt,side,evasion:vec(0,side*15,side*9)});}
   function perform(d){
     const from=openAt+d.from,until=from+d.length,on=(d.on??d.units.filter(u=>!u.wing)).map(u=>u.ship),focus={pos:vec(),rot:eye.quaternion.clone(),f:w.fleets[0],arrive:0,die:Infinity};
-    // Bow and stern of every one of them, as the camera sees them.
-    const turn=new T.Quaternion().setFromEuler(new T.Euler(-d.pitch,d.yaw,0,'YXZ')),back=turn.clone().invert(),ends=[],box=new T.Box3();
+    // Bow and stern of every one of them, as the camera sees them on its way
+    // from side to side.
+    const turn=new T.Quaternion().setFromEuler(new T.Euler(-d.pitch,d.yaw,0,'YXZ')),back=turn.clone().invert(),ends=[],box=new T.Box3(),sway=d.turn?Math.PI/2:.09*d.length/(2*Math.PI);
     for(const at of [from,(from+until)/2]){stepWorld(w,at);for(const u of on)for(const x of [-.52,.52])ends.push(vec(x*u.length,0,0).applyQuaternion(u.rot).add(u.pos).applyQuaternion(back));}
     box.setFromPoints(ends).getCenter(focus.pos);
-    const tan=Math.tan(eye.fov*Math.PI/360),far=d.far*Math.max(...ends.map(p=>{p.sub(focus.pos);return p.z+Math.max(Math.abs(p.x)/(tan*eye.aspect*.9),(Math.abs(p.y)+9)/(tan*.66));}));
-    focus.pos.applyQuaternion(turn);focus.length=far*.35;
+    const tan=Math.tan(eye.fov*Math.PI/360),p=vec(),aside=new T.Quaternion();let far=0;
+    for(const a of [-sway,0,sway]){
+      aside.setFromEuler(new T.Euler(-d.pitch,d.yaw+a,0,'YXZ')).invert().multiply(turn);
+      for(const e of ends){p.copy(e).sub(focus.pos).applyQuaternion(aside);far=Math.max(far,p.z+Math.max(Math.abs(p.x)/(tan*eye.aspect*.93),(Math.abs(p.y)+9)/(tan*.7)));}
+    }
+    far*=d.far;focus.pos.applyQuaternion(turn);focus.length=far*.35;
     shown={craft:focus,own:new Set([...w.ships,...w.fighters]),still:true,d,from,until};
     if(d.net)net=nerves(scene,on[0]);
     t=from;pilot.time(t);pilot.room={left:0,right:0,top:.1,bottom:0};

@@ -614,11 +614,13 @@ def module(width, height, b, errors):
     # In the question about a full ship.
     tap(flak); tap(ship); p.wait_for_timeout(450); hold('.swap .mod'); shows('Repair crew'); tap('#sheet .x'); p.wait_for_timeout(450); assert p.locator('#sheet.swap .mod').count() == 2 and fleet() == had; tap('.swap .cancel')
     # On an enemy ship.
-    foe = '.zone.foe [data-seat=front]'; tap(foe); tap(foe); hold('#sheet .mod'); assert 'Enemy module' in p.locator('.crown').text_content(); shows('Shield'); tap('#sheet .x'); p.wait_for_timeout(80); assert 'Enemy' in p.locator('.crown').text_content() and card.count() == 0; tap('#sheet .x')
+    foe = '.zone.foe [data-seat=front]'; tap(foe); tap(foe); hold('#sheet .mod'); assert 'Enemy module' in p.locator('.crown').text_content(); shows('Shield'); assert p.locator('.rungs').count() == 0 and 'L1' not in p.locator('#sheet h2').text_content(); tap('#sheet .x'); p.wait_for_timeout(80); assert 'Enemy' in p.locator('.crown').text_content() and card.count() == 0; tap('#sheet .x')
     # Among the prizes: looking takes nothing, a tap still does.
-    p.evaluate("()=>{const g=fleetGame.state;g.gifts={picks:[['gravity','lance','arc']],level:1};localStorage.setItem('armada-fleet-1',JSON.stringify(g))}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('.gifts .card')
-    n = p.evaluate('fleetGame.state.cards.length'); hold('.gifts .card'); shows('Black hole', 'prize'); assert p.evaluate("document.elementFromPoint(innerWidth/2,innerHeight-20).closest('#sheet,#space')!==null"); tap('#sheet .x'); p.wait_for_timeout(80)
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts={picks:[['gravity','lance','arc']],level:1};delete g.seen.hold;localStorage.setItem('armada-fleet-1',JSON.stringify(g))}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('.gifts .card')
+    n = p.evaluate('fleetGame.state.cards.length'); assert 'Hold one' in p.locator('.gifts .cmdline').text_content(); p.screenshot(path=f'review/fleet-module-{width}-hint.png'); hold('.gifts .card'); shows('Black hole', 'prize'); assert p.evaluate("document.elementFromPoint(innerWidth/2,innerHeight-20).closest('#sheet,#space')!==null"); tap('#sheet .x'); p.wait_for_timeout(80)
     assert p.locator('.gifts .card').count() == 3 and p.locator('#space').is_hidden() and p.evaluate('fleetGame.state.cards.length') == n and p.evaluate("document.querySelector('#yard').inert")
+    # And on a ship of the next enemy, before a card is picked.
+    tap('.ahead [data-row=front]'); hold('#sheet .mod'); shows('Shield', 'next'); tap('#sheet .x'); p.wait_for_timeout(80); assert 'Enemy' in p.locator('.crown').text_content() and card.count() == 0; tap('#sheet .x'); p.wait_for_timeout(80); assert p.locator('.gifts .card').count() == 3
     tap('.gifts .card'); p.wait_for_timeout(700); assert p.evaluate('fleetGame.state.cards.length') == n+1 and p.locator('#result').is_hidden()
     # A battle starts as ever after all this.
     battle(p); assert p.evaluate("getComputedStyle(document.querySelector('#space')).height===innerHeight+'px'"); p.close()

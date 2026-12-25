@@ -78,7 +78,7 @@ const scenes={
     return {length:8,kills:true};
   },
   arc({n,mod,side,shot}){
-    const [a]=side(0,[['cruiser',mod('arc'),-85]]),list=side(1,[['destroyer',[],55,-18],['destroyer',[],75,34],['destroyer',[],95,-62],['destroyer',[],105,74]]);
+    const [a]=side(0,[['cruiser',mod('arc'),-85]]),list=side(1,[['destroyer',[],40,-40],['destroyer',[],75,34],['destroyer',[],125,-30],['destroyer',[],105,74]]);
     for(const t of [1.4,7.4]){let from=null;list.forEach((v,hop)=>{from=shot(a,v,'arc',t+hop*.105,n,{flight:.05,e:{hop,from,until:t+.72}});});}
     return {length:12};
   },
@@ -93,13 +93,15 @@ const scenes={
     shot(a,b,'gravity',1.2,0,{flight:3});
     return {length:12};
   },
-  flak({n,mod,side,shot}){
+  flak({n,mod,side,shot,labels}){
     const [a]=side(0,[['cruiser',mod('flak'),-60,-20]]),list=side(1,[['destroyer',[],150,30]],['bombers']),wing=list.find(u=>u.wing);
     every(1.2,1.1,10,t=>shot(a,wing,'flak',t,n,{flight:.45}));
+    labels.push([wing,'Bombers','them']);
     return {length:10.5,far:1.12};
   },
-  hangar({mod,side,shot,n}){
-    const list=side(0,[['cruiser',mod('hangar'),-85]],['fighters']),wing=list.find(u=>u.wing),[b]=side(1,[['cruiser',[],85]]);
+  hangar({mod,side,shot,n,labels}){
+    const list=side(0,[['cruiser',mod('hangar'),-68]],['fighters']),wing=list.find(u=>u.wing),[b]=side(1,[['cruiser',[],68]]);
+    labels.push([wing,'Fighters','with']);
     every(2.6,.5,9,t=>shot(wing,b,'bolt',t,3.2*(1+n/100)));
     return {from:-1.6,length:11};
   },
@@ -139,6 +141,6 @@ const scenes={
   },
   brain({mod,side}){
     side(0,[['battleship',mod('brain'),0]]);
-    return {length:14,turn:true,net:true,far:1.1,yaw:-.7};
+    return {length:14,turn:true,net:true,yaw:-.7};
   }
 };

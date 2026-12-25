@@ -18,7 +18,7 @@ export const cards={
 
   shield:{type:'module',name:'Shield',rarity:1,tag:'+{n} shield',n:140,
     text:'Soaks up {n}. Ships next to it get {s} each.',
-    gives:'Shield',tip:'It comes back after it breaks. Ion cannons burn it fast, torpedoes go past it.'},
+    gives:'Shield',tip:'It comes back after it breaks. Ion cannons burn it fast, torpedoes go past it.',fact:true},
   armour:{type:'module',name:'Armour',rarity:1,tag:'+{n}% hull',n:45,
     text:'{n}% more hull.',
     gives:'More hull',tip:'Gives most on a big ship in the front.'},
@@ -61,16 +61,16 @@ export const cards={
     gives:'Damage',tip:'Goes well with a cloak, which makes the blow even harder.'},
   arc:{type:'module',weapon:'arc',name:'Arc',rarity:2,tag:'{n} to 4 ships',n:32,every:6,
     text:'Lightning every 6 seconds. {n} damage to each of four ships.',
-    gives:'Damage per ship',tip:'Never misses, and finds cloaked ships.'},
+    gives:'Damage per ship',tip:'Never misses, and finds cloaked ships.',fact:true},
   swarm:{type:'module',weapon:'swarm',name:'Drone swarm',rarity:3,tag:'{n} every 10 s',n:130,every:10,
     text:'36 drones every 10 seconds. {n} damage behind the front line.',
-    gives:'Damage',tip:'Never misses, and finds cloaked ships.'},
+    gives:'Damage',tip:'Never misses, and finds cloaked ships.',fact:true},
   prism:{type:'module',weapon:'prism',name:'Prism',rarity:3,tag:'{n} every 7 s',n:105,every:7,
     text:'{n} damage every 7 seconds. Double on shields.',
     gives:'Damage',tip:'Bring it when they have shields.'},
   gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'{n}% of hull, once',n:45,max:75,once:true,
     text:'Once per battle: swallows {n}% of what is left of the enemy flagship.',
-    gives:'Of the hull',tip:'Goes through shields. It never kills on its own.'}
+    gives:'Of the hull',tip:'Goes through shields. It never kills on its own.',fact:true}
 };
 export const topLevel=5;
 export const grow=level=>1+.3*(level-1);
