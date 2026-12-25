@@ -36,7 +36,7 @@ def one(plan):
                 p.evaluate('fleetGame.skip()'); p.wait_for_timeout(2500); p.evaluate('fleetGame.live&&!fleetGame.live.done&&fleetGame.skip()'); continue
             if seen('#result.gifts .card'): p.locator('#result.gifts .card').first.click(); p.wait_for_timeout(500); continue
             if seen('#result.visit'):
-                shot('visit'); q = p.locator('#result .mendall:not([disabled]), #result .deals button:not([disabled]), #result .next').first; p.wait_for_timeout(400); q.click(); continue
+                shot('visit'); q = p.locator('#result .mendall:not([disabled]), #result .next, #result .deals button:not([disabled])').first; p.wait_for_timeout(400); q.click(); continue
             if seen('#result .next'):
                 shot('result'); p.wait_for_timeout(500)
                 try: p.locator('#result .next').click(timeout=1500)

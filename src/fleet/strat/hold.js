@@ -142,7 +142,7 @@ export function fought(g,won){
   const t=g.strat,out=[];t.go=false;t.foe=null;
   if(t.night){
     const x=t.night.shift(),c=t.cells[x.i],who=rivals[x.rival].name;
-    if(won){t.beaten++;t.flash.won.push(x.i);t.news.push(['good',`${c.name} held against ${who}`]);out.push(gainLine(`${c.name} is still yours, and pays ${pays(worth(c))} tonight`));for(const k of t.cells)if(k.foe&&k.rival===x.rival)weaken(k.foe,.93);}
+    if(won){t.beaten++;t.flash.won.push(x.i);t.news.push(['good',`${c.name} held against ${who}`]);const more=t.night.find(n=>n.i===x.i);out.push(more?flat(`${c.name} holds, but ${rivals[more.rival].name} comes there too`):gainLine(`${c.name} is still yours, and pays ${pays(worth(c))} tonight`));for(const k of t.cells)if(k.foe&&k.rival===x.rival)weaken(k.foe,.93);}
     else{const paid=worth(c);fall(g,x);t.news.push(['bad',`${who} took ${c.name}`]);out.push(lossLine(`${who} takes ${c.name}: −${paid} scrap a night`),flat('Your ships got away'));}
     step(g);
   }else{
