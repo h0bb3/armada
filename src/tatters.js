@@ -47,6 +47,32 @@ const across=(id,bit)=>{ // the zone on the other side of a cut
   if(bit===64)return col*4+(band===3?0:3);
   return band===1||band===2?-1:col*4+(bit===16?1:2);
 };
+// The hull shader frays an open edge: it folds and buckles every corner of the
+// plating there. A band has to hold on to the edge as it is drawn, so these
+// are the same sums, for the two corners it sits between.
+const fray=vec(),phase=vec();
+function grip(e,p,row){
+  const long=e.a.distanceTo(e.b),k=clamp01(e.a.distanceTo(p)/max(1e-9,long)),n=max(1,e.steps),j=min(n-1,Math.floor(k*n));
+  return [0,1].map(end=>{
+    const v=vec().lerpVectors(e.a,e.b,(j+end)/n),share=end?k*n-j:1-k*n+j;
+    phase.set(v.y*87+v.z*61,v.z*87+v.x*61,v.x*87+v.y*61).addScalar(row*2.39);
+    const buckle=vec(sin(phase.x)+.58*sin(phase.y*2.14),sin(phase.y)+.58*sin(phase.z*2.14),sin(phase.z)+.58*sin(phase.x*2.14)),late=.072*buckle.z;
+    const to=buckle.multiplyScalar(.008);
+    to.x+=.0046*sin(v.x*477+phase.z*3.4+row);to.y+=.0046*sin(v.y*477+phase.x*3.4+row);to.z+=.0046*sin(v.z*477+phase.y*3.4+row);
+    return {to:to.multiplyScalar(share),late,fold:share*.012*sin(10*v.x-.65)};
+  });
+}
+// Where the edge at p is drawn. The place without the fraying goes in bare.
+const bare=vec();
+export function held(u,g,p,at,age,out,plain=bare){
+  const bent=!!u.breakup.bent,t=(age-g.start)*(bent?.3:1);
+  carried(u,g,p,age,plain);fray.setScalar(0);
+  for(const c of at){
+    fray.addScaledVector(c.to,T.MathUtils.smoothstep(t+c.late,-.055,.24));
+    if(!bent)fray.y+=c.fold*T.MathUtils.smoothstep(t,-.04,.29);
+  }
+  return out.copy(fray).applyQuaternion(g.q).add(plain);
+}
 const near=vec(),span=vec();
 function closest(edges,p,out){
   let best=null,least=.013**2;
@@ -80,7 +106,8 @@ export function tatter(u,r,small){
       if(room<.013)continue;
       const root=vec().lerpVectors(e.a,e.b,r.range(.2,.8)),mate=vec();
       if(taken.some(p=>p.distanceTo(root)<.03)||cut&&(root.distanceTo(cut.center)<cut.radius+.01||cut.bow&&root.x>cut.center.x))continue;
-      if(!closest(beyond,root,mate))continue;
+      const facing=closest(beyond,root,mate);
+      if(!facing)continue;
       const a=host[b.at(root,id)],c=host[b.at(mate,other)];
       if(!a||!c||a===c||a.fall||a.radius<.045)continue;
       taken.push(root);
@@ -95,7 +122,7 @@ export function tatter(u,r,small){
       left--;
       const beam=r()<.16,len=(r()<.2?r.range(.13,.2):r.range(.055,.13))*(glass?.55:1)*(beam?.8:1);
       const width=min(room*.9,beam?r.range(.0032,.0055):r.range(.013,.034));
-      const band={a,c,root,mate,out,dir,along,start,hot,len,width,thick:beam?width*.8:r.range(.0009,.0018),
+      const band={a,c,root,mate,hold:grip(e,root,u.row??0),grab:grip(facing,mate,u.row??0),out,dir,along,start,hot,len,width,thick:beam?width*.8:r.range(.0009,.0018),
         curl:(r()<.78?1:-.45)*r.range(.7,2.5)*(glass?.3:1),lean:r.range(-.45,.45),wring:r.range(-1.3,1.3)*(glass?.3:1),
         seed:r()*50,color:pigment(e.color),pace,snap:Infinity,rest:vec()};
       part(u,band);b.bands.push(band);
@@ -105,14 +132,21 @@ export function tatter(u,r,small){
 // When the gap has outgrown the band, and where its end was then.
 const p0=vec(),p1=vec(),turn=new T.Quaternion();
 function part(u,s){
-  for(let age=s.start;age<14;age+=.08){
+  const whole=age=>{
     movePart(s.a,age);movePart(s.c,age);
+    if(s.a.dead||s.c.dead)return false;
+    held(u,s.a,s.root,s.hold,age,p0);held(u,s.c,s.mate,s.grab,age,p1);
+    return p1.distanceTo(p0)<=s.len;
+  };
+  for(let age=s.start;age<14;age+=.08){
+    if(whole(age))continue;
     if(s.a.dead)return;
-    carried(u,s.a,s.root,age,p0);carried(u,s.c,s.mate,age,p1);
-    if(s.c.dead||p1.distanceTo(p0)>s.len){
-      s.snap=age;s.rest.subVectors(p1,p0).clampLength(0,s.len).applyQuaternion(turn.copy(s.a.q).invert());
-      return;
-    }
+    // The very moment. A blast can carry the gap far past the band in a step.
+    let from=max(s.start,age-.08),to=age;
+    for(let i=0;i<9;i++){const mid=(from+to)/2;if(whole(mid))from=mid;else to=mid;}
+    whole(from);
+    s.snap=to;s.rest.subVectors(p1,p0).clampLength(0,s.len).applyQuaternion(turn.copy(s.a.q).invert());
+    return;
   }
 }
 
@@ -193,7 +227,7 @@ function bar(steps){
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setIndex(index);
   return geo;
 }
-const place=new T.Matrix4(),size=vec(),P0=vec(),P1=vec(),dir=vec(),out=vec(),wide=vec(),T0=vec(),T1=vec(),W1=vec(),q=vec(),end=vec();
+const place=new T.Matrix4(),size=vec(),P0=vec(),P1=vec(),dir=vec(),out=vec(),wide=vec(),T0=vec(),T1=vec(),W1=vec(),q=vec(),end=vec(),q1=vec();
 const tidy=x=>Number.isFinite(x)?x:0;
 export function bandLayer(scene,common,fleet,make,most,small,{visible,depth}){
   const geo=bar(small?10:18),names=['root','tip','pull0','pull1','side0','side1','paint'],at={};
@@ -211,21 +245,22 @@ export function bandLayer(scene,common,fleet,make,most,small,{visible,depth}){
     if(age<s.start||a.dead||n>=most||removed(u,s.root,u.die+age))return;
     const L=u.length;
     place.compose(u.pos,u.rot,size.setScalar(L));
-    carried(u,a,s.root,age,P0);
+    held(u,a,s.root,s.hold,age,P0,q1);
     if(!visible(end.copy(P0).applyMatrix4(place),s.len*L*1.3))return;
     // A band across the lens is only a grey wall.
     const open=T.MathUtils.smoothstep(depth(end),s.len*L*.35,s.len*L*1.1);
     if(!open)return;
-    carried(u,a,q.copy(s.root).addScaledVector(s.dir,-.008),age,dir).sub(P0).normalize().negate();
-    carried(u,a,q.copy(s.root).addScaledVector(s.out,.008),age,out).sub(P0);
+    carried(u,a,q.copy(s.root).addScaledVector(s.dir,-.008),age,dir).sub(q1).normalize().negate();
+    carried(u,a,q.copy(s.root).addScaledVector(s.out,.008),age,out).sub(q1);
     out.addScaledVector(dir,-out.dot(dir)).normalize();wide.crossVectors(dir,out);
     let long=s.len,twist=0;
     if(age<s.snap&&!c.dead){
-      carried(u,c,s.mate,age,P1);
+      held(u,c,s.mate,s.grab,age,P1,q1);
       const gap=P1.distanceTo(P0),slack=max(0,min(s.len,gap*1.22+.006)-gap);
       long=gap+slack;
       T0.copy(dir).multiplyScalar(gap*.9).addScaledVector(out,slack*2.2);
-      carried(u,c,q.copy(s.mate).addScaledVector(s.dir,.008),age,T1).sub(P1).normalize().multiplyScalar(gap*.9).addScaledVector(out,-slack*2.2);
+            carried(u,c,q.copy(s.mate).addScaledVector(s.dir,.008),age,T1).sub(q1).normalize();
+      P1.addScaledVector(T1,.009);T1.multiplyScalar(gap*.9).addScaledVector(out,-slack*2.2);
       W1.copy(wide);
     }else{
       const t=(age-s.snap)*s.pace*.62,k=exp(-1.9*t);
@@ -237,6 +272,8 @@ export function bandLayer(scene,common,fleet,make,most,small,{visible,depth}){
       twist=s.wring*(1-k);
       W1.copy(wide).multiplyScalar(cos(twist)).addScaledVector(q.crossVectors(T1,wide).normalize(),sin(twist));
     }
+    // Its root goes on a little way under the plating.
+    P0.addScaledVector(dir,-.009).addScaledVector(out,-.0012);
     const heat=s.hot*glow(age-s.start),k=min(1,(age-s.start)*s.pace*3);
     const grid=max(.9,.27*L**.62),i=n++;
     P0.applyMatrix4(place);P1.applyMatrix4(place);
