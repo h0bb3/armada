@@ -228,7 +228,7 @@ function offer(what,row,i){
     return out;
   }
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
-  for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n} ship${n>1?'s':''}`:`helps ${n}`]);}
+  for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n}`:`helps ${n}`]);}
   const covers=u.out.filter(l=>l.kind==='cover');
   if(covers.length)out.push(['cover',`covers ${covers.length}`]);
   if(!out.length&&row==='front')out.push(['','Takes hits']);
@@ -469,18 +469,19 @@ function drawTop(){
   drawInstall();
   const c=$('#command b'),less=$('#command em'),v=`${R.used(g)}/${R.command(g)}`,saved=R.saved(g);
   if(c.textContent!==v){c.textContent=v;pop($('#command'));}
-  less.hidden=!saved;less.innerHTML=`${icon('brain')}−${saved}`;
+  less.hidden=!saved||!!R.over(g);less.innerHTML=`${icon('brain')}−${saved}`;
   $('#command').classList.toggle('over',!!R.over(g));
   $('#command').setAttribute('aria-label',`Command ${v}${R.over(g)?', too much to attack':''}${saved?`, ${saved} saved by battle brains`:''}. Open the workshop`);
 }
 // The ship to place next, and the one without which there is no battle. The
 // button, the win chance, the hint and the attack itself all ask here.
 const nextShip=()=>stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]).find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
-const needed=()=>R.all(g).length?null:nextShip();
+const needed=()=>R.all(g).length||S&&g.strat.look?null:nextShip();
 // How much command there is too much of for a battle. A raid at night does not
 // wait for what only another part of the fleet can change.
 const excess=()=>S&&(g.strat.look||g.strat.night&&R.used({...g,front:[],back:[],wings:[]})>R.command(g))?0:R.over(g);
-const tooMany=()=>`${R.over(g)} command too much. Swap a ship or take one off`;
+const tooMuch=n=>`${n} command too much`;
+const tooMany=()=>`${tooMuch(R.over(g))}. Swap a ship or take one off`;
 let meterRun=0;
 // The chance in percent, from 300 battles fought a little at a time. The map and
 // the board ask in the same way, so that they never disagree.
@@ -546,6 +547,8 @@ function about(c){
 }
 // Which places can take what is picked up.
 function mark(){
+  // What is held may be gone.
+  if(chosen?.card&&!g.cards.includes(chosen.card))chosen=null;
   if(chosen||previewing)plainLinks();
   if(chosen)aim(chosen.card?.kind??R.card(g,g[chosen.seat.row][chosen.seat.i].id).kind);else if(!reason)aim();
   // The card you hold says what it does.
@@ -577,14 +580,15 @@ function takes(what,row,i){
   const seat=seatAt(row,i);
   if(what.card){
     const c=what.card,def=cards[c.kind];
-    if(def.type==='module')return !!seat&&row!=='wings';
+    if(def.type==='module')return !!seat&&row!=='wings'&&R.sockets(g,seat)>0;
     return R.rowsFor(c.kind).includes(row);
   }
-  if(row==='flag')return false;
+  if(row==='flag'||!seatAt(what.seat.row,what.seat.i))return false;
   return !(what.seat.row===row&&what.seat.i===i)&&(what.seat.row==='wings')===(row==='wings');
 }
 function apply(what,row,i,from){
-  if(busy||!takes(what,row,i)){chosen=null;change();return;}
+  // A key may have put the card somewhere while the finger carried it.
+  if(busy||!takes(what,row,i)||what.card&&!R.hand(g).includes(what.card)){chosen=null;change();return;}
   if(isFull(what,row,i))return askSwap(what.card,row,i);
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   remember();
@@ -612,6 +616,11 @@ function fitted(c,row,i,had){
   if(c.kind==='cloak'){const u=unitAt({side:0,row,i});reason=u.weld&&!u.arms.length?'Cloak: a repair ship that never fires stays hidden':u.arms.some(slow)?'Cloak: it waits for its big weapon, then strikes':'Cloak: works best with a slow, heavy weapon';mark();}
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('fitted');
 }
+// A choice in a sheet closes it, and the second tap of a double tap would
+// land on what lay behind, the attack for one.
+let tapped={until:0};
+const once=e=>{tapped={x:e.clientX,y:e.clientY,until:performance.now()+450};};
+root.addEventListener('click',e=>{if(performance.now()<tapped.until&&Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}},true);
 // Which module makes room for the new one. Nothing changes until one is chosen.
 function askSwap(c,row,i){
   chosen=null;change();
@@ -629,7 +638,7 @@ function askSwap(c,row,i){
     const b=make(`<button class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}</span></div></button>`);
     b.onclick=e=>{
       if(performance.now()<ready)return;
-      const had=R.used(g),from=b.getBoundingClientRect();
+      once(e);const had=R.used(g),from=b.getBoundingClientRect();
       remember();fresh.delete(c.id);recent=new Set([m.id]);R.swap(g,seat,m.id,c.id);
       $('#hand').scrollLeft=0;closeSheet();
       fly(c,from,there());fitted(c,row,i,had);
@@ -651,13 +660,13 @@ function askShip(row,i){
   for(const c of list){
     const n=supposed({card:c},row,i),more=R.over(n),def=cards[c.kind];
     const b=make(`<button class="buy"><span class="card r${def.rarity} t-${def.type}">${cardFace(c.kind,c.level,{hurt:c.hurt,id:c.id})}</span><b class="${more?'over':''}">${star}${R.used(n)}/${R.command(g)}</b></button>`);
-    b.onclick=()=>{if(performance.now()<ready)return;const from=b.getBoundingClientRect();closeSheet();apply({card:c},row,i,from);};
+    b.onclick=e=>{if(performance.now()<ready)return;once(e);const from=b.getBoundingClientRect();closeSheet();apply({card:c},row,i,from);};
     el.querySelector('.shelf').append(b);
   }
   opened();opener=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);opener.classList.add('over');
 }
 // The ships in the hand that can stand in that row, the best of them first.
-const spares=row=>stacks().map(top).filter(c=>R.rowsFor(c.kind).includes(row)).sort((a,b)=>b.level*cards[b.kind].cost-a.level*cards[a.kind].cost);
+const spares=row=>stacks().map(top).filter(c=>cards[c.kind].type!=='module'&&R.rowsFor(c.kind).includes(row)).sort((a,b)=>b.level*cards[b.kind].cost-a.level*cards[a.kind].cost);
 function fly(c,from,target){
   const module=cards[c.kind].type==='module';sound(module?'fit':'place');
   if(!from||!target||still)return;
@@ -680,9 +689,9 @@ function tapCard(c,b){
   }
   const held=chosen?.card?.id===c.id;chosen=null;mark();
   const hold=()=>{chosen={card:c};for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',c.id===+x.dataset.id);mark();coach();};
-  // Where a wing flies makes no difference. Where a ship stands does. A second
-  // tap takes the place that is glowing.
-  const seat=R.affordable(g,c.kind)&&(def.type==='wing'?R.firstSeat(g,c.kind):held&&bestSeat({card:c}));
+  // Where the first wing flies makes no difference. Where a ship stands does,
+  // and which wing it relieves. A second tap takes the place that is glowing.
+  const seat=R.affordable(g,c.kind)&&(held||def.type==='wing'&&!g.wings.some(Boolean))&&bestSeat({card:c});
   if(seat)return apply({card:c},seat.row,seat.i);
   if(held){change();return;}
   hold();
@@ -759,6 +768,7 @@ function drag(el,what){
       const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
         if(Math.hypot(dx,dy)<12)return;
+        if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
         // Along the hand is a scroll, out of it is a card on its way.
         if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
           const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
@@ -1128,7 +1138,7 @@ function advice(){
   if(chosen){
     const kind=chosen.card?.kind,ship=!kind||cards[kind].type!=='module';
     const s=kind&&ship&&R.affordable(g,kind)&&bestSeat(chosen);
-    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):own.querySelector('.can:not(.full)'),text:ship?'Tap a place':'Tap a ship',up:true};
+    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):[...own.querySelectorAll('.can:not(.full)')].find(b=>!b.querySelector('.offer .over')),text:ship?'Tap a place':'Tap a ship',up:true};
   }
   const ship=nextShip();
   // The line above the hand says what to do about it.
@@ -1611,7 +1621,7 @@ function openPlan(arrive){
     fresh(c){fresh.add(c.id);},
     again(n){g=n;fresh.clear();recent.clear();marks=chosen=null;save();shut();home();openMap();},
     // The chance of a fleet against somebody, as long as nothing else is asked.
-    chance(foe,tell,fleet=R.fleet(g)){const mine=run;chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
+    chance(foe,tell,fleet=R.fleet(g)){const mine=run;if(excess())return tell(-excess());chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
     forget(){run++;}});
   if(arrive){el.inert=true;setTimeout(()=>{el.inert=false;},400);}
 }
@@ -1637,7 +1647,8 @@ function openMap(arrive=false){
     for(const b of el.querySelectorAll('.spot'))b.classList.toggle('picked',+b.dataset.r===r&&+b.dataset.c===c);
     card.innerHTML=`<i class="${p.kind}">${icon(t.icon)}</i><div><b>${fights?e.name:t.name}${open&&fights&&R.all(g).length?'<em class="chance">…</em>':''}</b><span>${p.kind==='boss'?t.text:`${fights&&p.kind==='elite'?'Elite. ':''}${t.text}`}</span></div>`;
     go.disabled=!open;go.textContent=open?fights?'Prepare for battle':`Go to the ${p.kind==='event'?'unknown':t.name.toLowerCase()}`:'Further ahead';
-    if(open&&fights&&R.all(g).length){const foe=R.enemyAt(g,c);save();chance(foe,()=>run===asked&&!el.hidden,p=>{
+    if(open&&fights&&R.over(g)){const m=card.querySelector('.chance');m.textContent=tooMuch(R.over(g));m.dataset.mood='low';}
+    else if(open&&fights&&R.all(g).length){const foe=R.enemyAt(g,c);save();chance(foe,()=>run===asked&&!el.hidden,p=>{
       const m=card.querySelector('.chance');m.textContent=`Win chance ${Math.round(100*p)}%`;m.dataset.mood=p<.4?'low':p<.65?'mid':'high';});}
   }
   if(picked!==null)tell(row,picked);

@@ -597,6 +597,24 @@ def swap(width, height, b, errors):
     details(tap, ship); p.wait_for_timeout(300); acts = p.evaluate("[...document.querySelectorAll('.acts button')].map(e=>[e.scrollWidth<=e.clientWidth+1,e.getBoundingClientRect().right<=innerWidth])"); assert len(acts) == 4 and all(a and b for a, b in acts), acts; p.screenshot(path=f'review/fleet-swap-{width}-page.png')
     tap('.trade'); p.wait_for_timeout(450); assert p.locator('.ships .buy').count() == 2; p.screenshot(path=f'review/fleet-swap-{width}-replace.png'); fits(p); tap('.ships .buy:has(.card:has-text("Destroyer"))'); p.wait_for_timeout(300)
     assert level() == ['destroyer', 4] and mods() == ['brain'] and p.locator('#hand .t-module').count() == 2 and '2 modules' in p.locator('#title').text_content(); tap('#undo'); assert mods() == ['rail', 'armour', 'brain']
+    # Only ships are offered, and the second tap of a double tap on one does not start the battle behind it.
+    p.wait_for_timeout(450); details(tap, ship); p.wait_for_timeout(100); tap('.trade'); p.wait_for_timeout(450); assert p.locator('.ships .t-module').count() == 0 and p.locator('.ships .buy').count() == 2
+    x, y = at('.ships .buy .name'); [(p.touchscreen.tap if small else p.mouse.click)(x, y) for _ in range(2)]; p.wait_for_timeout(500); assert level() == ['battleship', 6] and p.locator('#jump').is_hidden() and p.locator('.held').count() == 0; tap('#undo')
+    # The hint never points where it would be too much, and a wing can take the place of another beside a free one.
+    tap(six); p.wait_for_timeout(100); assert p.locator('.own .hint .over').count() == 0 and p.locator('.own .hint').count() == 1; tap(six)
+    p.evaluate("()=>{const g=fleetGame.state,c={id:++g.uid,kind:'fighters',level:3};g.cards.push(c);g.wings=[{id:c.id,modules:[]},null];g.best=8;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(100); wing = hand(['fighters', 1])
+    tap(wing); tap('.own [data-seat=wings][data-i="0"]'); assert p.evaluate("(g=>[g.cards.find(c=>c.id===g.wings[0].id).level,g.wings[1]])(fleetGame.state)") == [1, None]; tap('#undo')
+    tap(wing); tap(wing); assert p.evaluate('!!fleetGame.state.wings[1]'); tap('#undo')
+    # What is said about a card has room beside a red counter.
+    p.evaluate("()=>{const g=fleetGame.state;g.best=2;for(const kind of ['cloak','lance','swarm','gravity','brain','prism'])g.cards.push({id:++g.uid,kind,level:1});fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(100); assert p.locator('#command.over').count() == 1
+    for k in ('cloak', 'lance', 'swarm', 'gravity', 'prism'):
+        q = hand([k, 1]); p.locator(q).evaluate('e=>e.scrollIntoView({inline:"center"})'); p.wait_for_timeout(60); tap(q); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"), (width, k, p.locator('#title').text_content()); tap(q)
+    p.evaluate("()=>{const g=fleetGame.state;g.cards=g.cards.filter(c=>!['cloak','lance','swarm','gravity','prism'].includes(c.kind));g.cards.pop();g.wings=[null,null];g.best=6;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(100)
+    if not small:
+        # A key places the card while the mouse has it: it is in one place all the same.
+        q = hand(['destroyer', 4]); tap(q); x, y = at(q); p.mouse.move(x, y); p.mouse.down(); p.locator(q).focus(); p.keyboard.press('Enter'); X, Y = at('.own [data-seat=back][data-i="2"]'); p.mouse.move(X, Y, steps=6); p.wait_for_timeout(80); p.mouse.up(); p.wait_for_timeout(150)
+        ids = p.evaluate("(g=>[...g.front,...g.back,...g.wings].filter(Boolean).flatMap(s=>[s.id,...s.modules]))(fleetGame.state)"); assert len(set(ids)) == len(ids), ids
+        p.evaluate("()=>{const g=fleetGame.state,d=g.cards.find(c=>c.kind==='destroyer').id;for(const r of ['front','back'])g[r]=g[r].map(s=>s?.id===d?null:s);fleetGame.state=g}"); p.wait_for_timeout(100)
     # Over what there is: it may stand there, and it may not fight.
     drag(six, '.own [data-seat=back][data-i="0"]'); assert used() == 12 and p.locator('#command.over').count() == 1 and p.locator('#go').get_attribute('aria-disabled') == 'true'; drag('.own [data-seat=front][data-i="2"]', '#deck'); assert used() == 8 and p.locator('#go').get_attribute('aria-disabled') == 'false'; p.close()
 
@@ -822,7 +840,7 @@ def dock(width, height, way, b, errors):
 
 
 # A sector where every kind of place is one step away, and the fleet for it.
-WAYS = """n=>{const g=fleetGame.state;g.battle=n;g.scrap=80;const row=[{kind:'yard'},{kind:'trade'},{kind:'event'}],all=[0,1,2];
+WAYS = """n=>{const g=fleetGame.state;g.battle=n;g.scrap=80;g.extra=4;const row=[{kind:'yard'},{kind:'trade'},{kind:'event'}],all=[0,1,2];
 g.way={i:0,rows:[[null,{kind:'fight',of:0},null],[{kind:'fight',of:1},{kind:'fight',of:2},{kind:'event'}],[{kind:'elite',of:0},...row.slice(0,2)],row,row,row,[null,{kind:'boss',of:0},null]],
 links:[[[],all,[]],[all,all,all],[all,all,all],[all,all,all],[all,all,all],[[1],[1],[1]]],taken:Array(n).fill(1),at:null,go:false};delete g.foe;g.gifts=null;fleetGame.state=g}"""
 

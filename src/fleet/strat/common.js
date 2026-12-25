@@ -58,11 +58,12 @@ export const ships=g=>R.all(g).map(s=>R.card(g,s.id)).filter(c=>cards[c.kind].ty
 export const gainLine=t=>`<p class="plus">${icon('up')}<span>${t}</span></p>`,lossLine=t=>`<p class="minus">${icon('down')}<span>${t}</span></p>`,flat=t=>`<p>${icon('more')}<span>${t}</span></p>`;
 export const pays=n=>`${scrap}${n}`;
 export const chanceMark='<em class="chance">…</em>';
-export function mood(el,p){if(!el)return;el.textContent=`Win chance ${Math.round(100*p)}%`;el.dataset.mood=p<.4?'low':p<.65?'mid':'high';}
+// Less than nothing is the command there is too much of.
+export function mood(el,p){if(!el)return;if(p<0){el.textContent=`${-p} command too much`;el.dataset.mood='low';return;}el.textContent=`Win chance ${Math.round(100*p)}%`;el.dataset.mood=p<.4?'low':p<.65?'mid':'high';}
 export const face=f=>{const e=R.met(f);return vessel('flagship',{side:1,family:e.family,light:e.light});};
 // Damaged ships, wherever they stand, and the button that mends them from the map.
 export const hurt=g=>[...R.all(g),...R.posted(g)].map(s=>R.card(g,s.id)).filter(c=>c.hurt).sort((a,b)=>b.hurt*cards[b.kind].cost-a.hurt*cards[a.kind].cost);
-export const stateOf=g=>{const bad=hurt(g),n=bad.reduce((n,c)=>n+c.fix,0);return bad.length?`<button class="mendnow">${icon('wrench')}Repair ${bad.length} ${bad.length===1?'ship':'ships'} ${scrap}${n}</button>`:`${ships(g).length} ships, all fit`;};
+export const stateOf=g=>{const bad=hurt(g),n=bad.reduce((n,c)=>n+c.fix,0);return bad.length?`<button class="mendnow">${icon('wrench')}Repair ${bad.length} ${bad.length===1?'ship':'ships'} ${scrap}${n}</button>`:R.over(g)?`${R.over(g)} command too much`:`${ships(g).length} ships, none hurt`;};
 export function mending(el,g,ui,then){
   const b=el.querySelector('.mendnow');if(!b)return;
   b.onclick=()=>{const l=hurt(g),fixed=l.filter(c=>R.repair(g,c)).length;
