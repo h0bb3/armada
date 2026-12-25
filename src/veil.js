@@ -71,7 +71,7 @@ export function veils(noise){
         const far=Math.max(1,away.subVectors(mesh.position,eye.position).length());
         uniforms.hidden.value=c;uniforms.reach.value=Math.min(.05,.07*u.length*eye.projectionMatrix.elements[5]/far);
         // The same steps as the hull has (pack in strain.js).
-        uniforms.worn.value.set(Math.round(Math.min(1,u.strain??0)*63)/63,(u.dent??0)%16);
+        uniforms.worn.value.set(Math.round(Math.min(1,u.strain??0)*255)/255,(u.dent??0)%16);
       }
       return list;
     },

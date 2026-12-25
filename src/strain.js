@@ -37,8 +37,9 @@ export function bending(hits,hp,full,end){
   }
   return out;
 }
+// In 255 steps: with 63 the stern of a flagship moved in visible jerks.
 // Strain and dent ride on top of the ion sweep and the faults in state.x.
-export const pack=u=>u.strain>0?16*(Math.round(min(1,u.strain)*63)+64*((u.dent??0)%16)):0;
+export const pack=u=>u.strain>0?16*(Math.round(min(1,u.strain)*255)+256*((u.dent??0)%16)):0;
 export const strainCode=`
 vec3 strained(vec3 p,float s,float k){
   float dx=p.x-.13*sin(k*1.7+.6),a=s*.55*sin(k*3.1+1.)*dx;

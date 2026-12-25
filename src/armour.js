@@ -86,7 +86,7 @@ void main(){
   // Below zero it is a living ship that is on its way out of sight.
   damage=max(0.,wreck);hidden=max(0.,-wreck);blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
   // How far a hull has given way, and which way.
-  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,64.)/63.,floor(load/64.));
+  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,256.)/255.,floor(load/256.));
   bool bent=worn.x>0.;
   float rowId=state.w;
   internalFace=step(31.5,zone);lip=0.;
@@ -107,7 +107,7 @@ void main(){
   breachInfo=vec3(state.yz,wall?1.:0.);
   scarsA=hitA;scarsB=hitB;
   vec3 side0=vec3(0.),up0=vec3(0.);
-  if(bent&&!wall&&zone> -90.){
+  if(bent&&zone> -90.){
     // Three points of the surface give its new slope.
     side0=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.)));up0=cross(n,side0);
     p=strained(position,worn.x,worn.y);
