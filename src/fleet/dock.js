@@ -206,12 +206,13 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     return paces.get(key);
   }
   // The card that is held, or lies under the pointer, turns to show its ship.
-  // Let go, it turns on until it lies as before, or back when it had just begun.
+  // Let go, it takes the shortest way back and no faster than it came, or a
+  // pointer that passes a row of cards leaves them all spinning.
   function turnCard(el,pace,dt){
     const card=el.closest('button:has(.card)')??el.closest('.card'),on=!still&&card&&(card.matches('.held,:focus-visible')||points.matches&&card.matches(':hover'));
     if(!on&&!pace.spin)return;
-    const goal=pace.spin<.7?0:2*PI,left=goal-pace.spin;
-    pace.v+=((on?.95:sign(left)*min(2.4,abs(left)*2.6))-pace.v)*min(1,dt*5);
+    const goal=pace.spin<PI?0:2*PI,left=goal-pace.spin;
+    pace.v+=((on?.95:sign(left)*min(1.1,abs(left)*2.6))-pace.v)*min(1,dt*5);
     pace.spin+=pace.v*dt;
     if(on)pace.spin=(pace.spin+2*PI)%(2*PI);
     else if(abs(goal-pace.spin)<.006||pace.spin<0||pace.spin>2*PI)pace.spin=pace.v=0;
