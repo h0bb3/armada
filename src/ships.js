@@ -11,13 +11,14 @@ import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 import {carried,refine} from './bend.js';
 import {tatter,hearth,bandLayer} from './tatters.js';
-import {pack} from './strain.js';
+import {pack,bowed} from './strain.js';
+import {tearable,wear,scraps,scrapMaterial} from './rend.js';
 import {veils,veiled} from './veil.js';
 
 export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
   const {visible}=bounds,layers=[],cloaks=veils(noise);
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
-  const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
+  const racePoint=vec(),raceQ=new T.Quaternion(),offQ=new T.Quaternion(),raceBack=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   function wreckVisible(u){
     return u.breakup.parts.some(g=>shows(g,u))||!!u.breakup.loose?.some(g=>shows(g,u));
   }
@@ -101,6 +102,17 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
         }
       }
       batches.push({...batch(f,model,units.length+(real?2:1),shadow,false),units,distant:false});
+      // A damaged ship on show, alone in its class (rend.js).
+      const hurt=real&&units.find(u=>u.rend);
+      if(hurt){
+        wear(tearable(batches.at(-1).mesh.material),hurt.rend);
+        const geo=scraps(hurt.rend,model.edges,(p,out)=>bowed(hurt,p.x,p.y,p.z,out));
+        if(geo){
+          const mat=scrapMaterial(common),mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;scene.add(mesh);
+          layers.push({update(t){mesh.matrix.compose(hurt.pos,hurt.rot,scale.setScalar(hurt.length));mesh.matrixWorldNeedsUpdate=true;mat.uniforms.time.value=t;mat.uniforms.ember.value=hurt.rend.ember;},
+            dispose(){scene.remove(mesh);geo.dispose();mat.dispose();}});
+        }
+      }
       for(const u of units)if(u.veils?.length)cloaks.add(u,model.geo);
       if(real&&units.some(u=>u.breakup||u.breach)){
         const cut=units.find(u=>u.breach),welded=weld(model,bulkheads(f,rank),cut?.breach);
@@ -238,7 +250,7 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
           if(real&&u.breakup?.bent&&age>0!==!!b.wrecks)continue;
           const gone=age===0?veiled(u,t):0;
           if(gone<1)submit(b,u,p,u.rot,age-gone,t,severed?-1:0,real&&age>0?u.row:row);
-          if(age>0||cut&&t>=cut.time)damaged=true;
+          if(age>0||cut&&t>=cut.time||u.rend)damaged=true;
         }
         // Bent plates and cavity walls follow the last solid. An intact
         // batch can omit the whole tail before the vertex shader runs.
@@ -282,6 +294,11 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
             }else{
               transform(u,u.model.pivots[i],racePoint);
               layGun(u,i,t,p,rot,raceQ);
+              if(u.rend){
+                const base=u.model.pivots[i];
+                offQ.copy(u.rot).multiply(u.rend.q[u.rend.zone(base.x,base.y,base.z)]).multiply(raceBack.copy(u.rot).invert());
+                p.sub(racePoint).applyQuaternion(offQ).add(racePoint);rot.premultiply(offQ);raceQ.premultiply(offQ);
+              }
             }
             if(!plate&&(t<u.arrive||t>u.depart)){
               offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot);

@@ -87,7 +87,7 @@ export function theatre(canvas,{stick,up,down}){
     t=(u.wing?craft.arrive:craft.arrive)+5;pilot.time(t);
     const wide=Math.min(1,eye.aspect);
     pilot.room={left:0,right:0,top:0,bottom:0};
-    pilot.orbit(craft,craft.length*(u.wing?3.4:1.25)/(.35+.65*wide)+(u.wing?2:6),u.wing?.7:u.side?-2.2:.95,.42);
+    pilot.orbit(craft,craft.length*(u.wing?3.4:1.25*(1+(craft.rend?.longer??0)))/(.35+.65*wide)+(u.wing?2:6),u.wing?.7:u.side?-2.2:.95,.42);
   }
   // A module at work, over and over. Everything that takes part fits in the
   // picture, seen from behind the ship that has it.
@@ -153,7 +153,7 @@ export function theatre(canvas,{stick,up,down}){
   // A ship to look at, from the units of a fleet that has not fought.
   async function exhibit(u,units,fleets){
     const flags=units.filter(v=>v.row==='flag'&&!v.wing);
-    const record={units:u.wing?[...flags,u]:[u],fleets,events:[],marks:[],welds:[],winner:0,t:140};
+    const record={units:u.wing?[...flags,u]:[u],fleets,events:[],marks:[],welds:[],winner:0,t:140,shown:u};
     if(!await load(record,undefined,'5-dock',u))return false;
     running=true;prev=0;requestAnimationFrame(frame);return true;
   }

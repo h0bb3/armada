@@ -109,9 +109,9 @@ function hullOf(kind,level,mods,hull=1){
 }
 const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('shield',m.level),0);
 const numbers=(hp,shield,hurt)=>`<span class="hp">${hurt?`<i>${Math.round(hp*(1-hurt))}</i>`:hp}${shield?`<b>+${shield}</b>`:''}</span>`;
-function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,hurt=0}={}){
+function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,hurt=0,id=0}={}){
   const c=cards[kind];
-  return `${vessel(kind,{side,family,light,hurt,big,cls:`k${c.rank??0}`})}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,hurt,id,big,cls:`k${c.rank??0}`})}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -145,7 +145,7 @@ function drawOwn(){
     for(const [r,i] of cells){
       const seat=seatAt(r,i),c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt,...(r==='flag'?{hull:hullAt(R.rank(g)),big:sizeAt(R.rank(g))}:{})})}${r==='flag'?'':price(seat)}</button>`:
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt,id:c.id,...(r==='flag'?{hull:hullAt(R.rank(g)),big:sizeAt(R.rank(g))}:{})})}${r==='flag'?'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
@@ -427,9 +427,9 @@ function stacks(){
   const idle=s=>cards[s[0].kind].type!=='module'&&!R.affordable(g,s[0].kind)?200:0;
   return [...out.values()].sort((a,b)=>idle(a)-idle(b)||Math.min(...a.map(order))-Math.min(...b.map(order)));
 }
-function cardFace(kind,level,{n=1,isNew=false,big=false,hurt=0}={}){
+function cardFace(kind,level,{n=1,isNew=false,big=false,hurt=0,id=0}={}){
   const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level);
-  const picture=c.type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',hurt})}</span>`;
+  const picture=c.type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',hurt,id})}</span>`;
   return `${picture}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${isNew?'<span class="new">new</span>':hurt?`<span class="new worn">${state(hurt)}</span>`:''}
@@ -443,7 +443,7 @@ function drawHand(){
   const list=stacks(),el=$('#hand');el.innerHTML='';
   for(const s of list){
     const c=top(s),def=cards[c.kind],can=def.type==='module'||goes(c);
-    const b=make(`<button class="card r${def.rarity} t-${def.type} ${can?'':'cannot'}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(c=>fresh.has(c.id)),hurt:c.hurt})}</button>`);
+    const b=make(`<button class="card r${def.rarity} t-${def.type} ${can?'':'cannot'}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(c=>fresh.has(c.id)),hurt:c.hurt,id:c.id})}</button>`);
     b.onclick=()=>tapCard(c,b);drag(b,{card:c});press(b,()=>def.type==='module'?lookModule(c):openCard(c));el.append(b);
   }
   if(!list.length)el.innerHTML=`<p>Every card is in your fleet. Win to get more.</p>`;
@@ -628,7 +628,7 @@ function fly(c,from,target){
   const module=cards[c.kind].type==='module';sound(module?'fit':'place');
   if(!from||!target||still)return;
   const to=target.getBoundingClientRect();
-  const ghost=make(`<div class="ghost">${module?icon(c.kind):vessel(c.kind,{hurt:c.hurt})}</div>`);
+  const ghost=make(`<div class="ghost">${module?icon(c.kind):vessel(c.kind,{hurt:c.hurt,id:c.id})}</div>`);
   root.append(ghost);
   const x=from.left+from.width/2,y=from.top+from.height/2,X=to.left+to.width/2,Y=to.top+to.height/2;
   ghost.animate([{transform:`translate(${x}px,${y}px) scale(.8)`,opacity:.9},{transform:`translate(${X}px,${Y}px) scale(1)`,opacity:1,offset:.85},{transform:`translate(${X}px,${Y}px) scale(1.15)`,opacity:0}],
@@ -742,7 +742,7 @@ function drag(el,what){
         }
         dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
-        ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):vessel(c.kind,{hurt:c.hurt})}</div>`);
+        ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):vessel(c.kind,{hurt:c.hurt,id:c.id})}</div>`);
         root.append(ghost);el.classList.add('gone');
       }
       e.preventDefault();
@@ -807,7 +807,7 @@ function undock(){
 function details(at,u,html,units=unitsOf(at.side)){
   const el=$('#sheet'),e=R.enemy(g),before=el.querySelector('.about')?.scrollTop,looks=[at.side,at.row,at.i,u.kind,u.hurt,g.battle].join();
   el.className='full';el.style.setProperty('--light',at.side?e.light:R.me.light);
-  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${vessel(u.kind,{side:at.side,hurt:u.hurt,...(at.side?{family:e.family,light:e.light}:{})})}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
+  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${vessel(u.kind,{side:at.side,hurt:u.hurt,id:u.spec.id,...(at.side?{family:e.family,light:e.light}:{})})}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="panel about ${before===undefined?'':'stay'}">${html}</div>`;
   el.querySelector('.x').onclick=()=>{const back=opener;unpick();closeSheet();coach();if(back?.closest('#result'))back.focus({preventScroll:true});};
   el.querySelector('.about').scrollTop=before??0;
@@ -1424,7 +1424,7 @@ const more=html=>`<details><summary>Battle report</summary>${html}</details>`;
 function homecoming({wrecked,damaged,eased}){
   const list=[...wrecked,...damaged],most=4;
   if(!list.length)return eased?`<p class="eased">${icon('wrench')}Your repair ship mended every ship that fought.</p>`:'';
-  return `<div class="home"><small>Came home damaged${eased?', half of it mended by your repair ship':''}</small><div>${list.slice(0,most).map(c=>`<span>${vessel(c.kind,{hurt:c.hurt})}<b>${state(c.hurt)}</b></span>`).join('')}${list.length>most?`<span class="more">+${list.length-most}</span>`:''}</div></div>`;
+  return `<div class="home"><small>Came home damaged${eased?', half of it mended by your repair ship':''}</small><div>${list.slice(0,most).map(c=>`<span>${vessel(c.kind,{hurt:c.hurt,id:c.id})}<b>${state(c.hurt)}</b></span>`).join('')}${list.length>most?`<span class="more">+${list.length-most}</span>`:''}</div></div>`;
 }
 // The outcome counts from the moment it shows, also if the page is closed while
 // the flagship is still coming apart.

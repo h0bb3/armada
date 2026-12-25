@@ -1107,7 +1107,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   // Short, cold jets. Only hulls large enough on screen to show them.
   function steering(u,t,camera,low){
     const jets=u.model?.thrusters,L=u.length;
-    if(!jets?.length||t>=u.systems?.drive.down||t<u.arrive+.6)return;
+    if(!jets?.length||t>=u.systems?.drive.down||t<u.arrive+.6||u.rend?.grade>2)return;
     // For the sync check: a sounded burn has to be lit on its own jet.
     if(w.onFlash&&u.rank>2)for(const {t:at,jet} of u.burnList??=burns(u))
       if(t>=at&&t<at+1&&burn(u,jet,jets.indexOf(jet),at,helm(u,at,wish))>.4)w.onFlash('rcs',u,at,jetPoint(u,jet,a));

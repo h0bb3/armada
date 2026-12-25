@@ -3,6 +3,11 @@
 // this ship gives. The hull shader has the same sums (strainCode).
 const {sin,cos,sqrt,abs,max,min,exp}=Math;
 export function strained(u,x,y,z,out){
+  bowed(u,x,y,z,out);
+  // A ship that is shown broken has parts that lie apart (rend.js).
+  return u.rend&&abs(x)<=.6&&max(abs(y),abs(z))<=.4?u.rend.place(out,u.rend.zone(x,y,z),out):out;
+}
+export function bowed(u,x,y,z,out){
   const s=u.strain??0;
   // Only the hull bends. A camera beside it does not.
   if(s<=0||abs(x)>.6||max(abs(y),abs(z))>.4)return out.set(x,y,z);

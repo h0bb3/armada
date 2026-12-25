@@ -1,3 +1,6 @@
+import {rend,between,gradeOf,looks} from '../src/rend.js';
+import {strained} from '../src/strain.js';
+import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -460,4 +463,25 @@ test('a ship at rest keeps its heading, corrects it now and then, and never keep
   }
   const apart=[];for(let t=0;t<60;t+=.5)apart.push(Math.abs(idle(owns[0],t).lift-idle(owns[1],t).lift));
   assert.ok(Math.max(...apart)>most.lift*.6);
+});
+
+test('damage parts a hull more the worse it is, and mending puts every part back',()=>{
+  assert.deepEqual([0,undefined,.125,.25,.35,.5].map(gradeOf),[0,0,1,2,2,3]);
+  const nose=[.3,.02,0],p=new Vector3();
+  for(const rank of [1,2,3])for(const family of [0,1,2])for(let nr=0;nr<looks;nr++){
+    const [light,cracked,wreck]=[1,2,3].map(grade=>rend({rank,family,grade,nr,dent:nr}));
+    const parts=k=>new Set(k.cells).size,opened=k=>[0,1,2,3].filter(i=>k.open.some((bits,z)=>z%4===0&&bits>>i&1)).length;
+    assert.equal(parts(light),1);assert.ok(light.open.every(bits=>!bits));
+    assert.ok(opened(cracked)>=1&&opened(cracked)<=2,'two or three sections');assert.ok(opened(wreck)>=3);
+    assert.ok(wreck.longer>cracked.longer*2&&wreck.longer<.4,'in a cluster');
+    // Bent a little, never like a banana, and the stern looks straight aft.
+    for(const k of [light,cracked,wreck]){
+      assert.ok(k.strain<.35);assert.ok(Math.abs(k.q[0].w)>.9999);
+      for(const [x,y,z] of [nose,[-.48,0,.05],[0,.05,-.06]]){strained({strain:k.strain,dent:k.dent,rend:k},x,y,z,p);assert.ok(p.distanceTo(new Vector3(x,y,z))<.3);}
+      // Parts on both sides of an open cut know of it.
+      for(let i=0;i<16;i++)if(k.cells[i]!==k.cells[i+4])assert.ok(k.open[i]&k.open[i+4]&1<<(i>>2));
+      const home=between(k,rend({rank,family,grade:0,dent:k.dent}),1);
+      assert.ok(home.strain===0&&home.char===0&&home.ember===0&&home.apart===0&&home.open.every(bits=>!bits)&&home.at.every(a=>a.length()<1e-9)&&home.q.every(q=>Math.abs(q.w)>.999999));
+    }
+  }
 });

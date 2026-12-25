@@ -6,6 +6,7 @@ import {breach} from '../breach.js';
 import {cards} from './cards.js';
 import {rows,spot} from './combat.js';
 import {bending} from '../strain.js';
+import {rend,gradeOf,looks} from '../rend.js';
 
 // Turns a battle that has been fought in numbers into a battle that can be
 // flown. Every shot, miss and loss in the record becomes one on screen.
@@ -15,6 +16,8 @@ const approach=150;
 export const lengths=[1.9,40,68,112,172];
 const levels={front:[4,34,-28,16],back:[38,-34,46],flag:[-30]};
 // Each fleet jumps in as a wave: first the flagship, then the rest around it.
+// Which way each class gives when it is hurt.
+export const dents={destroyer:5,cruiser:8,battleship:3,medic:2,flagship:3};
 const wave=[.45,2.3],after=[.5,2.7];
 
 export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
@@ -144,6 +147,11 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   for(const ship of w.ships){
     const u=ship.unit,holes=record.events.filter(e=>e.kind==='gravity'&&e.to===u&&e.dealt);
     const hits=(tracks.get(ship)??[]).map(m=>({t:time(m.t),hp:m.hp,pull:holes.find(e=>e.end===m.t&&m.dmg)?.dealt})).filter(h=>h.t<ship.die-.01);
+    // On show it lies as it does on the board.
+    if(record.shown===u){
+      const dent=((dents[u.kind]??0)+(u.spec?.id??0)%looks*5)%16,k=u.hurt?rend({rank:u.rank,family:ship.f.family,grade:gradeOf(u.hurt),nr:(u.spec?.id??0)%looks,dent}):null;
+      ship.dent=dent;ship.rend=k;ship.strain=k?.strain??0;continue;
+    }
     ship.strains=bending(hits,u.hp0,u.max,Math.min(ship.die,w.end));
   }
   for(const u of w.ships)u.reboots=(tracks.get(u)??[]).filter(m=>m.up).map(m=>time(m.t)).filter(t=>t<u.die-.5);

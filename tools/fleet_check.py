@@ -759,6 +759,7 @@ def dock(width, height, way, b, errors):
     small = min(width, height) < 700
     cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, reduced_motion='reduce' if way == 'still' else 'no-preference')
     p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); tap = p.tap if small else p.click
+    p.on('console', lambda m: errors.append(m.text[:400]) if 'Shader Error' in m.text or 'WebGLProgram' in m.text else None)
     if way == 'alone': p.add_init_script("window.Worker=class{constructor(){throw new DOMException('no','SecurityError')}}")
     if way == 'blocked': p.route('**/*berth-*.js*', lambda r: r.abort())
     # The graphics are busy at first, and the worker fails once.
@@ -789,6 +790,10 @@ def dock(width, height, way, b, errors):
     # What the change of a card brings is there in the same frame.
     assert p.evaluate("""()=>new Promise(r=>{fleetGame.home();requestAnimationFrame(()=>requestAnimationFrame(()=>r([...document.querySelectorAll('.own .vessel')].every(e=>e.dataset.on))))})"""), 'no blank frame'
     tap('#mend'); p.wait_for_timeout(1300); assert not p.locator('.vessel[data-was]').count() or way == 'still'; drawn()
+    # Worse damage opens more of the hull, two wrecks break in two ways, and all of it is whole again afterwards.
+    if way == 'worker':
+        broken = p.evaluate("[...fleetGame.dock.ships.values()].filter(s=>s.load.rend).map(s=>[s.load.rend.grade,!!s.bits,s.mesh.geometry.drawRange.count===Infinity])"); assert broken and all(x[1] == (x[0] > 1) and x[2] for x in broken), broken
+        assert p.evaluate("[...fleetGame.dock.ships.values()].every(s=>s.load.rend||s.mesh.geometry.drawRange.count===s.skin)"), 'no inside of a whole ship is drawn'
     p.evaluate("document.querySelector('#hand').scrollLeft=9999"); p.wait_for_timeout(200); drawn('#hand .vessel')
     if way != 'still':
         p.evaluate("()=>{window.old=fleetGame.dock;old.renderer.forceContextLoss()}"); p.wait_for_function('fleetGame.dock!==old', timeout=20000); p.evaluate('fleetGame.home()'); drawn()
