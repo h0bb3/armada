@@ -1,3 +1,4 @@
+import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet/combat.js';
@@ -441,4 +442,22 @@ test('a trap finds a ship also when all are taken home, and no gamble breaks the
     for(const row of ['front','back'])g[row].forEach((s,i)=>s&&R.lift(g,row,i));
     const had=g.cards.filter(c=>c.hurt).length;at('Minefield');W.choose(g,0,()=>.999);assert.equal(g.cards.filter(c=>c.hurt).length,had+1);
   }
+});
+
+test('a ship at rest keeps its heading, corrects it now and then, and never keeps step with another',()=>{
+  const owns=[.12,.47,.81];
+  for(const own of owns)for(const hurt of [0,.5,1,2]){
+    let was=idle(own,0,hurt),burns=0,moving=0,lit=false;
+    for(let t=0;t<240;t+=1/30){
+      const now=idle(own,t,hurt);
+      assert.ok(Object.values(now).every(Number.isFinite));
+      assert.ok(Math.abs(now.yaw)<=most.yaw&&Math.abs(now.lift)<=most.lift&&Math.abs(now.guns)<=most.guns);
+      const rate=Math.abs(now.yaw-was.yaw)*30;assert.ok(rate<.08,'no jerk');if(rate>.002)moving++;
+      const on=Math.abs(now.turn)>.05;if(on&&!lit)burns++;lit=on;was=now;
+    }
+    if(hurt<2){assert.ok(moving/7200<.12,'it lies still for most of the time');assert.ok(burns>=6&&burns<=28,`${burns} puffs`);}
+    else assert.equal(burns,0);
+  }
+  const apart=[];for(let t=0;t<60;t+=.5)apart.push(Math.abs(idle(owns[0],t).lift-idle(owns[1],t).lift));
+  assert.ok(Math.max(...apart)>most.lift*.6);
 });

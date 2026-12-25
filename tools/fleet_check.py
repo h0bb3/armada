@@ -768,6 +768,12 @@ def dock(width, height, way, b, errors):
     assert p.evaluate("document.querySelectorAll('#yard img').length") == 0
     p.screenshot(path=f'review/fleet-dock-{width}-{way}.png'); p.wait_for_timeout(500); c = drawn()
     assert all((x[2] == y[2]) == (way == 'still') for x, y in zip(a, c)), (width, way, 'motion', a, c)
+    # A card lies still until it is held, and then shows its ship all round. Nobody else does.
+    if way == 'worker':
+        spins = "[...fleetGame.dock.known].filter(([e,k])=>e.isConnected&&k.pace.spin).map(([e])=>!!e.closest('.card.held'))"
+        assert p.evaluate(spins) == [], (width, 'all lie still'); q = p.locator('#hand .card:has(.vessel)').first; q.scroll_into_view_if_needed(); q.tap() if small else q.click()
+        p.wait_for_timeout(900); held = p.evaluate(spins); assert held == [True], (width, 'only the held card turns', held)
+        q.tap() if small else q.click(); p.mouse.move(2, 2); p.wait_for_function(f"!document.querySelector('.card.held')&&!{spins}.length", timeout=9000)
     # What the change of a card brings is there in the same frame.
     assert p.evaluate("""()=>new Promise(r=>{fleetGame.home();requestAnimationFrame(()=>requestAnimationFrame(()=>r([...document.querySelectorAll('.own .vessel')].every(e=>e.dataset.on))))})"""), 'no blank frame'
     tap('#mend'); p.wait_for_timeout(1300); assert not p.locator('.vessel[data-was]').count() or way == 'still'; drawn()
