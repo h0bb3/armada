@@ -16,12 +16,17 @@ export function fresh(){
 export function give(g,kind,level=1){const c={id:++g.uid,kind,level};g.cards.push(c);return c;}
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // Two steps of three let you command one more, until every place is filled.
-export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14);
+export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14)+(g.extra??0);
+// A strategic layer can split the fleet (strat/hold.js). The board is then one
+// detachment, g.post, and what the others hold is neither in the hand nor free.
+export const posted=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?[...p.front,...p.back,...p.wings].filter(Boolean):[]):[];
+const postedFlag=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?p.flag:[]):[];
+export const station=g=>!!g.posts&&g.post!==g.flagAt; // led by a station, not by the flagship
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
 export const costOf=(g,seat)=>Math.max(0,fullCost(g,seat)-seat.modules.map(id=>card(g,id)).reduce((n,c)=>n+(c.kind==='brain'?amount('brain',c.level):0),0));
-export const used=g=>all(g).reduce((n,s)=>n+costOf(g,s),0);
+export const used=g=>[...all(g),...posted(g)].reduce((n,s)=>n+costOf(g,s),0);
 export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
 // What the fleet would take with other modules on that ship. Without its brain
 // it may need more command than there is.
@@ -32,11 +37,11 @@ export const swapped=(seat,out,id)=>seat.modules.map(m=>m===out?id:m);
 export const swappable=(g,seat,out,id)=>usedWith(g,seat,swapped(seat,out,id))<=command(g);
 export function swap(g,seat,out,id){seat.modules=swapped(seat,out,id);}
 export function hand(g){
-  const out=new Set([...g.flag.modules,...all(g).flatMap(s=>[s.id,...s.modules])]);
+  const out=new Set([...g.flag.modules,...postedFlag(g),...[...all(g),...posted(g)].flatMap(s=>[s.id,...s.modules])]);
   return g.cards.filter(c=>!out.has(c.id));
 }
 export const rank=g=>rankOf(g.xp);
-export const flagSlots=g=>cards.flagship.slots+slotsAt(rank(g));
+export const flagSlots=g=>station(g)?0:cards.flagship.slots+slotsAt(rank(g));
 export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[card(g,seat.id).kind].slots??0;
 export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
@@ -86,10 +91,11 @@ export function upgrade(g,c){
   if(g.scrap<cost)return false;
   g.scrap-=cost;c.level++;return true;
 }
+export const stationHull=.75;
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
   const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
-  return {...me,hull:hullAt(rank(g)),big:sizeAt(rank(g)),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
+  return {...me,hull:station(g)?stationHull:hullAt(rank(g)),big:station(g)?.72:sizeAt(rank(g)),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
 // The enemy has the strength of its place on the map, or more when the fleet
@@ -112,9 +118,12 @@ export function enemyAt(g,c){
   }
   return enemyFleet(n,g.foe.at[c],place);
 }
+// Who waits in a strategic layer is written down in full: {n,kind,of,level}.
+export const met=f=>{const e=enemyFleet(f.n,f.level,f);return {...e,name:f.name??e.name,light:f.light??e.light,hull:f.hull??e.hull};};
 // Before a way is chosen it is the first battle that can be reached, or the
 // one that would have been here.
 export function enemy(g){
+  if(g.strat){const f=g.strat.foe;return f&&isFight(f)?met(f):enemyFleet(g.battle,undefined,{kind:'fight',of:1});}
   const at=heading(g),c=at!==null&&isFight(placeAt(g,at))?at:open(g).find(c=>isFight(placeAt(g,c)));
   return c===undefined?enemyFleet(g.battle,undefined,usual(g.battle)):enemyAt(g,c);
 }
@@ -148,6 +157,7 @@ export function repair(g,c){
   if(!c.hurt||g.scrap<c.fix)return false;
   g.scrap-=c.fix;c.hurt=0;delete c.fix;return true;
 }
+export function repairWhole(g){for(const c of g.cards){delete c.hurt;delete c.fix;}}
 const draw=(list,n,rng)=>{
   const out=[];list=[...list];
   while(out.length<n&&list.length){
@@ -190,8 +200,9 @@ export function mend(g){
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;
+  for(const s of posted(g)){known(s.id);s.modules.forEach(known);}postedFlag(g).forEach(known);
   modules(g.flag,flagSlots(g));
-  let left=command(g);
+  let left=command(g)-posted(g).reduce((n,s)=>n+costOf(g,s),0);
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
     const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
     if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){g[row][i]=null;continue;}

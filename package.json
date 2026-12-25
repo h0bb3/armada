@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test test/fleet.test.js"
+    "test": "node --test test/fleet.test.js test/strat.test.js"
   },
   "dependencies": {
     "esbuild": "0.28.2",

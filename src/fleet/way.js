@@ -30,12 +30,14 @@ export function makeWay(i){
   return {i,rows:out,links,taken:[],at:null,go:false};
 }
 export function way(g){
+  if(g.strat)return g.way??={};
   const i=sectorOf(g.battle);
   if(g.way?.i!==i||g.way.taken.length!==g.battle%legs)g.way=Object.assign(makeWay(i),{taken:Array(g.battle%legs).fill(1)});
   return g.way;
 }
 // Where one can go from here, as columns, and where the fleet is heading.
 export function open(g){
+  if(g.strat)return [];
   const w=way(g),r=g.battle%legs;
   return r?w.links[r-1][w.taken[r-1]]??[0,1,2].filter(c=>w.rows[r][c]):[0,1,2].filter(c=>w.rows[0][c]);
 }
@@ -47,12 +49,14 @@ export function heading(g){
   if(!l.includes(w.at)){w.at=l.length===1?l[0]:null;w.go=l.length===1;}
   return w.at;
 }
-export const undecided=g=>heading(g)===null||!g.way.go;
+export const undecided=g=>g.strat?!g.strat.go:heading(g)===null||!g.way.go;
 export const isFight=p=>p.kind==='fight'||p.kind==='elite'||p.kind==='boss';
-export const node=g=>{const c=heading(g);return c===null?null:placeAt(g,c);};
+export const node=g=>{if(g.strat)return g.strat.foe;const c=heading(g);return c===null?null:placeAt(g,c);};
 export function head(g,c,go=true){const w=way(g);w.at=c;w.go=go;}
 // One step on, over the place the fleet was heading for.
-export function onward(g){const w=way(g);w.taken.push(w.at??1);w.at=null;w.go=false;delete w.stop;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}
+export function onward(g){
+  if(g.strat){g.best=Math.max(g.best,++g.battle);g.tries=0;return;}
+  const w=way(g);w.taken.push(w.at??1);w.at=null;w.go=false;delete w.stop;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}
 
 // ---- the places without a battle ------------------------------------------
 // What a new card costs, and what one brings here. The shipbreaker pays less.
@@ -84,7 +88,7 @@ export function buy(g,i){
   g.scrap-=p;x.sold=true;return R.give(g,x.kind,x.level);
 }
 export function sell(g,c){g.scrap+=offer(c);g.cards.splice(g.cards.indexOf(c),1);R.settled(g);}
-export function repairAll(g){for(const c of g.cards){delete c.hurt;delete c.fix;}}
+export const repairAll=R.repairWhole;
 // It strikes one of the best ships, also one that was hidden in the hand.
 const hit=(g,much=damaged)=>{
   const worth=c=>cards[c.kind].cost*(1+c.level),fit=g.cards.filter(c=>cards[c.kind].type==='ship'&&!(c.hurt>=much)).sort((a,b)=>worth(b)-worth(a)).slice(0,3),c=fit.length?rand(fit):null;

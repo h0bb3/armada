@@ -15,11 +15,15 @@ const root=document.getElementById('fleet');
 const make=(html)=>{const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild;};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const key='armada-fleet-1';
+// Prototypes of a strategic layer in place of the map: ?strat=a, b or c. Each has
+// a fleet of its own. Without the word the game is what it was.
+const plans={a:()=>import('./strat/front.js'),b:()=>import('./strat/chase.js'),c:()=>import('./strat/hold.js')};
+const plan=new URLSearchParams(location.search).get('strat'),S=Object.hasOwn(plans,plan??'')?await plans[plan]():null;
+const key=S?`armada-fleet-strat-${plan}`:'armada-fleet-1';
 let g=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return R.mend(s);}catch{}
-  return R.fresh();
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1&&!!s.strat===!!S)return R.mend(s);}catch{}
+  return S?S.begin():R.fresh();
 }
 // The fleet is played in one window at a time. The others stand still until
 // they are asked to take over, and then begin from what was saved.
@@ -448,14 +452,14 @@ function drawHand(){
   }
   if(!list.length)el.innerHTML=`<p>Every card is in your fleet. Win to get more.</p>`;
 }
-const label=e=>e.boss?'Boss battle':e.kind==='elite'?'Elite battle':sector(sectorOf(g.battle)).title;
+const label=e=>S?S.label(g,e):e.boss?'Boss battle':e.kind==='elite'?'Elite battle':sector(sectorOf(g.battle)).title;
 const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
 function drawTop(){
   drawMend();drawUndo();
   const e=R.enemy(g);
   const s=sector(sectorOf(g.battle));
-  const lost=W.undecided(g),what=lost?'Choose your way':e.name;
-  $('#nr').textContent=lost?s.title:label(e);$('#leg').innerHTML=route(g.battle);$('#foe').textContent=what;
+  const lost=W.undecided(g),what=lost?S?S.name:'Choose your way':e.name;
+  $('#nr').textContent=lost?S?S.state(g):s.title:label(e);$('#leg').innerHTML=S?'':route(g.battle);$('#foe').textContent=what;
   $('.where').setAttribute('aria-label',`${what}. ${s.title}, step ${g.battle%legs+1} of ${legs}. Open the map`);
   root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);root.style.setProperty('--hue',s.hue);
   $('#purse b').textContent=g.scrap;
@@ -473,8 +477,8 @@ const needed=()=>R.all(g).length?null:nextShip();
 let meterRun=0;
 // The chance in percent, from 300 battles fought a little at a time. The map and
 // the board ask in the same way, so that they never disagree.
-function chance(b,goes,tell){
-  const a=R.fleet(g);let won=0,n=0;
+function chance(b,goes,tell,a=R.fleet(g)){
+  let won=0,n=0;
   requestAnimationFrame(()=>setTimeout(function part(){
     if(!goes())return;
     const t0=performance.now();
@@ -487,7 +491,7 @@ function drawOdds(){
   const run=++meterRun;
   // One frame later, so that the tap is answered first.
   const lost=W.undecided(g),wait=!!needed()||lost,go=$('#go');
-  go.textContent=lost&&!needed()?'Choose your way':'Attack';
+  go.textContent=lost&&!needed()?S?'Back to the map':'Choose your way':S?S.act(g):'Attack';
   go.classList.toggle('wait',!!needed());go.setAttribute('aria-disabled',!!needed());
   if(wait){
     // No battle, no chance of winning it.
@@ -998,9 +1002,9 @@ function openMenu(){
   g.seen.install=true;save();drawInstall();
   const el=$('#sheet'),apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const how=installer?'Its own icon, full screen, also without a connection':apple?'Tap Share, then Add to Home Screen. The app begins a fleet of its own.':'Open the browser menu and choose Install or Add to Home screen';
-  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(sectorOf(g.battle)).title}</h2>
-    ${route(g.battle)}${rankLine(g.xp)}
-    <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>Step ${g.battle%legs+1} of ${legs}</em></button>
+  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${S?S.name:sector(sectorOf(g.battle)).title}</h2>
+    ${S?`<p>${S.goal}</p>`:route(g.battle)}${rankLine(g.xp)}
+    <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${S?'':`Step ${g.battle%legs+1} of ${legs}`}</em></button>${S?`<div class="plans">${[['a','Front'],['b','Pursuit'],['c','Sectors']].map(([k,t])=>`<a href="?strat=${k}" ${k===plan?'aria-current="page"':''}>${k.toUpperCase()} · ${t}</a>`).join('')}<a href="./">Fleet</a></div>`:''}
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
@@ -1015,14 +1019,14 @@ function openMenu(){
 function askAgain(){
   const el=$('#sheet');
   el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Start a new game?</h2>
-    <p>You begin again in The Shallows with one ship. This fleet, its cards and the scrap are gone for good.</p>
+    <p>${S?'You begin this prototype again.':'You begin again in The Shallows with one ship.'} This fleet, its cards and the scrap are gone for good.</p>
     <div class="acts"><button class="keep">Keep my fleet</button><button class="over">Start over</button></div></div>`;
   el.querySelector('.x').onclick=el.querySelector('.keep').onclick=()=>{closeSheet();coach();};
   // It comes up under the finger that asked for it.
   const over=el.querySelector('.over');over.disabled=true;setTimeout(()=>{over.disabled=false;},650);
   over.onclick=()=>{
-    g={...R.fresh(),sound:g.sound,music:g.music};g.seen.install=true;
-    fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();
+    g={...(S?S.begin():R.fresh()),sound:g.sound,music:g.music};g.seen.install=true;
+    fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();if(S)openMap();
   };
   opened();
 }
@@ -1106,13 +1110,13 @@ async function attack(tap){
   // So does the second tap on the button of the map.
   if(tap&&performance.now()<ashore)return;
   if(needed()){closeSheet();needShip($('#go'));return;}
-  if(W.undecided(g)||!W.isFight(W.node(g))){openMap();return;}
+  if(W.undecided(g)||!W.isFight(W.node(g))||S&&g.strat.look){openMap();return;}
   busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
-  let record=fight(mine,e,{log:true});
+  let record=fight(mine,e,{log:true});if(S)record.at={...g.strat.foe};
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true});
-  const j=$('#jump');j.querySelector('small').textContent=e.boss?`Boss of ${sector(sectorOf(g.battle)).title}`:label(e);j.querySelector('b').textContent=e.name;
+  const j=$('#jump');j.querySelector('small').textContent=e.boss?S?label(e):`Boss of ${sector(sectorOf(g.battle)).title}`:label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   music.heat(0);tune(e.boss?'boss':'battle');if(g.music)['win','lose'].forEach(music.ready);
   const bar=j.querySelector('.load i');bar.style.transform='scaleX(.04)';
@@ -1435,13 +1439,14 @@ function homecoming({wrecked,damaged,eased}){
 // the flagship is still coming apart.
 function book(record){
   if(record.booked)return record.booked;
-  const won=record.winner===0,n=g.battle,{kind}=W.node(g),elite=kind==='elite',gain=R.spoils(n,won,kind),had=R.command(g),was=g.xp,foe=record.sides[1][0];
+  const won=record.winner===0,at=S&&W.node(g),n=S?at.n:g.battle,{kind}=W.node(g),elite=kind==='elite',gain=R.spoils(n,won,kind),had=R.command(g),was=g.xp,foe=record.sides[1][0];
   const {beaten,whole}=log(g,n,record);g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
   g.scrap+=gain;R.settled(g);marks=null;
   const worn=R.wear(g,record.units,gain,won);
-  if(won){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});for(const k of ['brain','cloak'])if(g.gifts.picks[1].includes(k))g.seen[k]=true;W.onward(g);}else g.tries++;
+  if(won&&!at?.plain){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});for(const k of ['brain','cloak'])if(g.gifts.picks[1].includes(k))g.seen[k]=true;W.onward(g);}else if(!won)g.tries++;
+  const lines=S?.fought(g,won,record,foe.hp/foe.max);
   save();
-  return record.booked={won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
+  return record.booked={lines,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
 }
 // The battle's own end, once: a few bars for how it went, and then the calm.
 function ending(record,wait=0){
@@ -1456,19 +1461,20 @@ function settle(record,e){
     finish();
   }
   stage3d?.pilot.clear();
-  const {won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
+  const {lines,won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
   const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   let html;
   if(won){
-    const all=isBoss(n),at=sector(sectorOf(n));
+    const all=S?record.at.kind==='boss':isBoss(n),at=sector(sectorOf(n));
     el.className=all?'won cleared':'won';el.style.setProperty('--hue',at.hue);
-    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.title} cleared</h1>`:'<h1>Victory</h1>'}${route(n+1,at.i,n)}<p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts(all?'Continue':'Take your cards')}</div>`;
-    el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),gifts):gifts();
+    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.title} cleared</h1>`:'<h1>Victory</h1>'}${S?lines:route(n+1,at.i,n)}<p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts(all||!g.gifts?'Continue':'Take your cards')}</div>`;
+    const then=()=>g.gifts?gifts():onto();
+    el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),then):then();
   }else{
     const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
     el.className='lost';
-    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}${W.open(g).length>1?' Or take another way on the map.':''}</p>${more(report('What hit you most',record.score[1]))}${acts('Rebuild')}</div>`;
-    el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),home):home();
+    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p>${lines??''}<p class="gain">${scrap}<b>+${gain}</b> scrap</p>${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}${W.open(g).length>1?' Or take another way on the map.':''}</p>${more(report('What hit you most',record.score[1]))}${acts(S?'Continue':'Rebuild')}</div>`;
+    el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),onto):onto();
   }
   if(live)el.querySelector('.again').onclick=replay;
   el.hidden=false;fillRank(el,was,xp);
@@ -1490,9 +1496,31 @@ function promote(from,to,then){
 // Where the fleet goes next. Opens from the name of the battle, and by itself
 // when there is a way to choose.
 let ashore=0,turned=()=>{};
-const unseen=()=>W.undecided(g)||g.battle>0&&g.battle%legs===0&&g.seen.map!==sectorOf(g.battle)+1;
+const unseen=()=>W.undecided(g)||!S&&g.battle>0&&g.battle%legs===0&&g.seen.map!==sectorOf(g.battle)+1;
+// Home, and on to the map when that is where the next thing is chosen.
+const onto=()=>{home();if(S)openMap(true);};
+function openPlan(arrive){
+  hush();unpick();if(chosen){chosen=null;change();}closeSheet();
+  busy=true;$('#coach').hidden=true;$('#yard').inert=true;
+  const el=$('#map');el.className='strat';el.hidden=false;save();
+  const shut=()=>{el.hidden=true;el.innerHTML='';el.className='';busy=false;$('#yard').inert=false;ashore=performance.now()+450;};
+  let run=0;
+  S.map(el,g,{arrive,still,toast,sound,save,face:cardFace,
+    leave(){shut();draw();coach();},
+    // Into the battle that was chosen, with the pictures or without them.
+    fight(){shut();draw();ashore=0;attack();},
+    settle(){shut();draw();busy=true;const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...g.strat.foe};settle(record,e);},
+    visit(){shut();visit();},
+    fresh(c){fresh.add(c.id);},
+    again(n){g=n;fresh.clear();recent.clear();marks=chosen=null;save();shut();home();openMap();},
+    // The chance of a fleet against somebody, as long as nothing else is asked.
+    chance(foe,tell,fleet=R.fleet(g)){const mine=run;chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
+    forget(){run++;}});
+  if(arrive){el.inert=true;setTimeout(()=>{el.inert=false;},400);}
+}
 function openMap(arrive=false){
   if(busy)return;
+  if(S)return openPlan(arrive);
   hush();unpick();if(chosen){chosen=null;change();}closeSheet();
   busy=true;$('#coach').hidden=true;$('#yard').inert=true;
   const el=$('#map'),row=g.battle%legs,at=sectorOf(g.battle),first=W.open(g),w=W.way(g);let picked=W.heading(g);g.seen.map=at+1;save();
@@ -1547,7 +1575,7 @@ function visit(){
   $('#yard').hidden=false;$('#yard').inert=true;$('#coach').hidden=true;el.hidden=false;
   const put=(html,cls)=>{el.className=`visit ${cls}`;el.innerHTML=html;el.querySelector('.panel').scrollTop=0;
     const all=[...el.querySelectorAll('button:not([disabled])')];for(const b of all)b.disabled=true;setTimeout(()=>{for(const b of all)b.disabled=false;},350);};
-  const leave=was=>{W.onward(g);R.settled(g);save();const on=()=>{home();if(unseen())openMap(true);};if(was!==undefined&&rankOf(g.xp)>rankOf(was))promote(rankOf(was),rankOf(g.xp),on);else on();};
+  const leave=was=>{if(S){delete g.way.stop;S.visited(g);}else W.onward(g);R.settled(g);save();const on=()=>{home();if(unseen())openMap(true);};if(was!==undefined&&rankOf(g.xp)>rankOf(was))promote(rankOf(was),rankOf(g.xp),on);else on();};
   const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
   const show={
     yard(){
@@ -1601,7 +1629,7 @@ async function gifts(){
   const el=$('#result'),{picks,level}=g.gifts;
   const list=picks[0],ships=picks.length===2;
   el.className='gifts';$('#yard').inert=true;
-  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}${ahead()}</div>`;
+  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}${S?'':ahead()}</div>`;
   const three=el.querySelector('.three');
   const look=()=>{
     for(const b of el.querySelectorAll('.ahead .who button')){b.onclick=()=>lookAhead(b);press(b,()=>lookAhead(b));}
@@ -1616,7 +1644,7 @@ async function gifts(){
       const c=R.give(g,kind,level);fresh.add(c.id);
       picks.shift();if(!picks.length)g.gifts=null;save();
       await wait(still?80:430);
-      if(g.gifts)gifts();else{home();if(unseen())openMap(true);}
+      if(g.gifts)gifts();else if(S)onto();else{home();if(unseen())openMap(true);}
     };
     if(cards[kind].type==='module')press(b,()=>{if(!three.classList.contains('taken'))openModule({kind,level});});
     three.append(b);
@@ -1630,7 +1658,10 @@ function home(){
 }
 // ---- back again -----------------------------------------------------------
 function welcome(){
-  const got=R.salvage(g,Date.now());
+  if(S&&!busy&&!g.gifts&&!g.way?.stop){S.back?.(g,Date.now());draw();save();openMap();return;}
+  // Nights that passed while the map was open show on it at once.
+  if(S?.back&&!$('#map').hidden&&!g.gifts){S.back(g,Date.now());save();openPlan();return;}
+  const got=S?0:R.salvage(g,Date.now());
   // In the middle of something the scrap just arrives.
   if(busy||g.gifts){
     if(got>=3){g.scrap+=got;save();drawTop();toast(`Your fleet collected ${got} scrap while you were away.`);}

@@ -1,5 +1,9 @@
 // Small line drawings, one for every module.
 const p={
+  gem:'<path d="M12 2.500l8.500 5v9L12 21.500l-8.500-5v-9z"/><circle cx="12" cy="12" r="3.300"/>',
+  cardgift:'<path d="M6 3.500h9q1.500 0 1.500 1.500v14q0 1.500-1.500 1.500H6Q4.500 20.500 4.500 19V5Q4.500 3.500 6 3.500zM19.500 7v10M10.500 9v6M7.500 12h6"/>',
+  bed:'<path d="M12 7v5l3.500 2"/><circle cx="12" cy="12" r="8.500"/>',
+  gate:'<ellipse cx="12" cy="12" rx="6" ry="9"/><ellipse cx="12" cy="12" rx="2.500" ry="5"/>',
   check:'<path d="M5 13l4.500 4.500L19 7"/>',
   shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
   armour:'<path d="M4 6h7v5H4zM13 6h7v5h-7zM4 13h7v5H4zM13 13h7v5h-7z"/>',
