@@ -410,7 +410,7 @@ function drawOdds(){
   if(wait){
     // No battle, no chance of winning it.
     const m=$('.meter'),el=m.querySelector('b');
-    el._run=(el._run??0)+1;el.textContent='–';m.classList.remove('counting');
+    el._run=(el._run??0)+1;el.textContent='–';for(const d of m.querySelectorAll('em'))d.remove();m.classList.remove('counting');
     m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
   }
   const a=R.fleet(g),b=R.enemy(g);let won=0,n=0;
@@ -457,8 +457,8 @@ function mark(){
   if(chosen)aim(chosen.card?.kind??R.card(g,g[chosen.seat.row][chosen.seat.i].id).kind);else if(!reason)aim();
   // The card you hold says what it does.
   const c=chosen?.card;
-  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?chosen.card&&cards[chosen.card.kind].type==='wing'?'Tap a wing place':g.battle?'Front takes hits. Behind a ship: +25% damage':'Tap a place. The front takes the hits.':reason||warning()||(stacks().length&&!needed()?'Your cards':'');
-  $('#title').classList.toggle('told',!chosen&&!!reason);$('#title').classList.toggle('warned',!chosen&&!reason&&!!warning());
+  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?chosen.card&&cards[chosen.card.kind].type==='wing'?'Tap a wing place':g.battle?'Front takes hits. Behind a ship: +25% damage':'Tap a place. The front takes the hits.':reason||(needed()?'':warning()||(stacks().length?'Your cards':''));
+  $('#title').classList.toggle('told',!chosen&&!!reason);$('#title').classList.toggle('warned',!chosen&&!reason&&!needed()&&!!warning());
   own.classList.toggle('choosing',!!chosen);
   for(const b of own.querySelectorAll('.seat')){
     const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
@@ -510,7 +510,7 @@ function fly(c,from,target){
 }
 function tapCard(c,b){
   if(busy)return;
-  closeSheet();hush();
+  closeSheet();
   const def=cards[c.kind];
   if(def.type==='module'){
     if(chosen?.card?.id===c.id){chosen=null;reason='';drawTop();}
@@ -534,13 +534,20 @@ function tapCard(c,b){
   for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',c.id===+x.dataset.id);
   mark();coach();
 }
+// Why a card in hand does not go there.
+function wrong(c,row,i){
+  const def=cards[c.kind];
+  if(def.type==='module')return row==='wings'||!seatAt(row,i)?'Modules go on a ship.':'That ship is full.';
+  if(!R.rowsFor(c.kind).includes(row))return def.type==='wing'?'Fighters and bombers go in a wing place.':'Ships go in the front or the back.';
+  return `Needs ${def.cost} command. You have ${R.command(g)-R.used(g)} left.`;
+}
 function tapSeat(row,i){
   if(busy||dragged)return;
   hush();
   if(chosen){
     if(takes(chosen,row,i))return apply(chosen,row,i);
     const same=chosen.seat&&chosen.seat.row===row&&chosen.seat.i===i;
-    if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),seatAt(row,i)?'That ship is full.':'Modules go on a ship.');return;}
+    if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),wrong(chosen.card,row,i));return;}
     chosen=null;change();return;
   }
   if(seatAt(row,i)){
@@ -570,7 +577,7 @@ function drag(el,what){
         if(Math.hypot(dx,dy)<12)return;
         // Along the hand is a scroll, out of it is a card on its way.
         if(what.card&&e.pointerType!=='mouse'&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
-        dragged=true;closeSheet();hush();chosen=what;mark();$('#coach').hidden=true;blip('pick');
+        dragged=true;closeSheet();chosen=what;mark();$('#coach').hidden=true;blip('pick');
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
         ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):`<img src="${def.type==='wing'?art('m-'+c.kind):portrait(c.kind,'back',c.hurt)}" alt="">`}</div>`);
         root.append(ghost);el.classList.add('gone');
@@ -604,6 +611,7 @@ function takeOff(row,i){
 // The keyboard goes into the sheet, and stays there until it is closed.
 let opener=null;
 function opened(){
+  hush();
   const el=$('#sheet');if(!el.contains(document.activeElement))opener=document.activeElement;
   el.hidden=false;$('#coach').hidden=true;el.querySelector('.x').focus({preventScroll:true});
 }
@@ -613,7 +621,7 @@ addEventListener('keydown',e=>{
   const list=[...el.querySelectorAll('button:not([disabled])')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
-function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');}
+function closeSheet(){hush();$('#sheet').hidden=true;$('#sheet').innerHTML='';for(const b of root.querySelectorAll('.looked'))b.classList.remove('looked');}
 const upButton=(kind,level)=>done(kind,level)?'<button class="up" disabled>Max</button>':
   `<button class="up ${g.scrap>=upgradeCost(kind,level)?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${upgradeCost(kind,level)}</b></button>`;
 // What the next level would give.
@@ -751,7 +759,7 @@ async function attack(tap){
   // The second tap of a double tap on Repair lands where the button was.
   if(tap?.clientX<mended.x&&performance.now()<mended.until)return;
   if(needed()){closeSheet();needShip($('#go'));return;}
-  busy=true;closeSheet();hush();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
+  busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   let record=fight(mine,e,{log:true});
   // The very first battle teaches the loop. It is always won.

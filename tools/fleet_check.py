@@ -127,16 +127,20 @@ def first(b, errors):
         # A toast for a wrong place is gone as soon as the card is picked.
         tap('.own [data-seat=wings]') if p.locator('.own [data-seat=wings]').count() else tap('#go')
         tap('#hand .card'); said(coach='', toast='', **shut)
+        tap('.own [data-seat=wings]'); said(toast='Ships go in the front or the back.', **shut)
         # Attack with the card in hand puts it down and points at it again.
         tap('#go'); said(coach='Tap your first ship', toast='', **shut)
         tap('#hand .card'); tap('#hand .card'); p.wait_for_function("document.querySelector('.meter b').textContent==='99%'")
         assert said(wait=False, aria='false', toast='')['coach'] in ('', 'Ready. Attack!')
         p.wait_for_timeout(2900); said(coach='Ready. Attack!', toast='', odds='99%'); p.screenshot(path=f'review/fleet-first-{width}-ready.png')
+        # What a sheet said is over when it closes.
+        tap('.own .ship[data-seat=front]'); tap('#sheet .acts .up'); assert said()['toast'].startswith('You need')
+        p.locator('#sheet .move').click(); said(coach='', toast=''); tap('.own .ship[data-seat=front]')
         # Taken off again, there is nothing to attack with.
         tap('.own .ship[data-seat=front]'); p.locator('#sheet button', has_text='Take off').click(); said(coach='Tap your first ship', **shut)
         # Also after the hints have ended.
         p.evaluate('()=>{const g=fleetGame.state;g.battle=6;fleetGame.state=g}'); p.wait_for_timeout(300)
-        said(coach='Tap a ship', **shut); tap('#go'); said(coach='Tap a ship', toast='', **shut)
+        said(coach='Tap a ship', **shut); assert not p.locator('#title').text_content(); tap('#go'); said(coach='Tap a ship', toast='', **shut)
         p.evaluate('()=>{const g=fleetGame.state;g.battle=0;fleetGame.state=g}'); p.wait_for_timeout(300)
         tap('#hand .card'); tap('#hand .card'); tap('#go'); said(away=True, coach='', toast=''); p.close()
 
