@@ -277,7 +277,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;
 .crown{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 10px 0 16px;text-shadow:0 1px 5px #000}
 .crown>div:first-child{margin-right:auto}.crown small{display:block;font-size:14px;font-weight:700;color:var(--light)}.crown h2{margin:0;font-size:26px;line-height:1.15}.crown .purse{height:42px}
 .crown .x{position:static!important;pointer-events:auto;width:44px;height:44px;background:#0b1530c9!important;color:#fff!important}
-.full .about{height:53%;max-height:none;max-width:none;border-radius:0;border-top:2px solid var(--light);background:#0d1935;animation:in .15s}.full .about.again{animation:none}
+.full .about{height:53%;max-height:none;max-width:none;border-radius:0;border-top:2px solid var(--light);background:#0d1935;animation:in .15s}.full .about.stay{animation:none}
 .ends{display:flex;gap:9px;margin-top:14px}.ends .next{margin:0;flex:1}.again{display:flex;align-items:center;gap:7px;height:54px;padding:0 17px!important;border-radius:16px!important;background:#24365f!important;font-size:17px!important;font-weight:700!important;transition:opacity .2s}.again:disabled{opacity:.45}.menu .again{height:auto;padding:0!important;border-radius:0!important;background:none!important}
 .tools #done{background:var(--me)!important;color:#04142b!important}#hud.replay .tools button{display:flex!important;align-items:center;justify-content:center}#hud.replay .tools button[hidden]{display:none!important}#hud.replay .tools #hold,#hud.replay .tools #mute{min-width:46px}#hud.replay .tools button{min-width:58px}#hud.replay .tools #fly{min-width:76px}
 #reel{position:absolute;left:14px;right:14px;bottom:calc(70px + env(safe-area-inset-bottom));max-width:760px;margin:auto;pointer-events:auto;display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;border-radius:15px;background:#0b1530c9;border:1px solid #ffffff3d}
@@ -287,10 +287,18 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;
 #reel input::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 6px #000}#reel input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:0}
 .falls{position:absolute;left:23px;right:119px;top:5px;height:9px;pointer-events:none}.falls i{position:absolute;width:3px;height:7px;margin-left:-1.5px;border-radius:2px;background:var(--me)}.falls i.foe{background:var(--foe)}.falls i.big{width:5px;height:9px}
 @media(min-width:800px){#space.dock{right:460px;width:calc(100% - 460px);height:100%}.view{inset:0 460px 0 0}.view img{height:56%}.crown{right:460px}.full .about{height:100%;position:absolute;right:0;top:0;width:460px;padding:26px 24px;border:0;border-left:2px solid var(--light)}}
+/* A phone on its side: the fleets beside each other, the cards to the right. */
+@media(orientation:landscape) and (max-height:500px){
+#yard{max-width:none;display:grid;grid-template:44px minmax(0,1fr) auto/minmax(0,1fr) 300px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minmax(0,1fr)/42fr 58fr}#line{grid-area:1/1/2/3}.zone{padding-bottom:8px}
+#deck{align-self:end}#deck .bar{height:44px}#toast{bottom:84px}
+#space.dock{inset:0 auto 0 0;width:46%;height:100%}.view{inset:0 54% 0 0}.view img{height:66%}.crown{right:54%}
+.full .about{position:absolute;right:0;top:0;width:54%;height:100%;padding:12px 16px;border:0;border-left:2px solid var(--light)}
+#hud.replay #steer{--base:calc(126px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=61ff0fe3b8"></script>
+<script type="module" src="./fleet.js?v=431e6fee1d"></script>
 </body>
 </html>

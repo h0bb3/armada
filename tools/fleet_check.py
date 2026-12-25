@@ -257,6 +257,10 @@ def ships(width, height, b, errors):
     p.wait_for_function('fleetGame.theatre', timeout=60000)
     ready = lambda: p.wait_for_function("document.querySelector('#space').classList.contains('ready')", timeout=30000)
     seats = ['.own [data-seat=front][data-i="1"]', '.own [data-seat=wings][data-i="0"]', '.foe [data-seat=front]', '.foe [data-seat=flag]']
+    # Every ship can be hit in its middle, also with the phone on its side.
+    hit = "[...document.querySelectorAll('.zone .ship')].filter(b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !(b===h||b.contains(h))||r.height<44}).map(b=>b.ariaLabel)"
+    for size in ({'width': 844, 'height': 390}, {'width': width, 'height': height}):
+        p.set_viewport_size(size); p.wait_for_timeout(300); p.screenshot(path=f"review/fleet-board-{size['width']}.png"); assert not p.evaluate(hit), (size, p.evaluate(hit))
     for seat in seats:
         tap(seat); assert p.locator('#sheet').is_hidden() and p.locator('.looked').count() == 1 and p.locator(seat+'.looked').count() == 1, seat
         assert 'Tap again' in p.locator('#title').text_content(); tap(seat); ready(); assert p.locator('.looked').count() == 0
@@ -271,6 +275,7 @@ def ships(width, height, b, errors):
         assert p.locator('.looked').count() == 0 and p.locator('.links').count() == 0 and p.locator('#space').is_hidden() and p.evaluate('!fleetGame.theatre.world')
     # The ship stays while it is upgraded and repaired, and Escape closes.
     details(tap, seats[0]); ready(); tap('#sheet .acts .up'); p.wait_for_timeout(100); assert p.evaluate("document.querySelector('#space').classList.contains('ready')&&!!fleetGame.theatre.world")
+    out = p.evaluate("[...document.querySelectorAll('.about .acts button,.about .mod')].filter(e=>{const r=e.getBoundingClientRect(),a=document.querySelector('.about').getBoundingClientRect();return r.left<a.left||r.right>a.right+1||r.width<40}).length"); assert not out, 'the panel keeps its shape'
     assert '3' in p.locator('#sheet h2 .lv').text_content(); p.keyboard.press('Escape'); assert p.locator('#sheet').is_hidden() and p.locator('.looked').count() == 0
     # From one ship to another, a tap beside, and closing before it is built.
     tap(seats[0]); tap(seats[2]); assert p.locator('.looked').count() == 1 and p.locator('.foe .looked').count() == 1

@@ -688,7 +688,7 @@ function details(at,u,html){
   el.className='full';el.style.setProperty('--light',at.side?e.light:R.me.light);
   const pic=u.wing?`<span class="craft">${icon(u.kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:`<img src="${at.side?art(`e${e.family}${u.rank}-front`):portrait(u.kind,'back',u.hurt)}" alt="" class="${at.side?'f'+e.family:''}">`;
   el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${pic}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="panel about ${before===undefined?'':'again'}">${html}</div>`;
+    <div class="panel about ${before===undefined?'':'stay'}">${html}</div>`;
   el.querySelector('.x').onclick=()=>{unpick();closeSheet();coach();};
   el.querySelector('.about').scrollTop=before??0;
   picked=null;showPick();mark();opened();$('#yard').inert=true;
@@ -745,7 +745,11 @@ function boosts(list,u){
   for(const kind of kinds){
     const got=u.in.filter(l=>l.kind===kind),given=u.out.filter(l=>l.kind===kind),names=(l,k)=>[...new Set(l.map(x=>nameOf(x[k])))].join(', ');
     if(got.length)add(kind,`${kind==='cover'?'Behind':'From'} <b>${names(got,'from')}</b>`,linkGain({kind,to:u,n:total(u,kind)}));
-    if(given.length)add(kind,`${kind==='cover'?'Covers':'Helps'} <b>${names(given,'to')}</b>`,linkGain(given[0])+(given.length>1&&kind!=='medic'?' each':''));
+    // Cover is damage for one ship and mending for another.
+    for(const gain of new Set(given.map(linkGain))){
+      const same=given.filter(l=>linkGain(l)===gain);
+      add(kind,`${kind==='cover'?'Covers':'Helps'} <b>${names(same,'to')}</b>`,gain+(same.length>1&&kind!=='medic'?' each':''));
+    }
   }
 }
 function raise(button,c,row,i){
@@ -841,7 +845,8 @@ function coach(){
   // One thing is said at a time. The toast calls back when it is done.
   if($('#toast').classList.contains('on')){el.hidden=true;return;}
   for(const x of root.querySelectorAll('.hint'))x.classList.remove('hint');
-  if(!a?.at){el.hidden=true;return;}
+  // While you look at another ship there is nothing else to tap.
+  if(!a?.at||picked&&!a.at.classList.contains('looked')){el.hidden=true;return;}
   a.at.classList.add('hint');
   // The places say it themselves, and the last change gets to be read first.
   const quiet=!a.text||!!chosen||!!reason&&performance.now()<calm;
@@ -976,7 +981,7 @@ function reel(t){
 }
 $('#done').onclick=()=>{
   if(!live?.replay)return;
-  const w=live.w;
+  hush();const w=live.w;
   stage3d.hold(false);stage3d.fly(false);stage3d.seek(w.finale+5);
   finish();$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;$('#result .next').focus({preventScroll:true});
 };
