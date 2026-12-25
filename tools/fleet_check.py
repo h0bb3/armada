@@ -413,9 +413,9 @@ def swap(width, height, b, errors):
     at = lambda q: (lambda r: (r['x']+r['width']/2, r['y']+r['height']/2))(p.locator(q).first.bounding_box())
     tap = (lambda q: p.touchscreen.tap(*at(q))) if small else (lambda q: p.mouse.click(*at(q)))
     cdp = p.context.new_cdp_session(p)
-    def drag(q, to):
+    def drag(q, to, straight=False):
         x, y = at(q); X, Y = at(to); path = [(x+(X-x)*k/8, y+(Y-y)*k/8) for k in range(1, 9)]
-        path = [(x, y-14*k) for k in (1, 2)]+path
+        path = path if straight else [(x, y-14*k) for k in (1, 2)]+path
         if small:
             finger = lambda kind, *pos: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': a, 'y': c, 'id': 1} for a, c in pos]})
             finger('touchStart', (x, y)); [finger('touchMove', q) for q in path]; p.wait_for_timeout(80); finger('touchEnd')
@@ -423,7 +423,7 @@ def swap(width, height, b, errors):
         p.wait_for_timeout(80)
     p.goto(URL); p.wait_for_selector('.own .seat')
     p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1,x={})=>{const c={id:++g.uid,kind:k,level,...x};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=8;g.scrap=100;g.seen={brain:1,upgrade:1,repair:1};
-      g.flag={level:1,modules:[add('shield'),add('flak')]};g.front=[{id:add('destroyer'),modules:[]},{id:add('battleship',3),modules:[add('brain'),add('armour',2),add('repair')]},{id:add('cruiser',2,{hurt:.4,fix:9}),modules:[]},null];
+      g.flag={level:1,modules:[add('shield'),add('flak')]};g.front=[{id:add('destroyer'),modules:[]},{id:add('battleship',3),modules:[add('brain'),add('armour',2),add('repair')]},{id:add('cruiser',2,{hurt:.4,fix:9}),modules:[add('repair'),add('armour')]},null];
       g.back=[null,{id:add('cruiser'),modules:[add('shield'),add('hangar')]},null];g.wings=[{id:add('fighters'),modules:[]},{id:add('bombers'),modules:[]}];add('rail');add('brain',2);fleetGame.state=g}""")
     ship, full = '.own [data-seat=front][data-i="1"]', '#sheet.swap'
     # Every ship and wing says what it takes, and together that is the counter.
@@ -431,31 +431,47 @@ def swap(width, height, b, errors):
     used = lambda: int(p.locator('#command b').text_content().split('/')[0])
     assert len(says()) == 6 and sum(n for n, _ in says()) == used() and [n for n, less in says() if less] == [2] and p.locator('.own [data-seat=flag] .price').count() == 0, (says(), used())
     hits = p.evaluate("""()=>{const out=[],hit=(a,b)=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1;for(const s of document.querySelectorAll('.own .ship')){const q=s.querySelector('.price');if(!q)continue;
-      const r=q.getBoundingClientRect(),o=s.getBoundingClientRect();if(r.left<o.left||r.top<o.top)out.push('outside');for(const e of s.querySelectorAll('.lv,.hp,.worn,.mods s:not(.empty)'))if(hit(r,e.getBoundingClientRect()))out.push(s.ariaLabel+' '+e.className)}return out}""")
+      const r=q.getBoundingClientRect(),o=s.getBoundingClientRect();if(r.left<o.left||r.top<o.top)out.push('outside');for(const e of s.querySelectorAll('.lv,.hp,.worn,.mods s:not(.empty)'))if(hit(r,e.getBoundingClientRect()))out.push(s.ariaLabel+' '+e.className);
+      const w=s.querySelector('.worn')?.getBoundingClientRect();if(w)for(const e of s.querySelectorAll('.lv,.hp,.mods s:not(.empty)'))if(hit(w,e.getBoundingClientRect()))out.push('worn '+e.className)}return out}""")
     assert not hits, (width, hits); p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-swap-{width}-board.png'); fits(p)
     fleet = lambda: p.evaluate("(g=>JSON.stringify([g.flag,g.front,g.back,g.wings,g.was??null]))(fleetGame.state)"); had = fleet()
     kind = lambda k, n=0: p.evaluate('([k,n])=>fleetGame.state.cards.filter(c=>c.kind===k)[n].id', [k, n])
     rail = f'#hand [data-id="{kind("rail")}"]'
     # Dragged there, it asks. Every way out leaves all as it was.
     for out in ('.cancel', '#sheet .x', 'beside', 'Escape'):
-        drag(rail, ship); assert p.locator(full).is_visible() and p.locator('.swap .mod').count() == 3 and fleet() == had, (width, out); p.wait_for_timeout(350)
+        drag(rail, ship); assert p.locator(full).is_visible() and p.locator('.swap .mod').count() == 3 and fleet() == had, (width, out); p.wait_for_timeout(450)
         if out == 'Escape': p.keyboard.press(out)
         elif out == 'beside': (p.touchscreen.tap if small else p.mouse.click)(12, 60)
         else: tap(out)
         p.wait_for_timeout(60); assert p.locator('#sheet').is_hidden() and fleet() == had and p.locator(rail).count() == 1 and p.locator('.own .over,.own .can,.held').count() == 0, (width, out)
+    if width == 844:
+        # The ships are beside the hand here: straight there, also from a hand that scrolls, and a swipe within it only scrolls.
+        drag(rail, ship, True); assert p.locator(full).is_visible(); p.wait_for_timeout(450); tap('.cancel')
+        p.evaluate("()=>{const g=fleetGame.state;window.was=structuredClone(g);for(const k of ['arc','lance','prism','swarm','torpedo'])g.cards.push({id:++g.uid,kind:k,level:1});fleetGame.state=g}"); p.wait_for_timeout(100)
+        x, y = at('#hand .card:nth-child(3)'); finger = lambda kind, *pos: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': a, 'y': c, 'id': 1} for a, c in pos]})
+        finger('touchStart', (x, y)); [(finger('touchMove', (x-k*16, y)), p.wait_for_timeout(16)) for k in range(1, 7)]; finger('touchEnd'); p.wait_for_timeout(500)
+        assert p.evaluate("document.querySelector('#hand').scrollLeft") > 60 and p.locator('#sheet').is_hidden() and p.locator('.ghost,.own .can').count() == 0
+        p.evaluate("document.querySelector('#hand').scrollLeft=0"); drag('#hand .card:nth-child(2)', ship, True); assert p.locator(full).is_visible(); p.wait_for_timeout(450); tap('.cancel')
+        p.evaluate("()=>{fleetGame.state=window.was}"); p.wait_for_timeout(100)
+    # What the neighbours give never lies over the cost.
+    tap(ship); p.wait_for_timeout(300); over = p.evaluate("()=>{const hit=(a,b)=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1,n=[...document.querySelectorAll('.own .links span')].map(e=>e.getBoundingClientRect());return [n.length,[...document.querySelectorAll('.own .price')].filter(e=>getComputedStyle(e).visibility!=='visible'||n.some(r=>hit(r,e.getBoundingClientRect()))).length]}")
+    assert over[0] and not over[1], over; p.screenshot(path=f'review/fleet-swap-{width}-looked.png'); tap('#title')
+    # With the keyboard, and back to the ship.
+    p.locator(rail).focus(); p.keyboard.press('Enter'); p.locator(ship).focus(); p.keyboard.press('Enter'); p.wait_for_timeout(450); assert p.locator(full).is_visible(); p.keyboard.press('Escape')
+    assert p.evaluate(f"document.activeElement===document.querySelector('{ship}')") and p.locator('.own .over').count() == 0
     # Without the brain it would cost too much: that one cannot go.
     p.evaluate("()=>{const g=fleetGame.state;g.best=6;fleetGame.state=g}"); had = fleet(); assert used() == 10, used()
-    drag(rail, ship); p.wait_for_timeout(350); q = p.locator('.swap .mod'); assert q.nth(0).is_disabled() and '10 command' in q.nth(0).text_content() and q.nth(1).is_enabled(); fits(p)
+    drag(rail, ship); p.wait_for_timeout(450); q = p.locator('.swap .mod'); assert q.nth(0).is_disabled() and '10 command' in q.nth(0).text_content() and q.nth(1).is_enabled(); fits(p)
     box = p.locator('.swap .panel').bounding_box(); assert box['y'] >= 0 and box['y']+box['height'] <= height+1, box; p.screenshot(path=f'review/fleet-swap-{width}.png')
     tap('.swap .mod:nth-child(2)'); p.wait_for_timeout(400); mods = lambda q='front', i=1: p.evaluate("([q,i])=>{const g=fleetGame.state,s=q==='flag'?g.flag:g[q][i];return s.modules.map(id=>g.cards.find(c=>c.id===id).kind)}", [q, i])
     assert mods() == ['brain', 'rail', 'repair'] and p.locator(f'#hand [data-id="{kind("armour")}"]').count() == 1 and p.locator(rail).count() == 0; p.screenshot(path=f'review/fleet-swap-{width}-done.png')
     tap('#undo'); assert mods() == ['brain', 'armour', 'repair'] and p.locator(rail).count() == 1; tap('#undo'); assert mods() == ['brain', 'rail', 'repair']
     # A better brain for the old one, by tapping the card and then the ship. A double tap chooses nothing.
     better = f'#hand [data-id="{kind("brain", 1)}"]'; tap(better); assert 'Swap' in p.locator(ship+' .offer').text_content(); p.wait_for_timeout(100); p.screenshot(path=f'review/fleet-swap-{width}-held.png')
-    tap(ship); tap(ship); assert p.locator(full).is_visible() and mods() == ['brain', 'rail', 'repair']; p.wait_for_timeout(350); tap('.swap .mod:nth-child(1)'); p.wait_for_timeout(100)
+    x, y = at(ship); [(p.touchscreen.tap if small else p.mouse.click)(x, y) for _ in range(2)]; assert p.locator(full).is_visible() and mods() == ['brain', 'rail', 'repair']; p.wait_for_timeout(450); tap('.swap .mod:nth-child(1)'); p.wait_for_timeout(100)
     assert used() == 9 and [n for n, less in says() if less] == [1] and '1 command free' in p.locator('#title').text_content(), (used(), says())
     # The flagship too, and the fleet is the same after a reload.
-    drag(f'#hand [data-id="{kind("armour")}"]', '.own [data-seat=flag]'); p.wait_for_timeout(350); assert 'flagship' in p.locator('.swap p').text_content(); tap('.swap .mod:nth-child(2)'); p.wait_for_timeout(100); assert mods('flag', 0) == ['shield', 'armour']
+    drag(f'#hand [data-id="{kind("armour")}"]', '.own [data-seat=flag]'); p.wait_for_timeout(450); assert 'flagship' in p.locator('.swap p').text_content(); tap('.swap .mod:nth-child(2)'); p.wait_for_timeout(100); assert mods('flag', 0) == ['shield', 'armour']
     had = fleet(); p.reload(); p.wait_for_selector('.own .ship'); assert fleet() == had
     # Where there is room it goes straight in, and wings take none.
     drag(f'#hand [data-id="{kind("flak")}"]', '.own [data-seat=front][data-i="0"]'); assert p.locator('#sheet').is_hidden() and mods('front', 0) == ['flak']; had = fleet()

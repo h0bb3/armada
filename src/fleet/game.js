@@ -166,7 +166,7 @@ const linksOf=units=>units.flatMap(u=>u.in);
 // Drawn only while they answer something: what a change gave, what a place
 // would give, whom the ship you look at helps. Otherwise the board is clean.
 function drawLinks(zone,units=[],bright=new Set()){
-  zone.querySelector('.links')?.remove();
+  zone.querySelector('.links')?.remove();zone.classList.remove('linked');
   const list=linksOf(units).filter(l=>bright.has(linkKey(l)));
   if(!list.length)return;
   const z=zone.getBoundingClientRect(),box=make('<div class="links"><svg></svg></div>'),spots=new Map();
@@ -183,12 +183,12 @@ function drawLinks(zone,units=[],bright=new Set()){
     const ox=-(b.y-a.y)/d*(n*7),oy=(b.x-a.x)/d*(n*7),X=t=>a.x+(b.x-a.x)*t+ox,Y=t=>a.y+(b.y-a.y)*t+oy;
     lines+=`<path class="${l.kind}" d="M${X(q)} ${Y(q)}L${X(1-q)} ${Y(1-q)}"/>`;
   }
-  // What each ship gets, on the ship that gets it.
+  // What each ship gets, on the ship that gets it, below its command and level.
   for(const u of units){
     const got=kinds.filter(k=>list.some(l=>l.to===u&&l.kind===k)),at=got.length&&mid(u);if(!at)continue;
-    box.append(make(`<span style="left:${at.x}px;top:${at.top}px">${got.map(kind=>{const n=total(u,kind);return `<i class="${kind}">${icon(linkIcon[kind])}${kind==='repair'||kind==='medic'?n+'/s':linkGain({kind,to:u,n}).split(' ')[0]}</i>`;}).join('')}</span>`));
+    box.append(make(`<span style="left:${at.x}px;top:${at.top+(zone===own?22:0)}px">${got.map(kind=>{const n=total(u,kind);return `<i class="${kind}">${icon(linkIcon[kind])}${kind==='repair'||kind==='medic'?n+'/s':linkGain({kind,to:u,n}).split(' ')[0]}</i>`;}).join('')}</span>`));
   }
-  box.firstElementChild.innerHTML=lines;zone.append(box);
+  box.firstElementChild.innerHTML=lines;zone.append(box);zone.classList.add('linked');
 }
 // The fleet as it would be with this card, or this ship, in that place.
 function suppose(what,row,i){
@@ -573,25 +573,26 @@ function fitted(c,row,i,had){
 function askSwap(c,row,i){
   chosen=null;change();
   const seat=seatAt(row,i),name=row==='flag'?'flagship':cards[R.card(g,seat.id).kind].name.toLowerCase(),el=$('#sheet');
-  el.className='swap';own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('over');
+  el.className='swap';
   el.innerHTML=`<div class="panel" role="dialog" aria-label="Swap a module"><button class="x round" aria-label="Close">${icon('close')}</button>
     <h2>${cards[c.kind].name}${levelMark(c.level)}</h2><p>The ${name} is full. Which module goes back to your hand?</p><div class="outs"></div><button class="cancel">Cancel</button></div>`;
   // It comes up under the finger that asked for it.
-  const ready=performance.now()+300,cancel=()=>{if(performance.now()>ready){closeSheet();coach();}};
+  const ready=performance.now()+400,cancel=()=>{if(performance.now()>ready){closeSheet();coach();}},there=()=>own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   el.onclick=e=>{if(e.target===el&&el.className==='swap')cancel();};
   el.querySelector('.x').onclick=el.querySelector('.cancel').onclick=cancel;
   for(const m of seat.modules.map(id=>R.card(g,id))){
     const can=R.swappable(g,seat,m.id,c.id),b=make(`<button class="mod r${cards[m.kind].rarity}" ${can?'':'disabled'}><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${can?fill(cards[m.kind].text,m.kind,m.level):`Without it the fleet needs more than ${R.command(g)} command.`}</span></div></button>`);
-    b.onclick=()=>{
+    b.onclick=e=>{
       if(performance.now()<ready)return;
       const had=R.used(g),from=b.getBoundingClientRect();
       remember();fresh.delete(c.id);recent=new Set([m.id]);R.swap(g,seat,m.id,c.id);
       $('#hand').scrollLeft=0;closeSheet();
-      fly(c,from,own.querySelector(`[data-seat=${row}][data-i="${i}"]`));fitted(c,row,i,had);
+      fly(c,from,there());fitted(c,row,i,had);
+      if(!e.detail)there().focus({preventScroll:true});
     };
     el.querySelector('.outs').append(b);
   }
-  opened();
+  opened();opener=there();opener.classList.add('over');
 }
 function fly(c,from,target){
   const module=cards[c.kind].type==='module';sound(module?'fit':'place');
@@ -655,19 +656,30 @@ function tapSeat(row,i){
 
 // ---- dragging -------------------------------------------------------------
 let dragged=false,finger=null;
+const beside=edge=>own.getBoundingClientRect().right<=edge+1;
 function drag(el,what){
   el.addEventListener('pointerdown',e=>{
     // One finger at a time.
     if(e.button||busy||finger!==null||!e.isPrimary)return;
     const id=finger=e.pointerId;
-    const x=e.clientX,y=e.clientY;let ghost=null,over=null;dragged=false;
+    const x=e.clientX,y=e.clientY;let ghost=null,over=null,along=null;dragged=false;
     const move=e=>{
       if(e.pointerId!==id)return;
       const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
         if(Math.hypot(dx,dy)<12)return;
         // Along the hand is a scroll, out of it is a card on its way.
-        if(what.card&&e.pointerType!=='mouse'&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
+        if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
+          const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
+          if(!beside(edge))return stop();
+          // On a phone on its side the ships are beside the hand, so the card
+          // leaves it sideways. The hand moves until the finger is out of it.
+          if(hand.scrollWidth>hand.clientWidth&&e.clientX>edge-24){
+            along??={at:hand.scrollLeft,v:0,x:e.clientX,t:e.timeStamp};dragged=true;
+            const dt=e.timeStamp-along.t;if(dt>0){along.v=.6*along.v+.4*(along.x-e.clientX)/dt;along.x=e.clientX;along.t=e.timeStamp;}
+            hand.scrollLeft=along.at-dx;return;
+          }
+        }
         dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
         ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):`<img src="${def.type==='wing'?art('m-'+c.kind):portrait(c.kind,'back',c.hurt)}" alt="">`}</div>`);
@@ -683,7 +695,12 @@ function drag(el,what){
       finger=null;
       removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
       el.classList.remove('gone');
-      if(!ghost)return;
+      if(!ghost){
+        if(!along)return;
+        setTimeout(()=>{dragged=false;},0);
+        if(e?.type==='pointerup'&&e.timeStamp-along.t<60)$('#hand').scrollBy({left:along.v*220,behavior:still?'auto':'smooth'});
+        return;
+      }
       ghost.remove();setTimeout(()=>{dragged=false;},0);
       const w=chosen;chosen=null;
       if(!w||busy)return;
