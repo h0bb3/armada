@@ -1,4 +1,4 @@
-import{Ab as Ze,Bb as G,Cb as $e,Db as Ee,F as Ve,G as De,J as Pe,K as re,Kb as Ge,L as Ie,M as Ne,O as He,R as je,Va as f,W as ne,Z as Ue,_ as Oe,_a as Xe,a as oe,bb as Ye,ea as _e,f as Le,g as me,h as Be,i as Ce,ia as E,ja as Re,k as Fe,o as Ae,p as ae,pa as he,pb as le,r as qe,ra as ie,u as We,ua as Qe,v as O}from"./chunk-BP2MFXOS.js";function Lt(){let t=new He,e=new O,i=new De,o,n;function a(c,p){o=c?.matrixWorldInverse.elements,o&&(t.setFromProjectionMatrix(e.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)),n=2/(p*c.projectionMatrix.elements[5]))}function d(c,p){return o?(i.center.copy(c),i.radius=p,t.intersectsSphere(i)):!0}let l=c=>-(o[2]*c.x+o[6]*c.y+o[10]*c.z+o[14]);function s(c,p){return!o||d(c,Math.SQRT2*Math.max(p,2*n*l(c))+.001)}function u(c,p,v){if(!o)return!0;let y=Math.max(v,1.35*n*Math.max(l(c),l(p)))+.001;for(let h of t.planes)if(h.distanceToPoint(c)<-y&&h.distanceToPoint(p)<-y)return!1;return!0}return{update:a,visible:d,depth:c=>o?l(c):1/0,sprite:s,ribbon:u}}function Ke(t,e){let i=!0;return o=>{if(t.visible=i||o>0,i=!1,!!o)for(let n of e)n.clearUpdateRanges(),n.addUpdateRange(0,o*n.itemSize),n.needsUpdate=!0}}var{exp:Z,sin:b,cos:xe,abs:tt,min:H,max:q,hypot:It}=Math,ot=t=>H(1,q(0,t)),dt=(t,e)=>e.set(.34-t*.171,.058,t%2?.055:-.055),K=f();function ft(t,e){let i=t.breakup,o=e.fire??e.center;if(t.failure==="magazine"&&!t.breach?.bow){for(let a=0;a<Ye.length;a++)if(dt(a,K),K.x>e.center.x-e.half&&K.x<e.center.x+e.half&&tt(K.z-e.center.z)<(e.wide??.1)+.03)return[...K.toArray(),1]}let n=e.breaches?.some(a=>a.seed%3)??e.n>90;return[o.x,o.y,o.z,n?.8:0]}function pt(t,e,[i,o,n,a]){let d=e.distanceToSquared(t),l=(e.x-i)**2+(e.y-o)**2+(e.z-n)**2;return H(1,1.15*Z(-d/.036)+a*Z(-l/.0075))}var vt=t=>1.5*Z(-.62*q(0,t)-.13*q(0,t)**2),at=`
+import{Ab as Ze,Bb as G,Cb as $e,Db as Ee,F as Ve,G as De,J as Pe,K as re,Kb as Ge,L as Ie,M as Ne,O as He,R as je,Va as f,W as ne,Z as Ue,_ as Oe,_a as Xe,a as oe,bb as Ye,ea as _e,f as Le,g as me,h as Be,i as Ce,ia as E,ja as Re,k as Fe,o as Ae,p as ae,pa as he,pb as le,r as qe,ra as ie,u as We,ua as Qe,v as O}from"./chunk-XSL64WB2.js";function Lt(){let t=new He,e=new O,i=new De,o,n;function a(c,p){o=c?.matrixWorldInverse.elements,o&&(t.setFromProjectionMatrix(e.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)),n=2/(p*c.projectionMatrix.elements[5]))}function d(c,p){return o?(i.center.copy(c),i.radius=p,t.intersectsSphere(i)):!0}let l=c=>-(o[2]*c.x+o[6]*c.y+o[10]*c.z+o[14]);function s(c,p){return!o||d(c,Math.SQRT2*Math.max(p,2*n*l(c))+.001)}function u(c,p,v){if(!o)return!0;let y=Math.max(v,1.35*n*Math.max(l(c),l(p)))+.001;for(let h of t.planes)if(h.distanceToPoint(c)<-y&&h.distanceToPoint(p)<-y)return!1;return!0}return{update:a,visible:d,depth:c=>o?l(c):1/0,sprite:s,ribbon:u}}function Ke(t,e){let i=!0;return o=>{if(t.visible=i||o>0,i=!1,!!o)for(let n of e)n.clearUpdateRanges(),n.addUpdateRange(0,o*n.itemSize),n.needsUpdate=!0}}var{exp:Z,sin:b,cos:xe,abs:tt,min:H,max:q,hypot:It}=Math,ot=t=>H(1,q(0,t)),dt=(t,e)=>e.set(.34-t*.171,.058,t%2?.055:-.055),K=f();function ft(t,e){let i=t.breakup,o=e.fire??e.center;if(t.failure==="magazine"&&!t.breach?.bow){for(let a=0;a<Ye.length;a++)if(dt(a,K),K.x>e.center.x-e.half&&K.x<e.center.x+e.half&&tt(K.z-e.center.z)<(e.wide??.1)+.03)return[...K.toArray(),1]}let n=e.breaches?.some(a=>a.seed%3)??e.n>90;return[o.x,o.y,o.z,n?.8:0]}function pt(t,e,[i,o,n,a]){let d=e.distanceToSquared(t),l=(e.x-i)**2+(e.y-o)**2+(e.z-n)**2;return H(1,1.15*Z(-d/.036)+a*Z(-l/.0075))}var vt=t=>1.5*Z(-.62*q(0,t)-.13*q(0,t)**2),at=`
 float burnt(vec3 p,vec3 source,vec4 hearth){
   vec3 d=p-source,f=p-hearth.xyz;
   return min(1.,1.15*exp(-dot(d,d)/.036)+hearth.w*exp(-dot(f,f)/.0075));
@@ -82,7 +82,7 @@ varying float internalFace,lip;
 ${Re}
 ${_e}
 varying vec2 worn;
-varying float hidden;
+varying float hidden,refit;
 ${at}
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
@@ -94,7 +94,7 @@ void main(){
   // Below zero it is a living ship that is on its way out of sight.
   damage=max(0.,wreck);hidden=max(0.,-wreck);blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
   // How far a hull has given way, and which way.
-  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,256.)/255.,floor(load/256.));
+  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,256.)/255.,mod(floor(load/256.),16.));refit=floor(load/4096.);
   bool bent=worn.x>0.;
   float rowId=state.w;
   internalFace=step(31.5,zone);lip=0.;
@@ -175,7 +175,7 @@ varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
 varying vec2 worn;
-varying float hidden;
+varying float hidden,refit;
 uniform vec3 key,sideColor,burstA,burstB;
 uniform vec3 starColor,nebula,planetLight,planetDir;
 uniform float planetLimb;
