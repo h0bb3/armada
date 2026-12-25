@@ -242,8 +242,9 @@ const stars=[
   [1.,.82,.61],[.86,.85,.96],[1.18,.78,.49],[1.06,.81,.65],[.81,.845,1.035]
 ];
 export function skyFields(world,randomMap){
-  const r=random(world.seed+'/sky');
-  const [mist,dust,haze,tint,surface,cloud]=r.pick(palettes).map(hex=>new T.Color(hex));
+  // A game may ask for a sky of its own.
+  const own=world.sky,r=random((own?.seed??world.seed)+'/sky'),drawn=r.pick(palettes);
+  const [mist,dust,haze,tint,surface,cloud]=drawn.map(hex=>new T.Color(hex));
   const bands=r()<.43?1:0, sun=vec(r.range(.79,.88),r.range(.018,.19),r.range(-.59,-.41)).normalize();
   const planet=vec(r.range(.06,.34),r.range(.12,.34),-1).normalize();
   const angle=r.range(-.41,.4);
@@ -257,8 +258,8 @@ export function skyFields(world,randomMap){
     ringWidth:r.range(1.21,2.38)};
   // Independent system roll keeps the same fleet and shot choreography
   // when expanding the catalogue of astronomical environments.
-  const orbit=random(world.seed+'/system');
-  const biome=fields.biome=Math.floor(orbit()*5);
+  const orbit=random((own?.seed??world.seed)+'/system');
+  const biome=fields.biome=own?.biome??Math.floor(orbit()*5);
   if(biome===1){ // A pale planet rising from below the orbital plane.
     planet.set(orbit.range(.11,.37),-.54,-1).normalize();
     fields.size=.61;fields.dustBands=0;fields.bands=0;fields.moonSize*=.47;
@@ -283,12 +284,16 @@ export function skyFields(world,randomMap){
     surface.setHex(0x325195);tint.setHex(0x8bc1ed);dust.setHex(0x552f62);
     haze.setHex(0x8687d9);
   }
-  if(biome!==0){
+  if(own?.colours)[mist,dust,haze,tint,surface,cloud].forEach((c,i)=>c.setHex(own.colours[i]));
+  if(own?.planet){planet.set(...own.planet).normalize();sun.set(...own.sun).normalize();fields.size=own.size;}
+  else if(biome!==0){
     planet.x+=orbit.range(-.126,.133);planet.normalize();
     fields.size*=orbit.range(.86,1.17);
     sun.y+=orbit.range(-.14,.073);sun.normalize();
   }
   fields.starColor=new T.Color(...stars[biome]);
+  // There the two fleets have to be told apart, so the star dyes them less.
+  if(own)fields.starColor.lerp(new T.Color(.98,.96,.96),.55);
   return fields;
 }
 export function skyLight({planet,size,sun,surface,tint,cloud,mist,dust,haze,starColor}){

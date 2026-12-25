@@ -1,5 +1,6 @@
 // Small line drawings, one for every module.
 const p={
+  check:'<path d="M5 13l4.500 4.500L19 7"/>',
   shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
   armour:'<path d="M4 6h7v5H4zM13 6h7v5h-7zM4 13h7v5H4zM13 13h7v5h-7z"/>',
   engines:'<path d="M5 7l5 5-5 5M12 7l5 5-5 5"/>',

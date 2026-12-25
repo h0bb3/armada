@@ -9,6 +9,7 @@ import {timeEnd} from '../src/world.js';
 import {demo} from '../src/fleet/demo.js';
 import {topLevel} from '../src/fleet/cards.js';
 import {strainAt,bending} from '../src/strain.js';
+import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log} from '../src/fleet/career.js';
 
 // A fleet as a player would have it before battle n.
 function player(n){
@@ -346,4 +347,34 @@ test('every module has a scene that shows what it does',()=>{
       if(c.weapon)assert.ok(d.record.marks.some(m=>m.u.side&&(m.dmg||m.soak)),`${kind} hits something`);
     }
   }
+});
+test('the sectors, the ranks and the records lead somewhere',()=>{
+  // Every sector ends with a boss of its own, larger than any flagship.
+  const names=new Set();
+  for(let n=0;n<sectors.length*legs;n++){
+    const e=enemyFleet(n),s=sector(sectorOf(n));
+    assert.equal(!!e.boss,isBoss(n));assert.equal(e.name,s.battles[n%legs]);names.add(e.name);
+    if(e.boss){assert.ok(e.big>sizeAt(ranks.length-1),'a boss is larger than the largest flagship');}
+  }
+  assert.equal(names.size,sectors.length*legs,'no two battles share a name');
+  assert.equal(enemyFleet(sectors.length*legs+4).name,'The Hammer II');
+  // The size reaches the battle on screen, and nothing stands inside it.
+  const g=player(9);g.xp=6500;
+  const w=stage(fight(R.fleet(g),enemyFleet(9),{log:true})),flags=w.fleets.map(f=>f.ships.find(u=>u.unit.row==='flag'));
+  assert.ok(flags[1].length>220&&flags[0].length>200);assert.equal(w.sky.seed,'ember1');
+  for(const f of w.fleets)for(const u of f.ships)if(u.unit.row!=='flag')assert.ok(Math.abs(u.origin.x-flags[f.side].origin.x)>(u.length+flags[f.side].length)/2-25,'the flagship keeps clear');
+  // Ranks rise, and two of them give a slot.
+  assert.equal(rankOf(0),0);assert.equal(rankOf(1e6),ranks.length-1);
+  assert.ok(ranks.every((r,i)=>!i||r.at>ranks[i-1].at));
+  const h=R.fresh();assert.equal(R.sockets(h,h.flag),2);h.xp=ranks.find(r=>r.slot).at;assert.equal(R.sockets(h,h.flag),3);assert.ok(R.fleet(h).hull>1);
+  assert.ok(fame(3,false,{left:1})>0&&fame(3,true)>fame(3,false,{left:0})&&fame(4,true)>fame(3,true));
+  // A fleet from before there were ranks gets what its battles are worth.
+  const old=player(12);delete old.xp;delete old.records;R.mend(old);
+  assert.equal(old.xp,earned(12));assert.ok(rankOf(old.xp)>2);
+  // Records: the first time sets them, then only better counts.
+  const p=player(4),r={winner:0,t:30,units:[{side:0,row:'front',hp:10},{side:1,row:'flag',hp:0}],marks:[{u:{side:1},dmg:50}],score:[{cruiser:50},{}]};
+  assert.deepEqual(log(p,4,r),{beaten:[],whole:true});
+  assert.deepEqual(log(p,5,{...r,t:20}).beaten,[{key:'fast',v:20,was:30}]);
+  assert.equal(p.tour.i,1);assert.equal(p.tour.fights,1);
+  assert.equal(log(p,5,{...r,winner:1}).beaten.length,0);assert.equal(p.records.streak,0);assert.equal(p.tour.fights,2);
 });

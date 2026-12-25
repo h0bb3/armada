@@ -1,8 +1,10 @@
-import {cards,finders,campaign,amount,fill,shipStats,topLevel,done,upgradeCost,wrecked,weak} from './cards.js';
+import {cards,finders,enemyFleet,amount,fill,shipStats,topLevel,done,upgradeCost,wrecked,weak} from './cards.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
+import {sector,sectorOf,legs,isBoss,ranks,rankOf,progress,sizeAt,hullAt,fame,log} from './career.js';
+import {route,chart,promotion,rankLine,records,tour} from './journey.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
 const root=document.getElementById('fleet');
@@ -51,7 +53,7 @@ const sound=name=>{if(g.sound)stage3d?.sounds.play(name);};
 // ---- the fleet screen -----------------------------------------------------
 root.innerHTML=`
 <main id="yard">
-  <header><div class="where"><b id="nr"></b><span id="foe"></span></div><button id="install" hidden>${icon('install')}Install</button>
+  <header><button class="where"><b><span id="nr"></span><span id="leg"></span></b><span id="foe"></span></button><button id="install" hidden>${icon('install')}Install</button>
     <div class="purse" id="purse" aria-label="Scrap">${scrap}<b>0</b></div><button id="menu" class="round" aria-label="Menu">${icon('menu')}</button></header>
   <section id="board">
     <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div></div>
@@ -62,6 +64,7 @@ root.innerHTML=`
   <footer><button id="mend" hidden></button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
+<div id="map" hidden></div>
 <div id="coach" hidden></div>
 <div id="toast" role="status"></div>
 <canvas id="space" hidden></canvas>
@@ -75,9 +78,8 @@ root.innerHTML=`
   <button id="tear" hidden></button>
   <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="mute" class="round"></button><button id="fast">1×</button><button id="skip">Skip</button><button id="done" hidden>Done</button></div>
 </div>
-<div id="jump" hidden><canvas></canvas><div><small></small><b></b><div class="load"><i></i></div></div></div>
+<div id="jump" hidden><canvas></canvas><div><div class="face"></div><small></small><b></b><div class="load"><i></i></div></div></div>
 <div id="result" hidden></div>`;
-root.style.setProperty('--sky',`url(${art('sky')})`);
 const $=s=>root.querySelector(s);
 const own=$('.zone.own'),foes=$('.zone.foe');
 // New cards, and cards just taken off a ship, lie first in the hand.
@@ -100,19 +102,19 @@ function hullOf(kind,level,mods,hull=1){
 }
 const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('shield',m.level),0);
 const numbers=(hp,shield,hurt)=>`<span class="hp">${hurt?`<i>${Math.round(hp*(1-hurt))}</i>`:hp}${shield?`<b>+${shield}</b>`:''}</span>`;
-function shipFace(kind,level,mods,side,{family=0,hull=1,slots=0,hurt=0}={}){
+function shipFace(kind,level,mods,side,{family=0,hull=1,big=1,slots=0,hurt=0}={}){
   const c=cards[kind];
   const picture=c.type==='wing'?`<span class="craft">${icon(kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:
-    `<img src="${side?art(`e${family}${c.rank}-front`):portrait(kind,'back',hurt)}" alt="" draggable="false" class="k${c.rank}">`;
+    `<img src="${side?art(`e${family}${c.rank}-front`):portrait(kind,'back',hurt)}" alt="" draggable="false" class="k${c.rank}"${big===1?'':` style="--big:${big}"`}>`;
   return `${picture}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
-  foes.style.setProperty('--light',e.light);foes.dataset.family=e.family;
+  foes.style.setProperty('--light',e.light);foes.dataset.family=e.family;foes.classList.toggle('boss',!!e.boss);
   const put=(row,list)=>{
     const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
     for(const u of list){
-      const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,hull:row==='flag'&&u.kind==='flagship'?e.hull:1})}</button>`);
+      const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,...(u===e.flag?{hull:e.hull,big:e.big}:{})})}</button>`);
       b.dataset.seat=u.kind==='flagship'&&row==='flag'?'flag':row==='flag'?'wings':row;b.dataset.i=row==='flag'?u===e.flag?0:e.wings.indexOf(u):list.indexOf(u);
       const at={side:1,row:b.dataset.seat,i:+b.dataset.i};b.onclick=()=>pick(at);press(b,()=>look(at));
       el.append(b);
@@ -137,7 +139,7 @@ function drawOwn(){
     for(const [r,i] of cells){
       const seat=seatAt(r,i),c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt})}${r==='flag'?'':price(seat)}</button>`:
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt,...(r==='flag'?{hull:hullAt(R.rank(g)),big:sizeAt(R.rank(g))}:{})})}${r==='flag'?'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
@@ -445,7 +447,10 @@ const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
 function drawTop(){
   drawMend();drawUndo();
   const e=R.enemy(g);
-  $('#nr').textContent=`Battle ${g.battle+1}`;$('#foe').textContent=e.name;
+  const s=sector(sectorOf(g.battle));
+  $('#nr').textContent=e.boss?'Boss battle':`Battle ${g.battle+1}`;$('#leg').innerHTML=route(g.battle);$('#foe').textContent=e.name;
+  $('.where').setAttribute('aria-label',`Battle ${g.battle+1}, ${e.name}. ${s.title}, ${g.battle%legs+1} of ${legs}. Open the map`);
+  root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);root.style.setProperty('--hue',s.hue);
   $('#purse b').textContent=g.scrap;
   $('#mute').innerHTML=icon(g.sound?'sound':'mute');$('#mute').setAttribute('aria-label',g.sound?'Sound on':'Sound off');
   drawInstall();
@@ -829,11 +834,11 @@ function alone(id){
 }
 function openShip(row,i){
   const hand=row==='hand',seat=hand?{id:i,modules:[]}:seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1),hull=row==='flag'?hullAt(R.rank(g)):1;
   const units=hand?alone(i):unitsOf(0),u=hand?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),fits=hand&&goes(c);
   const kin=hand?R.hand(g).filter(x=>stackKey(x)===stackKey(c)).length:1;
   details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}${kin>1?` You have ${kin} like this.`:''}</p>${hand&&!fits?`<p class="nogo">${icon('close')}Needs ${def.cost} command. You have ${R.command(g)-R.used(g)} left.</p>`:''}
-    <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
+    <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods,hull)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods,hull)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${hand?fits?'<button class="move">Place</button>':'':row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
     <div class="fitted-list"></div>`,units);
@@ -974,14 +979,16 @@ async function install(){
 }
 function openMenu(){
   g.seen.install=true;save();drawInstall();
-  const el=$('#sheet'),n=g.battle%campaign.length,apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+  const el=$('#sheet'),apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const how=installer?'Its own icon, full screen, also without a connection':apple?'Tap Share, then Add to Home Screen. The app begins a fleet of its own.':'Open the browser menu and choose Install or Add to Home screen';
-  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Battle ${g.battle+1}</h2>
-    <div id="pips" aria-hidden="true">${campaign.map((c,i)=>`<i class="${i<n?'won':i===n?'now':''} ${c.boss?'boss':''}"></i>`).join('')}</div>
+  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(sectorOf(g.battle)).title}</h2>
+    ${route(g.battle)}
+    <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>Battle ${g.battle+1}</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound</b></span><em>${g.sound?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     <button class="line again">${icon('loader')}<span><b>New game</b></span></button></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
+  el.querySelector('.chart').onclick=()=>{closeSheet();openMap();};
   if(installer)el.querySelector('.get').onclick=install;
   el.querySelector('.again').onclick=askAgain;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
@@ -1083,7 +1090,8 @@ async function attack(tap){
   let record=fight(mine,e,{log:true});
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true});
-  const j=$('#jump');j.querySelector('small').textContent=e.boss?'Boss battle':`Battle ${g.battle+1}`;j.querySelector('b').textContent=e.name;
+  const j=$('#jump');j.querySelector('small').textContent=e.boss?`Boss of ${sector(sectorOf(g.battle)).title}`:`Battle ${g.battle+1}`;j.querySelector('b').textContent=e.name;
+  j.querySelector('.face').innerHTML=e.boss?`<img src="${art(`e${e.family}4-front`)}" alt="">`:'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   const bar=j.querySelector('.load i');bar.style.transform='scaleX(.04)';
   j.hidden=false;starfield.run(true);$('#yard').classList.add('leaving');
   const t0=performance.now();
@@ -1397,12 +1405,13 @@ function homecoming({wrecked,damaged,eased}){
 // the flagship is still coming apart.
 function book(record){
   if(record.booked)return record.booked;
-  const won=record.winner===0,n=g.battle,gain=R.spoils(n,won),had=R.command(g);
+  const won=record.winner===0,n=g.battle,gain=R.spoils(n,won),had=R.command(g),was=g.xp,foe=record.sides[1][0];
+  const {beaten,whole}=log(g,n,record);g.xp+=fame(n,won,{whole,left:foe.hp/foe.max});
   g.scrap+=gain;R.settled(g);marks=null;
   const worn=R.wear(g,record.units,gain,won);
   if(won){g.gifts=R.rewards(g,n);for(const k of ['brain','cloak'])if(g.gifts.picks[1].includes(k))g.seen[k]=true;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
   save();
-  return record.booked={won,gain,worn,promoted:R.command(g)>had};
+  return record.booked={won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
 }
 function settle(record,e){
   // Whatever was skipped, the bars end where the battle ended.
@@ -1410,25 +1419,58 @@ function settle(record,e){
     finish();
   }
   stage3d?.pilot.clear();
-  const {won,gain,worn,promoted}=book(record);
+  const {won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
   const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   let html;
   if(won){
-    const all=g.battle%campaign.length===0;
-    el.className='won';
-    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Take your cards')}</div>`;
-    el.querySelector('.next').onclick=()=>gifts();
+    const all=isBoss(n),at=sector(sectorOf(n));
+    el.className=all?'won cleared':'won';el.style.setProperty('--hue',at.hue);
+    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.title} cleared</h1>`:'<h1>Victory</h1>'}${route(n+1,at.i,n)}<p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts(all?'Continue':'Take your cards')}</div>`;
+    el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),gifts):gifts();
   }else{
     const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
     el.className='lost';
-    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Rebuild')}</div>`;
-    el.querySelector('.next').onclick=home;
+    el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Rebuild')}</div>`;
+    el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),home):home();
   }
   if(live)el.querySelector('.again').onclick=replay;
-  el.hidden=false;
+  el.hidden=false;fillRank(el,was,xp);
   // A finger on its way to another button must not take this one.
   const both=el.querySelectorAll('.ends button');for(const b of both)b.disabled=true;setTimeout(()=>{for(const b of both)b.disabled=false;},650);
 }
+// The bar runs to the end when there is a new rank, and on from there.
+function fillRank(el,was,xp){
+  const bar=el.querySelector('.rank'),up=rankOf(xp)>rankOf(was);
+  setTimeout(()=>{bar.style.setProperty('--p',progress(xp));if(up)pop(bar.querySelector('.badge'));},still?0:550);
+}
+// A new rank gets the screen for itself, between the outcome and the cards.
+function promote(from,to,then){
+  const el=$('#result');el.className='promo';el.innerHTML=promotion(from,to,art);sound('power');
+  const b=el.querySelector('.next');b.disabled=true;setTimeout(()=>{b.disabled=false;b.focus({preventScroll:true});},450);
+  b.onclick=()=>then();
+}
+// ---- the map --------------------------------------------------------------
+// Opens from the name of the battle, and by itself where a sector begins.
+function openMap(arrive=false){
+  if(busy)return;
+  hush();unpick();if(chosen){chosen=null;change();}closeSheet();
+  busy=true;$('#coach').hidden=true;$('#yard').inert=true;
+  const el=$('#map'),at=sectorOf(g.battle);g.seen.map=at+1;save();
+  el.innerHTML=chart(g.battle,g.xp,art,n=>enemyFleet(n,1).family);el.hidden=false;
+  const list=el.querySelector('.legs'),here=el.querySelector('.here'),go=el.querySelector('.next'),to=()=>here.offsetTop+here.offsetHeight-list.clientHeight;
+  const close=()=>{if(el.hidden)return;el.hidden=true;el.innerHTML='';busy=false;$('#yard').inert=false;coach();$('.where').focus({preventScroll:true});};
+  el.querySelector('.x').onclick=go.onclick=close;
+  el.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();close();}
+    if(e.key==='Tab'){e.preventDefault();(document.activeElement===go?el.querySelector('.x'):go).focus();}
+  };
+  // A new sector is reached from the one below it.
+  list.scrollTop=arrive&&at&&!still?list.scrollHeight:to();
+  if(arrive&&at&&!still){here.classList.add('new');list.scrollTop=here.nextElementSibling.offsetTop;setTimeout(()=>list.scrollTo({top:to(),behavior:'smooth'}),500);}
+  if(arrive){go.disabled=true;setTimeout(()=>{go.disabled=false;go.focus({preventScroll:true});},400);}else go.focus({preventScroll:true});
+}
+const uncharted=()=>g.battle>0&&g.seen.map!==sectorOf(g.battle)+1;
+
 // Who comes next, so that the pick can answer it.
 function ahead(){
   const e=R.enemy(g),of=row=>(u,i)=>`<button class="k${cards[u.kind].rank??0}" data-row="${row}" data-i="${i}" aria-label="${[`Enemy ${cards[u.kind].name}`,...u.modules.map(m=>cards[m.kind].name)].join(', ')}">${cards[u.kind].type==='wing'?icon(u.kind==='bombers'?'bomber':'craft'):`<img src="${art(`e${e.family}${cards[u.kind].rank}-front`)}" alt="" draggable="false">`}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></button>`;
@@ -1460,7 +1502,7 @@ async function gifts(){
       const c=R.give(g,kind,level);fresh.add(c.id);
       picks.shift();if(!picks.length)g.gifts=null;save();
       await wait(still?80:430);
-      if(g.gifts)gifts();else home();
+      if(g.gifts)gifts();else{home();if(uncharted())openMap(true);}
     };
     if(cards[kind].type==='module')press(b,()=>{if(!three.classList.contains('taken'))openModule({kind,level});});
     three.append(b);
@@ -1482,12 +1524,12 @@ function welcome(){
     return;
   }
   draw();
-  if(got<3){save();return;}
+  if(got<3){save();if(uncharted())openMap();return;}
   busy=true;g.scrap+=got;save();
   const el=$('#result');el.className='away';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Welcome back</h1><p>Your fleet collected scrap while you were away.</p><p class="gain">${scrap}<b>+${got}</b></p><button class="next">Collect</button></div>`;
   el.hidden=false;
-  el.querySelector('.next').onclick=()=>{sound('power');pop($('#purse'));home();};
+  el.querySelector('.next').onclick=()=>{sound('power');home();pop($('#purse'));if(uncharted())openMap();};
 }
 
 $('#go').onclick=attack;
@@ -1508,7 +1550,7 @@ function toggleSound(){
   g.sound=!g.sound;save();drawTop();
   if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
 }
-$('#mute').onclick=toggleSound;$('#menu').onclick=()=>{if(!busy)openMenu();};$('#install').onclick=install;
+$('#mute').onclick=toggleSound;$('#menu').onclick=()=>{if(!busy)openMenu();};$('.where').onclick=()=>openMap();$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('.swap,.panel,.ship,#go,#line,#menu')){closeSheet();coach();}
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}

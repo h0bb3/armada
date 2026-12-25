@@ -20,6 +20,8 @@ const wave=[.45,2.3],after=[.5,2.7];
 export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   const r=random(seed),w={seed,game:true,name:'',winner:record.winner,tempo:'melee',firstShot:openAt,finale:openAt+record.t,
     ships:[],fighters:[],kills:[],raids:[],highlights:[],collisions:[],wells:[],breachedRanks:new Set(),shards:fragments(seed)};
+  // Every sector has its own sky.
+  w.sky=record.fleets[1].sky;
   w.departBase=w.finale+99;w.end=w.finale+16;
   w.fleets=record.fleets.map((f,side)=>({side,sign:1-side*2,name:f.name,light:f.light,family:f.family,
     sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25),plan:'game',arrival:'echelon',blackout:Infinity,
@@ -29,8 +31,11 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     const f=w.fleets[u.side],s=f.sign;
     if(u.wing)continue;
     const y=levels[u.row][u.index]??0,z=u.z+r.range(-9,9);
-    const ship=u.ship={id:uid++,f,rank:u.rank,origin:vec((u.x+r.range(-16,16))*s,y+r.range(-8,8),z*s),
-      length:lengths[u.rank]*r.range(.97,1.03),die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
+    // A flagship grows with its admiral, and a boss is larger than any. It stays
+    // clear of the row in front of it.
+    const length=lengths[u.rank]*(u.row==='flag'?record.fleets[u.side].big??1:r.range(.97,1.03)),back=u.row==='flag'?Math.max(0,length-lengths[4])/2:0;
+    const ship=u.ship={id:uid++,f,rank:u.rank,origin:vec((u.x-back+r.range(-16,16))*s,y+r.range(-8,8),z*s),
+      length,die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
       phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.kind==='medic',strain:0,dent:Math.floor(r()*16),
       link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
     ship.maneuver={wing:0,flank:1,approach:record.approach??approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};

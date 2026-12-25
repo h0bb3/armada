@@ -1,12 +1,13 @@
 import {cards,campaign,amount,done,upgradeCost,enemyFleet,wrecked,damaged} from './cards.js';
 import {odds} from './combat.js';
+import {rankOf,slotsAt,sizeAt,hullAt,earned} from './career.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
 export const seats={front:4,back:3,wings:2};
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
 export function fresh(){
-  const g={v:1,battle:0,best:0,scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,
+  const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null]};
   give(g,'destroyer');
   return g;
@@ -33,7 +34,9 @@ export function hand(g){
   const out=new Set([...g.flag.modules,...all(g).flatMap(s=>[s.id,...s.modules])]);
   return g.cards.filter(c=>!out.has(c.id));
 }
-export const sockets=(g,seat)=>seat===g.flag?cards.flagship.slots:cards[card(g,seat.id).kind].slots??0;
+export const rank=g=>rankOf(g.xp);
+export const flagSlots=g=>cards.flagship.slots+slotsAt(rank(g));
+export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[card(g,seat.id).kind].slots??0;
 export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
 export function firstSeat(g,kind){
@@ -85,7 +88,7 @@ export function upgrade(g,c){
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
   const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
-  return {...me,hull:1,flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
+  return {...me,hull:hullAt(rank(g)),big:sizeAt(rank(g)),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
 // The enemy is met at the level of the campaign, or higher when the fleet that
@@ -172,7 +175,10 @@ export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
   const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
-  modules(g.flag,cards.flagship.slots);
+  // What a fleet did before there were ranks counts.
+  if(!(g.xp>=0))g.xp=earned(g.best);
+  g.records??={};
+  modules(g.flag,flagSlots(g));
   let left=command(g);
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
     const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];

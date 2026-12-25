@@ -1,3 +1,5 @@
+import {sector,sectorOf,legs} from './career.js';
+
 // Every card in the game. Ships and wings go into the fleet and cost command.
 // Modules go into a ship. A card in a collection is {id,kind,level}.
 export const cards={
@@ -124,11 +126,12 @@ export const campaign=[
 const more={f:[['cruiser','shield'],['cruiser','armour']],b:[['cruiser','rail'],['destroyer','torpedo']]};
 const filled=(row,extra,n)=>[...row,...extra].slice(0,Math.max(n,row.length));
 // The fleet you meet in battle n (from 0). rules.js says at which level.
+// Five of them make a sector, with names and a sky of its own (career.js).
 export function enemyFleet(n,level=campaign[n%campaign.length].level){
-  const lap=Math.floor(n/campaign.length),of=campaign[n%campaign.length];
+  const lap=Math.floor(n/campaign.length),of=campaign[n%campaign.length],at=sector(sectorOf(n));
   const c=lap?{...of,hull:Math.max(1,of.hull),f:filled(of.f,more.f,3),b:filled(of.b??[],more.b,2)}:of;
   const unit=([kind,...modules])=>({kind,level,modules:modules.map(kind=>({kind,level}))});
-  return {name:c.name,boss:c.boss,family:c.family,light:c.light,hull:c.hull,lap,
+  return {name:at.battles[n%legs],boss:c.boss,big:c.boss?at.big:1,family:c.family,light:c.light,hull:c.hull,lap,sky:at.sky,
     flag:{kind:'flagship',level,modules:(c.m??[]).map(kind=>({kind,level}))},
     front:(c.f??[]).map(unit),back:(c.b??[]).map(unit),wings:(c.w??[]).map(kind=>({kind,level,modules:[]}))};
 }

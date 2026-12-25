@@ -1,0 +1,62 @@
+// Where the admiral is going and how far they have come: the sectors with their
+// bosses, the ranks with the flagship that grows, and the records. No pictures
+// here either.
+
+// Five battles to a sector, the last against its boss. Behind the boss lies the
+// next sector under another sky. After the last one they come back, harder.
+//   sky  what sky.js draws there: a seed, the kind of planet and its colours
+//   big  how much larger than a flagship the boss is
+export const legs=5;
+export const sectors=[
+  {name:'The Shallows',hue:'#8fb8ff',big:1.28,battles:['Pirate patrol','Raiders','Shield wall','Carrier group','The Hammer'],
+    sky:{seed:'shallows2',biome:4}},
+  {name:'Ember Gate',hue:'#ff9a5c',big:1.32,battles:['Storm coven','Glass choir','Hornets','Iron line','The Eclipse'],
+    sky:{seed:'ember1',biome:2}},
+  {name:'Jade Reach',hue:'#6fe0c4',big:1.34,battles:['Frost scouts','Wolf pack','Mirror guard','Sky hunters','The Warden'],
+    sky:{seed:'jade',biome:3}},
+  {name:'Violet Deep',hue:'#c79bff',big:1.36,battles:['Thunder kin','Crystal court','Locusts','The Bastion','The Leviathan'],
+    sky:{seed:'violet3',biome:0}},
+  {name:'Pale Shore',hue:'#d6e6f5',big:1.38,battles:['Grave riders','Night pack','White glass','Black wings','The Executioner'],
+    sky:{seed:'pale3',biome:1}},
+  {name:'The Black Sun',hue:'#ff6a5e',big:1.42,battles:['Last storm','Silent choir','The Plague','Final wall','The Devourer'],
+    sky:{seed:'blacksun',biome:0,colours:[0x33220f,0x1d1410,0xc99a5a,0xffc27a,0x050404,0x1c1512],planet:[.3,.2,-1],sun:[.59,.41,-1],size:.33}}
+];
+const again=k=>k?' '+['II','III','IV','V','VI','VII','VIII','IX','X'][k-1]??k+1:'';
+export const sectorOf=n=>Math.floor(n/legs);
+export function sector(i){
+  const s=sectors[i%sectors.length],lap=again(Math.floor(i/sectors.length));
+  return {...s,i,from:i*legs,title:s.name+lap,battles:s.battles.map(b=>b+lap),boss:s.battles[legs-1]+lap,pic:i%sectors.length};
+}
+export const isBoss=n=>n%legs===legs-1;
+
+// Every battle makes a name, a lost one too. A rank makes the flagship larger
+// and tougher, and two of them give it another place for a module.
+export const ranks=[
+  {name:'Ensign',at:0},{name:'Lieutenant',at:200},{name:'Commander',at:450},{name:'Captain',at:850,slot:true},{name:'Commodore',at:1400},
+  {name:'Rear Admiral',at:2100},{name:'Vice Admiral',at:2900,slot:true},{name:'Admiral',at:3900},{name:'Fleet Admiral',at:5100},{name:'Grand Admiral',at:6500}
+];
+export const tougher=5; // percent of hull for every rank
+export const rankOf=xp=>ranks.findLastIndex(r=>xp>=r.at);
+export const slotsAt=rank=>ranks.slice(1,rank+1).filter(r=>r.slot).length;
+export const sizeAt=rank=>.84+.045*rank;
+export const hullAt=rank=>1+tougher*rank/100;
+export const progress=xp=>{const r=rankOf(xp),next=ranks[r+1];return next?(xp-ranks[r].at)/(next.at-ranks[r].at):1;};
+// What a battle is worth: left is what is left of their flagship.
+export const fame=(n,won,{whole=false,left=0}={})=>won?100+(isBoss(n)?150:0)+(whole?25:0):Math.round(20+40*(1-left));
+// For a fleet that fought before there were ranks.
+export const earned=wins=>100*wins+150*Math.floor(wins/legs);
+
+// The records, and what went on in this sector. Gives what was beaten.
+export function log(g,n,r){
+  const won=r.winner===0,mine=r.units.filter(u=>!u.side&&!u.wing&&u.row!=='flag'),foes=r.units.filter(u=>u.side&&u.hp<=0).length;
+  const hit=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg).map(m=>m.dmg)),fallen=mine.filter(u=>u.hp<=0).length,old={...g.records},rec=g.records;
+  rec.streak=won?(old.streak??0)+1:0;rec.kills=(old.kills??0)+foes;rec.fights=(old.fights??0)+1;rec.wins=(old.wins??0)+won;
+  const beaten=[],best=(key,v,better)=>{if(old[key]===undefined||better(v,old[key])){rec[key]=v;if(old[key]!==undefined&&n>1)beaten.push({key,v,was:old[key]});}};
+  if(won)best('fast',Math.round(r.t*10)/10,(a,b)=>a<b);
+  if(hit)best('hit',hit,(a,b)=>a>b);
+  if(won)best('run',rec.streak,(a,b)=>a>b&&a>2);
+  const s=g.tour?.i===sectorOf(n)?g.tour:g.tour={i:sectorOf(n),fights:0,kills:0,fallen:0,score:{}};
+  s.fights++;s.kills+=foes;s.fallen+=fallen;
+  for(const [k,v] of Object.entries(r.score[0]))s.score[k]=Math.round((s.score[k]??0)+v);
+  return {beaten,whole:won&&mine.length>0&&!fallen};
+}
