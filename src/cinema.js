@@ -28,8 +28,8 @@ uniform sampler2D frame,halo0,halo1,halo2,halo3,halo4;
 uniform vec2 sunUv;
 uniform float aspect,strength,fade;
 uniform sampler2D sceneDepth;
-uniform vec4 well,flashA,flashB,pressure;
-uniform float spin,frontDepth;
+uniform vec4 wells[3],flashA,flashB,pressure;
+uniform float spin,fronts[3];
 varying vec2 vUv;
 vec3 film(vec3 x){
   x=max(x,vec3(0.));
@@ -61,7 +61,10 @@ void main(){
   }
   float horizon=0.;
   vec3 disk=vec3(0.);
-  if(well.z>.0001){
+  // Two ships can be torn by a black hole each at the same time.
+  for(int i=0;i<3;i++){
+    vec4 well=wells[i];float frontDepth=fronts[i];vec2 from=uv;
+    if(well.z<=.0001)continue;
     vec2 delta=(uv-well.xy)*vec2(aspect,1.);
     float r=length(delta)/well.z;
     float front=well.w-frontDepth*sqrt(max(0.,1.16-r*r));
@@ -70,15 +73,16 @@ void main(){
       float bend=(1.-smoothstep(3.2,6.,r))*1.56/(.075+r);
       uv-=bend*well.z*n/vec2(aspect,1.);
       // Do not lens the foreground a second time around the event horizon.
-      if(texture2D(sceneDepth,uv).r<well.w+.4*frontDepth)uv=vUv;
-      horizon=1.-smoothstep(.91,1.02,r);
+      if(texture2D(sceneDepth,uv).r<well.w+.4*frontDepth)uv=from;
+      float dark=1.-smoothstep(.91,1.02,r);horizon=max(horizon,dark);
       vec2 plane=mat2(.965,-.26,.26,.965)*delta/well.z;
       float discR=length(plane*vec2(1.,5.8));
       float phi=atan(plane.y*5.8,plane.x);
       float dust=.7+.22*sin(42.*discR+phi*2.+spin*9.)+.08*sin(157.*discR-phi*7.-spin*16.);
       float stripe=exp(-abs(discR-1.86)*1.8)*smoothstep(1.,1.36,discR)*(1.-smoothstep(2.4,4.,discR));
       float lensRing=.26*exp(-abs(r-1.14)*6.)+1.11*exp(-abs(r-1.051)*71.);
-      disk=vec3(1.,.55,.24)*(stripe*dust*(.97-.48*n.x)+lensRing*(1.-n.x*.34));
+      disk*=1.-dark;
+      disk+=vec3(1.,.55,.24)*(stripe*dust*(.97-.48*n.x)+lensRing*(1.-n.x*.34));
       disk+=vec3(.42,.64,1.)*.16*exp(-abs(r-1.22)*18.);
     }
   }
@@ -110,8 +114,8 @@ export function cinema(renderer,real=false){
   const camera=new T.Camera();
   const bu={source:{value:null},pixel:{value:new T.Vector2()},first:{value:false}};
   const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1}};
-  fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};fu.frontDepth={value:0};
-  for(const name of ['well','flashA','flashB','pressure'])fu[name]={value:new T.Vector4(0,0,0,0)};
+  fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};fu.fronts={value:[0,0,0]};fu.wells={value:[0,1,2].map(()=>new T.Vector4())};
+  for(const name of ['flashA','flashB','pressure'])fu[name]={value:new T.Vector4(0,0,0,0)};
   for(const [i,l] of levels.entries())fu['halo'+i]={value:l.texture};
   function pass(fragmentShader,uniforms){
     const q=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader:quadVert,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
@@ -126,7 +130,7 @@ export function cinema(renderer,real=false){
       fu.aspect.value=w/h;
       for(const level of levels)level.setSize(w=Math.max(2,w>>1),h=Math.max(2,h>>1));
     },
-    render(scene,eye,sun,fade,field,flashes,t,shock){
+    render(scene,eye,sun,fade,fields,flashes,t,shock){
       renderer.setRenderTarget(beauty);renderer.render(scene,eye);
       let src=beauty;
       for(const target of levels){
@@ -153,15 +157,17 @@ export function cinema(renderer,real=false){
         ripple.z=size*(.032+Math.sqrt(q)*1.9);
         ripple.w=Math.min(.034,size*.066)*(1-q)**2*smoothstep(shock.age,.052,.095);
       }
-      const v=fu.well.value;v.z=0;fu.spin.value=t;
-      if(field&&project(field.p,v)){
+      fu.spin.value=t;
+      for(const [i,v] of fu.wells.value.entries()){
+        const field=fields[i];v.z=0;
+        if(!field||!project(field.p,v)){v.z=0;continue;}
         const age=t-field.t;
         const ramp=fieldStrength(age);
         const size=.164*field.radius*eye.projectionMatrix.elements[5]/(2*eye.position.distanceTo(field.p));
         v.w=v.z;v.z=Math.min(.132,size)*ramp;
         const z=field.p.distanceTo(eye.position),radius=.164*field.radius*ramp;
-        fu.frontDepth.value=(1-v.w)*radius/Math.max(1,z-radius);
-      }else v.z=0;
+        fu.fronts.value[i]=(1-v.w)*radius/Math.max(1,z-radius);
+      }
       renderer.setRenderTarget(null);renderer.render(grade,camera);
     }
   };

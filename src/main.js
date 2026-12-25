@@ -142,7 +142,7 @@ async function start(){
     }
     if(xr)renderer.render(scene,eye);
     else post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),
-      w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
+      w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
     if(timer){
       if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))gl.endQuery(timer.TIME_ELAPSED_EXT);
       while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){
