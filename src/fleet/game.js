@@ -397,10 +397,22 @@ function drawTop(){
   if(c.textContent!==v){c.textContent=v;pop($('#command'));}
   $('#command').setAttribute('aria-label',`Command ${v}`);
 }
+// The ship to place next, and the one without which there is no battle. The
+// button, the win chance, the hint and the attack itself all ask here.
+const nextShip=()=>stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]).find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
+const needed=()=>R.all(g).length?null:nextShip();
 let meterRun=0;
 function drawOdds(){
   const run=++meterRun;
   // One frame later, so that the tap is answered first.
+  const wait=!!needed(),go=$('#go');
+  go.classList.toggle('wait',wait);go.setAttribute('aria-disabled',wait);
+  if(wait){
+    // No battle, no chance of winning it.
+    const m=$('.meter'),el=m.querySelector('b');
+    el._run=(el._run??0)+1;el.textContent='–';m.classList.remove('counting');
+    m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
+  }
   const a=R.fleet(g),b=R.enemy(g);let won=0,n=0;
   $('.meter').classList.add('counting');
   requestAnimationFrame(()=>setTimeout(function part(){
@@ -427,8 +439,16 @@ function count(el,from,to,unit=''){
 }
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(){drawTop();reason='';drawHand();drawWhy();drawFoes();drawOwn();before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));drawOdds();requestAnimationFrame(coach);}
-function change(row,i){save();drawTop();reason='';drawOwn();newLinks(row,i);drawHand();mark();drawWhy();drawOdds();calm=performance.now()+2600;clearTimeout(later);later=setTimeout(()=>{if(!busy)coach();},2700);requestAnimationFrame(coach);}
-function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{if(!busy)coach();},2500);}
+function change(row,i){hush();save();drawTop();reason='';drawOwn();newLinks(row,i);drawHand();mark();drawWhy();drawOdds();calm=performance.now()+2600;clearTimeout(later);later=setTimeout(()=>{if(!busy)coach();},2700);requestAnimationFrame(coach);}
+function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{hush();if(!busy)coach();},2600);}
+// What was said about the last tap is over with the next one.
+function hush(){const t=$('#toast');clearTimeout(t._later);t.classList.remove('on');}
+// The hint already says which card. Show it again rather than say it twice.
+function needShip(el){
+  hush();refuse(el);coach();
+  const card=root.querySelector('#hand .hint');
+  if(card&&!still)card.animate([{},{transform:'translateY(-9px)'},{}],{duration:320,easing:'ease-out'});
+}
 function refuse(el,text){blip('no');if(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');}if(text)toast(text);}
 
 // Which places can take what is picked up.
@@ -437,7 +457,7 @@ function mark(){
   if(chosen)aim(chosen.card?.kind??R.card(g,g[chosen.seat.row][chosen.seat.i].id).kind);else if(!reason)aim();
   // The card you hold says what it does.
   const c=chosen?.card;
-  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?chosen.card&&cards[chosen.card.kind].type==='wing'?'Tap a wing place':g.battle?'Front takes hits. Behind a ship: +25% damage':'Tap a place. The front takes the hits.':reason||warning()||(stacks().length?'Your cards':'');
+  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?chosen.card&&cards[chosen.card.kind].type==='wing'?'Tap a wing place':g.battle?'Front takes hits. Behind a ship: +25% damage':'Tap a place. The front takes the hits.':reason||warning()||(stacks().length&&!needed()?'Your cards':'');
   $('#title').classList.toggle('told',!chosen&&!!reason);$('#title').classList.toggle('warned',!chosen&&!reason&&!!warning());
   own.classList.toggle('choosing',!!chosen);
   for(const b of own.querySelectorAll('.seat')){
@@ -490,10 +510,11 @@ function fly(c,from,target){
 }
 function tapCard(c,b){
   if(busy)return;
-  closeSheet();
+  closeSheet();hush();
   const def=cards[c.kind];
   if(def.type==='module'){
     if(chosen?.card?.id===c.id){chosen=null;reason='';drawTop();}
+    else if(!anySocket()&&needed())return needShip(b);
     else if(!anySocket()){refuse(b,R.all(g).length?'Every ship is full. Tap a ship to take a module off.':'Place a ship first.');return;}
     else{chosen={card:c};blip('pick');}
     for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',chosen?.card?.id===+x.dataset.id);
@@ -515,6 +536,7 @@ function tapCard(c,b){
 }
 function tapSeat(row,i){
   if(busy||dragged)return;
+  hush();
   if(chosen){
     if(takes(chosen,row,i))return apply(chosen,row,i);
     const same=chosen.seat&&chosen.seat.row===row&&chosen.seat.i===i;
@@ -548,7 +570,7 @@ function drag(el,what){
         if(Math.hypot(dx,dy)<12)return;
         // Along the hand is a scroll, out of it is a card on its way.
         if(what.card&&e.pointerType!=='mouse'&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
-        dragged=true;closeSheet();chosen=what;mark();$('#coach').hidden=true;blip('pick');
+        dragged=true;closeSheet();hush();chosen=what;mark();$('#coach').hidden=true;blip('pick');
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
         ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):`<img src="${def.type==='wing'?art('m-'+c.kind):portrait(c.kind,'back',c.hurt)}" alt="">`}</div>`);
         root.append(ghost);el.classList.add('gone');
@@ -662,11 +684,11 @@ function advice(){
     const s=kind&&ship&&R.affordable(g,kind)&&bestSeat(chosen);
     return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):own.querySelector('.can'),text:ship?'Tap a place':'Tap a ship',up:true};
   }
-  if(g.battle>3)return null;
+  const ship=nextShip();
+  if(g.battle>3&&!needed())return null;
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
-  const ship=list.find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
   const by=c=>root.querySelector(`#hand [data-id="${c.id}"]`);
-  if(ship)return {at:by(ship),text:g.battle?'Tap your new ship':'Tap your first ship'};
+  if(ship)return {at:by(ship),text:!g.battle?'Tap your first ship':needed()?'Tap a ship':'Tap your new ship'};
   const module=list.filter(c=>cards[c.kind].type==='module').sort((a,b)=>fresh.has(b.id)-fresh.has(a.id))[0];
   if(module&&anySocket())return {at:by(module),text:'Tap your new module'};
   if(!g.seen.repair&&R.broken(g).some(c=>c.fix<=g.scrap))return {at:$('#mend'),text:'Tap to repair'};
@@ -686,6 +708,8 @@ function bestSeat(what){
 let calm=0,later;
 function coach(){
   const a=advice(),el=$('#coach');
+  // One thing is said at a time. The toast calls back when it is done.
+  if($('#toast').classList.contains('on')){el.hidden=true;return;}
   for(const x of root.querySelectorAll('.hint'))x.classList.remove('hint');
   if(!a?.at){el.hidden=true;return;}
   a.at.classList.add('hint');
@@ -726,8 +750,8 @@ async function attack(tap){
   if(busy||finger!==null)return;
   // The second tap of a double tap on Repair lands where the button was.
   if(tap?.clientX<mended.x&&performance.now()<mended.until)return;
-  if(!R.all(g).length&&R.hand(g).some(c=>cards[c.kind].type!=='module')){refuse($('#go'),'Tap a ship card first.');coach();return;}
-  busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
+  if(needed()){closeSheet();needShip($('#go'));return;}
+  busy=true;closeSheet();hush();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   let record=fight(mine,e,{log:true});
   // The very first battle teaches the loop. It is always won.

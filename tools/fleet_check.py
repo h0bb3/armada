@@ -99,6 +99,48 @@ def phone(b, errors):
     p.locator('#hold').tap(); assert not look(p)['paused']
 
 
+SAID = """()=>{const seen=e=>!e.hidden&&+getComputedStyle(e).opacity>.05,go=document.querySelector('#go');
+return {coach:seen(document.querySelector('#coach'))?document.querySelector('#coach').textContent:'',
+toast:document.querySelector('#toast').classList.contains('on')?document.querySelector('#toast').textContent:'',
+odds:document.querySelector('.meter b').textContent,wait:go.classList.contains('wait'),aria:go.ariaDisabled,
+away:document.querySelector('#yard').classList.contains('leaving')||document.querySelector('#yard').hidden}}"""
+
+
+def first(b, errors):
+    """A new player: no attack and no odds without a ship, and one thing said at a time."""
+    for width, height in ((390, 844), (1440, 900)):
+        small = width < 600
+        p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+        p.on('pageerror', lambda e: errors.append(str(e)))
+        p.goto(URL); p.wait_for_selector('#coach:not([hidden])')
+        tap = (lambda q: p.locator(q).first.tap(force=True)) if small else (lambda q: p.locator(q).first.click(force=True))
+
+        def said(**want):
+            p.wait_for_timeout(120); now = p.evaluate(SAID)
+            assert not (now['coach'] and now['toast']), ('two things at once', width, now)
+            assert all(now[k] == v for k, v in want.items()), (width, want, now)
+            return now
+        shut = dict(odds='–', wait=True, aria='true', away=False)
+        said(coach='Tap your first ship', **shut); p.screenshot(path=f'review/fleet-first-{width}-empty.png')
+        for _ in range(3): tap('#go'); said(coach='Tap your first ship', toast='', **shut)
+        p.screenshot(path=f'review/fleet-first-{width}-refused.png')
+        # A toast for a wrong place is gone as soon as the card is picked.
+        tap('.own [data-seat=wings]') if p.locator('.own [data-seat=wings]').count() else tap('#go')
+        tap('#hand .card'); said(coach='', toast='', **shut)
+        # Attack with the card in hand puts it down and points at it again.
+        tap('#go'); said(coach='Tap your first ship', toast='', **shut)
+        tap('#hand .card'); tap('#hand .card'); p.wait_for_function("document.querySelector('.meter b').textContent==='99%'")
+        assert said(wait=False, aria='false', toast='')['coach'] in ('', 'Ready. Attack!')
+        p.wait_for_timeout(2900); said(coach='Ready. Attack!', toast='', odds='99%'); p.screenshot(path=f'review/fleet-first-{width}-ready.png')
+        # Taken off again, there is nothing to attack with.
+        tap('.own .ship[data-seat=front]'); p.locator('#sheet button', has_text='Take off').click(); said(coach='Tap your first ship', **shut)
+        # Also after the hints have ended.
+        p.evaluate('()=>{const g=fleetGame.state;g.battle=6;fleetGame.state=g}'); p.wait_for_timeout(300)
+        said(coach='Tap a ship', **shut); tap('#go'); said(coach='Tap a ship', toast='', **shut)
+        p.evaluate('()=>{const g=fleetGame.state;g.battle=0;fleetGame.state=g}'); p.wait_for_timeout(300)
+        tap('#hand .card'); tap('#hand .card'); tap('#go'); said(away=True, coach='', toast=''); p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -108,5 +150,5 @@ def run(part):
 
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
-    with ThreadPoolExecutor() as ex: list(ex.map(run, (desk, phone)))
-    print('Pause, looking, flying and the way back passed on desktop and phone.')
+    with ThreadPoolExecutor() as ex: list(ex.map(run, (first, desk, phone)))
+    print('The first card, pause, looking, flying and the way back passed on desktop and phone.')

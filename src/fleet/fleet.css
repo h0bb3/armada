@@ -121,6 +121,7 @@ h2 .lv,.mod .lv{position:static;display:inline-block;margin-left:7px;vertical-al
 footer{flex:none;padding:2px 12px 10px}
 #go,.next{display:block;width:100%;height:54px;border-radius:16px!important;background:linear-gradient(#ffb066,#f0702f)!important;color:#2b0f02!important;font-size:21px!important;font-weight:800!important;box-shadow:0 3px 0 #a33f10,0 8px 24px #f0702f40}
 #go:active,.next:active{transform:translateY(3px);box-shadow:0 0 0 #a33f10}
+#go.wait{background:#26324f!important;color:#9fb0d2!important;box-shadow:0 3px 0 #131c33}#go.wait:active{transform:none}
 #go.hint{animation:go 1s infinite alternate}@keyframes go{from{filter:brightness(1)}to{filter:brightness(1.15);box-shadow:0 3px 0 #a33f10,0 0 34px #ff9a50}}
 .ghost{position:fixed;left:0;top:0;z-index:40;width:0;height:0;pointer-events:none}
 .ghost img{position:absolute;height:84px;max-width:84px;object-fit:cover;border-radius:8px;transform:translate(-50%,-50%);filter:drop-shadow(0 0 10px #86c6f4)}
