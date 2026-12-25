@@ -339,7 +339,7 @@ function drawWhy(){
   const a=strength(R.fleet(g),R.enemy(g)),b=strength(R.enemy(g),R.fleet(g)),el=$('#why'),old=forces;
   const rows=[['Firepower','hit',a.fire,b.fire,1],['Protection','shield',a.guard,b.guard,10],['Synergy','link',a.synergy,b.synergy,1]];
   // Another fleet or another enemy is no change to this one.
-  forces={of:[g.battle,M.now(g),g.map?.aim?.to].join(),now:rows.map(r=>Math.round(r[2]/r[4])*r[4]),them:rows.map(r=>Math.round(r[3]/r[4])*r[4])};
+  forces={of:[g.battle,M.now(g),g.map?.aim?.to].join(),raw:[a.fire,a.guard],now:rows.map(r=>Math.round(r[2]/r[4])*r[4]),them:rows.map(r=>Math.round(r[3]/r[4])*r[4])};
   const show=(v,i)=>i===2?`+${v}%`:v,same=old?.of===forces.of;
   $('#line').setAttribute('aria-label','What decides the battle. '+rows.map(([name],i)=>`${name} ${show(forces.now[i],i)} against ${show(forces.them[i],i)}`).join(', '));
   el.innerHTML=!same?'':rows.map(([name,pic],i)=>{
@@ -369,15 +369,17 @@ function openWhy(){
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
     <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
     ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from ships that help each other')}
-    ${danger()}${hurtLine()}${rivals()}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+    ${danger()}${hurtLine()}<div class="rivals">${rivals()}</div><h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
 }
 // What stands against what in this very battle.
 function rivals(){
   const all=matchups(R.fleet(g),R.enemy(g)),bad=all.filter(m=>!m.good);
   // Flak that ends your wings before they do anything comes first.
-  const ends=unitsOf(0).filter(u=>u.wing).map(u=>endOf(u)).filter(d=>d?.flak).map(d=>d.after),flak=ends.length&&bad.find(m=>m.pic==='flak');
-  if(flak){flak.note=`in ${Math.min(...ends)} s`;bad.sort((a,b)=>(b===flak)-(a===flak));}
+  const wings=unitsOf(0).filter(u=>u.wing),end=ends(),shot=wings.filter(u=>end(u)?.flak),flak=shot.length&&bad.find(m=>m.pic==='flak');
+  if(flak){
+    const at=shot.map(u=>end(u).after),lo=Math.min(...at),hi=Math.max(...at);
+    flak.note=`${shot.length<wings.length&&wings[0].kind!==wings[1].kind?shot[0].kind+' ':''}in ${lo<hi?`${lo}–${hi}`:lo} s`;bad.sort((a,b)=>(b===flak)-(a===flak));}
   const list=[...all.filter(m=>m.good).slice(0,3),...bad.slice(0,3)];
   return list.length?`<h3>What beats what</h3>${list.map(m=>`<p class="rival ${m.good?'good':'bad'}">${icon(m.pic)}<span>${m.text}</span><em>${m.note}</em></p>`).join('')}`:'';
 }
@@ -495,17 +497,54 @@ const excess=()=>g.map?.aim?.raid&&R.used({...g,front:[],back:[],wings:[]})>R.co
 const tooMuch=n=>`${n} command too much`;
 const tooMany=()=>`${tooMuch(R.over(g))}. Swap a ship or take one off`;
 let meterRun=0;
-// The chance in percent, from 300 battles fought a little at a time. The map and
-// the board ask in the same way, so that they never disagree.
-function chance(b,goes,tell,a=R.fleet(g),fates){
-  let won=0,n=0;
+// The chance, from 1200 battles. The map and the board ask in the same way, so
+// that they never disagree. Up to four workers share the battles. Without them
+// they are fought here, a little at a time, and come out the same.
+const battles=1200,jobs=[];
+let crew=null;
+function hire(){
+  if(crew)return;
+  try{
+    crew=Array.from({length:Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1))},()=>{
+      const w=new Worker(new URL(ODDS,import.meta.url),{type:'module'});
+      w.onmessage=({data})=>{const j=w.job;w.job=null;if(crew.includes(w)){tally(j,data);share();}};
+      w.onerror=dismiss;return w;
+    });
+  }catch{dismiss();}
+}
+// No workers here, so everything that was asked begins again on the page.
+function dismiss(){
+  for(const w of crew??[])w.terminate();
+  crew=[];for(const j of jobs.splice(0))onDeck(j);
+}
+// Who is free takes the next battles of whoever asked first.
+function share(){
+  for(const w of crew)if(!w.job){
+    for(let i=jobs.length;i--;)if(!jobs[i].goes())jobs.splice(i,1);
+    const j=jobs.find(j=>j.next<battles);if(!j)return;
+    w.job=j;w.postMessage({a:j.a,b:j.b,from:j.next,to:j.next+=50});
+  }
+}
+function tally(j,{won,fates}){
+  j.won+=won;j.n+=50;
+  for(const [k,f] of Object.entries(fates)){const t=j.fates[k]??={};for(const x in f)t[x]=(t[x]??0)+f[x];}
+  if(j.n<battles)return;
+  const i=jobs.indexOf(j);if(i>=0)jobs.splice(i,1);
+  if(j.goes())j.tell(g.battle===0&&R.all(g).length?.99:Math.max(.01,Math.min(.99,j.won/j.n)),j.fates);
+}
+function onDeck(j){
+  Object.assign(j,{won:0,n:0,fates:{}});
   requestAnimationFrame(()=>setTimeout(function part(){
-    if(!goes())return;
+    if(!j.goes())return;
     const t0=performance.now();
-    while(n<300&&performance.now()-t0<24){won+=wins(a,b,n,n+10,fates);n+=10;}
-    if(n<300)setTimeout(part,0);
-    else tell(g.battle===0&&R.all(g).length?.99:Math.max(.01,Math.min(.99,won/n)));
+    while(j.n<battles&&performance.now()-t0<24){const fates={};tally(j,{won:wins(j.a,j.b,j.n,j.n+50,fates),fates});}
+    if(j.n<battles)setTimeout(part,0);
   }));
+}
+function chance(b,goes,tell,a=R.fleet(g)){
+  const j={a,b,goes,tell,next:0,n:0,won:0,fates:{}};hire();
+  if(!crew.length)return onDeck(j);
+  jobs.push(j);share();
 }
 function drawOdds(){
   const run=++meterRun;
@@ -520,8 +559,8 @@ function drawOdds(){
     m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
   }
   $('.meter').classList.add('counting');
-  const now={of:forces.of,forces:forces.now,units:muster(R.fleet(g),0),fates:{}};
-  chance(R.enemy(g),()=>run===meterRun,p=>{
+  const now={of:forces.of,key:asked(),raw:forces.raw,units:muster(R.fleet(g),0)};
+  chance(R.enemy(g),()=>run===meterRun,(p,fates)=>{
     const v=Math.round(p*100),m=$('.meter'),el=m.querySelector('b');m.classList.remove('counting');
     m.style.setProperty('--p',p);m.dataset.mood=p<.35?'bad':p<.65?'even':'good';
     if(lastOdds!==null&&Math.abs(v-lastOdds)>1){
@@ -531,24 +570,28 @@ function drawOdds(){
     }
     count(el,lastOdds??v,v,'%');lastOdds=v;
     $('#go').dataset.mood=m.dataset.mood;
-    explain(now,v);
-  },undefined,now.fates);
+    explain({...now,fates},v);
+  });
 }
 // A better card that does not raise the chance looks like a mistake. Say what
 // became of it, from the same battles as the chance.
 let known=null;
-// How soon the wing you look at is shot down, from the same battles.
-const endOf=u=>known?.of===forces?.of&&known.units.some(k=>berthOf(k)===berthOf(u)&&k.kind===u.kind&&k.level===u.level)?doomed(known.fates[berthOf(u)]):null;
+const asked=()=>JSON.stringify([R.fleet(g),R.enemy(g)]);
+// How soon your wings are shot down, from the same battles. Nothing is said
+// while they are fought again for a fleet that has changed.
+const ends=()=>known?.key===asked()?u=>doomed(known.fates[berthOf(u)]):()=>null;
 function drawEnd(){
+  const all=$('#sheet .rivals');if(all)all.innerHTML=rivals();
   const el=$('#sheet .end');if(!el)return;
-  const u=unitsOf(0).find(u=>berthOf(u)===el.dataset.of),d=u&&endOf(u);
+  const u=unitsOf(0).find(u=>berthOf(u)===el.dataset.of),d=u&&ends()(u);
   el.innerHTML=d?`<p class="rival bad">${icon(d.flak?'flak':'craft')}<span>Their ${d.flak?'flak':'fighters'} shoot${d.flak?'s':''} them down</span><em>in ${d.after} s</em></p>`:'';
 }
 function explain(now,v){
   const was=known;known={...now,v};drawEnd();
   if(was?.of!==now.of||v>was.v||v<2||v>98)return;
-  const d=now.forces.map((n,i)=>n-was.forces[i]);
-  if(d[0]<0||d[1]<0||!d[0]&&!d[1])return;
+  // As the strength is, not as it is written: one level can be less than a point.
+  const d=now.raw.map((n,i)=>n/was.raw[i]-1);
+  if(Math.min(...d)<-1e-9||Math.max(...d)<1e-9)return;
   const c=catches(was,now,muster(R.enemy(g),1)),name=c&&nameOf(c.u);
   if(!c&&v<was.v-1)return;
   reason=!c?'Hardly makes a difference here':c.kind==='flak'?`Flak downs your ${c.u.kind} in ${c.after} s`:c.kind==='hunted'?`Fighters down your ${c.u.kind} in ${c.after} s`:

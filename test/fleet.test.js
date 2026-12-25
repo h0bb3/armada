@@ -524,17 +524,17 @@ test('other cards can be picked from, for more each time',()=>{
 // What Tobias had against Ash widow II: fighters of level 10 showed 53 % and those of level 6 showed 55 %.
 const admiral=(fighters,armour=7)=>{
   const s=(slot,kind,level,...m)=>({kind,level,hurt:0,slot,modules:m.map(([kind,level])=>({kind,level}))});
-  return {family:0,hull:1.25,flag:s(0,'flagship',5,['armour',5],['driver',8],['cloak',7],['driver',8]),
+  return {family:0,hull:1.3,flag:s(0,'flagship',5,['armour',5],['driver',8],['cloak',7],['driver',8]),
     front:[s(0,'battleship',7,['brain',2],['armour',armour],['cloak',7]),s(1,'battleship',10,['arc',8],['rail',8],['swarm',8]),s(2,'battleship',11,['shield',10],['prism',8],['swarm',8]),{...s(3,'battleship',9,['hangar',8],['torpedo',8],['prism',8]),hurt:.25}],
     back:[{...s(0,'battleship',8,['brain',2],['loader',8],['driver',8]),hurt:.25},s(1,'medic',11,['repair',8]),s(2,'battleship',8,['loader',8],['brain',2],['driver',8])],
     wings:[s(0,'bombers',9),s(1,'fighters',fighters)]};
 };
 test('a better card does not lose by chance, and the same fleet always has the same odds',()=>{
-  for(const level of [11.4,12.2,13]){
-    const foe=enemyFleet(51,level,{kind:'elite',of:1}),at=l=>wins(admiral(l),foe,0,300),list=[6,8,10,14].map(at);
-    assert.equal(at(6),list[0]);
-    // One battle in 300 is a third of a percent.
-    for(let i=1;i<list.length;i++)assert.ok(list[i]>=list[i-1]-2,`fighters won ${list} of 300`);
+  for(const level of [12.08]){
+    const foe=enemyFleet(51,level,{kind:'elite',of:1}),at=l=>wins(admiral(l),foe,0,800),list=[6,10,14].map(at);
+    assert.equal(wins(admiral(6),foe,0,300)+wins(admiral(6),foe,300,800),list[0],'however the battles are shared out');
+    // Eight battles are a percent.
+    for(let i=1;i<list.length;i++)assert.ok(list[i]>=list[i-1]-2,`fighters won ${list} of 800`);
   }
 });
 test('the luck of a shot belongs to its weapon, whatever else is on board',()=>{

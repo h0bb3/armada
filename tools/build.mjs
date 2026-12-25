@@ -5,10 +5,11 @@ import {createHash} from 'node:crypto';
 // Armada Fleet only. This branch never touches the film or its build.
 const out='docs/fleet';
 rmSync(out,{recursive:true,force:true});mkdirSync(out,{recursive:true});
-// The worker that builds the ships of the interface comes first, since the game needs its name.
-const berth=(await build({entryPoints:{berth:'src/fleet/berth.js'},bundle:true,minify:true,outdir:out,write:false,target:'es2022',format:'esm',legalComments:'none',entryNames:'[name]-[hash]'})).outputFiles;
+// The workers come first, since the game needs their names: one builds the ships
+// of the interface, the other fights the battles behind the win chance.
+const berth=(await build({entryPoints:{berth:'src/fleet/berth.js',odds:'src/fleet/odds.js'},bundle:true,minify:true,outdir:out,write:false,target:'es2022',format:'esm',legalComments:'none',entryNames:'[name]-[hash]'})).outputFiles;
 const {outputFiles}=await build({entryPoints:{fleet:'src/fleet/game.js'},bundle:true,minify:true,splitting:true,outdir:out,
-  write:false,define:{BERTH:JSON.stringify('./'+berth[0].path.split('/').pop())},target:'es2022',format:'esm',legalComments:'none',chunkNames:'[name]-[hash]'});
+  write:false,define:Object.fromEntries(berth.map(f=>f.path.split('/').pop()).map(f=>[f.split('-')[0].toUpperCase(),JSON.stringify('./'+f)])),target:'es2022',format:'esm',legalComments:'none',chunkNames:'[name]-[hash]'});
 const revision=code=>createHash('sha256').update(code).digest('hex').slice(0,10);
 let total=0;const names={};
 for(const f of [...berth,...outputFiles]){const name=f.path.split('/').pop();writeFileSync(`${out}/${name}`,f.contents);total+=f.contents.length;names[name]=revision(f.contents);}

@@ -1019,20 +1019,25 @@ ADMIRAL = """()=>{const g=fleetGame.state;Object.assign(g,{cards:[],uid:0,battle
   g.wings=[ship('bombers',9),ship('fighters',6)];add('fighters',10);fleetGame.state=g;fleetGame.to('elite',1,LEVEL)}"""
 
 
-def fair(width, height, b, errors):
+FAIR = {}
+
+
+def fair(width, height, b, errors, way='workers'):
     """Better fighters do not cost a chance, the same fleet always shows the same one, and the page says why they did not help."""
     small = width < 600 or height < 500
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, device_scale_factor=2).new_page()
     p.on('pageerror', lambda e: errors.append(str(e)))
+    if way == 'alone': p.route('**/odds-*.js*', lambda r: r.abort())
     p.goto(URL); p.wait_for_selector('#coach:not([hidden])')
     tap = (lambda q: p.locator(q).first.tap(force=True)) if small else (lambda q: p.locator(q).first.click(force=True))
+    numbers = []
 
     def odds():
         p.wait_for_function("!document.querySelector('.meter').classList.contains('counting')", timeout=60000); p.wait_for_timeout(500)
         return int(p.locator('.meter b').text_content()[:-1])
     title = lambda: p.locator('#title').text_content()
     level = lambda: p.evaluate("(g=>g.cards.find(c=>c.id===g.wings[1].id).level)(fleetGame.state)")
-    for foe in (11.4, 12.2, 13):
+    for foe in (12.08, 12.09, 12.2, 13):
         p.evaluate(ADMIRAL.replace('LEVEL', str(foe))); worse = odds(); assert level() == 6
         assert p.locator('#foe').text_content() == 'Ash widow II'
         tap('#hand .t-wing'); tap('.own [data-seat=wings][data-i="1"]'); better = odds(); assert level() == 10
@@ -1042,13 +1047,21 @@ def fair(width, height, b, errors):
             p.screenshot(path=f'review/fleet-fair-{width}.png')
             box = p.evaluate("(e=>[e.scrollHeight,e.clientHeight])(document.querySelector('#title'))"); assert box[0] <= box[1]+1, box
         for want, at in ((worse, 6), (better, 10)): tap('#undo'); assert (odds(), level()) == (want, at), (width, foe, want, at)
-        print(width, foe, worse, better, title())
+        numbers.append((worse, better)); print(width, way, foe, worse, better, title())
+    # With and without workers, on every screen.
+    assert FAIR.setdefault('all', numbers) == numbers, (FAIR, numbers)
+    if way == 'alone': return p.close()
     # The wing itself and the sheet behind the chance say it as well.
     details(tap, '.own [data-seat=wings][data-i="1"]'); p.wait_for_selector('#sheet .end .rival'); assert 'shoots them down' in p.locator('#sheet .end').text_content()
     p.wait_for_timeout(600); p.screenshot(path=f'review/fleet-fair-{width}-wing.png'); was = p.locator('.meter b').text_content()
     tap('#sheet .acts .up'); p.wait_for_selector('#sheet .end .rival', timeout=60000); assert level() == 11
     tap('#sheet .x'); assert odds() >= int(was[:-1]); p.wait_for_timeout(300)
-    tap('#line'); p.wait_for_selector('#sheet .rival'); assert any(t.endswith(' s') for t in p.locator('#sheet .rival.bad em').all_text_contents()); p.locator('#sheet .rival.bad').last.scroll_into_view_if_needed()
+    # The sheet behind the chance may be open while the battles are fought.
+    note = lambda: [t for t in p.locator('#sheet .rival.bad em').all_text_contents() if t.endswith(' s')]
+    tap('#undo'); tap('#line'); p.wait_for_selector('#sheet .rival')
+    early = p.evaluate("[document.querySelector('.meter').classList.contains('counting'),[...document.querySelectorAll('#sheet .rival.bad em')].some(e=>e.textContent.endsWith(' s'))]"); assert early != [True, True], 'the times of another fleet'
+    odds(); assert note()
+    assert any(t.endswith(' s') for t in p.locator('#sheet .rival.bad em').all_text_contents()); p.locator('#sheet .rival.bad').last.scroll_into_view_if_needed()
     p.wait_for_timeout(400); p.screenshot(path=f'review/fleet-fair-{width}-why.png'); p.close()
 
 
@@ -1062,7 +1075,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
