@@ -1,21 +1,22 @@
-import {cards,campaign,amount,done,upgradeCost,enemyFleet,wrecked,damaged} from './cards.js';
+import {cards,amount,done,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
 import {odds} from './combat.js';
-import {rankOf,slotsAt,sizeAt,hullAt,earned} from './career.js';
+import {rankOf,slotsAt,sizeAt,hullAt,earned,legs} from './career.js';
+import {placeAt,heading,open,isFight} from './way.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
 export const seats={front:4,back:3,wings:2};
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
 export function fresh(){
-  const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,
+  const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null]};
   give(g,'destroyer');
   return g;
 }
 export function give(g,kind,level=1){const c={id:++g.uid,kind,level};g.cards.push(c);return c;}
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
-// Every won battle lets you command one more.
-export const command=g=>4+Math.min(g.best,14);
+// Two steps of three let you command one more, until every place is filled.
+export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14);
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
@@ -56,11 +57,11 @@ export function lift(g,row,i){g[row][i]=null;}
 // a little, and a part of what its level costs. What it carried goes to the hand.
 export const hulk=5;
 export const worth=c=>hulk+Math.round(.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0));
-export function dismantle(g,c){
-  const got=worth(c);
+export function dismantle(g,c){const got=worth(c);scrapped(g,c);g.scrap+=got;return got;}
+export function scrapped(g,c){
   for(const row of ['front','back','wings'])g[row].forEach((s,i)=>{if(s?.id===c.id)lift(g,row,i);});
-  g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);
-  return got;
+  for(const s of [g.flag,...all(g)])s.modules=s.modules.filter(id=>id!==c.id);
+  g.cards.splice(g.cards.indexOf(c),1);settled(g);
 }
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades and repairs made in between.
@@ -91,24 +92,31 @@ export function fleet(g){
   return {...me,hull:hullAt(rank(g)),big:sizeAt(rank(g)),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
-// The enemy is met at the level of the campaign, or higher when the fleet that
-// won the last battle would walk over it. That is settled once for each battle,
-// so everything done before the attack still counts.
-const reach=n=>n<campaign.length?.9:.8-.03*(n%campaign.length);
-export function enemy(g){
-  const n=g.battle;
-  if(g.foe?.n!==n){
-    const low=campaign[n%campaign.length].level,mine=fleet(g),whole=u=>u&&{...u,hurt:0};
+// The enemy has the strength of its place on the map, or more when the fleet
+// would walk over it. That is settled once for each place, when it is first
+// looked at, so everything done before the attack still counts.
+const reach={fight:.9,elite:.72,boss:.75};
+export function enemyAt(g,c){
+  const n=g.battle,place=placeAt(g,c);
+  if(g.foe?.n!==n||!g.foe.at)g.foe={n,at:{}};
+  if(!g.foe.at[c]){
+    const base=enemyFleet(n,undefined,place),low=base.flag.level,mine=fleet(g),whole=u=>u&&{...u,hurt:0};
     for(const row of ['front','back','wings'])mine[row]=mine[row].map(whole);
-    const easy=level=>odds(mine,enemyFleet(n,level),60)>reach(n);
+    const easy=level=>odds(mine,enemyFleet(n,level,place),40)>reach[place.kind];
     let a=low,b=low; // walked over at a, not at b
     if(n>1&&easy(low)){
-      while(b<200&&easy(b*=1.4))a=b;
-      for(let i=0;i<5;i++){const m=(a+b)/2;if(easy(m))a=m;else b=m;}
+      while(b<200&&easy(b=b*1.3+.2))a=b;
+      for(let i=0;i<4;i++){const m=(a+b)/2;if(easy(m))a=m;else b=m;}
     }
-    g.foe={n,level:Math.round(b*100)/100};
+    g.foe.at[c]=Math.round(b*100)/100;
   }
-  return enemyFleet(n,g.foe.level);
+  return enemyFleet(n,g.foe.at[c],place);
+}
+// Before a way is chosen it is the first battle that can be reached, or the
+// one that would have been here.
+export function enemy(g){
+  const at=heading(g),c=at!==null&&isFight(placeAt(g,at))?at:open(g).find(c=>isFight(placeAt(g,c)));
+  return c===undefined?enemyFleet(g.battle,undefined,usual(g.battle)):enemyAt(g,c);
 }
 // What the battle left behind. Only ships that went down or were badly hurt
 // keep a mark; the flagship is always made ready, and wings get new craft. The
@@ -149,9 +157,11 @@ const draw=(list,n,rng)=>{
   }
   return out;
 };
-// What you may choose from after winning battle n (from 0).
-export function rewards(g,n,rng=Math.random){
-  const level=1+Math.floor(n/4),boss=campaign[n%campaign.length].boss;
+export const cardLevel=n=>1+Math.floor(n/5.5);
+// What you may choose from after winning at step n (from 0). An elite leaves
+// better cards behind. won is how many battles were won before this one.
+export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random}={}){
+  const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const ships=n===0?['cruiser','destroyer','fighters']:
     draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3?[['bombers',3],['medic',2.5]]:[])],3,rng);
   // The medic is on offer once the first ships have come home hurt.
@@ -159,7 +169,7 @@ export function rewards(g,n,rng=Math.random){
   const rare=n>=4;
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
   const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['repair','engines',wings?'hangar':'flak']:
-    boss?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1]],3,rng):
+    boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]].filter(([k])=>cards[k]):[])],3,rng):
     draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
   // The battle brain shows itself once there is a fleet that is short of command.
   if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
@@ -167,7 +177,7 @@ export function rewards(g,n,rng=Math.random){
   if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[modules[1]==='brain'?0:1]='cloak';
   return {level,picks:[ships,modules]};
 }
-export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);
+export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
 // A saved fleet may only hold what the rules allow. Anything else goes back
 // to the hand.
 export function mend(g){
@@ -175,6 +185,8 @@ export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
   const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
+  // Sectors had five battles before there were ways to choose.
+  if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.foe;delete g.way;delete g.tour;if(g.seen.map)delete g.seen.map;}
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};
@@ -187,7 +199,7 @@ export function mend(g){
     if(costOf(g,s)>left){g[row][i]=null;continue;}
     left-=costOf(g,s);
   }
-  if(g.foe&&!(g.foe.level>0))delete g.foe;
+  if(g.foe&&!g.foe.at)delete g.foe;
   // The step back must be a fleet that the rules allow as well.
   if(g.was||g.redo){
     let sound=false;

@@ -105,33 +105,85 @@ export function shipStats(kind,level=1){
 export const done=(kind,level)=>level>=topLevel||!!cards[kind].n&&amount(kind,level+1)<=amount(kind,level);
 export const upgradeCost=(kind,level)=>Math.round([0,10,16,26][cards[kind].rarity??2]*1.75**(level-1));
 
-// The ten battles. Each is a fleet that asks for something new. After the
-// last, the same ten come back stronger.
-//   f front row, b back row, w wings, m modules on the flagship
-// The levels come from tools/campaign.mjs, which plays it all and prints how
-// many win each battle on the first try.
-export const campaign=[
-  {name:'Pirate patrol',family:1,light:'#ff9b60',hull:.3,level:1,f:[['destroyer']]},
-  {name:'Raiders',family:1,light:'#ff9b60',hull:.55,level:0.48,f:[['destroyer'],['destroyer']],b:[['destroyer','rail']]},
-  {name:'Shield wall',family:2,light:'#ef86e8',hull:.6,level:0.95,f:[['cruiser','shield'],['destroyer','shield']]},
-  {name:'Carrier group',family:1,light:'#ff7654',hull:.75,level:1.95,f:[['cruiser'],['destroyer']],b:[['destroyer','hangar']],w:['fighters','bombers']},
-  {name:'The Hammer',boss:true,family:2,light:'#ff7654',hull:1.05,level:1.32,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
-  {name:'Storm coven',family:1,light:'#ffb46f',hull:.95,level:1.9,f:[['cruiser','engines'],['cruiser','engines']],b:[['cruiser','arc']],m:['ion']},
-  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:1.4,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism','cloak'],['destroyer','ion']],m:['shield']},
-  {name:'Hornets',family:1,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
-  {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.17,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
-  {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.48,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}
+// Who waits in each sector: four fleets, two elites and the boss. A fleet is
+// written as ship+module+module, front row / back row / wings / what the
+// flagship carries. Later sectors have more ships, and modules that help the
+// ones beside them.
+//   power  how good its ships must be for an even fight against a fleet of the
+//          same size. Measured by tools/foes.mjs; run it when a fleet changes.
+const F=(family,light,line,power)=>({family,light,line,power});
+export const foes=[
+  {fights:[F(1,'#ff9b60','destroyer',1),
+    F(1,'#ff9b60','destroyer+engines destroyer / destroyer+rail',1.21),
+    F(2,'#ef86e8','cruiser+shield destroyer+rail',1.14),
+    F(1,'#ff7654','cruiser+armour / destroyer+hangar / fighters bombers',1.02)],
+   elites:[F(1,'#ff6d5c','cruiser+armour+rail cruiser+shield+loader / / / torpedo',0.8),
+    F(2,'#ff6d5c','destroyer+shield destroyer+engines / cruiser+cloak+driver / / ion',0.69)],
+   boss:F(2,'#ff7654','destroyer+shield battleship+armour+rail destroyer+flak / / / driver shield',0.57)},
+  {fights:[F(1,'#ffb46f','cruiser+engines cruiser+engines+shield / cruiser+arc+loader / / ion',1.12),
+    F(2,'#a6f279','cruiser+shield+armour cruiser+shield / cruiser+prism+cloak destroyer+ion / / shield',0.95),
+    F(1,'#ffb46f','cruiser+armour destroyer+flak cruiser+armour / battleship+hangar+swarm / fighters bombers bombers / flak',0.99),
+    F(2,'#ef86e8','battleship+armour+shield battleship+armour+repair / cruiser+lance+loader / / shield repair',0.71)],
+   elites:[F(1,'#ff6d5c','battleship+armour+repair cruiser+shield+engines / cruiser+torpedo+loader medic / / arc shield',0.75),
+    F(2,'#ff6d5c','cruiser+shield+rail cruiser+shield+rail / cruiser+cloak+driver cruiser+cloak+lance / / ion prism',0.79)],
+   boss:F(1,'#ff7654','cruiser+armour+engines battleship+shield+arc cruiser+shield+loader / cruiser+torpedo+loader medic+shield / bombers / gravity shield',0.75)},
+  {fights:[F(1,'#8ff0d2','cruiser+engines+shield cruiser+engines+rail destroyer+flak / cruiser+torpedo+loader destroyer+ion / fighters / rail shield',1.12),
+    F(1,'#ffb46f','cruiser+armour+engines cruiser+armour+engines cruiser+armour+loader / cruiser+arc+arc / / torpedo loader',1.05),
+    F(2,'#a6f279','battleship+shield+armour+repair cruiser+shield+shield / cruiser+prism+loader medic+shield / / shield ion',0.84),
+    F(1,'#ff9b60','cruiser+flak+armour battleship+armour+flak / cruiser+hangar+swarm destroyer+hangar / fighters bombers bombers / hangar armour',1.1)],
+   elites:[F(2,'#ff6d5c','battleship+shield+lance+loader cruiser+shield+engines / cruiser+cloak+driver cruiser+cloak+driver / / prism shield',0.81),
+    F(1,'#ff6d5c','battleship+armour+repair+repair cruiser+repair+armour / medic+shield cruiser+swarm+loader medic+engines / / repair torpedo',0.75)],
+   boss:F(2,'#ff7654','cruiser+shield+armour battleship+shield+prism+loader battleship+shield+armour / cruiser+cloak+driver medic+shield cruiser+ion+loader / fighters / swarm shield',0.64)},
+  {fights:[F(1,'#c79bff','cruiser+engines+shield battleship+arc+arc+loader cruiser+engines+shield / cruiser+arc+loader medic / / arc shield',0.99),
+    F(2,'#a6f279','cruiser+shield+prism battleship+shield+shield+armour cruiser+shield+prism / cruiser+prism+cloak cruiser+ion+loader / / prism shield',0.87),
+    F(1,'#ffb46f','battleship+armour+flak+repair cruiser+armour+flak / cruiser+hangar+swarm cruiser+hangar+swarm / fighters bombers bombers / swarm hangar',1.11),
+    F(2,'#ef86e8','battleship+armour+shield+repair battleship+armour+shield+repair cruiser+shield+armour / cruiser+lance+loader medic+shield / / repair lance',0.71)],
+   elites:[F(2,'#ff6d5c','battleship+shield+cloak+driver battleship+shield+cloak+driver / medic+shield cruiser+lance+loader / / prism ion',0.96),
+    F(1,'#ff6d5c','battleship+armour+repair+engines cruiser+armour+shield / cruiser+gravity+loader medic+shield cruiser+torpedo+loader / bombers / armour repair',1.01)],
+   boss:F(1,'#ff7654','cruiser+armour+engines battleship+shield+arc+loader battleship+armour+repair+flak / cruiser+swarm+loader medic+shield cruiser+torpedo+loader / bombers bombers / gravity shield',0.84)},
+  {fights:[F(2,'#d6e6f5','battleship+armour+shield+rail cruiser+shield+engines cruiser+shield+engines / cruiser+driver+cloak medic+shield / / lance shield',0.92),
+    F(1,'#ffb46f','cruiser+engines+cloak battleship+engines+cloak+driver cruiser+engines+cloak / cruiser+torpedo+cloak cruiser+torpedo+cloak / / driver engines',0.98),
+    F(2,'#a6f279','battleship+shield+prism+loader battleship+shield+prism+loader / cruiser+shield+ion medic+shield cruiser+shield+ion / / prism shield',0.85),
+    F(1,'#ff9b60','cruiser+flak+armour battleship+armour+flak+repair cruiser+flak+armour / cruiser+hangar+swarm cruiser+hangar+hangar / fighters bombers bombers / hangar swarm',1.03)],
+   elites:[F(2,'#ff6d5c','battleship+shield+armour+repair battleship+shield+armour+repair cruiser+shield+prism / medic+shield cruiser+lance+loader cruiser+lance+loader / / shield prism',0.67),
+    F(1,'#ff6d5c','battleship+engines+arc+loader battleship+engines+arc+loader / cruiser+swarm+loader medic+engines cruiser+swarm+loader / fighters bombers / torpedo engines',0.94)],
+   boss:F(2,'#ff7654','cruiser+shield+armour battleship+shield+lance+loader battleship+shield+armour+repair cruiser+shield+ion / cruiser+cloak+driver medic+shield cruiser+cloak+driver / fighters / prism shield',0.63)},
+  {fights:[F(1,'#ff9b60','cruiser+arc+shield battleship+arc+arc+loader battleship+armour+shield+repair / cruiser+arc+loader medic+shield / / ion arc',0.83),
+    F(2,'#c79bff','battleship+shield+cloak+driver cruiser+shield+cloak battleship+shield+cloak+driver / cruiser+prism+loader medic+shield / / lance shield',0.78),
+    F(1,'#ffb46f','battleship+armour+flak+repair battleship+armour+flak+swarm / cruiser+hangar+swarm medic+shield cruiser+hangar+swarm / fighters bombers bombers / swarm hangar',0.89),
+    F(2,'#ef86e8','cruiser+shield+armour battleship+armour+shield+repair battleship+armour+shield+repair cruiser+shield+armour / cruiser+lance+loader medic+repair / / repair shield',0.75)],
+   elites:[F(2,'#ff6d5c','battleship+shield+prism+loader battleship+shield+armour+repair cruiser+shield+prism / cruiser+cloak+driver medic+shield cruiser+cloak+driver / / prism loader',0.69),
+    F(1,'#ff6d5c','battleship+armour+engines+repair battleship+armour+engines+arc cruiser+shield+swarm / cruiser+gravity+loader medic+shield cruiser+torpedo+loader / bombers bombers / armour repair',0.84)],
+   boss:F(1,'#ff7654','cruiser+armour+shield battleship+shield+arc+loader battleship+armour+repair+flak cruiser+armour+shield / cruiser+swarm+loader medic+shield cruiser+torpedo+loader / bombers / gravity shield',0.75)}
 ];
-// The second time around nobody comes with two ships and half a flagship.
-const more={f:[['cruiser','shield'],['cruiser','armour']],b:[['cruiser','rail'],['destroyer','torpedo']]};
-const filled=(row,extra,n)=>[...row,...extra].slice(0,Math.max(n,row.length));
-// The fleet you meet in battle n (from 0). rules.js says at which level.
-// Five of them make a sector, with names and a sky of its own (career.js).
-export function enemyFleet(n,level=campaign[n%campaign.length].level){
-  const lap=Math.floor(n/campaign.length),of=campaign[n%campaign.length],at=sector(sectorOf(n));
-  const c=lap?{...of,hull:Math.max(1,of.hull),f:filled(of.f,more.f,3),b:filled(of.b??[],more.b,2)}:of;
-  const unit=([kind,...modules])=>({kind,level,modules:modules.map(kind=>({kind,level}))});
-  return {name:at.battles[n%legs],boss:c.boss,big:c.boss?at.big:1,family:c.family,light:c.light,hull:c.hull,lap,sky:at.sky,
-    flag:{kind:'flagship',level,modules:(c.m??[]).map(kind=>({kind,level}))},
-    front:(c.f??[]).map(unit),back:(c.b??[]).map(unit),wings:(c.w??[]).map(kind=>({kind,level,modules:[]}))};
+// How strong they are at every step, and what an elite has more of. Set with
+// tools/campaign.mjs tune.
+export const climb=[
+  1,.4,.72,1.02,1.24,1.5,1.85,
+  1.05,1.25,1.33,1.52,1.67,1.83,2.03,
+  1.74,1.83,1.95,2.08,2.15,2.32,2.6,
+  1.9,2.2,2.3,2.4,2.48,2.56,2.4,
+  2.4,2.5,2.52,2.66,2.74,2.82,2.65,
+  2.75,2.85,2.95,3.05,3.15,3.25,3.05],harder={fight:1,elite:1.08,boss:1},onward=1.03;
+// The first flagships are only half built.
+const built=[.3,.45,.6,.75,.85,.95];
+// When the sectors come back so do their names, but with the fleets of the last
+// three, a little stronger at every step.
+const drawn=n=>n<foes.length*legs?sectorOf(n):3+sectorOf(n)%3;
+export function strengthAt(n){
+  if(n in climb)return climb[n];
+  const i=drawn(n),middle=i=>climb[i*legs+3];
+  return climb[i*legs+n%legs]*middle(5)/middle(i)*onward**(n-foes.length*legs+1);
+}
+export const levelOf=power=>Math.max(.1,Math.round(100*(1+(power-1)/.3))/100);
+// Without a map: the fleets of a sector one after the other.
+export const usual=n=>n%legs===legs-1?{kind:'boss',of:0}:n%legs?{kind:'fight',of:1+(n%legs-1)%3}:{kind:'fight',of:0};
+const side=(text,level)=>(text??'').trim().split(' ').filter(Boolean).map(t=>{const [kind,...m]=t.split('+');return {kind,level,modules:m.map(kind=>({kind,level}))};});
+// The fleet that waits at a place on the map. rules.js says at which level.
+export function enemyFleet(n,level,{kind,of}=usual(n)){
+  const at=sector(sectorOf(n)),them=foes[drawn(n)],c=kind==='boss'?them.boss:them[kind+'s'][of],boss=kind==='boss';
+  level??=levelOf(c.power*strengthAt(n)*harder[kind]);
+  const [f,b,w,m]=c.line.split('/').map(t=>side(t,level)),lap=Math.floor(sectorOf(n)/foes.length);
+  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,lap,sky:at.sky,
+    flag:{kind:'flagship',level,modules:(m??[]).map(({kind})=>({kind,level}))},front:f,back:b??[],wings:w??[]};
 }

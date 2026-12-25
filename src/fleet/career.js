@@ -2,30 +2,31 @@
 // bosses, the ranks with the flagship that grows, and the records. No pictures
 // here either.
 
-// Five battles to a sector, the last against its boss. Behind the boss lies the
-// next sector under another sky. After the last one they come back, harder.
+// Seven steps to a sector, the last against its boss. The way there is the
+// player's own (way.js). Behind the boss lies the next sector under another
+// sky. After the last one they come back, harder.
 //   sky  what sky.js draws there: a seed, the kind of planet and its colours
 //   big  how much larger than a flagship the boss is
-export const legs=5;
+export const legs=7;
 export const sectors=[
-  {name:'The Shallows',hue:'#8fb8ff',big:1.28,battles:['Pirate patrol','Raiders','Shield wall','Carrier group','The Hammer'],
+  {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Raiders','Shield wall','Carrier group'],elites:['Red Talon','Night raiders'],boss:'The Hammer',
     sky:{seed:'shallows2',biome:4}},
-  {name:'Ember Gate',hue:'#ff9a5c',big:1.32,battles:['Storm coven','Glass choir','Hornets','Iron line','The Eclipse'],
+  {name:'Ember Gate',hue:'#ff9a5c',big:1.32,fights:['Storm coven','Glass choir','Hornets','Iron line'],elites:['Cinder court','Ash widow'],boss:'The Eclipse',
     sky:{seed:'ember1',biome:2}},
-  {name:'Jade Reach',hue:'#6fe0c4',big:1.34,battles:['Frost scouts','Wolf pack','Mirror guard','Sky hunters','The Warden'],
+  {name:'Jade Reach',hue:'#6fe0c4',big:1.34,fights:['Frost scouts','Wolf pack','Mirror guard','Sky hunters'],elites:['Jade blades','The Gardener'],boss:'The Warden',
     sky:{seed:'jade',biome:3}},
-  {name:'Violet Deep',hue:'#c79bff',big:1.36,battles:['Thunder kin','Crystal court','Locusts','The Bastion','The Leviathan'],
+  {name:'Violet Deep',hue:'#c79bff',big:1.36,fights:['Thunder kin','Crystal court','Locusts','The Bastion'],elites:['Violet twins','The Deep One'],boss:'The Leviathan',
     sky:{seed:'violet3',biome:0}},
-  {name:'Pale Shore',hue:'#d6e6f5',big:1.38,battles:['Grave riders','Night pack','White glass','Black wings','The Executioner'],
+  {name:'Pale Shore',hue:'#d6e6f5',big:1.38,fights:['Grave riders','Night pack','White glass','Black wings'],elites:['Bone choir','Pale riders'],boss:'The Executioner',
     sky:{seed:'pale3',biome:1}},
-  {name:'The Black Sun',hue:'#ff6a5e',big:1.42,battles:['Last storm','Silent choir','The Plague','Final wall','The Devourer'],
+  {name:'The Black Sun',hue:'#ff6a5e',big:1.42,fights:['Last storm','Silent choir','The Plague','Final wall'],elites:['Solar guard','The Hollow'],boss:'The Devourer',
     sky:{seed:'blacksun',biome:0,colours:[0x33220f,0x1d1410,0xc99a5a,0xffc27a,0x050404,0x1c1512],planet:[.3,.2,-1],sun:[.59,.41,-1],size:.33}}
 ];
 const again=k=>k?' '+(['II','III','IV','V','VI','VII','VIII','IX','X'][k-1]??k+1):'';
 export const sectorOf=n=>Math.floor(n/legs);
 export function sector(i){
   const s=sectors[i%sectors.length],lap=again(Math.floor(i/sectors.length));
-  return {...s,i,from:i*legs,title:s.name+lap,battles:s.battles.map(b=>b+lap),boss:s.battles[legs-1]+lap,pic:i%sectors.length};
+  return {...s,i,from:i*legs,title:s.name+lap,fights:s.fights.map(b=>b+lap),elites:s.elites.map(b=>b+lap),boss:s.boss+lap,pic:i%sectors.length};
 }
 export const isBoss=n=>n%legs===legs-1;
 
@@ -42,9 +43,9 @@ export const sizeAt=rank=>.84+.045*rank;
 export const hullAt=rank=>1+tougher*rank/100;
 export const progress=xp=>{const r=rankOf(xp),next=ranks[r+1];return next?(xp-ranks[r].at)/(next.at-ranks[r].at):1;};
 // What a battle is worth: left is what is left of their flagship.
-export const fame=(n,won,{whole=false,left=0}={})=>won?100+(isBoss(n)?150:0)+(whole?25:0):Math.round(20+40*(1-left));
+export const fame=(n,won,{whole=false,left=0,elite=false}={})=>won?100+(isBoss(n)?150:elite?75:0)+(whole?25:0):Math.round(20+40*(1-left));
 // For a fleet that fought before there were ranks.
-export const earned=wins=>100*wins+150*Math.floor(wins/legs);
+export const earned=steps=>Math.round(70*steps)+200*Math.floor(steps/legs);
 
 // The records, and what went on in this sector. Gives what was beaten.
 export function log(g,n,r){
