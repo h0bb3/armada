@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds,muster,strength,linked,near,dice} from '../src/fleet/combat.js';
+import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet/combat.js';
 import {cards,campaign,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import {stage,openAt} from '../src/fleet/stage.js';
@@ -121,4 +121,23 @@ test('fighters beat bombers, bombers go for big ships, flak and big ships beat f
   assert.ok(last(f([s('battleship'),s('battleship')],[]),f(wall,[s('fighters')]),'fighters')<last(f(wall,[]),f(wall,[s('fighters')]),'fighters')-1);
   const r=fight(f(wall,[s('bombers')]),f([s('battleship'),s('destroyer')],[]),{log:true});
   assert.ok(r.events.filter(e=>e.u.kind==='bombers').every(e=>e.to.rank>=3));
+});
+
+test('a repair ship has no guns, helps another one, and halves what is left',()=>{
+  const s=(kind,slot,hurt=0)=>({kind,level:1,slot,hurt,modules:[]}),f=(front,back)=>({family:0,hull:3,flag:{kind:'flagship',level:4,modules:[]},front,back,wings:[]});
+  const mine=f([s('cruiser',1),s('cruiser',2)],[s('medic',0),s('medic',1,.5)]),l=muster(mine,0).filter(u=>u.kind==='medic');
+  assert.ok(l.every(u=>!u.arms.length));
+  assert.ok(fight(mine,enemyFleet(4),{log:true}).welds.some(e=>e.to.kind==='medic'));
+  const g=R.fresh();g.best=6;
+  R.place(g,R.give(g,'cruiser').id,'front',1);R.place(g,R.give(g,'medic').id,'back',1);
+  const units=muster(R.fleet(g),0),c=g.cards.find(c=>c.kind==='cruiser'&&R.all(g).some(s=>s.id===c.id));
+  units.find(u=>u.kind==='cruiser').hp*=.1;R.wear(g,units,40);assert.equal(c.hurt,.125);
+  // Whole scrap, and still at least a fifth.
+  for(const gain of [17,22,32,57])for(const won of [true,false]){c.hurt=0;delete c.fix;const l=muster(R.fleet(g),0);l.find(u=>u.kind==='cruiser').hp=0;l.find(u=>u.kind==='medic').hp=0;
+    R.wear(g,l,gain,won);assert.ok(R.bill(g)>=gain*.2&&R.bill(g)<=gain*.4,`${R.bill(g)} of ${gain}`);for(const c of R.broken(g)){c.hurt=0;delete c.fix;}}
+});
+test('the bars know that the guns of the glass fleet burn shields',()=>{
+  const s=(...m)=>({kind:'cruiser',level:2,modules:m.map(kind=>({kind,level:2}))}),f=(family,...m)=>({family,hull:1,flag:{kind:'flagship',level:2,modules:[]},front:[s(...m)],back:[],wings:[]});
+  assert.ok(strength(f(2),f(0,'shield')).fire>strength(f(2),f(0)).fire*1.1);
+  assert.ok(matchups(f(0,'shield'),f(2)).some(m=>!m.good&&m.pic==='ion'));
 });

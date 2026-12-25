@@ -38,7 +38,7 @@ for(let p=0;p<players;p++){
       if(tried===1)first[n].push(odds(mine,R.enemy(g),20));
       const r=fight(mine,R.enemy(g));length[n].push(r.t);
       const won=r.winner===0,gain=R.spoils(n,won);
-      g.scrap+=gain;R.wear(g,r.units,gain);
+      g.scrap+=gain;R.wear(g,r.units,gain,won);
       bills[n].push(R.bill(g)/gain);hurts[n].push(R.broken(g).length);
       if(!process.env.NOFIX)for(const c of R.broken(g))R.repair(g,c);
       if(won){

@@ -240,7 +240,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .seat.mended img{animation:mended .8s both}.seat.mended img.bent{animation:unbend .8s both}.seat.mended{animation:fit .8s}
 @keyframes mended{from{opacity:0}40%{opacity:0}}@keyframes unbend{to{opacity:0;filter:brightness(2.4)}}
 .links{--medic:#a8ffd0}.medic{color:#a8ffd0}.offer .medic{color:#a8ffd0}.panel .boost.medic .i,.work.team span.medic .i,.work.team span.medic b{color:#a8ffd0}
-.aim{position:absolute;left:50%;top:30%;transform:translateX(-50%);z-index:4;padding:0 7px;border-radius:10px;background:#0f5a38f2;color:#d9ffe9;font-size:13px;font-weight:800;line-height:20px;white-space:nowrap;animation:in .25s;pointer-events:none;box-shadow:0 0 12px #6fe3a5a0}
+.aim{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:4;padding:0 7px;border-radius:10px;background:#0f5a38f2;color:#d9ffe9;font-size:13px;font-weight:800;line-height:18px;white-space:nowrap;animation:in .25s;pointer-events:none;box-shadow:0 0 12px #6fe3a5a0}
 .aim.bad{background:#7a2316f2;color:#ffe1d8;box-shadow:0 0 12px #ff8a70a0}
 .rival{display:flex;align-items:center;gap:8px;font-size:15px;margin:5px 0!important}.rival .i{font-size:20px}.rival span{flex:1;min-width:0;color:var(--ink)}.rival em{font-style:normal;font-weight:800;white-space:nowrap}.rival.good .i,.rival.good em{color:var(--good)}.rival.bad .i,.rival.bad em{color:#ff9d8f}
 .weak{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0!important}.weak span{color:var(--soft);font-size:14px}.weak i{display:flex;align-items:center;gap:4px;font-style:normal;font-weight:700;font-size:14px;padding:3px 8px;border-radius:9px;background:#0f5a3899;color:#d9ffe9}
@@ -249,3 +249,5 @@ footer{display:flex;gap:9px}#go{flex:1}
 .home{margin:12px 0 2px}.home small{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}.home>div{display:flex;justify-content:center;gap:7px}.home span{flex:0 1 96px;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:12px;color:#c8d5ee}.home span i{width:100%;height:46px;background:center/contain no-repeat}.home span b{color:#ffb066;font-size:13px}.home .more{justify-content:center;flex:none;font-size:17px;font-weight:800}
 .home p{font-size:15px;margin-top:6px!important}.home p .i,.eased .i{vertical-align:-.2em;margin:0 3px}.home p b{color:var(--gold)}
 .dmg.weld{font-size:19px}
+#title.warned{color:#ffb39f;font-weight:600}
+.aim.both{background:#7a5a12f2;color:#fff0cc;box-shadow:0 0 12px #ffc96aa0}

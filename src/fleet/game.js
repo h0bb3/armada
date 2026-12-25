@@ -239,7 +239,7 @@ function newLinks(row,i){
   const units=muster(R.fleet(g),0),list=linksOf(units),fresh=list.filter(l=>!before.has(linkKey(l))),u=units.find(u=>place(u)===row+i);
   before=new Set(list.map(linkKey));
   clearTimeout(glowing);previewing=false;
-  reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it to mend':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
+  reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
   if(u?.wing)aim(u.kind);
   if(!fresh.length&&!u?.wing)return;
   drawLinks(own,units,new Set(fresh.map(linkKey)),true);
@@ -255,13 +255,22 @@ function aim(kind){
     const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'?u.wing&&'shoots it':
       kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
-    if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad&&!(good&&kind==='bombers')?'bad':''}">${good||bad}</span>`));
+    if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
   }
 }
 function versus(kind){
   const e=muster(R.enemy(g),1);
-  if(kind==='fighters')return e.some(u=>u.kind==='bombers')?'Fighters hunt their bombers: double damage':'Fighters: no bombers to hunt, so they strafe ships';
-  return e.some(u=>u.kind==='fighters')?'Bombers: strong against big ships, but fighters hunt them':'Bombers fly past the front to the big ships';
+  if(kind==='fighters')return e.some(u=>u.kind==='bombers')?'Fighters hunt their bombers: double damage':'Fighters: no bombers here, they strafe';
+  return e.some(u=>u.kind==='fighters')?'Bombers hit big ships. Fighters hunt them':'Bombers fly past the front to the big ships';
+}
+// What the enemy has that this fleet has no answer to yet, once there is a choice.
+function warning(){
+  if(g.battle<2)return '';
+  const e=muster(R.enemy(g),1),mine=muster(R.fleet(g),0),arms=kind=>mine.some(u=>u.arms.some(w=>w.kind===kind&&!w.light));
+  const flak=arms('flak')||mine.some(u=>u.kind==='battleship'),fighters=mine.some(u=>u.kind==='fighters');
+  if(e.some(u=>u.kind==='bombers')&&!flak&&!fighters)return 'They have bombers. Bring fighters or flak';
+  if(e.reduce((n,u)=>n+u.shield,0)>250&&!arms('ion')&&!arms('missile'))return 'Strong shields. Bring ion or torpedoes';
+  return '';
 }
 // Who to send against it.
 const nemesis={fighters:[['flak','Flak'],['gun','Battleships']],bombers:[['craft','Fighters ×2'],['flak','Flak']],battleship:[['bomber','Bombers']],flagship:[['bomber','Bombers'],['gravity','Black hole']],medic:[['swarm','Drones']]};
@@ -330,10 +339,12 @@ function drawMend(){
   b.classList.toggle('poor',g.scrap<Math.min(...list.map(c=>c.fix)));
   b.innerHTML=`<span>${icon('wrench')}Repair</span><b>${scrap}${cost}</b>`;b.setAttribute('aria-label',`Repair ${list.length} damaged ship${list.length>1?'s':''} for ${cost} scrap`);
 }
+const mended={x:0,until:0};
 $('#mend').onclick=()=>{
   if(busy)return;
   const list=R.broken(g),cheap=Math.min(...list.map(c=>c.fix));
   if(g.scrap<cheap){pop($('#purse'));return refuse($('#mend'),`You need ${cheap-g.scrap} more scrap. You can fight on as you are.`);}
+  mended.x=$('#mend').getBoundingClientRect().right+9;mended.until=performance.now()+700;
   const fixed=list.filter(c=>R.repair(g,c)),left=list.length-fixed.length;
   g.seen.repair=true;closeSheet();blip('up');straighten(fixed);
   if(left)toast(`Repaired ${fixed.length}. Not enough scrap for the other ${left>1?left:'one'}.`);
@@ -361,7 +372,7 @@ function cardFace(kind,level,{n=1,isNew=false,big=false,hurt=0}={}){
   return `<span class="pic t-${c.type}" style="background-image:url(${picture})"></span>
     ${c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>`}
     ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${isNew?'<span class="new">new</span>':hurt?`<span class="new worn">${state(hurt)}</span>`:''}
-    <span class="name">${c.name}</span><span class="tag">${s?`${icon('heart')}${Math.round(s.hp*(1-hurt))} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${Math.round(s.dps*weak(hurt))}`}/s`:fill(c.tag,kind,level)}</span>
+    <span class="name">${c.name}</span><span class="tag">${s?`${icon('heart')}${Math.round(s.hp*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${Math.round(s.dps*weak(hurt))}`}/s`:fill(c.tag,kind,level)}</span>
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>`:''}`;
 }
 function drawHand(){
@@ -426,8 +437,8 @@ function mark(){
   if(chosen)aim(chosen.card?.kind??R.card(g,g[chosen.seat.row][chosen.seat.i].id).kind);else if(!reason)aim();
   // The card you hold says what it does.
   const c=chosen?.card;
-  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?chosen.card&&cards[chosen.card.kind].type==='wing'?'Tap a wing place':g.battle?'Front takes hits. Behind a ship: +25% damage':'Tap a place. The front takes the hits.':reason||(stacks().length?'Your cards':'');
-  $('#title').classList.toggle('told',!chosen&&!!reason);
+  $('#title').textContent=c&&cards[c.kind].type==='module'?fill(cards[c.kind].text,c.kind,c.level):chosen?chosen.card&&cards[chosen.card.kind].type==='wing'?'Tap a wing place':g.battle?'Front takes hits. Behind a ship: +25% damage':'Tap a place. The front takes the hits.':reason||warning()||(stacks().length?'Your cards':'');
+  $('#title').classList.toggle('told',!chosen&&!!reason);$('#title').classList.toggle('warned',!chosen&&!reason&&!!warning());
   own.classList.toggle('choosing',!!chosen);
   for(const b of own.querySelectorAll('.seat')){
     const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
@@ -482,7 +493,7 @@ function tapCard(c,b){
   closeSheet();
   const def=cards[c.kind];
   if(def.type==='module'){
-    if(chosen?.card?.id===c.id){chosen=null;}
+    if(chosen?.card?.id===c.id){chosen=null;reason='';drawTop();}
     else if(!anySocket()){refuse(b,R.all(g).length?'Every ship is full. Tap a ship to take a module off.':'Place a ship first.');return;}
     else{chosen={card:c};blip('pick');}
     for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',chosen?.card?.id===+x.dataset.id);
@@ -592,7 +603,7 @@ function openShip(row,i){
   el.innerHTML=`<div class="panel"><button class="x round" aria-label="Close">${icon('close')}</button>
     <div class="top"><div><h2>${def.name}${levelMark(level)}</h2><p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>
       <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}</p></div></div>
-    ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, weapons −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
+    ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
     <div class="fitted-list"></div></div>`;
   const list=el.querySelector('.fitted-list'),fix=el.querySelector('.fix');
@@ -711,8 +722,10 @@ const starfield=(()=>{
   }
   return {run(v){if(v&&!on){on=true;requestAnimationFrame(frame);}on=v;}};
 })();
-async function attack(){
+async function attack(tap){
   if(busy||finger!==null)return;
+  // The second tap of a double tap on Repair lands where the button was.
+  if(tap?.clientX<mended.x&&performance.now()<mended.until)return;
   if(!R.all(g).length&&R.hand(g).some(c=>cards[c.kind].type!=='module')){refuse($('#go'),'Tap a ship card first.');coach();return;}
   busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();blip('up');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
@@ -854,6 +867,7 @@ function frame(t,w,eye){
     if(on)tag.el.style.transform=`translate(${V.x}px,${V.y}px) translate(-50%,-100%)`;
   }
   $('#tags').classList.toggle('close',!wide);
+  if(t>=w.finale)book(live.record);
   if(t>w.finale+(live.skipped?3.6:4.6)){live.done=true;settle(live.record,live.e);}
 }
 function skip(){
@@ -894,9 +908,20 @@ function together(team){
 // Who came home bent.
 function homecoming({wrecked,damaged,eased}){
   const list=[...wrecked,...damaged],most=4;
-  if(!list.length)return eased?`<p class="eased">${icon('wrench')}Your repair ship fixed every ship.</p>`:'';
+  if(!list.length)return eased?`<p class="eased">${icon('wrench')}Your repair ship mended every ship that fought.</p>`:'';
   return `<div class="home"><small>Came home damaged</small><div>${list.slice(0,most).map(c=>`<span><i style="background-image:url(${portrait(c.kind,'card',c.hurt)})"></i>${cards[c.kind].name}<b>${state(c.hurt)}</b></span>`).join('')}${list.length>most?`<span class="more">+${list.length-most}</span>`:''}</div>
     <p>${icon('wrench')}${eased?`Your repair ship halved it. `:''}Repair for ${scrap}<b>${R.bill(g)}</b>, or fight on as they are.</p></div>`;
+}
+// The outcome counts from the moment it shows, also if the page is closed while
+// the flagship is still coming apart.
+function book(record){
+  if(record.booked)return record.booked;
+  const won=record.winner===0,n=g.battle,gain=R.spoils(n,won),had=R.command(g);
+  g.scrap+=gain;
+  const worn=R.wear(g,record.units,gain,won);
+  if(won){g.gifts=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
+  save();
+  return record.booked={won,gain,worn,promoted:R.command(g)>had};
 }
 function settle(record,e){
   // Whatever was skipped, the bars end where the battle ended.
@@ -906,20 +931,15 @@ function settle(record,e){
     ships();
   }
   stage3d?.pilot.clear();
-  const before=R.command(g);
-  const won=record.winner===0,n=g.battle,gain=R.spoils(n,won);
-  g.scrap+=gain;
-  const worn=R.wear(g,record.units,gain);
+  const {won,gain,worn,promoted}=book(record);
   const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   let html;
   if(won){
-    const w=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;g.gifts=w;save();
     const all=g.battle%campaign.length===0;
     el.className='won';
-    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${R.command(g)>before?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}${report('Your damage',record.score[0])}${together(record.team[0])}${homecoming(worn)}<button class="next">Take your cards</button></div>`;
+    el.innerHTML=`<div class="panel"><h1>${all?'Sector won':'Victory'}</h1><p class="gain">${scrap}<b>+${gain}</b> scrap ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?'<p>Ten battles won. The next ten hit harder.</p>':''}${report('Your damage',record.score[0])}${together(record.team[0])}${homecoming(worn)}<button class="next">Take your cards</button></div>`;
     el.querySelector('.next').onclick=()=>gifts();blip('win');
   }else{
-    g.tries++;save();
     const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
     el.className='lost';
     el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left. You keep every card.</p><p class="gain">${scrap}<b>+${gain}</b> scrap</p>${report('What hit you most',record.score[1])}${homecoming(worn)}<p class="tip">${tip(e)}</p><button class="next">Rebuild</button></div>`;
@@ -938,7 +958,7 @@ function ahead(){
 async function gifts(){
   const el=$('#result'),{picks,level}=g.gifts;
   const list=picks[0],ships=picks.length===2;
-  el.className='gifts';
+  el.className='gifts';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">${star}${R.used(g)} of ${R.command(g)} command in use</p>`:''}${ahead()}</div>`;
   const three=el.querySelector('.three');
   el.hidden=false;
@@ -956,9 +976,9 @@ async function gifts(){
   }
 }
 function home(){
-  if(stage3d&&!$('#hud').hidden)leave();
+  if(!$('#hud').hidden)leave();
   $('#hud').classList.remove('over');
-  $('#result').hidden=true;$('#yard').hidden=false;busy=false;lastOdds=null;
+  $('#result').hidden=true;$('#yard').hidden=$('#yard').inert=false;busy=false;lastOdds=null;
   $('#hand').scrollLeft=0;draw();
 }
 // ---- back again -----------------------------------------------------------
@@ -973,7 +993,7 @@ function welcome(){
   draw();
   if(got<3){save();return;}
   busy=true;g.scrap+=got;save();
-  const el=$('#result');el.className='away';
+  const el=$('#result');el.className='away';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Welcome back</h1><p>Your fleet collected scrap while you were away.</p><p class="gain">${scrap}<b>+${got}</b></p><button class="next">Collect</button></div>`;
   el.hidden=false;
   el.querySelector('.next').onclick=()=>{blip('up');pop($('#purse'));home();};
@@ -981,6 +1001,7 @@ function welcome(){
 
 $('#go').onclick=attack;
 $('#line').onclick=()=>{if(busy)return;blip('pick');openWhy();};
+own.addEventListener('pointerleave',()=>{if(previewing)plainLinks();});
 own.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&chosen&&finger===null)preview(e.target.closest('.seat'));});
 $('#skip').onclick=skip;
 $('#hold').onclick=()=>stage3d.hold(!stage3d.paused);

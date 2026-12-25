@@ -52,21 +52,25 @@ export const enemy=g=>enemyFleet(g.battle);
 // What the battle left behind. Only ships that went down or were badly hurt
 // keep a mark; the flagship is always made ready, and wings get new craft. The
 // repairs of one battle cost a fifth to two fifths of what it paid.
-export function wear(g,units,gain){
+// A lost battle always costs the fifth, so that trying again stays cheap.
+export function wear(g,units,gain,won=true){
   const mine=units.filter(u=>!u.side&&u.spec.id&&!u.wing),medic=mine.some(u=>u.kind==='medic'&&u.hp>0);
   const out={wrecked:[],damaged:[],eased:0},fresh=[];
   if(!g.best)return out; // the first battle is for learning to place a ship
   for(const u of mine){
     const c=card(g,u.spec.id),old=c.hurt??0,left=Math.max(0,u.hp)/u.max;
     let now=!left?wrecked:left<.35?Math.max(old,damaged):left<=1-old+.05?old:left<.8?Math.min(old,damaged):0;
-    if(now&&medic){now-=damaged;out.eased++;}
+    if(now&&medic){now=now>.1?now/2:0;if(now<.1)now=0;out.eased++;}
     if(now>old||now&&!left)fresh.push(c);else if(now&&now<old)c.fix=Math.max(1,Math.round(c.fix*now/old));
     c.hurt=now;if(!now)delete c.fix;
     if(now)out[now>=wrecked?'wrecked':'damaged'].push(c);
   }
   const heavy=c=>cards[c.kind].cost*c.hurt/wrecked,sum=fresh.reduce((n,c)=>n+heavy(c),0);
-  const all=mine.reduce((n,u)=>n+cards[u.kind].cost,0),bill=gain*(.2+.2*sum/Math.max(1,all));
-  for(const c of fresh)c.fix=Math.max(1,Math.floor(bill*heavy(c)/sum));
+  const all=mine.reduce((n,u)=>n+cards[u.kind].cost,0),bill=gain*(.2+(won?.2*sum/Math.max(1,all):0));
+  // Whole scrap, at least one a ship, and together still within the range.
+  const rest=Math.max(0,Math.min(Math.floor(gain*.4),Math.max(Math.ceil(gain*.2),Math.round(bill)))-fresh.length);
+  let part=0;
+  for(const c of fresh){const from=Math.round(rest*part/sum);part+=heavy(c);c.fix=1+Math.round(rest*part/sum)-from;}
   return out;
 }
 export const broken=g=>all(g).map(s=>card(g,s.id)).filter(c=>c.hurt).sort((a,b)=>b.hurt*cards[b.kind].cost-a.hurt*cards[a.kind].cost);
@@ -104,7 +108,7 @@ export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);
 export function mend(g){
   const seen=new Set(),known=id=>{const c=card(g,id);if(!c||!cards[c.kind]||seen.has(id))return null;seen.add(id);return c;};
   g.cards=g.cards.filter(c=>cards[c.kind]);
-  for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&(c.hurt===wrecked||c.hurt===damaged)&&c.fix>0)){delete c.hurt;delete c.fix;}
+  for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
   const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
   modules(g.flag,cards.flagship.slots);
   let left=command(g);

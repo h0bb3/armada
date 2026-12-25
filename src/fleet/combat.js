@@ -35,8 +35,9 @@ export function muster(fleet,side){
     }else{
       const k=weak(u.hurt);
       if(s.dmg)u.arms.push({kind:'gun',dmg:s.dmg*k,every:c.every});
-      // Every ship throws up some flak, and a big one a lot of it.
-      u.arms.push({kind:'flak',dmg:flakOf[u.rank]*k*grow(spec.level??1),every:2.6,light:true});
+      // Every ship throws up some flak, and a big one a lot of it. The medic has
+      // no guns of its own.
+      if(!c.weld)u.arms.push({kind:'flak',dmg:flakOf[u.rank]*k*grow(spec.level??1),every:2.6,light:true});
       for(const m of mods)if(cards[m.kind].weapon)
         u.arms.push({kind:cards[m.kind].weapon,dmg:amount(m.kind,m.level)*k,every:cards[m.kind].every??0,once:cards[m.kind].once,module:m.kind});
     }
@@ -68,7 +69,7 @@ function link(units){
       join(kind,u,v,u.gives[kind]);if(kind==='shield')v.shield+=u.gives.shield;
     }
     // A medic looks after the ships beside it, one at a time.
-    if(u.weld)for(const v of units)if(near(u,v)&&!v.weld)join('medic',u,v,Math.round(u.weld/u.per));
+    if(u.weld)for(const v of units)if(near(u,v))join('medic',u,v,Math.round(u.weld/u.per));
     if(u.gives.hangar)for(const v of units)if(v.wing)join('hangar',u,v,u.gives.hangar);
     // One ship is cover enough. The other one takes over if it falls.
     if(u.row==='back'){
@@ -85,7 +86,7 @@ const gain=(u,kind)=>{let n=0;for(const l of u.in)if(l.kind===kind&&linked(l))n+
 export function matchups(mine,theirs){
   const a=muster(mine,0),b=muster(theirs,1),out=[];
   const look=(us,them,good)=>{
-    const has=(list,kind)=>list.some(u=>u.kind===kind),arm=kind=>us.some(u=>u.arms.some(w=>w.kind===kind&&!w.light));
+    const has=(list,kind)=>list.some(u=>u.kind===kind),arm=kind=>us.some(u=>u.arms.some(w=>w.kind===kind&&!w.light)),guns=own((good?mine:theirs).family);
     const [we,they]=good?['Your','their']:['Their','your'],wings=['bombers','fighters'].filter(k=>has(them,k)).join(' and ');
     const say=(pic,text,note,weight)=>out.push({good,pic,text:`${we} ${text}`,note,weight});
     if(has(us,'fighters')&&has(them,'bombers'))say('craft',`fighters hunt ${they} bombers`,'×2 damage',5);
@@ -94,6 +95,7 @@ export function matchups(mine,theirs){
     else if(wings&&has(us,'battleship'))say('flak',`battleship shoots down ${they} ${wings}`,'',3);
     if(them.reduce((n,u)=>n+u.shield,0)>40){
       if(arm('ion'))say('ion',`ion cannon burns ${they} shields`,'×4 damage',4);
+      else if(guns==='ion')say('ion',`guns burn ${they} shields`,'×4 damage',4);
       if(arm('missile')&&us.some(u=>u.arms.some(w=>w.module==='torpedo')))say('torpedo',`torpedoes go through ${they} shields`,'',3);
       if(arm('prism'))say('prism',`prism burns ${they} shields`,'×2 damage',3);
     }
@@ -110,7 +112,7 @@ export function matchups(mine,theirs){
 const worth={gravity:.02,arc:2,ion:.5,missile:.4,prism:.55,swarm:.14},melt={ion:7,missile:1.7,prism:1},stand={front:1.5,flag:1.5,back:.65},downed=30;
 export function strength(fleet,foe){
   const look=f=>{
-    const units=muster(f,0),o={units,hull:0,shield:0,mend:0,weld:0,flak:0,hunters:0,wing:{fighters:0,bombers:0}};
+    const units=muster(f,0),o={units,ion:own(f.family)==='ion',hull:0,shield:0,mend:0,weld:0,flak:0,hunters:0,wing:{fighters:0,bombers:0}};
     for(const u of units){
       for(const w of u.arms)if(w.kind==='flak')o.flak+=w.dmg*(1+gain(u,'cover')/100)*u.quick/w.every;else if(u.kind==='fighters')o.hunters+=w.dmg/w.every;
       if(u.wing){o.wing[u.kind]+=u.hp;continue;}
@@ -126,7 +128,7 @@ export function strength(fleet,foe){
     const lives=kind=>{const hp=o.wing[kind];return hp/(hp+downed*(to.flak+to.hunters*(kind==='bombers'?hunt:1))||1);};
     for(const u of o.units)for(const w of u.arms){
       const k=1+gain(u,u.wing?'hangar':'cover')/100,each=w.kind==='gravity'?w.dmg:w.dmg*k*u.quick/w.every;
-      n+=each*(u.wing?(u.kind==='bombers'?1.6:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(melt[w.kind]??0)*s));
+      n+=each*(u.wing?(u.kind==='bombers'?1.6:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(w.kind==='gun'&&o.ion?3:melt[w.kind]??0)*s));
     }
     return n;
   };
@@ -275,7 +277,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       const {to}=u.job,n=Math.min(u.job.n,to.max-to.hp);u.job=null;
       if(alive(to)&&n>0){to.hp+=n;helped(u,'medic',n);note(to,{mend:Math.round(n),weld:true});}
     }
-    if(t<(u.next??=range(3,4)))return;
+    if(t<(u.next??=range(3,4))-1e-6)return;
     const to=u.out.filter(l=>l.kind==='medic'&&alive(l.to)&&l.to.hp<l.to.max*.94).map(l=>l.to).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];
     if(!to){u.next=t+.4;return;}
     u.job={to,at:t+1.1,n:u.weld*(1+gain(u,'cover')/100)};u.next=t+u.per;
@@ -293,7 +295,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       if(!alive(u))continue;
       if(t>=u.back){u.back=Infinity;u.shield=cap(u)*.6;if(u.shield)note(u,{up:true});}
       if(u.weld)nurse(u);
-      for(const w of u.arms)if(t>=w.next){const wait=shoot(u,w);w.next=w.once&&wait!==.5?Infinity:t+wait;}
+      for(const w of u.arms)if(t>=w.next-1e-6){const wait=shoot(u,w);w.next=w.once&&wait!==.5?Infinity:t+wait;}
     }
     if(t>=mend+1-1e-6){
       mend++;

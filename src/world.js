@@ -1,4 +1,4 @@
-import {strained} from './strain.js';
+import {strained,strainAt} from './strain.js';
 import {makeFracture,moveParts} from './fracture.js';
 import {styles} from './styles.js';
 import {breach,moveBow,moveLoose} from './breach.js';
@@ -267,6 +267,7 @@ export function makeWorld(seed) {
 const orientation = new Euler(0,0,0,'YXZ');
 const drift=vec();
 export function course(ship,t,p=ship.pos) {
+  if(ship.strains)ship.strain=strainAt(ship.strains,t);
   const {f,phase,origin,rank,yaw}=ship, s=f.sign;
   const rate = [0,1.03,.82,.58,.47][rank];
   const at=Math.min(t,ship.systems?.drive.down??Infinity),a=phase+at*.038;

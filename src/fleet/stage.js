@@ -131,13 +131,17 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     return now?{before:now,after:now,broke:false}:null;
   };
   // The hull bends with what it has lost, and a wreck keeps the shape it had.
-  // Straightening takes longer than giving way.
-  w.want=(ship,t)=>{const u=ship.unit,m=tracks.get(ship)?.findLast(m=>time(m.t)<=t);return Math.min(1,Math.max(0,.86-(m?m.hp:u.hp0)/u.max)/.8);};
-  w.wear=(t,dt)=>{for(const ship of w.ships){
-    if(t>=ship.die&&dt)continue;
-    const to=w.want(ship,Math.min(t,ship.die-.01));
-    ship.strain=dt?ship.strain+(to-ship.strain)*(1-Math.exp(-dt*(to>ship.strain?5:1.6))):to;
-  }};
+  // Straightening takes longer than giving way. All of it is known before the
+  // shots are laid, so that they land on the plate as it stands by then.
+  for(const ship of w.ships){
+    const u=ship.unit,list=tracks.get(ship)??[],out=[];let i=0,hp=u.hp0,s=null;
+    for(let t=0;t<Math.min(ship.die,w.end)+.1;t+=.1){
+      while(i<list.length&&time(list[i].t)<=t&&time(list[i].t)<ship.die-.01)hp=list[i++].hp;
+      const to=Math.min(1,Math.max(0,.86-hp/u.max)/.8);
+      out.push(s=s===null?to:s+(to-s)*(1-Math.exp(-(to>s?.5:.16))));
+    }
+    ship.strains=out;
+  }
   for(const u of w.ships)u.reboots=(tracks.get(u)??[]).filter(m=>m.up).map(m=>time(m.t)).filter(t=>t<u.die-.5);
   // Who helps whom, and when it shows: a shared shield takes a hit, a crew
   // mends a neighbour, a ship behind cover fires.

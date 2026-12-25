@@ -805,10 +805,21 @@ export function director(w) {
       // Over the medic's shoulder, so that the beams lead to the ship they mend.
       const {from,to,t:lit}=seg.weld,x=clamp((t-lit+.5)/3.8,0,1),away=other.copy(from.pos).sub(to.pos),gap=away.length();
       away.y=0;away.normalize();
-      const across=away.z>0?1:-1,back=gap+from.length*(.9+.9*narrow)-gap*.1*x,wide=gap*.34*(1-.5*x)*(1-.6*narrow)*across;
-      p.set(away.x*back+away.z*wide,gap*(.36+.2*narrow)+from.length*.2,away.z*back-away.x*wide).add(to.pos);
-      look.copy(to.pos).lerp(from.pos,.55-.25*narrow);
-      fov=50+6*narrow;roll=.03;mode='weld';
+      // From the side where no other hull is in the way.
+      const free=s=>{temp.set(away.x+away.z*.34*s,.4,away.z-away.x*.34*s).normalize();
+        return Math.min(...w.ships.map(m=>{if(m===from||m===to||m.die<t-3)return 1e3;const y=sight.subVectors(m.pos,to.pos),d=Math.max(0,y.dot(temp));return y.addScaledVector(temp,-d).length()-m.length*.4;}));};
+      seg.across??=free(1)>=free(-1)?1:-1;
+      fov=50+8*narrow;roll=.03;mode='weld';
+      look.copy(to.pos).lerp(from.pos,.5);
+      temp.set(away.x+away.z*(.42-.2*narrow)*(1-.45*x)*seg.across,.42+.22*narrow,away.z-away.x*(.42-.2*narrow)*(1-.45*x)*seg.across).normalize();
+      // Just far enough for both of them, clear of the bars and the buttons.
+      const tall=Math.tan(fov*Math.PI/360),flat=sight.set(-temp.z,0,temp.x).normalize(),aspect=camera.aspect;
+      const need=(ship,room)=>{
+        const y=p.subVectors(ship.pos,look),depth=y.dot(temp),side=Math.abs(y.dot(flat)),lift=Math.sqrt(Math.max(0,y.lengthSq()-depth*depth-side*side));
+        return depth+Math.max((side+ship.length*room)/(tall*aspect*.94),(lift+ship.length*room*.6)/(tall*.6));
+      };
+      const reach=Math.max(need(from,.4),need(to,.36));
+      p.copy(look).addScaledVector(temp,reach);
     }else if(shot==='loss'&&!kill&&!anomaly){
       const ship=seg.ship,a=t-ship.die,L=ship.length*(1+.5*narrow),turn=.5+.11*(a+2);
       p.set(-Math.cos(turn)*ship.f.sign*1.75,.62,Math.sin(turn)*1.75).multiplyScalar(L).add(ship.pos);
@@ -1015,7 +1026,7 @@ export function director(w) {
   // for the whole shot to avoid a last-moment swerve when passing a hull.
   const corrections=new Map(),local=vec(),sight=vec(),inv=new T.Quaternion();
   function plan(camera,t,mode){
-    if(mode==='ram'||mode==='wreck')return 0; // clearRam has already found a free place
+    if(mode==='ram'||mode==='wreck'||mode==='weld')return 0; // these have already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
     // The last two shots are already placed clear of hulls.

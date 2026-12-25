@@ -11,6 +11,11 @@ export function strained(u,x,y,z,out){
   const Y=y*blow,Z=z*blow,c=cos(a),n=sin(a),fold=s*(sqrt(dx*dx+.004)-.0632);
   return out.set(x+s*.012*sin(z*41+k),Y*c-Z*n+.16*sin(k*2.4+.5)*fold,Y*n+Z*c+(k%2?.44:-.44)*fold);
 }
+// How bent it is at any time, from samples ten times a second.
+export function strainAt(list,t){
+  const x=max(0,min(list.length-1,t*10)),i=Math.floor(x),a=list[i];
+  return a+((list[i+1]??a)-a)*(x-i);
+}
 // Strain and dent ride on top of the ion sweep and the faults in state.x.
 export const pack=u=>u.strain>0?16*(Math.round(min(1,u.strain)*63)+64*((u.dent??0)%16)):0;
 export const strainCode=`
