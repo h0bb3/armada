@@ -28,6 +28,8 @@ export const cards={
     text:'Mends {n} hull/s. Ships next to it: {s} each.'},
   hangar:{type:'module',name:'Hangar',rarity:2,tag:'wings hit +{n}%',n:35,
     text:'Your wings start here and hit {n}% harder.'},
+  cloak:{type:'module',name:'Cloak',rarity:3,tag:'ambush +{n}%',n:60,
+    text:'Hidden until it fires, and again 3 s later. Its first shots hit {n}% harder. Arcs and drones find it.'},
   brain:{type:'module',name:'Battle brain',rarity:3,tag:'−{n} command',n:2,step:1,max:3,
     text:'Runs the ship itself. It takes {n} less command.'},
 
@@ -61,6 +63,12 @@ export function amount(kind,level=1){
 // What a module gives to each ship next to its own, and what a ship in the
 // front does for the one behind it.
 export const share={shield:.3,repair:.5},cover=25;
+// A cloaked ship lies low for at least the first of these seconds, and longer
+// when it has a big weapon to wait for. Then it stays in sight for the second,
+// and what it fires in the last one is the ambush.
+export const lurk=2,bare=3,volley=1;
+// These find it all the same.
+export const finders=['arc','swarm'];
 // What each class throws up against fighters and bombers, and how much harder
 // fighters hit bombers.
 export const flakOf=[0,4,6,15,11],hunt=2;
@@ -89,7 +97,7 @@ export const campaign=[
   {name:'Carrier group',family:1,light:'#ff7654',hull:.75,level:1.95,f:[['cruiser'],['destroyer']],b:[['destroyer','hangar']],w:['fighters','bombers']},
   {name:'The Hammer',boss:true,family:2,light:'#ff7654',hull:1.05,level:1.32,f:[['battleship','armour'],['destroyer'],['destroyer']],m:['driver']},
   {name:'Storm coven',family:1,light:'#ffb46f',hull:.95,level:1.9,f:[['cruiser','engines'],['cruiser','engines']],b:[['cruiser','arc']],m:['ion']},
-  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:1.72,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism'],['destroyer','ion']],m:['shield']},
+  {name:'Glass choir',family:2,light:'#a6f279',hull:1,level:1.4,f:[['cruiser','shield','armour'],['cruiser','shield']],b:[['cruiser','prism','cloak'],['destroyer','ion']],m:['shield']},
   {name:'Hornets',family:1,light:'#ffb46f',hull:1.1,level:2.08,f:[['cruiser','armour'],['destroyer','flak'],['cruiser','armour']],b:[['battleship','swarm']],w:['fighters','bombers','bombers'],m:['flak']},
   {name:'Iron line',family:2,light:'#ef86e8',hull:1.2,level:1.17,f:[['battleship','armour','shield'],['battleship','armour','repair']],b:[['cruiser','lance','loader'],['destroyer','torpedo']],m:['shield','repair']},
   {name:'The Eclipse',boss:true,family:1,light:'#ff7654',hull:1.7,level:1.48,f:[['battleship','shield','arc'],['cruiser','armour','engines'],['battleship','shield','loader']],b:[['cruiser','torpedo','loader'],['cruiser','arc','shield']],w:['bombers'],m:['gravity','shield']}

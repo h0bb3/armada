@@ -299,7 +299,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .meters i{display:block;height:100%;border-radius:3px;background:var(--c);transform-origin:left;transform:scaleX(var(--v,1));transition:transform .15s}.meters .sh i{background:#4fd0ff}.meters .sh .i{color:#7fdcff}
 .meters b,.act em{font-feature-settings:"tnum" 1;min-width:38px;text-align:right;font-style:normal;font-weight:700}
 .act{position:relative;display:flex;justify-content:space-between;padding-bottom:4px;height:25px;font-weight:600;white-space:nowrap}.act i{position:absolute;left:0;right:0;bottom:1px;height:2px;border-radius:1px;background:#fff;opacity:.65;transform-origin:left;transform:scaleX(var(--v,0))}
-.act.idle{color:var(--soft);font-weight:400}.act.care em{color:var(--good)}
+.act.veil{color:var(--soft)}.act.veil.on{color:#a9e4ff}.act.veil i{background:#a9e4ff}.act.idle{color:var(--soft);font-weight:400}.act.care em{color:var(--good)}
 .chips{display:flex;flex-wrap:wrap;gap:2px 13px;font-size:13px}.chips:empty{display:none}.chips span{display:flex;align-items:center;gap:4px;font-weight:700;white-space:nowrap}.chips .off{color:#8492ad;text-decoration:line-through;font-weight:400}
 #hud.over #focus{display:none}
 .mark{position:absolute;left:-7px;top:-9px;width:14px;height:9px;background:var(--me);clip-path:polygon(0 0,100% 0,50% 100%)}.mark.foe{background:var(--foe)}
@@ -318,3 +318,4 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .landing #sheet *{pointer-events:none!important}
 .nogo{color:#ffb39f!important}.nogo .i{margin-right:5px}
 @media(orientation:landscape) and (max-height:500px){#title{max-height:44px;line-height:14.500px}}
+.offer .cloak{color:#a9e4ff}

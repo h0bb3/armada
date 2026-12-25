@@ -108,7 +108,7 @@ export function theatre(canvas,{stick,up,down}){
     ships.update(t,false,flashes,eye,fullHeight,low);
     if(dt&&!paused&&!shown)audio.update(old,t,eye,dt,mode,low);
     post.render(scene,eye,w.sun,smoothstep(t,0,.35),
-      w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
+      w.wells.find(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave,ships.cloaks,w.fleets.map(f=>f.color));
     api.mode=mode;
   }
   function frame(now){

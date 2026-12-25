@@ -45,7 +45,7 @@ for(let p=0;p<players;p++){
       bills[n].push(R.bill(g)/gain);hurts[n].push(R.broken(g).length);
       if(!process.env.NOFIX)for(const c of R.broken(g))R.repair(g,c);
       if(won){
-        const w=R.rewards(g,n);if(w.picks[1].includes('brain'))g.seen.brain=true;
+        const w=R.rewards(g,n);for(const k of ['brain','cloak'])if(w.picks[1].includes(k))g.seen[k]=true;
         for(const list of w.picks)R.give(g,pick(list),w.level);
         g.battle++;g.best=g.battle;
       }

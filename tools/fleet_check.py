@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand]
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
@@ -545,6 +545,23 @@ def swap(width, height, b, errors):
     drag('#hand .card.t-module', '.own [data-seat=wings]'); assert p.locator('#sheet').is_hidden() and fleet() == had; p.close()
 
 
+def cloak(width, height, b, errors):
+    """A cloaked ship: its card, its countdown in the panel, and out of sight in the picture."""
+    small = width < 500
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=6;g.scrap=100;g.sound=false;g.seen={brain:1,cloak:1,upgrade:1,follow:1,fly:1,repair:1};
+      g.front=[null,{id:add('battleship',2),modules:[add('driver')]},{id:add('cruiser'),modules:[]},null];g.back=[null,{id:add('medic'),modules:[]},null];g.wings=[null,null];add('cloak');delete g.foe;fleetGame.state=g}""")
+    p.wait_for_timeout(300); tap = p.tap if small else p.click
+    tap('#hand .card.t-module'); title = p.locator('#title')
+    assert 'Arcs and drones find it' in title.text_content(); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"), 'the text of the card is cut'
+    assert 'stays hidden' in p.locator('.own [data-seat=back][data-i="1"] .offer').text_content(); p.screenshot(path=f'review/fleet-cloak-{width}-held.png')
+    tap('.own [data-seat=front][data-i="1"]'); assert 'big weapon' in title.text_content(), title.text_content()
+    battle(p); p.evaluate("()=>{const t=fleetGame.theatre;t.hold(true);window.U=t.world.ships.find(u=>u.veils&&!u.f.side);t.seek(U.veils[0].until-1);t.pilot.focus(U)}"); p.wait_for_timeout(1500)
+    act = p.locator('#focus .veil'); assert 'Cloaked' in act.text_content() and '1.0 s' in act.text_content(), act.text_content(); p.screenshot(path=f'review/fleet-cloak-{width}-hidden.png')
+    p.evaluate("()=>fleetGame.theatre.seek(U.veils[0].until+.2)"); p.wait_for_timeout(500); assert 'In sight' in act.text_content() and '2.8 s' in act.text_content(), act.text_content(); p.screenshot(path=f'review/fleet-cloak-{width}-seen.png'); p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -558,7 +575,7 @@ if __name__ == '__main__':
     parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
-                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)])
+                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

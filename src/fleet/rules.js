@@ -156,10 +156,12 @@ export function rewards(g,n,rng=Math.random){
   const rare=n>=4;
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
   const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['repair','engines',wings?'hangar':'flak']:
-    boss?draw([['swarm',1],['prism',1],['gravity',1],['brain',1]],3,rng):
+    boss?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1]],3,rng):
     draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
   // The battle brain shows itself once there is a fleet that is short of command.
   if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
+  // The cloak comes before the first enemy that has one.
+  if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[1]='cloak';
   return {level,picks:[ships,modules]};
 }
 export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);

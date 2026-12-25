@@ -73,6 +73,7 @@ varying float internalFace,lip;
 ${bendCode}
 ${strainCode}
 varying vec2 worn;
+varying float hidden;
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
@@ -80,7 +81,8 @@ void main(){
   vent=nozzle;
   vLocal=position;vColor2=color;rawNormal=normal;
   vec3 p=position,n=normal;
-  damage=wreck;blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
+  // Below zero it is a living ship that is on its way out of sight.
+  damage=max(0.,wreck);hidden=max(0.,-wreck);blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
   // How far a hull has given way, and which way.
   float load=floor(state.x/16.+.0001);worn=vec2(mod(load,64.)/63.,floor(load/64.));
   bool bent=worn.x>0.;
@@ -157,6 +159,7 @@ varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
 varying vec2 worn;
+varying float hidden;
 uniform vec3 key,sideColor,burstA,burstB;
 uniform vec3 starColor,nebula,planetLight,planetDir;
 uniform float planetLimb;
@@ -189,6 +192,12 @@ vec3 wound(vec3 color,vec4 mark,vec4 plate){
   return color+vec3(2.7,.42,.049)*heat*mark.w*(.14+plate.r*2.3);
 }
 void main(){
+  // A cloak takes the plates away in flakes with a bright edge.
+  float flake=1.;
+  if(hidden>0.){
+    flake=.8*noise3(vLocal*vec3(23.,41.,41.))+.2*noise3(vLocal*vec3(97.,151.,151.))-hidden*1.02;
+    if(flake<0.)discard;
+  }
   // The cut is welded to the unbroken local surface. Both halves and their
   // fracture cells retain it after the lens has faded or the camera jumps.
   float cutDist=length(vLocal-cut.xyz)-cut.w;
@@ -344,6 +353,7 @@ void main(){
     heat=clamp(heat*cooling,0.,3.7);
     color+=heat*vec3(2.17,.174,.009)+heat*heat*vec3(.38,.275,.048);
   }
+  if(hidden>0.)color+=(sideColor+vec3(.08))*.7*exp(-flake*34.)*min(1.,hidden*6.);
   float fog=1.-exp(-dist*.00056);
   color=mix(color,vec3(.021,.035,.057),fog*(1.-lamp));
   if(screenOutput) color=pow(color/(1.+color),vec3(.455));

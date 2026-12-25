@@ -11,8 +11,10 @@ import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 import {carried,refine} from './bend.js';
 import {pack} from './strain.js';
+import {veils,veiled} from './veil.js';
 
 export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
+  const cloaks=veils(noise);
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
   const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   function wreckVisible(u){
@@ -98,6 +100,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         }
       }
       batches.push({...batch(f,model,units.length+(real?2:1),shadow,false),units,distant:false});
+      for(const u of units)if(u.veils?.length)cloaks.add(u,model.geo);
       if(real&&units.some(u=>u.breakup||u.breach)){
         const cut=units.find(u=>u.breach),welded=weld(model,bulkheads(f,rank),cut?.breach);
         stamp(model,welded);columns=Math.max(columns,welded.pieces.length);
@@ -140,7 +143,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     }else b.attrs.cavity.setXYZW(i,0,0,0,0);
     for(let index=0;index<2;index++){
       const attr=index?b.attrs.hitB:b.attrs.hitA;
-      const strike=age===0&&u.wounds?.[index];
+      const strike=age<=0&&u.wounds?.[index];
       if(strike){
         const {x,y,z}=strike.hit.localB;
         attr.setXYZW(i,x,y,z,strike.heat);
@@ -155,7 +158,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   function upload(b){
     b.upload(b.mesh.count);
   }
-  return {
+  return {cloaks,
     update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
       common.reflections.value=!low;
@@ -186,6 +189,15 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         common['watt'+key].value=flashes[i]?.power||0;
         if(flashes[i])common['burst'+key].value.copy(flashes[i].p);
       }
+      for(const {u,uniforms} of cloaks.update(t,eye,(u,at)=>{
+        if(t<u.arrive||t>u.depart)return false;
+        at.copy(u.pos);if(!visible(at,u.length*.69))return false;
+        return true;
+      })){
+        const cut=u.breach,open=cut&&t>=cut.time;
+        uniforms.cut.value.set(cut?.center.x??0,cut?.center.y??0,cut?.center.z??0,open?cutRadius(cut,t):0);
+        uniforms.bow.value=cut?.bow&&t>=cut.time+openingTime?1:0;
+      }
       const detailRange=height/(low?29:15);
       for(const b of batches){
         b.mesh.count=0;
@@ -212,7 +224,8 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
           if(age===0&&!visible(p,u.length*.69))continue;
           // The finer hull takes over at the blast.
           if(real&&u.breakup?.bent&&age>0!==!!b.wrecks)continue;
-          submit(b,u,p,u.rot,age,t,severed?-1:0,real&&age>0?u.row:row);
+          const gone=age===0?veiled(u,t):0;
+          if(gone<1)submit(b,u,p,u.rot,age-gone,t,severed?-1:0,real&&age>0?u.row:row);
           if(age>0||cut&&t>=cut.time)damaged=true;
         }
         // Bent plates and cavity walls follow the last solid. An intact
@@ -229,6 +242,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         for(const b of group.all)b.mesh.count=b.race.mesh.count=0;
         for(const u of group.f.ships){
           if(t<u.arrive-warpDuration||t>u.depart+warpDuration&&!u.loose)continue;
+          const gone=veiled(u,t);
           for(let i=0;i<u.model.pivots.length;i++){
             const b=group.byKind[u.model.turrets[i]];
             const gun=u.breach?.guns[i],loose=gun&&t>=gun.release;
@@ -261,7 +275,9 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
               p.add(offset);racePoint.add(offset);
             }
             if(!visible(p,u.length*.137))continue;
-            submit(b.race,u,racePoint,raceQ,0);submit(b,u,p,rot,0);
+            if(gone>=1&&!plate&&!loose)continue;
+            const fade=plate||loose?0:-gone;
+            submit(b.race,u,racePoint,raceQ,fade);submit(b,u,p,rot,fade);
             if(gun&&t>=gun.hit){
               const {x,y,z}=gun.clip,j=b.mesh.count-1;
               b.attrs.cavity.setXYZW(j,x,y,z,cutRadius(u.breach,Math.min(t,gun.release)));
@@ -273,7 +289,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       }
     },
     dispose(){
-      transforms.dispose();creases.dispose();
+      cloaks.dispose();transforms.dispose();creases.dispose();
       const turretBatches=guns.flatMap(g=>g.all);
       for(const {mesh,shadow,shade} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();shade?.target.dispose();

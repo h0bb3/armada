@@ -1,4 +1,5 @@
-import {cards} from './cards.js';
+import {cards,bare} from './cards.js';
+import {slow} from './combat.js';
 
 // What one ship is doing at any moment of a fought battle, read from the
 // record. It holds for the battle, the pause and the replay alike. Time is that
@@ -6,8 +7,6 @@ import {cards} from './cards.js';
 const words={rail:['Charging rail gun','Firing rail gun'],ion:['','Firing ion cannon'],torpedo:['Loading torpedoes','Torpedoes away'],flak:['','Firing flak'],
   lance:['Charging lance','Firing lance'],driver:['Charging mass driver','Firing mass driver'],arc:['Charging arc','Firing arc'],swarm:['Preparing drones','Drones away'],
   prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away']};
-// A weapon that fires all the time is just firing. The others count down.
-const slow=w=>w.module&&(w.once||w.every>2.2);
 const kinds=['shield','medic','repair','cover','hangar'];
 // A ship in the front covers those behind it. The next one takes over.
 const giver=(l,t)=>l.kind==='cover'?l.wall.find(v=>v.die>t):l.from.die>t?l.from:undefined;
@@ -20,6 +19,16 @@ export function watch(record,u){
   const heavy=u.arms.filter(slow),light=u.arms.filter(w=>!slow(w)&&!w.light).sort((a,b)=>!!b.module-!!a.module);
   const last=(list,t)=>list.findLast(e=>e.t<=t),next=(list,t)=>list.find(e=>e.t>t);
   const on=(e,t)=>e.t<=t&&t<Math.min(e.until,e.from.die,e.to.die);
+  // Out of sight, or how long until it is again. A repair ship that never fires
+  // has nothing to count down to.
+  const cloaks=u.cloaks??[],under=t=>cloaks.find(c=>c.from<=Math.max(0,t)&&t<Math.min(c.until,record.t));
+  function veil(t){
+    if(!cloaks.length||t>=u.die||t>=record.t)return null;
+    const c=under(t);
+    if(c)return c.until<Infinity&&!c.by?{text:'Cloaked',wait:c.until-t,part:Math.max(0,(t-c.from)/(c.until-c.from)),on:true}:{text:'Cloaked',part:1,on:true};
+    const was=cloaks.findLast(c=>c.until<=t),wait=Math.max(0,was.until+bare-t);
+    return {text:was.by?`Found by ${was.by==='arc'?'an arc':'drones'}`:'In sight',wait,part:1-wait/bare};
+  }
   function doing(t){
     if(t>=u.die)return {text:u.side?'Destroyed':'Knocked out'};
     if(t>=record.t)return {text:'Holding fire'};
@@ -39,6 +48,7 @@ export function watch(record,u){
       if(!best||!!b>best.sure||!!b===best.sure&&at<best.at)best={sure:!!b,at,text:words[w.module][0],to:b?.to,wait:at<Infinity?at-t:undefined,part:at<Infinity?Math.max(0,(t-from)/(at-from)):0};
     }
     if(best)return best;
+    if(under(t))return {text:u.weld?'Ready to weld':'Holding fire'};
     for(const w of light){
       const list=shots.get(w),a=last(list,t),b=next(list,t),each=Math.max(2.5,w.every*1.7);
       if(a&&t-a.t<each)return {text:w.module?words[w.module][1]:'Firing guns',to:a.to};
@@ -63,7 +73,7 @@ export function watch(record,u){
   const first=boosts(-1);
   return t=>{
     const m=marks.findLast(m=>m.t<=t),hp=m?m.hp:u.hp0,shield=m?m.shield:u.shieldMax;
-    return {hp:hp/u.max,shield:u.shieldMax?shield/u.shieldMax:null,doing:doing(t),care:care(t,hp,shield),
+    return {hp:hp/u.max,shield:u.shieldMax?shield/u.shieldMax:null,veil:veil(t),doing:doing(t),care:care(t,hp,shield),
       // A boost that is gone stays on the list, with what it was.
       boosts:boosts(t).map((b,i)=>{const on=t<u.die&&(b.n>0||b.gives>0);return {...on?b:first[i],on};}).filter(b=>b.n||b.gives)};
   };

@@ -1,5 +1,5 @@
-import {cards,campaign,amount,fill,shipStats,topLevel,done,upgradeCost,wrecked,weak} from './cards.js';
-import {fight,odds,wins,muster,strength,matchups} from './combat.js';
+import {cards,finders,campaign,amount,fill,shipStats,topLevel,done,upgradeCost,wrecked,weak} from './cards.js';
+import {fight,odds,wins,muster,strength,matchups,slow} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
@@ -153,7 +153,7 @@ function drawOwn(){
 const place=u=>(u.wing?'wings':u.row)+u.n;
 const nameOf=u=>cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
-const linkIcon={shield:'shield',medic:'wrench',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
+const linkIcon={shield:'shield',medic:'wrench',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
 // Everything of one kind that a ship gets.
 const total=(u,kind)=>u.in.filter(l=>l.kind===kind).reduce((n,l)=>n+l.n,0);
@@ -208,6 +208,7 @@ function offer(what,row,i){
     const n=kind=>u.out.filter(l=>l.kind===kind).length,kind=what.card.kind;
     if((kind==='shield'||kind==='repair')&&n(kind))out.push([kind,`helps ${n(kind)} more`]);
     if(kind==='hangar'&&n(kind))out.push([kind,`boosts ${n(kind)}`]);
+    if(kind==='cloak'&&u.weld&&!u.arms.length)out.push([kind,'stays hidden']);
     if(kind==='brain'){const less=row==='flag'?0:Math.min(amount(kind,what.card.level),R.costOf(g,g[row][i]));out.push([less?kind:'',less?`−${less}${star}`:'Costs no command']);}
     return out;
   }
@@ -249,7 +250,7 @@ function aim(kind){
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
     const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'?u.wing&&'shoots it':
-      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':'';
+      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':finders.includes(kind)?u.cloak&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
   }
@@ -271,7 +272,7 @@ function warning(){
 // Who to send against it.
 const nemesis={fighters:[['flak','Flak'],['gun','Battleships']],bombers:[['craft','Fighters ×2'],['flak','Flak']],battleship:[['bomber','Bombers']],flagship:[['bomber','Bombers'],['gravity','Black hole']],medic:[['swarm','Drones']]};
 function weakness(u){
-  const list=[...nemesis[u.kind]??[]];if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);
+  const list=[...nemesis[u.kind]??[]];if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);if(u.cloak)list.unshift(['arc','Arc finds it'],['swarm','Drones find it']);
   return list.length?`<p class="weak"><span>Good against it</span>${list.slice(0,4).map(([p,t])=>`<i>${icon(p)}${t}</i>`).join('')}</p>`:'';
 }
 // ---- the ship that is picked ----------------------------------------------
@@ -576,6 +577,7 @@ function apply(what,row,i,from){
 function fitted(c,row,i,had){
   change('',i);
   if(c.kind==='brain'){const less=had-R.used(g);reason=less>0?`Battle brain: ${less} command free`:row==='flag'?'No command to save here':'';mark();}
+  if(c.kind==='cloak'){const u=unitAt({side:0,row,i});reason=u.weld&&!u.arms.length?'Cloak: a repair ship that never fires stays hidden':u.arms.some(slow)?'Cloak: it waits for its big weapon, then strikes':'Cloak: works best with a slow, heavy weapon';mark();}
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('fitted');
 }
 // Which module makes room for the new one. Nothing changes until one is chosen.
@@ -1096,7 +1098,7 @@ function follow(ship){
   const row=cls=>`<p class="act ${cls}"><span></span><em></em><i></i></p>`,meter=(cls,name)=>`<div class="${cls}">${icon(name)}<div><i></i></div><b></b></div>`;
   el.setAttribute('role','group');el.setAttribute('aria-label',`${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}`);
   el.className=(u.side?'foe':'me')+' away';
-  el.innerHTML=`<p class="who"><b>${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}</b><span></span></p><div class="meters">${u.shieldMax?meter('sh','shield'):''}${meter('hu','heart')}</div>${row('main')}${see(0).care?row('care'):''}<p class="chips"></p>`;
+  el.innerHTML=`<p class="who"><b>${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}</b><span></span></p><div class="meters">${u.shieldMax?meter('sh','shield'):''}${meter('hu','heart')}</div>${u.cloaks?row('veil'):''}${row('main')}${see(0).care?row('care'):''}<p class="chips"></p>`;
   el.hidden=false;readout();steering();room();
 }
 function unfollow(){if(!watched)return;watched.mark.remove();watched=null;$('#focus').hidden=true;if(live)steering();}
@@ -1115,7 +1117,7 @@ function chip({kind,n,gives,on}){
   return `<span class="${kind} ${on?'':'off'}">${icon(linkIcon[kind])}${text}</span>`;
 }
 function readout(){
-  const el=$('#focus'),now=watched.see(stage3d.t-live.w.firstShot),foe=v=>v.side!==watched.u.side;
+  const el=$('#focus'),{u}=watched,now=watched.see(stage3d.t-live.w.firstShot),foe=v=>v.side!==watched.u.side;
   const meter=(cls,x)=>{const m=el.querySelector('.'+cls);if(!m)return;m.style.setProperty('--v',x);put(m.querySelector('b'),pct(x)+'%');};
   meter('sh',now.shield);meter('hu',now.hp);
   const to=now.doing.to;
@@ -1125,6 +1127,7 @@ function readout(){
     put(p.querySelector('span'),x?.text??'');put(p.querySelector('em'),x?.wait!==undefined?x.wait.toFixed(1)+' s':x?.rate?`+${x.rate}/s`:'');
     p.style.setProperty('--v',x?.part??0);p.classList.toggle('idle',!!x?.idle);
   };
+  if(u.cloaks){line('veil',now.veil);el.querySelector('.veil').classList.toggle('on',!!now.veil?.on);}
   line('main',now.doing);line('care',now.care);
   put(el.querySelector('.chips'),now.boosts.map(chip).join(''));
 }
@@ -1237,7 +1240,7 @@ function frame(t,w,eye){
     }
     // Only a blow worth looking at gets a number. The bars tell the rest.
     if(quiet||live.pops>3||u.wing)continue;
-    const text=m.broke&&u.rank>2?'shield down':m.dmg&&(m.crit||m.dmg>=Math.max(20,u.max*.07))?m.dmg:'';
+    const text=m.found?'found':m.broke&&u.rank>2?'shield down':m.dmg&&(m.crit||m.dmg>=Math.max(20,u.max*.07))?m.dmg:'';
     if(!text)continue;
     if(project(u,eye)){
       const el=make(`<span class="dmg ${u.side?'onfoe':'onme'} ${m.broke?'soak':''} ${m.dmg>70||m.crit?'big':''}">${text}</span>`);
@@ -1251,7 +1254,7 @@ function frame(t,w,eye){
   for(const [u,tag] of live.tags){
     if(u.gone)continue;
     const on=t>u.ship.arrive+.5&&wide&&project(u,eye);
-    tag.el.style.opacity=on?1:0;
+    tag.el.style.opacity=on?u.ship.veils?.some(v=>t>v.from+.5&&t<v.until)?.35:1:0;
     if(on)tag.el.style.transform=`translate(${V.x}px,${V.y}px) translate(-50%,-100%)`;
   }
   $('#tags').classList.toggle('close',!wide);
@@ -1321,7 +1324,7 @@ function book(record){
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won),had=R.command(g);
   g.scrap+=gain;R.settled(g);marks=null;
   const worn=R.wear(g,record.units,gain,won);
-  if(won){g.gifts=R.rewards(g,n);if(g.gifts.picks[1].includes('brain'))g.seen.brain=true;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
+  if(won){g.gifts=R.rewards(g,n);for(const k of ['brain','cloak'])if(g.gifts.picks[1].includes(k))g.seen[k]=true;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
   save();
   return record.booked={won,gain,worn,promoted:R.command(g)>had};
 }

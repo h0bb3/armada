@@ -25,6 +25,9 @@ void main(){
 }`;
 const finish=`
 uniform sampler2D frame,halo0,halo1,halo2,halo3,halo4;
+uniform sampler2D veil;
+uniform bool veils;
+uniform vec3 veilA,veilB;
 uniform vec2 sunUv;
 uniform float aspect,strength,fade;
 uniform sampler2D sceneDepth;
@@ -82,10 +85,14 @@ void main(){
       disk+=vec3(.42,.64,1.)*.16*exp(-abs(r-1.22)*18.);
     }
   }
+  // Cloaked ships bend what is behind them.
+  vec4 cloak=vec4(0.);
+  if(veils){cloak=texture2D(veil,uv);uv+=cloak.xy;}
   vec3 base=texture2D(frame,uv).rgb;
   vec3 bloom=texture2D(halo0,uv).rgb*.24+texture2D(halo1,uv).rgb*.25+
      texture2D(halo2,uv).rgb*.29+texture2D(halo3,uv).rgb*.34+texture2D(halo4,uv).rgb*.39;
   vec3 c=(base+bloom*.79+disk)*(1.-horizon);
+  c+=cloak.z*veilA+cloak.w*veilB;
   c+=lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB);
   c*=1.-.93*dot(p,p);
   float lum=dot(c,vec3(.2126,.7152,.0722));
@@ -105,12 +112,13 @@ if(!plainFinish.includes('peak'))throw Error('Finish has changed');
 export function cinema(renderer,real=false){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
   const target=depthBuffer=>new T.WebGLRenderTarget(1,1,{depthBuffer,type:hdr?T.HalfFloatType:T.UnsignedByteType});
-  const beauty=target(true),levels=Array.from({length:5},()=>target(false));
+  const beauty=target(true),veil=target(true),levels=Array.from({length:5},()=>target(false));
   beauty.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   const camera=new T.Camera();
   const bu={source:{value:null},pixel:{value:new T.Vector2()},first:{value:false}};
   const fu={frame:{value:beauty.texture},sunUv:{value:new T.Vector2()},aspect:{value:1},strength:{value:0},fade:{value:1}};
   fu.sceneDepth={value:beauty.depthTexture};fu.spin={value:0};fu.frontDepth={value:0};
+  Object.assign(fu,{veil:{value:veil.texture},veils:{value:false},veilA:{value:new T.Color()},veilB:{value:new T.Color()}});
   for(const name of ['well','flashA','flashB','pressure'])fu[name]={value:new T.Vector4(0,0,0,0)};
   for(const [i,l] of levels.entries())fu['halo'+i]={value:l.texture};
   function pass(fragmentShader,uniforms){
@@ -118,16 +126,23 @@ export function cinema(renderer,real=false){
     q.frustumCulled=false;return q;
   }
   const down=pass(blur,bu),grade=pass(real?plainFinish:finish,fu);
-  const sunP=vec();
+  const sunP=vec(),clear=new T.Color();
   return {hdr,
     resize(w,h,aa=false){
       beauty.samples=aa?Math.min(renderer.capabilities.maxSamples,4):0;
-      renderer.setSize(w,h,false);beauty.setSize(w,h);
+      renderer.setSize(w,h,false);beauty.setSize(w,h);veil.setSize(w,h);
       fu.aspect.value=w/h;
       for(const level of levels)level.setSize(w=Math.max(2,w>>1),h=Math.max(2,h>>1));
     },
-    render(scene,eye,sun,fade,field,flashes,t,shock){
+    render(scene,eye,sun,fade,field,flashes,t,shock,cloaks,lights){
       renderer.setRenderTarget(beauty);renderer.render(scene,eye);
+      fu.veils.value=!!cloaks?.any;
+      if(cloaks?.any){
+        cloaks.shared.size.value.set(veil.width,veil.height);cloaks.shared.sceneDepth.value=beauty.depthTexture;
+        for(const [i,name] of ['veilA','veilB'].entries()){const c=fu[name].value.copy(lights[i]);c.multiplyScalar(.42/Math.max(.2,.21*c.r+.72*c.g+.07*c.b));}
+        renderer.getClearColor(clear);const alpha=renderer.getClearAlpha();
+        renderer.setClearColor(0,0);renderer.setRenderTarget(veil);renderer.render(cloaks.scene,eye);renderer.setClearColor(clear,alpha);
+      }
       let src=beauty;
       for(const target of levels){
         bu.source.value=src.texture;bu.pixel.value.set(1/src.width,1/src.height);

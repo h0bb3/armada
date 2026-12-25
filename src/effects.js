@@ -11,6 +11,7 @@ import {rimSeat} from './pieces.js';
 import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
 import {heavy,needles,needleHit,needlePoint,prismFocus} from './arsenal.js';
+import {veiled} from './veil.js';
 import {helm,demand,burn,burns,jetPoint,severed} from './helm.js';
 import {ringLayers} from './rings.js';
 import {muted} from './realism.js';
@@ -1126,13 +1127,16 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       if(t<u.arrive+2.8||t>=u.depart-1.15)arrival(u,t);
       if(t<u.arrive||t>=u.depart)continue;
       if(u.systems)failures(u,t,low);
+      const gone=veiled(u,t);
       for(const at of u.reboots??[])if(t>=at&&t<at+rebootTime)field.reboot(u,t-at);
       if(!u.systems||t<u.systems.drive.down)for(const nozzle of u.engines){
         const {x,y,z,size}=nozzle;
         onHull(u,x,y,z,a);onHull(u,x-size*.71,y,z,b);
         const radius=u.length*size;
-        dot(a,radius*.6,u.f.color,.21);line(a,b,radius*.285,u.f.color,.45,1);
+        if(gone<1){dot(a,radius*.6,u.f.color,.21*(1-gone));line(a,b,radius*.285,u.f.color,.45*(1-gone),1);}
       }
+      // Nothing gives a cloaked ship away.
+      if(gone>.5)continue;
       steering(u,t,camera,low);
       for(const e of u.strikes)scorch(e,t);
       if(age> -5.3){

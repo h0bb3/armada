@@ -254,3 +254,42 @@ test('one module takes the place of another',()=>{
   R.undo(g);assert.equal(JSON.stringify(g.front[1]),was);assert.ok(R.hand(g).includes(rail));
   assert.ok(R.swappable(g,g.flag,0,rail.id),'the flagship takes no command');
 });
+// The cloak: who can see it, when it shows itself, and what it is good for.
+const line=(front,back=[],m=[])=>({family:0,hull:1,flag:{kind:'flagship',level:1,modules:m.map(kind=>({kind,level:1}))},
+  ...Object.fromEntries([['front',front],['back',back]].map(([k,l])=>[k,l.map(([kind,...mods])=>({kind,level:1,modules:mods.map(kind=>({kind,level:1}))}))])),wings:[]});
+test('nobody aims at a cloaked ship until it fires, and it hides again',()=>{
+  const mine=line([['battleship','driver','cloak'],['cruiser','armour']]),foe=line([['cruiser'],['cruiser','rail']],[],['lance']);
+  let hidden=0,found=0;
+  for(let i=0;i<30;i++){
+    const r=fight(mine,foe,{log:true,rng:dice(i)}),u=r.units.find(u=>u.cloak);
+    assert.equal(u.cloaks[0].from,0);if(u.cloaks.length>1)hidden++;
+    for(const c of u.cloaks){
+      for(const e of r.events)if(e.t>c.from+.05&&e.t<c.until-.05)assert.ok(e.to!==u&&e.u!==u,'neither aimed at nor firing');
+      if(c.until<Infinity)assert.ok(c.until-c.from>=1.99);
+    }
+    for(let k=1;k<u.cloaks.length;k++)assert.ok(Math.abs(u.cloaks[k].from-u.cloaks[k-1].until-3)<.11,'in sight for three seconds');
+    const s=fight(line([['cruiser'],['cruiser','driver','cloak']]),line([['cruiser','arc']],[],['swarm']),{log:true,rng:dice(i)});
+    found+=s.units.some(u=>u.cloaks?.some(c=>c.by));
+  }
+  assert.ok(hidden>15&&found>10,`${hidden} hid again, ${found} were found`);
+});
+test('a fleet where everybody hides still fights to the end',()=>{
+  const all=line([['cruiser','cloak'],['medic','cloak']],[['cruiser','rail','cloak']],['cloak']);
+  for(let i=0;i<40;i++){const r=fight(all,all,{log:true,rng:dice(i)}),w=stage(r);assert.ok(r.t<139,`${r.t}`);
+    for(const u of w.ships)for(const v of u.veils??[])assert.ok(v.until>=v.from-1e-9||u.die<v.from);}
+});
+test('a cloak pays with a big weapon and says what finds it',()=>{
+  const foe=enemyFleet(6,.7),with_=k=>line([['cruiser','armour'],['cruiser','armour']],[['cruiser','driver',...k]]);
+  assert.ok(odds(with_(['cloak']),foe,200)>odds(with_([]),foe,200)+.05);
+  const seen=matchups(line([['cruiser','arc']]),line([['cruiser','cloak']]));
+  assert.ok(seen.some(m=>m.good&&m.pic==='arc'));assert.ok(!seen.some(m=>m.pic==='cloak'));
+  assert.ok(matchups(line([['cruiser','cloak']]),line([['cruiser']])).some(m=>m.good&&m.pic==='cloak'));
+  assert.ok(R.rewards({seen:{brain:true}},5).picks[1].includes('cloak'));
+});
+test('the panel counts down to the very shot that ends the cloak',()=>{
+  const r=fight(line([['battleship','driver','cloak'],['cruiser']],[['medic','cloak']]),line([['cruiser'],['cruiser']]),{log:true,rng:dice(3)});
+  const u=r.units.find(u=>u.cloak&&u.arms.some(w=>w.kind==='driver')),c=u.cloaks[0],see=watch(r,u);
+  const now=see(c.until-1);assert.equal(now.veil.text,'Cloaked');assert.ok(Math.abs(now.veil.wait-1)<1e-6);
+  assert.ok(r.events.some(e=>e.u===u&&Math.abs(e.t-c.until)<1e-6));assert.equal(see(c.until+.5).veil.text,'In sight');
+  const m=r.units.find(u=>u.weld),v=watch(r,m)(5).veil;assert.equal(v.text,'Cloaked');assert.equal(v.wait,undefined);
+});
