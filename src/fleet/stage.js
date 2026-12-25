@@ -33,7 +33,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
       length:lengths[u.rank]*r.range(.97,1.03),die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
       phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.kind==='medic',strain:0,dent:Math.floor(r()*16),
       link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
-    ship.maneuver={wing:0,flank:1,approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
+    ship.maneuver={wing:0,flank:1,approach:record.approach??approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
     ship.arrive=wave[u.side]+(u.row==='flag'?0:r.range(...after));
     f.ships.push(ship);w.ships.push(ship);
     if(ship.die<Infinity)w.kills.push(ship);

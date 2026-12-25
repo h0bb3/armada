@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak]
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak module]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
@@ -463,8 +463,8 @@ def hand(width, height, b, errors):
     for q, name in ((card('fighters'), 'Fighter'), (card('battleship'), 'Battleship'), ('.own [data-seat=front][data-i="1"]', 'Cruiser'), ('.own [data-seat=flag]', 'Flagship'), ('.foe .ship', 'Enemy')):
         n = own(); reach(q); assert hold(q) and sheet.is_visible() and name.lower() in sheet.inner_text().lower(), q
         assert own() == n and p.locator('.wreckit').count() == (name not in ('Flagship', 'Enemy')), q; tap('#sheet .x'); assert sheet.is_hidden()
-    # A module has nothing to open, and a short press is a tap.
-    assert not hold('.t-module', 700); p.keyboard.press('Escape'); q = card('fighters'); reach(q); assert not hold(q, 200); assert p.locator('#sheet').is_hidden()
+    # A module opens its own card, and a short press is a tap.
+    assert hold('.t-module', 700); assert p.locator('#sheet.module').count() == 1; p.wait_for_timeout(400); p.keyboard.press('Escape'); p.wait_for_timeout(60); q = card('fighters'); reach(q); assert not hold(q, 200); assert p.locator('#sheet').is_hidden()
     q = '.own [data-seat=front][data-i="1"]'; x, y = at(q); tx, ty = at('.own [data-seat=back][data-i="1"]')
     if small:
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
@@ -579,6 +579,51 @@ def cloak(width, height, b, errors):
     p.evaluate("()=>fleetGame.theatre.seek(U.veils[0].until+.2)"); p.wait_for_timeout(500); assert 'In sight' in act.text_content() and '2.8 s' in act.text_content(), act.text_content(); p.screenshot(path=f'review/fleet-cloak-{width}-seen.png'); p.close()
 
 
+def module(width, height, b, errors):
+    """A module held still opens a card that shows what it does, wherever the module is, and goes back there."""
+    small = width < 900
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e))); cdp = p.context.new_cdp_session(p)
+    at = lambda q: (lambda r: (r['x']+min(40, r['width']/2), r['y']+r['height']/2))(p.locator(q).first.bounding_box())
+    tap = (lambda q: p.touchscreen.tap(*at(q))) if small else (lambda q: p.mouse.click(*at(q)))
+    def finger(kind, *pos): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': 1} for x, y in pos]})
+    def hold(q):
+        p.locator(q).first.scroll_into_view_if_needed(); xy = at(q)
+        if small: finger('touchStart', xy); p.wait_for_timeout(560); finger('touchEnd')
+        else: p.mouse.move(*xy); p.mouse.down(); p.wait_for_timeout(560); p.mouse.up()
+        p.wait_for_timeout(420)
+    card = p.locator('#sheet.module')
+    def shows(name, shot=None):
+        assert card.count() == 1 and name in p.locator('#sheet h2').text_content(), (width, name)
+        p.wait_for_selector('#sheet .view.gone3d', state='attached', timeout=30000)
+        # Everything can be read without a scroll, and the bars are in the picture.
+        a = p.evaluate("(e=>[e.scrollHeight,e.clientHeight])(document.querySelector('#sheet .about'))"); assert a[0] <= a[1]+1, (width, name, a)
+        a, c = (p.locator(q).bounding_box() for q in ('#space', '#sheet .over3d')); assert all(abs(a[k]-c[k]) < 1.5 for k in a), (width, a, c)
+        if shot: p.wait_for_timeout(1500); p.screenshot(path=f'review/fleet-module-{width}-{shot}.png')
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=6;g.scrap=100;g.sound=false;g.seen={brain:1,cloak:1,upgrade:1,repair:1};
+      g.flag={level:1,modules:[]};g.front=[null,{id:add('cruiser'),modules:[add('repair'),add('driver',2)]},null,null];g.back=[null,null,null];g.wings=[null,null];add('flak');add('shield');fleetGame.state=g}""")
+    p.wait_for_timeout(200); fleet = lambda: p.evaluate("(g=>JSON.stringify([g.flag,g.front,g.back,g.cards,g.scrap]))(fleetGame.state)"); had = fleet()
+    ship, flak = '.own [data-seat=front][data-i="1"]', p.evaluate("'#hand [data-id=\"'+fleetGame.state.cards.find(c=>c.kind==='flak').id+'\"]'")
+    # In the hand.
+    hold(flak); shows('Flak', 'hand'); tap('#sheet .x'); p.wait_for_timeout(80); assert p.locator('#sheet').is_hidden() and p.locator('.held,.own .can').count() == 0 and fleet() == had
+    # On a ship, and back to it. A press on Upgrade is not a press on the module.
+    tap(ship); tap(ship); hold('#sheet .mod:nth-child(2)'); shows('Mass driver'); tap('#sheet .x'); p.wait_for_timeout(80)
+    assert 'Cruiser' in p.locator('#sheet h2').text_content() and card.count() == 0; p.wait_for_selector('#sheet .view.gone3d', state='attached', timeout=30000)
+    hold('#sheet .mod:nth-child(2)'); shows('Mass driver', 'ship'); p.keyboard.press('Escape'); p.wait_for_timeout(80); assert 'Cruiser' in p.locator('#sheet h2').text_content() and fleet() == had; tap('#sheet .x')
+    # In the question about a full ship.
+    tap(flak); tap(ship); p.wait_for_timeout(450); hold('.swap .mod'); shows('Repair crew'); tap('#sheet .x'); p.wait_for_timeout(450); assert p.locator('#sheet.swap .mod').count() == 2 and fleet() == had; tap('.swap .cancel')
+    # On an enemy ship.
+    foe = '.zone.foe [data-seat=front]'; tap(foe); tap(foe); hold('#sheet .mod'); assert 'Enemy module' in p.locator('.crown').text_content(); shows('Shield'); tap('#sheet .x'); p.wait_for_timeout(80); assert 'Enemy' in p.locator('.crown').text_content() and card.count() == 0; tap('#sheet .x')
+    # Among the prizes: looking takes nothing, a tap still does.
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts={picks:[['gravity','lance','arc']],level:1};localStorage.setItem('armada-fleet-1',JSON.stringify(g))}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('.gifts .card')
+    n = p.evaluate('fleetGame.state.cards.length'); hold('.gifts .card'); shows('Black hole', 'prize'); assert p.evaluate("document.elementFromPoint(innerWidth/2,innerHeight-20).closest('#sheet,#space')!==null"); tap('#sheet .x'); p.wait_for_timeout(80)
+    assert p.locator('.gifts .card').count() == 3 and p.locator('#space').is_hidden() and p.evaluate('fleetGame.state.cards.length') == n and p.evaluate("document.querySelector('#yard').inert")
+    tap('.gifts .card'); p.wait_for_timeout(700); assert p.evaluate('fleetGame.state.cards.length') == n+1 and p.locator('#result').is_hidden()
+    # A battle starts as ever after all this.
+    battle(p); assert p.evaluate("getComputedStyle(document.querySelector('#space')).height===innerHeight+'px'"); p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -592,7 +637,8 @@ if __name__ == '__main__':
     parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
-                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)])
+                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
+                 module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

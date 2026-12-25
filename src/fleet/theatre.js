@@ -11,7 +11,9 @@ import {soundscape} from '../sound.js';
 import {fieldDuration} from '../gravity.js';
 import {prepareFire} from '../fireControl.js';
 import {flight} from '../flight.js';
-import {stage,firstTear} from './stage.js';
+import {stage,firstTear,openAt} from './stage.js';
+import {demo} from './demo.js';
+import {nerves} from './nerves.js';
 import {handSounds} from './sounds.js';
 
 // Plays a fought battle on a canvas with Armada's renderer. The stick and the
@@ -25,7 +27,7 @@ export function theatre(canvas,{stick,up,down}){
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,1,.16,9000);
   const post=cinema(renderer,true),noise=noiseMap(),atlas=metalAtlas(),plates={...plating(renderer,noise,small),small},bounds=viewBounds();
   const audio=soundscape();
-  let w,sky,ships,fx,dir,shown=null,loads=0,t=0,prev=0,scale=1,fullHeight=2,rate=1,running=false,paused=false,free=false,timing=0,frames=0,slow=0,fast=0,warm=4;
+  let w,sky,ships,fx,dir,net,shown=null,loads=0,t=0,prev=0,scale=1,fullHeight=2,rate=1,running=false,paused=false,free=false,timing=0,frames=0,slow=0,fast=0,warm=4;
   function fly(on){
     if(free===on)return;
     free=on;pilot.clear(!on);
@@ -61,19 +63,19 @@ export function theatre(canvas,{stick,up,down}){
     if(next!==scale){scale=next;slow=fast=0;resize();}
   }
   const pause=()=>new Promise(done=>setTimeout(done,0));
-  function clear(){loads++;shown=null;sky?.dispose();ships?.dispose();fx?.dispose();sky=ships=fx=w=null;}
+  function clear(){loads++;shown=null;sky?.dispose();ships?.dispose();fx?.dispose();net?.dispose();sky=ships=fx=net=w=null;}
   // Between the steps the page gets to draw its own animation.
   // Another load, or a stop, ends the one that is under way: it gives nothing.
   async function load(record,step=()=>{},seed,single){
     running=false;clear();const mine=loads;
-    const world=stage(record,seed);step(.15);await pause();if(mine!==loads)return;
+    const world=stage(record,seed);if(single?.record)lively(world,single);step(.15);await pause();if(mine!==loads)return;
     sky=createSky(scene,renderer,world,noise,small,mirror);step(.3);await pause();if(mine!==loads)return;
     ships=armada(scene,world,renderer,noise,atlas,bounds,plates);step(.7);await pause();if(mine!==loads)return;
     fx=effects(scene,world,noise,small,bounds,true);
     prepareFire(world,0);step(.85);await pause();if(mine!==loads)return;
     if(!single){dir=director(world);audio.battle(world);}
     w=world;t=0;warm=4;paused=false;pilot.battle(world);fly(false);timing=frames=0;resize();
-    if(single)present(single);
+    if(single)(single.record?perform:present)(single);
     draw(0,0);step(1);
     return world;
   }
@@ -87,13 +89,29 @@ export function theatre(canvas,{stick,up,down}){
     pilot.room={left:0,right:0,top:0,bottom:0};
     pilot.orbit(craft,craft.length*(u.wing?3.4:1.25)/(.35+.65*wide)+(u.wing?2:6),u.wing?.7:u.side?-2.2:.95,.42);
   }
+  // A module at work, over and over. Everything that takes part fits in the
+  // picture, seen from behind the ship that has it.
+  function lively(world,d){for(const [u,end,side] of d.dodges)u.ship.maneuver.dodges.push({end:end+openAt,side,evasion:vec(0,side*15,side*9)});}
+  function perform(d){
+    const from=openAt+d.from,until=from+d.length,on=(d.on??d.units.filter(u=>!u.wing)).map(u=>u.ship),focus={pos:vec(),rot:eye.quaternion.clone(),f:w.fleets[0],arrive:0,die:Infinity};
+    // Bow and stern of every one of them, as the camera sees them.
+    const turn=new T.Quaternion().setFromEuler(new T.Euler(-d.pitch,d.yaw,0,'YXZ')),back=turn.clone().invert(),ends=[],box=new T.Box3();
+    for(const at of [from,(from+until)/2]){stepWorld(w,at);for(const u of on)for(const x of [-.52,.52])ends.push(vec(x*u.length,0,0).applyQuaternion(u.rot).add(u.pos).applyQuaternion(back));}
+    box.setFromPoints(ends).getCenter(focus.pos);
+    const tan=Math.tan(eye.fov*Math.PI/360),far=d.far*Math.max(...ends.map(p=>{p.sub(focus.pos);return p.z+Math.max(Math.abs(p.x)/(tan*eye.aspect*.9),(Math.abs(p.y)+9)/(tan*.66));}));
+    focus.pos.applyQuaternion(turn);focus.length=far*.35;
+    shown={craft:focus,own:new Set([...w.ships,...w.fighters]),still:true,d,from,until};
+    if(d.net)net=nerves(scene,on[0]);
+    t=from;pilot.time(t);pilot.room={left:0,right:0,top:.1,bottom:0};
+    pilot.orbit(focus,far,d.yaw,d.pitch);
+  }
   const nowhere=vec(0,-9e4,0);
   function draw(old,dt){
     stepWorld(w,t);prepareFire(w,t);
     if(shown){
       for(const u of [...w.ships,...w.fighters])if(!shown.own.has(u))u.pos.copy(nowhere);
       if(pilot.dragging)shown.still=false;
-      if(shown.still)pilot.angles.y+=dt*.16;
+      if(shown.still)pilot.angles.y+=dt*(shown.d&&!shown.d.turn?.09*Math.cos((t-shown.from)/(shown.until-shown.from)*2*Math.PI):.16);
     }
     pilot.time(t);
     let mode='free';
@@ -105,9 +123,9 @@ export function theatre(canvas,{stick,up,down}){
     renderer.info.reset();
     sky.update(t,false);
     const flashes=fx.update(t,eye,fullHeight,low,false);
-    ships.update(t,false,flashes,eye,fullHeight,low);
+    ships.update(t,false,flashes,eye,fullHeight,low);net?.update(t,fullHeight);
     if(dt&&!paused&&!shown)audio.update(old,t,eye,dt,mode,low);
-    post.render(scene,eye,w.sun,smoothstep(t,0,.35),
+    post.render(scene,eye,w.sun,shown?.d?smoothstep(t,shown.from,shown.from+.35)*smoothstep(shown.until-t,0,.35):smoothstep(t,0,.35),
       w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave,ships.cloaks,w.fleets.map(f=>f.color));
     api.mode=mode;
   }
@@ -118,7 +136,8 @@ export function theatre(canvas,{stick,up,down}){
     adapt(elapsed);
     const old=t,dt=Math.min(.25,elapsed);
     // Twice the speed is for the fight. A flagship falls at its own pace.
-    if(shown){t+=dt;if(t>90)t=shown.craft.arrive+5;}
+    if(shown?.d){t+=dt;if(t>=shown.until)t=shown.from;}
+    else if(shown){t+=dt;if(t>90)t=shown.craft.arrive+5;}
     else if(!paused)t=Math.min(w.end+30,t+dt*(t<w.finale-.4?rate:1)*dir.speed(t));
     draw(old,dt);
     api.onframe?.(t,w,eye);
@@ -133,7 +152,13 @@ export function theatre(canvas,{stick,up,down}){
     if(!await load(record,undefined,'5-dock',u))return false;
     running=true;prev=0;requestAnimationFrame(frame);return true;
   }
-  const api={load,exhibit,audio,sounds:handSounds(),eye,renderer,scene,pilot,fly,hold,mode:'',
+  // A module that shows what it does. Gives the scene it plays.
+  async function explain(kind,level){
+    const d=demo(kind,level);
+    if(!await load(d.record,undefined,'5-dock',d))return null;
+    running=true;prev=0;requestAnimationFrame(frame);return d;
+  }
+  const api={load,exhibit,explain,audio,sounds:handSounds(),eye,renderer,scene,pilot,fly,hold,mode:'',
     play(){running=true;paused=false;prev=0;audio.pause(false);requestAnimationFrame(frame);},
     stop(){running=paused=false;pilot.clear();audio.pause(true);clear();},
     seek(at){t=clamp(at,0,w.end);audio.seek(t);},

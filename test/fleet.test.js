@@ -6,6 +6,8 @@ import * as R from '../src/fleet/rules.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
+import {demo} from '../src/fleet/demo.js';
+import {topLevel} from '../src/fleet/cards.js';
 import {strainAt,bending} from '../src/strain.js';
 
 // A fleet as a player would have it before battle n.
@@ -330,4 +332,18 @@ test('no hull gives way before the hit lands, and a black hole bends it slowly',
       assert.ok(at(f.t+.35)-at(f.t)<.12,'gives way before the hole is there');if(at(f.t+3)>at(f.t)+.1)holes++;}
   }
   assert.ok(holes>1,`${holes}`);
+});
+test('every module has a scene that shows what it does',()=>{
+  for(const [kind,c] of Object.entries(cards)){
+    if(c.type!=='module')continue;
+    assert.ok(c.gives&&c.tip,`${kind} says what its number is and when to bring it`);
+    for(const level of [1,topLevel]){
+      const d=demo(kind,level),w=stage(d.record,'5-dock'),until=d.from+d.length;
+      assert.ok(d.units.some(u=>!u.side&&u.spec.modules.some(m=>m.kind===kind&&m.level===level)),`${kind} is on a ship`);
+      // What can no longer hit, because the last of a wing is gone, is not drawn.
+      if(kind!=='flak')assert.ok(d.record.events.every(e=>w.events.some(x=>x.source===e)),`every shot of ${kind} is drawn`);
+      assert.ok(d.record.events.every(e=>e.end<until),`${kind}: what is fired lands before it starts again`);
+      if(c.weapon)assert.ok(d.record.marks.some(m=>m.u.side&&(m.dmg||m.soak)),`${kind} hits something`);
+    }
+  }
 });

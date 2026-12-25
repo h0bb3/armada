@@ -327,3 +327,17 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .nogo{color:#ffb39f!important}.nogo .i{margin-right:5px}
 @media(orientation:landscape) and (max-height:500px){#title{max-height:44px;line-height:14.500px}}
 .offer .cloak{color:#a9e4ff}
+/* A module and what it does. */
+.view>span{width:min(62%,300px);aspect-ratio:96/66;border-radius:14px;background:center/cover;animation:in .2s}
+.over3d{position:absolute;inset:0 0 53%;overflow:hidden;opacity:0;transition:opacity .35s}.view.gone3d+.over3d{opacity:1}
+.over3d .name{position:absolute;left:0;top:0;padding:1px 9px;border-radius:9px;background:#060d1fd0;color:#c3d0ea;font-size:13px;font-weight:700;white-space:nowrap}.over3d .name.with{color:#04142b;background:var(--me)}
+.dmg.help{color:var(--good)}
+.does{display:flex;align-items:center;gap:12px;font-size:18px;line-height:1.3;color:var(--ink)!important}.does s{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:27px;background:#1a2a50;border:1.5px solid #7f9cc8;text-decoration:none}.does .r2{border-color:#a689f5}.does .r3{border-color:var(--gold)}
+.when{font-size:16px;margin-top:10px!important}
+.rungs{list-style:none;display:flex;gap:6px;margin:6px 0 0;padding:0}.rungs li{flex:0 1 96px;min-width:0;padding:7px 2px;border-radius:11px;background:#1a2a50;text-align:center;color:#b5c4e0}.rungs b{display:block;font-size:17px;color:#dce8ff}.rungs small{font-size:12px}
+.rungs .had{opacity:.5}.rungs .now{background:#2b4682;box-shadow:inset 0 0 0 1.5px var(--light);color:#fff}.rungs .now b{color:#fff}
+.gifting #sheet{z-index:31}.gifting #space.dock{z-index:30}
+@media(orientation:portrait) and (max-width:799px){.module .view,.over3d{bottom:37%}.module .about{height:37%}.showing #space.dock{height:63%}}
+@media(orientation:portrait) and (max-width:799px) and (max-height:690px){.module .view,.over3d{bottom:41%}.module .about{height:41%}.showing #space.dock{height:59%}}
+@media(min-width:800px){.over3d{inset:0 460px 0 0}}
+@media(orientation:landscape) and (max-height:500px){.over3d{inset:0 54% 0 0}}

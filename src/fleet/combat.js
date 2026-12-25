@@ -9,7 +9,7 @@ export const rows={front:[-1.5,-.5,.5,1.5],back:[-1,0,1]};
 export const spot={front:{x:-130,step:100},back:{x:-258,step:124},flag:{x:-445}};
 export const cap=62;
 // Seconds from the muzzle to the target, by distance.
-const flight={cannon:d=>.45+d/900,plasma:d=>.5+d/830,ion:d=>.45+d/900,rail:()=>.3,lance:()=>.82,missile:d=>1.5+d/370,
+export const flight={cannon:d=>.45+d/900,plasma:d=>.5+d/830,ion:d=>.45+d/900,rail:()=>.3,lance:()=>.82,missile:d=>1.5+d/370,
   flak:d=>.35+d/1070,bolt:()=>.45,driver:d=>.1+d/2300,prism:()=>1.15,swarm:d=>4.8+d/220,arc:()=>.05};
 export const own=family=>['cannon','plasma','ion'][family];
 const back=9;

@@ -437,7 +437,7 @@ function drawHand(){
   for(const s of list){
     const c=top(s),def=cards[c.kind],can=def.type==='module'||goes(c);
     const b=make(`<button class="card r${def.rarity} t-${def.type} ${can?'':'cannot'}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(c=>fresh.has(c.id)),hurt:c.hurt})}</button>`);
-    b.onclick=()=>tapCard(c,b);drag(b,{card:c});if(def.type!=='module')press(b,()=>openCard(c));el.append(b);
+    b.onclick=()=>tapCard(c,b);drag(b,{card:c});press(b,()=>def.type==='module'?lookModule(c):openCard(c));el.append(b);
   }
   if(!list.length)el.innerHTML=`<p>Every card is in your fleet. Win to get more.</p>`;
 }
@@ -602,7 +602,7 @@ function askSwap(c,row,i){
       fly(c,from,there());fitted(c,row,i,had);
       if(!e.detail)there().focus({preventScroll:true});
     };
-    el.querySelector('.outs').append(b);
+    press(b,()=>openModule(m,{back:()=>askSwap(c,row,i)}));el.querySelector('.outs').append(b);
   }
   opened();opener=there();opener.classList.add('over');
 }
@@ -670,15 +670,16 @@ function tapSeat(row,i){
 
 // ---- dragging -------------------------------------------------------------
 let dragged=false,finger=null,letGo=null;
-// Held still for a moment: everything about the ship. It comes up under the
+// Held still for a moment: everything about the ship or the module. It comes up under the
 // finger, which must not press anything there when it lets go.
 function press(el,open){
   el.addEventListener('pointerdown',e=>{
-    if(e.button||busy||!e.isPrimary)return;
+    const prize=!!el.closest('#result'),inner=e.target.closest('button');
+    if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
     const id=e.pointerId,x=e.clientX,y=e.clientY;let on=false;
     const timer=setTimeout(()=>{
       // The ship may have gone elsewhere meanwhile, by a key.
-      if(busy||docked||!el.isConnected)return end();
+      if(busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected)return end();
       closeSheet();
       on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();
     },450);
@@ -695,6 +696,7 @@ function press(el,open){
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
+const lookModule=(c,o)=>{if(chosen){chosen=null;change();}openModule(c,o);};
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
 const beside=edge=>own.getBoundingClientRect().right<=edge+1;
 function drag(el,what){
@@ -765,6 +767,7 @@ function opened(){
 }
 addEventListener('keydown',e=>{
   const el=$('#sheet');if(el.hidden||e.key!=='Tab'&&e.key!=='Escape')return;
+  if(e.key==='Escape'&&el.classList.contains('module')){e.preventDefault();el.querySelector('.x').click();return;}
   if(e.key==='Escape'){e.preventDefault();const back=opener;unpick();closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled])')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
@@ -779,9 +782,9 @@ function closeSheet(){
 let docked=null;
 function undock(){
   if(!docked)return;
-  docked=null;root.classList.remove('docked');$('#yard').inert=false;
+  docked=null;root.classList.remove('docked');$('#yard').inert=!$('#result').hidden;
   $('#space').hidden=true;$('#space').classList.remove('dock','ready');
-  if(!busy)stage3d?.stop();
+  if(!busy||!$('#result').hidden)stage3d?.stop();
 }
 function details(at,u,html,units=unitsOf(at.side)){
   const el=$('#sheet'),e=R.enemy(g),before=el.querySelector('.about')?.scrollTop,looks=[at.side,at.row,at.i,u.kind,u.hurt,g.battle].join();
@@ -792,14 +795,19 @@ function details(at,u,html,units=unitsOf(at.side)){
   el.querySelector('.x').onclick=()=>{unpick();closeSheet();coach();};
   el.querySelector('.about').scrollTop=before??0;
   picked=null;showPick();mark();opened();$('#yard').inert=true;
+  dock(looks,th=>th.exhibit(u,units,[R.fleet(g),e]));
+}
+// The engine draws in the upper part of the sheet, once it has built what to show.
+function dock(looks,show,ready=()=>{}){
   if(docked?.looks===looks)return;
-  const mine=docked={looks};root.classList.add('docked');
+  const mine=docked={looks};root.classList.add('docked');root.classList.toggle('gifting',!$('#result').hidden);root.classList.toggle('showing',looks.startsWith('module'));
   const c=$('#space');c.classList.remove('ready');
   theatre().then(async th=>{
     if(docked!==mine)return;
     const c=$('#space');c.classList.add('dock');c.hidden=false;
     th.onframe=th.onpause=th.onfly=th.onsay=null;th.onlost=()=>{renew();closeSheet();};
-    if(await th.exhibit(u,units,[R.fleet(g),e])&&docked===mine){c.classList.add('ready');$('#sheet .view')?.classList.add('gone3d');}
+    const shown=await show(th);
+    if(shown&&docked===mine){ready(th,shown);c.classList.add('ready');$('#sheet .view')?.classList.add('gone3d');}
   }).catch(console.error);
 }
 // A canvas that has lost its context is of no use to the next battle.
@@ -839,6 +847,7 @@ function openShip(row,i){
   boosts(list,u);
   for(const m of mods){
     const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${better(m)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
+    press(r,()=>openModule(m,{back:()=>openShip(row,i)}));
     r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
     r.querySelector('.out').onclick=e=>{
       if(!R.loose(g,seat,m.id))return refuse(e.currentTarget,`Without it the fleet needs more than ${R.command(g)} command. Take a ship off first.`);
@@ -855,6 +864,52 @@ function openShip(row,i){
     el.querySelector('.off').onclick=()=>takeOff(row,i);
     el.querySelector('.move').onclick=()=>{closeSheet();chosen={seat:{row,i}};mark();coach();};
   }
+}
+// ---- looking at a module --------------------------------------------------
+// Held still, a module opens a card that says what it does and shows it doing
+// it. back is where it was opened from.
+function openModule({kind,level=1},{foe=false,back}={}){
+  const c=cards[kind],el=$('#sheet'),say=text=>foe?text.replace('the enemy flagship','your flagship').replace(/\bYour\b/,'Their'):text;
+  const [,lead,unit]=c.tag.match(/([+−]?)\{n\}(%?)/)??[,'',''];
+  let rungs='';
+  for(let l=1;l<=topLevel;l++){rungs+=`<li class="${l===level?'now':l<level?'had':''}" ${l===level?'aria-current="true"':''}><b>${lead}${amount(kind,l)}${unit}</b><small>Level ${l}</small></li>`;if(done(kind,l))break;}
+  // What is left of the battle behind the prizes makes room for it.
+  if(live){leave();$('#yard').hidden=false;draw();}
+  el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
+  el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
+    <div class="crown"><div><small>${foe?'Enemy module':'Module'}</small><h2>${c.name}${levelMark(level)}</h2></div><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p><p class="when">${c.tip}</p>
+    <h3>${c.gives}</h3><ol class="rungs">${rungs}</ol></div>`;
+  el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
+  picked=null;showPick();mark();opened();$('#yard').inert=true;
+  dock('module '+kind+level,th=>th.explain(kind,level),(th,d)=>{th.onframe=caption(d,$('#sheet .over3d'));});
+}
+// The bars, numbers and names over the ships in the scene.
+function caption(d,box){
+  const {marks}=d.record,tags=new Map(),names=new Map(),pops=new Map();let at=0,last=Infinity;
+  for(const u of d.units){
+    if(u.wing||d.net)continue;
+    const el=make(`<div class="tagbar ${u.side?'foe':'me'}" style="--w:${30+u.rank*9}px"><i class="field"></i><i class="hull"></i></div>`);tags.set(u,el);box.append(el);
+  }
+  for(const [u,text,cls] of d.labels){const el=make(`<span class="name ${cls}">${text}</span>`);names.set(u,el);box.append(el);}
+  return (t,w,eye)=>{
+    if(!box.isConnected)return;
+    const now=t-w.firstShot;
+    if(t<last){at=0;box.querySelectorAll('.dmg').forEach(x=>x.remove());for(const [u,el] of tags){el.hidden=false;bars(el,u,u.hp0,u.shieldMax);}}
+    last=t;
+    for(;at<marks.length&&marks[at].t<=now;at++){
+      const m=marks[at],{u}=m,el=tags.get(u);if(el){bars(el,u,m.hp,m.shield);if(m.dead)el.hidden=true;}
+      const text=m.miss?'dodged':m.soak?`−${m.soak}`:m.dmg?`−${m.dmg}`:m.mend?`+${m.mend}`:'';
+      if(!text||u.wing||now-m.t>.5||!project(u,eye,box))continue;
+      const n=pops.get(u)??0;pops.set(u,n+1);
+      const pop=make(`<span class="dmg ${m.mend||m.miss?'help':u.side?'onfoe':'onme'} ${m.soak?'soak':''} ${m.dmg>70?'big':''}">${text}</span>`);
+      pop.style.left=V.x+(n%2?20:-20)+'px';pop.style.top=V.y-(names.has(u)?38:14)+'px';box.append(pop);setTimeout(()=>pop.remove(),950);
+    }
+    for(const [list,up] of [[tags,0],[names,11]])for(const [u,el] of list){
+      const on=!(u.die<now)&&project(u,eye,box);el.style.opacity=on?u.ship.veils?.some(v=>t>v.from+.5&&t<v.until)?.35:1:0;
+      if(on)el.style.transform=`translate(${V.x}px,${V.y-up}px) translate(-50%,-100%)`;
+    }
+  };
 }
 // Taking a ship apart is for good, so it asks first.
 function askScrap(row,i){
@@ -901,6 +956,7 @@ function inspectFoe(at){
     <p class="stats">${icon('heart')}<b>${u.max}</b> ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>`:`${icon('hit')}<b>${s.dps}/s</b>`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}</p>${weakness(u)}
     <div class="fitted-list">${(u.spec.modules??[]).map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${fill(cards[m.kind].text,m.kind,m.level).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div>`);
   boosts($('#sheet .fitted-list'),u);
+  $('#sheet').querySelectorAll('.mod').forEach((b,i)=>press(b,()=>openModule(u.spec.modules[i],{foe:true,back:()=>inspectFoe(at)})));
 }
 
 // ---- the menu, the app and a new beginning --------------------------------
@@ -1218,10 +1274,10 @@ function ships(){
   });
 }
 const V={x:0,y:0};
-function project(u,eye){
+function project(u,eye,box=root){
   const s=u.wing?(u.squad.members.find(m=>m.die>stage3d.t)??u.squad.members[0]):u.ship;
   const p=s.pos.clone();p.y+=(u.wing?3:s.length*.2);p.project(eye);
-  const W=root.clientWidth,H=root.clientHeight;
+  const W=box.clientWidth,H=box.clientHeight;
   V.x=(p.x*.5+.5)*W;V.y=(-.5*p.y+.5)*H;
   return p.z<1&&V.x>-30&&V.x<W+30&&V.y>60&&V.y<H-40;
 }
@@ -1392,6 +1448,7 @@ async function gifts(){
       await wait(still?80:430);
       if(g.gifts)gifts();else home();
     };
+    if(cards[kind].type==='module')press(b,()=>{if(!three.classList.contains('taken'))openModule({kind,level});});
     three.append(b);
   }
 }
