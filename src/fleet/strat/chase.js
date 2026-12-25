@@ -35,7 +35,7 @@ const fights=['fight','boss','jam'];
 function scout(g){
   const t=g.strat;if(t.over)return;
   for(const {to} of ahead(t)){const p=placeOf(t,to),k=p.kind;if(!fights.includes(k)||p.foe)continue;
-    p.foe=k==='boss'?foe(g,13,'boss',{cap:.42,floor:.25}):k==='jam'?foe(g,g.battle,'elite',{cap:.62,floor:.4}):foe(g,g.battle,'fight',{cap:t.row?.75:.88,floor:.5});}
+    p.foe=k==='boss'?foe(g,13,'boss',{power:1.4}):k==='jam'?foe(g,g.battle,'elite',{cap:.62,floor:.4}):foe(g,g.battle,'fight',{cap:t.row?.75:.88,floor:.5});}
 }
 export const lead=t=>t.row-t.front;
 const loopOf=t=>t.loops.find(l=>l.from===t.row&&!l.done);
@@ -128,8 +128,8 @@ export function map(el,g,ui){
     let panel,go,second,off=false;
     if(t.caught){
       const s=rearguard(g);
-      panel=`<div class="ask">${face(t.caught)}<div><b>The armada is here</b>${chanceMark}<span>Win, and you are three jumps ahead again. Lose, and it is over.</span></div></div>`;
-      go='Fight';second=`${fleetButton(g)}${s?`<button class="stay">Leave the ${cards[s.kind].name.toLowerCase()} behind<small>two jumps ahead again</small></button>`:''}`;
+      panel=`<div class="ask">${face(t.caught)}<div><b>The armada is here</b>${chanceMark}<span>Win, and you are three jumps ahead again. Lose, and it is over.</span></div></div>${s?flat(`Or leave the ${cards[s.kind].name.toLowerCase()} behind: gone for good, but two jumps ahead again`):''}`;
+      go='Fight';second=`${fleetButton(g)}${s?`<button class="stay">Leave ship</button>`:''}`;
     }else if(!c){panel=`<div class="ask">${icon('fly')}<div><b>Where to?</b><span>${t.side?'Back to the main line.':loopOf(t)?'Straight on, or a detour that costs one jump of your lead.':'Straight on.'}</span></div></div>`;go='Tap a star';off=true;}
     else{
       const d=c.after-now;
@@ -139,7 +139,7 @@ export function map(el,g,ui){
       go=c.button;
     }
     frame(el,{title:'The Pursuit',line:`<b class="lead ${now<2?'bad':''}">Lead ${pips(now)}</b><b>${scrap}${g.scrap}</b>${stateOf(g)}`,cls:'chase',second:second??fleetButton(g),
-      map:`<svg viewBox="0 0 100 100" preserveAspectRatio="none">${paths.join('')}</svg>${shade}${nodes.join('')}<button class="here ${sel==='rest'?'on':''}" data-to="rest" style="left:${at[0]}%;top:${at[1]}%" aria-label="Your fleet. Rest here">${vessel('flagship')}<span>Rest</span></button>`,
+      map:`<svg viewBox="0 0 100 100" preserveAspectRatio="none">${paths.join('')}</svg>${shade}${nodes.join('')}<button class="here ${sel==='rest'?'on':''} ${at[0]>70?'left':''}" data-to="rest" style="left:${at[0]}%;top:${at[1]}%" aria-label="Your fleet. Rest here">${vessel('flagship')}<span>Rest</span></button>`,
       news:sel===null?told(t.news):'',panel,go,off});
     mending(el,g,ui,draw);ui.forget();const f2=t.caught??c?.foe;if(f2)ui.chance(f2,p=>mood(el.querySelector('.choice .chance'),p));
     for(const b of el.querySelectorAll('[data-to]'))b.onclick=()=>{

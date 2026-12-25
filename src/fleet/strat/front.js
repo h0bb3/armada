@@ -12,7 +12,7 @@ export const name='The Front',goal='Take the Citadel before they take Haven.';
 const spots=[[50,90],[21,76],[79,76],[50,63],[17,49],[83,49],[50,37],[21,24],[79,24],[50,10]];
 export const lanes=[[0,1],[0,2],[1,3],[2,3],[1,4],[2,5],[3,6],[4,7],[5,8],[6,7],[6,8],[7,9],[8,9]];
 export const home=0,capital=9;
-const build=1.2;
+const build=1.22;
 const names=['Haven','Kestrel','Mira','Orin','Halo','Tarn','Vesta','Rook','Sable','Citadel'];
 export const beside=i=>lanes.filter(l=>l.includes(i)).map(l=>l[0]===i?l[1]:l[0]);
 // What a system gives. pay is scrap a turn.
@@ -79,7 +79,7 @@ export function choose(g,c){const t=g.strat;t.pick=c.i;t.foe=c.foe??null;t.go=!!
 // The turn: what the fleet did, then the raids, then what the systems give.
 function turn(g,did){
   const t=g.strat,news=t.news=[],flash=t.flash={won:null,lost:[]};t.go=false;t.foe=null;
-  did(news,flash);
+  const sore=did(news,flash)??[];
   for(const r of [...t.raids]){
     if(--r.in>0)continue;
     t.raids.splice(t.raids.indexOf(r),1);
@@ -99,8 +99,8 @@ function turn(g,did){
     if(s.gift==='forge'&&s.held%2===0){const c=find(g);(flash.cards??=[]).push(c.id);news.push(['good',`${s.name} built: ${cards[c.kind].name}`]);}
     if(s.gift==='fort'&&!s.guard&&s.held>=3)s.guard=true;
   }
-  // They build as well, so waiting is never free.
-  for(const s of t.sys)if(s.foe)weaken(s.foe,build);for(const r of t.raids)weaken(r.foe,build);
+  // They build as well, so waiting is never free. Not where they were just beaten.
+  for(const s of t.sys)if(s.foe&&!sore.includes(s))weaken(s.foe,build);for(const r of t.raids)weaken(r.foe,build);
   t.turn++;scout(g);plan(g);
 }
 export function rest(g,i){turn(g,()=>{R.repairWhole(g);g.strat.fleet=i;});}
@@ -108,11 +108,11 @@ export function fought(g,won){
   const t=g.strat,i=t.pick,s=t.sys[i],raid=raidOn(t,i),out=[];
   turn(g,(news,flash)=>{
     if(!s.own){
-      if(won){Object.assign(s,{own:true,foe:null,held:0,guard:false});flash.won=i;t.fleet=i;out.push(gainLine(i===capital?'The Citadel is yours':`${s.name} is yours. ${gifts[s.gift].say(s)}`));if(i===capital)t.over='won';}
-      else{weaken(s.foe,.9);out.push(flat(`${s.name} holds, but their fleet is weaker now`));}
+      if(won){Object.assign(s,{own:true,foe:null,held:0,guard:s.gift==='fort'});flash.won=i;t.fleet=i;out.push(gainLine(i===capital?'The Citadel is yours':`${s.name} is yours. ${gifts[s.gift].say(s)}`));if(i===capital)t.over='won';}
+      else{weaken(s.foe,.9);out.push(flat(`${s.name} holds, but their fleet is weaker now`));return [s];}
     }else{
       t.fleet=i;
-      if(won){t.raids.splice(t.raids.indexOf(raid),1);for(const x of t.sys)if(x.foe)weaken(x.foe,.88);flash.won=i;out.push(gainLine(`${s.name} is safe, and their whole front is weaker`));}
+      if(won){t.raids.splice(t.raids.indexOf(raid),1);for(const x of t.sys)if(x.foe)weaken(x.foe,.96);flash.won=i;out.push(gainLine(`${s.name} is safe, and their whole front is weaker`));return t.sys;}
       else raid.in=1;
     }
   });

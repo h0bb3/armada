@@ -36,6 +36,8 @@ export function foe(g,n,kind='fight',{cap=.88,floor=.3,...rest}={}){
   const at=level=>odds(mine,R.met({...f,level}),24);
   let level=enemyFleet(n,undefined,f).flag.level;
   const p=at(level);
+  // Late fleets are many ships, too much for a small one however weak they are.
+  if(p<floor&&kind!=='boss'&&n>3&&at(level*.12)<floor)return foe(g,n===7?5:n-1,kind,{cap,floor,...rest});
   if(p>cap||p<floor){
     const want=p>cap?cap:floor;let a=p>cap?level:level*.12,b=p>cap?level*8:level;
     for(let i=0;i<6;i++){const m=Math.sqrt(a*b);if(at(m)>want)a=m;else b=m;}
@@ -75,7 +77,7 @@ export const fleetButton=(g,text='My fleet')=>{const n=waiting(g);return `<butto
 export function frame(el,{title,line,map,news='',panel,go,off=false,second='',cls=''}){
   el.innerHTML=`<header class="plan"><div><h2>${title}</h2><p>${line}</p></div><button class="menu x2 round" aria-label="My fleet and the menu">${icon('close')}</button></header>
     <div class="field ${cls}">${map}</div>
-    <footer>${news?`<div class="news" role="status">${news}</div>`:''}<div class="choice" aria-live="polite">${panel}</div><div class="both">${second}<button class="next" ${off?'disabled':''}>${go}</button></div></footer>`;
+    <footer><div class="choice" aria-live="polite">${panel}${news?`<div class="news" role="status">${news}</div>`:''}</div><div class="both">${second}<button class="next" ${off?'disabled':''}>${go}</button></div></footer>`;
 }
 export const told=list=>list.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('');
 // The end of a campaign, either way. The cards go on to the next one.

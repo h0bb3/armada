@@ -10,7 +10,7 @@ ORDER = {'a': ['.sys.hit', '.sys.open', '.sys.ours'], 'b': ['.star2.open.side', 
 def one(plan):
     log = []; t0 = time.time()
     with sync_playwright() as pw:
-        b = launch(pw); p = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=1, has_touch=True, is_mobile=True).new_page()
+        b = launch(pw); p = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True).new_page()
         p.on('pageerror', lambda e: log.append('ERROR '+str(e))); p.on('console', lambda m: log.append('CONSOLE '+m.text) if m.type == 'error' else None)
         p.goto(f'{url}?strat={plan}'); p.wait_for_selector('#map.strat footer', timeout=30000)
         shots = iter(range(99)); shot = lambda n: p.screenshot(path=out/f'{plan}{next(shots):02d}-{n}.png')

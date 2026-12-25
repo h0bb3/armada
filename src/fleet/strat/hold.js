@@ -35,7 +35,7 @@ export function begin(g=start(['armour'])){
   // How strong the others are is measured against the fleet of a first campaign,
   // split in two. A fleet that comes from an earlier one meets stronger ones.
   t.might=g.battle>4?strengthAt(g.battle)/strengthAt(4):1;
-  t.cells.forEach((c,i)=>{if(!c.own)c.foe=foe(g,4,i?'fight':'elite',{power:t.might*(!i?1.75:i===4||i===5?1.6:1.4),hull:i?guns:1,...flagOf(c.rival),plain:false});});
+  t.cells.forEach((c,i)=>{if(!c.own)c.foe=foe(g,4,i?'fight':'elite',{power:t.might*(!i?1.8:i===4||i===5?1.65:1.42),hull:i?guns:1,...flagOf(c.rival),plain:false});});
   plan(g);
   return g;
 }
@@ -62,7 +62,8 @@ export const income=t=>mine(t).reduce((n,i)=>n+worth(t.cells[i]),0);
 export const reachable=t=>t.cells.map((_,i)=>i).filter(i=>!t.cells[i].own&&beside(i).some(k=>t.cells[k].own));
 // How likely it is that somebody comes to this sector tonight.
 export const threat=(t,i)=>1-t.raids.reduce((p,r)=>p*(1-(r.at.find(a=>a[0]===i)?.[1]??0)),1);
-export const raidOn=(t,i)=>t.raids.filter(r=>r.at.some(a=>a[0]===i)).sort((a,b)=>b.at.find(x=>x[0]===i)[1]-a.at.find(x=>x[0]===i)[1])[0];
+export const raidsOn=(t,i)=>t.raids.flatMap(r=>r.at.filter(a=>a[0]===i).map(a=>({...r,p:a[1],name:rivals[r.rival].name}))).sort((a,b)=>b.p-a.p);
+export const raidOn=(t,i)=>raidsOn(t,i)[0];
 
 // Who will strike tonight, and where: at one of two sectors, more likely the
 // one that pays best.
@@ -73,29 +74,30 @@ function plan(g){
     const r=left.splice(Math.floor(Math.random()*left.length),1)[0];if(r===undefined)break;
     const near=mine(t).filter(i=>beside(i).some(k=>t.cells[k].rival===r&&!t.cells[k].own)),pool=(near.length?near:mine(t)).sort((a,b)=>worth(t.cells[b])*(.6+Math.random())-worth(t.cells[a])*(.6+Math.random())).slice(0,2);
     const at=pool.length>1?[[pool[0],.55],[pool[1],.45]]:[[pool[0],1]];
-    const f=foe(g,4,'fight',{power:t.might*1.3*1.13**(t.day-1),hull:guns,...flagOf(r),plain:true});
+    const f=foe(g,4,'fight',{power:t.might*1.35*1.14**(t.day-1),hull:guns,...flagOf(r),plain:true});
     t.raids.push({rival:r,at,foe:f});
   }
 }
 export function choices(g,i,from){
   const t=g.strat,c=t.cells[i],out={i,gain:[],loss:[]};
   if(c.own){
-    const p=threat(t,i),r=raidOn(t,i);
-    return {...out,kind:'own',title:c.name,foe:r?.foe,p,rival:r&&rivals[r.rival].name,ships:crew(g,i).length};
+    const p=threat(t,i),all=raidsOn(t,i),r=all[0];
+    return {...out,kind:'own',title:c.name,foe:r?.foe,p,all,rival:r?.name,ships:crew(g,i).length};
   }
   const near=reachable(t).includes(i)?mine(t).filter(k=>crew(g,k).length):[];
   if(!near.length)return {...out,kind:'far',title:c.name,text:'Take a sector next to it first.'};
   if(!near.includes(from))from=[...near].sort((a,b)=>crew(g,b).length-crew(g,a).length||(b===g.flagAt)-(a===g.flagAt))[0];
   Object.assign(out,{kind:'attack',title:`${c.name}, held by ${rivals[c.rival].name}`,near,from,foe:c.foe});
   out.gain.push(`+${c.pay} scrap every night. ${mine(t).length+1} of ${wanted} sectors`);
-  const r=raidOn(t,from);
-  if(r)out.loss.push(`Damage counts tonight: ${rivals[r.rival].name} may come to ${t.cells[from].name}`);
+  const r=raidsOn(t,from);
+  if(r.length)out.loss.push(`Damage counts tonight: ${r.map(x=>x.name).join(' and ')} may come to ${t.cells[from].name}`);
   else out.loss.push('The day is over after the battle');
   return out;
 }
 export function choose(g,c){const t=g.strat;take(g,c.from);Object.assign(t,{pick:c.i,from:c.from,foe:c.foe,go:true,look:false});}
-// The board of one sector, against the one who may come there.
-export function look(g,i){const t=g.strat,r=raidOn(t,i)??t.raids[0];take(g,i);t.foe=r?.foe??t.cells.find(c=>c.foe)?.foe??null;t.go=!!t.foe;t.look=true;}
+// The board of one sector, against the one it is about to attack (aim), or the
+// one who may come there.
+export function look(g,i,aim=null){const t=g.strat,r=raidOn(t,i)??t.raids[0];take(g,i);t.aim=aim;t.foe=t.cells[aim]?.foe??r?.foe??t.cells.find(c=>c.foe)?.foe??null;t.go=!!t.foe;t.look=true;}
 // Night falls. Where they come is settled now, and an empty sector just falls.
 export function dusk(g){
   const t=g.strat;t.news=[];t.flash={lost:[],won:[]};t.look=false;t.go=false;t.foe=null;t.night=[];
@@ -129,7 +131,9 @@ function dawn(g){
   const got=income(t);g.scrap+=got;t.news.push(['pay',`${scrap}+${got}`]);
   for(const i of mine(t))t.cells[i].held++;
   if(mine(t).length>=wanted)t.over='won';
-  for(const c of t.cells)if(c.foe)weaken(c.foe,1.14);
+  // They build, but not where they were just fought.
+  for(const [i,c] of t.cells.entries())if(c.foe&&i!==t.sore)weaken(c.foe,1.14);
+  delete t.sore;
   t.day++;if(!t.over)plan(g);
 }
 // Ready for the raid that comes now.
@@ -139,7 +143,7 @@ export function fought(g,won){
   if(t.night){
     const x=t.night.shift(),c=t.cells[x.i],who=rivals[x.rival].name;
     if(won){t.beaten++;t.flash.won.push(x.i);t.news.push(['good',`${c.name} held against ${who}`]);out.push(gainLine(`${c.name} is still yours, and pays ${pays(worth(c))} tonight`));for(const k of t.cells)if(k.foe&&k.rival===x.rival)weaken(k.foe,.93);}
-    else{fall(g,x);t.news.push(['bad',`${who} took ${c.name}`]);out.push(lossLine(`${who} takes ${c.name}: −${c.pay} scrap a night`),flat('Your ships got away'));}
+    else{const paid=worth(c);fall(g,x);t.news.push(['bad',`${who} took ${c.name}`]);out.push(lossLine(`${who} takes ${c.name}: −${paid} scrap a night`),flat('Your ships got away'));}
     step(g);
   }else{
     const c=t.cells[t.pick],who=rivals[c.rival].name;
@@ -147,7 +151,7 @@ export function fought(g,won){
       Object.assign(c,{own:true,held:0,foe:null});out.push(gainLine(`${c.name} is yours: +${c.pay} scrap a night`));
       // The ships go back to where they came from, as they are, before the night.
       g.posts[t.pick]=empty();out.push(flat(`Your ships are back at ${t.cells[t.from].name}. Send some here tomorrow`));
-    }else{weaken(c.foe,.9);out.push(flat(`${c.name} holds, but ${who} is weaker now`));}
+    }else{weaken(c.foe,.9);t.sore=t.pick;out.push(flat(`${c.name} holds, but ${who} is weaker now`));}
     t.dusk=true;
   }
   return `<div class="after">${out.join('')}</div>`;
@@ -165,14 +169,15 @@ export function back(g,now){
   t.news=[['pay',`${k} ${k===1?'night':'nights'} while you were away: ${scrap}+${g.scrap-had}`],...news.slice(-4)];
 }
 export const visited=()=>{};
-export const label=(g,e)=>{const t=g.strat;return t.look?`${t.cells[g.post].name}: ${e.name} may come`:t.night?`Raid on ${t.cells[t.pick].name}`:t.go?`Battle for ${t.cells[t.pick].name}`:name;};
+export const label=(g,e)=>{const t=g.strat;return t.look?t.cells[t.aim]?`From ${t.cells[g.post].name} to ${t.cells[t.aim].name}`:`${t.cells[g.post].name}: ${e.name} may come`:t.night?`Raid on ${t.cells[t.pick].name}`:t.go?`Battle for ${t.cells[t.pick].name}`:name;};
 export const act=g=>g.strat.look?'Done':g.strat.night?'Defend':'Attack';
 export const state=g=>`Night ${g.strat.day}`;
 
 // ---- the map --------------------------------------------------------------
 export function map(el,g,ui){
   const t=g.strat;
-  if(t.look){t.look=t.go=false;t.foe=null;}
+  let aim=null;
+  if(t.look){t.look=t.go=false;t.foe=null;aim=t.aim??null;t.from=g.post;}
   if(t.dusk){delete t.dusk;dusk(g);ui.save();}
   if(t.over){
     const keep=()=>{const n={...g};delete n.strat;R.repairWhole(n);for(const i of [1,2,3,4,5,6,0])if(g.posts[i])take(n,i);
@@ -181,15 +186,15 @@ export function map(el,g,ui){
     return ended(el,ui,{won:t.over==='won',title:t.over==='won'?'The sectors are yours':'Every sector is lost',
       text:t.over==='won'?`Five sectors held through night ${t.day-1}. You beat off ${t.beaten} ${t.beaten===1?'raid':'raids'}.`:'Your ships are scattered, but they are still yours.',next:k=>k?keep():begin()});
   }
-  let sel=t.go&&!t.night?t.pick:null,from=t.from;
+  let sel=t.go&&!t.night?t.pick:aim,from=t.from;
   const held=new Map();
   const draw=()=>{
     const c=sel===null||t.night?null:choices(g,sel,from),open=reachable(t);if(c?.from!==undefined)from=c.from;
     const cell=(s,i)=>{
-      const [x,y]=spots[i],own=s.own,r=!t.night&&own&&raidOn(t,i),p=r?r.at.find(a=>a[0]===i)[1]:0,list=own?crew(g,i).filter(k=>cards[k.kind].type==='ship'):[],n=own?crew(g,i).length:0,here=t.night?.[0]?.i===i;
-      return `<button class="hex ${own?'ours':open.includes(i)?'open':'far'} ${sel===i?'on':''} ${here?'hit':''} ${t.flash.lost?.includes(i)?'fell':''} ${t.flash.won?.includes(i)?'won':''} ${i?'':'core'}" data-i="${i}" style="left:${x}%;top:${y}%;--tint:${own?'#4f9dff':rivals[s.rival].tint}" aria-label="${s.name}, ${own?`yours, ${n} in it`:`held by ${rivals[s.rival].name}`}, ${worth(s)} scrap a night${r?`, ${rivals[r.rival].name} may come`:''}"><i class="tile"></i>
+      const [x,y]=spots[i],own=s.own,come=!t.night&&own?raidsOn(t,i):[],list=own?crew(g,i).filter(k=>cards[k.kind].type==='ship'):[],n=own?crew(g,i).length:0,here=t.night?.[0]?.i===i;
+      return `<button class="hex ${own?'ours':open.includes(i)?'open':'far'} ${sel===i?'on':''} ${here?'hit':''} ${t.flash.lost?.includes(i)?'fell':''} ${t.flash.won?.includes(i)?'won':''} ${i?'':'core'}" data-i="${i}" style="left:${x}%;top:${y}%;--tint:${own?'#4f9dff':rivals[s.rival].tint}" aria-label="${s.name}, ${own?`yours, ${n} in it`:`held by ${rivals[s.rival].name}`}, ${worth(s)} scrap a night${come.length?`, ${come.map(r=>r.name).join(' and ')} may come`:''}"><i class="tile"></i>
         <b>${s.name}</b><span class="yield">${scrap}${worth(s)}</span>
-        ${own?`<span class="crew">${g.flagAt===i?vessel('flagship'):''}${list.slice(0,g.flagAt===i?3:4).map(k=>vessel(k.kind,{hurt:k.hurt,id:k.id})).join('')}${n?'':'<em>Empty</em>'}</span>${r?`<span class="raid" style="--tint:${rivals[r.rival].tint}">${icon('hit')}${rivals[r.rival].name} ${Math.round(100*p)}%</span>`:''}`:`<span class="who">${rivals[s.rival].name}</span>`}</button>`;};
+        ${own?`<span class="crew">${g.flagAt===i?vessel('flagship'):''}${list.slice(0,g.flagAt===i?3:4).map(k=>vessel(k.kind,{hurt:k.hurt,id:k.id})).join('')}${n?'':'<em>Empty</em>'}</span>${come.map(r=>`<span class="raid" style="--tint:${rivals[r.rival].tint}">${icon('hit')}${r.name} ${Math.round(100*r.p)}%</span>`).join('')}`:`<span class="who">${rivals[s.rival].name}</span>`}</button>`;};
     let panel,go,second='',off=false,cls='';
     if(t.night){
       const x=t.night[0],who=rivals[x.rival].name;
@@ -200,7 +205,7 @@ export function map(el,g,ui){
       panel=`<div class="ask">${icon(r?'hit':'bed',r?'warn':'')}<div><b>${r?t.raids.length>1?`${t.raids.map(r=>rivals[r.rival].name).join(' and ')} strike tonight`:`${rivals[r.rival].name} strikes tonight`:'A quiet night'}</b><span>${t.raids.length>1?'The map says where, and how likely.':r?`At ${names.join(' or ')}. Move ships there, or attack first.`:'Nobody is near.'}</span></div></div>`;
       go=`End the day <small>${scrap}+${income(t)}</small>`;
     }else if(c.kind==='own'){
-      panel=`<div class="ask">${icon(c.p?'hit':'shield',c.p?'warn':'')}<div><b>${c.title}</b>${c.p&&c.ships?chanceMark:''}<span>${c.p?`${c.rival} comes here tonight with ${Math.round(100*c.p)}% chance.`:'No raid is on its way here.'}</span></div></div>
+      panel=`<div class="ask">${icon(c.p?'hit':'shield',c.p?'warn':'')}<div><b>${c.title}</b>${c.p&&c.ships?chanceMark:''}<span>${c.p?c.all.length>1?`${c.all.map(r=>`${r.name} ${Math.round(100*r.p)}%`).join(' and ')} tonight. The chance is against ${c.rival}.`:`${c.rival} comes here tonight with ${Math.round(100*c.p)}% chance.`:'No raid is on its way here.'}</span></div></div>
         ${c.ships?'':c.p?lossLine('Nobody is here. It falls if they come'):flat('Nobody is here')}<p class="plus">${icon('up')}<span>Pays ${pays(worth(t.cells[sel]))} a night, more every night you hold it</span></p>`;
       second=g.flagAt===sel?'':`<button class="flag">${icon('fly')}Send the flagship</button>`;go='Arrange ships';
     }else if(c.kind==='far'){panel=`<div class="ask">${icon('hit')}<div><b>${c.title}</b><span>${c.text}</span></div></div>`;go='Out of reach';off=true;}
@@ -218,9 +223,9 @@ export function map(el,g,ui){
     for(const b of el.querySelectorAll('.hex'))b.onclick=()=>{if(t.night)return;const i=+b.dataset.i;sel=sel===i?null:i;ui.sound('place');draw();};
     for(const b of el.querySelectorAll('.from button'))b.onclick=()=>{from=+b.dataset.from;draw();};
     const on=(q,h)=>{const b=el.querySelector(q);if(b)b.onclick=h;};
-    const arrange=i=>{look(g,i);ui.save();ui.leave();};
-    on('.x2',()=>{if(t.night)return ui.toast('First the raid.');arrange(c?.kind==='own'?sel:c?.from??g.post);});
-    on('.fleet',()=>arrange(c.from));
+    const arrange=(i,to)=>{look(g,i,to);ui.save();ui.leave();};
+    on('.x2',()=>{if(t.night)return ui.toast('First the raid.');arrange(c?.kind==='own'?sel:c?.from??g.post,c?.kind==='attack'?sel:null);});
+    on('.fleet',()=>arrange(c.from,sel));
     on('.flag',()=>{lead(g,sel);held.clear();ui.sound('power');ui.save();draw();});
     on('.quick',()=>{meet(g);ui.save();ui.settle();});
     on('.next',()=>{

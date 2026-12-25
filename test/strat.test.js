@@ -55,3 +55,17 @@ test('sectors: the fleet can be split, and no card is ever in two places',()=>{
 test('hours away are nights, and never more than eight',()=>{
   const g=C.begin();g.away=1e12;C.back(g,1e12+100*3.6e6);assert.ok(g.strat.day>1&&g.strat.day<=9);everyCard(g);
 });
+test('what is said to be weaker is weaker, and a new fort stands at once',()=>{
+  const g=A.begin(),t=g.strat,i=A.reachable(t).find(i=>i!==3),was=t.sys[i].foe.level;
+  A.choose(g,A.choices(g,i));A.fought(g,false);assert.ok(t.sys[i].foe.level<was);
+  const h=A.begin(),r=h.strat.raids[0];A.rest(h,0);
+  const before=h.strat.sys.map(s=>s.foe?.level);A.choose(h,A.choices(h,r.to));A.fought(h,true);
+  h.strat.sys.forEach((s,k)=>{if(before[k])assert.ok(s.foe.level<before[k]);});
+  const f=A.begin();A.choose(f,A.choices(f,3));A.fought(f,true);assert.equal(f.strat.sys[3].guard,f.strat.sys[3].gift==='fort');
+  const c=C.begin(),x=C.reachable(c.strat)[0],p=c.strat.cells[x].foe.level;
+  C.choose(c,C.choices(c,x));C.fought(c,false);for(let n=0;n<3;n++){delete c.strat.dusk;if(c.strat.day===1&&!c.strat.night)C.dusk(c);while(c.strat.night?.length){C.meet(c);C.fought(c,true);}}
+  assert.ok(c.strat.cells[x].foe.level<p);
+});
+test('sectors: the board shows the one who is about to be attacked, from the sector that was picked',()=>{
+  const g=C.begin(),t=g.strat,to=C.reachable(t)[0];C.look(g,2,to);assert.equal(t.foe,t.cells[to].foe);assert.equal(g.post,2);
+});
