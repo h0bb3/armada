@@ -427,9 +427,14 @@ def brain(width, height, b, errors):
     p.screenshot(path=f'review/fleet-brain-{width}-held.png'); tap('.own [data-seat=front][data-i="1"]'); assert count() == ['−2', '6/8'], count()
     assert '2 command free' in p.locator('#title').text_content(); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-brain-{width}.png')
     tap('#hand .t-ship'); tap('.own [data-seat=back][data-i="0"]'); assert count() == ['−2', '8/8']
-    # Now the fleet cannot do without it. An upgrade saves one more.
+    # Without it there is too much: that is said, the button waits, and nothing else is in the way. An upgrade saves one more.
     details(tap, '.own [data-seat=front][data-i="1"]'); assert p.locator('#sheet .takes b').inner_text() == '2' and p.locator('#sheet .takes s').inner_text() == '4'
-    p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-brain-{width}-ship.png'); tap('#sheet .out'); assert 'more than 8 command' in p.locator('#toast').text_content() and count() == ['−2', '8/8']
+    p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-brain-{width}-ship.png'); tap('#sheet .out'); assert count() == ['10/8'], count(); tap('#sheet .x')
+    red = lambda: p.evaluate("document.querySelector('#command').classList.contains('over')"); go = p.locator('#go')
+    assert red() and '2 command too much' in p.locator('#title').text_content() and go.get_attribute('aria-disabled') == 'true' and p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-brain-{width}-over.png')
+    tap('#go'); p.wait_for_timeout(200); assert '2 command too much' in p.locator('#toast').text_content() and p.locator('#jump').is_hidden() and p.locator('#yard').is_visible()
+    again(p); p.wait_for_selector('.own .ship'); assert count() == ['10/8'] and red(), 'it stands as it was left'
+    tap('#hand .t-module'); tap('.own [data-seat=front][data-i="1"]'); assert count() == ['−2', '8/8'] and not red() and go.get_attribute('aria-disabled') == 'false'; details(tap, '.own [data-seat=front][data-i="1"]')
     tap('#sheet .mod .up'); p.wait_for_timeout(100); assert count() == ['−3', '7/8'] and p.locator('#sheet .mod .up').is_disabled()
     again(p); p.wait_for_selector('.own .ship'); assert count() == ['−3', '7/8'], 'the same fleet after a reload'
     # Scrapping asks first, and a double tap is no yes.
@@ -476,11 +481,11 @@ def hand(width, height, b, errors):
     p.screenshot(path=f'review/fleet-hand-{width}-ask.png'); p.wait_for_timeout(600); tap('.keep'); assert own() == had and p.locator('.wreckit').count()
     reach('.wreckit'); tap('.wreckit'); p.wait_for_timeout(750); tap('.over'); p.wait_for_timeout(300)
     assert own() == [had[0]-1, had[1]+5] and sheet.is_hidden() and p.locator('#undo').is_hidden() and '+5 scrap' in p.locator('#toast').inner_text(); p.screenshot(path=f'review/fleet-hand-{width}-done.png')
-    # One without room says why, and the next tap opens it. It can be upgraded there as well.
-    q = card('battleship'); reach(q); tap(q); assert 'Needs' in p.locator('#toast').inner_text() and more.is_visible(); tap(q); assert 'Needs 4 command' in p.locator('.nogo').inner_text() and p.locator('.move').count() == 0
+    # One that takes more command than is left is held like the others, and its page says so. It can be upgraded there as well.
+    q = card('battleship'); reach(q); tap(q); assert more.is_visible() and p.locator('.own .can').count() == 7 and 'too much' in p.locator('.own .offer').first.inner_text(); p.screenshot(path=f'review/fleet-hand-{width}-dear.png')
+    tap('#more'); assert 'Needs 4 command' in p.locator('.nogo').inner_text() and p.locator('.move').count() == 1
     n = own(); tap('.acts .up'); p.wait_for_timeout(100); assert own()[1] < n[1] and p.locator('#sheet h2 .lv').inner_text() == '4'; tap('#sheet .x'); assert sheet.is_hidden()
-    # While such a card is held a ship can still be looked at.
-    q = card('battleship'); reach(q); tap(q); tap('.own [data-seat=front][data-i="1"]'); assert p.locator('.own .looked').count() == 1 and more.is_hidden(); tap('.own [data-seat=front][data-i="1"]'); assert 'Cruiser' in sheet.inner_text(); tap('#sheet .x')
+    tap('.own [data-seat=front][data-i="1"]'); assert p.locator('.own .looked').count() == 1 and more.is_hidden(); tap('.own [data-seat=front][data-i="1"]'); assert 'Cruiser' in sheet.inner_text(); tap('#sheet .x')
     # Holding still opens every ship at once, and letting go presses nothing.
     for q, name in ((card('fighters'), 'Fighter'), (card('battleship'), 'Battleship'), ('.own [data-seat=front][data-i="1"]', 'Cruiser'), ('.own [data-seat=flag]', 'Flagship'), ('.foe .ship', 'Enemy')):
         n = own(); reach(q); assert hold(q) and sheet.is_visible() and name.lower() in sheet.inner_text().lower(), q
@@ -563,9 +568,9 @@ def swap(width, height, b, errors):
     # With the keyboard, and back to the ship.
     p.locator(rail).focus(); p.keyboard.press('Enter'); p.locator(ship).focus(); p.keyboard.press('Enter'); p.wait_for_timeout(450); assert p.locator(full).is_visible(); p.keyboard.press('Escape')
     assert p.evaluate(f"document.activeElement===document.querySelector('{ship}')") and p.locator('.own .over').count() == 0
-    # Without the brain it would cost too much: that one cannot go.
+    # Without the brain it costs too much, and that is no reason to say no.
     p.evaluate("()=>{const g=fleetGame.state;g.best=9;fleetGame.state=g;fleetGame.sail()}"); had = fleet(); assert used() == 10, used()
-    drag(rail, ship); p.wait_for_timeout(450); q = p.locator('.swap .mod'); assert q.nth(0).is_disabled() and '10 command' in q.nth(0).text_content() and q.nth(1).is_enabled(); fits(p)
+    drag(rail, ship); p.wait_for_timeout(450); q = p.locator('.swap .mod'); assert q.nth(0).is_enabled() and q.nth(1).is_enabled(); fits(p)
     box = p.locator('.swap .panel').bounding_box(); assert box['y'] >= 0 and box['y']+box['height'] <= height+1, box; p.screenshot(path=f'review/fleet-swap-{width}.png')
     tap('.swap .mod:nth-child(2)'); p.wait_for_timeout(400); mods = lambda q='front', i=1: p.evaluate("([q,i])=>{const g=fleetGame.state,s=q==='flag'?g.flag:g[q][i];return s.modules.map(id=>g.cards.find(c=>c.id===id).kind)}", [q, i])
     assert mods() == ['brain', 'rail', 'repair'] and p.locator(f'#hand [data-id="{kind("armour")}"]').count() == 1 and p.locator(rail).count() == 0; p.screenshot(path=f'review/fleet-swap-{width}-done.png')
@@ -579,7 +584,21 @@ def swap(width, height, b, errors):
     had = fleet(); again(p); p.wait_for_selector('.own .ship'); assert fleet() == had
     # Where there is room it goes straight in, and wings take none.
     drag(f'#hand [data-id="{kind("flak")}"]', '.own [data-seat=front][data-i="0"]'); assert p.locator('#sheet').is_hidden() and mods('front', 0) == ['flak']; had = fleet()
-    drag('#hand .card.t-module', '.own [data-seat=wings]'); assert p.locator('#sheet').is_hidden() and fleet() == had; p.close()
+    drag('#hand .card.t-module', '.own [data-seat=wings]'); assert p.locator('#sheet').is_hidden() and fleet() == had
+    # One ship for another, with a battle brain and no command to spare: in one move, and the modules stay.
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.best=6;delete g.was;g.flag.modules=[];
+      g.front=[null,{id:add('battleship',3),modules:[add('rail'),add('armour'),add('brain')]},{id:add('battleship',2),modules:[]},null];g.back=[null,{id:add('cruiser'),modules:[]},null];g.wings=[null,null];add('battleship',6);add('destroyer',4);add('fighters');fleetGame.state=g;fleetGame.sail()}"""); p.wait_for_timeout(100)
+    level = lambda k='battleship', i=1: p.evaluate("([k,i])=>{const g=fleetGame.state,c=g.cards.find(c=>c.id===g.front[i]?.id);return [c.kind,c.level]}", ['', i]); hand = lambda n: f'#hand [data-id="{p.evaluate("([k,l])=>fleetGame.state.cards.find(c=>c.kind===k&&c.level===l).id", n)}"]'
+    six = hand(['battleship', 6]); assert used() == 8; drag(six, ship); assert level() == ['battleship', 6] and mods() == ['rail', 'armour', 'brain'] and used() == 8 and p.locator(hand(['battleship', 3])).count() == 1; assert 'back in your hand' in p.locator('#title').text_content()
+    p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-swap-{width}-traded.png'); tap('#undo'); assert level() == ['battleship', 3] and mods() == ['rail', 'armour', 'brain']
+    # By tapping, too. A place says what would be too much there.
+    tap(six); assert p.locator(ship+' .offer .over').count() == 0 and '4 too much' in p.locator('.own [data-seat=back][data-i="0"] .offer').text_content(); p.wait_for_timeout(100); p.screenshot(path=f'review/fleet-swap-{width}-places.png'); tap(ship); assert level() == ['battleship', 6]; tap('#undo')
+    # And from the page of the ship. A smaller one keeps the brain, and the rest goes to the hand.
+    details(tap, ship); p.wait_for_timeout(300); acts = p.evaluate("[...document.querySelectorAll('.acts button')].map(e=>[e.scrollWidth<=e.clientWidth+1,e.getBoundingClientRect().right<=innerWidth])"); assert len(acts) == 4 and all(a and b for a, b in acts), acts; p.screenshot(path=f'review/fleet-swap-{width}-page.png')
+    tap('.trade'); p.wait_for_timeout(450); assert p.locator('.ships .buy').count() == 2; p.screenshot(path=f'review/fleet-swap-{width}-replace.png'); fits(p); tap('.ships .buy:has(.card:has-text("Destroyer"))'); p.wait_for_timeout(300)
+    assert level() == ['destroyer', 4] and mods() == ['brain'] and p.locator('#hand .t-module').count() == 2 and '2 modules' in p.locator('#title').text_content(); tap('#undo'); assert mods() == ['rail', 'armour', 'brain']
+    # Over what there is: it may stand there, and it may not fight.
+    drag(six, '.own [data-seat=back][data-i="0"]'); assert used() == 12 and p.locator('#command.over').count() == 1 and p.locator('#go').get_attribute('aria-disabled') == 'true'; drag('.own [data-seat=front][data-i="2"]', '#deck'); assert used() == 8 and p.locator('#go').get_attribute('aria-disabled') == 'false'; p.close()
 
 
 def cloak(width, height, b, errors):

@@ -63,7 +63,7 @@ test('a broken save is mended',()=>{
   assert.equal(good,JSON.stringify(g),'a sound save is left alone');
   const ship=R.give(g,'cruiser');g.wings[0]={id:ship.id,modules:[]};g.front[3]={id:ship.id,modules:[ship.id]};g.back[2]={id:999,modules:[]};
   R.mend(g);
-  assert.equal(g.wings[0],null);assert.equal(g.back[2],null);assert.ok(R.used(g)<=R.command(g));
+  assert.equal(g.wings[0],null);assert.equal(g.back[2],null);assert.deepEqual(g.front[3],{id:ship.id,modules:[]},'too much command is not a fault in it');
   fight(R.fleet(g),R.enemy(g));
 });
 test('salvage grows with time and stops',()=>{
@@ -202,9 +202,10 @@ test('a battle brain makes its ship cost less command',()=>{
   g.front[1].modules=[];R.fit(g,brain.id,g.front[2]);assert.deepEqual(sum(),[6,2]);
   g.front[2].modules=[];R.fit(g,brain.id,g.flag);assert.deepEqual(sum(),[8,0]);
   g.flag.modules=[];R.fit(g,brain.id,g.front[1]);const e=R.give(g,'cruiser');R.place(g,e.id,'back',0);assert.deepEqual(sum(),[7,3]);
-  assert.equal(R.loose(g,g.front[1],brain.id),false);R.lift(g,'back',0);assert.equal(R.loose(g,g.front[1],brain.id),true);R.place(g,e.id,'back',0);
   // A saved fleet that only fits because of the brain is a sound one.
   const saved=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(saved))),saved);
+  // Without it there is too much for a battle, but the fleet stands as it was left.
+  g.front[1].modules=[];assert.equal(R.used(g),10);assert.equal(R.over(g),2);const loose=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(loose))),loose);
   // It is offered the first time there is a choice, and then like the others.
   assert.ok(R.rewards(g,4).picks[1].includes('brain'));g.seen.brain=true;
   assert.ok(Array.from({length:60},()=>R.rewards(g,5).picks[1].includes('brain')).some(x=>!x));
@@ -257,11 +258,24 @@ test('one module takes the place of another',()=>{
   const put=(kind,row,i)=>{R.place(g,R.give(g,kind).id,row,i);return g[row][i];},ship=put('cruiser','front',1),two=['brain','armour'].map(k=>R.give(g,k)),rail=R.give(g,'rail'),better=R.give(g,'brain',2);
   for(const c of two)R.fit(g,c.id,ship);put('battleship','front',2);put('cruiser','back',1);put('cruiser','back',0);
   assert.equal(R.used(g),8);assert.equal(R.free(g,ship),0);
-  assert.equal(R.swappable(g,ship,two[0].id,rail.id),false,'the fleet needs that brain');assert.ok(R.swappable(g,ship,two[1].id,rail.id));assert.ok(R.swappable(g,ship,two[0].id,better.id));
   R.remember(g);const was=JSON.stringify(ship);R.swap(g,ship,two[1].id,rail.id);
   assert.deepEqual(ship.modules,[two[0].id,rail.id]);assert.ok(R.hand(g).includes(two[1])&&!R.hand(g).includes(rail));assert.equal(R.used(g),8);
   R.undo(g);assert.equal(JSON.stringify(g.front[1]),was);assert.ok(R.hand(g).includes(rail));
-  assert.ok(R.swappable(g,g.flag,0,rail.id),'the flagship takes no command');
+  R.swap(g,g.front[1],two[0].id,better.id);assert.equal(R.over(g),0);R.swap(g,g.front[1],better.id,rail.id);assert.equal(R.over(g),2,'the brain made room for it');
+});
+test('one ship takes the place of another, with the modules it has slots for',()=>{
+  const g=R.fresh();g.best=g.battle=6; // 8 command
+  const put=(kind,row,i,...mods)=>{R.place(g,R.give(g,kind).id,row,i);const m=mods.map(k=>R.give(g,k).id);g[row][i].modules=m;return m;};
+  const [rail,armour,brain]=put('battleship','front',1,'rail','armour','brain'),old=g.front[1].id;put('battleship','front',2);put('cruiser','back',1);assert.equal(R.used(g),8);
+  const better=R.give(g,'battleship',5),small=R.give(g,'destroyer',3);R.remember(g);
+  // The same number of slots: everything stays, and so does the command.
+  assert.deepEqual(R.trade(g,better.id,'front',1),[old]);assert.deepEqual(g.front[1].modules,[rail,armour,brain]);assert.equal(R.used(g),8);
+  R.undo(g);assert.equal(g.front[1].id,old);assert.ok(R.hand(g).includes(better));
+  // Fewer slots: the brain stays, the others come along home.
+  assert.deepEqual(R.trade(g,small.id,'front',1),[old,rail,armour]);assert.deepEqual(g.front[1].modules,[brain]);assert.equal(R.used(g),6);
+  const ids=[...g.flag.modules,...R.all(g).flatMap(s=>[s.id,...s.modules]),...R.hand(g).map(c=>c.id)];assert.equal(new Set(ids).size,g.cards.length);assert.equal(ids.length,g.cards.length);
+  // An empty place, and one that has none.
+  assert.deepEqual(R.trade(g,better.id,'back',0),[]);assert.deepEqual(g.back[0].modules,[]);assert.equal(R.over(g),2);
 });
 // The cloak: who can see it, when it shows itself, and what it is good for.
 const line=(front,back=[],m=[])=>({family:0,hull:1,flag:{kind:'flagship',level:1,modules:m.map(kind=>({kind,level:1}))},

@@ -230,6 +230,8 @@ export function map(el,g,ui){
     on('.quick',()=>{meet(g);ui.save();ui.settle();});
     on('.next',()=>{
       if(t.night){meet(g);ui.save();return ui.fight();}
+      // Those who come at night meet the fleet as it stands.
+      if(!c&&R.over(g))return ui.toast(`${R.over(g)} command too much. Take a ship off first`);
       if(!c){dusk(g);ui.sound('power');ui.save();return map(el,g,ui);}
       if(c.kind==='own')return arrange(sel);
       choose(g,c);ui.save();ui.fight();

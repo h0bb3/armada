@@ -28,13 +28,11 @@ export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
 export const costOf=(g,seat)=>Math.max(0,fullCost(g,seat)-seat.modules.map(id=>card(g,id)).reduce((n,c)=>n+(c.kind==='brain'?amount('brain',c.level):0),0));
 export const used=g=>[...all(g),...posted(g)].reduce((n,s)=>n+costOf(g,s),0);
 export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
-// What the fleet would take with other modules on that ship. Without its brain
-// it may need more command than there is.
-export const usedWith=(g,seat,modules)=>seat===g.flag?used(g):used(g)-costOf(g,seat)+costOf(g,{...seat,modules});
-export const loose=(g,seat,id)=>usedWith(g,seat,seat.modules.filter(m=>m!==id))<=command(g);
+// While it is put together a fleet may take more command than there is. It
+// just cannot fight like that.
+export const over=g=>Math.max(0,used(g)-command(g));
 // One module for another, in the same slot.
 export const swapped=(seat,out,id)=>seat.modules.map(m=>m===out?id:m);
-export const swappable=(g,seat,out,id)=>usedWith(g,seat,swapped(seat,out,id))<=command(g);
 export function swap(g,seat,out,id){seat.modules=swapped(seat,out,id);}
 export function hand(g){
   const out=new Set([...g.flag.modules,...postedFlag(g),...[...all(g),...posted(g)].flatMap(s=>[s.id,...s.modules])]);
@@ -58,6 +56,16 @@ export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
 export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
 export function lift(g,row,i){g[row][i]=null;}
+// One ship for another in the same place. It takes over the modules it has
+// slots for, the battle brain before the rest. The others go to the hand with
+// the old ship. Returns what went there.
+export function trade(g,id,row,i){
+  const old=g[row][i];place(g,id,row,i);
+  if(!old)return [];
+  const brain=m=>card(g,m).kind==='brain',list=[...old.modules].sort((a,b)=>brain(b)-brain(a)).slice(0,cards[card(g,id).kind].slots??0);
+  g[row][i].modules=old.modules.filter(m=>list.includes(m));
+  return [old.id,...old.modules.filter(m=>!list.includes(m))];
+}
 // A ship taken apart for good, from its place or from the hand. It always pays
 // a little, and a part of what its level costs, but never as much as a new one.
 // What it carried goes to the hand.
@@ -256,13 +264,10 @@ export function mend(g){
   for(const s of posted(g)){known(s.id);s.modules.forEach(known);}postedFlag(g).forEach(known);
   if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
   modules(g.flag,flagSlots(g));
-  let left=command(g)-posted(g).reduce((n,s)=>n+costOf(g,s),0);
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
     const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
     if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){g[row][i]=null;continue;}
     modules(s,def.slots??0);
-    if(costOf(g,s)>left){g[row][i]=null;continue;}
-    left-=costOf(g,s);
   }
   if(g.foe&&!g.foe.at)delete g.foe;
   // The step back must be a fleet that the rules allow as well.
