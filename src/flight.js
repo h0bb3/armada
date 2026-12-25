@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {clamp,vec} from './world.js';
+import {styles} from './styles.js';
 
 // Free flight outside VR, with the conventions of common 3D editors and
 // games. Mouse, touch and gamepad all drive the same few variables.
@@ -8,8 +9,8 @@ const curve=x=>!Number.isFinite(x)||Math.abs(x)<.14?0:Math.sign(x)*((Math.abs(x)
 export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   const keys=new Set(),angles=new T.Euler(0,0,0,'YXZ'),pointers=new Map();
   const vel=vec(),intent=vec(),dir=vec(),slide=vec(),offset=vec();
-  let speed=49,joy=-1,jx=0,jy=0,boost=false,gx=0,gy=0,gz=0,fast=false,moved=0,tap=null,pinch=0,middle=null;
-  let ship=null,range=0,farthest=900,arrive=1,start=vec(),turned=new T.Quaternion(),world;
+  let speed=49,joy=-1,jx=0,jy=0,boost=false,gx=0,gy=0,gz=0,fast=false,moved=0,tapped=null,pinch=0,middle=null;
+  let ship=null,range=0,fit=0,room={left:0,right:0,top:0,bottom:0},farthest=900,arrive=1,start=vec(),turned=new T.Quaternion(),world;
   const rising=new Map();
   const held=code=>keys.has(code)?1:0;
   // A drag that started under the director carries on in free flight.
@@ -23,16 +24,21 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   function take(){angles.setFromQuaternion(eye.quaternion,'YXZ');angles.z=0;ship=null;}
   const live=u=>u.arrive<now&&now<Math.min(u.depart??Infinity,u.die+6);
   let now=0;
+  const aim=new T.Quaternion(),back=new T.Quaternion();
   // The ship under a point on the screen, or the one nearest to its middle.
   function find(x=0,y=0,wide=false){
     let best=null,least=Infinity;
     const tan=Math.tan(eye.fov*Math.PI/360);
     for(const u of world.ships){
       if(!live(u)||u.die<now)continue;
-      offset.copy(u.pos).project(eye);
-      if(offset.z>1||Math.abs(offset.x)>1.1||Math.abs(offset.y)>1.1)continue;
-      const far=eye.position.distanceTo(u.pos),size=Math.max(.07,u.length*.42/(far*tan));
-      const miss=Math.hypot((offset.x-x)*eye.aspect,offset.y-y)/size;
+      // The hull is long and thin, so look for the nearest place along it.
+      const far=eye.position.distanceTo(u.pos),size=Math.max(.07,u.length*.16/(far*tan));
+      let miss=Infinity;
+      for(let i=-2;i<=2;i++){
+        offset.set(i*.23*u.length,0,0).applyQuaternion(u.rot).add(u.pos).project(eye);
+        if(offset.z<1&&Math.abs(offset.x)<1.1&&Math.abs(offset.y)<1.1)miss=Math.min(miss,Math.hypot((offset.x-x)*eye.aspect,offset.y-y)/size);
+      }
+      if(miss===Infinity)continue;
       if(miss>1&&!wide)continue;
       const score=far*(.4+Math.min(miss,9));
       if(score<least){least=score;best=u;}
@@ -45,14 +51,25 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     release();ship=u;arrive=0;start.copy(eye.position).sub(u.pos);turned.copy(eye.quaternion);
     const l=start.length()||1;
     angles.set(clamp(-Math.asin(start.y/l),-1.2,1.2),Math.atan2(start.x,start.z),0);
-    farthest=900;range=clamp(l,u.length*.95+8,u.length*1.7+14);vel.setScalar(0);
+    fit=1;vel.setScalar(0);
     say('focus',u);
     return true;
   }
+  // How far away the whole hull fits in the part of the screen that is free,
+  // whichever way it is seen.
+  const side=vec(),half=vec();
+  function fitted(){
+    const L=ship.length,tan=Math.tan(eye.fov*Math.PI/360),span=(x,y,z)=>{
+      side.set(x,y,z).applyQuaternion(aim).applyQuaternion(back.copy(ship.rot).invert());
+      return Math.abs(side.x)*half.x+Math.abs(side.y)*half.y+Math.abs(side.z)*half.z;
+    };
+    half.set(.5,.17,styles[ship.f.family].half).multiplyScalar(L);
+    return Math.max(span(1,0,0)/(tan*eye.aspect*(1-room.left-room.right)),span(0,1,0)/(tan*(1-room.top-room.bottom)))/.88+span(0,0,1);
+  }
   const look=(dx,dy,k)=>{angles.y-=dx*k;angles.x=clamp(angles.x-dy*k,-1.555,1.555);};
   // To look at one ship and nothing else: from there, at that distance.
-  function orbit(u,far,yaw,pitch){release();ship=u;arrive=1;range=far;angles.set(-pitch,yaw,0);farthest=far*2.2;}
-  const zoom=k=>{range=clamp(range*k,ship.length*.55+5,farthest);};
+  function orbit(u,far,yaw,pitch){release();ship=u;arrive=1;fit=0;range=far;angles.set(-pitch,yaw,0);farthest=far*2.2;}
+  const zoom=k=>{if(fit)fit=clamp(fit*k,.35,3);else range=clamp(range*k,ship.length*.55+5,farthest);};
   function faster(k){speed=clamp(speed*k,least,most);say('speed',Math.round(speed));}
 
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -61,6 +78,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     if(e.button>2)return;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);
     moved=pointers.size>1?99:0;pinch=0;middle=null;
+    // What is under the finger now. By the time it lifts the view may have cut.
+    tapped=world&&moved<9?find(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2):null;
   });
   canvas.addEventListener('pointermove',e=>{
     const p=pointers.get(e.pointerId);
@@ -86,12 +105,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   });
   canvas.addEventListener('pointerup',e=>{
     if(!pointers.has(e.pointerId)||moved>9||e.button)return;
-    // Two quick taps on the same spot.
-    const at=performance.now();
-    if(tap&&at-tap.at<380&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<32){
-      tap=null;
-      focus(find(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2));
-    }else tap={at,x:e.clientX,y:e.clientY};
+    actions.tap?.(tapped);
   });
   canvas.addEventListener('lostpointercapture',e=>{pointers.delete(e.pointerId);pinch=0;middle=null;});
   canvas.addEventListener('wheel',e=>{
@@ -163,12 +177,14 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     if(ship){if(g.buttons[12]?.pressed)zoom(1-dt);if(g.buttons[13]?.pressed)zoom(1+dt);}
     else{if(hit(12))faster(1.4);if(hit(13))faster(1/1.4);}
   }
-  const aim=new T.Quaternion();
   function fly(dt){
     aim.setFromEuler(angles);
     if(ship&&!live(ship))leave();
     if(ship){
-      offset.set(0,0,range).applyQuaternion(aim);
+      if(fit)range=fitted()*fit;
+      // In the middle of what is free, not of the screen.
+      const tan=Math.tan(eye.fov*Math.PI/360)*range;
+      offset.set((room.right-room.left)*tan*eye.aspect,(room.top-room.bottom)*tan,range).applyQuaternion(aim);
       if(arrive<1){
         // Glide to the new view instead of cutting to it.
         arrive=Math.min(1,arrive+dt/.9);
@@ -188,7 +204,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     vel.lerp(intent,1-Math.exp(-7*dt));
     eye.position.addScaledVector(vel,dt).clampLength(0,1650);
   }
-  return {clear,take,leave,key,up:e=>keys.delete(e.code),pad,fly,focus,orbit,find,angles,
+  return {clear,take,leave,key,set room(v){room=v;},up:e=>keys.delete(e.code),pad,fly,focus,orbit,find,angles,
     get dragging(){return pointers.size>0;},
     get ship(){return ship;},get speed(){return speed;},
     time(t){now=t;},battle(w){world=w;ship=null;now=0;}};

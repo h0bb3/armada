@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet/combat.js';
 import {cards,campaign,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
+import {watch} from '../src/fleet/watch.js';
 import {stage,openAt} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
 
@@ -180,4 +181,52 @@ test('the enemy keeps up with a fleet that would walk over it, once for each bat
     g.flag.level++;assert.deepEqual(R.enemy(g),foe);g.flag.level--;
   }
   g.foe={n:13,level:'x'};R.mend(g);assert.equal(g.foe,undefined);
+});
+
+test('a battle brain makes its ship cost less command',()=>{
+  const g=R.fresh();g.best=g.battle=4; // 8 command
+  const [b,c,d]=['battleship','cruiser','cruiser'].map(k=>R.give(g,k)),brain=R.give(g,'brain'),sum=()=>[R.used(g),R.saved(g)];
+  R.place(g,b.id,'front',1);R.place(g,c.id,'front',2);R.place(g,d.id,'back',1);assert.deepEqual(sum(),[8,0]);
+  assert.ok(!R.affordable(g,'cruiser'));R.fit(g,brain.id,g.front[1]);assert.deepEqual(sum(),[6,2]);assert.ok(R.affordable(g,'cruiser'));
+  brain.level=2;assert.deepEqual(sum(),[5,3]);assert.equal(R.price(g,brain),Infinity,'one step up is all');
+  // Never less than nothing, and nothing on the flagship.
+  g.front[1].modules=[];R.fit(g,brain.id,g.front[2]);assert.deepEqual(sum(),[6,2]);
+  g.front[2].modules=[];R.fit(g,brain.id,g.flag);assert.deepEqual(sum(),[8,0]);
+  g.flag.modules=[];R.fit(g,brain.id,g.front[1]);const e=R.give(g,'cruiser');R.place(g,e.id,'back',0);assert.deepEqual(sum(),[7,3]);
+  assert.equal(R.loose(g,g.front[1],brain.id),false);R.lift(g,'back',0);assert.equal(R.loose(g,g.front[1],brain.id),true);R.place(g,e.id,'back',0);
+  // A saved fleet that only fits because of the brain is a sound one.
+  const saved=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(saved))),saved);
+  // It is offered the first time there is a choice, and then like the others.
+  assert.ok(R.rewards(g,4).picks[1].includes('brain'));g.seen.brain=true;
+  assert.ok(Array.from({length:60},()=>R.rewards(g,5).picks[1].includes('brain')).some(x=>!x));
+});
+test('a scrapped ship is gone, pays a part of its upgrades and leaves its modules',()=>{
+  const g=R.fresh();g.best=g.battle=8;g.scrap=5;
+  const c=R.give(g,'cruiser'),m=R.give(g,'shield',2),n=g.cards.length;c.level=3; // 10 and 18 scrap
+  R.place(g,c.id,'front',1);R.remember(g);R.fit(g,m.id,g.front[1]);
+  assert.equal(R.dismantle(g,'front',1),11);assert.equal(g.scrap,16);assert.equal(g.cards.length,n-1);assert.equal(g.front[1],null);
+  assert.ok(R.hand(g).includes(m));assert.equal(R.undo(g),false,'no way back to a ship that is gone');
+  assert.equal(R.worth({kind:'destroyer',level:1}),0);
+  const all=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(all))),all);
+});
+test('what a ship is said to do is what the record says',()=>{
+  const waits=new Set(),seen=new Set();
+  for(let k=0;k<12;k++){
+    const g=player(6+k),r=fight(R.fleet(g),enemyFleet(6+k),{log:true});
+    for(const u of r.units.filter(u=>!u.wing)){
+      const see=watch(r,u);
+      for(let t=-3;t<r.t+3;t+=.37){
+        const s=see(t),{doing:d}=s;assert.ok(d.text,u.kind);seen.add(d.text);
+        assert.ok(s.hp>=0&&s.hp<=1.001&&(s.shield===null||s.shield>=0&&s.shield<=1.001));
+        if(t>=u.die){assert.equal(d.text,u.side?'Destroyed':'Knocked out');assert.equal(s.hp,0);assert.ok(s.boosts.every(b=>!b.on));continue;}
+        assert.ok(!(d.wait<=0)&&!Number.isNaN(d.wait));if(d.part!==undefined)assert.ok(d.part>=0&&d.part<=1.001,`${d.text} ${d.part}`);
+        // A countdown with a target ends with that very shot.
+        if(d.wait&&d.to&&!u.weld){assert.ok(r.events.some(e=>e.u===u&&e.to===d.to&&Math.abs(e.t-t-d.wait)<1e-6));waits.add(d.text);}
+        const shield=s.boosts.find(b=>b.kind==='shield'),got=u.in.filter(l=>l.kind==='shield'&&l.from.die>t).reduce((n,l)=>n+l.n,0);
+        if(got)assert.equal(shield.n,got);
+        assert.equal(!!s.boosts.find(b=>b.kind==='cover'&&b.on&&b.n),u.in.some(l=>l.kind==='cover'&&l.wall.some(v=>v.die>t)));
+      }
+    }
+  }
+  assert.ok(waits.size>3&&seen.has('Firing guns'),[...seen].join());
 });

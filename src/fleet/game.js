@@ -1,6 +1,7 @@
 import {cards,campaign,amount,fill,shipStats,topLevel,done,upgradeCost,wrecked,weak} from './cards.js';
 import {fight,odds,wins,muster,strength,matchups} from './combat.js';
 import * as R from './rules.js';
+import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
@@ -57,7 +58,7 @@ root.innerHTML=`
     <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span>${icon('more')}</div><div id="why"></div></button>
     <div class="zone own"><div class="row front" data-row="front"></div><div class="row back" data-row="back"></div><div class="row flag" data-row="flag"></div></div>
   </section>
-  <section id="deck"><div class="bar"><span id="title"></span><button id="undo" class="round" hidden></button><span id="command">${star}<b></b></span></div><div id="hand"></div></section>
+  <section id="deck"><div class="bar"><span id="title"></span><button id="undo" class="round" hidden></button><span id="command"><em hidden></em>${star}<b></b></span></div><div id="hand"></div></section>
   <footer><button id="mend" hidden></button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
@@ -70,6 +71,7 @@ root.innerHTML=`
   <div id="tags"></div><div id="news"></div>
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
   <div id="reel" hidden><div class="falls"></div><input type="range" min="0" step=".1" aria-label="Time in the battle"><output></output></div>
+  <div id="focus" hidden></div>
   <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="mute" class="round"></button><button id="fast">1×</button><button id="skip">Skip</button><button id="done" hidden>Done</button></div>
 </div>
 <div id="jump" hidden><canvas></canvas><div><small></small><b></b><div class="load"><i></i></div></div></div>
@@ -145,7 +147,7 @@ function drawOwn(){
 const place=u=>(u.wing?'wings':u.row)+u.n;
 const nameOf=u=>cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
-const linkIcon={shield:'shield',medic:'wrench',repair:'repair',cover:'cover',hangar:'hangar'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
+const linkIcon={shield:'shield',medic:'wrench',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
 // Everything of one kind that a ship gets.
 const total=(u,kind)=>u.in.filter(l=>l.kind===kind).reduce((n,l)=>n+l.n,0);
@@ -200,6 +202,7 @@ function offer(what,row,i){
     const n=kind=>u.out.filter(l=>l.kind===kind).length,kind=what.card.kind;
     if((kind==='shield'||kind==='repair')&&n(kind))out.push([kind,`helps ${n(kind)} more`]);
     if(kind==='hangar'&&n(kind))out.push([kind,`boosts ${n(kind)}`]);
+    if(kind==='brain'){const less=row==='flag'?0:Math.min(amount(kind,what.card.level),R.costOf(g,g[row][i]));out.push([less?kind:'',less?`−${less}${star}`:'Costs no command']);}
     return out;
   }
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
@@ -411,7 +414,7 @@ function cardFace(kind,level,{n=1,isNew=false,big=false,hurt=0}={}){
   const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level);
   const picture=c.type==='ship'?portrait(kind,'card',hurt):art(`m-${kind}`);
   return `<span class="pic t-${c.type}" style="background-image:url(${picture})"></span>
-    ${c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>`}
+    ${c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${isNew?'<span class="new">new</span>':hurt?`<span class="new worn">${state(hurt)}</span>`:''}
     <span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>`:''}`;
@@ -434,9 +437,10 @@ function drawTop(){
   $('#purse b').textContent=g.scrap;
   $('#mute').innerHTML=icon(g.sound?'sound':'mute');$('#mute').setAttribute('aria-label',g.sound?'Sound on':'Sound off');
   drawInstall();
-  const c=$('#command b'),v=`${R.used(g)}/${R.command(g)}`;
+  const c=$('#command b'),less=$('#command em'),v=`${R.used(g)}/${R.command(g)}`,saved=R.saved(g);
   if(c.textContent!==v){c.textContent=v;pop($('#command'));}
-  $('#command').setAttribute('aria-label',`Command ${v}`);
+  less.hidden=!saved;less.innerHTML=`${icon('brain')}−${saved}`;
+  $('#command').setAttribute('aria-label',`Command ${v}${saved?`, ${saved} saved by battle brains`:''}`);
 }
 // The ship to place next, and the one without which there is no battle. The
 // button, the win chance, the hint and the attack itself all ask here.
@@ -524,7 +528,7 @@ function takes(what,row,i){
     const c=what.card,def=cards[c.kind];
     if(def.type==='module')return !!seat&&row!=='wings'&&R.free(g,seat)>0;
     if(!R.rowsFor(c.kind).includes(row))return false;
-    const old=seat?cards[R.card(g,seat.id).kind].cost:0;
+    const old=seat?R.costOf(g,seat):0;
     return R.used(g)-old+def.cost<=R.command(g);
   }
   if(row==='flag')return false;
@@ -534,6 +538,7 @@ function apply(what,row,i,from){
   if(busy||!takes(what,row,i)){chosen=null;change();return;}
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   remember();
+  const had=R.used(g);
   if(what.card){
     const c=what.card;fresh.delete(c.id);
     const f=from??root.querySelector(`#hand [data-id="${c.id}"]`)?.getBoundingClientRect();
@@ -545,6 +550,7 @@ function apply(what,row,i,from){
     chosen=null;sound('place');
   }
   change(what.card&&cards[what.card.kind].type==='module'?'':row,i);
+  if(what.card?.kind==='brain'){const less=had-R.used(g);reason=less?`Battle brain: ${less} command free for more ships`:'It costs no command here, so the brain saves nothing';mark();}
   const now=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   now.classList.add(what.card&&cards[what.card.kind].type==='module'?'fitted':'landed');
 }
@@ -711,10 +717,10 @@ const upButton=(kind,level)=>done(kind,level)?'<button class="up" disabled>Max</
 const better=m=>m.level<topLevel&&amount(m.kind,m.level+1)>amount(m.kind,m.level)&&m.kind!=='flak'?` <i>${amount(m.kind,m.level)} → ${amount(m.kind,m.level+1)}</i>`:'';
 function openShip(row,i){
   const seat=seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
-  const mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=level<topLevel&&shipStats(kind,level+1);
   const u=unitAt({side:0,row,i}),el=$('#sheet');
   details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>
-    <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}</p>
+    <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${row==='flag'?'':'<button class="move">Move</button><button class="off">Take off</button>'}</div>
     <div class="fitted-list"></div>`);
@@ -727,16 +733,36 @@ function openShip(row,i){
   for(const m of mods){
     const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${better(m)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
     r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
-    r.querySelector('.out').onclick=()=>{remember();seat.modules.splice(seat.modules.indexOf(m.id),1);recent=new Set([m.id]);change();openShip(row,i);};
+    r.querySelector('.out').onclick=e=>{
+      if(!R.loose(g,seat,m.id))return refuse(e.currentTarget,`Without it the fleet needs more than ${R.command(g)} command. Take a ship off first.`);
+      remember();seat.modules.splice(seat.modules.indexOf(m.id),1);recent=new Set([m.id]);change();openShip(row,i);};
     list.append(r);
   }
   const spare=R.free(g,seat);
   if(row!=='wings'&&spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
   el.querySelector('.acts .up').onclick=e=>raise(e.currentTarget,c??g.flag,row,i);
   if(row!=='flag'){
+    list.append(make(`<button class="wreckit">${icon('scrapping')}Scrap this ${def.type}</button>`));
+    el.querySelector('.wreckit').onclick=()=>askScrap(row,i);
     el.querySelector('.off').onclick=()=>takeOff(row,i);
     el.querySelector('.move').onclick=()=>{closeSheet();chosen={seat:{row,i}};mark();coach();};
   }
+}
+// Taking a ship apart is for good, so it asks first.
+function askScrap(row,i){
+  const seat=g[row][i],c=R.card(g,seat.id),got=R.worth(c),n=seat.modules.length,name=cards[c.kind].name.toLowerCase(),about=$('#sheet .about');
+  about.innerHTML=`<h2>Scrap the ${name}?</h2><p>It leaves your collection for good.${n?` Its ${n>1?`${n} modules go`:'module goes'} back to your hand.`:''}</p>
+    <p class="gain">${scrap}<b>+${got}</b> scrap ${got?'<small>40% of what its upgrades cost</small>':'<small>It was never upgraded</small>'}</p>
+    <div class="acts"><button class="keep">Keep it</button><button class="over">Scrap it</button></div>`;
+  about.scrollTop=0;
+  about.querySelector('.keep').onclick=()=>openShip(row,i);about.querySelector('.keep').focus({preventScroll:true});
+  // It comes up under the finger that asked for it.
+  const over=about.querySelector('.over');over.disabled=true;setTimeout(()=>{over.disabled=false;},650);
+  over.onclick=()=>{
+    recent=new Set(seat.modules);marks=null;R.dismantle(g,row,i);
+    sound('power');$('#hand').scrollLeft=0;closeSheet();change();pop($('#purse'));
+    toast(`${cards[c.kind].name} scrapped${got?`. +${got} scrap`:''}.`);
+  };
 }
 const purse=()=>$('#sheet .purse')??$('#purse');
 // What it gets from the others, and what it gives them.
@@ -945,10 +971,57 @@ function held(on){
 }
 function flown(on){
   const b=$('#fly');b.innerHTML=icon(on?'camera':'fly')+(on?'Auto':'Fly');b.setAttribute('aria-label',on?'Back to the automatic camera':'Fly the camera yourself');
-  b.classList.toggle('on',on);$('#hud').classList.toggle('free',on);$('#steer').hidden=!on||!touch;
-  if(on&&!g.seen.fly){g.seen.fly=true;save();toast(touch?'Drag to look, stick to fly. Double-tap a ship to follow it.':'Drag to look, W A S D to fly, Q and E for down and up. Double-click a ship to follow it.');}
+  b.classList.toggle('on',on);$('#hud').classList.toggle('free',on);if(!on)unfollow();steering();
+  // Not when it was a tap on a ship that took the camera.
+  if(on&&!g.seen.fly)setTimeout(()=>{if(g.seen.fly||watched||!stage3d?.free||!fighting())return;g.seen.fly=true;save();toast(touch?'Drag to look, stick to fly. Tap a ship to follow it.':'Drag to look, W A S D to fly, Q and E for down and up. Click a ship to follow it.');},60);
 }
-function following(what,x){toast(what==='speed'?`Speed ${x}`:`Following ${x.f.side?'enemy':'your'} ${cards[x.unit.kind].name.toLowerCase()}`);}
+const steering=()=>{$('#steer').hidden=!stage3d?.free||!touch||!!watched;};
+function following(what,x){if(what==='speed')toast(`Speed ${x}`);else follow(x);}
+// ---- one ship up close ----------------------------------------------------
+// The camera holds on to a ship and a small panel says what it is doing. It is
+// all read from the record, so it also holds in the pause and in the replay.
+let watched=null;
+const pct=x=>x>0?Math.max(1,Math.round(100*x)):0;
+function follow(ship){
+  const u=ship.unit,el=$('#focus'),see=watch(live.record,u);
+  watched?.mark.remove();
+  watched={ship,u,see,due:0,mark:make(`<i class="mark ${u.side?'foe':'me'}"></i>`)};$('#tags').append(watched.mark);
+  if(!g.seen.follow){g.seen.follow=true;save();}
+  hush();
+  const row=cls=>`<p class="act ${cls}"><span></span><em></em><i></i></p>`,meter=(cls,name)=>`<div class="${cls}">${icon(name)}<div><i></i></div><b></b></div>`;
+  el.setAttribute('role','group');el.setAttribute('aria-label',`${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}`);
+  el.className=u.side?'foe':'me';
+  el.innerHTML=`<p class="who"><b>${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()}</b><span></span></p><div class="meters">${u.shieldMax?meter('sh','shield'):''}${meter('hu','heart')}</div>${row('main')}${see(0).care?row('care'):''}<p class="chips"></p>`;
+  el.hidden=false;readout();steering();room();
+}
+function unfollow(){if(!watched)return;watched.mark.remove();watched=null;$('#focus').hidden=true;if(live)steering();}
+// The part of the screen that the ship may fill: under the bars, and above the
+// panel, or beside it on a phone on its side.
+function room(){
+  if(!watched)return;
+  const W=root.clientWidth,H=root.clientHeight,p=$('#focus').getBoundingClientRect(),top=$('.sides').getBoundingClientRect().bottom+6;
+  stage3d.pilot.room=p.right<W*.6?{left:(p.right+8)/W,right:0,top:top/H,bottom:(H-$('.tools').getBoundingClientRect().top+6)/H}:{left:0,right:0,top:top/H,bottom:(H-p.top+8)/H};
+}
+const put=(el,html)=>{if(el._html!==html)el.innerHTML=el._html=html;};
+function chip({kind,n,gives,on}){
+  const s=gives>1?'s':'',to={shield:'shields',repair:'repairs',medic:'mends',cover:'covers',hangar:'boosts'}[kind];
+  const text=[n?kind==='medic'?'repair ship':linkGain({kind,to:watched.u,n}):'',gives?`${to} ${gives} ${kind==='hangar'?'wing':'ship'}${s}`:''].filter(Boolean).join(', ');
+  return `<span class="${kind} ${on?'':'off'}">${icon(linkIcon[kind])}${text}</span>`;
+}
+function readout(){
+  const el=$('#focus'),now=watched.see(stage3d.t-live.w.firstShot),foe=v=>v.side!==watched.u.side;
+  const meter=(cls,x)=>{const m=el.querySelector('.'+cls);if(!m)return;m.style.setProperty('--v',x);put(m.querySelector('b'),pct(x)+'%');};
+  meter('sh',now.shield);meter('hu',now.hp);
+  const to=now.doing.to;
+  put(el.querySelector('.who span'),to?`${icon(foe(to)?'hit':'wrench')}<u class="${to.side?'foe':'me'}">${nameOf(to)}</u>`:'');
+  const line=(cls,x)=>{
+    const p=el.querySelector('.'+cls);if(!p)return;
+    put(p.querySelector('span'),x?.text??'');put(p.querySelector('em'),x?.wait!==undefined?x.wait.toFixed(1)+' s':x?.rate?`+${x.rate}/s`:'');
+    p.style.setProperty('--v',x?.part??0);p.classList.toggle('idle',!!x?.idle);
+  };
+  line('main',now.doing);line('care',now.care);
+  put(el.querySelector('.chips'),now.boosts.map(chip).join(''));
+}
 // ---- the battle once more --------------------------------------------------
 // From the result back into the same battle: any time, any camera.
 const lasts=w=>w.finale+9;
@@ -987,6 +1060,7 @@ $('#done').onclick=()=>{
 };
 // The outcome stays on the bars.
 function finish(){
+  unfollow();
   live.done=true;live.replay=false;
   for(const f of live.flags)bars(f.el,f.u,f.u.hp,f.u.shield);
   for(const u of live.record.units)if(u.hp<=0){u.gone=true;const tag=live.tags.get(u);if(tag)tag.el.hidden=true;}
@@ -1002,7 +1076,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(!e.repeat&&e.code==='KeyC')stage3d.fly(!stage3d.free);
-  if(!e.repeat&&e.code==='Escape'){if(stage3d.pilot.ship)stage3d.pilot.leave();else stage3d.fly(false);}
+  if(!e.repeat&&e.code==='Escape'){stage3d.fly(false);}
   stage3d.pilot.key(e);
 });
 addEventListener('keyup',e=>stage3d?.pilot.up(e));
@@ -1075,18 +1149,28 @@ function frame(t,w,eye){
     if(on)tag.el.style.transform=`translate(${V.x}px,${V.y}px) translate(-50%,-100%)`;
   }
   $('#tags').classList.toggle('close',!wide);
+  if(watched){
+    const {ship}=watched,now=performance.now();
+    // When it is gone, or not there yet, the camera goes on by itself. The
+    // keys that fly let go of the ship too.
+    if(t>ship.die+4.5||t<=ship.arrive)stage3d.fly(false);
+    else if(!stage3d.pilot.ship)unfollow();
+    else if(now>watched.due){watched.due=now+90;readout();}
+    // Which one it is, when others lie close.
+    if(watched){const m=watched.mark,on=project(watched.u,eye);m.style.opacity=on?1:0;m.style.transform=`translate(${V.x}px,${V.y-10}px)`;}
+  }else if(!g.seen.follow&&!live.hinted&&!live.replay&&t>w.firstShot+2.5&&stage3d.mode==='line'){live.hinted=true;toast(`${touch?'Tap':'Click'} a ship to follow it`);}
   if(live.replay)return;
   if(t>=w.finale)book(live.record);
   if(t>w.finale+(live.skipped?3.6:4.6)){live.done=true;settle(live.record,live.e);}
 }
 function skip(){
   if(!live||live.done||live.replay)return;
-  stage3d.hold(false);
+  stage3d.hold(false);if(watched)stage3d.fly(false);
   const w=live.w,t=stage3d.t,to=w.finale-1.6;
   if(t<to-1){live.jumping=true;live.skipped=true;stage3d.seek(to);pop($('#skip'));}
   else{live.done=true;settle(live.record,live.e);}
 }
-function leave(){stage3d?.stop();plainHud();$('#hud').hidden=true;$('#space').hidden=true;live=null;}
+function leave(){unfollow();stage3d?.stop();plainHud();$('#hud').hidden=true;$('#space').hidden=true;live=null;}
 
 // ---- what it was worth ----------------------------------------------------
 function tip(e){
@@ -1129,7 +1213,7 @@ function book(record){
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won),had=R.command(g);
   g.scrap+=gain;R.settled(g);marks=null;
   const worn=R.wear(g,record.units,gain,won);
-  if(won){g.gifts=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
+  if(won){g.gifts=R.rewards(g,n);if(g.gifts.picks[1].includes('brain'))g.seen.brain=true;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
   save();
   return record.booked={won,gain,worn,promoted:R.command(g)>had};
 }
@@ -1233,7 +1317,7 @@ root.addEventListener('pointerdown',e=>{
   // A tap beside everything puts the picked card down.
   if(chosen&&finger===null&&!e.target.closest('.seat,.card')){chosen=null;change();}
 });
-addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();});
+addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
 claim();
 welcome();

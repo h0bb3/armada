@@ -28,6 +28,8 @@ export const cards={
     text:'Mends {n} hull/s. Ships next to it: {s} each.'},
   hangar:{type:'module',name:'Hangar',rarity:2,tag:'wings hit +{n}%',n:35,
     text:'Your wings start here and hit {n}% harder.'},
+  brain:{type:'module',name:'Battle brain',rarity:3,tag:'−{n} command',n:2,step:1,max:3,
+    text:'Runs the ship itself. It takes {n} less command.'},
 
   rail:{type:'module',weapon:'rail',name:'Rail gun',rarity:1,tag:'{n} every 2.7 s',n:26,every:2.7,
     text:'{n} damage every 2.7 seconds.'},
@@ -54,7 +56,7 @@ export const topLevel=5;
 export const grow=level=>1+.3*(level-1);
 export function amount(kind,level=1){
   const c=cards[kind];
-  return Math.min(c.max??Infinity,Math.round(c.n*grow(level)));
+  return Math.min(c.max??Infinity,Math.round(c.step?c.n+c.step*(level-1):c.n*grow(level)));
 }
 // What a module gives to each ship next to its own, and what a ship in the
 // front does for the one behind it.

@@ -295,10 +295,32 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #space.dock{inset:0 auto 0 0;width:46%;height:100%}.view{inset:0 54% 0 0}.view img{height:66%}.crown{right:54%}
 .full .about{position:absolute;right:0;top:0;width:54%;height:100%;padding:12px 16px;border:0;border-left:2px solid var(--light)}
 #hud.replay #steer{--base:calc(126px + env(safe-area-inset-bottom))}}
+/* What a battle brain gives back, on its card and in the counter. */
+.cost.less{left:auto;right:4px;background:var(--good);color:#04200f;padding:0 3px 0 6px;font-weight:800}.cost.less .cmd{color:#04200f}
+.card .cost.less+.lv{top:30px}
+#command em{display:flex;align-items:center;gap:3px;margin-right:5px;padding:0 7px;height:21px;border-radius:11px;background:#6fe3a42e;color:var(--good);font-style:normal;font-size:13px;font-weight:800}
+.brain{color:var(--good)}.offer .brain{color:var(--good)}
+.takes{white-space:nowrap}.takes s{color:var(--soft);margin-left:3px}
+.wreckit{display:flex!important;align-items:center;gap:8px;height:44px;margin-top:8px!important;color:#ffb39f!important;font-size:14px!important;font-weight:600!important}.wreckit .i{font-size:18px}
+.about .gain small{color:var(--soft);font-size:13px;margin-left:8px}.about .acts .over{background:#8c2f22!important}.about .acts .over:disabled{opacity:.5}.about .acts .keep{flex:1}
+/* The ship the camera follows, and what it is doing. */
+#focus{position:absolute;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:400px;margin:auto;padding:9px 13px 10px;border-radius:15px;background:#0b1530d9;border:1px solid #ffffff30;border-top:2px solid var(--c);--c:var(--me);pointer-events:auto;animation:in .2s;font-size:14px;line-height:19px}
+#focus.foe{--c:var(--foe)}#focus p{margin:0}
+#hud.replay #focus{bottom:calc(126px + env(safe-area-inset-bottom))}
+.who{display:flex;justify-content:space-between;gap:12px;white-space:nowrap}.who b{color:var(--c);font-size:15px}.who span{color:var(--soft)}.who u{text-decoration:none;font-weight:700;color:var(--me);margin-left:4px}.who u.foe{color:var(--foe)}
+.meters{display:flex;gap:16px;margin:5px 0 6px}.meters>div{flex:1;display:flex;align-items:center;gap:6px}.meters>div>div{flex:1;height:6px;border-radius:3px;background:#ffffff24;overflow:hidden}
+.meters i{display:block;height:100%;border-radius:3px;background:var(--c);transform-origin:left;transform:scaleX(var(--v,1));transition:transform .15s}.meters .sh i{background:#4fd0ff}.meters .sh .i{color:#7fdcff}
+.meters b,.act em{font-feature-settings:"tnum" 1;min-width:38px;text-align:right;font-style:normal;font-weight:700}
+.act{position:relative;display:flex;justify-content:space-between;padding-bottom:4px;height:25px;font-weight:600;white-space:nowrap}.act i{position:absolute;left:0;right:0;bottom:1px;height:2px;border-radius:1px;background:#fff;opacity:.65;transform-origin:left;transform:scaleX(var(--v,0))}
+.act.idle{color:var(--soft);font-weight:400}.act.care em{color:var(--good)}
+.chips{display:flex;flex-wrap:wrap;gap:2px 13px;font-size:13px}.chips:empty{display:none}.chips span{display:flex;align-items:center;gap:4px;font-weight:700;white-space:nowrap}.chips .off{color:#8492ad;text-decoration:line-through;font-weight:400}
+#hud.over #focus{display:none}
+.mark{position:absolute;left:-7px;top:-9px;width:14px;height:9px;background:var(--me);clip-path:polygon(0 0,100% 0,50% 100%)}.mark.foe{background:var(--foe)}
+@media(orientation:landscape) and (max-height:500px){#focus{right:auto;width:274px;margin:0}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=431e6fee1d"></script>
+<script type="module" src="./fleet.js?v=4174d4034f"></script>
 </body>
 </html>

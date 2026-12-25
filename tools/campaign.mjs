@@ -9,7 +9,7 @@ const players=+(process.argv[2]??40),smart=process.argv[3]!=='casual',last=+(pro
 if(process.argv[5])JSON.parse(process.argv[5]).forEach((v,i)=>ten[i].level=v);
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 function clear(g){g.front.fill(null);g.back.fill(null);g.wings.fill(null);g.flag.modules=[];}
-function fill(g){
+function fill(g,again){
   for(const c of shuffle(R.hand(g))){
     if(cards[c.kind].type==='module'||!R.affordable(g,c.kind))continue;
     const spots=R.rowsFor(c.kind).flatMap(row=>g[row].map((s,i)=>s?null:{row,i})).filter(Boolean);
@@ -20,6 +20,8 @@ function fill(g){
     const seats=[g.flag,...R.all(g)].filter(s=>R.free(g,s)>0);
     if(seats.length)R.fit(g,c.id,pick(seats));
   }
+  // A battle brain makes room for one more.
+  if(!again&&R.saved(g))fill(g,true);
 }
 const snap=g=>JSON.stringify([g.flag,g.front,g.back,g.wings]),back=(g,s)=>{[g.flag,g.front,g.back,g.wings]=JSON.parse(s);};
 function build(g){
@@ -43,7 +45,7 @@ for(let p=0;p<players;p++){
       bills[n].push(R.bill(g)/gain);hurts[n].push(R.broken(g).length);
       if(!process.env.NOFIX)for(const c of R.broken(g))R.repair(g,c);
       if(won){
-        const w=R.rewards(g,n);
+        const w=R.rewards(g,n);if(w.picks[1].includes('brain'))g.seen.brain=true;
         for(const list of w.picks)R.give(g,pick(list),w.level);
         g.battle++;g.best=g.battle;
       }

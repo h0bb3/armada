@@ -38,7 +38,9 @@ export function theatre(canvas,{stick,up,down}){
   }
   // Dragging the picture is enough to take the camera, also while it stands still.
   const pilot=flight({eye,canvas,joystick:stick,rise:[[up,1],[down,-1]],isFree:()=>free,release:()=>fly(true),
-    actions:{director:()=>fly(false),swap:()=>fly(!free),next(){},pause:()=>hold(!paused)},say:(what,x)=>api.onsay?.(what,x)});
+    actions:{director:()=>fly(false),swap:()=>fly(!free),next(){},
+      // A tap on a ship follows it, a tap beside it gives the camera back.
+      tap(u){if(shown||!running)return;if(!u){if(pilot.ship)fly(false);}else if(u!==pilot.ship)pilot.focus(u);},pause:()=>hold(!paused)},say:(what,x)=>api.onsay?.(what,x)});
   function resize(){
     const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(width*height)));
@@ -82,6 +84,7 @@ export function theatre(canvas,{stick,up,down}){
     shown={craft,own:new Set(u.wing?u.squad.members:[craft]),still:true};
     t=(u.wing?craft.arrive:craft.arrive)+5;pilot.time(t);
     const wide=Math.min(1,eye.aspect);
+    pilot.room={left:0,right:0,top:0,bottom:0};
     pilot.orbit(craft,craft.length*(u.wing?3.4:1.25)/(.35+.65*wide)+(u.wing?2:6),u.wing?.7:u.side?-2.2:.95,.42);
   }
   const nowhere=vec(0,-9e4,0);

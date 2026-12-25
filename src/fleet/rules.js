@@ -1,4 +1,4 @@
-import {cards,campaign,done,upgradeCost,enemyFleet,wrecked,damaged} from './cards.js';
+import {cards,campaign,amount,done,upgradeCost,enemyFleet,wrecked,damaged} from './cards.js';
 import {odds} from './combat.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
@@ -16,7 +16,13 @@ export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // Every won battle lets you command one more.
 export const command=g=>4+Math.min(g.best,14);
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
-export const used=g=>all(g).reduce((n,s)=>n+cards[card(g,s.id).kind].cost,0);
+// What a ship or a wing takes of it. A battle brain on board makes that less.
+export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
+export const costOf=(g,seat)=>Math.max(0,fullCost(g,seat)-seat.modules.map(id=>card(g,id)).reduce((n,c)=>n+(c.kind==='brain'?amount('brain',c.level):0),0));
+export const used=g=>all(g).reduce((n,s)=>n+costOf(g,s),0);
+export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
+// Without its brain a ship may need more command than there is left.
+export const loose=(g,seat,id)=>seat===g.flag||used(g)-costOf(g,seat)+costOf(g,{...seat,modules:seat.modules.filter(m=>m!==id)})<=command(g);
 export function hand(g){
   const out=new Set([...g.flag.modules,...all(g).flatMap(s=>[s.id,...s.modules])]);
   return g.cards.filter(c=>!out.has(c.id));
@@ -37,6 +43,14 @@ export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
 export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
 export function lift(g,row,i){g[row][i]=null;}
+// A ship taken apart for good. A part of what its level costs comes back as
+// scrap, and what it carried goes to the hand.
+export const worth=c=>Math.round(.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0));
+export function dismantle(g,row,i){
+  const c=card(g,g[row][i].id),got=worth(c);
+  lift(g,row,i);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);
+  return got;
+}
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades and repairs made in between.
 export function layout(g){
@@ -134,8 +148,10 @@ export function rewards(g,n,rng=Math.random){
   const rare=n>=4;
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
   const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['repair','engines',wings?'hangar':'flak']:
-    boss?draw([['swarm',1],['prism',1],['gravity',1]],3,rng):
+    boss?draw([['swarm',1],['prism',1],['gravity',1],['brain',1]],3,rng):
     draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+  // The battle brain shows itself once there is a fleet that is short of command.
+  if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
   return {level,picks:[ships,modules]};
 }
 export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);
@@ -150,8 +166,10 @@ export function mend(g){
   let left=command(g);
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
     const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
-    if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)||def.cost>left){g[row][i]=null;continue;}
-    left-=def.cost;modules(s,def.slots??0);
+    if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){g[row][i]=null;continue;}
+    modules(s,def.slots??0);
+    if(costOf(g,s)>left){g[row][i]=null;continue;}
+    left-=costOf(g,s);
   }
   if(g.foe&&!(g.foe.level>0))delete g.foe;
   // The step back must be a fleet that the rules allow as well.

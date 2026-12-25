@@ -1,0 +1,68 @@
+import {cards} from './cards.js';
+
+// What one ship is doing at any moment of a fought battle, read from the
+// record. It holds for the battle, the pause and the replay alike. Time is that
+// of the record, which begins at zero with the first shots.
+const words={rail:['Charging rail gun','Firing rail gun'],ion:['','Firing ion cannon'],torpedo:['Loading torpedoes','Torpedoes away'],flak:['','Firing flak'],
+  lance:['Charging lance','Firing lance'],driver:['Charging mass driver','Firing mass driver'],arc:['Charging arc','Firing arc'],swarm:['Preparing drones','Drones away'],
+  prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away']};
+// A weapon that fires all the time is just firing. The others count down.
+const slow=w=>w.module&&(w.once||w.every>2.2);
+const kinds=['shield','medic','repair','cover','hangar'];
+// A ship in the front covers those behind it. The next one takes over.
+const giver=(l,t)=>l.kind==='cover'?l.wall.find(v=>v.die>t):l.from.die>t?l.from:undefined;
+
+export function watch(record,u){
+  const marks=record.marks.filter(m=>m.u===u),welds=record.welds.filter(e=>e.from===u||e.to===u),links=record.units.flatMap(v=>v.in);
+  // One entry for each time a weapon goes off, however many it hits.
+  const shots=new Map(u.arms.map(w=>[w,[]]));
+  for(const e of record.events)if(e.u===u&&!e.late){const list=shots.get(e.arm);if(!(e.t-list.at(-1)?.t<.9))list.push(e);}
+  const heavy=u.arms.filter(slow),light=u.arms.filter(w=>!slow(w)&&!w.light).sort((a,b)=>!!b.module-!!a.module);
+  const last=(list,t)=>list.findLast(e=>e.t<=t),next=(list,t)=>list.find(e=>e.t>t);
+  function doing(t){
+    if(t>=u.die)return {text:u.side?'Destroyed':'Knocked out'};
+    if(t>=record.t)return {text:'Holding fire'};
+    if(u.weld){
+      const e=welds.find(e=>e.from===u&&e.t<=t&&t<e.until);
+      return e?{text:'Welding',to:e.to,part:(t-e.t)/(e.until-e.t)}:{text:t<0?'Closing in':'Ready to weld'};
+    }
+    for(const w of heavy){const e=last(shots.get(w),t);if(e&&t-e.t<.8)return {text:words[w.module][1],to:e.to,part:1};}
+    let best=null;
+    for(const w of heavy){
+      const list=shots.get(w),a=last(list,t),b=next(list,t);
+      if(w.once&&a)continue;
+      // Without another shot in the record it is still being made ready.
+      const at=b?b.t:a?a.t+w.every/u.quick:Infinity,from=a?a.t:-4;
+      if(at<=t)continue;
+      if(!best||!!b>best.sure||!!b===best.sure&&at<best.at)best={sure:!!b,at,text:words[w.module][0],to:b?.to,wait:at<Infinity?at-t:undefined,part:at<Infinity?Math.max(0,(t-from)/(at-from)):0};
+    }
+    if(best)return best;
+    for(const w of light){
+      const list=shots.get(w),a=last(list,t),b=next(list,t),each=Math.max(2.5,w.every*1.7);
+      if(a&&t-a.t<each)return {text:w.module?words[w.module][1]:'Firing guns',to:a.to};
+      if(b&&b.t-t<.5)return {text:w.module?words[w.module][1]:'Firing guns',to:b.to};
+    }
+    return {text:t<0?'Closing in':'Holding fire'};
+  }
+  // What it does to stay in one piece.
+  const keeps=!!u.shieldMax||!!u.mend||u.in.some(l=>l.kind==='repair'||l.kind==='medic');
+  function care(t,hp,shield){
+    if(!keeps||t>=u.die)return null;
+    if(u.shieldMax&&!shield){
+      const up=marks.find(m=>m.up&&m.t>t);
+      return up?{text:'Restarting shield',wait:up.t-t,part:Math.max(0,1-(up.t-t)/9)}:{text:'Shield down'};
+    }
+    const rate=u.mend+u.in.filter(l=>l.kind==='repair'&&giver(l,t)).reduce((n,l)=>n+l.n,0),weld=welds.find(e=>e.to===u&&e.t<=t&&t<e.until);
+    if(hp<u.max-.5&&weld)return {text:'Repair ship at work',part:(t-weld.t)/(weld.until-weld.t)};
+    if(hp<u.max-.5&&rate)return {text:'Repairing hull',rate:Math.round(rate)};
+    return {text:hp>=u.max-.5?'Hull whole':u.shieldMax?'Shield up':'Waiting for repairs',idle:true};
+  }
+  const boosts=t=>kinds.map(kind=>({kind,n:u.in.filter(l=>l.kind===kind&&giver(l,t)).reduce((n,l)=>n+l.n,0),gives:t>=u.die?0:links.filter(l=>l.kind===kind&&giver(l,t)===u&&l.to.die>t).length}));
+  const first=boosts(-1);
+  return t=>{
+    const m=marks.findLast(m=>m.t<=t),hp=m?m.hp:u.hp0,shield=m?m.shield:u.shieldMax;
+    return {hp:hp/u.max,shield:u.shieldMax?shield/u.shieldMax:null,doing:doing(t),care:care(t,hp,shield),
+      // A boost that is gone stays on the list, with what it was.
+      boosts:boosts(t).map((b,i)=>{const on=t<u.die&&(b.n>0||b.gives>0);return {...on?b:first[i],on};}).filter(b=>b.n||b.gives)};
+  };
+}

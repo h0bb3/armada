@@ -1,5 +1,6 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game]"""
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow brain]
+   Without names everything runs. The parts do not depend on each other."""
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -98,10 +99,8 @@ def phone(b, errors):
     box = p.locator('#up').bounding_box(); fingers('touchStart', (box['x']+20, box['y']+20)); p.wait_for_timeout(500); fingers('touchEnd')
     assert look(p)['p'][1] > e['p'][1]+8, 'up'
     p.screenshot(path='review/fleet-phone-free.png')
-    # The stick lets go of a ship that is being followed.
-    p.evaluate('fleetGame.theatre.pilot.focus(fleetGame.theatre.world.ships[0])'); p.wait_for_timeout(1000); a = look(p); assert a['ship'] is not None
-    box = p.locator('#stick').bounding_box(); fingers('touchStart', (box['x']+52, box['y']+86)); p.wait_for_timeout(500); fingers('touchEnd')
-    e = look(p); assert e['ship'] is None and far(a['p'], e['p']) > 10, 'stick while following'
+    # The stick makes way for the panel while a ship is followed.
+    p.evaluate('fleetGame.theatre.pilot.focus(fleetGame.theatre.world.ships[0])'); p.wait_for_timeout(1000); assert look(p)['ship'] is not None and p.locator('#steer').is_hidden()
     p.locator('#fly').tap(); a = look(p); assert not a['free'] and a['paused'] and p.locator('#steer').is_hidden()
     p.locator('#hold').tap(); assert not look(p)['paused']
 
@@ -310,6 +309,90 @@ def replay(width, height, b, errors):
     battle(p); assert p.locator('#skip').is_visible() and p.locator('#reel').is_hidden(); p.close()
 
 
+def follow(width, height, b, errors):
+    """A tap on a ship follows it with a panel that never covers it, and a tap beside gives the camera back."""
+    small = width < 900
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    p.evaluate("""()=>{const g=fleetGame.state,add=k=>{const c={id:++g.uid,kind:k,level:2};g.cards.push(c);return c.id},s=(k,...m)=>({id:add(k),modules:m.map(add)});
+      g.battle=g.best=8;g.sound=false;g.front=[null,s('cruiser','shield'),s('battleship','rail','repair'),null];g.back=[s('cruiser','driver'),s('medic'),null];fleetGame.state=g}""")
+    battle(p)
+    tap = p.touchscreen.tap if small else p.mouse.click
+    box = """()=>{const s=fleetGame.theatre,u=s.pilot.ship;if(!u)return null;let l=1e9,r=-1e9,t=1e9,b=-1e9;for(const i of [-.5,.5])for(const j of [-.1,.1])for(const k of [-.2,.2]){
+      const q=u.pos.clone().set(i,j,k).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos).project(s.eye),x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
+      const q=document.querySelector('#focus').getBoundingClientRect();return {id:u.id,clear:r<q.left||l>q.right||b<q.top||t>q.bottom,inside:l>-3&&r<innerWidth+3&&t>40&&b<innerHeight,side:u.f.side,hull:[l,t,r,b],panel:[q.left,q.top,q.right,q.bottom]}}"""
+    # Moments when the whole field is in sight.
+    lines = p.evaluate("()=>{const s=fleetGame.theatre,f=fleetGame.live.w.finale,out=[];s.hold(true);for(let t=9.5;t<f-3;t+=1.5){s.show(t);if(s.mode==='line')out.push(t)}return out}")
+    tried = 0
+    for t in lines[::max(1, len(lines)//2)][:2]:
+        for i in range(p.evaluate('fleetGame.live.w.ships.length')):
+            at = p.evaluate("""([t,i])=>{const s=fleetGame.theatre;s.fly(false);s.show(t);const u=s.world.ships[i],q=u.pos.clone().project(s.eye),x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;
+              return u.die>t+1&&document.elementFromPoint(x,y)?.id==='space'?[x,y,u.id]:null}""", [t, i])
+            if not at: continue
+            tap(*at[:2]); p.wait_for_timeout(1000); now = p.evaluate(box); tried += 1
+            assert now and now['clear'] and now['inside'], (width, t, i, now)
+            # Two hulls can lie over each other. The nearer one is meant then.
+    assert tried > 5, tried
+    panel = p.locator('#focus'); text = panel.inner_text(); assert '%' in text and p.locator('#focus .act.main span').text_content(), text
+    assert p.locator('#fly').is_visible() and p.locator('#steer').is_hidden(); p.screenshot(path=f'review/fleet-follow-{width}.png'); fits(p)
+    # It turns with a drag and stays with the ship. A tap on the panel changes nothing.
+    ship = look(p)['ship']; q = panel.bounding_box(); tap(q['x']+q['width']/2, q['y']+12); assert look(p)['ship'] == ship
+    a = look(p); p.mouse.move(width*.75, height*.4); p.mouse.down(); p.mouse.move(width*.75-90, height*.4, steps=4); p.mouse.up(); c = look(p); assert c['ship'] == ship and far(a['d'], c['d']) > .2
+    p.wait_for_timeout(100); now = p.evaluate(box); assert now['clear'] and now['inside'], now
+    # Time goes on, and the panel with it.
+    p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.unit.arms.some(w=>w.module==='driver')))}"); p.evaluate('fleetGame.theatre.show(fleetGame.live.w.firstShot+2)')
+    p.wait_for_timeout(150); a = p.locator('#focus .main em').text_content(); p.locator('#hold').click(); p.wait_for_timeout(700); b2 = p.locator('#focus .main em').text_content(); assert a != b2, (a, b2)
+    # A tap beside the ship, or Auto, and the camera goes on by itself.
+    spot = p.evaluate(f"""()=>{{const n=({box})();for(const y of [.2,.3,.5,.62])for(const x of [.06,.94,.5]){{const X=x*innerWidth,Y=y*innerHeight;if(document.elementFromPoint(X,Y)?.id==='space'&&(X<n.hull[0]-60||X>n.hull[2]+60||Y<n.hull[1]-60||Y>n.hull[3]+60))return [X,Y]}}}}""")
+    for _ in range(4):
+        tap(*spot); p.wait_for_timeout(100)
+        if look(p)['ship'] is None: break  # another ship may lie under the first tap
+    a = look(p); assert not a['free'] and a['ship'] is None and panel.is_hidden(), a
+    p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); assert panel.is_visible(); p.locator('#fly').click(); assert panel.is_hidden() and not look(p)['free']
+    # A ship that falls lets go of the camera, and so does Skip.
+    p.evaluate("()=>{const s=fleetGame.theatre,u=s.world.kills[0];s.fly(false);fleetGame.live.jumping=true;s.seek(u.die-.6);s.pilot.focus(u)}"); p.wait_for_timeout(1200)
+    if p.locator('#result').is_hidden() and panel.is_visible(): assert p.locator('#focus .main span').text_content() in ('Destroyed', 'Knocked out')
+    p.wait_for_function('!fleetGame.theatre.pilot.ship||fleetGame.live.done', timeout=9000)
+    if p.locator('#result').is_hidden():
+        p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); p.locator('#skip').click(); assert panel.is_hidden()
+    # The replay says the same thing at the same moment.
+    p.wait_for_selector('#result:not([hidden])', timeout=60000); assert panel.is_hidden(); p.wait_for_timeout(750); p.locator('#result .again').click()
+    p.evaluate("()=>{const s=fleetGame.theatre;s.hold(true);s.seek(14);s.pilot.focus(s.world.ships.find(u=>u.die===Infinity&&u.arrive<9))}"); p.wait_for_timeout(1100); a = panel.inner_text(); now = p.evaluate(box); assert now['clear'] and now['inside'], now
+    fits(p); p.screenshot(path=f'review/fleet-follow-replay-{width}.png'); p.evaluate('fleetGame.theatre.seek(20)'); p.wait_for_timeout(200); p.evaluate('fleetGame.theatre.seek(14)'); p.wait_for_timeout(200); assert panel.inner_text() == a
+    p.evaluate('fleetGame.theatre.seek(0)'); p.wait_for_timeout(200); assert panel.is_hidden() and not look(p)['free']; p.locator('#done').click(); assert panel.is_hidden(); p.close()
+
+
+def brain(width, height, b, errors):
+    """The battle brain makes room for more, and a ship can be scrapped for good."""
+    small = width < 600
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    tap = (lambda q: p.locator(q).first.tap(force=True)) if small else (lambda q: p.locator(q).first.click(force=True))
+    p.goto(URL); p.wait_for_selector('.own .seat')
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=4;g.scrap=100;g.seen={brain:1,upgrade:1,repair:1};
+      g.front=[null,{id:add('battleship',3),modules:[]},{id:add('cruiser'),modules:[]},null];g.back=[null,{id:add('cruiser'),modules:[]},null];add('cruiser');add('brain');fleetGame.state=g}""")
+    count = lambda: p.evaluate("[...document.querySelectorAll('#command em:not([hidden]),#command b')].map(e=>e.textContent)")
+    assert count() == ['8/8'], count(); assert '−2' in p.locator('#hand .t-module .less').text_content()
+    tap('#hand .t-module'); assert '−2' in p.locator('.own [data-seat=front][data-i="1"] .offer').text_content() and 'no command' in p.locator('.own [data-seat=flag] .offer').text_content()
+    p.screenshot(path=f'review/fleet-brain-{width}-held.png'); tap('.own [data-seat=front][data-i="1"]'); assert count() == ['−2', '6/8'], count()
+    assert '2 command free' in p.locator('#title').text_content(); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-brain-{width}.png')
+    tap('#hand .t-ship'); tap('.own [data-seat=back][data-i="0"]'); assert count() == ['−2', '8/8']
+    # Now the fleet cannot do without it. An upgrade saves one more.
+    details(tap, '.own [data-seat=front][data-i="1"]'); assert p.locator('#sheet .takes b').inner_text() == '2' and p.locator('#sheet .takes s').inner_text() == '4'
+    p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-brain-{width}-ship.png'); tap('#sheet .out'); assert 'more than 8 command' in p.locator('#toast').text_content() and count() == ['−2', '8/8']
+    tap('#sheet .mod .up'); p.wait_for_timeout(100); assert count() == ['−3', '7/8'] and p.locator('#sheet .mod .up').is_disabled()
+    p.reload(); p.wait_for_selector('.own .ship'); assert count() == ['−3', '7/8'], 'the same fleet after a reload'
+    # Scrapping asks first, and a double tap is no yes.
+    cards = lambda: p.evaluate('[fleetGame.state.cards.length,fleetGame.state.scrap]')
+    details(tap, '.own [data-seat=flag]'); assert p.locator('.wreckit').count() == 0, 'never the flagship'; tap('#sheet .x')
+    had = cards(); details(tap, '.own [data-seat=front][data-i="1"]'); p.locator('.wreckit').scroll_into_view_if_needed(); p.wait_for_timeout(250); p.locator('.wreckit').dblclick(); p.wait_for_timeout(200); assert cards() == had
+    p.screenshot(path=f'review/fleet-scrap-{width}.png'); p.wait_for_timeout(600); p.locator('.keep').click(); assert cards() == had and p.locator('.wreckit').count()
+    p.locator('.wreckit').click(); p.wait_for_timeout(700); p.locator('.over').click(); p.wait_for_timeout(300)
+    assert cards() == [had[0]-1, had[1]+18], (had, cards()); assert p.locator('#sheet').is_hidden() and p.locator('.own [data-seat=front][data-i="1"].empty').count() == 1
+    now = [p.locator('#hand .card.t-module').count(), p.locator('#undo').is_hidden(), count()]; assert now == [1, True, ['6/8']], now; p.screenshot(path=f'review/fleet-scrapped-{width}.png'); p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -319,5 +402,10 @@ def run(part):
 
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
-    with ThreadPoolExecutor(4) as ex: list(ex.map(run, (first, *(partial(undo, *size) for size in ((390, 844), (360, 640), (1440, 900))), *(partial(app, *size) for size in ((390, 844), (1440, 900))), *(partial(f, *size) for f in (ships, replay) for size in ((390, 844), (1440, 900))), desk, phone)))
-    print('The first card, undo, the menu, a new game, no connection, ships in 3D, replay, pause, looking, flying and the way back passed on desktop and phone.')
+    phone_, desk_ = (390, 844), (1440, 900)
+    parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+                 ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, desk_)], fly=[desk, phone],
+                 follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, desk_)])
+    chosen = sys.argv[2:] or list(parts)
+    with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for f in parts[name]]))
+    print(', '.join(chosen), 'passed on desktop and phone.')
