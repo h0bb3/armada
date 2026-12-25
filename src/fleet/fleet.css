@@ -234,6 +234,7 @@ footer{flex:none;padding:2px 12px 10px}
 @media(max-height:690px){.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
+#undo{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:62px;height:54px;border-radius:16px!important;background:#24365f!important;font-weight:700!important;font-size:13px!important;line-height:16px}#undo .i{font-size:21px}
 #mend{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;height:54px;padding:0 15px!important;border-radius:16px!important;background:#1f7a52!important;font-weight:800!important;font-size:15px!important;line-height:19px}#mend[hidden]{display:none}
 #mend span,#mend b{display:flex;align-items:center;gap:4px}#mend.poor{background:#2a3553!important;color:#a9b6d2!important}
 .hp i{font-style:normal;color:#ffb066}.seat .worn{position:absolute;left:5px;top:4px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:#3a1c0cf0;color:#ffb066;border:1.5px solid #ffb066}

@@ -69,7 +69,7 @@ root.innerHTML=`
     <div class="zone own"><div class="row front" data-row="front"></div><div class="row back" data-row="back"></div><div class="row flag" data-row="flag"></div></div>
   </section>
   <section id="deck"><div class="bar"><span id="title"></span><span id="command">${star}<b></b></span></div><div id="hand"></div></section>
-  <footer><button id="mend" hidden></button><button id="go">Attack</button></footer>
+  <footer><button id="undo" hidden></button><button id="mend" hidden></button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
 <div id="coach" hidden></div>
@@ -339,6 +339,26 @@ function drawMend(){
   b.classList.toggle('poor',g.scrap<Math.min(...list.map(c=>c.fix)));
   b.innerHTML=`<span>${icon('wrench')}Repair</span><b>${scrap}${cost}</b>`;b.setAttribute('aria-label',`Repair ${list.length} damaged ship${list.length>1?'s':''} for ${cost} scrap`);
 }
+// The last change to the fleet can be taken back, and made again.
+let marks=null;
+function drawUndo(){
+  const b=$('#undo'),name=g.redo?'Redo':'Undo';
+  b.hidden=!g.was;if(!g.was)return;
+  b.innerHTML=`${icon(g.redo?'redo':'undo')}<span>${name}</span>`;b.setAttribute('aria-label',`${name} the last change to your fleet`);
+}
+function remember(){R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
+$('#undo').onclick=()=>{
+  if(busy||finger!==null||!g.was)return;
+  const held=new Set(R.hand(g).map(c=>c.id)),now={fresh,recent};
+  R.undo(g);chosen=null;closeSheet();
+  // The hand lies as it did. After a reload the cards that come back lie first.
+  const back=R.hand(g).filter(c=>!held.has(c.id));
+  if(marks)({fresh,recent}=marks);else recent=new Set(back.map(c=>c.id));
+  marks=now;blip(back.length?'off':'place');change();
+  const pile=stacks().find(s=>s.includes(back[0])),hand=$('#hand');
+  const card=pile&&$(`#hand [data-id="${(pile.find(c=>fresh.has(c.id))??pile[0]).id}"]`);
+  if(card)hand.scrollLeft=card.offsetLeft-hand.clientWidth/2+card.offsetWidth/2;
+};
 const mended={x:0,until:0};
 $('#mend').onclick=()=>{
   if(busy)return;
@@ -387,7 +407,7 @@ function drawHand(){
 }
 const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
 function drawTop(){
-  drawMend();
+  drawMend();drawUndo();
   const e=R.enemy(g),n=g.battle%campaign.length;
   $('#nr').textContent=`Battle ${g.battle+1}`;$('#foe').textContent=e.name;
   $('#pips').innerHTML=campaign.map((c,i)=>`<i class="${i<n?'won':i===n?'now':''} ${c.boss?'boss':''}"></i>`).join('');
@@ -484,6 +504,7 @@ function takes(what,row,i){
 function apply(what,row,i,from){
   if(busy||!takes(what,row,i)){chosen=null;change();return;}
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
+  remember();
   if(what.card){
     const c=what.card;fresh.delete(c.id);
     const f=from??root.querySelector(`#hand [data-id="${c.id}"]`)?.getBoundingClientRect();
@@ -605,7 +626,7 @@ function drag(el,what){
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
 function takeOff(row,i){
-  const seat=g[row][i];recent=new Set([seat.id,...seat.modules]);R.lift(g,row,i);$('#hand').scrollLeft=0;blip('off');closeSheet();change();}
+  remember();const seat=g[row][i];recent=new Set([seat.id,...seat.modules]);R.lift(g,row,i);$('#hand').scrollLeft=0;blip('off');closeSheet();change();}
 
 // ---- looking at a ship ----------------------------------------------------
 // The keyboard goes into the sheet, and stays there until it is closed.
@@ -645,7 +666,7 @@ function openShip(row,i){
   for(const m of mods){
     const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${better(m)}</span></div>${upButton(m.kind,m.level)}<button class="round out" aria-label="Take off">${icon('close')}</button></div>`);
     r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,row,i);
-    r.querySelector('.out').onclick=()=>{seat.modules.splice(seat.modules.indexOf(m.id),1);recent=new Set([m.id]);blip('off');change();openShip(row,i);};
+    r.querySelector('.out').onclick=()=>{remember();seat.modules.splice(seat.modules.indexOf(m.id),1);recent=new Set([m.id]);blip('off');change();openShip(row,i);};
     list.append(r);
   }
   const spare=R.free(g,seat);
@@ -949,7 +970,7 @@ function homecoming({wrecked,damaged,eased}){
 function book(record){
   if(record.booked)return record.booked;
   const won=record.winner===0,n=g.battle,gain=R.spoils(n,won),had=R.command(g);
-  g.scrap+=gain;
+  g.scrap+=gain;R.settled(g);marks=null;
   const worn=R.wear(g,record.units,gain,won);
   if(won){g.gifts=R.rewards(g,n);g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}else g.tries++;
   save();

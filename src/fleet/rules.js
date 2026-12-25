@@ -36,6 +36,23 @@ export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
 export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
 export function lift(g,row,i){g[row][i]=null;}
+// Where everything stands, without what the cards themselves have become. A
+// step back therefore keeps the upgrades and repairs made in between.
+export function layout(g){
+  const copy=s=>s&&{id:s.id,modules:[...s.modules]};
+  return {flag:[...g.flag.modules],front:g.front.map(copy),back:g.back.map(copy),wings:g.wings.map(copy)};
+}
+export function remember(g){g.was=layout(g);delete g.redo;}
+// The last change and what it replaced trade places, so that the two fleets
+// can be compared. What is not in a place is in the hand.
+export function undo(g){
+  if(!g.was)return false;
+  const {flag,front,back,wings}=g.was;
+  g.was=layout(g);g.flag.modules=flag;Object.assign(g,{front,back,wings});
+  if(g.redo)delete g.redo;else g.redo=true;
+  return true;
+}
+export function settled(g){delete g.was;delete g.redo;}
 export function price(g,c){return done(c.kind??'flagship',c.level)?Infinity:upgradeCost(c.kind,c.level);}
 export function upgrade(g,c){
   const cost=price(g,c);
@@ -116,6 +133,16 @@ export function mend(g){
     const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
     if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)||def.cost>left){g[row][i]=null;continue;}
     left-=def.cost;modules(s,def.slots??0);
+  }
+  // The step back must be a fleet that the rules allow as well.
+  if(g.was||g.redo){
+    let sound=false;
+    try{
+      const old=JSON.stringify(g.was),{flag,...rows}=JSON.parse(old);
+      const trial=mend({...g,...rows,flag:{...g.flag,modules:flag},was:null,redo:false});
+      sound=JSON.stringify(layout(trial))===old;
+    }catch{}
+    if(!sound)settled(g);
   }
   return g;
 }

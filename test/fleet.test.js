@@ -141,3 +141,29 @@ test('the bars know that the guns of the glass fleet burn shields',()=>{
   assert.ok(strength(f(2),f(0,'shield')).fire>strength(f(2),f(0)).fire*1.1);
   assert.ok(matchups(f(0,'shield'),f(2)).some(m=>!m.good&&m.pic==='ion'));
 });
+
+test('the last change to the fleet can be taken back and made again',()=>{
+  const g=R.fresh();g.best=g.battle=8;
+  const [a,b]=['cruiser','battleship'].map(k=>R.give(g,k)),m=R.give(g,'shield');
+  R.place(g,a.id,'front',1);R.fit(g,m.id,g.front[1]);
+  const before=JSON.stringify(R.layout(g)),held=R.hand(g).map(c=>c.id),power=strength(R.fleet(g),R.enemy(g)).guard;
+  // A ship that takes a place sends the old one and its modules to the hand.
+  R.remember(g);R.place(g,b.id,'front',1);
+  const after=JSON.stringify(R.layout(g));
+  assert.ok(R.hand(g).includes(a)&&R.hand(g).includes(m));
+  // What was bought in between stays bought.
+  a.level=2;g.flag.level=2;
+  const saved=R.mend(JSON.parse(JSON.stringify(g)));
+  assert.equal(JSON.stringify(saved),JSON.stringify(g),'the step back survives a reload');
+  assert.ok(R.undo(g));
+  assert.equal(JSON.stringify(R.layout(g)),before);assert.deepEqual(R.hand(g).map(c=>c.id),held);
+  assert.equal(a.level,2);assert.equal(g.flag.level,2);assert.equal(g.redo,true);
+  a.level=g.flag.level=1;assert.equal(strength(R.fleet(g),R.enemy(g)).guard,power);
+  assert.ok(R.undo(g));assert.equal(JSON.stringify(R.layout(g)),after);assert.ok(!g.redo);
+  R.settled(g);assert.equal(R.undo(g),false);
+  // A saved step back that the rules do not allow is dropped. The fleet is not.
+  for(const was of [{},7,{flag:[],front:[{id:999,modules:[]},null,null,null],back:[null,null,null],wings:[null,null]},{flag:[a.id],front:[null,null,null,null],back:[null,null,null],wings:[null,null]}]){
+    const s=R.mend(JSON.parse(JSON.stringify({...g,was})));
+    assert.equal(s.was,undefined);assert.equal(JSON.stringify(R.layout(s)),after);
+  }
+});
