@@ -158,8 +158,9 @@ varying vec4 vBand;
 varying float vHeat;
 void main(){
   float s=position.x,seed=pull0.w,len=length(pull0.xyz)+1e-6;
-  // Torn at a slant, with teeth.
-  s*=1.-.07*(1.+position.y*sin(seed*3.1))-.035*sin(position.y*7.+seed);
+  // Torn at a slant, with teeth, once the far end has let go.
+  bool tied=side1.w>1.5;float set=tied?side1.w-2.:side1.w;
+  if(!tied)s*=1.-.07*(1.+position.y*sin(seed*3.1))-.035*sin(position.y*7.+seed);
   float q=1.-s;
   vec3 p=q*q*(1.+2.*s)*root.xyz+s*s*(3.-2.*s)*tip.xyz+s*q*q*pull0.xyz-s*s*q*pull1.xyz;
   vec3 along=6.*s*q*(tip.xyz-root.xyz)+q*(1.-3.*s)*pull0.xyz+s*(3.*s-2.)*pull1.xyz;
@@ -170,7 +171,7 @@ void main(){
   // Sharp folds, not waves: plate gives way along a line. Each side is torn
   // on its own.
   float loose=min(1.,6.*s*(1.-s)),bay=s*(2.+1.6*fract(seed*.37))+seed;
-  p+=up*min(.07*len,1.1*root.w)*loose*((abs(fract(bay*.5)-.5)*4.-1.)+.27*(abs(fract(bay*1.3)-.5)*4.-1.))*side1.w;
+  p+=up*min(.07*len,1.1*root.w)*loose*((abs(fract(bay*.5)-.5)*4.-1.)+.27*(abs(fract(bay*1.3)-.5)*4.-1.))*set;
   float notch=fract(sin(floor(s*11.+seed*position.y)*12.9898+seed)*43758.5453);
   float w=root.w*(1.-.62*s*s)*(.72+.5*notch);
   vec3 at=p+wide*position.y*w*.5+up*(position.z*tip.w*.5+.34*w*loose*position.y*position.y*sin(seed+floor(bay)*2.4));
@@ -253,13 +254,13 @@ export function bandLayer(scene,common,fleet,make,most,small,{visible,depth}){
     carried(u,a,q.copy(s.root).addScaledVector(s.dir,-.008),age,dir).sub(q1).normalize().negate();
     carried(u,a,q.copy(s.root).addScaledVector(s.out,.008),age,out).sub(q1);
     out.addScaledVector(dir,-out.dot(dir)).normalize();wide.crossVectors(dir,out);
-    let long=s.len,twist=0;
+    let long=s.len,twist=0,tied=0;
     if(age<s.snap&&!c.dead){
       held(u,c,s.mate,s.grab,age,P1,q1);
       const gap=P1.distanceTo(P0),slack=max(0,min(s.len,gap*1.22+.006)-gap);
-      long=gap+slack;
+      long=gap+slack;tied=2;
       T0.copy(dir).multiplyScalar(gap*.9).addScaledVector(out,slack*2.2);
-            carried(u,c,q.copy(s.mate).addScaledVector(s.dir,.008),age,T1).sub(q1).normalize();
+      carried(u,c,q.copy(s.mate).addScaledVector(s.dir,.008),age,T1).sub(q1).normalize();
       P1.addScaledVector(T1,.009);T1.multiplyScalar(gap*.9).addScaledVector(out,-slack*2.2);
       W1.copy(wide);
     }else{
@@ -284,7 +285,7 @@ export function bandLayer(scene,common,fleet,make,most,small,{visible,depth}){
     at.pull0.setXYZW(i,T0.x,T0.y,T0.z,s.seed);
     at.pull1.setXYZW(i,T1.x,T1.y,T1.z,heat);
     at.side0.setXYZW(i,wide.x,wide.y,wide.z,long*grid);
-    at.side1.setXYZW(i,tidy(W1.x),tidy(W1.y),tidy(W1.z),min(1,(age-s.start)*s.pace*.7));
+    at.side1.setXYZW(i,tidy(W1.x),tidy(W1.y),tidy(W1.z),tied+min(1,(age-s.start)*s.pace*.7));
     at.paint.setXYZ(i,s.color.r,s.color.g,s.color.b);
   }
   return {update(t){
