@@ -112,7 +112,7 @@ h2 .lv,.mod .lv{position:static;display:inline-block;margin-left:7px;vertical-al
 #title{flex:1;min-width:0;line-height:15px;max-height:30px;overflow:hidden}
 #deck .bar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:0 14px;font-size:13px;color:var(--soft);height:34px}
 #command{display:flex;align-items:center;gap:3px;font-size:15px;color:var(--ink)}#command.short{color:var(--bad)}
-#hand{display:flex;gap:7px;overflow-x:auto;padding:6px 12px 6px;scrollbar-width:none;height:128px;touch-action:pan-x}
+#hand{position:relative;display:flex;gap:7px;overflow-x:auto;padding:6px 12px 6px;scrollbar-width:none;height:128px;touch-action:pan-x}
 #hand::-webkit-scrollbar{display:none}
 #hand p{margin:auto;color:var(--soft)}
 .card{position:relative;flex:none;width:96px;height:112px;border-radius:12px!important;background:#101b38!important;border:1.5px solid #6d86b3!important;overflow:hidden;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;transition:transform .15s,opacity .2s;touch-action:pan-x!important}
@@ -240,7 +240,7 @@ footer{flex:none;padding:2px 12px 10px}
 .panel .boost.shield .i{color:#7fdcff}.panel .boost.repair .i{color:#74e8a9}.panel .boost.cover .i{color:#ffd27a}.panel .boost.hangar .i{color:#cfa9ff}
 .panel{max-height:calc(100dvh - 56px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}.panel .x{z-index:1}
 .danger{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff1c;padding-top:8px;font-size:16px}.danger span{flex:1}.danger em{font-style:normal;font-weight:800;color:var(--foe)}.danger b{color:var(--ink)}
-@media(max-height:690px){.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
+@media(max-height:690px){.seat.full .offer{justify-content:flex-end}.seat.full .hp{visibility:hidden}.own.linked .mods{opacity:0}.own .links{z-index:auto}.own .links>svg{z-index:3}.own .links span{z-index:5}.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
 #undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}
@@ -291,7 +291,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;
 @media(orientation:landscape) and (max-height:500px){
 #yard{max-width:none;display:grid;grid-template:44px minmax(0,1fr) auto/minmax(0,1fr) 300px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minmax(0,1fr)/42fr 58fr}#line{grid-area:1/1/2/3}.zone{padding-bottom:8px}
-#deck{align-self:end}#deck .bar{height:44px}#toast{bottom:84px}
+#deck{align-self:end}#hand,.card{touch-action:none!important}#deck .bar{height:44px}#toast{bottom:84px}
 #space.dock{inset:0 auto 0 0;width:46%;height:100%}.view{inset:0 54% 0 0}.view img{height:66%}.crown{right:54%}
 .full .about{position:absolute;right:0;top:0;width:54%;height:100%;padding:12px 16px;border:0;border-left:2px solid var(--light)}
 #hud.replay #steer{--base:calc(126px + env(safe-area-inset-bottom))}}
@@ -318,10 +318,19 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #hud.over #focus{display:none}
 .mark{position:absolute;left:-7px;top:-9px;width:14px;height:9px;background:var(--me);clip-path:polygon(0 0,100% 0,50% 100%)}.mark.foe{background:var(--foe)}
 @media(orientation:landscape) and (max-height:500px){#focus{right:auto;width:274px;margin:0}}
+/* What a placed ship takes of the command, as on its card. */
+.price{position:absolute;left:5px;top:4px;height:18px;padding:0 5px 0 3px;border-radius:9px;display:flex;align-items:center;gap:1px;background:#040817b8;color:#dce8ff;font-size:11px;font-weight:700;line-height:18px}.price .cmd{font-size:10px}
+.price.less{color:var(--good)}.price.less .cmd{color:var(--good)}.seat .worn{left:34px;width:18px;height:18px;font-size:11px;border-width:1px}
+/* A module for a ship that is full. */
+.seat.can.full{animation:none;box-shadow:inset 0 0 0 1.5px #86c6f466}
+#sheet.swap{pointer-events:auto;background:#0408178c}.swap .outs{margin-top:9px}.swap .mod{width:100%;min-height:58px;text-align:left}.swap .mod:disabled{opacity:.55}.swap .mod:not(:disabled):active{background:#ffffff14}
+.cancel{width:100%;height:44px;margin-top:8px!important;border-radius:12px!important;background:#223359!important;font-weight:700!important}
+@media(hover:hover){.swap .mod:not(:disabled):hover{background:#ffffff0f}}
+@media(orientation:landscape) and (max-height:500px){.seat .worn{left:5px;top:24px}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=544dc64b5f"></script>
+<script type="module" src="./fleet.js?v=3e43677c0e"></script>
 </body>
 </html>
