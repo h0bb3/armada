@@ -4,7 +4,7 @@ import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet
 import {cards,campaign,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import {watch} from '../src/fleet/watch.js';
-import {stage,openAt} from '../src/fleet/stage.js';
+import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
 
 // A fleet as a player would have it before battle n.
@@ -297,4 +297,14 @@ test('the panel counts down to the very shot that ends the cloak',()=>{
   const now=see(c.until-1);assert.equal(now.veil.text,'Cloaked');assert.ok(Math.abs(now.veil.wait-1)<1e-6);
   assert.ok(r.events.some(e=>e.u===u&&Math.abs(e.t-c.until)<1e-6));assert.equal(see(c.until+.5).veil.text,'In sight');
   const m=r.units.find(u=>u.weld),v=watch(r,m)(5).veil;assert.equal(v.text,'Cloaked');assert.equal(v.wait,undefined);
+});
+test('the replay finds where a large ship first comes apart',()=>{
+  for(const n of [0,6,13,19]){
+    const w=stage(fight(enemyFleet(n+1),enemyFleet(n),{log:true})),tear=firstTear(w);
+    assert.ok(tear&&tear.u.rank>=3&&tear.t<w.end);
+    const age=tear.t-tear.u.die,starts=tear.u.breakup.parts.map(g=>g.start);
+    assert.ok(Math.abs(age-Math.min(...starts)-.3)<1e-9,'just after the first section lets go');
+    assert.ok(w.kills.every(u=>u.rank<3||u.die+Math.min(...u.breakup.parts.map(g=>g.start))>=tear.t-.31));
+  }
+  assert.equal(firstTear({kills:[]}),null);
 });

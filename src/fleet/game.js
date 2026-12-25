@@ -72,6 +72,7 @@ root.innerHTML=`
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
   <div id="reel" hidden><div class="falls"></div><input type="range" min="0" step=".1" aria-label="Time in the battle"><output></output></div>
   <div id="focus" hidden></div>
+  <button id="tear" hidden></button>
   <div class="tools"><button id="hold" class="round"></button><button id="fly"></button><button id="mute" class="round"></button><button id="fast">1×</button><button id="skip">Skip</button><button id="done" hidden>Done</button></div>
 </div>
 <div id="jump" hidden><canvas></canvas><div><small></small><b></b><div class="load"><i></i></div></div></div>
@@ -1142,8 +1143,19 @@ function replay(){
   $('#skip').hidden=true;$('#done').hidden=$('#reel').hidden=false;
   range.max=lasts(w).toFixed(1);
   $('#reel .falls').innerHTML=live.record.marks.filter(m=>m.dead).map(m=>w.marks[live.record.marks.indexOf(m)]).map(m=>`<i class="${m.u.side?'foe':'me'} ${m.u.row==='flag'?'big':''}" style="left:${100*m.t/lasts(w)}%"></i>`).join('');
+  // Where a large ship first comes apart: a mark on the timeline and a way there.
+  const tear=live.tear=stage3d.tear,b=$('#tear');b.hidden=!tear;
+  if(tear){
+    $('#reel .falls').insertAdjacentHTML('beforeend',`<b style="left:${100*tear.t/lasts(w)}%"></b>`);
+    b.innerHTML=`<i></i>First tear <span>${clock(tear.t)}</span>`;b.setAttribute('aria-label',`Jump to the first tear, at ${clock(tear.t)}`);
+  }
   stage3d.fly(false);stage3d.seek(0);stage3d.hold(false);$('#hold').focus({preventScroll:true});
 }
+// It stops there, with the camera on the ship that breaks.
+$('#tear').onclick=()=>{
+  if(!live?.replay||!live.tear)return;
+  scrub=null;stage3d.fly(false);stage3d.seek(live.tear.t);stage3d.hold(true);
+};
 const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 let scrub=null;
 function reel(t){
@@ -1151,6 +1163,7 @@ function reel(t){
   if(t>=end&&!stage3d.paused)stage3d.hold(true);
   if(scrub===null)range.value=t;
   $('#reel').style.setProperty('--at',Math.min(1,range.value/end));
+  if(live.tear)$('#tear').toggleAttribute('aria-current',Math.abs(t-live.tear.t)<.05);
   const text=`${clock(+range.value)} / ${clock(end)}`;
   $('#reel output').textContent=text;range.setAttribute('aria-valuetext',text);
 }
@@ -1175,7 +1188,7 @@ function finish(){
   for(const u of live.record.units)if(u.hp<=0){u.gone=true;const tag=live.tags.get(u);if(tag)tag.el.hidden=true;}
   ships();plainHud();
 }
-function plainHud(){$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#done').hidden=$('#reel').hidden=true;}
+function plainHud(){$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#done').hidden=$('#reel').hidden=$('#tear').hidden=true;}
 const fighting=()=>live&&!live.done&&!$('#hud').classList.contains('over');
 addEventListener('keydown',e=>{
   if(!fighting()||e.metaKey||e.altKey||e.ctrlKey)return;
@@ -1185,6 +1198,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(!e.repeat&&e.code==='KeyC')stage3d.fly(!stage3d.free);
+  if(!e.repeat&&e.code==='KeyT'&&live.replay)$('#tear').click();
   if(!e.repeat&&e.code==='Escape'){stage3d.fly(false);}
   stage3d.pilot.key(e);
 });

@@ -185,7 +185,7 @@ footer{flex:none;padding:2px 12px 10px}
 #stick i{width:40px;height:40px;border-radius:50%;background:#ffffffa6}
 .rise{right:16px;display:grid;gap:10px}
 .rise button{width:50px!important;height:50px!important;background:#0b1530c9!important;border:1px solid #ffffff3d!important;color:var(--ink)!important;touch-action:none!important}
-#hud.replay{--base:0}#hud.replay #news{bottom:152px}#hud.replay #steer{--base:calc(134px + env(safe-area-inset-bottom))}
+#hud.replay{--base:0}#hud.replay #steer{--base:calc(134px + env(safe-area-inset-bottom))}
 #hud.free #news{bottom:auto;top:calc(86px + env(safe-area-inset-top))}
 .tools .round{min-width:46px;width:46px!important}.tools .on{background:var(--me)!important;color:#04142b!important}
 #hud.over .tools,#hud.over #steer,#hud.over #tags,#hud.over #news{opacity:0;pointer-events:none}#hud.over button,#hud.over #stick{pointer-events:none}
@@ -271,7 +271,12 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;
 #reel output{font-weight:700;font-size:13px;font-feature-settings:"tnum" 1,"kern" 0;white-space:nowrap;min-width:74px;text-align:right}
 #reel input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--me) calc(var(--at)*100%),#ffffff3d 0)}#reel input::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--me) calc(var(--at)*100%),#ffffff3d 0)}
 #reel input::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 6px #000}#reel input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:0}
-.falls{position:absolute;left:23px;right:119px;top:5px;height:9px;pointer-events:none}.falls i{position:absolute;width:3px;height:7px;margin-left:-1.5px;border-radius:2px;background:var(--me)}.falls i.foe{background:var(--foe)}.falls i.big{width:5px;height:9px}
+.falls{position:absolute;left:23px;right:107px;top:5px;height:9px;pointer-events:none}.falls i{position:absolute;width:3px;height:7px;margin-left:-1.5px;border-radius:2px;background:var(--me)}.falls i.foe{background:var(--foe)}.falls i.big{width:5px;height:9px}
+.falls b{position:absolute;width:3px;height:36px;margin-left:-1.5px;border-radius:2px;background:#ff8a3c;box-shadow:0 0 7px #ff8a3c}
+/* Over the timeline. A ship that is followed has its panel there. */
+#tear{position:absolute;left:0;right:0;margin:auto;width:max-content;bottom:calc(122px + env(safe-area-inset-bottom));height:44px;padding:0 14px!important;border-radius:15px!important;background:#0b1530c9!important;border:1px solid #ffffff3d!important;color:var(--ink)!important;font-weight:700!important;font-size:14px!important;pointer-events:auto;display:flex;align-items:center;gap:8px}
+#tear[hidden],#focus:not([hidden])~#tear,#steer:not([hidden])~#tear,#hud.over #tear{display:none}#tear i{width:3px;height:16px;border-radius:2px;background:#ff8a3c;box-shadow:0 0 7px #ff8a3c}#tear span{color:var(--soft);font-feature-settings:"tnum" 1}
+#tear[aria-current]{border-color:#ff8a3c!important}#hud.replay #news{bottom:174px}
 @media(min-width:800px){#space.dock{right:460px;width:calc(100% - 460px);height:100%}.view{inset:0 460px 0 0}.view img{height:56%}.crown{right:460px}.full .about{height:100%;position:absolute;right:0;top:0;width:460px;padding:26px 24px;border:0;border-left:2px solid var(--light)}}
 /* A phone on its side: the fleets beside each other, the cards to the right. */
 @media(orientation:landscape) and (max-height:500px){

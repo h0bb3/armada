@@ -10,11 +10,12 @@ import {removed,looseAt,cutRadius,bindRim,openingTime} from './breach.js';
 import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 import {carried,refine} from './bend.js';
+import {tatter,hearth,bandLayer} from './tatters.js';
 import {pack} from './strain.js';
 import {veils,veiled} from './veil.js';
 
-export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
-  const cloaks=veils(noise);
+export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
+  const {visible}=bounds,layers=[],cloaks=veils(noise);
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
   const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   function wreckVisible(u){
@@ -26,7 +27,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
     return visible(p,(g.radius+.17)*frame.length);
   }
   // Which plates hang together is worked out for the realistic look only.
-  const shedding=[],bent=[];
+  const shedding=[];
   if(real){
     w.kills.forEach((u,i)=>u.row=i);
     for(const u of w.ships)if(u.breach&&u.breach.time<u.die)shedding.push(u);
@@ -110,14 +111,16 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
             course(place,u.breach.time+openingTime);
             shed(u,welded,random(w.seed+'/shed/'+u.id),place);
           }
-          if(u.breakup)settle(u,welded,random(w.seed+'/pieces/'+u.id));
+          if(!u.breakup)continue;
+          settle(u,welded,random(w.seed+'/pieces/'+u.id));
+          tatter(u,random(w.seed+'/bands/'+u.id),real.small);
         }
         const heavy=units.filter(u=>u.breakup?.bent);
         if(heavy.length){
           // Only the wreck needs plating that can bend. The living ships of
           // the class share the light hull.
           const whole=batches.at(-1),fine={...model,fine:true,geo:refine(model.geo,real.small?.06:.042)};
-          for(const u of heavy){u.breakup.bent.row=bent.length;bent.push(u);}
+          for(const u of heavy)u.breakup.bent.row=u.row;
           batches.push({...batch(f,fine,heavy.length,shadow,false,whole.look),units:heavy,distant:false,wrecks:true});
         }
       }
@@ -125,9 +128,15 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
   }
   if(real)common.pieces.value=table(w.kills.length+shedding.length||1);
   // How each body of a bent wreck is bent never changes.
-  const creases=new T.DataTexture(new Float32Array(2*columns*Math.max(1,bent.length)*4),2*columns,Math.max(1,bent.length),T.RGBAFormat,T.FloatType);
-  bent.forEach((u,row)=>u.breakup.host.forEach((g,i)=>creases.image.data.set([...g.crook,g.start,...g.center.toArray(),g.rips],(row*columns+i)*8)));
+  // Nor does where it burned.
+  const rows=real?Math.max(1,w.kills.length):1;
+  const creases=new T.DataTexture(new Float32Array(3*columns*rows*4),3*columns,rows,T.RGBAFormat,T.FloatType);
+  if(real)for(const u of w.kills)u.breakup.host.forEach((g,i)=>creases.image.data.set([...g.crook??[0,0,0],g.start,...g.center.toArray(),g.rips??0,...g.hearth??=hearth(u,g)],(u.row*columns+i)*12));
   creases.needsUpdate=true;common.bends.value=creases;
+  if(real)for(const f of w.fleets){
+    const torn=w.kills.filter(u=>u.f===f&&u.breakup.bands?.length);
+    if(torn.length)layers.push(bandLayer(scene,common,torn,makes[f.family],real.small?160:420,real.small,bounds));
+  }
   function submit(b,u,position,q,age,t=0,half=0,row=u.slot||0){
     const i=b.mesh.count++;
     b.mesh.setMatrixAt(i,matrix.compose(position,q,scale.setScalar(u.length)));
@@ -149,10 +158,13 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         attr.setXYZW(i,x,y,z,strike.heat);
       }else attr.setXYZW(i,0,0,0,-1);
     }
-    if(b.wrecks){
+    // A wreck has no use for its wounds. Below minus one is the row of a hull
+    // that breaks without bending.
+    if(real&&age>0&&u.breakup){
       const {source,bent,layout}=u.breakup;
-      b.attrs.hitA.setXYZW(i,source.x,source.y,source.z,bent.give);
-      b.attrs.hitB.setXYZW(i,...bent.fold,layout.slope,bent.row);
+      b.attrs.hitA.setXYZW(i,source.x,source.y,source.z,bent?.give??0);
+      if(b.wrecks)b.attrs.hitB.setXYZW(i,...bent.fold,layout.slope,bent.row);
+      else b.attrs.hitB.setXYZW(i,0,0,0,-2-u.row);
     }
   }
   function upload(b){
@@ -238,6 +250,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
         }
         upload(b);
       }
+      for(const layer of layers)layer.update(t);
       for(const group of guns){
         for(const b of group.all)b.mesh.count=b.race.mesh.count=0;
         for(const u of group.f.ships){
@@ -289,7 +302,7 @@ export function armada(scene,w,renderer,noise,atlas,{visible},real=null){
       }
     },
     dispose(){
-      cloaks.dispose();transforms.dispose();creases.dispose();
+      cloaks.dispose();transforms.dispose();creases.dispose();for(const layer of layers)layer.dispose();
       const turretBatches=guns.flatMap(g=>g.all);
       for(const {mesh,shadow,shade} of [...batches,...turretBatches,...turretBatches.map(g=>g.race)]){
         scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();shadow?.target.dispose();shade?.target.dispose();

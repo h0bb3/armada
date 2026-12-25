@@ -11,7 +11,7 @@ import {soundscape} from '../sound.js';
 import {fieldDuration} from '../gravity.js';
 import {prepareFire} from '../fireControl.js';
 import {flight} from '../flight.js';
-import {stage} from './stage.js';
+import {stage,firstTear} from './stage.js';
 import {handSounds} from './sounds.js';
 
 // Plays a fought battle on a canvas with Armada's renderer. The stick and the
@@ -139,6 +139,6 @@ export function theatre(canvas,{stick,up,down}){
     seek(at){t=clamp(at,0,w.end);audio.seek(t);},
     show(at){t=at;draw(at,0);},
     rate(v){rate=v;},
-    get t(){return t;},get paused(){return paused;},get free(){return free;},get world(){return w;},get director(){return dir;},get scale(){return scale;}};
+    get t(){return t;},get paused(){return paused;},get free(){return free;},get world(){return w;},get tear(){return firstTear(w);},get director(){return dir;},get scale(){return scale;}};
   return api;
 }

@@ -301,6 +301,15 @@ def replay(width, height, b, errors):
     to(2); start = p.evaluate(bars); assert start != at_end and '"1"' in start and look(p)['t'] < 3
     to(finale*.9); assert p.evaluate(bars) == half, 'the same moment, the same bars'
     p.locator('#fly').click(); assert look(p)['free']; fits(p); p.screenshot(path=f'review/fleet-replay-{width}.png'); to(finale*.5); assert look(p)['free'] and look(p)['paused']
+    # First tear: stands still where a large ship breaks, with the camera on it.
+    tear = p.locator('#tear'); at = p.evaluate('fleetGame.live.tear.t'); assert tear.is_visible() != small, 'flying by touch needs the room'
+    if small: p.locator('#fly').click(); p.wait_for_timeout(200)
+    p.locator('#hold').click(); p.wait_for_timeout(100); tear.click(); a = still(p)
+    assert abs(a['t']-at) < .01 and not a['free'] and a['mode'] == 'fall' and tear.get_attribute('aria-current') is not None, a
+    seen = p.evaluate("(()=>{const v=fleetGame.live.tear.u.pos.clone().project(fleetGame.theatre.eye);return [v.x,v.y,v.z]})()"); assert max(abs(seen[0]), abs(seen[1])) < .6 and seen[2] < 1, seen
+    fits(p); box = tear.bounding_box(); reel = p.locator('#reel').bounding_box(); assert box['height'] >= 44 and box['x'] >= 0 and box['y']+box['height'] <= reel['y'], (box, reel)
+    p.screenshot(path=f'review/fleet-tear-{width}.png')
+    to(2); assert tear.get_attribute('aria-current') is None; p.keyboard.press('t'); a = still(p); assert abs(a['t']-at) < .01
     # It stops at the end, and Play begins again.
     p.locator('#hold').click(); to(most-.3); p.wait_for_function('fleetGame.theatre.paused', timeout=8000); p.locator('#hold').click(); p.wait_for_timeout(200); assert look(p)['t'] < 3
     p.locator('#done').click(); p.wait_for_selector('#result:not([hidden])'); assert p.evaluate(bars) == at_end and p.locator('#reel').is_hidden()

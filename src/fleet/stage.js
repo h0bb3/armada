@@ -151,3 +151,14 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   w.marks=record.marks.map(m=>({...m,t:time(m.t)}));
   return w;
 }
+// When a large ship first comes apart, and which one: a moment after the first
+// section lets go, when the gap can be seen. Null in a battle without one.
+export function firstTear(w){
+  let best=null;
+  for(const u of w.kills){
+    if(u.rank<3||!u.breakup)continue;
+    const t=u.die+Math.min(...u.breakup.parts.map(g=>g.start))+.3;
+    if(!best||t<best.t)best={t,u};
+  }
+  return best;
+}
