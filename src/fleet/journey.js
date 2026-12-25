@@ -1,5 +1,6 @@
 import {sector,sectorOf,legs,isBoss,ranks,rankOf,progress,sizeAt,tougher} from './career.js';
 import {icon,star} from './icons.js';
+import {vessel} from './vessels.js';
 
 // How the journey looks: the route of the sector, the map of all of them and
 // the rank. Only pictures here; game.js says when they show.
@@ -30,11 +31,11 @@ function leg(s,n,art,foe){
   const done=s.from+legs<=n,here=!done&&n>=s.from,k=n-s.from,line=a=>a.map(([x,y],i)=>`${i?'L':'M'}${x} ${100-y}`).join('');
   const nodes=s.battles.map((name,i)=>{
     const [x,y]=spots[i],at=s.from+i,boss=i===legs-1,state=at<n?'won':at===n?'now':'todo';
-    return `<div class="stop ${state} ${boss?'boss':''}" style="left:${x}%;bottom:${y}%">${boss?`<img src="${art(`e${foe(at)}4-front`)}" alt="">`:''}<i>${at<n?icon('check'):boss?'':i+1}</i><span>${boss?'<small>Boss</small>':''}${name}</span></div>`;
+    return `<div class="stop ${state} ${boss?'boss':''}" style="left:${x}%;bottom:${y}%">${boss?vessel('flagship',{side:1,...foe(at)}):''}<i>${at<n?icon('check'):boss?'':i+1}</i><span>${boss?'<small>Boss</small>':''}${name}</span></div>`;
   }).join('');
   return `<section class="leg ${done?'done':here?'here':'fog'}" style="--sky:url(${art('sky'+(s.pic+1))});--hue:${s.hue}">
     <header>${done||here?`<small>Sector ${s.i+1}</small><h2>${s.title}</h2>`:`<h2>${icon('up')}${s.title}</h2>`}${done?`<p>${icon('check')}Cleared</p>`:here?'':`<p>Beat ${sector(s.i-1).boss} to get there</p>`}</header>
-    ${done||here?`<div class="way"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${line(spots)}"/>${k>0?`<path class="flown" d="${line(spots.slice(0,Math.min(legs,k+1)))}"/>`:''}</svg>${nodes}${here?`<img class="me" src="${art('p4-back')}" alt="" style="left:${spots[k][0]}%;bottom:${spots[k][1]}%">`:''}</div>`:''}</section>`;
+    ${done||here?`<div class="way"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${line(spots)}"/>${k>0?`<path class="flown" d="${line(spots.slice(0,Math.min(legs,k+1)))}"/>`:''}</svg>${nodes}${here?`<div class="me" style="left:${spots[k][0]}%;bottom:${spots[k][1]}%">${vessel('flagship')}</div>`:''}</div>`:''}</section>`;
 }
 // The way up: the sectors behind, the one the fleet is in and the next in the fog.
 export function chart(n,xp,art,foe){
@@ -44,8 +45,8 @@ export function chart(n,xp,art,foe){
     <footer>${rankLine(xp)}${next?`<p class="then">${ranks[r+1].name}: ${gives(r+1).slice(next.slot?2:0).join(', ').toLowerCase()}</p>`:''}<button class="next">Continue</button></footer>`;
 }
 // The moment of a promotion. The flagship grows before your eyes.
-export function promotion(from,to,art){
-  return `<div class="panel"><small>Promoted</small>${badge(to)}<h1>${ranks[to].name}</h1><div class="grown" style="--a:${sizeAt(from)/sizeAt(to)}"><img src="${art('p4-card')}" alt="Your flagship"></div>
+export function promotion(from,to){
+  return `<div class="panel"><small>Promoted</small>${badge(to)}<h1>${ranks[to].name}</h1><div class="grown" style="--a:${sizeAt(from)/sizeAt(to)}">${vessel('flagship',{view:'card'})}</div>
     <ul>${gives(to).map((t,i)=>`<li>${icon(['heart','up','link'][i])}${t}</li>`).join('')}</ul><button class="next">Continue</button></div>`;
 }
 const say={fast:v=>['Fastest win',`${v.toFixed(1)} s`],hit:v=>['Hardest hit',v],run:v=>['Wins in a row',v]};

@@ -3,6 +3,7 @@ import {fight,odds,wins,muster,strength,matchups,slow,spots} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
+import {vessel} from './vessels.js';
 import {sector,sectorOf,legs,isBoss,ranks,rankOf,progress,sizeAt,hullAt,fame,log} from './career.js';
 import {route,chart,promotion,rankLine,records,tour} from './journey.js';
 
@@ -87,8 +88,6 @@ let chosen=null,fresh=new Set(),recent=new Set(),lastOdds=null,busy=false;
 
 const seatAt=(row,i)=>row==='flag'?g.flag:g[row][i];
 const stackKey=c=>c.kind+c.level+(c.hurt??0);
-// Its picture, bent when it came home bent.
-const portrait=(kind,view,hurt=0)=>art(`p${cards[kind].pic??cards[kind].rank}${hurt?hurt>=wrecked?'-wreck':'-hurt':''}-${view}`);
 const state=hurt=>hurt>=wrecked?'Wreck':'Damaged';
 const levelMark=l=>l>1?`<u class="lv">${l}</u>`:'';
 function moduleDots(mods,slots){
@@ -102,11 +101,9 @@ function hullOf(kind,level,mods,hull=1){
 }
 const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('shield',m.level),0);
 const numbers=(hp,shield,hurt)=>`<span class="hp">${hurt?`<i>${Math.round(hp*(1-hurt))}</i>`:hp}${shield?`<b>+${shield}</b>`:''}</span>`;
-function shipFace(kind,level,mods,side,{family=0,hull=1,big=1,slots=0,hurt=0}={}){
+function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,hurt=0}={}){
   const c=cards[kind];
-  const picture=c.type==='wing'?`<span class="craft">${icon(kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:
-    `<img src="${side?art(`e${family}${c.rank}-front`):portrait(kind,'back',hurt)}" alt="" draggable="false" class="k${c.rank}"${big===1?'':` style="--big:${big}"`}>`;
-  return `${picture}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,hurt,big,cls:`k${c.rank??0}`})}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -114,7 +111,7 @@ function drawFoes(){
   const put=(row,list)=>{
     const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
     for(const u of list){
-      const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,...(u===e.flag?{hull:e.hull,big:e.big}:{})})}</button>`);
+      const b=make(`<button class="ship" aria-label="Enemy ${cards[u.kind].name}">${shipFace(u.kind,u.level,u.modules,1,{family:e.family,light:e.light,...(u===e.flag?{hull:e.hull,big:e.big}:{})})}</button>`);
       b.dataset.seat=u.kind==='flagship'&&row==='flag'?'flag':row==='flag'?'wings':row;b.dataset.i=row==='flag'?u===e.flag?0:e.wings.indexOf(u):list.indexOf(u);
       const at={side:1,row:b.dataset.seat,i:+b.dataset.i};b.onclick=()=>pick(at);press(b,()=>look(at));
       el.append(b);
@@ -405,14 +402,13 @@ $('#mend').onclick=()=>{
   g.seen.repair=true;closeSheet();sound('power');straighten(fixed);
   if(left)toast(`Repaired ${fixed.length}. Not enough scrap for the other ${left>1?left:'one'}.`);
 };
-// The bent picture gives way to the whole one.
+// The bent ship straightens before your eyes.
 function straighten(list){
-  const old=new Map(list.map(c=>[c.id,own.querySelector(`[data-card="${c.id}"] img`)?.src]));
+  const old=new Map(list.map(c=>[c.id,own.querySelector(`[data-card="${c.id}"] .vessel`)?.dataset.hurt]));
   change();
-  for(const [id,src] of old){
-    const b=own.querySelector(`[data-card="${id}"]`);if(!b||!src)continue;
-    b.classList.add('mended');
-    const ghost=b.querySelector('img').cloneNode();ghost.src=src;ghost.classList.add('bent');b.prepend(ghost);setTimeout(()=>ghost.remove(),900);
+  for(const [id,was] of old){
+    const b=own.querySelector(`[data-card="${id}"]`);if(!b||!was)continue;
+    b.classList.add('mended');b.querySelector('.vessel').dataset.was=was;
   }
 }
 function stacks(){
@@ -424,8 +420,8 @@ function stacks(){
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false,hurt=0}={}){
   const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level);
-  const picture=c.type==='ship'?portrait(kind,'card',hurt):art(`m-${kind}`);
-  return `<span class="pic t-${c.type}" style="background-image:url(${picture})"></span>
+  const picture=c.type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',hurt})}</span>`;
+  return `${picture}
     ${c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${isNew?'<span class="new">new</span>':hurt?`<span class="new worn">${state(hurt)}</span>`:''}
     <span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
@@ -615,7 +611,7 @@ function fly(c,from,target){
   const module=cards[c.kind].type==='module';sound(module?'fit':'place');
   if(!from||!target||still)return;
   const to=target.getBoundingClientRect();
-  const ghost=make(`<div class="ghost">${module?icon(c.kind):`<img src="${cards[c.kind].type==='wing'?art('m-'+c.kind):portrait(c.kind,'back',c.hurt)}" alt="">`}</div>`);
+  const ghost=make(`<div class="ghost">${module?icon(c.kind):vessel(c.kind,{hurt:c.hurt})}</div>`);
   root.append(ghost);
   const x=from.left+from.width/2,y=from.top+from.height/2,X=to.left+to.width/2,Y=to.top+to.height/2;
   ghost.animate([{transform:`translate(${x}px,${y}px) scale(.8)`,opacity:.9},{transform:`translate(${X}px,${Y}px) scale(1)`,opacity:1,offset:.85},{transform:`translate(${X}px,${Y}px) scale(1.15)`,opacity:0}],
@@ -729,7 +725,7 @@ function drag(el,what){
         }
         dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
-        ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):`<img src="${def.type==='wing'?art('m-'+c.kind):portrait(c.kind,'back',c.hurt)}" alt="">`}</div>`);
+        ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):vessel(c.kind,{hurt:c.hurt})}</div>`);
         root.append(ghost);el.classList.add('gone');
       }
       e.preventDefault();
@@ -794,8 +790,7 @@ function undock(){
 function details(at,u,html,units=unitsOf(at.side)){
   const el=$('#sheet'),e=R.enemy(g),before=el.querySelector('.about')?.scrollTop,looks=[at.side,at.row,at.i,u.kind,u.hurt,g.battle].join();
   el.className='full';el.style.setProperty('--light',at.side?e.light:R.me.light);
-  const pic=u.wing?`<span class="craft">${icon(u.kind==='bombers'?'bomber':'craft').repeat(3)}</span>`:`<img src="${at.side?art(`e${e.family}${u.rank}-front`):portrait(u.kind,'back',u.hurt)}" alt="" class="${at.side?'f'+e.family:''}">`;
-  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${pic}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
+  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${vessel(u.kind,{side:at.side,hurt:u.hurt,...(at.side?{family:e.family,light:e.light}:{})})}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="panel about ${before===undefined?'':'stay'}">${html}</div>`;
   el.querySelector('.x').onclick=()=>{const back=opener;unpick();closeSheet();coach();if(back?.closest('#result'))back.focus({preventScroll:true});};
   el.querySelector('.about').scrollTop=before??0;
@@ -1059,7 +1054,7 @@ function coach(){
 }
 
 // ---- the battle -----------------------------------------------------------
-let stage3d,loading;
+let stage3d,loading,ships3d;
 function theatre(){
   return loading??=import('./theatre.js').then(m=>stage3d=m.theatre($('#space'),{stick:$('#stick'),up:$('#up'),down:$('#down')})).catch(e=>{loading=null;throw e;});
 }
@@ -1091,7 +1086,7 @@ async function attack(tap){
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true});
   const j=$('#jump');j.querySelector('small').textContent=e.boss?`Boss of ${sector(sectorOf(g.battle)).title}`:`Battle ${g.battle+1}`;j.querySelector('b').textContent=e.name;
-  j.querySelector('.face').innerHTML=e.boss?`<img src="${art(`e${e.family}4-front`)}" alt="">`:'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
+  j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   const bar=j.querySelector('.load i');bar.style.transform='scaleX(.04)';
   j.hidden=false;starfield.run(true);$('#yard').classList.add('leaving');
   const t0=performance.now();
@@ -1399,7 +1394,7 @@ const more=html=>`<details><summary>Battle report</summary>${html}</details>`;
 function homecoming({wrecked,damaged,eased}){
   const list=[...wrecked,...damaged],most=4;
   if(!list.length)return eased?`<p class="eased">${icon('wrench')}Your repair ship mended every ship that fought.</p>`:'';
-  return `<div class="home"><small>Came home damaged${eased?', half of it mended by your repair ship':''}</small><div>${list.slice(0,most).map(c=>`<span><i style="background-image:url(${portrait(c.kind,'card',c.hurt)})"></i><b>${state(c.hurt)}</b></span>`).join('')}${list.length>most?`<span class="more">+${list.length-most}</span>`:''}</div></div>`;
+  return `<div class="home"><small>Came home damaged${eased?', half of it mended by your repair ship':''}</small><div>${list.slice(0,most).map(c=>`<span>${vessel(c.kind,{hurt:c.hurt})}<b>${state(c.hurt)}</b></span>`).join('')}${list.length>most?`<span class="more">+${list.length-most}</span>`:''}</div></div>`;
 }
 // The outcome counts from the moment it shows, also if the page is closed while
 // the flagship is still coming apart.
@@ -1445,7 +1440,7 @@ function fillRank(el,was,xp){
 }
 // A new rank gets the screen for itself, between the outcome and the cards.
 function promote(from,to,then){
-  const el=$('#result');el.className='promo';el.innerHTML=promotion(from,to,art);sound('power');
+  const el=$('#result');el.className='promo';el.innerHTML=promotion(from,to);sound('power');
   const b=el.querySelector('.next');b.disabled=true;setTimeout(()=>{b.disabled=false;b.focus({preventScroll:true});},450);
   b.onclick=()=>then();
 }
@@ -1456,7 +1451,7 @@ function openMap(arrive=false){
   hush();unpick();if(chosen){chosen=null;change();}closeSheet();
   busy=true;$('#coach').hidden=true;$('#yard').inert=true;
   const el=$('#map'),at=sectorOf(g.battle);g.seen.map=at+1;save();
-  el.innerHTML=chart(g.battle,g.xp,art,n=>enemyFleet(n,1).family);el.hidden=false;
+  el.innerHTML=chart(g.battle,g.xp,art,n=>{const {family,light}=enemyFleet(n,1);return {family,light};});el.hidden=false;
   const list=el.querySelector('.legs'),here=el.querySelector('.here'),go=el.querySelector('.next'),to=()=>here.offsetTop+here.offsetHeight-list.clientHeight;
   const close=()=>{if(el.hidden)return;el.hidden=true;el.innerHTML='';busy=false;$('#yard').inert=false;coach();$('.where').focus({preventScroll:true});};
   el.querySelector('.x').onclick=go.onclick=close;
@@ -1473,7 +1468,7 @@ const uncharted=()=>g.battle>0&&g.seen.map!==sectorOf(g.battle)+1;
 
 // Who comes next, so that the pick can answer it.
 function ahead(){
-  const e=R.enemy(g),of=row=>(u,i)=>`<button class="k${cards[u.kind].rank??0}" data-row="${row}" data-i="${i}" aria-label="${[`Enemy ${cards[u.kind].name}`,...u.modules.map(m=>cards[m.kind].name)].join(', ')}">${cards[u.kind].type==='wing'?icon(u.kind==='bombers'?'bomber':'craft'):`<img src="${art(`e${e.family}${cards[u.kind].rank}-front`)}" alt="" draggable="false">`}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></button>`;
+  const e=R.enemy(g),of=row=>(u,i)=>`<button class="k${cards[u.kind].rank??0}" data-row="${row}" data-i="${i}" aria-label="${[`Enemy ${cards[u.kind].name}`,...u.modules.map(m=>cards[m.kind].name)].join(', ')}">${vessel(u.kind,{side:1,family:e.family,light:e.light})}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></button>`;
   return `<div class="ahead" style="--light:${e.light}"><small>Next: ${e.name}</small><div>${[[e.flag].map(of('flag')),e.front.map(of('front')),e.back.map(of('back')),e.wings.map(of('wings'))].flat().join('')}</div></div>`;
 }
 // What is left of the battle behind the prizes makes room for what is looked at.
@@ -1561,7 +1556,10 @@ addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn(
 document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
 claim();
 welcome();
+// The ships of this screen first.
+const moor=()=>import('./dock.js').then(m=>{ships3d=m.dock(root,{still,onlost:()=>setTimeout(moor,500)});}).catch(console.error);
+moor();
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
 setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250);
-window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get live(){return live;},attack,skip,home,odds:()=>odds(R.fleet(g),R.enemy(g),200)};
+window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get live(){return live;},attack,skip,home,odds:()=>odds(R.fleet(g),R.enemy(g),200)};

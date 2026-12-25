@@ -1,0 +1,225 @@
+import * as T from 'three';
+import {vec,random} from '../world.js';
+import {noiseMap} from '../sky.js';
+import {shadowAtlas,hullMaterial} from '../armour.js';
+import {plating,shade,makes,seams,muted} from '../realism.js';
+import {strained,pack} from '../strain.js';
+import {cards} from './cards.js';
+
+// Draws the ships of the interface: the same hulls, plating and shader as in a
+// battle, on one hidden canvas. All ships that can be seen are drawn next to
+// each other there in one go and then copied to their places. Two places that
+// show the same ship at the same size share one drawing.
+const {sin,cos,max,min,ceil,PI}=Math;
+const bend=[0,.42,.85],dents={destroyer:5,cruiser:8,battleship:3,medic:2,flagship:3};
+const wide=2048,space=2,turn=.36,steps=16;
+
+// A dry dock with a large lamp above and a cool wall on each side. The plates
+// mirror it. Half floats, since the lamps are brighter than white.
+function studio(){
+  const w=128,h=64,data=new Uint16Array(w*h*4),half=T.DataUtils.toHalfFloat,put=(i,c)=>c.forEach((v,k)=>{data[i+k]=half(v);});
+  const lamp=(x,y,X,Y,W,H)=>Math.exp(-(((x-X)/W)**2)-((y-Y)/H)**2);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const a=(x+.5)/w,e=(y+.5)/h,up=max(0,e-.45);
+    const k=3.4*lamp(a,e,.3,.86,.2,.09)+1.1*lamp(a,e,.8,.8,.16,.07),cool=.6*lamp(a,e,.02,.55,.05,.12)+.6*lamp(a,e,.98,.55,.05,.12)+.6*lamp(a,e,.5,.55,.05,.12);
+    put((y*w+x)*4,[.016+up*.13+k+cool*.55,.021+up*.16+k*.97+cool*.8,.032+up*.23+k*.92+cool*1.15,1]);
+  }
+  const map=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType);
+  map.wrapS=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
+}
+function swap(source,from,to){
+  if(!source.includes(from))throw Error('Hull shader has changed');
+  return source.replace(from,()=>to);
+}
+// The light round an engine. It adds to what lies behind, also on the page.
+const flame=()=>new T.ShaderMaterial({uniforms:{hue:{value:new T.Color()},size:{value:1}},transparent:true,depthWrite:false,
+  blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
+  vertexShader:'attribute float wide;uniform float size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=wide*size/gl_Position.w;}',
+  fragmentShader:'uniform vec3 hue;void main(){float r=min(1.,length(gl_PointCoord-.5)*2.),a=pow(1.-r,2.6);gl_FragColor=vec4(hue*a*.8+vec3(.5)*pow(1.-r,7.),a*.25);}'});
+
+export function dock(root,{still=false,onlost=()=>{}}={}){
+  const canvas=document.createElement('canvas');
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
+  renderer.autoClear=false;renderer.setClearColor(0,0);
+  const noise=noiseMap(),plates=plating(renderer,noise,true),around=studio();
+  // The lamp hangs over the ship, so that it lights it from wherever it is seen.
+  const key=vec(-.34,.86,.38).normalize();
+  const common={bends:{value:null},pieces:{value:null},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
+    starColor:{value:new T.Color(1,.965,.92)},nebula:{value:new T.Color(.02,.027,.04)},planetLight:{value:new T.Color(.03,.045,.075)},
+    planetDir:{value:vec(.1,-.95,-.3).normalize()},planetLimb:{value:.9},reflections:{value:true},screenOutput:{value:true},
+    atlas:{value:noise},randomMap:{value:noise},relief:{value:plates.relief},stock:{value:plates.stock},around:{value:around}};
+  const scene=new T.Scene(),fire=flame(),eye=new T.PerspectiveCamera(),hulls=new Map(),ships=new Map(),frames=new Map();
+  scene.matrixWorldAutoUpdate=false;
+
+  // ---- building -------------------------------------------------------------
+  // The shape comes from the worker. In a sandboxed frame there is none.
+  let worker,done;
+  try{worker=new Worker(new URL(BERTH,import.meta.url),{type:'module'});worker.onmessage=e=>done(e.data);worker.onerror=()=>{worker=null;done?.(null);};}catch{}
+  async function lay(d){
+    const h=worker&&await new Promise(ok=>{done=ok;worker.postMessage(d);});
+    return h||(await import('./yard.js')).lay(d);
+  }
+  async function build(kind,side,family,light){
+    const {position,normal,color,nozzle,low,high,engines,length}=await lay({kind,side,family,light});
+    const rank=cards[kind].rank??0,tint=muted(new T.Color(light)),geo=new T.BufferGeometry();let shadow=null,open=null;
+    geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3,true));
+    geo.setAttribute('color',new T.BufferAttribute(color,3));geo.setAttribute('nozzle',new T.BufferAttribute(nozzle,2));
+    if(rank){
+      open=shade(renderer,{geo,solids:[{box:new T.Box3(vec(...low),vec(...high)),end:Infinity}]},true);
+      // shadowAtlas turns the light to where a ship of the first fleet heads.
+      shadow=shadowAtlas(renderer,geo,min(rank,3),{side:0},key.clone().applyAxisAngle(vec(0,1,0),.3));
+    }
+    const mat=hullMaterial(common,shadow,false,tint,family===2,{make:makes[family],seam:seams[family],shade:open});
+    // The colour of the fleet along the edge tells the two apart. The curve has
+    // the deep blacks that a battle gets from its own finish (cinema.js).
+    mat.fragmentShader=swap(mat.fragmentShader,'color=pow(color/(1.+color),vec3(.455));',`{
+      color+=sideColor*pow(1.-clamp(dot(v,normalize(vNormal)),0.,1.),2.6)*(1.-lamp)*.3;
+      color*=gain;color=clamp(color*(2.51*color+.03)/(color*(2.43*color+.59)+.14),0.,1.);color=pow(color,vec3(.455));}`);
+    mat.fragmentShader='uniform float gain;\n'+mat.fragmentShader;mat.uniforms.gain={value:[1.35,1.25,1.7][family]};
+    const hue=family===2?tint.clone():new T.Color(...(tint.r>tint.b?[1,.42,.13]:[.2,.55,1]));
+    return {geo,mat,shadow,open,length,wing:!rank,flames:engines.map(e=>({at:vec(e.x-.004,e.y,e.z),size:e.size})),hue};
+  }
+  // One ship in a given state. Only what bends it is its own.
+  function ship(d){
+    const name=[d.kind,d.side,d.family,d.light].join(),id=name+d.hurt;
+    if(ships.has(id))return ships.get(id);
+    const h=hulls.get(name);
+    const n=h.wing?3:1,geo=new T.BufferGeometry(),own=(size,...v)=>new T.InstancedBufferAttribute(new Float32Array(Array.from({length:n},()=>v).flat()),size);
+    for(const [k,a] of Object.entries(h.geo.attributes))geo.setAttribute(k,a);
+    const load={strain:bend[d.hurt],dent:dents[d.kind]??0};
+    for(const [k,size,...v] of [['wreck',1,0],['state',4,pack(load),0,0,-1],['hitA',4,0,0,0,-1],['hitB',4,0,0,0,-1],['cavity',4,0,0,0,0]])geo.setAttribute(k,own(size,...v));
+    const mesh=new T.InstancedMesh(geo,h.mat,n);mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
+    // A wing is a leader and one on each side of it.
+    const places=h.wing?[vec(.42,.06,0),vec(-.38,-.03,-.86),vec(-.38,-.03,.86)]:[vec()];
+    places.forEach((p,i)=>mesh.setMatrixAt(i,new T.Matrix4().makeScale(h.length,h.length,h.length).setPosition(p.clone().multiplyScalar(h.length))));
+    // Some of its corners, to see how much room it takes.
+    const at=h.geo.attributes.position,step=max(1,Math.floor(at.count/900)),corners=[];
+    for(let i=0;i<at.count;i+=step)for(const p of places)corners.push(strained(load,at.getX(i),at.getY(i),at.getZ(i),vec()).add(p));
+    const lit=[];for(const p of places)for(const e of h.flames)lit.push({at:strained(load,e.at.x,e.at.y,e.at.z,vec()).add(p),size:e.size});
+    const glow=new T.Points(new T.BufferGeometry().setFromPoints(lit.map(e=>e.at.multiplyScalar(h.length))),fire);
+    glow.geometry.setAttribute('wide',new T.Float32BufferAttribute(lit.map(e=>e.size*h.length*(h.wing?3:4)*(d.hurt>1?.5:1)),1));
+    glow.frustumCulled=false;mesh.add(glow);
+    const state=geo.attributes.state,s={id,name,mesh,corners,lit,load,state,hue:h.hue,length:h.length,wing:h.wing,phase:random(d.kind+d.side)()*6.28};
+    ships.set(id,s);return s;
+  }
+  // ---- seeing ---------------------------------------------------------------
+  const from=vec();
+  function look(s,d,t){
+    const card=d.view==='card';
+    const a=card?.69+t*turn+s.phase*.12:(+d.side?0:PI)+(s.wing?.2:.24)*sin(t*.55+s.phase),e=card?.36:.72+.07*cos(t*.55+s.phase);
+    eye.position.copy(from.set(cos(a)*cos(e),sin(e),sin(a)*cos(e)).multiplyScalar(s.wing?4.6:2.3));
+    eye.up.set(0,1,0);eye.lookAt(0,0,0);
+  }
+  // How much of the view the ship takes, engines and their light included, at
+  // points along its way round.
+  function extents(s,d,aspect){
+    const id=[s.id,d.view,aspect.toFixed(2)].join();
+    if(frames.has(id))return frames.get(id);
+    const p=vec(),inv=new T.Matrix4(),span=2*PI/(d.view==='card'?turn:.55),out=[];
+    for(let i=0;i<steps;i++){
+      let l=9,b=9,r=-9,t=-9;const grow=(o=0)=>{const x=-p.x/p.z,y=-p.y/p.z;l=min(l,x-o);r=max(r,x+o);b=min(b,y-o);t=max(t,y+o);};
+      look(s,d,i/steps*span);eye.updateMatrix();inv.copy(eye.matrix).invert();
+      for(const c of s.corners){p.copy(c).applyMatrix4(inv);grow();}
+      for(const e of s.lit){p.copy(e.at).multiplyScalar(1/s.length).applyMatrix4(inv);grow(-e.size*.9/p.z);}
+      out.push([l,b,r,t]);
+    }
+    const all=[0,1,2,3].map(k=>(k<2?min:max)(...out.map(e=>e[k]))),fit=([l,b,r,t])=>{const h=max((t-b)/2,(r-l)/2/aspect)*1.04;return [(l+r)/2,(b+t)/2,h];};
+    const list=out.map(fit),whole=fit(all);frames.set(id,{list,whole});return frames.get(id);
+  }
+  // A ship that turns all the way comes closer while it is seen from its end.
+  // One on the board keeps its distance.
+  function frame(s,d,aspect){
+    const {list,whole}=extents(s,d,aspect);let [x,y,h]=whole;
+    if(d.view==='card'){
+      const at=(clock*turn/2/PI%1)*steps,i=Math.floor(at),k=at-i,a=list[i%steps],b=list[(i+1)%steps],w=.5-.5*cos(PI*k);
+      [x,y,h]=[0,1,2].map(n=>.35*whole[n]+.65*(a[n]+(b[n]-a[n])*w));
+    }
+    return {x,y,w:h*aspect,h};
+  }
+  // ---- the places -----------------------------------------------------------
+  const places=root.getElementsByClassName('vessel'),known=new Map();
+  const sized=new ResizeObserver(list=>{
+    const fresh=[];
+    for(const {target,contentRect:{width,height}} of list){const k=known.get(target);if(k){k.w=width;k.h=height;fresh.push(target);}}
+    paint(fresh);
+  });
+  const seen=new IntersectionObserver(list=>{for(const e of list){const k=known.get(e.target);if(k){k.seen=e.isIntersecting;if(still&&k.seen)paint([e.target]);}}},{rootMargin:'40px'});
+  const queue=[];let building=false,clock=0,prev=0,last=0;
+  const has=d=>ships.get([d.kind,d.side,d.family,d.light].join()+d.hurt)?.ready;
+  // Every battle brings an enemy of its own. Those that nobody sees any more go.
+  function tidy(){
+    if(hulls.size<14)return;
+    const used=new Set([...known.keys()].map(el=>{const d=el.dataset;return [d.kind,d.side,d.family,d.light].join();}));
+    for(const [name,h] of hulls){
+      if(used.has(name)||name.split(',')[1]==='0')continue;
+      for(const [id,s] of ships)if(s.name===name){scene.remove(s.mesh);s.mesh.children[0].geometry.dispose();s.mesh.geometry.dispose();s.mesh.dispose();ships.delete(id);for(const k of frames.keys())if(k.startsWith(id+','))frames.delete(k);}
+      h.geo.dispose();h.mat.dispose();h.shadow?.target.dispose();h.open?.target.dispose();hulls.delete(name);
+    }
+  }
+  // One ship at a time, and the page answers in between.
+  async function next(){
+    for(let d;d=queue.shift();){
+      if(has(d))continue;
+      tidy();
+      const name=[d.kind,d.side,d.family,d.light].join();
+      if(!hulls.has(name))hulls.set(name,await build(d.kind,+d.side,+d.family,d.light));
+      if(gone)return;
+      const s=ship(d);await renderer.compileAsync(s.mesh,eye);s.ready=true;
+      paint([...known.keys()]);
+    }
+    building=false;
+  }
+  function paint(list){
+    const cells=new Map(),dots=min(2,devicePixelRatio);
+    for(const el of list){
+      const k=known.get(el),d=el.dataset;if(!k?.w||!k.seen||!el.isConnected)continue;
+      if(!has(d)){if(!queue.some(q=>q.kind===d.kind&&q.side===d.side&&q.family===d.family&&q.light===d.light&&q.hurt===d.hurt))queue.push({...d});continue;}
+      // The part of the box that object-fit leaves for it.
+      const aspect=k.aspect,big=+(d.big??1),h=max(8,ceil(min(k.h,k.w/aspect)*dots*max(1,big))),w=ceil(h*aspect),id=[d.kind,d.side,d.family,d.light,d.hurt,d.was,d.view,w].join();
+      if(!cells.has(id))cells.set(id,{d,w,h,t0:k.t0??=performance.now(),to:[]});cells.get(id).to.push(el);
+    }
+    if(queue.length&&!building){building=true;next().catch(e=>{console.error(e);queue.length=0;});}
+    if(!cells.size)return;
+    const all=[...cells.values()].sort((a,b)=>b.h-a.h);let x=0,y=0,row=0,W=0;
+    for(const c of all){if(x+c.w>wide){x=0;y+=row+space;row=0;}c.x=x;c.y=y;x+=c.w+space;row=max(row,c.h);W=max(W,x);}
+    if(W>canvas.width||y+row>canvas.height)renderer.setSize(max(W,canvas.width),max(y+row,canvas.height),false);
+    renderer.setScissorTest(false);renderer.clear();renderer.setScissorTest(true);
+    for(const c of all){
+      const s=ship(c.d),was=!still&&bend[c.d.was];
+      // A ship that is being mended straightens for all to see.
+      if(was){const x=min(1,(performance.now()-c.t0)/900);s.state.setX(0,pack({...s.load,strain:was*(1-x*x*(3-2*x))}));s.state.needsUpdate=true;}
+      const f=frame(s,c.d,c.w/c.h),n=.1;
+      look(s,c.d,clock);eye.position.multiplyScalar(s.length);
+      eye.near=n*s.length;eye.far=9*s.length;
+      eye.projectionMatrix.makePerspective((f.x-f.w)*eye.near,(f.x+f.w)*eye.near,(f.y+f.h)*eye.near,(f.y-f.h)*eye.near,eye.near,eye.far);
+      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();eye.updateMatrixWorld();
+      const up=canvas.height-c.y-c.h;
+      renderer.setViewport(c.x,up,c.w,c.h);renderer.setScissor(c.x,up,c.w,c.h);
+      fire.uniforms.hue.value.copy(s.hue);fire.uniforms.size.value=c.h/2/f.h;fire.uniformsNeedUpdate=true;s.mesh.visible=true;renderer.render(scene,eye);s.mesh.visible=false;
+      if(was){s.state.setX(0,pack(s.load));s.state.needsUpdate=true;if(performance.now()-c.t0>900)for(const el of c.to)delete el.dataset.was;}
+    }
+    for(const c of all)for(const el of c.to){
+      if(el.width!==c.w||el.height!==c.h){el.width=c.w;el.height=c.h;}
+      const g=known.get(el).g??=el.getContext('2d');
+      g.globalCompositeOperation='copy';g.drawImage(canvas,c.x,c.y,c.w,c.h,0,0,c.w,c.h);
+      if(!el.dataset.on){el.dataset.on=1;if(performance.now()-known.get(el).born>90)el.classList.add('late');}
+    }
+  }
+  // A phone may take the graphics back. Then a new dock begins from nothing.
+  let gone=false;
+  canvas.addEventListener('webglcontextlost',()=>{if(gone)return;gone=true;sized.disconnect();seen.disconnect();worker?.terminate();renderer.dispose();onlost();});
+  function tick(now){
+    if(gone)return;
+    requestAnimationFrame(tick);
+    const dt=min(.1,(now-prev)/1000);prev=now;if(!still)clock+=dt;
+    for(const el of [...places])if(!known.has(el)){known.set(el,{seen:true,born:now,aspect:el.width/el.height});sized.observe(el);seen.observe(el);}
+    if(now-last<30)return;last=now;
+    for(const el of known.keys())if(!el.isConnected){known.delete(el);sized.unobserve(el);seen.unobserve(el);}
+    // What lies behind a sheet, or behind the ship of the engine, stands still.
+    if(!still)paint([...known.keys()].filter(el=>!el.closest('[inert],.gone3d')));
+  }
+  requestAnimationFrame(tick);
+  const api={renderer,ships,hulls,known,set clock(v){clock=v;}};
+  return api;
+}

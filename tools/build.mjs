@@ -5,11 +5,13 @@ import {createHash} from 'node:crypto';
 // Armada Fleet only. This branch never touches the film or its build.
 const out='docs/fleet';
 rmSync(out,{recursive:true,force:true});mkdirSync(out,{recursive:true});
+// The worker that builds the ships of the interface comes first, since the game needs its name.
+const berth=(await build({entryPoints:{berth:'src/fleet/berth.js'},bundle:true,minify:true,outdir:out,write:false,target:'es2022',format:'esm',legalComments:'none',entryNames:'[name]-[hash]'})).outputFiles;
 const {outputFiles}=await build({entryPoints:{fleet:'src/fleet/game.js'},bundle:true,minify:true,splitting:true,outdir:out,
-  write:false,target:'es2022',format:'esm',legalComments:'none',chunkNames:'[name]-[hash]'});
+  write:false,define:{BERTH:JSON.stringify('./'+berth[0].path.split('/').pop())},target:'es2022',format:'esm',legalComments:'none',chunkNames:'[name]-[hash]'});
 const revision=code=>createHash('sha256').update(code).digest('hex').slice(0,10);
 let total=0;const names={};
-for(const f of outputFiles){const name=f.path.split('/').pop();writeFileSync(`${out}/${name}`,f.contents);total+=f.contents.length;names[name]=revision(f.contents);}
+for(const f of [...berth,...outputFiles]){const name=f.path.split('/').pop();writeFileSync(`${out}/${name}`,f.contents);total+=f.contents.length;names[name]=revision(f.contents);}
 if(existsSync('src/fleet/art'))cpSync('src/fleet/art',`${out}/art`,{recursive:true});
 writeFileSync(`${out}/three-license.txt`,readFileSync('node_modules/three/LICENSE'));
 writeFileSync(`${out}/index.html`,readFileSync('src/fleet/index.html','utf8')

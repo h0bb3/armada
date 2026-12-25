@@ -12,7 +12,7 @@ import {bending} from '../strain.js';
 export const openAt=7.5;
 // How much farther out the ships arrive. They close in while the first shots fall.
 const approach=150;
-const lengths=[1.9,40,68,112,172];
+export const lengths=[1.9,40,68,112,172];
 const levels={front:[4,34,-28,16],back:[38,-34,46],flag:[-30]};
 // Each fleet jumps in as a wave: first the flagship, then the rest around it.
 const wave=[.45,2.3],after=[.5,2.7];

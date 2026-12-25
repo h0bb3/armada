@@ -133,7 +133,7 @@ function angles(base,vector){
   const sign=base.y<0?-1:1;
   return {yaw:Math.atan2(-sign*vector.z,vector.x),pitch:Math.atan2(sign*vector.y,Math.hypot(vector.x,vector.z))};
 }
-function attitude(ship,base,yaw,pitch,cradle,tube){
+export function attitude(ship,base,yaw,pitch,cradle,tube){
   cradle.copy(ship.rot);
   if(base.y<0)cradle.multiply(rollQ.setFromAxisAngle(xAxis,Math.PI));
   cradle.multiply(yawQ.setFromAxisAngle(up,yaw));

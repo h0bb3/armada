@@ -1,0 +1,13 @@
+import {wrecked} from './cards.js';
+
+// Ships in the interface are the real models, drawn small. This gives the
+// place for one, as HTML. dock.js finds every such place that can be seen and
+// keeps it drawn, so whoever writes the HTML has nothing more to do.
+//   view  'top' lies as on the board, own ships with the bow up and the enemy's
+//         with the bow down. 'card' is seen from the side and turns all the way.
+//   light the colour of the fleet, which the engines and lamps have too
+const lights=['#86c6f4','#ff9b60','#b58cff'];
+export function vessel(kind,{side=0,family=0,light=lights[family],hurt=0,view='top',cls='',big=1}={}){
+  const wing=kind==='fighters'||kind==='bombers',[w,h]=view==='card'?[92,80]:wing?[96,72]:[100,100];
+  return `<canvas class="vessel ${cls}" width="${w}" height="${h}" data-kind="${kind}" data-side="${side}" data-family="${family}" data-light="${light}" data-hurt="${hurt?hurt>=wrecked?2:1:0}" data-view="${view}"${big===1?'':` data-big="${big}" style="--big:${big}"`} aria-hidden="true"></canvas>`;
+}
