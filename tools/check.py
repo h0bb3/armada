@@ -394,6 +394,58 @@ def check_next_hit(browser,url,errors):
         assert box['x']>=0 and box['x']+box['width']<=p.viewport_size['width']
         p.close()
 
+def check_hit_list(browser,url,errors):
+    """Every marked hit can be chosen, also one already seen, and gives the same paused picture again."""
+    for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
+        touch=width<600
+        p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?test&seed=arcturus&t=0',errors)
+        # The controls fade in and out. Only the battle and its marking are compared.
+        p.add_style_tag(content='#hud{opacity:0!important;transition:none!important}')
+        rows=p.locator('#hits li button')
+        jumps=p.evaluate('armada.world.highlights.filter(h=>h.hit).map(h=>h.end-1)')
+        def choose(button,t):
+            p.locator('#help').click()
+            button.tap() if touch else button.click()
+            p.evaluate('t=>armada.frame(t)',t)
+            s=stats(p)
+            assert p.locator('#guide').is_hidden() and p.locator('#pause').evaluate('b=>b===document.activeElement')
+            assert s['paused'] and s['audio']=='off'
+            return s['mode'],s['camera'],p.locator('#clock').text_content(),p.locator('#intel').evaluate('e=>e.outerHTML'),p.locator('#space').screenshot()
+        following=p.get_by_role('button',name='Next hit',exact=True)
+        first=choose(following,jumps[0])
+        second=choose(following,jumps[1])
+        p.locator('#help').click()
+        assert [' '.join(x.split()) for x in rows.all_inner_texts()]==['0:41.3 Pavo / Battleship Command','1:06.3 Nadir / Flagship Command','1:36.5 Pavo / Flagship Gunnery']
+        assert rows.evaluate_all('l=>l.map(b=>b.ariaCurrent)')==[None,'true',None]
+        assert p.locator('#hits').evaluate('e=>[...e.querySelectorAll("span")].every(s=>s.scrollWidth<=s.clientWidth)')
+        p.screenshot(path=f'review/hits-{width}.png')
+        p.keyboard.press('Escape')
+        again=choose(rows.nth(0),jumps[0])
+        assert again==first, (width,first[:4],again[:4])
+        choose(rows.nth(2),jumps[2])
+        # Past the last jump only the list is left. The marking there is the same as before too.
+        p.locator('#help').click()
+        assert following.is_hidden() and rows.count()==3 and rows.nth(2).get_attribute('aria-current')=='true'
+        p.keyboard.press('Escape')
+        assert choose(rows.nth(1),jumps[1])==second
+        # Dragging the time lets go of the choice. Playing and free flight have no list.
+        p.locator('#seek').press('ArrowRight');p.locator('#help').click()
+        assert rows.count()==3 and p.locator('#hits [aria-current]').count()==0
+        p.keyboard.press('Escape')
+        for off,on in (('#free','#director'),('#pause','#pause')):
+            p.locator(off).click();p.keyboard.press('?')
+            assert p.locator('#guide').is_visible() and p.locator('#hits').is_hidden()
+            p.keyboard.press('Escape');p.locator(on).click()
+        # With the clock running by itself a row goes to the exact moment, both ways.
+        p.goto(url+'?bench&seed=arcturus&t=80')
+        p.wait_for_function('window.armada?.stats.paused')
+        for i in (2,0,1):
+            p.locator('#help').click()
+            rows.nth(i).tap() if touch else rows.nth(i).click()
+            p.wait_for_function('t=>armada.stats.t===t && armada.stats.paused',arg=jumps[i])
+        p.close()
+
 def check_hit_note(browser,url,errors):
     # Kepler's last hit lands during another ship's breakup. Keep the shot and
     # identify the selected ship. In vega the director cuts back in time for the ring.
@@ -639,6 +691,7 @@ def main():
         check_moment(browser,args.url,errors)
         check_fleet_counts(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
+        check_hit_list(browser,args.url,errors)
         check_hit_note(browser,args.url,errors)
         check_hit_links(browser,args.url,errors)
         check_scrubbing(browser,args.url,errors)

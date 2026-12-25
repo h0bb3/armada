@@ -27,8 +27,10 @@ function icon(id,name,label){
   label??=span?.textContent??el.getAttribute('aria-label');
   el.setAttribute('aria-label',label);el.title=label;
 }
+const minutes=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
-  const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
+  const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   let selectedHit,playedHere=false,returnFocus;
@@ -91,6 +93,29 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     if(scrub||free||xr.session)return;
     return w.highlights.find(h=>h.hit&&h!==selectedHit&&h.end-1>t);
   }
+  // Every marked hit of the battle, also those already seen. Unlike the
+  // button for the next one, a row can be chosen again.
+  function listHits(){
+    const list=paused&&!scrub&&!free&&!xr.session?w.highlights.filter(h=>h.hit):[],now=selectedHit&&t<=hitEnd(selectedHit)?selectedHit:null;
+    hits.hidden=!list.length;
+    hits.querySelector('ol').replaceChildren(...list.map(h=>{
+      const row=document.createElement('li'),button=document.createElement('button'),u=h.target;
+      for(const [name,text] of [['when',clockText(linkTenths(h.end-1,w.end))],['who',u.f.name+' / '+ranks[u.rank]],['what',zones[u.systems[h.system].key]]]){
+        const el=document.createElement('span');el.className=name;el.textContent=text;button.append(el,' ');
+      }
+      button.style.setProperty('--f',u.f.light);
+      if(h===now)button.setAttribute('aria-current','true');
+      button.onclick=()=>jumpTo(h);
+      row.append(button);return row;
+    }));
+  }
+  function jumpTo(h){
+    if(!paused)return;
+    selectedHit=h;t=h.end-1;
+    seek(t);
+    guide.close();
+    play.focus();
+  }
   function showHitOption(){
     const h=upcomingHit(),hideButton=!paused||!h,hideHint=paused||!h;
     if(nextHit.hidden!==hideButton)nextHit.hidden=hideButton;
@@ -101,18 +126,14 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     const info=$('pausedInfo');
     info.hidden=!paused||scrub||!!xr.session;
     if(!info.hidden)updateFleets($('remaining').rows);
-    showHitOption();
+    showHitOption();listHits();
     guide.showModal();
   }
   $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
   nextHit.onclick=()=>{
     const h=upcomingHit();
-    if(!paused||!h)return;
-    selectedHit=h;t=h.end-1;
-    seek(t);
-    guide.close();
-    play.focus();
+    if(h)jumpTo(h);
   };
   guide.addEventListener('click',e=>{
     const b=guide.getBoundingClientRect();
@@ -330,8 +351,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     if(stamp===tick&&shareTime.hidden===!precise)return;
     stamp=tick;
     shareTime.hidden=!precise;
-    const seconds=precise?Math.floor(tick/10):Math.floor(t);
-    $('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(precise?'.'+tick%10:'');
+    $('clock').textContent=precise?clockText(tick):minutes(Math.floor(t));
     updateFleets();
   }
   function updateFleets(rows){
