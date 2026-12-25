@@ -241,3 +241,14 @@ test('a repair ship with a weapon says so, and no one welds a wreck',()=>{
   }
   assert.ok(shots>20&&cut>3,`${shots} ${cut}`);
 });
+test('one module takes the place of another',()=>{
+  const g=R.fresh();g.best=g.battle=4; // 8 command
+  const put=(kind,row,i)=>{R.place(g,R.give(g,kind).id,row,i);return g[row][i];},ship=put('cruiser','front',1),two=['brain','armour'].map(k=>R.give(g,k)),rail=R.give(g,'rail'),better=R.give(g,'brain',2);
+  for(const c of two)R.fit(g,c.id,ship);put('battleship','front',2);put('cruiser','back',1);put('cruiser','back',0);
+  assert.equal(R.used(g),8);assert.equal(R.free(g,ship),0);
+  assert.equal(R.swappable(g,ship,two[0].id,rail.id),false,'the fleet needs that brain');assert.ok(R.swappable(g,ship,two[1].id,rail.id));assert.ok(R.swappable(g,ship,two[0].id,better.id));
+  R.remember(g);const was=JSON.stringify(ship);R.swap(g,ship,two[1].id,rail.id);
+  assert.deepEqual(ship.modules,[two[0].id,rail.id]);assert.ok(R.hand(g).includes(two[1])&&!R.hand(g).includes(rail));assert.equal(R.used(g),8);
+  R.undo(g);assert.equal(JSON.stringify(g.front[1]),was);assert.ok(R.hand(g).includes(rail));
+  assert.ok(R.swappable(g,g.flag,0,rail.id),'the flagship takes no command');
+});

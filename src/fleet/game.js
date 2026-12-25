@@ -121,6 +121,11 @@ function drawFoes(){
   put('flag',[...half,e.flag,...rest]);put('back',e.back);put('front',e.front);
   foes.querySelector('[data-row=back]').hidden=!e.back.length;
 }
+// What it takes of the command, green when a battle brain makes that less.
+function price(seat){
+  const n=R.costOf(g,seat);
+  return `<span class="price ${n<R.fullCost(g,seat)?'less':''}">${star}${n}</span>`;
+}
 function drawOwn(){
   const now=muster(R.fleet(g),0),at=(r,i)=>now.find(u=>place(u)===(r==='flag'?'flag0':r+i));
   own.style.setProperty('--light',R.me.light);
@@ -131,7 +136,7 @@ function drawOwn(){
     for(const [r,i] of cells){
       const seat=seatAt(r,i),c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt})}</button>`:
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt})}${r==='flag'?'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
@@ -304,7 +309,8 @@ let previewing=false;
 function plainLinks(){previewing=false;if(picked)showPick();else drawLinks(own);}
 // While a card is held over a place, the boosts it would make light up.
 function preview(b){
-  if(!chosen||!b?.classList.contains('can')){if(chosen&&previewing)plainLinks();return;}
+  // Which module would leave a full ship is not known yet.
+  if(!chosen||!b?.classList.contains('can')||b.classList.contains('full')){if(chosen&&previewing)plainLinks();return;}
   previewing=true;
   const units=suppose(chosen,b.dataset.seat,+b.dataset.i);
   drawLinks(own,units,new Set(linksOf(units).map(linkKey).filter(k=>!before.has(k))));
@@ -423,7 +429,7 @@ function drawHand(){
   const list=stacks(),el=$('#hand');el.innerHTML='';
   for(const s of list){
     const c=s.find(c=>fresh.has(c.id))??s[0],def=cards[c.kind];
-    const can=def.type==='module'?anySocket():R.rowsFor(c.kind).some(row=>g[row].some((_,i)=>takes({card:c},row,i)));
+    const can=def.type==='module'||R.rowsFor(c.kind).some(row=>g[row].some((_,i)=>takes({card:c},row,i)));
     const b=make(`<button class="card r${def.rarity} t-${def.type} ${can?'':'cannot'}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(c=>fresh.has(c.id)),hurt:c.hurt})}</button>`);
     b.onclick=()=>tapCard(c,b);drag(b,{card:c});el.append(b);
   }
@@ -515,18 +521,21 @@ function mark(){
   own.classList.toggle('choosing',!!chosen);own.classList.toggle('fitting',!!c&&cards[c.kind].type==='module');
   for(const b of own.querySelectorAll('.seat')){
     const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
-    b.classList.toggle('can',can);b.querySelector('.offer')?.remove();
+    const full=can&&isFull(chosen,b.dataset.seat,+b.dataset.i);
+    b.classList.toggle('can',can);b.classList.toggle('full',full);b.querySelector('.offer')?.remove();
     if(can){
-      const list=chosen.card&&cards[chosen.card.kind].type!=='module'&&b.classList.contains('ship')?[['','Swap']]:offer(chosen,b.dataset.seat,+b.dataset.i);
+      const list=full||chosen.card&&cards[chosen.card.kind].type!=='module'&&b.classList.contains('ship')?[['','Swap']]:offer(chosen,b.dataset.seat,+b.dataset.i);
       if(list.length)b.append(make(`<span class="offer">${list.map(([k,t])=>`<i class="${k}">${k?icon(linkIcon[k]):''}${t}</i>`).join('')}</span>`));
     }
   }
 }
+// A module for a ship without a free slot takes the place of another.
+const isFull=(what,row,i)=>!!what.card&&cards[what.card.kind].type==='module'&&R.free(g,seatAt(row,i))<=0;
 function takes(what,row,i){
   const seat=seatAt(row,i);
   if(what.card){
     const c=what.card,def=cards[c.kind];
-    if(def.type==='module')return !!seat&&row!=='wings'&&R.free(g,seat)>0;
+    if(def.type==='module')return !!seat&&row!=='wings';
     if(!R.rowsFor(c.kind).includes(row))return false;
     const old=seat?R.costOf(g,seat):0;
     return R.used(g)-old+def.cost<=R.command(g);
@@ -536,6 +545,7 @@ function takes(what,row,i){
 }
 function apply(what,row,i,from){
   if(busy||!takes(what,row,i)){chosen=null;change();return;}
+  if(isFull(what,row,i))return askSwap(what.card,row,i);
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   remember();
   const had=R.used(g);
@@ -549,10 +559,39 @@ function apply(what,row,i,from){
     const s=what.seat;[g[s.row][s.i],g[row][i]]=[g[row][i],g[s.row][s.i]];
     chosen=null;sound('place');
   }
-  change(what.card&&cards[what.card.kind].type==='module'?'':row,i);
-  if(what.card?.kind==='brain'){const less=had-R.used(g);reason=less?`Battle brain: ${less} command free`:'No command to save here';mark();}
-  const now=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
-  now.classList.add(what.card&&cards[what.card.kind].type==='module'?'fitted':'landed');
+  if(what.card&&cards[what.card.kind].type==='module')return fitted(what.card,row,i,had);
+  change(row,i);
+  own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('landed');
+}
+// A module is on its ship.
+function fitted(c,row,i,had){
+  change('',i);
+  if(c.kind==='brain'){const less=had-R.used(g);reason=less>0?`Battle brain: ${less} command free`:row==='flag'?'No command to save here':'';mark();}
+  own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('fitted');
+}
+// Which module makes room for the new one. Nothing changes until one is chosen.
+function askSwap(c,row,i){
+  chosen=null;change();
+  const seat=seatAt(row,i),name=row==='flag'?'flagship':cards[R.card(g,seat.id).kind].name.toLowerCase(),el=$('#sheet');
+  el.className='swap';own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('over');
+  el.innerHTML=`<div class="panel" role="dialog" aria-label="Swap a module"><button class="x round" aria-label="Close">${icon('close')}</button>
+    <h2>${cards[c.kind].name}${levelMark(c.level)}</h2><p>The ${name} is full. Which module goes back to your hand?</p><div class="outs"></div><button class="cancel">Cancel</button></div>`;
+  // It comes up under the finger that asked for it.
+  const ready=performance.now()+300,cancel=()=>{if(performance.now()>ready){closeSheet();coach();}};
+  el.onclick=e=>{if(e.target===el&&el.className==='swap')cancel();};
+  el.querySelector('.x').onclick=el.querySelector('.cancel').onclick=cancel;
+  for(const m of seat.modules.map(id=>R.card(g,id))){
+    const can=R.swappable(g,seat,m.id,c.id),b=make(`<button class="mod r${cards[m.kind].rarity}" ${can?'':'disabled'}><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${can?fill(cards[m.kind].text,m.kind,m.level):`Without it the fleet needs more than ${R.command(g)} command.`}</span></div></button>`);
+    b.onclick=()=>{
+      if(performance.now()<ready)return;
+      const had=R.used(g),from=b.getBoundingClientRect();
+      remember();fresh.delete(c.id);recent=new Set([m.id]);R.swap(g,seat,m.id,c.id);
+      $('#hand').scrollLeft=0;closeSheet();
+      fly(c,from,own.querySelector(`[data-seat=${row}][data-i="${i}"]`));fitted(c,row,i,had);
+    };
+    el.querySelector('.outs').append(b);
+  }
+  opened();
 }
 function fly(c,from,target){
   const module=cards[c.kind].type==='module';sound(module?'fit':'place');
@@ -570,8 +609,6 @@ function tapCard(c,b){
   const def=cards[c.kind];
   if(def.type==='module'){
     if(chosen?.card?.id===c.id){chosen=null;reason='';drawTop();}
-    else if(!anySocket()&&needed())return needShip(b);
-    else if(!anySocket()){chosen=null;reason=about(c);mark();refuse(b,R.all(g).length?'Every ship is full. Tap a ship to take a module off.':'Place a ship first.');return;}
     else chosen={card:c};
     for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',chosen?.card?.id===+x.dataset.id);
     mark();coach();return;
@@ -593,7 +630,7 @@ function tapCard(c,b){
 // Why a card in hand does not go there.
 function wrong(c,row,i){
   const def=cards[c.kind];
-  if(def.type==='module')return row==='wings'||!seatAt(row,i)?'Modules go on a ship.':'That ship is full.';
+  if(def.type==='module')return 'Modules go on a ship.';
   if(!R.rowsFor(c.kind).includes(row))return def.type==='wing'?'Fighters and bombers go in a wing place.':'Ships go in the front or the back.';
   return `Needs ${def.cost} command. You have ${R.command(g)-R.used(g)} left.`;
 }
@@ -678,7 +715,7 @@ addEventListener('keydown',e=>{
 function closeSheet(){
   hush();undock();
   const el=$('#sheet');if(el.hidden)return;
-  el.hidden=true;el.innerHTML='';el.className='';
+  el.hidden=true;el.innerHTML='';el.className='';own.querySelector('.over')?.classList.remove('over');
 }
 // Everything about one ship fills the screen, with the ship itself to turn
 // around. The picture is there at once, the ship when the engine has built it.
@@ -842,7 +879,7 @@ function advice(){
   if(chosen){
     const kind=chosen.card?.kind,ship=!kind||cards[kind].type!=='module';
     const s=kind&&ship&&R.affordable(g,kind)&&bestSeat(chosen);
-    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):own.querySelector('.can'),text:ship?'Tap a place':'Tap a ship',up:true};
+    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):own.querySelector('.can:not(.full)'),text:ship?'Tap a place':'Tap a ship',up:true};
   }
   const ship=nextShip();
   if(g.battle>3&&!needed())return null;
@@ -1315,7 +1352,7 @@ function toggleSound(){
 }
 $('#mute').onclick=toggleSound;$('#menu').onclick=()=>{if(!busy)openMenu();};$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
-  if(!$('#sheet').hidden&&!docked&&!e.target.closest('.panel,.ship,#go,#line,#menu')){closeSheet();coach();}
+  if(!$('#sheet').hidden&&!docked&&!e.target.closest('.swap,.panel,.ship,#go,#line,#menu')){closeSheet();coach();}
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
   // A tap beside everything puts the picked card down.
   if(chosen&&finger===null&&!e.target.closest('.seat,.card')){chosen=null;change();}

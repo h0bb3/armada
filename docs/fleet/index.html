@@ -318,10 +318,20 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #hud.over #focus{display:none}
 .mark{position:absolute;left:-7px;top:-9px;width:14px;height:9px;background:var(--me);clip-path:polygon(0 0,100% 0,50% 100%)}.mark.foe{background:var(--foe)}
 @media(orientation:landscape) and (max-height:500px){#focus{right:auto;width:274px;margin:0}}
+/* What a placed ship takes of the command, as on its card. */
+.price{position:absolute;left:5px;top:4px;height:18px;padding:0 5px 0 3px;border-radius:9px;display:flex;align-items:center;gap:1px;background:#040817b8;color:#dce8ff;font-size:11px;font-weight:700;line-height:18px}.price .cmd{font-size:10px}
+.price.less{color:var(--good)}.price.less .cmd{color:var(--good)}.seat .worn{top:25px}
+/* What a neighbour gives stands there while a ship is looked at. */
+.picking .ship:not(.looked) .price{visibility:hidden}
+/* A module for a ship that is full. */
+.seat.can.full{animation:none;box-shadow:inset 0 0 0 1.5px #86c6f466}
+#sheet.swap{pointer-events:auto;background:#0408178c}.swap .outs{margin-top:9px}.swap .mod{width:100%;min-height:58px;text-align:left}.swap .mod:disabled{opacity:.55}.swap .mod:not(:disabled):active{background:#ffffff14}
+.cancel{width:100%;height:44px;margin-top:8px!important;border-radius:12px!important;background:#223359!important;font-weight:700!important}
+@media(hover:hover){.swap .mod:not(:disabled):hover{background:#ffffff0f}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=544dc64b5f"></script>
+<script type="module" src="./fleet.js?v=b9caa6cc90"></script>
 </body>
 </html>

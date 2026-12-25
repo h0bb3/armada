@@ -21,8 +21,14 @@ export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
 export const costOf=(g,seat)=>Math.max(0,fullCost(g,seat)-seat.modules.map(id=>card(g,id)).reduce((n,c)=>n+(c.kind==='brain'?amount('brain',c.level):0),0));
 export const used=g=>all(g).reduce((n,s)=>n+costOf(g,s),0);
 export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
-// Without its brain a ship may need more command than there is left.
-export const loose=(g,seat,id)=>seat===g.flag||used(g)-costOf(g,seat)+costOf(g,{...seat,modules:seat.modules.filter(m=>m!==id)})<=command(g);
+// What the fleet would take with other modules on that ship. Without its brain
+// it may need more command than there is.
+export const usedWith=(g,seat,modules)=>seat===g.flag?used(g):used(g)-costOf(g,seat)+costOf(g,{...seat,modules});
+export const loose=(g,seat,id)=>usedWith(g,seat,seat.modules.filter(m=>m!==id))<=command(g);
+// One module for another, in the same slot.
+export const swapped=(seat,out,id)=>seat.modules.map(m=>m===out?id:m);
+export const swappable=(g,seat,out,id)=>usedWith(g,seat,swapped(seat,out,id))<=command(g);
+export function swap(g,seat,out,id){seat.modules=swapped(seat,out,id);}
 export function hand(g){
   const out=new Set([...g.flag.modules,...all(g).flatMap(s=>[s.id,...s.modules])]);
   return g.cards.filter(c=>!out.has(c.id));
