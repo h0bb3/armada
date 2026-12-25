@@ -1,5 +1,5 @@
 import {cards,finders,amount,fill,shipStats,done,upgradeCost,refit,refits,wrecked,weak} from './cards.js';
-import {fight,odds,wins,muster,strength,matchups,slow,spots} from './combat.js';
+import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
@@ -253,8 +253,10 @@ function newLinks(row,i){
   reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
   if(u?.wing)aim(u.kind);
   drawLinks(own,units,new Set(fresh.map(linkKey)));
-  glowing=setTimeout(()=>{$('#why').replaceChildren();if(!chosen&&!previewing){reason='';mark();if($('#sheet').hidden)plainLinks();}},3600);
+  glow();
 }
+// It waits while something lies over it.
+function glow(){clearTimeout(glowing);glowing=setTimeout(()=>{if(docked)return glow();$('#why').replaceChildren();if(!chosen&&!previewing){reason='';mark();if($('#sheet').hidden)plainLinks();}},3600);}
 // ---- what beats what ------------------------------------------------------
 // The enemies this card is good against, and those that are good against it.
 function aim(kind){
@@ -372,7 +374,11 @@ function openWhy(){
 }
 // What stands against what in this very battle.
 function rivals(){
-  const all=matchups(R.fleet(g),R.enemy(g)),list=[...all.filter(m=>m.good).slice(0,3),...all.filter(m=>!m.good).slice(0,3)];
+  const all=matchups(R.fleet(g),R.enemy(g)),bad=all.filter(m=>!m.good);
+  // Flak that ends your wings before they do anything comes first.
+  const ends=unitsOf(0).filter(u=>u.wing).map(u=>endOf(u)).filter(d=>d?.flak).map(d=>d.after),flak=ends.length&&bad.find(m=>m.pic==='flak');
+  if(flak){flak.note=`in ${Math.min(...ends)} s`;bad.sort((a,b)=>(b===flak)-(a===flak));}
+  const list=[...all.filter(m=>m.good).slice(0,3),...bad.slice(0,3)];
   return list.length?`<h3>What beats what</h3>${list.map(m=>`<p class="rival ${m.good?'good':'bad'}">${icon(m.pic)}<span>${m.text}</span><em>${m.note}</em></p>`).join('')}`:'';
 }
 function hurtLine(){
@@ -491,12 +497,12 @@ const tooMany=()=>`${tooMuch(R.over(g))}. Swap a ship or take one off`;
 let meterRun=0;
 // The chance in percent, from 300 battles fought a little at a time. The map and
 // the board ask in the same way, so that they never disagree.
-function chance(b,goes,tell,a=R.fleet(g)){
+function chance(b,goes,tell,a=R.fleet(g),fates){
   let won=0,n=0;
   requestAnimationFrame(()=>setTimeout(function part(){
     if(!goes())return;
     const t0=performance.now();
-    while(n<300&&performance.now()-t0<24){won+=wins(a,b,n,n+10);n+=10;}
+    while(n<300&&performance.now()-t0<24){won+=wins(a,b,n,n+10,fates);n+=10;}
     if(n<300)setTimeout(part,0);
     else tell(g.battle===0&&R.all(g).length?.99:Math.max(.01,Math.min(.99,won/n)));
   }));
@@ -514,6 +520,7 @@ function drawOdds(){
     m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
   }
   $('.meter').classList.add('counting');
+  const now={of:forces.of,forces:forces.now,units:muster(R.fleet(g),0),fates:{}};
   chance(R.enemy(g),()=>run===meterRun,p=>{
     const v=Math.round(p*100),m=$('.meter'),el=m.querySelector('b');m.classList.remove('counting');
     m.style.setProperty('--p',p);m.dataset.mood=p<.35?'bad':p<.65?'even':'good';
@@ -524,7 +531,29 @@ function drawOdds(){
     }
     count(el,lastOdds??v,v,'%');lastOdds=v;
     $('#go').dataset.mood=m.dataset.mood;
-  });
+    explain(now,v);
+  },undefined,now.fates);
+}
+// A better card that does not raise the chance looks like a mistake. Say what
+// became of it, from the same battles as the chance.
+let known=null;
+// How soon the wing you look at is shot down, from the same battles.
+const endOf=u=>known?.of===forces?.of&&known.units.some(k=>berthOf(k)===berthOf(u)&&k.kind===u.kind&&k.level===u.level)?doomed(known.fates[berthOf(u)]):null;
+function drawEnd(){
+  const el=$('#sheet .end');if(!el)return;
+  const u=unitsOf(0).find(u=>berthOf(u)===el.dataset.of),d=u&&endOf(u);
+  el.innerHTML=d?`<p class="rival bad">${icon(d.flak?'flak':'craft')}<span>Their ${d.flak?'flak':'fighters'} shoot${d.flak?'s':''} them down</span><em>in ${d.after} s</em></p>`:'';
+}
+function explain(now,v){
+  const was=known;known={...now,v};drawEnd();
+  if(was?.of!==now.of||v>was.v||v<2||v>98)return;
+  const d=now.forces.map((n,i)=>n-was.forces[i]);
+  if(d[0]<0||d[1]<0||!d[0]&&!d[1])return;
+  const c=catches(was,now,muster(R.enemy(g),1)),name=c&&nameOf(c.u);
+  if(!c&&v<was.v-1)return;
+  reason=!c?'Hardly makes a difference here':c.kind==='flak'?`Flak downs your ${c.u.kind} in ${c.after} s`:c.kind==='hunted'?`Fighters down your ${c.u.kind} in ${c.after} s`:
+    c.kind==='lance'?`Their lance now picks the ${name.toLowerCase()}`:`Your ${name.toLowerCase()} now falls sooner`;
+  mark();glow();
 }
 function count(el,from,to,unit=''){
   if(still||from===to){el.textContent=to+unit;return;}
@@ -901,7 +930,7 @@ function openShip(row,i){
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${hand?'<button class="move">Place</button>':row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`}</div>
     ${mergeButton(c)}${cards[kind].type==='ship'&&refits.some(l=>l>level&&l<=level+3)?`<p class="soon">${icon('up')}New plating and lights at level ${refits.find(l=>l>level)}</p>`:''}
-    <div class="fitted-list"></div>`,units);
+    ${u.wing&&!hand?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units);drawEnd();
   if(el.querySelector('.fuse'))el.querySelector('.fuse').onclick=e=>fuse(e.currentTarget,c,()=>openShip(row,i));
   // An upgrade may have put it in another pile.
   if(hand)opener=root.querySelector(`#hand [data-id="${onTop(c).id}"]`);

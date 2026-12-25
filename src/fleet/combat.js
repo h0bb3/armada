@@ -165,9 +165,13 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   const helped=(u,kind,n)=>{const o=team[u.side];o[kind]=(o[kind]??0)+n;};
   const cap=u=>u.own+gain(u,'shield');
   const range=(a,b)=>a+(b-a)*rng(),pick=list=>list[Math.floor(rng()*list.length)];
-  for(const u of units)for(const w of u.arms)w.next=w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3)+(u.wing?5:0);
+  if(rng.turn)name(units);
+  for(const u of units)for(const w of u.arms){
+    w.shots=0;rng.turn?.(w.id,0);
+    w.next=w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3)+(u.wing?5:0);
+  }
   // A good or a bad day for each gun crew. It keeps the odds from being all or nothing.
-  const luck=[range(.72,1.28),range(.72,1.28)];
+  const luck=(rng.days??[rng(),rng()]).map(x=>.72+.56*x);
   let t=0,over=null;
   const alive=u=>u.hp>0,seen=u=>alive(u)&&!u.hid;
   // Nobody can aim at a cloaked ship. What is on its way already still lands.
@@ -226,6 +230,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       return w.every*2/u.quick;
     }
     function launch(kind,to,dmg){
+      w.shots++;
       const d=far(u,to),base={u,to,kind,t,arm:w};
       const one=(at,dmg,extra)=>{
         const sure=kind==='gravity'||kind==='arc'||kind==='swarm';
@@ -296,7 +301,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
       e.downs=to.craft-left;to.craft=left;
     }
-    if(to.hp<=0){to.hp=0;to.die=t;e.kill=true;if(to.row==='flag')over??={winner:1-to.side,t};}
+    if(to.hp<=0){to.hp=0;to.die=t;to.by=hit.event.arm.kind;e.kill=true;if(to.row==='flag')over??={winner:1-to.side,t};}
     // The shield it lent to the others goes with it.
     if(to.hp<=0)for(const l of to.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
     note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind});
@@ -308,7 +313,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       const {to}=u.job,n=Math.min(u.job.n,to.max-to.hp);u.job=null;
       if(alive(to)&&n>0){to.hp+=n;helped(u,'medic',n);note(to,{mend:Math.round(n),weld:true});}
     }
-    if(t<(u.next??=range(3,4))-1e-6)return;
+    if(u.next===undefined){rng.turn?.(u.id,0);u.next=range(3,4);}
+    if(t<u.next-1e-6)return;
     const to=u.out.filter(l=>l.kind==='medic'&&alive(l.to)&&l.to.hp<l.to.max*.94).map(l=>l.to).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];
     if(!to){u.next=t+.4;return;}
     u.job={to,at:t+1.1,n:u.weld*(1+gain(u,'cover')/100)};u.next=t+u.per;
@@ -329,6 +335,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       if(t>=u.back){u.back=Infinity;u.shield=cap(u)*.6;if(u.shield)note(u,{up:true});}
       if(u.weld)nurse(u);
       for(const w of u.arms)if(t>=w.next-1e-6&&!(u.hid&&holds(u,w))){
+        rng.turn?.(w.id,w.shots+1);
         const wait=shoot(u,w);
         // With nothing in sight to aim at it gives up hiding, or two cloaked
         // fleets would wait for each other for ever.
@@ -348,13 +355,55 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.
+// The luck belongs to each shot of each weapon (turn). In one long row of
+// numbers a single fighter more would give every other gun other luck, and
+// then a better card could cost three percent by chance alone. The days of the
+// gun crews, which decide the most, are spread evenly over the battles.
+const mix=(a,b)=>{let s=Math.imul(a+1,0x9e3779b1)^Math.imul(b+1,0x85ebca6b);s=Math.imul(s^s>>>15,0x2c1b3c6d);return s^s>>>13;};
 export function dice(i){
-  let s=Math.imul(i+1,0x9e3779b1);
-  return ()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+  let s=mix(i,0);
+  const rng=()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+  rng.turn=(id,shot)=>{s=mix(mix(i,id),shot);};
+  rng.days=[.7548776662466927,.5698402909980532].map(x=>(.5+(i+1)*x)%1);
+  return rng;
 }
-export function wins(a,b,from,to){
+// Who a ship and a weapon is, whatever its level, its place and what else is on
+// board: the first cruiser, and the first torpedo of it.
+const kindsOf=Object.keys(cards);
+function name(units){
+  const nth=(seen,kind)=>{const n=seen[kind]??0;seen[kind]=n+1;return kindsOf.indexOf(kind)+1+40*n;},ships=[{},{}];
+  for(const u of units){
+    u.id=(nth(ships[u.side],u.kind)*2+u.side)*1000;
+    const arms={};for(const w of u.arms)w.id=u.id+(w.module?nth(arms,w.module):w.kind==='flak'?999:998);
+  }
+}
+// fates keeps count of how it goes for the ships of the first fleet.
+export function wins(a,b,from,to,fates){
   let won=0;
-  for(let i=from;i<to;i++)won+=fight(a,b,{rng:dice(i)}).winner===0;
+  for(let i=from;i<to;i++){
+    const r=fight(a,b,{rng:dice(i)});won+=r.winner===0;
+    if(fates)for(const u of r.sides[0]){
+      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0};
+      f.n++;f.lived+=Math.min(1,u.die/r.t);
+      if(u.die<=r.t){f.fell++;f.at+=u.die;f.flak+=u.by==='flak';}
+    }
+  }
   return won;
+}
+export const place=u=>u.row+u.n;
+// When a wing is as good as always shot down in the first seconds: after how
+// many, and whether it is their flak or their fighters that do it.
+export const doomed=f=>f&&f.fell>.8*f.n&&f.at/f.fell<10?{after:Math.round(f.at/f.fell),flak:f.flak*2>=f.fell}:null;
+// What a change that should have helped did instead, when the chance did not
+// rise. was and now are {units,fates} of the two fleets, them is the enemy.
+export function catches(was,now,them){
+  const wings=now.units.filter(u=>u.wing).filter(u=>{const o=was.units.find(o=>place(o)===place(u));return o?.kind!==u.kind||o.level!==u.level;});
+  for(const u of wings){const d=doomed(now.fates[place(u)]);if(d)return {kind:d.flak?'flak':'hunted',u,after:d.after};}
+  // A lance goes for the weakest ship it can reach, which may now be another.
+  const prey=units=>{const row=['front','back','flag'].map(row=>units.filter(u=>u.row===row)).find(l=>l.length);return row.reduce((a,b)=>b.hp+b.shield<a.hp+a.shield?b:a);};
+  const same=u=>was.units.find(o=>place(o)===place(u)&&o.kind===u.kind),drop=u=>same(u)&&was.fates[place(u)]&&now.fates[place(u)]?was.fates[place(u)].lived/was.fates[place(u)].n-now.fates[place(u)].lived/now.fates[place(u)].n:0;
+  const u=now.units.reduce((a,b)=>drop(b)>drop(a)?b:a);
+  if(drop(u)<.08)return null;
+  return {kind:them.some(v=>v.arms.some(w=>w.kind==='lance'))&&u===prey(now.units)&&place(prey(was.units))!==place(u)?'lance':'sooner',u};
 }
 export const odds=(a,b,runs=80)=>wins(a,b,0,runs)/runs;

@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand shop cloak module ahead journey ways dock music]
+   python tools/fleet_check.py [address of the game] [first fair undo app ships replay fly follow swap brain hand shop cloak module ahead journey ways dock music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -1010,6 +1010,48 @@ def shop(width, height, b, errors):
     r = p.locator('.redraw').bounding_box(); assert r['y']+r['height'] <= height and r['height'] >= 44, r
 
 
+ADMIRAL = """()=>{const g=fleetGame.state;Object.assign(g,{cards:[],uid:0,battle:51,best:51,xp:3000,scrap:737,extra:9,front:[null,null,null,null],back:[null,null,null],wings:[null,null],map:undefined});
+  delete g.map;delete g.gifts;delete g.was;delete g.redo;g.seen={map:2,hold:true,cloak:true,brain:true,shop:true,upgrade:true,repair:true};
+  const add=(kind,level,x={})=>{const c={id:++g.uid,kind,level,...x};g.cards.push(c);return c.id},ship=(kind,level,mods=[],x)=>({id:add(kind,level,x),modules:mods.map(m=>add(...m))}),hurt={hurt:.25,fix:23};
+  g.flag={level:5,modules:[['armour',5],['driver',8],['cloak',7],['driver',8]].map(m=>add(...m))};
+  g.front=[ship('battleship',7,[['brain',2],['armour',7],['cloak',7]]),ship('battleship',10,[['arc',8],['rail',8],['swarm',8]]),ship('battleship',11,[['shield',10],['prism',8],['swarm',8]]),ship('battleship',9,[['hangar',8],['torpedo',8],['prism',8]],hurt)];
+  g.back=[ship('battleship',8,[['brain',2],['loader',8],['driver',8]],hurt),ship('medic',11,[['repair',8]]),ship('battleship',8,[['loader',8],['brain',2],['driver',8]])];
+  g.wings=[ship('bombers',9),ship('fighters',6)];add('fighters',10);fleetGame.state=g;fleetGame.to('elite',1,LEVEL)}"""
+
+
+def fair(width, height, b, errors):
+    """Better fighters do not cost a chance, the same fleet always shows the same one, and the page says why they did not help."""
+    small = width < 600 or height < 500
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, device_scale_factor=2).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(URL); p.wait_for_selector('#coach:not([hidden])')
+    tap = (lambda q: p.locator(q).first.tap(force=True)) if small else (lambda q: p.locator(q).first.click(force=True))
+
+    def odds():
+        p.wait_for_function("!document.querySelector('.meter').classList.contains('counting')", timeout=60000); p.wait_for_timeout(500)
+        return int(p.locator('.meter b').text_content()[:-1])
+    title = lambda: p.locator('#title').text_content()
+    level = lambda: p.evaluate("(g=>g.cards.find(c=>c.id===g.wings[1].id).level)(fleetGame.state)")
+    for foe in (11.4, 12.2, 13):
+        p.evaluate(ADMIRAL.replace('LEVEL', str(foe))); worse = odds(); assert level() == 6
+        assert p.locator('#foe').text_content() == 'Ash widow II'
+        tap('#hand .t-wing'); tap('.own [data-seat=wings][data-i="1"]'); better = odds(); assert level() == 10
+        assert better >= worse, (width, foe, worse, better)
+        if better == worse:
+            assert title().startswith('Flak downs your fighters in '), (width, foe, title())
+            p.screenshot(path=f'review/fleet-fair-{width}.png')
+            box = p.evaluate("(e=>[e.scrollHeight,e.clientHeight])(document.querySelector('#title'))"); assert box[0] <= box[1]+1, box
+        for want, at in ((worse, 6), (better, 10)): tap('#undo'); assert (odds(), level()) == (want, at), (width, foe, want, at)
+        print(width, foe, worse, better, title())
+    # The wing itself and the sheet behind the chance say it as well.
+    details(tap, '.own [data-seat=wings][data-i="1"]'); p.wait_for_selector('#sheet .end .rival'); assert 'shoots them down' in p.locator('#sheet .end').text_content()
+    p.wait_for_timeout(600); p.screenshot(path=f'review/fleet-fair-{width}-wing.png'); was = p.locator('.meter b').text_content()
+    tap('#sheet .acts .up'); p.wait_for_selector('#sheet .end .rival', timeout=60000); assert level() == 11
+    tap('#sheet .x'); assert odds() >= int(was[:-1]); p.wait_for_timeout(300)
+    tap('#line'); p.wait_for_selector('#sheet .rival'); assert any(t.endswith(' s') for t in p.locator('#sheet .rival.bad em').all_text_contents()); p.locator('#sheet .rival.bad').last.scroll_into_view_if_needed()
+    p.wait_for_timeout(400); p.screenshot(path=f'review/fleet-fair-{width}-why.png'); p.close()
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -1020,7 +1062,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],

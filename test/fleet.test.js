@@ -5,7 +5,7 @@ import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet/combat.js';
+import {fight,odds,wins,muster,strength,linked,near,dice,matchups,doomed,catches,place} from '../src/fleet/combat.js';
 import {cards,done,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
@@ -519,4 +519,38 @@ test('other cards can be picked from, for more each time',()=>{
   }
   // A reward saved before this still opens.
   const g=player(9);g.gifts={level:2,picks:[['cruiser','medic','fighters'],['rail','ion','flak']]};R.mend(g);g.scrap=1e4;assert.ok(R.redraw(g));
+});
+
+// What Tobias had against Ash widow II: fighters of level 10 showed 53 % and those of level 6 showed 55 %.
+const admiral=(fighters,armour=7)=>{
+  const s=(slot,kind,level,...m)=>({kind,level,hurt:0,slot,modules:m.map(([kind,level])=>({kind,level}))});
+  return {family:0,hull:1.25,flag:s(0,'flagship',5,['armour',5],['driver',8],['cloak',7],['driver',8]),
+    front:[s(0,'battleship',7,['brain',2],['armour',armour],['cloak',7]),s(1,'battleship',10,['arc',8],['rail',8],['swarm',8]),s(2,'battleship',11,['shield',10],['prism',8],['swarm',8]),{...s(3,'battleship',9,['hangar',8],['torpedo',8],['prism',8]),hurt:.25}],
+    back:[{...s(0,'battleship',8,['brain',2],['loader',8],['driver',8]),hurt:.25},s(1,'medic',11,['repair',8]),s(2,'battleship',8,['loader',8],['brain',2],['driver',8])],
+    wings:[s(0,'bombers',9),s(1,'fighters',fighters)]};
+};
+test('a better card does not lose by chance, and the same fleet always has the same odds',()=>{
+  for(const level of [11.4,12.2,13]){
+    const foe=enemyFleet(51,level,{kind:'elite',of:1}),at=l=>wins(admiral(l),foe,0,300),list=[6,8,10,14].map(at);
+    assert.equal(at(6),list[0]);
+    // One battle in 300 is a third of a percent.
+    for(let i=1;i<list.length;i++)assert.ok(list[i]>=list[i-1]-2,`fighters won ${list} of 300`);
+  }
+});
+test('the luck of a shot belongs to its weapon, whatever else is on board',()=>{
+  const foe=enemyFleet(51,12.2,{kind:'elite',of:1}),shots=l=>fight(admiral(l),foe,{log:true,rng:dice(7)}).events.filter(e=>e.t<4&&e.arm.module).map(e=>[e.u.side,e.u.row,e.u.n,e.kind,e.t.toFixed(3)].join(' '));
+  assert.deepEqual(shots(6),shots(10));assert.ok(shots(6).length>8);
+  // The battles behind the odds are neither luckier nor unluckier than real ones.
+  const a=enemyFleet(9,4),b=enemyFleet(10,3.7,{kind:'fight',of:2});let n=0;for(let i=0;i<1200;i++)n+=fight(a,b).winner===0;
+  const p=odds(a,b,1200);assert.ok(Math.abs(n/1200-p)<.08,`${n/1200} against ${p}`);
+});
+test('when a better card does not help, the battles say why',()=>{
+  const foe=enemyFleet(51,12.2,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
+  const c=catches(look(admiral(6),foe),look(admiral(10),foe),them);
+  assert.equal(c.kind,'flak');assert.equal(c.u.kind,'fighters');assert.ok(c.after>=4&&c.after<=8,`${c.after} s`);
+  // More armour on the cruiser, and the lance turns to the battleship beside it.
+  const wall=enemyFleet(24,6.4,{kind:'fight',of:3}),mine=level=>{const f={...enemyFleet(23,6,{kind:'boss',of:0}),family:0};f.front[0].modules[0].level=level;return f;};
+  const was=look(mine(6),wall),now=look(mine(10),wall),d=catches(was,now,muster(wall,1));
+  assert.equal(d?.kind,'lance');assert.equal(d.u.kind,'battleship');
+  assert.equal(doomed({n:300,fell:300,at:300*30,flak:300}),null);assert.ok(now.fates[place(d.u)]);
 });
