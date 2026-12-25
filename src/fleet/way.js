@@ -1,64 +1,13 @@
 import {cards,damaged,wrecked,dearer} from './cards.js';
-import {legs,sectorOf} from './career.js';
 import * as R from './rules.js';
 
-// The way through a sector: seven rows of places, three at most in a row, and
-// from each of them two or three to go on to. What waits there is plain to see,
-// so that the way can be chosen after what the fleet can take. No pictures.
-//   fight  a battle, for scrap, a ship and a module
-//   elite  a harder one, for better cards and more scrap
+// The places without a battle: a shipyard, a trader and what happens out there.
+// The map (realm.js) says when the fleet arrives at one. No pictures here.
 //   yard   repairs the whole fleet, or makes one card better
 //   trade  buys and sells cards
 //   event  a gamble
-//   boss   the end of the sector
-const wide=3,rand=l=>l[Math.floor(Math.random()*l.length)];
+const rand=l=>l[Math.floor(Math.random()*l.length)];
 const shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
-// Two battles in every row and one place without. Nobody gets away with only
-// such places: behind each of them a battle waits.
-const rows=[null,['fight','fight',['event','trade']],['fight','elite',['yard','trade','event']],['fight',['fight','elite'],['yard','event']],['fight','elite',['trade','event']],['fight',['fight','elite'],['yard','yard','trade']]];
-export function makeWay(i){
-  const fights=shuffled([1,2,3]),elites=shuffled([0,1]),out=[],links=[];
-  const next=l=>{l.push(l.shift());return l.at(-1);};
-  const place=k=>{const kind=[k].flat().length>1?rand(k):k;return kind==='fight'?{kind,of:next(fights)}:kind==='elite'?{kind,of:next(elites)}:{kind};};
-  for(let r=0;r<legs;r++)out.push(r===0?[null,{kind:'fight',of:0},null]:r===legs-1?[null,{kind:'boss',of:0},null]:shuffled(rows[r]).map(place));
-  for(let r=0;r<legs-1;r++)links.push(out[r].map((p,c)=>!p?[]:[0,1,2].filter(k=>out[r+1][k]&&(!r||isFight(p)?r===legs-2||!r||Math.abs(k-c)<2:isFight(out[r+1][k])))));
-  // A battle in the middle does not always lead everywhere.
-  for(let r=1;r<legs-2;r++){
-    const l=links[r][1],k=rand([0,2]);
-    if(l.length>2&&Math.random()<.6&&links[r].some((x,c)=>c!==1&&x.includes(k)))l.splice(l.indexOf(k),1);
-  }
-  return {i,rows:out,links,taken:[],at:null,go:false};
-}
-export function way(g){
-  if(g.strat)return g.way??={};
-  const i=sectorOf(g.battle);
-  if(g.way?.i!==i||g.way.taken.length!==g.battle%legs)g.way=Object.assign(makeWay(i),{taken:Array(g.battle%legs).fill(1)});
-  return g.way;
-}
-// Where one can go from here, as columns, and where the fleet is heading.
-export function open(g){
-  if(g.strat)return [];
-  const w=way(g),r=g.battle%legs;
-  return r?w.links[r-1][w.taken[r-1]]??[0,1,2].filter(c=>w.rows[r][c]):[0,1,2].filter(c=>w.rows[0][c]);
-}
-export const placeAt=(g,c)=>way(g).rows[g.battle%legs][c];
-// at is the place in mind, go says that it was chosen. A single way chooses
-// itself.
-export function heading(g){
-  const l=open(g),w=g.way;
-  if(!l.includes(w.at)){w.at=l.length===1?l[0]:null;w.go=l.length===1;}
-  return w.at;
-}
-export const undecided=g=>g.strat?!g.strat.go:heading(g)===null||!g.way.go;
-export const isFight=p=>p.kind==='fight'||p.kind==='elite'||p.kind==='boss';
-export const node=g=>{if(g.strat)return g.strat.foe;const c=heading(g);return c===null?null:placeAt(g,c);};
-export function head(g,c,go=true){const w=way(g);w.at=c;w.go=go;}
-// One step on, over the place the fleet was heading for.
-export function onward(g){
-  if(g.strat){g.best=Math.max(g.best,++g.battle);g.tries=0;return;}
-  const w=way(g);w.taken.push(w.at??1);w.at=null;w.go=false;delete w.stop;g.battle++;g.best=Math.max(g.best,g.battle);g.tries=0;}
-
-// ---- the places without a battle ------------------------------------------
 // What a new card costs, and what one brings here. The shipbreaker pays less.
 const levelAt=n=>R.cardLevel(n);
 export const cost=(kind,level)=>Math.round(dearer([0,18,28,40][cards[kind].rarity],1.45,level));
@@ -71,9 +20,8 @@ const roll=(list,n)=>shuffled(list).slice(0,n);
 const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(type==='module'?cards[k].type==='module':cards[k].type!=='module'));
 // What the place holds. It is settled when the fleet arrives and stays that way.
 export function arrive(g){
-  const w=way(g),{kind}=node(g),n=g.battle;
-  if(w.stop)return w.stop;
-  const s=w.stop={kind};
+  const s=g.map.stop,{kind}=s,n=g.battle;
+  if(s.stock||s.event!==undefined)return s;
   if(kind==='trade')s.stock=[...roll(kinds('ship'),2),...roll(kinds('module'),3)].map(kind=>({kind,level:levelAt(n)}));
   if(kind==='event'){
     const had=g.seen.events??=[],left=events.map((_,i)=>i).filter(i=>!had.includes(i)&&(events[i].when?.(g)??true));
@@ -83,7 +31,7 @@ export function arrive(g){
   return s;
 }
 export function buy(g,i){
-  const s=g.way.stop,x=s.stock[i],p=x&&!x.sold&&cost(x.kind,x.level);
+  const s=g.map.stop,x=s.stock[i],p=x&&!x.sold&&cost(x.kind,x.level);
   if(!p||g.scrap<p)return null;
   g.scrap-=p;x.sold=true;return R.give(g,x.kind,x.level);
 }
@@ -129,7 +77,7 @@ export const events=[
     {label:'Take the ship',odds:.45,good:'a ship for nothing',bad:'a ship is damaged',win:g=>({card:find(g,'ship',1),say:'They saw your guns and agreed.'}),lose:g=>{const c=hit(g);return {say:'They shoot first and run. '+hurtText(c)};}}]}
 ];
 export function choose(g,i,rng=Math.random){
-  const s=g.way.stop,o=events[s.event].options[i];
+  const s=g.map.stop,o=events[s.event].options[i];
   if(s.done||o.can&&!o.can(g))return s.done??null;
   const won=!o.odds||rng()<o.odds,out=(won?o.win:o.lose)(g);
   if(out.scrap)g.scrap=Math.max(0,g.scrap+out.scrap);

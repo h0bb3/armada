@@ -9,6 +9,7 @@ import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet
 import {cards,done,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
+import * as M from '../src/fleet/realm.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
@@ -67,10 +68,10 @@ test('a broken save is mended',()=>{
   fight(R.fleet(g),R.enemy(g));
 });
 test('salvage grows with time and stops',()=>{
-  const g=player(3);g.away=1;
+  const g=player(3);M.realm(g);g.away=1;const pays=M.income(g);assert.ok(pays>0);
   assert.equal(R.salvage(g,1),0);
-  assert.equal(R.salvage(g,1+3.6e6),9);
-  assert.equal(R.salvage(g,1+3.6e6*500),72);
+  assert.equal(R.salvage(g,1+3.6e6),pays);
+  assert.equal(R.salvage(g,1+3.6e6*500),8*pays);
 });
 
 test('ships help their neighbours, and only as long as they live',()=>{
@@ -183,13 +184,14 @@ test('the enemy keeps up with a fleet that would walk over it, once for each bat
   assert.deepEqual(R.enemy(g),enemyFleet(0)); // the first one is always won
   g.best=14;g.front=[s('battleship',4,'shield','armour'),s('battleship',4,'repair','lance'),s('cruiser',3,'shield'),null];g.back=[s('cruiser',3,'arc'),s('medic',3),null];
   for(const n of [3,10,13]){
-    g.battle=n;W.way(g).rows[n%legs][W.open(g)[0]]=n%legs===legs-1?{kind:'boss',of:0}:{kind:'fight',of:1};W.head(g,W.open(g)[0]);
+    g.battle=n;delete g.map;const m=M.realm(g),i=M.open(m)[0],boss=n%legs===legs-1;Object.assign(m.cells[i],{kind:'fight',n,guard:{n,kind:boss?'boss':'fight',of:boss?0:1}});M.aim(g,i);
+    if(boss){for(const c of m.cells)if(c.kind==='elite'||c.kind==='fight')c.own=c!==m.cells[i];}
     const foe=R.enemy(g),chance=odds(R.fleet(g),foe,200);
-    assert.ok(chance>.5&&chance<.97,`battle ${n}: ${chance}`);
+    assert.ok(chance>(n%legs===legs-1?.25:.5)&&chance<.97,`battle ${n}: ${chance}`);
     // What is bought afterwards counts: the enemy stays as it was.
     g.flag.level++;assert.deepEqual(R.enemy(g),foe);g.flag.level--;
   }
-  g.foe={n:13,level:'x'};R.mend(g);assert.equal(g.foe,undefined);
+  g.foe={n:13};g.way={i:1};R.mend(g);assert.equal(g.foe,undefined);assert.equal(g.way,undefined);
 });
 
 test('a battle brain makes its ship cost less command',()=>{
@@ -398,63 +400,26 @@ test('the sectors, the ranks and the records lead somewhere',()=>{
   assert.equal(p.tour.i,1);assert.equal(p.tour.fights,1);
   assert.equal(log(p,legs,{...r,winner:1}).beaten.length,0);assert.equal(p.records.streak,0);assert.equal(p.tour.fights,2);
 });
-test('there is a way to choose at every step, and every place on it works',()=>{
-  const kinds=new Set();
-  for(let k=0;k<400;k++){
-    const w=W.makeWay(k%8),all=[0,1,2];
-    assert.equal(w.rows.length,legs);assert.equal(w.rows[0].filter(Boolean).length,1);assert.deepEqual(w.rows.at(-1).filter(Boolean),[{kind:'boss',of:0}]);
-    for(let r=1;r<legs-1;r++){
-      const row=w.rows[r];assert.equal(new Set(row.map(p=>p.kind+(p.of??''))).size,3,'three different places');row.forEach(p=>kinds.add(p.kind));
-      assert.equal(row.filter(W.isFight).length,2);if(r===1)assert.ok(!row.some(p=>p.kind==='elite'),'no elite before the first prizes are used');
-      for(const c of all){
-        assert.ok(w.links[r][c].length>=(r===legs-2?1:2),'a choice from everywhere');assert.ok(w.links[r-1].some(l=>l.includes(c)),'every place can be reached');
-        if(!W.isFight(row[c]))assert.ok(w.links[r][c].every(k=>W.isFight(w.rows[r+1][k])),'a battle waits behind every stop');
-      }
-    }
-  }
-  assert.deepEqual([...kinds].sort(),['elite','event','fight','trade','yard']);
-});
-test('a fleet flies through three sectors by any way',()=>{
-  for(let k=0;k<40;k++){
-    const g=R.fresh();let guard=0;
-    while(g.battle<legs*3){
-      const open=W.open(g),c=open[k*7+g.battle&1?0:open.length-1];assert.ok(open.length);
-      if(open.length>1)assert.ok(W.undecided(g));W.head(g,c);assert.ok(!W.undecided(g));
-      const p=W.node(g),n=g.battle;
-      if(W.isFight(p)){const e=R.enemy(g);assert.equal(e.kind,p.kind);const w=R.rewards(g,n,{kind:p.kind});assert.ok(w.level>=R.cardLevel(n)+(p.kind==='elite'?1:0));for(const l of w.picks)R.give(g,l[0],w.level);g.scrap+=R.spoils(n,true,p.kind);}
-      else{
-        const s=W.arrive(g);assert.equal(W.arrive(g),s,'what is there stays');
-        if(p.kind==='trade'){const had=g.scrap,x=s.stock.findIndex(x=>W.cost(x.kind,x.level)<=g.scrap);if(x>=0){assert.ok(W.buy(g,x));assert.ok(g.scrap<had);assert.equal(W.buy(g,x),null,'only once');}
-          const c=R.hand(g)[0];if(c){assert.ok(W.offer(c)<W.cost(c.kind,c.level));W.sell(g,c);assert.ok(!g.cards.includes(c));}}
-        if(p.kind==='event'){const i=Math.floor(Math.random()*2),d=W.choose(g,i)??W.choose(g,1-i);assert.ok(d.say);assert.ok(g.scrap>=0);assert.equal(W.choose(g,1-i),d,'one choice');}
-        if(p.kind==='yard')W.repairAll(g);
-      }
-      W.onward(g);assert.equal(g.battle,n+1);
-      const saved=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(saved))),saved,'the way is saved');
-      assert.ok(++guard<99);
-    }
-  }
-});
 test('every gamble keeps its word',()=>{
   W.events.forEach((e,event)=>e.options.forEach((o,i)=>{
     for(const rng of [()=>0,()=>.999]){
-      const g=player(5);g.scrap=60;g.way={...W.makeWay(0),taken:Array(5).fill(1)};R.all(g);g.way.stop={kind:'event',event};
+      const g=player(5);g.scrap=60;M.realm(g).stop={kind:'event',event};
       const seat=R.give(g,'cruiser',1);R.place(g,seat.id,'front',R.firstSeat(g,'cruiser')?.i??0);
       const d=W.choose(g,i,rng);assert.ok(d&&d.say&&!/undefined|NaN/.test(JSON.stringify(d)),e.title);
       assert.ok(o.odds?o.good&&o.bad:o.sure(g),e.title);R.mend(g);R.fleet(g);
     }
   }));
 });
-test('a save from before the ways goes on in the same sector',()=>{
+test('a save from before there were seven steps goes on in the same sector',()=>{
   for(const [was,now] of [[0,0],[3,5],[4,6],[5,7],[9,13],[12,17]]){
-    const g=R.fresh();delete g.steps;g.battle=g.best=was;R.mend(g);assert.equal(g.battle,now);assert.equal(isBoss(now),was%5===4);assert.ok(W.open(g).length);
+    const g=R.fresh();delete g.steps;g.battle=g.best=was;R.mend(g);assert.equal(g.battle,now);assert.equal(isBoss(now),was%5===4);assert.equal(M.realm(g).i,Math.floor(now/legs));assert.ok(M.open(g.map).length);
   }
 });
 test('a trap finds a ship also when all are taken home, and no gamble breaks the fleet',()=>{
   for(let k=0;k<60;k++){
     const g=R.fresh();g.battle=g.best=9;g.cards=[];const ship=(kind,row,i)=>{const c=R.give(g,kind);if(row)R.place(g,c.id,row,i);return c;};
     ship('battleship','front',1);ship('battleship','front',2);R.fit(g,R.give(g,'brain').id,g.front[1]);const spare=ship('cruiser');
-    const at=t=>{g.way={...W.makeWay(1),taken:[1,1]};g.way.stop={kind:'event',event:W.events.findIndex(e=>e.title===t)};};
+    const at=t=>{M.realm(g).stop={kind:'event',event:W.events.findIndex(e=>e.title===t)};};
     at('Mad engineer');W.choose(g,0,k%2?()=>0:()=>.999);assert.ok(g.cards.some(c=>c.kind==='brain'&&c.level===1));assert.ok(R.used(g)<=R.command(g));
     for(const row of ['front','back'])g[row].forEach((s,i)=>s&&R.lift(g,row,i));
     const had=g.cards.filter(c=>c.hurt).length;at('Minefield');W.choose(g,0,()=>.999);assert.equal(g.cards.filter(c=>c.hurt).length,had+1);

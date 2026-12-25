@@ -9,7 +9,7 @@
 //   big  how much larger than a flagship the boss is
 export const legs=7;
 export const sectors=[
-  {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Raiders','Shield wall','Carrier group'],elites:['Red Talon','Night raiders'],boss:'The Hammer',
+  {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Corsairs','Shield wall','Carrier group'],elites:['Red Talon','Night raiders'],boss:'The Hammer',
     sky:{seed:'shallows2',biome:4}},
   {name:'Ember Gate',hue:'#ff9a5c',big:1.32,fights:['Storm coven','Glass choir','Hornets','Iron line'],elites:['Cinder court','Ash widow'],boss:'The Eclipse',
     sky:{seed:'ember1',biome:2}},

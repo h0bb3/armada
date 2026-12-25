@@ -1,7 +1,7 @@
 import {cards,amount,done,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
-import {odds} from './combat.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs} from './career.js';
-import {placeAt,heading,open,isFight,cost} from './way.js';
+import {cost} from './way.js';
+import {target,realm,guardOf,income,holds} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -16,12 +16,14 @@ export function fresh(){
 export function give(g,kind,level=1){const c={id:++g.uid,kind,level};g.cards.push(c);return c;}
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // Two steps of three let you command one more, until every place is filled.
-export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14)+(g.extra??0);
-// A strategic layer can split the fleet (strat/hold.js). The board is then one
-// detachment, g.post, and what the others hold is neither in the hand nor free.
+// Every fleet after the first brings a little of its own.
+export const perFleet=4;
+export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14)+(g.extra??0)+perFleet*((g.posts?.length??1)-1);
+// Larger maps have more than one fleet (realm.js). The board is one of them,
+// g.post, and what the others hold is neither in the hand nor free.
 export const posted=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?[...p.front,...p.back,...p.wings].filter(Boolean):[]):[];
 export const postedFlag=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?p.flag:[]):[];
-export const station=g=>!!g.posts&&g.post!==g.flagAt; // led by a station, not by the flagship
+export const station=g=>!!g.posts&&g.post!==g.flagAt; // led by a smaller ship, not by the flagship
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
@@ -74,7 +76,8 @@ export const worth=c=>Math.max(hulk,Math.round(Math.min(hulk+.4*Array.from({leng
 export function dismantle(g,c){const got=worth(c);scrapped(g,c);g.scrap+=got;return got;}
 export function scrapped(g,c){
   for(const row of ['front','back','wings'])g[row].forEach((s,i)=>{if(s?.id===c.id)lift(g,row,i);});
-  for(const s of [g.flag,...all(g)])s.modules=s.modules.filter(id=>id!==c.id);
+  for(const p of g.posts??[])if(p){for(const row of ['front','back','wings'])p[row]=p[row].map(s=>s?.id===c.id?null:s);p.flag=p.flag.filter(id=>id!==c.id);}
+  for(const s of [g.flag,...all(g),...posted(g)])s.modules=s.modules.filter(id=>id!==c.id);
   g.cards.splice(g.cards.indexOf(c),1);settled(g);
 }
 // Where everything stands, without what the cards themselves have become. A
@@ -155,36 +158,17 @@ export function fleet(g){
   return {...me,hull:station(g)?stationHull:hullAt(rank(g)),big:station(g)?.72:sizeAt(rank(g)),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
-// The enemy has the strength of its place on the map, or more when the fleet
-// would walk over it. That is settled once for each place, when it is first
-// looked at, so everything done before the attack still counts. A fleet that has
-// come far has more to win with, and so they let it get away with less.
+// How often a fleet may win before the enemy is made stronger (settle in
+// realm.js). A fleet that has come far has more to win with, and so they let it
+// get away with less.
 const reach={fight:[.9,.78],elite:[.72,.62],boss:[.75,.65]};
 export const reachAt=(kind,n)=>{const [a,b]=reach[kind];return a+(b-a)*Math.min(1,Math.max(0,(n-2*legs)/(3*legs)));};
-export function enemyAt(g,c){
-  const n=g.battle,place=placeAt(g,c);
-  if(g.foe?.n!==n||!g.foe.at)g.foe={n,at:{}};
-  if(!g.foe.at[c]){
-    const base=enemyFleet(n,undefined,place),low=base.flag.level,mine=fleet(g),whole=u=>u&&{...u,hurt:0};
-    for(const row of ['front','back','wings'])mine[row]=mine[row].map(whole);
-    const easy=level=>odds(mine,enemyFleet(n,level,place),40)>reachAt(place.kind,n);
-    let a=low,b=low; // walked over at a, not at b
-    if(n>1&&easy(low)){
-      while(b<200&&easy(b=b*1.3+.2))a=b;
-      for(let i=0;i<4;i++){const m=(a+b)/2;if(easy(m))a=m;else b=m;}
-    }
-    g.foe.at[c]=Math.round(b*100)/100;
-  }
-  return enemyFleet(n,g.foe.at[c],place);
-}
-// Who waits in a strategic layer is written down in full: {n,kind,of,level}.
-export const met=f=>{const e=enemyFleet(f.n,f.level,f);return {...e,name:f.name??e.name,light:f.light??e.light,hull:f.hull??e.hull};};
-// Before a way is chosen it is the first battle that can be reached, or the
-// one that would have been here.
+// Somebody on the map, written down as {n,kind,of,level}.
+export const met=f=>{const e=enemyFleet(f.n,f.level,f);return {...e,name:f.raid?'Raiders':e.name,hull:f.hull??e.hull};};
+// The one the fleet is heading for, or the boss of the sector.
 export function enemy(g){
-  if(g.strat){const f=g.strat.foe;return f&&isFight(f)?met(f):enemyFleet(g.battle,undefined,{kind:'fight',of:1});}
-  const at=heading(g),c=at!==null&&isFight(placeAt(g,at))?at:open(g).find(c=>isFight(placeAt(g,c)));
-  return c===undefined?enemyFleet(g.battle,undefined,usual(g.battle)):enemyAt(g,c);
+  const m=realm(g),f=target(g);
+  return met(f??guardOf(g,m.cells.findIndex(c=>c.kind==='boss')));
 }
 // What the battle left behind. Only ships that went down or were badly hurt
 // keep a mark; the flagship is always made ready, and wings get new craft. The
@@ -203,9 +187,9 @@ export function wear(g,units,gain,won=true){
     if(now)out[now>=wrecked?'wrecked':'damaged'].push(c);
   }
   const heavy=c=>cards[c.kind].cost*c.hurt/wrecked,sum=fresh.reduce((n,c)=>n+heavy(c),0);
-  const all=mine.reduce((n,u)=>n+cards[u.kind].cost,0),bill=gain*(.2+(won?.2*sum/Math.max(1,all):0));
+  const all=mine.reduce((n,u)=>n+cards[u.kind].cost,0),bill=gain*(.2+(won?.2*sum/Math.max(1,all):0))*(holds(g,'yard')?.5:1);
   // Whole scrap, at least one a ship, and together still within the range.
-  const rest=Math.max(0,Math.min(Math.floor(gain*.4),Math.max(Math.ceil(gain*.2),Math.round(bill)))-fresh.length);
+  const rest=Math.max(0,Math.min(Math.floor(gain*.4),Math.max(Math.ceil(gain*(holds(g,'yard')?.1:.2)),Math.round(bill)))-fresh.length);
   let part=0;
   for(const c of fresh){const from=Math.round(rest*part/sum);part+=heavy(c);c.fix=1+Math.round(rest*part/sum)-from;}
   return out;
@@ -257,7 +241,10 @@ export function mend(g){
   for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
   const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
   // Sectors had five battles before there were ways to choose.
-  if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.foe;delete g.way;delete g.tour;if(g.seen.map)delete g.seen.map;}
+  if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.tour;}
+  // The map was a way of seven steps before there were systems to hold.
+  if(g.way)delete g.tour;
+  delete g.foe;delete g.way;delete g.strat;
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;
@@ -269,7 +256,6 @@ export function mend(g){
     if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){g[row][i]=null;continue;}
     modules(s,def.slots??0);
   }
-  if(g.foe&&!g.foe.at)delete g.foe;
   // The step back must be a fleet that the rules allow as well.
   if(g.was||g.redo){
     let sound=false;
@@ -282,8 +268,8 @@ export function mend(g){
   }
   return g;
 }
-// The fleet picks up scrap while you are away.
-export const rate=g=>g.best?3+2*g.best:0;
+// The systems that are held pay by the hour while you are away.
+export const rate=g=>g.best?income(g):0;
 export const limit=8;
 export function salvage(g,now){
   if(!g.away||!g.best)return 0;
