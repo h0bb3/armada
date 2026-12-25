@@ -569,14 +569,15 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
   }
   // Peel material from the facing armour and carry it into the field.
   // Stereo uses a world-space dark sphere and corona instead of screen UVs.
-  const sphere=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshBasicMaterial({color:0}));
-  sphere.visible=false;scene.add(sphere);
+  const ball=new T.SphereGeometry(1,32,20),black=new T.MeshBasicMaterial({color:0});
+  const spheres=[0,1,2].map(()=>{const s=new T.Mesh(ball,black);s.visible=false;scene.add(s);return s;});
   function pull(field,t,xr){
     const age=t-field.t,R=field.radius;
     if(age<0||age>=fieldDuration)return;
     const strength=fieldStrength(age);
     if(xr){
-      sphere.visible=true;sphere.position.copy(field.p);sphere.scale.setScalar(R*.164*strength);
+      const sphere=spheres.find(s=>!s.visible);
+      if(sphere){sphere.visible=true;sphere.position.copy(field.p);sphere.scale.setScalar(R*.164*strength);}
       dot(field.p,R*.34*strength,gold,1.93,5,age,field.source.id);
     }
     if(!field.weapon||field.miss||!field.source.breach){
@@ -1139,7 +1140,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     lines.n=dots.n=clouds.n=debris.count=shockwave.radius=0;
     uniforms.height.value=height;
     for(const f of flashes)f.power=0;
-    sphere.visible=false;
+    for(const s of spheres)s.visible=false;
     for(const field of w.wells){pull(field,t,xr);burnRim(field,t,low);}
     for(const hit of w.collisions)crash(hit,t);
     for(const e of w.impacts){
@@ -1218,5 +1219,5 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     field.upload();rings.upload();
     return flashes;
   }
-  return {update,shockwave,dispose(){field.dispose();rings.dispose();lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,sphere);sphere.geometry.dispose();sphere.material.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
+  return {update,shockwave,dispose(){field.dispose();rings.dispose();lines.dispose();dots.dispose();clouds.dispose();scene.remove(debris,...spheres);ball.dispose();black.dispose();debris.dispose();debris.geometry.dispose();debris.material.dispose();}};
 }
