@@ -29,7 +29,7 @@ export const cards={
   hangar:{type:'module',name:'Hangar',rarity:2,tag:'wings hit +{n}%',n:35,
     text:'Your wings start here and hit {n}% harder.'},
   cloak:{type:'module',name:'Cloak',rarity:3,tag:'ambush +{n}%',n:60,
-    text:'Hidden until it fires, and again 3 s later. Its first shots hit {n}% harder. Arcs and drones find it.'},
+    text:'Hides between shots and strikes {n}% harder. Arcs and drones find it.'},
   brain:{type:'module',name:'Battle brain',rarity:3,tag:'−{n} command',n:2,step:1,max:3,
     text:'Runs the ship itself. It takes {n} less command.'},
 

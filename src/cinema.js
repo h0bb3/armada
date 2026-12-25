@@ -92,7 +92,7 @@ void main(){
   vec3 bloom=texture2D(halo0,uv).rgb*.24+texture2D(halo1,uv).rgb*.25+
      texture2D(halo2,uv).rgb*.29+texture2D(halo3,uv).rgb*.34+texture2D(halo4,uv).rgb*.39;
   vec3 c=(base+bloom*.79+disk)*(1.-horizon);
-  c+=cloak.z*veilA+cloak.w*veilB;
+  c+=(cloak.z*veilA+cloak.w*veilB)*(1.-horizon);
   c+=lens(vec4(sunUv,.999999,strength))+lens(flashA)+lens(flashB);
   c*=1.-.93*dot(p,p);
   float lum=dot(c,vec3(.2126,.7152,.0722));

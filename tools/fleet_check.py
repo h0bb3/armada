@@ -547,13 +547,15 @@ def swap(width, height, b, errors):
 
 def cloak(width, height, b, errors):
     """A cloaked ship: its card, its countdown in the panel, and out of sight in the picture."""
-    small = width < 500
+    small = width < 900
     p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=6;g.scrap=100;g.sound=false;g.seen={brain:1,cloak:1,upgrade:1,follow:1,fly:1,repair:1};
       g.front=[null,{id:add('battleship',2),modules:[add('driver')]},{id:add('cruiser'),modules:[]},null];g.back=[null,{id:add('medic'),modules:[]},null];g.wings=[null,null];add('cloak');delete g.foe;fleetGame.state=g}""")
     p.wait_for_timeout(300); tap = p.tap if small else p.click
-    tap('#hand .card.t-module'); title = p.locator('#title')
+    # With the button for undo beside it the text has the least room.
+    p.evaluate("()=>{const g=fleetGame.state;g.was={flag:[],front:[null,null,null,null],back:[null,null,null],wings:[null,null]};fleetGame.state=g}"); p.wait_for_timeout(200)
+    tap('#hand .card.t-module'); title = p.locator('#title'); assert p.locator('#undo').is_visible()
     assert 'Arcs and drones find it' in title.text_content(); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"), 'the text of the card is cut'
     assert 'stays hidden' in p.locator('.own [data-seat=back][data-i="1"] .offer').text_content(); p.screenshot(path=f'review/fleet-cloak-{width}-held.png')
     tap('.own [data-seat=front][data-i="1"]'); assert 'big weapon' in title.text_content(), title.text_content()
@@ -575,7 +577,7 @@ if __name__ == '__main__':
     parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
-                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, desk_)])
+                 hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

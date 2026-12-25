@@ -161,7 +161,7 @@ export function rewards(g,n,rng=Math.random){
   // The battle brain shows itself once there is a fleet that is short of command.
   if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
   // The cloak comes before the first enemy that has one.
-  if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[1]='cloak';
+  if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[modules[1]==='brain'?0:1]='cloak';
   return {level,picks:[ships,modules]};
 }
 export const spoils=(n,won)=>won?12+5*n:Math.round(8+4*n);

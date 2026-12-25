@@ -1,5 +1,5 @@
 import {cards,finders,campaign,amount,fill,shipStats,topLevel,done,upgradeCost,wrecked,weak} from './cards.js';
-import {fight,odds,wins,muster,strength,matchups,slow} from './combat.js';
+import {fight,odds,wins,muster,strength,matchups,slow,spots} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
@@ -250,7 +250,7 @@ function aim(kind){
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
     const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'?u.wing&&'shoots it':
-      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':finders.includes(kind)?u.cloak&&'finds it':'';
+      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
   }
@@ -272,7 +272,7 @@ function warning(){
 // Who to send against it.
 const nemesis={fighters:[['flak','Flak'],['gun','Battleships']],bombers:[['craft','Fighters ×2'],['flak','Flak']],battleship:[['bomber','Bombers']],flagship:[['bomber','Bombers'],['gravity','Black hole']],medic:[['swarm','Drones']]};
 function weakness(u){
-  const list=[...nemesis[u.kind]??[]];if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);if(u.cloak)list.unshift(['arc','Arc finds it'],['swarm','Drones find it']);
+  const list=[...nemesis[u.kind]??[]];if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);for(const [kind,text] of [['swarm','Drones find it'],['arc','Arc finds it']])if(spots(kind,u,unitsOf(1)))list.unshift([kind,text]);
   return list.length?`<p class="weak"><span>Good against it</span>${list.slice(0,4).map(([p,t])=>`<i>${icon(p)}${t}</i>`).join('')}</p>`:'';
 }
 // ---- the ship that is picked ----------------------------------------------
@@ -333,7 +333,7 @@ function drawWhy(){
 }
 // The numbers say how much. What hits hardest, and where, is the rest of it.
 function danger(){
-  const guns=muster(R.enemy(g),1).flatMap(u=>u.arms.filter(w=>w.kind!=='gravity').map(w=>({u,w,n:Math.round(w.dmg*(1+(total(u,'cover')+total(u,'hangar'))/100))}))).sort((a,b)=>b.n-a.n)[0];
+  const guns=muster(R.enemy(g),1).flatMap(u=>u.arms.filter(w=>w.kind!=='gravity').map(w=>({u,w,n:Math.round(w.dmg*(1+(total(u,'cover')+total(u,'hangar'))/100)*(1+u.cloak))}))).sort((a,b)=>b.n-a.n)[0];
   return `<p class="danger">${icon('hit')}<span>Their hardest hit: <b>${guns.w.module?cards[guns.w.module].name:nameOf(guns.u)}</b></span><em>${guns.n}</em></p>`;
 }
 function openWhy(){

@@ -264,7 +264,7 @@ test('nobody aims at a cloaked ship until it fires, and it hides again',()=>{
     const r=fight(mine,foe,{log:true,rng:dice(i)}),u=r.units.find(u=>u.cloak);
     assert.equal(u.cloaks[0].from,0);if(u.cloaks.length>1)hidden++;
     for(const c of u.cloaks){
-      for(const e of r.events)if(e.t>c.from+.05&&e.t<c.until-.05)assert.ok(e.to!==u&&e.u!==u,'neither aimed at nor firing');
+      for(const e of r.events)if(e.t>c.from-1e-6&&e.t<c.until-.05&&!e.miss)assert.ok(e.to!==u&&e.u!==u,'neither aimed at nor firing');
       if(c.until<Infinity)assert.ok(c.until-c.from>=1.99);
     }
     for(let k=1;k<u.cloaks.length;k++)assert.ok(Math.abs(u.cloaks[k].from-u.cloaks[k-1].until-3)<.11,'in sight for three seconds');
@@ -275,6 +275,8 @@ test('nobody aims at a cloaked ship until it fires, and it hides again',()=>{
 });
 test('a fleet where everybody hides still fights to the end',()=>{
   const all=line([['cruiser','cloak'],['medic','cloak']],[['cruiser','rail','cloak']],['cloak']);
+  const holes=line([['medic']],[],['cloak','gravity']);
+  for(let i=0;i<40;i++)assert.ok(fight(holes,holes,{rng:dice(i)}).t<139);
   for(let i=0;i<40;i++){const r=fight(all,all,{log:true,rng:dice(i)}),w=stage(r);assert.ok(r.t<139,`${r.t}`);
     for(const u of w.ships)for(const v of u.veils??[])assert.ok(v.until>=v.from-1e-9||u.die<v.from);}
 });
@@ -285,6 +287,9 @@ test('a cloak pays with a big weapon and says what finds it',()=>{
   assert.ok(seen.some(m=>m.good&&m.pic==='arc'));assert.ok(!seen.some(m=>m.pic==='cloak'));
   assert.ok(matchups(line([['cruiser','cloak']]),line([['cruiser']])).some(m=>m.good&&m.pic==='cloak'));
   assert.ok(R.rewards({seen:{brain:true}},5).picks[1].includes('cloak'));
+  for(let i=0;i<200;i++){const p=R.rewards({seen:{}},5,dice(i)).picks[1];assert.ok(p.includes('cloak')&&p.includes('brain')&&new Set(p).size===3);}
+  // Drones look behind the front line, so they never find a ship in it.
+  assert.ok(!matchups(line([['cruiser','swarm']]),line([['cruiser','cloak']],[['cruiser']])).some(m=>m.pic==='swarm'));
 });
 test('the panel counts down to the very shot that ends the cloak',()=>{
   const r=fight(line([['battleship','driver','cloak'],['cruiser']],[['medic','cloak']]),line([['cruiser'],['cruiser']]),{log:true,rng:dice(3)});

@@ -1186,7 +1186,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       const e=w.events[i];if(e.t>t)break;
       if(Math.max(e.end+(e.shield?.collapse?2.4:1.8),heavy.has(e.kind)?big.lasts(e):0)>=t&&fired(e))fire(e,t,low);
     }
-    for(const e of w.heavy)big.charge(e,t,low);
+    for(const e of w.heavy)if(veiled(e.gun,t)<.5)big.charge(e,t,low);
     sendDebris(debris.count);lines.upload();dots.upload();clouds.upload();
     field.upload();rings.upload();
     return flashes;

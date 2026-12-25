@@ -98,7 +98,8 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     // A capital ship fires a salvo. The last round is the one that counts.
     if(target.rank&&gun.rank>=3&&['cannon','plasma','ion'].includes(e.kind)&&e.u.arms[0].every===e.arm?.every){
       shot.mount=0;shot.broadside=true;
-      for(let i=1;i<gun.rank-1;i++)events.push({...shot,source:null,kill:false,mount:i,t:t-i*.15,end:end-i*.15,at:Math.max(-.4,Math.min(.4,shot.at+i*.09)),
+      // Nothing leaves a cloaked ship before it shows itself.
+      if(!e.u.cloaks?.some(c=>c.until<=e.t&&c.until>e.t-.31))for(let i=1;i<gun.rank-1;i++)events.push({...shot,source:null,kill:false,mount:i,t:t-i*.15,end:end-i*.15,at:Math.max(-.4,Math.min(.4,shot.at+i*.09)),
         field_:shot.field_&&{before:shot.field_.before,after:shot.field_.before,broke:false,through:false}});
     }
   }

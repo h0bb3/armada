@@ -24,8 +24,7 @@ export function muster(fleet,side){
     const u={side,row,index,n,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)),
       shield:sum('shield'),dodge:c.type==='wing'?0:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
-      // Two cloaks hide no better than one.
-      cloak:Math.max(0,...mods.filter(m=>m.kind==='cloak').map(m=>amount('cloak',m.level)))/100,hid:null,ambush:-1,bare:0,
+      cloak:sum('cloak')/100,hid:null,ambush:-1,bare:0,
       arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
@@ -84,6 +83,8 @@ function link(units){
 }
 export const linked=l=>l.kind==='cover'?l.wall.some(v=>v.hp>0):l.from.hp>0;
 const gain=(u,kind)=>{let n=0;for(const l of u.in)if(l.kind===kind&&linked(l))n+=l.n;return n;};
+// Lightning jumps to any ship. Drones look behind the front line.
+export const spots=(kind,u,fleet)=>!!u.cloak&&(kind==='arc'||kind==='swarm'&&u.row===(fleet.some(v=>v.row==='back')?'back':'flag'));
 // What beats what, as it stands between two fleets. The rules sit in fight():
 // fighters hit bombers twice as hard, bombers go for the big ships, flak and
 // big ships shoot down fighters, and some weapons are made for shields.
@@ -103,13 +104,14 @@ export function matchups(mine,theirs){
       if(arm('missile')&&us.some(u=>u.arms.some(w=>w.module==='torpedo')))say('torpedo',`torpedoes go through ${they} shields`,'',3);
       if(arm('prism'))say('prism',`prism burns ${they} shields`,'×2 damage',3);
     }
-    if(them.some(u=>u.cloak)){
+    const found=kind=>them.some(u=>spots(kind,u,them));
+    if(found('arc')&&arm('arc')||found('swarm')&&arm('swarm')){
       if(arm('arc'))say('arc',`arcs find ${they} cloaked ship`,'reveals it',4);
-      if(arm('swarm'))say('swarm',`drones find ${they} cloaked ship`,'reveals it',4);
+      if(arm('swarm')&&found('swarm'))say('swarm',`drones find ${they} cloaked ship`,'reveals it',4);
     }
     // A repair ship without a weapon hides well but strikes nobody.
-    const sly=us.filter(u=>u.cloak&&u.arms.some(w=>!w.light));
-    if(sly.length&&!finders.some(kind=>them.some(u=>u.arms.some(w=>w.kind===kind))))say('cloak','cloaked ship strikes first, and nothing finds it',`+${Math.round(100*Math.max(...sly.map(u=>u.cloak)))}% ambush`,4);
+    const sly=us.filter(u=>u.cloak&&u.arms.some(w=>!w.light)&&!finders.some(kind=>spots(kind,u,us)&&them.some(v=>v.arms.some(w=>w.kind===kind))));
+    if(sly.length)say('cloak','cloaked ship strikes from hiding, and nothing finds it',`+${Math.round(100*Math.max(...sly.map(u=>u.cloak)))}% ambush`,4);
   };
   look(a,b,true);look(b,a,false);
   return out.sort((x,y)=>y.good-x.good||y.weight-x.weight);
@@ -265,7 +267,12 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(hit.by.die<hit.event.t){hit.event.late=true;return;}
     if(to.hid&&alive(to)&&finders.includes(kind))reveal(to,kind);
     if(!alive(to)||hit.miss){
-      if(!alive(to))hit.event.late=true;
+      if(!alive(to)){
+        // The shot that gives a cloaked ship away is always seen. It passes
+        // the next ship when its target is gone.
+        const next=hit.by.cloak&&sides[to.side].find(v=>!v.wing&&seen(v));
+        if(next)Object.assign(hit.event,{to:next,miss:true});else hit.event.late=true;
+      }
       else note(to,{miss:true});
       return;
     }
@@ -316,16 +323,16 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     if(over)break;
     t+=step;
+    for(const u of units)if(u.cloak&&alive(u)&&!u.hid&&t>=u.bare)hide(u);
     for(const u of units){
       if(!alive(u))continue;
       if(t>=u.back){u.back=Infinity;u.shield=cap(u)*.6;if(u.shield)note(u,{up:true});}
       if(u.weld)nurse(u);
-      if(u.cloak&&!u.hid&&t>=u.bare)hide(u);
       for(const w of u.arms)if(t>=w.next-1e-6&&!(u.hid&&holds(u,w))){
         const wait=shoot(u,w);
-        // With nobody in sight on the other side it gives up hiding, or two
-        // cloaked fleets would wait for each other for ever.
-        if(u.hid&&wait===.5&&t-u.hid.from>4&&!sides[1-u.side].some(seen))reveal(u);
+        // With nothing in sight to aim at it gives up hiding, or two cloaked
+        // fleets would wait for each other for ever.
+        if(u.hid&&wait===.5&&t-u.hid.from>4)reveal(u);
         w.next=w.once&&wait!==.5?Infinity:u.cloak&&wait!==.5?Math.max(t+.2,w.next+wait):t+wait;
       }
     }
