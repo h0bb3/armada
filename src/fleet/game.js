@@ -344,7 +344,7 @@ let marks=null;
 function drawUndo(){
   const b=$('#undo'),name=g.redo?'Redo':'Undo';
   b.hidden=!g.was;if(!g.was)return;
-  b.innerHTML=`${icon(g.redo?'redo':'undo')}<span>${name}</span>`;b.setAttribute('aria-label',`${name} the last change to your fleet`);
+  b.innerHTML=`${icon(g.redo?'redo':'undo')}<span>${name}</span>`;b.setAttribute('aria-label',`${name} the last placement`);
 }
 function remember(){R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
 $('#undo').onclick=()=>{
@@ -446,6 +446,7 @@ function drawOdds(){
     m.style.setProperty('--p',p);m.dataset.mood=p<.35?'bad':p<.65?'even':'good';
     if(lastOdds!==null&&Math.abs(v-lastOdds)>1){
       const d=make(`<em class="${v>lastOdds?'plus':'minus'}">${v>lastOdds?'+':'−'}${Math.abs(v-lastOdds)}</em>`);
+      for(const old of m.querySelectorAll('em'))old.remove();
       m.append(d);setTimeout(()=>d.remove(),1300);pop(m);
     }
     count(el,lastOdds??v,v,'%');lastOdds=v;
