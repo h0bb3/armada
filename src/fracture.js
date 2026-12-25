@@ -70,7 +70,7 @@ function rim(yard,face,id,mat){
     if(!bit)continue;
     const length=a.distanceTo(b);
     if(!cap&&length>.009){
-      yard.edges.push({a,b,id,bit,color:mat,normal:cutNormal(id,bit,yard.layout.slope)});
+      yard.edges.push({a,b,id,bit,steps:Math.ceil(length/yard.pitch),color:mat,normal:cutNormal(id,bit,yard.layout.slope)});
     }
     const n=Math.ceil(length/yard.pitch);
     for(let j=1;j<n;j++){

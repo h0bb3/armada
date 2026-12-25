@@ -1154,6 +1154,8 @@ function replay(){
 // It stops there, with the camera on the ship that breaks.
 $('#tear').onclick=()=>{
   if(!live?.replay||!live.tear)return;
+  // What happened on the way there is not news.
+  live.jumping=true;$('#news').replaceChildren();
   scrub=null;stage3d.fly(false);stage3d.seek(live.tear.t);stage3d.hold(true);
 };
 const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;

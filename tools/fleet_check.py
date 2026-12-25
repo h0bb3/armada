@@ -285,7 +285,7 @@ def ships(width, height, b, errors):
 
 def replay(width, height, b, errors):
     """Back into the battle from the result: rewind, pause, fly, and out again."""
-    small = width < 600
+    small = width < 900
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
     p.on('pageerror', lambda e: errors.append(str(e)))
     begin(p); p.locator('#skip').click(); p.wait_for_selector('#result:not([hidden])', timeout=60000); p.wait_for_timeout(800)
@@ -302,12 +302,14 @@ def replay(width, height, b, errors):
     to(finale*.9); assert p.evaluate(bars) == half, 'the same moment, the same bars'
     p.locator('#fly').click(); assert look(p)['free']; fits(p); p.screenshot(path=f'review/fleet-replay-{width}.png'); to(finale*.5); assert look(p)['free'] and look(p)['paused']
     # First tear: stands still where a large ship breaks, with the camera on it.
-    tear = p.locator('#tear'); at = p.evaluate('fleetGame.live.tear.t'); assert tear.is_visible() != small, 'flying by touch needs the room'
+    tear = p.locator('#tear'); at = p.evaluate('fleetGame.live.tear.t'); assert tear.is_visible() == (width >= 600), 'flying by touch needs the room'
     if small: p.locator('#fly').click(); p.wait_for_timeout(200)
     p.locator('#hold').click(); p.wait_for_timeout(100); tear.click(); a = still(p)
     assert abs(a['t']-at) < .01 and not a['free'] and a['mode'] == 'fall' and tear.get_attribute('aria-current') is not None, a
     seen = p.evaluate("(()=>{const v=fleetGame.live.tear.u.pos.clone().project(fleetGame.theatre.eye);return [v.x,v.y,v.z]})()"); assert max(abs(seen[0]), abs(seen[1])) < .6 and seen[2] < 1, seen
-    fits(p); box = tear.bounding_box(); reel = p.locator('#reel').bounding_box(); assert box['height'] >= 44 and box['x'] >= 0 and box['y']+box['height'] <= reel['y'], (box, reel)
+    fits(p); box = tear.bounding_box(); reel = p.locator('#reel').bounding_box(); assert box['height'] >= 44 and box['x'] >= 0 and (box['y']+box['height'] <= reel['y'] or box['y'] >= reel['y']+reel['height']), (box, reel)
+    assert p.evaluate("()=>{const t=document.querySelector('#tear').getBoundingClientRect();return [...document.querySelectorAll('.tools button')].every(b=>{const r=b.getBoundingClientRect();return !r.width||r.right<=t.left||r.left>=t.right||r.bottom<=t.top||r.top>=t.bottom})}"), 'the button lies on another'
+    assert p.locator('#news div').count() == 0, 'old news after the jump'
     p.screenshot(path=f'review/fleet-tear-{width}.png')
     to(2); assert tear.get_attribute('aria-current') is None; p.keyboard.press('t'); a = still(p); assert abs(a['t']-at) < .01
     # It stops at the end, and Play begins again.
@@ -584,7 +586,7 @@ if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
     parts = dict(first=[first], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
-                 ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, desk_)], fly=[desk, phone],
+                 ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)])
     chosen = sys.argv[2:] or list(parts)
