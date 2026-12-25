@@ -22,7 +22,7 @@ const flagOf=r=>({name:rivals[r].name,light:rivals[r].light});
 const guns=.62; // a garrison and a raid are led by less than a flagship
 export function begin(g=start(['armour'])){
   // Command for more than one fleet.
-  g.extra=6;
+  g.extra=6+(g.bought??0);
   if(!g.posts){
     const more=[['cruiser','front',2,'flak'],['cruiser','front',1,'armour','shield'],['destroyer','back',1,'rail']],p=empty();
     for(const [kind,row,i,...m] of more){const c=R.give(g,kind);p[row][i]={id:c.id,modules:m.map(k=>R.give(g,k).id)};}

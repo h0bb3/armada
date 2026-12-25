@@ -1,7 +1,7 @@
 import {cards,amount,done,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
 import {odds} from './combat.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs} from './career.js';
-import {placeAt,heading,open,isFight} from './way.js';
+import {placeAt,heading,open,isFight,cost} from './way.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -20,7 +20,7 @@ export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14)+(g.extra??0);
 // A strategic layer can split the fleet (strat/hold.js). The board is then one
 // detachment, g.post, and what the others hold is neither in the hand nor free.
 export const posted=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?[...p.front,...p.back,...p.wings].filter(Boolean):[]):[];
-const postedFlag=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?p.flag:[]):[];
+export const postedFlag=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?p.flag:[]):[];
 export const station=g=>!!g.posts&&g.post!==g.flagAt; // led by a station, not by the flagship
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
@@ -59,9 +59,10 @@ export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
 export function lift(g,row,i){g[row][i]=null;}
 // A ship taken apart for good, from its place or from the hand. It always pays
-// a little, and a part of what its level costs. What it carried goes to the hand.
+// a little, and a part of what its level costs, but never as much as a new one.
+// What it carried goes to the hand.
 export const hulk=5;
-export const worth=c=>hulk+Math.round(.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0));
+export const worth=c=>Math.max(hulk,Math.round(Math.min(hulk+.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0),.6*cost(c.kind,c.level))));
 export function dismantle(g,c){const got=worth(c);scrapped(g,c);g.scrap+=got;return got;}
 export function scrapped(g,c){
   for(const row of ['front','back','wings'])g[row].forEach((s,i)=>{if(s?.id===c.id)lift(g,row,i);});
@@ -92,6 +93,54 @@ export function upgrade(g,c){
   g.scrap-=cost;c.level++;return true;
 }
 export const stationHull=.75;
+// ---- the workshop ---------------------------------------------------------
+// What scrap is for besides upgrades and repairs, wherever the fleet is.
+// One more command, dearer every time. With the largest ship in every place
+// there is nothing more to command. A fleet in parts has more places.
+export const fullBoard=g=>((seats.front+seats.back)*cards.battleship.cost+seats.wings*cards.bombers.cost)*Math.max(1,g.posts?.filter(Boolean).length??1);
+export const starPrice=g=>command(g)>=fullBoard(g)?Infinity:Math.round(80*1.35**(g.bought??0)/5)*5;
+export function buyStar(g){
+  const p=starPrice(g);if(g.scrap<p)return false;
+  g.scrap-=p;g.bought=(g.bought??0)+1;g.extra=(g.extra??0)+1;return true;
+}
+// Two cards of a kind become one, a level above the better of them. Two of the
+// same level cost nothing. A lesser one pays a part of the upgrade: half when it
+// is one level below, three quarters when it is two. The ship that comes out is as
+// whole as the better of them.
+export const mergePrice=(g,a,b)=>{const c=a.level<b.level?b:a,p=price(g,c);return p===Infinity?p:Math.round(p*(1-.5**Math.abs(a.level-b.level)));};
+// The card in the hand that is cheapest to put into this one.
+export const twin=(g,c)=>c.id?hand(g).filter(x=>x!==c&&x.kind===c.kind&&mergePrice(g,c,x)<Infinity).sort((a,b)=>mergePrice(g,c,a)-mergePrice(g,c,b)||a.level-b.level)[0]:undefined;
+export function merge(g,c,x=twin(g,c)){
+  const p=x?mergePrice(g,c,x):Infinity;if(g.scrap<p)return false;
+  if((x.hurt??0)<(c.hurt??0)){c.hurt=x.hurt??0;c.fix=x.fix;}if(!c.hurt)delete c.fix;
+  g.scrap-=p;c.level=Math.max(c.level,x.level)+1;g.cards.splice(g.cards.indexOf(x),1);settled(g);return true;
+}
+// Every pair, the free ones first and each card once. One of them always comes
+// from the hand; what is already on board keeps its place.
+export function pairs(g){
+  const left=new Set(hand(g)),used=new Set(),out=[],mine=g.cards.filter(c=>!left.has(c));
+  for(const free of [true,false])for(const c of [...mine,...[...left].sort((a,b)=>b.level-a.level||(a.hurt??0)-(b.hurt??0))]){
+    if(used.has(c))continue;
+    const x=[...left].filter(x=>x!==c&&!used.has(x)&&x.kind===c.kind&&mergePrice(g,c,x)<Infinity&&(!free||x.level===c.level)).sort((a,b)=>mergePrice(g,c,a)-mergePrice(g,c,b)||a.level-b.level)[0];
+    if(x){used.add(c).add(x);out.push({c,x,price:mergePrice(g,c,x)});}
+  }
+  return out;
+}
+// Any card, at the level the battles give. A trader sells for less.
+export const buildLevel=g=>cardLevel(g.best);
+export const buildPrice=(g,kind)=>Math.round(cost(kind,buildLevel(g))*1.4);
+export function build(g,kind){
+  const p=buildPrice(g,kind);if(g.scrap<p)return null;
+  g.scrap-=p;return give(g,kind,buildLevel(g));
+}
+// Other cards to pick from after a battle. The price doubles each time.
+export const redrawPrice=g=>Math.max(5,Math.round(spoils(g.gifts.at,true)*.12))*2**(g.gifts.turns??0);
+export function redraw(g,rng=Math.random){
+  const p=redrawPrice(g),{at,kind,won,picks}=g.gifts;if(g.scrap<p)return false;
+  const ships=picks.length===2;
+  g.scrap-=p;g.gifts.turns=(g.gifts.turns??0)+1;
+  picks[0]=rewards(g,at,{kind,won,rng,not:picks[0]}).picks[ships?0:1];return true;
+}
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
   const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
@@ -100,15 +149,17 @@ export function fleet(g){
 }
 // The enemy has the strength of its place on the map, or more when the fleet
 // would walk over it. That is settled once for each place, when it is first
-// looked at, so everything done before the attack still counts.
-const reach={fight:.9,elite:.72,boss:.75};
+// looked at, so everything done before the attack still counts. A fleet that has
+// come far has more to win with, and so they let it get away with less.
+const reach={fight:[.9,.78],elite:[.72,.62],boss:[.75,.65]};
+export const reachAt=(kind,n)=>{const [a,b]=reach[kind];return a+(b-a)*Math.min(1,Math.max(0,(n-2*legs)/(3*legs)));};
 export function enemyAt(g,c){
   const n=g.battle,place=placeAt(g,c);
   if(g.foe?.n!==n||!g.foe.at)g.foe={n,at:{}};
   if(!g.foe.at[c]){
     const base=enemyFleet(n,undefined,place),low=base.flag.level,mine=fleet(g),whole=u=>u&&{...u,hurt:0};
     for(const row of ['front','back','wings'])mine[row]=mine[row].map(whole);
-    const easy=level=>odds(mine,enemyFleet(n,level,place),40)>reach[place.kind];
+    const easy=level=>odds(mine,enemyFleet(n,level,place),40)>reachAt(place.kind,n);
     let a=low,b=low; // walked over at a, not at b
     if(n>1&&easy(low)){
       while(b<200&&easy(b=b*1.3+.2))a=b;
@@ -158,9 +209,10 @@ export function repair(g,c){
   g.scrap-=c.fix;c.hurt=0;delete c.fix;return true;
 }
 export function repairWhole(g){for(const c of g.cards){delete c.hurt;delete c.fix;}}
-const draw=(list,n,rng)=>{
-  const out=[];list=[...list];
-  while(out.length<n&&list.length){
+const draw=(list,n,rng,not=[])=>{
+  const out=[],last=list.filter(k=>not.includes(k[0]));list=list.filter(k=>!not.includes(k[0]));
+  while(out.length<n&&(list.length||last.length)){
+    if(!list.length)list=last.splice(0);
     let sum=list.reduce((s,k)=>s+k[1],0)*rng(),i=0;
     while(i<list.length-1&&(sum-=list[i][1])>0)i++;
     out.push(list.splice(i,1)[0][0]);
@@ -169,23 +221,24 @@ const draw=(list,n,rng)=>{
 };
 export const cardLevel=n=>1+Math.floor(n/5.5);
 // What you may choose from after winning at step n (from 0). An elite leaves
-// better cards behind. won is how many battles were won before this one.
-export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random}={}){
+// better cards behind. won is how many battles were won before this one. not is
+// what lay there before, when other cards have been paid for.
+export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
-  const ships=n===0?['cruiser','destroyer','fighters']:
-    draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3?[['bombers',3],['medic',2.5]]:[])],3,rng);
+  const ships=n===0&&!not?['cruiser','destroyer','fighters']:
+    draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3||not?[['bombers',3],['medic',2.5]]:[])],3,rng,not);
   // The medic is on offer once the first ships have come home hurt.
-  if(n===2)ships[2]='medic';
+  if(n===2&&!not)ships[2]='medic';
   const rare=n>=4;
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
-  const modules=n===0?['shield','rail','armour']:n===1?['ion','torpedo','shield']:n===2?['repair','engines',wings?'hangar':'flak']:
-    boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]].filter(([k])=>cards[k]):[])],3,rng):
-    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+  const modules=n===0&&!not?['shield','rail','armour']:n===1&&!not?['ion','torpedo','shield']:n===2&&!not?['repair','engines',wings?'hangar':'flak']:
+    boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]].filter(([k])=>cards[k]):[])],3,rng,not):
+    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng,not);
   // The battle brain shows itself once there is a fleet that is short of command.
   if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
   // The cloak comes before the first enemy that has one.
   if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[modules[1]==='brain'?0:1]='cloak';
-  return {level,picks:[ships,modules]};
+  return {level,at,kind,won,picks:[ships,modules]};
 }
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
 // A saved fleet may only hold what the rules allow. Anything else goes back
@@ -201,6 +254,7 @@ export function mend(g){
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;
   for(const s of posted(g)){known(s.id);s.modules.forEach(known);}postedFlag(g).forEach(known);
+  if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
   modules(g.flag,flagSlots(g));
   let left=command(g)-posted(g).reduce((n,s)=>n+costOf(g,s),0);
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){

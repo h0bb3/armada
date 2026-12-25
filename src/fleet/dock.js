@@ -118,7 +118,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     const h=hulls.get(name);
     const n=h.wing?3:1,geo=new T.BufferGeometry(),own=(size,...v)=>new T.InstancedBufferAttribute(new Float32Array(Array.from({length:n},()=>v).flat()),size);
     for(const [k,a] of Object.entries(h.geo.attributes))geo.setAttribute(k,a);
-    const load=stateOf(d);
+    const load=stateOf(d);load.refit=+(d.refit??0);
     geo.setDrawRange(0,load.rend?Infinity:h.skin);
     for(const [k,size,...v] of [['wreck',1,0],['state',4,pack(load),0,0,-1],['hitA',4,0,0,0,-1],['hitB',4,0,0,0,-1],['cavity',4,0,0,0,0]])geo.setAttribute(k,own(size,...v));
     const mesh=new T.InstancedMesh(geo,h.mat,n);mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
@@ -254,7 +254,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     }
   }
   // One ship at a time, and the page answers in between.
-  const failed=new Map(),idOf=d=>nameOf(d)+','+d.hurt+(+d.hurt?'.'+(d.nr??0):'');let making='';
+  const failed=new Map(),idOf=d=>nameOf(d)+','+(d.refit??0)+','+d.hurt+(+d.hurt?'.'+(d.nr??0):'');let making='';
   function want(el,d){
     const id=idOf(d);if(id===making)return;
     const at=turnOf(el),q=queue.find(q=>q.id===id);
@@ -292,7 +292,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
       const k=known.get(el),d=el.dataset;if(!k?.w||!k.seen||!el.isConnected)continue;
       if(!has(d)){want(el,d);continue;}
       // The part of the box that object-fit leaves for it.
-      const aspect=k.aspect,big=+(d.big??1),h=max(8,ceil(min(k.h,k.w/aspect)*dots*max(1,big))),w=ceil(h*aspect),id=[d.kind,d.side,d.family,d.light,d.hurt,d.nr,d.was,d.view,k.pace.id,w].join();
+      const aspect=k.aspect,big=+(d.big??1),h=max(8,ceil(min(k.h,k.w/aspect)*dots*max(1,big))),w=ceil(h*aspect),id=[d.kind,d.side,d.family,d.light,d.refit,d.hurt,d.nr,d.was,d.view,k.pace.id,w].join();
       if(!cells.has(id))cells.set(id,{d,w,h,pace:k.pace,t0:k.t0??=performance.now(),to:[]});cells.get(id).to.push(el);
     }
     if(queue.length&&!building)next();
@@ -310,7 +310,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
       if(was){
         const x=min(1,(performance.now()-c.t0)/900),k=x*x*(3-2*x),old=ship({...c.d,hurt:c.d.was}),from=old.load.rend;
         const now=between(from,s.load.rend??rend({rank:s.rank,family:+c.d.family,grade:0,dent:old.load.dent}),k);
-        strain(s,{strain:now.strain,dent:old.load.dent,rend:now});worn=now;s.mesh.geometry.setDrawRange(0,Infinity);
+        strain(s,{strain:now.strain,dent:old.load.dent,refit:s.load.refit,rend:now});worn=now;s.mesh.geometry.setDrawRange(0,Infinity);
         // A wreck takes more room than the ship it becomes.
         wide=f=>{const g=frame(old,c.d,c.w/c.h,c.pace.spin);for(const n in f)f[n]+=(g[n]-f[n])*(1-k);};
         if(old.bits&&k<.97){bits=old.bits;s.mesh.add(bits);}

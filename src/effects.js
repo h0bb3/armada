@@ -892,7 +892,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     if(flak&&impact>=0&&impact<1.6){
       const u=impact/1.6;
       for(let j=0;j<16;j++){
-        const d=shards[j+aim.k];
+        const d=shards[j+(aim.k??0)];
         const sec=impact-d.delay;
         if(sec<0)continue;
         a.copy(end).addScaledVector(d.dir,24);

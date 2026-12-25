@@ -74,7 +74,6 @@ export const cards={
     text:'Once per battle: swallows {n}% of what is left of the enemy flagship.',
     gives:'Of the hull',tip:'Goes through shields. It never kills on its own.',fact:true}
 };
-export const topLevel=5;
 export const grow=level=>1+.3*(level-1);
 export function amount(kind,level=1){
   const c=cards[kind];
@@ -106,9 +105,15 @@ export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);
   return {hp:Math.round(c.hp*k*(c.craft??1)),dmg:c.dmg*k,dps:Math.round(c.dmg*k/c.every),mend:Math.round((c.weld??0)*k/(c.per??1))};
 }
-// A module that cannot get any better is done, whatever its level.
-export const done=(kind,level)=>level>=topLevel||!!cards[kind].n&&amount(kind,level+1)<=amount(kind,level);
-export const upgradeCost=(kind,level)=>Math.round([0,10,16,26][cards[kind].rarity??2]*1.75**(level-1));
+// A module that cannot get any better is done. Everything else can always go
+// up another level: each gives as much as the one before, and costs more.
+export const done=(kind,level)=>!!cards[kind].n&&amount(kind,level+1)<=amount(kind,level);
+// Prices climb fast for the first five levels and slower after them, since what
+// a battle pays only grows by the step.
+export const dearer=(base,first,level)=>base*first**Math.min(4,level-1)*1.2**Math.max(0,level-5);
+export const upgradeCost=(kind,level)=>Math.round(dearer([0,10,16,26][cards[kind].rarity??2],1.75,level));
+// From these levels a ship shows that it is better: more plating and lights.
+export const refits=[6,10,14],refit=level=>refits.filter(l=>level>=l).length;
 
 // Who waits in each sector: four fleets, two elites and the boss. A fleet is
 // written as ship+module+module, front row / back row / wings / what the
@@ -169,7 +174,7 @@ export const climb=[
   1.74,1.83,1.95,2.08,2.15,2.32,2.6,
   1.9,2.2,2.3,2.4,2.48,2.56,2.4,
   2.4,2.5,2.52,2.66,2.74,2.82,2.65,
-  2.75,2.85,2.95,3.05,3.15,3.25,3.05],harder={fight:1,elite:1.08,boss:1},onward=1.03;
+  2.75,2.85,2.95,3.05,3.15,3.25,3.05],harder={fight:1,elite:1.08,boss:1},onward=1.02;
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
 // When the sectors come back so do their names, but with the fleets of the last

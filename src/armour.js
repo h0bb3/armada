@@ -74,7 +74,7 @@ varying float internalFace,lip;
 ${bendCode}
 ${strainCode}
 varying vec2 worn;
-varying float hidden;
+varying float hidden,refit;
 ${heatCode}
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
@@ -86,7 +86,7 @@ void main(){
   // Below zero it is a living ship that is on its way out of sight.
   damage=max(0.,wreck);hidden=max(0.,-wreck);blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
   // How far a hull has given way, and which way.
-  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,256.)/255.,floor(load/256.));
+  float load=floor(state.x/16.+.0001);worn=vec2(mod(load,256.)/255.,mod(floor(load/256.),16.));refit=floor(load/4096.);
   bool bent=worn.x>0.;
   float rowId=state.w;
   internalFace=step(31.5,zone);lip=0.;
@@ -168,7 +168,7 @@ varying vec3 breachInfo;
 varying vec3 vNormal,vLocal,vColor2,vWorld,rawNormal;
 varying float damage,blackout,faults;
 varying vec2 worn;
-varying float hidden;
+varying float hidden,refit;
 uniform vec3 key,sideColor,burstA,burstB;
 uniform vec3 starColor,nebula,planetLight,planetDir;
 uniform float planetLimb;

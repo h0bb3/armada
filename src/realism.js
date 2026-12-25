@@ -365,7 +365,26 @@ export const realBody=`
     paint*=(.6+.8*stock1.r)*(.8+.4*stock2.r)*mix(.72,gem?1.55:1.28,weather)*(gem?.8:1.);
     if(!gem)paint*=.74+.52*yard;
     if(gem)paint*=(.6+.8*strata)*(.9+.2*grit);
-    float bare=clamp(make.x*(.4+1.2*stock1.r)+stock1.g*.75+stock2.g*.3+corner*smoothstep(.42,.66,stock2.r*.55+weather*.55)*.8,0.,1.);
+    // A refitted ship has belts of polished armour round the hull, more of them
+    // for every refit, and lamps set into the joints beside them.
+    float belts=0.,lamps=0.,near=max(absN.y,absN.z)*smoothstep(.75,.45,absN.x)*step(internalFace,.5);
+    if(refit>.5){
+      float every=refit>1.5?6.:4.,at=(vLocal.x+.03)*every,far=abs(fract(at)-.5)/every,px=fwidth(vLocal.x)*.75+1e-5;
+      float rim=refit>2.5?.026:.019;
+      belts=near*(1.-smoothstep(rim-px,rim+px,far));
+      float lane=absN.y>absN.z?vLocal.z:vLocal.y,cell=abs(fract(lane*(refit>1.5?46.:34.))-.5),fine=fwidth(lane)*46.;
+      float line=1.-smoothstep(.0021,.0021+px+.0008,abs(far-rim-.0052));
+      lamps=near*line*mix(1.-smoothstep(.24,.33,cell),.55,smoothstep(.25,.8,fine));
+      // From the second on, a row of lamps along the hull as well.
+      if(refit>1.5&&absN.y<absN.z){
+        float py=fwidth(vLocal.y)+1e-5,run=abs(vLocal.y-.004),dash=abs(fract(vLocal.x*58.)-.5),soft=smoothstep(.25,.8,fwidth(vLocal.x)*58.);
+        lamps=max(lamps,near*(1.-smoothstep(.0016,.0016+py+.0006,run))*mix(1.-smoothstep(.2,.3,dash),.5,soft));
+      }
+      vec3 trim=refit>2.5?vec3(.62,.44,.17):vec3(.42,.45,.5);
+      paint=mix(paint,trim*(.55+.6*stock1.r),belts*.85);
+      dirt*=1.-.6*belts;
+    }
+    float bare=clamp(belts*.5+make.x*(.4+1.2*stock1.r)+stock1.g*.75+stock2.g*.3+corner*smoothstep(.42,.66,stock2.r*.55+weather*.55)*.8,0.,1.);
     paint*=1.-.62*dirt;paint=mix(paint,vec3(.012,.012,.013),soot);bare*=(1.-.55*dirt)*(1.-soot);
     float rough=clamp(make.y+(gem?.12+.3*(weather-.45)+.3*(strata-.5)+.1*(grit-.5):0.)+(rough1.b-.47)*.9+(rough2.b-.47)*.35+dirt*.22-bare*.12+soot*.3+(gem?0.:(yard-.5)*.24),gem?.09:.2,.95);
     vec3 alloy=mix(vec3(.5,.51,.52),base*(.42/max(value,.02)),gem?.72:.38);
@@ -406,6 +425,10 @@ export const realBody=`
       // Portholes. Warm, few, and what gives away how large the ship is.
       float night=stock1.b*exp(-damage*6.)*(faults>1.5||blackout>0.?.05:1.)*step(absN.y,.86);
       color+=mix(vec3(1.,.72,.42),vec3(.62,.8,1.),step(.62,weather))*night*night*3.2;
+    }
+    if(lamps>0.){
+      float on=exp(-damage*6.)*(faults>1.5||blackout>0.?.05:1.);
+      color+=mix(sideColor/max(.3,max(sideColor.r,max(sideColor.g,sideColor.b))),vec3(1.),.28)*lamps*on*(refit>2.5?2.:1.5);
     }
     color+=(fire(burstA,wattA,n)+fire(burstB,wattB,n))*(matte+f0*.6+.02)*1.15;
 `;

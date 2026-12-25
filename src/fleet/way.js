@@ -1,4 +1,4 @@
-import {cards,damaged,wrecked} from './cards.js';
+import {cards,damaged,wrecked,dearer} from './cards.js';
 import {legs,sectorOf} from './career.js';
 import * as R from './rules.js';
 
@@ -61,7 +61,7 @@ export function onward(g){
 // ---- the places without a battle ------------------------------------------
 // What a new card costs, and what one brings here. The shipbreaker pays less.
 const levelAt=n=>R.cardLevel(n);
-export const cost=(kind,level)=>Math.round([0,18,28,40][cards[kind].rarity]*1.45**(level-1));
+export const cost=(kind,level)=>Math.round(dearer([0,18,28,40][cards[kind].rarity],1.45,level));
 export const offer=c=>Math.round(cost(c.kind,c.level)*.5*(1-(c.hurt??0)));
 export const better=g=>g.cards.filter(c=>R.price(g,c)<Infinity);
 // What can go up two steps. That leaves out the battle brain, which the fleet

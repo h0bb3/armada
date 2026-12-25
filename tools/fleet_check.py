@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand cloak module ahead journey ways dock music]
+   python tools/fleet_check.py [address of the game] [first undo app ships replay fly follow swap brain hand shop cloak module ahead journey ways dock music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -839,8 +839,8 @@ def ways(width, height, b, errors):
     p.reload(); panel(); assert game('g.battle') == 2; tap('.mendall'); p.wait_for_selector('#map:not([hidden])'); assert game('g.battle') == 3 and not game('g.cards.some(c=>c.hurt)')
     go(0); tap('#map .next'); panel(); assert p.locator('.mendall').is_disabled(); tap('.improve'); panel(); shot('improve'); had = game('g.cards.reduce((n,c)=>n+c.level,g.flag.level)')
     tap('.shelf .card >> nth=1'); p.wait_for_selector('#map:not([hidden])'); assert game('g.cards.reduce((n,c)=>n+c.level,g.flag.level)') == had+1
-    # With nothing to mend and nothing to improve the fleet can still leave.
-    p.evaluate("()=>{document.querySelector('#map').hidden=true;const g=fleetGame.state;g.kept=g.cards.map(c=>c.level);g.flag.level=5;for(const c of g.cards)c.level=5;fleetGame.to('yard')}"); panel(); shot('nothing'); tap('#result .next'); p.wait_for_selector('#map:not([hidden])')
+    # There is no level where a card stops.
+    p.evaluate("()=>{document.querySelector('#map').hidden=true;const g=fleetGame.state;g.kept=g.cards.map(c=>c.level);g.flag.level=5;for(const c of g.cards)c.level=5;fleetGame.to('yard')}"); panel(); assert p.locator('.improve').is_enabled(); tap('.improve'); panel(); tap('.shelf .card >> nth=1'); p.wait_for_selector('#map:not([hidden])'); assert game('g.cards.some(c=>c.level===6)')
     p.evaluate(WAYS, 4); tap('#ways')
     # The trader takes scrap for a card and gives some back for another.
     go(1); tap('#map .next'); panel(); shot('trade'); n, scrap = game('[g.cards.length,g.scrap]'); tap('.buy:not(.poor) >> nth=0'); p.wait_for_timeout(450); assert game('g.cards.length') == n+1 and game('g.scrap') < scrap and p.locator('.buy.sold').count() == 1
@@ -883,6 +883,64 @@ def music(width, height, b, errors):
     tap('#sheet .x'); battle(p); p.wait_for_timeout(1500); assert p.evaluate("!fleetGame.music.now&&fleetGame.theatre.audio.status()==='running'"); p.close()
 
 
+def shop(width, height, b, errors):
+    """Scrap opens the workshop: more command, upgrades, two into one, any card. After a battle it buys other cards to pick from."""
+    small = width < 900
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.set_default_timeout(15000)
+    p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: 'program not valid' in m.text and errors.append(m.text))
+    def tap(q):
+        e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)()
+        p.wait_for_timeout(420)
+    def twice(q):
+        r = p.locator(q).first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
+        for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y)
+        p.wait_for_timeout(420)
+    own = lambda k: p.evaluate('k=>fleetGame.state[k]??0', k)
+    lit = lambda: p.evaluate("""()=>[...document.querySelectorAll('#sheet.shop button')].filter(b=>b.offsetWidth).map(b=>[b.className,b.getBoundingClientRect()]).filter(([c,r])=>r.left<0||r.right>innerWidth||r.height<38||r.width<38||/next|round/.test(c)&&r.bottom>innerHeight).map(x=>x[0])""")
+    p.goto(URL); p.wait_for_selector('.own .seat')
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=45;g.scrap=1108;g.seen={map:7,brain:1,cloak:1,upgrade:1,repair:1};if(g.way)g.way.go=true;
+      g.front=[{id:add('cruiser',6),modules:[add('shield',5)]},{id:add('destroyer',5),modules:[]},null,null];g.back=[{id:add('battleship',9),modules:[]},null,null];g.wings=[null,null];
+      add('shield',5);add('rail',7);add('rail',7);add('cruiser',8);add('medic',6);add('medic',6);fleetGame.state=g;fleetGame.sail()}""")
+    p.wait_for_timeout(300); assert 'spend your scrap' in p.locator('#coach').inner_text(), 'the first time it says so'
+    p.screenshot(path=f'review/fleet-shop-{width}-hint.png')
+    n = p.locator('#command b').inner_text(); tap('#purse'); assert p.locator('#sheet.shop').is_visible() and p.locator('.shop .deals button').count() == 4; assert not lit(), lit()
+    p.screenshot(path=f'review/fleet-shop-{width}.png')
+    s = own('scrap'); tap('.shop .star'); assert own('scrap') == s-80 and own('extra') == 1 and p.locator('#command b').inner_text() != n and '110' in p.locator('.shop .star .due').inner_text()
+    # The two rails, the medics and the shields are free. What was on board stays there.
+    tap('.shop .merge'); assert p.locator('.shop .up').count() >= 3 and not lit(), lit(); p.screenshot(path=f'review/fleet-shop-{width}-merge.png')
+    s = own('scrap'); tap('.shop .all'); assert own('scrap') == s and p.evaluate("(g=>g.cards.length===7&&g.cards.find(c=>c.id===g.front[0].modules[0]).level===6)(fleetGame.state)"); tap('.shop .back')
+    p.keyboard.press('Escape')
+    # A double tap on what is free does not buy what comes to lie there, and the button for all takes those it counted.
+    p.evaluate("()=>{const g=fleetGame.state;g.kept=g.cards;const add=(k,level)=>g.cards.push({id:++g.uid,kind:k,level});g.cards=[...g.cards];add('flak',2);add('flak',2);add('swarm',4);add('swarm',1);fleetGame.state=g;fleetGame.sail()}"); tap('#purse'); tap('.shop .merge')
+    s, n = own('scrap'), p.evaluate('fleetGame.state.cards.length'); twice('.shop .up:has-text("Free")'); assert own('scrap') == s and p.evaluate('fleetGame.state.cards.length') == n-1, 'one pair, for free'
+    p.keyboard.press('Escape'); p.evaluate("()=>{const g=fleetGame.state;g.cards=g.kept.filter(c=>c.kind!=='destroyer'||c.id===g.front[1].id);delete g.kept;for(let i=0;i<4;i++)g.cards.push({id:++g.uid,kind:'loader',level:1});fleetGame.state=g;fleetGame.sail()}"); tap('#purse'); tap('.shop .merge')
+    assert '2 free pairs' in p.locator('.shop .all').inner_text(); tap('.shop .all'); assert p.evaluate("fleetGame.state.cards.filter(c=>c.kind==='loader').map(c=>c.level).join()") == '2,2'
+    p.keyboard.press('Escape'); p.evaluate("()=>{const g=fleetGame.state;g.cards=g.cards.filter(c=>c.kind!=='loader');fleetGame.state=g;fleetGame.sail()}"); tap('#purse')
+    # An upgrade keeps the list where it was. One that costs too much says so.
+    tap('.shop .raise'); assert not lit(), lit(); s = own('scrap'); q = '.shop .buy[data-i="3"]'; tap(q); assert own('scrap') < s and p.evaluate('fleetGame.state.cards.find(c=>c.kind==="destroyer").level') == 6 and 'refitted' in p.locator('#toast').inner_text(); p.screenshot(path=f'review/fleet-shop-{width}-raise.png')
+    p.evaluate('fleetGame.state.scrap=3'); tap(q); assert own('scrap') == 3 and 'more scrap' in p.locator('#toast').inner_text(); p.evaluate('fleetGame.state.scrap=900'); tap('.shop .back')
+    tap('.shop .build'); assert p.locator('.shop .make').is_disabled(); p.evaluate('fleetGame.state.scrap=0'); tap('.shop [data-kind=arc]'); assert 'gradient' not in p.locator('.shop .make').evaluate('e=>getComputedStyle(e).backgroundImage'), 'it does not shine without the scrap'; p.evaluate('fleetGame.state.scrap=900'); tap('.shop [data-kind=lance]'); assert not lit(), lit(); p.screenshot(path=f'review/fleet-shop-{width}-build.png')
+    n = p.evaluate('fleetGame.state.cards.length'); tap('.shop .make'); assert p.evaluate('fleetGame.state.cards.length') == n+1 and p.evaluate('fleetGame.state.cards.at(-1).kind') == 'lance' and own('scrap') < 900
+    p.keyboard.press('Escape'); assert p.locator('#sheet').is_hidden() and not (p.locator('#coach').is_visible() and 'spend' in p.locator('#coach').inner_text())
+    # It is all there when the game opens again.
+    p.evaluate('dispatchEvent(new Event("pagehide"))'); s = own('scrap'); p.reload(); p.wait_for_selector('.own .seat'); assert own('scrap') == s and own('extra') == 1
+    # Where a card is looked at it can take in its like and go up.
+    p.evaluate("()=>{const g=fleetGame.state;g.cards.push({id:++g.uid,kind:'lance',level:g.cards.find(c=>c.kind==='lance').level});g.scrap=5000;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(200)
+    tap('.own [data-seat=back][data-i="0"]'); tap('.own [data-seat=back][data-i="0"]'); assert 'level 10' in p.locator('.soon').inner_text(); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-shop-{width}-ship.png')
+    # A new outfit is seen at once.
+    assert p.evaluate("document.querySelector('.view .vessel').dataset.refit") == '1'; tap('.acts .up'); p.wait_for_function("document.querySelector('#space').classList.contains('ready')"); assert p.evaluate("document.querySelector('.view .vessel').dataset.refit") == '2' and p.evaluate("fleetGame.theatre?.world?.ships.some(s=>s.unit.level===10&&s.refit===2)??false"); tap('#sheet .x')
+    # What went into another cannot be put on board afterwards.
+    p.evaluate("()=>{const g=fleetGame.state;g.cards=g.cards.filter(c=>c.kind!=='shield');for(const x of g.front)if(x)x.modules=[];const add=l=>{const c={id:++g.uid,kind:'shield',level:l};g.cards.push(c);return c.id};g.flag.modules=[];for(let i=0;i<6;i++)g.flag.modules.push(add(3));add(3);fleetGame.state=g;fleetGame.sail()}")
+    tap('#hand .t-module:has-text("Shield")'); tap('.own [data-seat=flag]'); assert p.locator('#sheet.swap').is_visible(); p.locator('.swap .mod').first.dispatch_event('contextmenu')
+    if not p.locator('#sheet.module').count(): p.locator('.swap .mod').first.hover(); (lambda r: (p.mouse.move(r['x']+30, r['y']+20), p.mouse.down(), p.wait_for_timeout(700), p.mouse.up()))(p.locator('.swap .mod').first.bounding_box()); p.wait_for_timeout(450)
+    assert p.locator('#sheet.module').count(); tap('.fuse'); tap('#sheet .x'); assert p.locator('#sheet').is_hidden() and p.evaluate("(g=>g.flag.modules.every(id=>g.cards.some(c=>c.id===id)))(fleetGame.state)")
+
+    p.evaluate("""()=>{const g=fleetGame.state;g.gifts={level:9,at:44,kind:'fight',won:44,picks:[['cruiser','destroyer','fighters'],['rail','ion','shield']]};fleetGame.state=g;localStorage.setItem('armada-fleet-1',JSON.stringify(g))}"""); p.reload()
+    p.wait_for_selector('#result.gifts .card.big'); p.wait_for_timeout(400); s = own('scrap'); was = p.locator('.three').inner_text(); p.screenshot(path=f'review/fleet-shop-{width}-cards.png'); tap('.redraw')
+    assert own('scrap') < s and p.locator('.three').inner_text() != was and p.locator('.three .card').count() == 3; q = own('scrap'); tap('.redraw'); assert q-own('scrap') == 2*(s-q), 'twice as dear'
+    r = p.locator('.redraw').bounding_box(); assert r['y']+r['height'] <= height and r['height'] >= 44, r
+
+
 def run(part):
     errors = []
     with sync_playwright() as pw:
@@ -897,6 +955,7 @@ if __name__ == '__main__':
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
+                 shop=[partial(shop, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

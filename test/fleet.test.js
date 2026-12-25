@@ -6,14 +6,13 @@ import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fight,odds,muster,strength,linked,near,dice,matchups} from '../src/fleet/combat.js';
-import {cards,foes,enemyFleet} from '../src/fleet/cards.js';
+import {cards,done,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
 import {demo} from '../src/fleet/demo.js';
-import {topLevel} from '../src/fleet/cards.js';
 import {strainAt,bending} from '../src/strain.js';
 import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log} from '../src/fleet/career.js';
 
@@ -344,7 +343,7 @@ test('every module has a scene that shows what it does',()=>{
   for(const [kind,c] of Object.entries(cards)){
     if(c.type!=='module')continue;
     assert.ok(c.gives&&c.tip,`${kind} says what its number is and when to bring it`);
-    for(const level of [1,topLevel]){
+    for(const level of [1,5,14]){
       const d=demo(kind,level),w=stage(d.record,'5-dock'),until=d.from+d.length;
       assert.ok(d.units.some(u=>!u.side&&u.spec.modules.some(m=>m.kind===kind&&m.level===level)),`${kind} is on a ship`);
       // What can no longer hit, because the last of a wing is gone, is not drawn.
@@ -495,4 +494,50 @@ test('the first screen comes without the 3D engine',async()=>{
   }
   await follow(new URL('../src/fleet/game.js',import.meta.url));
   assert.ok(seen.size>8);assert.deepEqual(heavy,[]);
+});
+
+test('scrap always has something to buy, and nothing sells for what it cost',()=>{
+  const g=player(12);g.scrap=1e9;
+  // More command, dearer every time, until the largest ship fits everywhere.
+  let last=0,n=0;const was=R.command(g);
+  while(R.starPrice(g)<Infinity){const p=R.starPrice(g),s=g.scrap;assert.ok(p>last);assert.ok(R.buyStar(g));assert.equal(g.scrap,s-p);last=p;n++;}
+  assert.equal(R.command(g),was+n);assert.equal(R.command(g),R.fullBoard(g));assert.ok(!R.buyStar(g));
+  const poor=R.fresh();assert.ok(!R.buyStar(poor)&&!R.build(poor,'cruiser'));assert.equal(poor.extra,undefined);assert.equal(poor.cards.length,1);
+  // Cards go up for ever, and every level gives something and costs more.
+  for(const kind of Object.keys(cards)){if(kind==='flagship')continue;
+    const c=R.give(g,kind);let p=0;
+    for(let l=1;l<40&&R.price(g,c)<Infinity;l++){assert.ok(R.price(g,c)>p,`${kind} ${l}`);p=R.price(g,c);
+      assert.ok(R.worth(c)<W.cost(kind,l)*.9||R.worth(c)<=R.hulk,`a ${kind} of level ${l} is not worth buying to scrap`);
+      assert.ok(R.upgrade(g,c));}
+    assert.ok(c.level===40||done(kind,c.level),`${kind} stopped at ${c.level}`);
+  }
+  for(let b=0;b<120;b+=7){g.best=b;for(const kind of Object.keys(cards))if(kind!=='flagship'){const p=R.buildPrice(g,kind),level=R.buildLevel(g);assert.ok(R.worth({kind,level})<p&&W.offer({kind,level})<p&&W.cost(kind,level)<p);}}
+});
+test('two alike become one, a level above the better',()=>{
+  const g=R.fresh();g.cards=[];g.best=30;g.scrap=0;
+  const a=R.give(g,'cruiser',4),b=R.give(g,'cruiser',4),c=R.give(g,'cruiser',2),d=R.give(g,'rail',3);a.hurt=.6;a.fix=9;
+  g.front[0]={id:a.id,modules:[d.id]};
+  assert.equal(R.mergePrice(g,a,b),0);assert.ok(R.mergePrice(g,a,c)>0&&R.mergePrice(g,a,c)<R.price(g,a));assert.equal(R.mergePrice(g,a,c),R.mergePrice(g,c,a));
+  assert.equal(R.twin(g,a),b);assert.equal(R.twin(g,d),undefined);
+  assert.deepEqual(R.pairs(g).map(p=>[p.c.id,p.x.id,p.price]),[[a.id,b.id,0]],'what is on board keeps its place');
+  assert.ok(R.merge(g,a,b));assert.equal(a.level,5);assert.ok(!a.hurt&&!a.fix,'as whole as the better');assert.equal(g.front[0].modules[0],d.id);assert.ok(!g.cards.includes(b));
+  assert.ok(!R.merge(g,a,c),'a lesser one costs');assert.ok(g.cards.includes(c));
+  g.scrap=R.mergePrice(g,a,c);assert.ok(R.merge(g,a,c));assert.equal(g.scrap,0);assert.equal(a.level,6);assert.equal(R.pairs(g).length,0);
+  // A hand full of cards comes to an end, and no card is ever used twice.
+  for(let i=0;i<60;i++)R.give(g,['cruiser','rail','shield','medic'][i%4],1+i%3);
+  for(let i=0;i<9;i++){const l=R.pairs(g),ids=l.flatMap(p=>[p.c.id,p.x.id]);assert.equal(new Set(ids).size,ids.length);for(const {c,x,price} of l)if(!price)R.merge(g,c,x);}
+  assert.ok(R.pairs(g).every(p=>p.price));R.mend(g);assert.equal(R.card(g,a.id),a);
+});
+test('other cards can be picked from, for more each time',()=>{
+  for(const n of [2,3,6,20,48])for(const kind of ['fight','boss']){
+    const g=player(n);g.scrap=1e6;g.gifts=R.rewards(g,n,{kind,won:n});
+    for(const step of [0,1]){let p=0;if(step)g.gifts.picks.shift();
+      for(let i=0;i<4;i++){const had=[...g.gifts.picks[0]],left=g.gifts.picks.length,cost=R.redrawPrice(g),s=g.scrap;assert.ok(cost>p);p=cost;assert.ok(R.redraw(g));
+        assert.equal(g.scrap,s-cost);assert.equal(g.gifts.picks.length,left);const now=g.gifts.picks[0];assert.equal(new Set(now).size,3);
+        assert.ok(now.every(k=>(cards[k].type==='module')===!!step));assert.ok(now.some(k=>!had.includes(k)),`${n} ${kind}`);}
+    }
+    g.scrap=0;assert.ok(!R.redraw(g));
+  }
+  // A reward saved before this still opens.
+  const g=player(9);g.gifts={level:2,picks:[['cruiser','medic','fighters'],['rail','ion','flak']]};R.mend(g);g.scrap=1e4;assert.ok(R.redraw(g));
 });

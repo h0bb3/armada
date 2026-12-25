@@ -5,6 +5,8 @@ import * as W from '../src/fleet/way.js';
 import * as A from '../src/fleet/strat/front.js';
 import * as B from '../src/fleet/strat/chase.js';
 import * as C from '../src/fleet/strat/hold.js';
+import {carried} from '../src/fleet/strat/common.js';
+import {owned} from '../src/fleet/workshop.js';
 
 const cross=(a,b,c,d)=>{const s=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return s(a,b,c)!==s(a,b,d)&&s(c,d,a)!==s(c,d,b);};
 const everyCard=g=>{const ids=[...g.flag.modules,...R.all(g).flatMap(s=>[s.id,...s.modules]),...(g.posts??[]).flatMap((p,i)=>p&&i!==g.post?[...p.flag,...[...p.front,...p.back,...p.wings].filter(Boolean).flatMap(s=>[s.id,...s.modules])]:[]),...R.hand(g).map(c=>c.id)];
@@ -68,4 +70,18 @@ test('what is said to be weaker is weaker, and a new fort stands at once',()=>{
 });
 test('sectors: the board shows the one who is about to be attacked, from the sector that was picked',()=>{
   const g=C.begin(),t=g.strat,to=C.reachable(t)[0];C.look(g,2,to);assert.equal(t.foe,t.cells[to].foe);assert.equal(g.post,2);
+});
+test('what the workshop sold comes along to the next campaign, and it sees every part of the fleet',()=>{
+  for(const {begin} of [A,B,C]){
+    const g=begin(),had=g.extra??0;g.scrap=1e4;for(let i=0;i<3;i++)assert.ok(R.buyStar(g));
+    const price=R.starPrice(g),n=carried(g,begin);
+    assert.equal(n.extra,had+3);assert.equal(R.starPrice(n),price);
+    // Sectors goes on with the fleet as it stands.
+    if(begin===C.begin)assert.equal(begin({...structuredClone(g),strat:undefined}).extra,had+3);
+    const again=carried(n,begin);assert.equal(again.extra,had+3,'and only once');
+  }
+  const g=C.begin();g.scrap=1e12;
+  const prism=R.give(g,'prism',3);g.posts[g.flagAt===g.post?g.posts.findIndex((p,i)=>p&&i!==g.post):g.flagAt].flag.push(prism.id);
+  assert.ok(owned(g).fleet.includes(prism));assert.equal(owned(g).fleet.length+owned(g).hand.length,g.cards.length+1);
+  const parts=g.posts.filter(Boolean).length;while(R.buyStar(g));assert.equal(R.command(g),32*parts);
 });

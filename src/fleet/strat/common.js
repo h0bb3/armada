@@ -88,5 +88,8 @@ export function ended(el,ui,{won,title,text,next}){
 // The same fleet, somewhere else.
 export function carried(g,begin){
   const n=begin(),keep=['battle','best','xp','records','scrap','uid','cards','seen','sound','music','flag','front','back','wings','tour'];
-  for(const k of keep)n[k]=g[k];R.repairWhole(n);return n;
+  for(const k of keep)n[k]=g[k];
+  // The command that was paid for, on top of what the new campaign gives.
+  if(g.bought){n.bought=g.bought;n.extra=(n.extra??0)+g.bought;}
+  R.repairWhole(n);return n;
 }

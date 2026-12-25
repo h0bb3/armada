@@ -13,8 +13,8 @@ import {fame,legs,sector,sectorOf} from '../src/fleet/career.js';
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const mean=l=>l.reduce((a,b)=>a+b,0)/l.length,q=(l,p)=>[...l].sort((a,b)=>a-b)[Math.floor(p*(l.length-1))];
 if(isMainThread){
-  const players=+(process.argv[2]??80),style=process.argv[3]??'casual',last=+(process.argv[4]??14),threads=8;
-  const jobs=Array.from({length:threads},()=>new Promise((ok,no)=>new Worker(new URL(import.meta.url),{workerData:{players:Math.ceil(players/threads),style,last}}).on('message',ok).on('error',no)));
+  const players=+(process.argv[2]??80),style=process.argv[3]??'casual',last=+(process.argv[4]??14),threads=+(process.env.THREADS??8),old=!!process.env.OLD;
+  const jobs=Array.from({length:threads},()=>new Promise((ok,no)=>new Worker(new URL(import.meta.url),{workerData:{players:Math.ceil(players/threads),style,last,old}}).on('message',ok).on('error',no)));
   const got=await Promise.all(jobs);
   if(style==='tune'){
     const avg=k=>got[0][k].map((_,n)=>mean(got.map(x=>x[k][n]).filter(x=>x)));
@@ -30,7 +30,7 @@ if(isMainThread){
       fought.length?` tries ${mean(fought.map(x=>x.tries)).toFixed(1)} max ${Math.max(...fought.map(x=>x.tries))} hurt ${mean(fought.map(x=>x.hurt)).toFixed(1)} ${q(fought.map(x=>x.t),.1).toFixed(0)}–${q(fought.map(x=>x.t),.5).toFixed(0)}–${q(fought.map(x=>x.t),.9).toFixed(0)} s command ${mean(fought.map(x=>x.used)).toFixed(0)}/${fought[0].command} scrap ${mean(fought.map(x=>x.scrap)).toFixed(0)}`:'');
   }
 }else{
-  const {players,style,last}=workerData,smart=style==='smart',out=[];
+  const {players,style,last,old}=workerData,smart=style==='smart',out=[];
   const clear=g=>{g.front.fill(null);g.back.fill(null);g.wings.fill(null);g.flag.modules=[];};
   const fill=(g,again)=>{
     for(const c of shuffle(R.hand(g))){
@@ -53,9 +53,14 @@ if(isMainThread){
     for(let i=0;i<14&&top<.95;i++){clear(g);fill(g);const o=odds(R.fleet(g),R.enemy(g),14);if(o>top){top=o;best=snap(g);}}
     back(g,best);
   };
+  // What is left after the repairs goes to the workshop: pairs that cost nothing
+  // (not of ships there is still command for),
+  // sometimes one more command, and upgrades of what is in the fleet.
   const spend=g=>{
     for(const c of R.broken(g))R.repair(g,c);
+    if(!old)for(const {c,x,price} of R.pairs(g))if(!price&&(cards[x.kind].type==='module'||!R.affordable(g,x.kind)))R.merge(g,c,x);
     for(let k=0;k<20;k++){
+      if(!old&&g.battle>3&&Math.random()<.3&&R.starPrice(g)<=g.scrap&&R.hand(g).some(c=>cards[c.kind].type!=='module')){R.buyStar(g);continue;}
       const mine=[{...g.flag,kind:'flagship',flag:true},...R.all(g).flatMap(s=>[s.id,...s.modules]).map(id=>R.card(g,id)),...g.flag.modules.map(id=>R.card(g,id))].filter(c=>R.price(g,c)<=g.scrap);
       if(!mine.length)break;
       const c=pick(mine);
