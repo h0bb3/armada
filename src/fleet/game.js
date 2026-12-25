@@ -531,7 +531,7 @@ function tapCard(c,b){
   if(def.type==='module'){
     if(chosen?.card?.id===c.id){chosen=null;reason='';drawTop();}
     else if(!anySocket()&&needed())return needShip(b);
-    else if(!anySocket()){refuse(b,R.all(g).length?'Every ship is full. Tap a ship to take a module off.':'Place a ship first.');return;}
+    else if(!anySocket()){chosen=null;reason=about(c);mark();refuse(b,R.all(g).length?'Every ship is full. Tap a ship to take a module off.':'Place a ship first.');return;}
     else chosen={card:c};
     for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',chosen?.card?.id===+x.dataset.id);
     mark();coach();return;
@@ -738,7 +738,9 @@ function askAgain(){
     <p>You begin again at battle 1 with one ship. This fleet, its cards and the scrap are gone for good.</p>
     <div class="acts"><button class="keep">Keep my fleet</button><button class="over">Start over</button></div></div>`;
   el.querySelector('.x').onclick=el.querySelector('.keep').onclick=()=>{closeSheet();coach();};
-  el.querySelector('.over').onclick=()=>{
+  // It comes up under the finger that asked for it.
+  const over=el.querySelector('.over');over.disabled=true;setTimeout(()=>{over.disabled=false;},650);
+  over.onclick=()=>{
     g={...R.fresh(),sound:g.sound};g.seen.install=true;
     fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();
   };

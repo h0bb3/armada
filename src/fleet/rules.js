@@ -76,12 +76,12 @@ export function enemy(g){
     const low=campaign[n%campaign.length].level,mine=fleet(g),whole=u=>u&&{...u,hurt:0};
     for(const row of ['front','back','wings'])mine[row]=mine[row].map(whole);
     const easy=level=>odds(mine,enemyFleet(n,level),60)>reach(n);
-    let a=low,b=low;
+    let a=low,b=low; // walked over at a, not at b
     if(n>1&&easy(low)){
       while(b<200&&easy(b*=1.4))a=b;
       for(let i=0;i<5;i++){const m=(a+b)/2;if(easy(m))a=m;else b=m;}
     }
-    g.foe={n,level:Math.round(a*100)/100};
+    g.foe={n,level:Math.round(b*100)/100};
   }
   return enemyFleet(n,g.foe.level);
 }

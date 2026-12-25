@@ -216,6 +216,10 @@ def app(width, height, b, errors):
     p.wait_for_timeout(400); assert p.locator('.links').count() == 0, 'a clean board'
     p.locator('.own [data-seat=front][data-i="1"]').click(); assert p.locator('.own .links path').count(); p.screenshot(path=f'review/fleet-links-{width}.png')
     p.locator('#sheet .x').click(); assert p.locator('.links').count() == 0
+    # A module no ship has room for still says what it does.
+    p.evaluate("()=>{const g=fleetGame.state,add=k=>{const c={id:++g.uid,kind:k,level:2};g.cards.push(c);return c.id};window.was=structuredClone(g);for(const u of [g.flag,...g.front.filter(Boolean)])while(u.modules.length<4)u.modules.push(add('armour'));fleetGame.state=g}")
+    p.wait_for_timeout(300); p.locator('#hand .t-module').first.click(force=True); assert len(p.locator('#title').text_content()) > 20 and 'full' in p.locator('#toast').text_content()
+    p.evaluate('()=>{fleetGame.state=window.was}'); p.wait_for_timeout(300)
     # Everything is there without a connection, the fleet too.
     p.wait_for_function('navigator.serviceWorker.ready.then(()=>true)', timeout=60000); c.set_offline(True); p.reload(); p.wait_for_selector('.own .ship')
     assert p.evaluate('[fleetGame.state.battle,fleetGame.state.scrap,fleetGame.state.cards.length]') == [8, 77, 5]
@@ -224,7 +228,9 @@ def app(width, height, b, errors):
     # A new game asks first.
     p.locator('#menu').click(); p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-menu-{width}.png'); p.locator('.again').click(); p.wait_for_timeout(200)
     p.screenshot(path=f'review/fleet-again-{width}.png'); p.locator('.keep').click(); assert p.evaluate('fleetGame.state.cards.length') >= 5
-    p.locator('#menu').click(); p.locator('.again').click(); p.locator('.over').click(); p.wait_for_selector('#coach:not([hidden])')
+    p.locator('#menu').click(); p.wait_for_timeout(300); r = p.locator('.again').bounding_box()
+    p.mouse.dblclick(r['x']+r['width']*.75, r['y']+r['height']/2, delay=40); p.wait_for_timeout(200); assert p.evaluate('fleetGame.state.cards.length') >= 5, 'a double tap is no yes'
+    p.locator('.over').click(); p.wait_for_selector('#coach:not([hidden])')
     for _ in range(2):
         assert p.evaluate('[fleetGame.state.battle,fleetGame.state.best,fleetGame.state.scrap,fleetGame.state.cards.length]') == [0, 0, 0, 1]
         p.reload(); p.wait_for_selector('.own .seat')
