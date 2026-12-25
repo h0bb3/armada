@@ -5,6 +5,7 @@ import {aftermath} from '../aftermath.js';
 import {breach} from '../breach.js';
 import {cards} from './cards.js';
 import {rows,spot} from './combat.js';
+import {bending} from '../strain.js';
 
 // Turns a battle that has been fought in numbers into a battle that can be
 // flown. Every shot, miss and loss in the record becomes one on screen.
@@ -135,13 +136,9 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   // Straightening takes longer than giving way. All of it is known before the
   // shots are laid, so that they land on the plate as it stands by then.
   for(const ship of w.ships){
-    const u=ship.unit,list=tracks.get(ship)??[],out=[];let i=0,hp=u.hp0,s=null;
-    for(let t=0;t<Math.min(ship.die,w.end)+.1;t+=.1){
-      while(i<list.length&&time(list[i].t)<=t&&time(list[i].t)<ship.die-.01)hp=list[i++].hp;
-      const to=Math.min(1,Math.max(0,.86-hp/u.max)/.8);
-      out.push(s=s===null?to:s+(to-s)*(1-Math.exp(-(to>s?.5:.16))));
-    }
-    ship.strains=out;
+    const u=ship.unit,holes=record.events.filter(e=>e.kind==='gravity'&&e.to===u&&e.dealt);
+    const hits=(tracks.get(ship)??[]).map(m=>({t:time(m.t),hp:m.hp,pull:holes.find(e=>e.end===m.t&&m.dmg)?.dealt})).filter(h=>h.t<ship.die-.01);
+    ship.strains=bending(hits,u.hp0,u.max,Math.min(ship.die,w.end));
   }
   for(const u of w.ships)u.reboots=(tracks.get(u)??[]).filter(m=>m.up).map(m=>time(m.t)).filter(t=>t<u.die-.5);
   // When a ship is out of sight. It comes in for all to see and then fades. At

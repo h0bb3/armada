@@ -290,7 +290,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;
 /* Over the timeline. A ship that is followed has its panel there. */
 #tear{position:absolute;left:0;right:0;margin:auto;width:max-content;bottom:calc(122px + env(safe-area-inset-bottom));height:44px;padding:0 14px!important;border-radius:15px!important;background:#0b1530c9!important;border:1px solid #ffffff3d!important;color:var(--ink)!important;font-weight:700!important;font-size:14px!important;pointer-events:auto;display:flex;align-items:center;gap:8px}
 #tear[hidden],#focus:not([hidden])~#tear,#steer:not([hidden])~#tear,#hud.over #tear{display:none}#tear i{width:3px;height:16px;border-radius:2px;background:#ff8a3c;box-shadow:0 0 7px #ff8a3c}#tear span{color:var(--soft);font-feature-settings:"tnum" 1}
-#tear[aria-current]{border-color:#ff8a3c!important}#hud.replay #news{bottom:174px}
+#tear[aria-current]{border-color:#ff8a3c!important}#hud.replay #news{bottom:174px}#fleet:has(#hud.replay:not([hidden])) #toast{bottom:calc(262px + env(safe-area-inset-bottom))}
 /* With room between the buttons it goes there, out of the picture. */
 @media(min-width:600px){#tear{bottom:calc(17px + env(safe-area-inset-bottom))}#hud:not(.over) #focus:not([hidden])~#tear:not([hidden]),#hud:not(.over) #steer:not([hidden])~#tear:not([hidden]){display:flex}#hud.replay #news{bottom:130px}}
 @media(orientation:landscape) and (max-height:500px){#fleet:has(#hud.replay:not([hidden])) #toast{bottom:132px}}
@@ -345,6 +345,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=16686ccd39"></script>
+<script type="module" src="./fleet.js?v=730617ed7b"></script>
 </body>
 </html>

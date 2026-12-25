@@ -300,7 +300,11 @@ def replay(width, height, b, errors):
     p.locator('#hold').click(); still(p); to(finale*.9); half = p.evaluate(bars); a = still(p)
     to(2); start = p.evaluate(bars); assert start != at_end and '"1"' in start and look(p)['t'] < 3
     to(finale*.9); assert p.evaluate(bars) == half, 'the same moment, the same bars'
-    p.locator('#fly').click(); assert look(p)['free']; fits(p); p.screenshot(path=f'review/fleet-replay-{width}.png'); to(finale*.5); assert look(p)['free'] and look(p)['paused']
+    p.locator('#fly').click(); assert look(p)['free']; fits(p)
+    over = p.evaluate("""()=>{const e=document.querySelector('#toast'),was=e.textContent;e.textContent='Drag to look, stick to fly. Tap a ship to follow it.';const t=e.getBoundingClientRect();
+      const out=[...document.querySelectorAll('#reel,#steer:not([hidden]) #stick,#steer:not([hidden]) button')].filter(b=>{const r=b.getBoundingClientRect();return r.width&&r.right>t.left&&r.left<t.right&&r.bottom>t.top&&r.top<t.bottom}).map(b=>[b.id||b.className,b.getBoundingClientRect().top,t.top,t.bottom]);e.textContent=was;return out}""")
+    assert not over, ('the hint lies on', over)
+    p.screenshot(path=f'review/fleet-replay-{width}.png'); to(finale*.5); assert look(p)['free'] and look(p)['paused']
     # First tear: stands still where a large ship breaks, with the camera on it.
     tear = p.locator('#tear'); at = p.evaluate('fleetGame.live.tear.t'); assert tear.is_visible() == (width >= 600), 'flying by touch needs the room'
     if small: p.locator('#fly').click(); p.wait_for_timeout(200)

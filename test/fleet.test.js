@@ -6,6 +6,7 @@ import * as R from '../src/fleet/rules.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
+import {strainAt,bending} from '../src/strain.js';
 
 // A fleet as a player would have it before battle n.
 function player(n){
@@ -307,4 +308,26 @@ test('the replay finds where a large ship first comes apart',()=>{
     assert.ok(w.kills.every(u=>u.rank<3||u.die+Math.min(...u.breakup.parts.map(g=>g.start))>=tear.t-.31));
   }
   assert.equal(firstTear({kills:[]}),null);
+});
+test('no hull gives way before the hit lands, and a black hole bends it slowly',()=>{
+  const hits=[{t:3.04,hp:80},{t:9.17,hp:55},{t:15.099,hp:30,pull:25},{t:24.33,hp:12},{t:27.5,hp:40}];
+  const with_=n=>bending(hits.slice(0,n),100,100,40);
+  for(const [i,h] of hits.entries()){
+    const before=with_(i),after=with_(i+1);
+    for(let t=0;t<h.t;t+=.007)assert.ok(Math.abs(strainAt(before,t)-strainAt(after,t))<1e-3,`hit ${i} shows ${h.t-t} s early`);
+    assert.ok(Math.abs(strainAt(before,h.t)-strainAt(after,h.t))<1e-9,'nothing yet as it lands');
+    if(i)assert.ok(Math.abs(strainAt(before,h.t+2)-strainAt(after,h.t+2))>.05,'but it does show');
+  }
+  const hole=t=>strainAt(with_(3),15.099+t),all=hole(4)-hole(0);
+  assert.ok(hole(.35)-hole(0)<.15*all,'the hole has hardly opened yet');
+  assert.ok(hole(1.2)-hole(0)>.2*all&&hole(1.2)-hole(0)<.7*all,'it goes on while the hole pulls');
+  // The battle hands over its black hole, and the ship is whole when it opens.
+  let holes=0;
+  for(let n=0;n<8;n++){
+    const g=R.fresh();g.best=g.battle=9;R.place(g,R.give(g,'battleship',2).id,'front',1);R.fit(g,R.give(g,'gravity',2).id,g.front[1]);
+    const w=stage(fight(R.fleet(g),enemyFleet(4+n%8),{log:true}));
+    for(const f of w.wells){const at=t=>strainAt(f.source.strains,t);if(!f.weapon||f.source.die<f.t+3)continue;
+      assert.ok(at(f.t+.35)-at(f.t)<.12,'gives way before the hole is there');if(at(f.t+3)>at(f.t)+.1)holes++;}
+  }
+  assert.ok(holes>1,`${holes}`);
 });
