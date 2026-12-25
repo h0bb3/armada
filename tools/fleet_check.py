@@ -774,6 +774,11 @@ def dock(width, height, way, b, errors):
         assert p.evaluate(spins) == [], (width, 'all lie still'); q = p.locator('#hand .card:has(.vessel)').first; q.scroll_into_view_if_needed(); q.tap() if small else q.click()
         p.wait_for_timeout(900); held = p.evaluate(spins); assert held == [True], (width, 'only the held card turns', held)
         q.tap() if small else q.click(); p.mouse.move(2, 2); p.wait_for_function(f"!document.querySelector('.card.held')&&!{spins}.length", timeout=9000)
+        # One that was turning when it left the hand lies still when it comes back.
+        q.tap() if small else q.click(); p.wait_for_timeout(1500); assert p.evaluate(spins) == [True]
+        p.evaluate("()=>{const g=fleetGame.state;window.all=g.cards;g.cards=g.cards.filter(c=>c.id!==+document.querySelector('.card.held').dataset.id);fleetGame.state=g}")
+        p.mouse.move(2, 2); p.wait_for_timeout(200); p.evaluate("()=>{const g=fleetGame.state;g.cards=all;fleetGame.state=g}"); p.wait_for_timeout(120)
+        assert not p.locator('.card.held').count() and p.evaluate(spins) == [], (width, 'it comes back at rest', p.evaluate(spins))
     # What the change of a card brings is there in the same frame.
     assert p.evaluate("""()=>new Promise(r=>{fleetGame.home();requestAnimationFrame(()=>requestAnimationFrame(()=>r([...document.querySelectorAll('.own .vessel')].every(e=>e.dataset.on))))})"""), 'no blank frame'
     tap('#mend'); p.wait_for_timeout(1300); assert not p.locator('.vessel[data-was]').count() or way == 'still'; drawn()

@@ -199,7 +199,8 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
   const paces=new Map(),points=matchMedia('(hover:hover)');let made=0;
   function paceOf(el){
     const at=el.closest('[data-seat],[data-row],[data-r],.card,.ghost'),v=at?.dataset??{},d=el.dataset;
-    const nth=at?.matches('.card')&&!v.id?[...at.parentNode.children].indexOf(at):'';
+    // One in a shop has only its place there, some steps up.
+    let nth='';if(at?.matches('.card')&&!v.id)for(let e=at,n=0;n<4&&e.parentNode&&e!==root;e=e.parentNode,n++)nth+='/'+[...e.parentNode.children].indexOf(e);
     const key=[d.kind,d.side,d.family,d.view,v.seat??v.row??v.r,v.i??v.c,v.id,nth].join();
     if(!paces.has(key)){if(paces.size>300)paces.clear();paces.set(key,{id:++made,own:random('pace'+key)(),spin:0,v:0});}
     return paces.get(key);
@@ -207,7 +208,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
   // The card that is held, or lies under the pointer, turns to show its ship.
   // Let go, it turns on until it lies as before, or back when it had just begun.
   function turnCard(el,pace,dt){
-    const card=el.closest('.card'),on=!still&&card&&(card.matches('.held,:focus-visible')||points.matches&&card.matches(':hover'));
+    const card=el.closest('button:has(.card)')??el.closest('.card'),on=!still&&card&&(card.matches('.held,:focus-visible')||points.matches&&card.matches(':hover'));
     if(!on&&!pace.spin)return;
     const goal=pace.spin<.7?0:2*PI,left=goal-pace.spin;
     pace.v+=((on?.95:sign(left)*min(2.4,abs(left)*2.6))-pace.v)*min(1,dt*5);
@@ -317,6 +318,9 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     const past=min(.1,(now-drawn)/1000);drawn=now;
     for(const [el,k] of known)if(el.dataset.view==='card')turnCard(el,k.pace,past);
     for(const el of known.keys())if(!el.isConnected){known.delete(el);sized.unobserve(el);seen.unobserve(el);}
+    // A card that has gone begins at rest when it comes back.
+    const here=new Set([...known.values()].map(k=>k.pace));
+    for(const pace of paces.values())if(pace.spin&&!here.has(pace))pace.spin=pace.v=0;
     // What lies behind a sheet, or behind the ship of the engine, stands still.
     if(!still)paint([...known.keys()].filter(el=>!el.closest('[inert],.gone3d')));
   }
