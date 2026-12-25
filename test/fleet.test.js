@@ -1,4 +1,5 @@
-import {rend,between,gradeOf,looks} from '../src/rend.js';
+import {rend,between} from '../src/rend.js';
+import {gradeOf,looks} from '../src/fleet/cards.js';
 import {strained} from '../src/strain.js';
 import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
@@ -484,4 +485,14 @@ test('damage parts a hull more the worse it is, and mending puts every part back
       assert.ok(home.strain===0&&home.char===0&&home.ember===0&&home.apart===0&&home.open.every(bits=>!bits)&&home.at.every(a=>a.length()<1e-9)&&home.q.every(q=>Math.abs(q.w)>.999999));
     }
   }
+});
+
+test('the first screen comes without the 3D engine',async()=>{
+  const {readFile}=await import('node:fs/promises'),seen=new Set(),heavy=[];
+  async function follow(url){
+    if(seen.has(url.href))return;seen.add(url.href);
+    for(const [,from] of (await readFile(url,'utf8')).matchAll(/^import [^(]*?from '([^']+)'/gm)){if(from[0]!=='.')heavy.push(url.pathname+' takes '+from);else await follow(new URL(from,url));}
+  }
+  await follow(new URL('../src/fleet/game.js',import.meta.url));
+  assert.ok(seen.size>8);assert.deepEqual(heavy,[]);
 });

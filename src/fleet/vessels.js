@@ -1,4 +1,4 @@
-import {gradeOf,looks} from '../rend.js';
+import {gradeOf,looks} from './cards.js';
 
 // Ships in the interface are the real models, drawn small. This gives the
 // place for one, as HTML. dock.js finds every such place that can be seen and

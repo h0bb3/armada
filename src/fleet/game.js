@@ -694,13 +694,18 @@ function press(el,open){
   el.addEventListener('pointerdown',e=>{
     const prize=!$('#result').hidden&&!!el.closest('#result,#sheet'),inner=e.target.closest('button');
     if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
-    const id=e.pointerId,x=e.clientX,y=e.clientY;let on=false;
-    const timer=setTimeout(()=>{
+    const id=e.pointerId,x=e.clientX,y=e.clientY;let on=false,due=performance.now()+450;
+    // Late means that the page was busy, and that the finger may have moved
+    // without anyone knowing yet. Then it gets a moment to tell, but only one:
+    // on a page that is always a little late the hold must still open.
+    const held=()=>{
+      if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
       // The ship may have gone elsewhere meanwhile, by a key.
       if(busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected)return end();
       closeSheet();
       on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();
-    },450);
+    };
+    let timer=setTimeout(held,450);
     const move=e=>{if(!on&&e.pointerId===id&&Math.hypot(e.clientX-x,e.clientY-y)>=12)end();};
     // A finger whose end was never told must not leave the sheet dead.
     const again=()=>end();

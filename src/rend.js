@@ -1,6 +1,7 @@
 import {Vector3,Vector4,Quaternion,Euler,MathUtils,BufferGeometry,Float32BufferAttribute,ShaderMaterial,Mesh,DoubleSide,Color} from 'three';
 import {bulkheads,zones,zoneAt} from './fracture.js';
 import {random} from './world.js';
+import {looks} from './fleet/cards.js';
 
 // How a damaged ship looks while nobody shoots at it. The same cuts that part a
 // hull in battle hold it here at one moment: scorched, cracked or blown apart.
@@ -12,9 +13,7 @@ import {random} from './world.js';
 // flames of its engines still point aft.
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 const portCut=16,starboardCut=32,deckCut=64;
-export const looks=4;
-export const gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<.5?2:3;
-const bent=[0,.15,.24,.32],burns=[0,.6,.8,1],embers=[0,0,.4,.8];
+const bent=[0,.15,.24,.32],burns=[0,.6,.8,1],embers=[0,0,.55,.8];
 // Which cuts have opened, and the parts that have come loose: column and side
 // (1 port, 2 starboard, 3 deck).
 const cracks=[{cuts:[2],loose:[[3,2]]},{cuts:[1],loose:[[2,1]]},{cuts:[0,2],loose:[[2,3]]},{cuts:[1,3],loose:[[2,2]]}];
@@ -37,7 +36,7 @@ export function rend({rank,family=0,grade,nr=0,dent=0}){
       if(!col)section=add(center,new Quaternion(),v());
       else{
         const yaw=lean*r.range(...far?[.1,.17]:[.035,.06]),pitch=r.range(-1,1)*(far?.09:.03),roll=r.range(...far?[.1,.3]:[.02,.07])*(r()<.5?1:-1);
-        ahead+=far?r.range(.078,.092):r.range(.042,.05);
+        ahead+=far?r.range(.078,.092):r.range(.054,.062);
         section=add(center,new Quaternion().setFromEuler(turn.set(roll,yaw,pitch)),v(ahead,r.range(-1,1)*(far?.024:.006),-lean*r.range(...far?[.014,.034]:[.002,.007])));
         lean=-lean;
       }

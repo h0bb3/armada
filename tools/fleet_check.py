@@ -759,7 +759,7 @@ def dock(width, height, way, b, errors):
     small = min(width, height) < 700
     cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, reduced_motion='reduce' if way == 'still' else 'no-preference')
     p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); tap = p.tap if small else p.click
-    p.on('console', lambda m: errors.append(m.text[:400]) if 'Shader Error' in m.text or 'WebGLProgram' in m.text else None)
+    p.on('console', lambda m: errors.append(m.text[:400]) if 'Shader Error' in m.text or 'WebGLProgram' in m.text or 'INVALID_OPERATION' in m.text else None)
     if way == 'alone': p.add_init_script("window.Worker=class{constructor(){throw new DOMException('no','SecurityError')}}")
     if way == 'blocked': p.route('**/*berth-*.js*', lambda r: r.abort())
     # The graphics are busy at first, and the worker fails once.

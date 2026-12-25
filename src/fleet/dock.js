@@ -5,9 +5,8 @@ import {shadowAtlas,hullMaterial} from '../armour.js';
 import {plating,shade,makes,seams,muted} from '../realism.js';
 import {bowed,pack} from '../strain.js';
 import {rend,between,tearable,wear,scraps,scrapMaterial} from '../rend.js';
-import {cards} from './cards.js';
+import {cards,dents} from './cards.js';
 import {idle,rest,most} from './idle.js';
-import {dents} from './stage.js';
 
 // Draws the ships of the interface: the same hulls, plating and shader as in a
 // battle, on one hidden canvas. All ships that can be seen are drawn next to
@@ -65,6 +64,9 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
   for(const d of first.filter((d,i)=>first.findIndex(e=>nameOf(e)===nameOf(d))===i).slice(0,2))lay(d).catch(()=>{});
   const canvas=document.createElement('canvas');
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
+  // Asking for the log of a shader makes the page wait for the graphics card,
+  // for up to half a second. A shader that fails draws nothing (fleet_check.py).
+  renderer.debug.checkShaderErrors=false;
   renderer.autoClear=false;renderer.setClearColor(0,0);
   const noise=noiseMap(),plates=plating(renderer,noise,true),around=studio();
   // The lamp hangs over the ship, so that it lights it from wherever it is seen.
@@ -95,7 +97,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     // The colour of the fleet along the edge tells the two apart. The curve has
     // the deep blacks that a battle gets from its own finish (cinema.js).
     mat.fragmentShader=swap(mat.fragmentShader,'color=pow(color/(1.+color),vec3(.455));',`{
-      color+=sideColor*pow(1.-clamp(dot(v,normalize(vNormal)),0.,1.),2.6)*(1.-lamp)*.3${rank?'*(1.-.85*sooted)':''};
+      color+=sideColor*pow(1.-clamp(dot(v,normalize(vNormal)),0.,1.),2.6)*(1.-lamp)*.3*(1.-.85*sooted);
       color*=gain;color=clamp(color*(2.51*color+.03)/(color*(2.43*color+.59)+.14),0.,1.);color=pow(color,vec3(.455));}`);
     mat.fragmentShader='uniform float gain;\n'+mat.fragmentShader;mat.uniforms.gain={value:[1.35,1.25,1.7][family]};
     // The guns turn on the deck. The plating and the baked shade stay theirs.
@@ -103,7 +105,8 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
       `vec3 p=position,n=normal;
       if(tear.x>.5&&guns!=0.){vec3 pivot=pivots[int(tear.x)-1];float c=cos(guns),s=sin(guns);mat3 swing=mat3(c,0.,-s,0.,1.,0.,s,0.,c);p=pivot+swing*(p-pivot);n=swing*n;}`);
     mat.uniforms.guns={value:0};mat.uniforms.pivots={value:Array.from({length:6},(_,i)=>vec(...mounts[i]??[0,0,0]))};
-    if(rank)tearable(mat);
+    // Wings as well, which are never hurt: all ships share one program.
+    tearable(mat);
     const hue=family===2?tint.clone():new T.Color(...(tint.r>tint.b?[1,.42,.13]:[.2,.55,1]));
     const rims=[];for(let i=0;i<edges.length;i+=11)rims.push({a:vec(...edges.subarray(i,i+3)),b:vec(...edges.subarray(i+3,i+6)),id:edges[i+6],bit:edges[i+7],normal:vec(...edges.subarray(i+8,i+11))});
     return {geo,mat,shadow,open,length,jets,rank,family,skin,edges:rims,wing:!rank,flames:engines.map(e=>({at:vec(e.x-.004,e.y,e.z),size:e.size})),hue};
@@ -296,21 +299,26 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     if(!cells.size)return;
     const all=[...cells.values()].sort((a,b)=>b.h-a.h);let x=0,y=0,row=0,W=0;
     for(const c of all){if(x+c.w>wide){x=0;y+=row+space;row=0;}c.x=x;c.y=y;x+=c.w+space;row=max(row,c.h);W=max(W,x);}
-    if(W>canvas.width||y+row>canvas.height)renderer.setSize(max(W,canvas.width),max(y+row,canvas.height),false);
+    if(W>canvas.width||y+row>canvas.height){
+      // It grows in large steps, for each one stops the page.
+      const grow=(need,has)=>need>has?ceil(need/512)*512:has;renderer.setSize(grow(W,canvas.width),grow(y+row,canvas.height),false);
+    }
     renderer.setScissorTest(false);renderer.clear();renderer.setScissorTest(true);
     for(const c of all){
-      const s=ship(c.d),was=!still&&+c.d.was&&s.rank;let worn=s.load.rend,bits=s.bits;
+      const s=ship(c.d),was=!still&&+c.d.was&&s.rank;let worn=s.load.rend,bits=s.bits,wide=null;
       // A ship that is being mended straightens for all to see.
       if(was){
         const x=min(1,(performance.now()-c.t0)/900),k=x*x*(3-2*x),old=ship({...c.d,hurt:c.d.was}),from=old.load.rend;
         const now=between(from,s.load.rend??rend({rank:s.rank,family:+c.d.family,grade:0,dent:old.load.dent}),k);
         strain(s,{strain:now.strain,dent:old.load.dent,rend:now});worn=now;s.mesh.geometry.setDrawRange(0,Infinity);
+        // A wreck takes more room than the ship it becomes.
+        wide=f=>{const g=frame(old,c.d,c.w/c.h,c.pace.spin);for(const n in f)f[n]+=(g[n]-f[n])*(1-k);};
         if(old.bits&&k<.97){bits=old.bits;s.mesh.add(bits);}
       }
       if(s.rank)wear(s.mat,worn);
       if(bits){bits.visible=true;litter.uniforms.time.value=still?0:clock+s.length;litter.uniforms.apart.value=was?worn.apart:1;litter.uniforms.ember.value=worn.ember;litter.uniformsNeedUpdate=true;}
       const {own,spin}=c.pace,move=still?rest:idle(own,clock+own*60,[0,1,1,2][c.d.hurt]),f=frame(s,c.d,c.w/c.h,spin),n=.1;
-      f.y-=f.h*move.lift;live(s,move,own,still?0:clock);
+      wide?.(f);f.y-=f.h*move.lift;live(s,move,own,still?0:clock);
       look(s,c.d,move,spin);eye.position.multiplyScalar(s.length);
       eye.near=n*s.length;eye.far=9*s.length;
       eye.projectionMatrix.makePerspective((f.x-f.w)*eye.near,(f.x+f.w)*eye.near,(f.y+f.h)*eye.near,(f.y-f.h)*eye.near,eye.near,eye.far);

@@ -94,6 +94,11 @@ export const finders=['arc','swarm'];
 export const flakOf=[0,4,6,15,11],hunt=2;
 // A ship that went down comes back a wreck, one that barely made it damaged.
 // It is the share of the hull that is gone, and the weapons lose half as much.
+// How a damaged ship is drawn, in three grades, and in how many ways it breaks
+// (rend.js). Here, since the page needs them before any of the 3D has come.
+export const looks=4,gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<wrecked?2:3;
+// Which way each class gives when it is hurt (strain.js).
+export const dents={destroyer:5,cruiser:8,battleship:3,medic:2,flagship:3};
 export const wrecked=.5,damaged=.25,weak=hurt=>1-(hurt??0)/2;
 export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
 export const fill=(text,kind,level)=>text.replace('{n}',cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
