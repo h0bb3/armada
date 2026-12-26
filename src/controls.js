@@ -1,5 +1,6 @@
 import {clamp,vec,finale,smoothstep} from './world.js';
 import {battleLink,linkTenths} from './links.js';
+import {battleMarkers,placeMarkers,zones} from './timeline.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
 import {integrity} from './tactics.js';
@@ -33,7 +34,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
-  let selectedHit,playedHere=false,returnFocus;
+  let marks=[],selectedHit,playedHere=false,returnFocus;
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');};
   function hideControls(){
     // Park button focus on the player. A range still needs its native arrow
@@ -91,29 +92,30 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   }
   function upcomingHit(){
     if(scrub||free||xr.session)return;
-    return w.highlights.find(h=>h.hit&&h!==selectedHit&&h.end-1>t);
+    return marks.find(m=>m.hit&&m.hit!==selectedHit&&m.time>t);
   }
   // Every marked hit of the battle, also those already seen. Unlike the
   // button for the next one, a row can be chosen again.
   function listHits(){
-    const list=paused&&!scrub&&!free&&!xr.session?w.highlights.filter(h=>h.hit):[],now=selectedHit&&t<=hitEnd(selectedHit)?selectedHit:null;
+    const list=paused&&!scrub&&!free&&!xr.session?marks.filter(m=>m.hit):[],now=selectedHit&&t<=hitEnd(selectedHit)?selectedHit:null;
     hits.hidden=!list.length;
-    hits.querySelector('ol').replaceChildren(...list.map(h=>{
-      const row=document.createElement('li'),button=document.createElement('button'),u=h.target;
-      for(const [name,text] of [['when',clockText(linkTenths(h.end-1,w.end))],['who',u.f.name+' / '+ranks[u.rank]],['what',zones[u.systems[h.system].key]]]){
+    hits.querySelector('ol').replaceChildren(...list.map(m=>{
+      const row=document.createElement('li'),button=document.createElement('button'),h=m.hit,u=h.target;
+      for(const [name,text] of [['when',clockText(linkTenths(m.time,w.end))],['who',u.f.name+' / '+ranks[u.rank]],['what',zones[h.system]]]){
         const el=document.createElement('span');el.className=name;el.textContent=text;button.append(el,' ');
       }
       button.style.setProperty('--f',u.f.light);
       if(h===now)button.setAttribute('aria-current','true');
-      button.onclick=()=>jumpTo(h);
+      button.onclick=()=>jumpTo(m);
       row.append(button);return row;
     }));
   }
-  function jumpTo(h){
-    if(!paused)return;
-    selectedHit=h;t=h.end-1;
+  function jumpTo({time,hit}){
+    if(scrub||xr.session)return;
+    change(false);
+    selectedHit=hit;t=time;
     seek(t);
-    guide.close();
+    if(guide.open)guide.close();
     play.focus();
   }
   function showHitOption(){
@@ -132,8 +134,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
   nextHit.onclick=()=>{
-    const h=upcomingHit();
-    if(h)jumpTo(h);
+    const m=upcomingHit();
+    if(paused&&m)jumpTo(m);
   };
   guide.addEventListener('click',e=>{
     const b=guide.getBoundingClientRect();
@@ -182,10 +184,72 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     audio.seek();
   };
   const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
-  slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
+  function startScrub(){scrub=true;before=paused;toggle(true);}
+  slider.onpointerdown=startScrub;
   slider.oninput=()=>{selectedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
+  const markers=$('markers'),label=$('eventLabel');
+  function labelMarker(button){
+    label.hidden=!button;
+    if(!button)return;
+    label.textContent=button.getAttribute('aria-label');
+    const rail=slider.getBoundingClientRect(),width=label.offsetWidth;
+    const title=$('location').getBoundingClientRect(),modes=$('modes').getBoundingClientRect();
+    const x=rail.left+button.offsetLeft+button.offsetWidth/2-width/2;
+    // Fit between the two panels, or above them on a narrow screen.
+    const room=modes.left-title.right>=width+24;
+    label.style.left=(room?clamp(x,title.right+12,modes.left-width-12):clamp(x,12,innerWidth-width-12))-rail.left+'px';
+    label.style.bottom=room?'':rail.bottom-title.top+10+'px';
+  }
+  function layoutMarkers(){
+    const places=placeMarkers(marks,w.end,markers.getBoundingClientRect().width);
+    for(const [i,{at,left,size}] of places.entries()){
+      const b=markers.children[i];
+      b.style.left=left+'px';b.style.width=size+'px';
+      b.style.setProperty('--tilt',Math.atan((at-left-size/2)/10)*(marks[i].below?-1:1)+'rad');
+    }
+    if(!label.hidden)labelMarker(markers.querySelector(':focus-visible,:hover'));
+  }
+  new ResizeObserver(layoutMarkers).observe(markers);
+  function listMarkers(){
+    if(markers.contains(returnFocus))returnFocus=slider;
+    marks=battleMarkers(w);
+    label.hidden=true;
+    markers.replaceChildren(...marks.map(m=>{
+      const b=document.createElement('button');
+      b.className=m.kind+(m.below?' below':'');
+      b.setAttribute('aria-label',clockText(linkTenths(m.time,w.end))+' · '+m.label);
+      b.append(document.createElement('i'));
+      b.onfocus=()=>labelMarker(b);
+      b.onblur=()=>labelMarker(null);
+      b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!scrub)labelMarker(b);};
+      b.onpointerleave=()=>labelMarker(markers.querySelector(':focus-visible'));
+      // The centre of the rail is always the native range. A drag that
+      // starts on a marker's wider touch target can still scrub across it.
+      let start,dragged;
+      b.onpointerdown=e=>{
+        start=e.clientX;dragged=false;b.setPointerCapture(e.pointerId);
+      };
+      b.onpointermove=e=>{
+        if(!b.hasPointerCapture(e.pointerId))return;
+        if(!dragged){
+          if(Math.abs(e.clientX-start)<5)return;
+          dragged=true;startScrub();slider.focus();
+        }
+        const box=slider.getBoundingClientRect();
+        slider.valueAsNumber=w.end*clamp((e.clientX-box.left-4)/(box.width-8),0,1);
+        slider.oninput();
+      };
+      b.onclick=e=>{
+        if(dragged&&e.detail)return;
+        jumpTo(m);
+        if(e.pointerType==='touch')toast(b.getAttribute('aria-label'));
+      };
+      return b;
+    }));
+    layoutMarkers();
+  }
   const dir=vec();
   function change(value,explain=true){
     if(free===value)return;
@@ -280,8 +344,6 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   let stamp=-1;
   const intel=$('intel'),pin=intel.querySelector('circle'),point=vec(),unit=$('unit'),action=$('action');
   const card=$('callout'),back=card.querySelector('rect');
-  const zones={guns:'Gunnery',shield:'Shield generator',
-    drive:'Propulsion',command:'Command'};
   const outcomes={guns:'Battery silenced',shield:'Shields down',
     drive:'Drifting',command:'Fleet link lost'};
   const missions={escort:'Escort',hunt:'Pursuit',strike:'Attack run'};
@@ -392,9 +454,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // What it says about a paused battle is about the one that is gone.
     if(!$('pausedInfo').hidden)guide.close();
     w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
+    $('duration').textContent=minutes(Math.floor(w.end));
+    listMarkers();
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.
-    selectedHit=at===null?null:w.highlights.find(h=>h.hit&&linkTenths(h.end-1)/10===at);
+    selectedHit=at===null?null:marks.find(m=>m.hit&&linkTenths(m.time,w.end)/10===at)?.hit;
     $('toast').textContent='';victory.classList.remove('show');home.hidden=true;
     $('sector').textContent=w.name;
     document.title=w.name+' · Armada';

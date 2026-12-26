@@ -10,6 +10,8 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Tap **1×** beside the clock to speed up to **2×**. Tap again for **0.5×** and once more to return to normal. You can change speed while paused or playing, in Director or Free flight. The next battle keeps your choice. Shared links open at normal speed.
 
+The timeline marks system hits with blue diamonds, black holes with violet rings and ship losses with amber triangles. A ring below the line marks a ship lost to a core collapse. Hover or tab to a marker to see its time and name. Click, tap or press Enter to jump there in Director mode. A playing battle keeps running, and a paused one stays paused. Drag along the line to scrub freely.
+
 Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
 To return to the battle you just left, use the button beside **Next battle**, press **P** or go back in the browser. It opens paused where you left it, ready to share.

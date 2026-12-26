@@ -192,8 +192,10 @@ def check_scrubbing(browser, url, errors):
                 p.set_viewport_size({'width':width,'height':height})
                 p.get_by_role('button',name='Copy link to this moment').wait_for()
                 fixed=footer()
+                rail=bar.bounding_box()
                 for paused in (True,False):
                     box=bar.bounding_box()
+                    assert box==rail
                     assert box['width']>=width*(.51 if touch else .7), (width,box)
                     y=box['y']+box['height']/2
                     for i,fraction in enumerate((.26,.68,.39)):
@@ -218,6 +220,101 @@ def check_scrubbing(browser, url, errors):
                     p.wait_for_function('paused=>armada.stats.paused!==paused',arg=paused)
                     assert footer()==fixed
             p.close()
+
+def check_markers(browser,url,errors):
+    """Keep simultaneous events individually usable, including after a battle change."""
+    for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
+        touch=width<600
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch)
+        audio=audio_contexts(p)
+        inspect(p,url+'?bench&seed=5-0001&t=0',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        bar=p.locator('#seek')
+        buttons=p.get_by_role('group',name='Battle events').get_by_role('button')
+        label=p.locator('#eventLabel')
+        def events():
+            return p.evaluate("""()=>{
+              const w=armada.world;
+              return [...w.wells.map(f=>f.t-1),...w.highlights.filter(h=>h.hit).map(h=>h.end-1),
+                ...w.ships.filter(u=>u.rank>=3&&u.die<w.end&&!w.wells.some(f=>!f.weapon&&f.source===u))
+                  .map(u=>u.die-1)].sort((a,b)=>a-b);
+            }""")
+        def layout():
+            return [p.locator(s).bounding_box() for s in ('footer','#seek','#speed')]+buttons.evaluate_all(
+                'bs=>bs.map(b=>b.getBoundingClientRect().toJSON())')
+        times=events()
+        assert buttons.count()==len(times)
+        for w,h in ([(320,667),(844,390),(390,844)] if touch else [(width,height)]):
+            p.set_viewport_size(dict(width=w,height=h))
+            p.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+            rects=layout()[3:]
+            for i,r in enumerate(rects):
+                assert 0<=r['left']<r['right']<=w and 0<=r['top']<r['bottom']<=h
+                assert all(a['right']<=r['left'] or r['right']<=a['left'] or a['bottom']<=r['top']
+                           or r['bottom']<=a['top'] for a in rects[:i]), (w,rects)
+        fixed=layout()
+        bar.focus()
+        for i in range(len(times)):
+            p.keyboard.press('Tab')
+            b=buttons.nth(i)
+            assert b.evaluate('e=>e===document.activeElement')
+            assert label.is_visible() and label.text_content()==b.get_attribute('aria-label')
+            box=label.bounding_box()
+            assert box['x']>=0 and box['x']+box['width']<=width
+        p.keyboard.press('Enter')
+        def landed(i):
+            p.wait_for_function('t=>armada.stats.t===t && armada.stats.paused',arg=times[i])
+            assert buttons.nth(i).get_attribute('aria-label').startswith(p.locator('#clock').text_content()+' · ')
+            assert abs(float(bar.input_value())-times[i])<=.051
+            assert p.evaluate('document.activeElement.id==="pause"') and layout()==fixed
+        landed(len(times)-1)
+        assert 'Carrier lost' in buttons.last.get_attribute('aria-label')
+        # A core collapse and a gravity torpedo only 1.14 seconds apart.
+        for kind in ('Core collapse','Gravity torpedo'):
+            i=next(i for i in range(len(times)) if kind in buttons.nth(i).get_attribute('aria-label'))
+            b=buttons.nth(i)
+            if not touch:
+                b.hover()
+                assert label.is_visible() and label.text_content()==b.get_attribute('aria-label')
+            press(b)
+            landed(i)
+        # Even starting on the button instead of the rail, a drag is a scrub.
+        box=buttons.first.bounding_box()
+        x,y=box['x']+box['width']/2,box['y']+box['height']/2
+        rail=bar.bounding_box()
+        dest=rail['x']+4+(rail['width']-8)*.72
+        if touch:
+            cdp=p.context.new_cdp_session(p)
+            for kind,at in [('touchStart',x),('touchMove',dest)]:
+                cdp.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=[dict(x=at,y=y,id=1)]))
+            cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        else:
+            p.mouse.move(x,y);p.mouse.down();p.mouse.move(dest,y,steps=4);p.mouse.up()
+        p.wait_for_function('Math.abs(armada.stats.t/armada.world.end-.72)<.01')
+        assert stats(p)['paused'] and layout()==fixed
+        press(p.locator('#pause'))
+        press(buttons.first)
+        p.wait_for_function('t=>!armada.stats.paused && armada.stats.t>t && armada.stats.t<t+3',arg=times[0])
+        assert layout()==fixed and not audio
+        p.evaluate('armada.next("kepler",0)')
+        p.wait_for_function('armada.stats.seed==="kepler"')
+        times=events()
+        assert buttons.count()==len(times)
+        fixed=layout()
+        press(p.locator('#free'))
+        press(p.locator('#markers .hit').last)
+        end=p.evaluate('armada.world.highlights.at(-1).end')
+        landed(times.index(end-1))
+        assert p.locator('#intel.aside').is_visible() and 'Meanwhile' in p.locator('#unit').text_content()
+        assert p.locator('#director').get_attribute('aria-pressed')=='true'
+        # The previous marker is a loss during that same attack. Its jump
+        # must release the selected hit even though the attack is still live.
+        i=times.index(end-1)-1
+        assert 'Battleship lost' in buttons.nth(i).get_attribute('aria-label')
+        press(buttons.nth(i))
+        landed(i)
+        assert p.locator('#intel.aside').is_hidden() and not audio
+        p.close()
 
 def check_moment(browser, url, errors):
     start=url+'?seed=arcturus'
@@ -832,6 +929,7 @@ def main():
         check_hit_list(browser,args.url,errors)
         check_hit_note(browser,args.url,errors)
         check_hit_links(browser,args.url,errors)
+        check_markers(browser,args.url,errors)
         check_scrubbing(browser,args.url,errors)
         browser.close()
         print('errors',errors,flush=True)

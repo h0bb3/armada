@@ -68,13 +68,37 @@ h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-
 #pause svg{width:16px;height:16px}
 #speed{flex:0 0 46px;min-width:0;height:32px;padding:0;font-size:.8125rem;font-weight:600}
 input[type=range]{accent-color:#e4f3ff}
-#seek{flex:1;appearance:none;background:transparent;min-width:40px;height:24px;margin:0;border:0}
+.timeline{flex:1;min-width:40px;position:relative}
+#seek{display:block;width:100%;appearance:none;background:transparent;height:24px;margin:0;border:0}
+#seek:focus-visible{outline-offset:-7px}
 #seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,#f3f8ff var(--elapsed,0%),#ebf3ff45 var(--elapsed,0%))}
 #seek::-webkit-slider-thumb{appearance:none;width:8px;height:8px;border-radius:100%;background:#fff;margin-top:-3px}
 #seek::-moz-range-track{height:2px;background:#ebf3ff45}
 #seek::-moz-range-progress{height:2px;background:#f3f8ff}
 #seek::-moz-range-thumb{width:8px;height:8px;border:none;background:#fff}
-time{font-variant-numeric:tabular-nums;font-kerning:none;font-size:.8125rem;color:#d1dbeb}
+#markers{position:absolute;inset:50% 0 auto}
+#markers button{position:absolute;bottom:6px;min-width:0;height:18px;border:0;padding:0;touch-action:none}
+#markers button.below{top:6px;bottom:auto}
+#markers button:focus-visible{outline-offset:-1px}
+#markers button::before{content:"";position:absolute;top:50%;height:10px;width:1px;background:currentColor;opacity:.6;transform-origin:top;transform:skewX(var(--tilt));pointer-events:none}
+#markers button.below::before{top:auto;bottom:50%;transform-origin:bottom}
+.hit{color:#7bdefd}.well{color:#d1adff}.loss{color:#ffb36b}
+#markers i,.legend i,p i{position:relative;display:inline-block;flex:none;background:currentColor;box-shadow:0 0 4px #010817;pointer-events:none}
+#markers .hit i,i.hit{width:7px;height:7px;transform:rotate(45deg);border-radius:1px}
+#markers .well i,i.well{width:11px;height:11px;background:#080b1b;border:2px solid;border-radius:50%}
+#markers .loss i,i.loss{width:10px;height:9px;clip-path:polygon(0 0,100% 0,50% 100%)}
+#markers button:focus-visible i{scale:1.28}
+@media(hover:hover){#markers button:hover i{scale:1.28}}
+@media(hover:none){#markers button:hover{background:none}}
+#eventLabel{position:absolute;bottom:calc(100% + 17px);padding:6px 11px;background:#06101eef;border:1px solid var(--edge);border-radius:9px;font-size:.8125rem;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 8px #0005}
+time,#duration{font-variant-numeric:tabular-nums;font-kerning:none;font-size:.8125rem;color:#d1dbeb}
+time{flex:0 0 5.1ch;text-align:right}
+/* Reserve the same space during playback as for the paused link. */
+.moment{position:relative}
+#shareTime[hidden]{display:flex!important;visibility:hidden}
+.legend,#duration{display:none;position:absolute;inset:0;align-items:center}
+#shareTime[hidden]+.legend{display:flex;justify-content:space-evenly;color:#d1dbeb;font-size:.75rem}
+.legend i:not(:first-child){margin-left:7px}
 #shareTime{height:32px;padding-inline:12px;gap:7px;font-size:.8125rem}
 #shareTime svg{width:16px;height:16px}
 #toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:24%;background:#060d19dd;padding:11px 20px;max-width:95vw;width:max-content;text-align:center;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .22s,transform .25s}
@@ -132,14 +156,18 @@ dialog input{width:53%}
   .scrub{gap:4px}#speed{flex-basis:40px}#toast{bottom:34%}
   #shareTime{min-width:36px;padding:0}
   #shareTime span{display:none}
+  #shareTime[hidden]+.legend{display:none}
+  #shareTime[hidden]~#duration{display:flex;justify-content:space-between;color:#b1bed1}
+  #duration::before{content:"/"}
   #hits ol button{font-size:.8125rem;column-gap:8px}
 }
 @media(max-width:360px){
   .scrub{gap:3px}
   #pause{margin-left:-13px;padding:0}
   #speed{flex-basis:36px}
-  time{font-size:.75rem}
+  time,#duration{font-size:.75rem}
   #shareTime{min-width:30px;margin-right:-12px}
+  #duration{right:-12px}
 }
 @media(orientation:portrait){
   /* Clear the 106px control stack and the hint's 12px entrance motion. */
@@ -149,6 +177,7 @@ dialog input{width:53%}
 @media(max-height:520px) and (orientation:landscape){
   header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
   .scrub{height:36px}
+  #markers button{height:16px}
   #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
   #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
 }
@@ -198,10 +227,18 @@ dialog input{width:53%}
   </div>
   <div class="scrub">
     <button id="pause" data-icon="pause" aria-label="Pause"></button>
-    <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
+    <div class="timeline">
+      <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
+      <div id="markers" role="group" aria-label="Battle events"></div>
+      <span id="eventLabel" aria-hidden="true" hidden></span>
+    </div>
     <button id="speed" class="pill" aria-label="Playback speed 1×">1×</button>
     <time id="clock">0:00</time>
-    <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link to this moment</span></button>
+    <div class="moment">
+      <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link to this moment</span></button>
+      <div class="legend"><i class="hit"></i>Hit<i class="well"></i>Black hole<i class="loss"></i>Loss</div>
+      <span id="duration"></span>
+    </div>
   </div>
 </footer>
 </div>
@@ -212,7 +249,7 @@ dialog input{width:53%}
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
 <h2 id="guideTitle">Controls and audio</h2>
-<p id="info">The director follows the battle until a carrier falls. Use 1× to change speed. The link by the title replays the battle. Pause and use the link icon by the clock to share a moment.</p>
+<p id="info">Pick a timeline marker to see a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× to change speed. The title link replays the battle. Pause to share a moment by the clock.</p>
 <p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
 <div id="pausedInfo" hidden>
   <table id="remaining">
@@ -228,5 +265,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=82fe310b30bd"></script>
+<script type="module" src="./armada.js?v=448618ec6aa8"></script>
 </body></html>
