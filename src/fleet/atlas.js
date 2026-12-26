@@ -114,7 +114,7 @@ export function show(el,g,ui,peek=false){
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Each system you hold makes the boss weaker. The chances are for the hand you hold.')
+        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Each system you hold makes the boss weaker. The chances are for this hand:')
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
         :ask1(icon('fly'),'Where to?','Tap a system next to yours.');
       html+=held();
@@ -152,7 +152,7 @@ export function show(el,g,ui,peek=false){
         };
       }
     }
-    choice.innerHTML=html;both.innerHTML=(pending?extra:mineBtn)+(go?`<button class="next">${go}</button>`:'');
+    choice.innerHTML=html;both.innerHTML=(pending?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     if(go)on('.both .next',act);on('.quick',()=>ui.settle());
     // Off to the cards, against the one that was looked at.

@@ -250,7 +250,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .aboard .r2,.with .r2{border-color:#a689f5;color:#dccfff}.aboard .r3,.with .r3{border-color:var(--gold);color:var(--gold)}
 .card .new.lent{background:#a9b6d2;color:#0b1530}.card .pinned{position:absolute;left:4px;top:30px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#2b1a02;font-size:14px}
 #hand .card.can{border-color:#fff!important;box-shadow:0 0 0 2px #86c6f4}
-.withs{position:relative;display:block;height:48px;padding:2px 6px 0;background:#101b38}.with{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}
+.withs{position:relative;display:block;height:48px;padding:2px 4px 0;background:#101b38}.with{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}
 .card.big:has(.withs){height:264px}.card.big:has(.withs) .pic{bottom:155px}
 .with:only-child{margin-top:0}
 .other{display:flex;flex-wrap:wrap;justify-content:center;gap:0 9px;grid-column:1}
@@ -262,12 +262,14 @@ footer{display:flex;gap:9px}#go{flex:1}
 #fleet .pack .x{position:absolute;right:8px;top:7px;width:44px;height:44px}
 .pack .pages{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px 8px}
 .pack h3{display:flex;align-items:baseline;gap:8px;margin:15px 0 0;font-size:16px;color:#dbe6fb}.pack h3 b{color:var(--me)}.pack .pages p{margin:2px 0 0;font-size:14px;color:var(--soft)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin-top:8px}.tiles .card{width:100%;touch-action:pan-y!important}.tiles .name{font-size:12.5px;padding-inline:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin-top:8px}.tiles .card{width:100%;touch-action:pan-y!important}.tiles .name{font-size:12px;letter-spacing:-.1px;padding-inline:5px}#yard:not([hidden])~#result.losses{background:#02050fd9}@media(max-height:660px) and (orientation:portrait){.gifts .ahead{margin-top:10px;padding-top:8px}#fleet .gifts .ahead button{min-height:82px}.gifts .panel{padding-block:6px!important}}
 .redrawing .panel{padding:16px 14px calc(14px + env(safe-area-inset-bottom));overflow-y:auto}.redrawing p{margin:6px 44px 6px 0;color:#c3d0ea}
 .redrawing .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.redrawing .card:disabled{opacity:.45}.redrawing .card.out{border-color:#fff!important}.redrawing .card.out>:not(.back){opacity:.3}
 .redrawing .back{position:absolute;inset:0;display:grid;place-items:center;font-size:42px;color:#fff}
-.redrawing .next:disabled{background:#24365f;color:#a9b6d2;box-shadow:none}
-.losses .panel{max-width:460px}.losses .gain{margin:8px 0}
+.redrawing .ends{margin-top:14px}#fleet .redrawing .next:disabled{background:#24365f!important;color:#a9b6d2!important;box-shadow:none!important;opacity:1}
+#fleet .deals small .i{width:1em;height:1em;color:var(--gold)}.losses .next .i{color:inherit}.losses .panel{max-width:460px}
+@media(orientation:landscape) and (max-height:500px){.losses .panel{max-width:760px}.losses .fallen{grid-template-columns:1fr 1fr}.losses .panel>p{margin:2px 0!important}.gifts .ahead{grid-area:1/2/3/3!important;align-self:start;margin-top:14px!important}.gifts .other{grid-area:2/2/4/3;align-self:end;padding-left:14px}#fleet .gifts .other button{margin-top:6px;min-height:44px}.card.big:has(.withs){height:246px}.card.big:has(.withs) .pic{bottom:155px}}
+@media(max-width:400px){#fleet .other button{font-size:14.5px;padding:0 11px;gap:6px}.other .redraw em{display:none}}.losses .gain{margin:8px 0}
 .fallen{display:grid;gap:8px;text-align:left}.fallen>div{display:grid;grid-template-columns:96px 1fr;grid-template-rows:1fr 1fr;gap:6px 10px;padding:8px;border-radius:14px;background:#13234a}.fallen .card{grid-row:1/3;display:flex}
 #fleet .fallen button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;font-weight:700;font-size:16px;background:#24365f}.fallen button b{display:flex;align-items:center;gap:3px}#fleet .fallen .rebuild{background:#1f7a52}#fleet .fallen .rebuild.poor{background:#2a3553;color:#a9b6d2}
 .losses .short{color:#ffd9a0;font-size:14px}.losses .next.poor{background:#2a3553!important;color:#a9b6d2!important}

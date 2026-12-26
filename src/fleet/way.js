@@ -66,7 +66,7 @@ export const events=[
     {label:'Walk away',sure:g=>`+${Math.round(pay(g)*.2)} scrap`,win:g=>({scrap:Math.round(pay(g)*.2),say:'You find a few coins by the door.'})}]},
   {title:'Mad engineer',text:'“Give me one hour with one of your cards. It might even survive.”',when:g=>twice(g).length>2,options:[
     {label:'Let her work',odds:.7,good:'one of your cards, two levels up',bad:'one of your cards is lost',win:g=>{const c=rand(twice(g));c.level+=2;return {card:c,say:'She hums as she works.'};},
-      lose:g=>{const c=rand(twice(g));R.scrapped(g,c);return {say:`Your ${name(c)} is now many small things.`};}},
+      lose:g=>{const c=rand(twice(g));R.scrapped(g,c);R.fill(g);return {say:`Your ${name(c)} is now many small things.`};}},
     {label:'One careful level',sure:g=>`${Math.round(pay(g)*.4)} scrap, one of your cards a level up`,can:g=>g.scrap>=Math.round(pay(g)*.4),win:g=>{const c=rand(better(g));c.level++;return {scrap:-Math.round(pay(g)*.4),card:c,say:'She looks a little disappointed.'};}}]},
   {title:'Distress call',text:'A medic ship under fire. Or somebody who sounds like one.',options:[
     {label:'Answer it',odds:.6,good:'a repair ship joins your deck',bad:'a trap: they take scrap',win:g=>({card:R.give(g,'medic',levelAt(g.battle)),say:'“We owe you one.”'}),lose:g=>({scrap:-Math.min(g.scrap,Math.round(pay(g)*.8)),say:'Pirates. You pay to get away.'})},

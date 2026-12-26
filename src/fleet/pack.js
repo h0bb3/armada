@@ -26,7 +26,7 @@ export function swapping(g,face,out){
 // A ship that fell is rebuilt there and then, or gone.
 export function losses(g,face){
   const list=R.down(g),sum=list.reduce((n,c)=>n+R.rebuildPrice(g,c),0),deck=R.deck(g).length;
-  return `<div class="panel"><h1>${list.length===1?'A ship fell':`${list.length} ships fell`}</h1><p>Rebuild a ship now, or it leaves your deck for good. Its modules stay with you.</p>
+  return `<div class="panel"><h1>${list.length===1?'A ship fell':`${list.length} ships fell`}</h1><p>Rebuild a ship now, or it leaves your deck for good.${list.some(c=>c.modules.length)?' Its modules stay with you.':''}</p>
     <p class="gain">${scrap}<b>${g.scrap}</b> scrap</p>
     <div class="fallen">${list.map(c=>{const p=R.rebuildPrice(g,c);return `<div data-id="${c.id}"><span class="${shape(c)}">${face(c)}</span><button class="rebuild ${p>g.scrap?'poor':''}" aria-label="Rebuild ${cards[c.kind].name} for ${p} scrap">${icon('wrench')}Rebuild<b>${scrap}${p}</b></button><button class="leave" aria-label="Let ${cards[c.kind].name} go for ${R.worth(c)} scrap">Let go<b>+${R.worth(c)}</b></button></div>`;}).join('')}</div>
     ${deck<R.handSize(g)?`<p class="short">Only ${deck} left in your deck. Reserves fill your hand until you have ${R.handSize(g)}.</p>`:''}

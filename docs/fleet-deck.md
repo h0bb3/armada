@@ -35,10 +35,25 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | Command | 5 från start, +1 vartannat steg på kartan, +1 till köps i verkstaden |
 | Skepp | jagare 1, kryssare 2, slagskepp 4, reparationsskepp 2, jaktgrupp 1, bombgrupp 2 |
 | Bygga upp | 30 % av vad skeppet kostar hos handlaren: jagare 5, kryssare 5, slagskepp 8 på nivå 1 |
+| Håller man ett varv | halva priset för att bygga upp |
 | Låta gå | 5 scrap och halva uppgraderingen tillbaka, modulerna kvar |
 | Hoppa över belöning | 40 % av vad slaget gav |
 | Pensionera | 80 % av ett slags inkomst, +35 procentenheter per gång |
 | Minsta lek | lika många som handen |
+
+## Simulerad första karta
+
+24 kampanjer per spelstil med `tools/campaign.mjs`, reglerna ovan och samma fiendestyrka som i första versionen:
+
+| | Den som läser kartan och spelar på siffran | Den som lägger på måfå |
+|---|---|---|
+| Vinner tidiga / sena slag | 100 % / 90 % | – / 44 % |
+| Vinner elit | 76 % | 18 % |
+| Slår bossen vid ett försök | 90 % (1,2 försök) | 32 % (2,4 försök) |
+| Slag till sektorn är klar | 7,2 | 12,1 |
+| Lek efter bossen | 10,0 skepp (som minst 7) | 11,5 skepp |
+
+Alla blir klara och leken dör aldrig ut. En medvetet tunn lek (6,8 skepp) slår bossen 88 %, en som tar allt 84 %, så ingen av dem är det enda rätta. Fiendens styrka behövde inte ändras. Kartorna efter den första är spelbara men inte inställda för lekens regler.
 
 ## Sparning
 
