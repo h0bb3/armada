@@ -123,6 +123,7 @@ test('what is offered after the losses is of use',()=>{
 });
 test('every happening can be left with nothing but reserves',()=>{
   const g=player(6);for(const c of R.deck(g))R.scrapped(g,c);R.deal(g);assert.equal(R.deck(g).length,0);
+  for(const f of R.hands(g,4))assert.equal([...f.front,...f.back].filter(Boolean).length,R.handSize(g),'reserves count when the enemy is measured');
   for(const [i,e] of W.events.entries())for(const [k,o] of e.options.entries())for(let n=0;n<12;n++){
     const h=structuredClone(g);h.map=structuredClone(M.realm(g));h.map.stop={kind:'event',event:i};if(e.when&&!e.when(h)||o.can&&!o.can(h))continue;
     W.choose(h,k);sound(h);

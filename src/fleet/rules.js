@@ -100,7 +100,7 @@ export function fallen(g,units){
 }
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
-export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half:yard(g))?.15:.3)));
+export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)));
 export function rebuild(g,c){
   const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
   g.scrap-=p;delete c.down;g.rest.push(c.id);return true;
@@ -199,7 +199,7 @@ export function auto(g){Object.assign(g,suggest(g));}
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};
 // Some hands this deck could give.
 export function hands(g,n){
-  return Array.from({length:n},()=>{const all=shuffled(deck(g).map(c=>c.id)),ids=[...all.filter(id=>id===g.pin),...all.filter(id=>id!==g.pin)].slice(0,handSize(g));return fleet({...g,...suggest(g,ids)});});
+  return Array.from({length:n},()=>{const all=shuffled(deck(g).map(c=>c.id)),ids=[...all.filter(id=>id===g.pin),...all.filter(id=>id!==g.pin)].slice(0,handSize(g)),h={...g,cards:[...g.cards],hand:ids,pile:[],rest:[]};fill(h);return fleet({...h,...suggest(h,h.hand)});});
 }
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades made in between.

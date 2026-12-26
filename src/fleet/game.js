@@ -296,7 +296,7 @@ function warning(){
   const e=muster(R.enemy(g),1),mine=muster(R.fleet(g),0),arms=kind=>mine.some(u=>u.arms.some(w=>w.kind===kind&&!w.light));
   const flak=arms('flak')||mine.some(u=>u.kind==='battleship'),fighters=mine.some(u=>u.kind==='fighters');
   if(e.some(u=>u.kind==='bombers')&&!flak&&!fighters)return 'They have bombers. Bring fighters or flak';
-  if(e.reduce((n,u)=>n+u.shield,0)>250&&!arms('ion')&&!arms('missile'))return 'Strong shields. Bring ion or torpedoes';
+  if(e.reduce((n,u)=>n+u.shield,0)>250&&!arms('ion')&&!arms('missile'))return 'Shields. Bring ion or torpedoes';
   return '';
 }
 // Who to send against it.
@@ -1200,7 +1200,7 @@ function caption(d,box){
 // A ship that retires is gone for good, and that costs. So it asks first.
 function askRetire(c,back,then){
   const p=R.retirePrice(g),n=c.modules.length,name=cards[c.kind].name.toLowerCase(),about=$('#sheet .about'),ok=R.canRetire(g),poor=g.scrap<p;
-  about.innerHTML=`<h2>Retire the ${name}?</h2><p>${ok?`It leaves your deck for good, and the others come up more often.${n?` Its ${n>1?`${n} modules stay`:'module stays'} with you.`:''}`:`Your deck has ${R.deck(g).length} ships. It never gets smaller than ${R.smallest(g)}.`}</p>
+  about.innerHTML=`<h2>Retire the ${name}?</h2><p>${ok?`It leaves your deck for good, and the others come up more often.${n?` Its ${n>1?`${n} modules stay`:'module stays'} with you.`:''}`:`You need at least ${R.smallest(g)+1} ships in your deck to retire one. You have ${R.deck(g).length}.`}</p>
     ${ok?`<p class="gain">${scrap}<b>${p}</b> scrap <small>and more for the next one. You have ${g.scrap}.</small></p>`:''}
     <div class="acts"><button class="keep">Keep it</button>${ok?`<button class="over ${poor?'poor':''}">Retire it</button>`:''}</div>`;
   about.scrollTop=0;
@@ -1841,7 +1841,7 @@ function book(record){
   const {beaten,whole}=log(g,n,record);g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
   g.scrap+=gain+paid;R.settled(g);marks=null;
   const worn=R.fallen(g,record.units);
-  if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});for(const k of R.firsts)if(g.gifts.picks[1]?.includes(k))g.seen[k]=true;}
+  if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});}
   const boss=kind==='boss',lines=M.fought(g,won);
   save();
   return record.booked={lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
@@ -1997,13 +1997,13 @@ function losses(){
   if(every)every.onclick=e=>{if(e.detail)once(e,650,true);const l=R.down(g),sum=l.reduce((n,c)=>n+R.rebuildPrice(g,c),0);if(sum>g.scrap)return refuse(every,`You need ${sum-g.scrap} more scrap. Let one go first.`);for(const c of l)R.rebuild(g,c);sound('power');save();onto();};
 }
 async function gifts(){
-  const el=$('#result'),{picks,level}=g.gifts;R.suited(g);save();
+  const el=$('#result'),{picks,level}=g.gifts;R.suited(g);for(const k of R.firsts)if(picks[0].includes(k))g.seen[k]=true;save();
   const list=picks[0],ships=typeof list[0]==='object';busy=true;
   el.className='gifts';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">It joins your ${R.deck(g).length} ships and comes in your next hand</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}<div class="other">${ships?`<button class="pass">Take none<b>${scrap}+${R.passPay(g)}</b></button>`:''}${ships&&g.battle>2?`<button class="redraw ${R.redrawPrice(g)>g.scrap?'poor':''}">${icon('dice')}Other cards<b>${scrap}${R.redrawPrice(g)}</b><em>of ${g.scrap}</em></button>`:''}</div>${ahead()}</div>`;
   const next=()=>{picks.shift();if(!picks.length)g.gifts=null;save();};
   const pass=el.querySelector('.pass');
-  if(pass){pass.disabled=true;setTimeout(()=>{pass.disabled=false;},450);pass.onclick=()=>{if(el.querySelector('.taken'))return;R.pass(g);sound('power');next();onto();};}
+  if(pass){pass.disabled=true;setTimeout(()=>{pass.disabled=false;},450);pass.onclick=e=>{if(el.querySelector('.taken'))return;if(e.detail)once(e,650,true);R.pass(g);sound('power');next();onto();};}
   const other=el.querySelector('.redraw');
   if(other)other.onclick=()=>{
     if(performance.now()<quiet)return;wary();
@@ -2016,8 +2016,10 @@ async function gifts(){
   for(const x of list){
     const {kind,mods=[]}=ships?x:{kind:x};
     const b=make(`<button class="card big r${cards[kind].rarity} t-${cards[kind].type}">${cardFace(kind,ships?x.level:level,{big:true,mods:mods.map(kind=>({kind,level:x.level}))})}</button>`);
-    b.onclick=async()=>{
+    b.onclick=async e=>{
       if(b.parentNode.classList.contains('taken'))return;
+      // The module comes to lie where the ship was.
+      if(e.detail)once(e,700,true);
       three.classList.add('taken');b.classList.add('taken');sound('fit');
       const c=R.give(g,kind,ships?x.level:level,mods);fresh.add(c.id);
       next();

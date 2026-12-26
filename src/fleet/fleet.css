@@ -234,7 +234,7 @@ footer{flex:none;padding:2px 12px 10px}
 @media(max-height:690px){.seat.full .offer{justify-content:flex-end}.seat.full .hp{visibility:hidden}.own.linked .mods{opacity:0}.own .links{z-index:auto}.own .links>svg{z-index:3}.own .links span{z-index:5}.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
-#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}@media(max-width:420px){#deck .bar:has(#undo:not([hidden])) #redraw span{display:none}}
+#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}@media(max-width:420px){#deck .bar:has(#undo:not([hidden])) #redraw span{display:none}#deck .bar:has(#undo:not([hidden])):has(#redraw:not([hidden])) :is(#pack span,#command em){display:none}}
 /* The deck and a new draw, in the same bar as Undo. Leave room for advice on the phone. */
 #fleet .tool{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:5px;min-width:40px;height:32px;padding:0 9px;color:#dcebff;font-weight:700;font-size:14px;border-radius:10px;background:#1b2f57}
 #fleet .tool[hidden]{display:none}
