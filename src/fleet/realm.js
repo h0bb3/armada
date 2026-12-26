@@ -64,7 +64,7 @@ export function makeMap(i,tier=0){
   return m;
 }
 // ---- the fleets -----------------------------------------------------------
-// The board of the game is one of them, g.post. The first has the flagship.
+// The board of the game is one of them, g.post. Each has a flagship.
 const empty=()=>({flag:[],front:Array(R.seats.front).fill(null),back:Array(R.seats.back).fill(null),wings:Array(R.seats.wings).fill(null)});
 const packed=g=>({flag:[...g.flag.modules],front:g.front,back:g.back,wings:g.wings});
 export const fleets=g=>g.posts?.length??1;
@@ -79,18 +79,17 @@ const board=(g,f)=>f===now(g)?packed(g):g.posts[f];
 export function view(g,f){const p=board(g,f);return f===now(g)?g:{...g,front:p.front,back:p.back,wings:p.wings,post:f,posts:g.posts.map((q,i)=>i===g.post?packed(g):q),flag:{...g.flag,modules:p.flag}};}
 export const fleetOf=(g,f)=>R.fleet(view(g,f));
 export const crew=(g,f)=>{const p=board(g,f);return [...p.front,...p.back,...p.wings].filter(Boolean).map(s=>R.card(g,s.id));};
-// The ones that have something to fight with. The first always has its flagship.
-export const manned=g=>[...Array(fleets(g)).keys()].filter(f=>!f||crew(g,f).length);
+export const numbers=g=>[...Array(fleets(g)).keys()];
 const typeOf=c=>cards[c.kind].type;
 // One more fleet, with what lies in the hand and there is command for.
 function another(g){
-  g.posts??=[null];g.post??=0;g.flagAt=0;g.posts.push(empty());
+  g.posts??=[null];g.post??=0;g.posts.push(empty());
   const was=g.post,f=g.posts.length-1;take(g,f);
   for(const c of R.hand(g).sort((a,b)=>b.level-a.level)){
     const seat=typeOf(c)!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind);
     if(seat)R.place(g,c.id,seat.row,seat.i);
   }
-  for(const c of R.hand(g))if(typeOf(c)==='module'){const s=R.all(g).find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
+  for(const c of R.hand(g))if(typeOf(c)==='module'){const s=[...R.all(g),g.flag].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
   take(g,was);R.settled(g);
 }
 // ---- the map of a game ----------------------------------------------------
@@ -124,12 +123,12 @@ const whole=1.5; // the boss with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(.05,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system. How strong they are is settled when it comes in reach,
 // so what is done after that counts. Against a fleet that would walk over them
-// they are stronger.
+// they are stronger, whichever fleet that is.
 export function settle(g,i){
   const f=g.map.cells[i].guard;if(!f||f.level)return f;
-  const base=enemyFleet(f.n,undefined,f).flag.level,them=fleetOf(g,0),whole=u=>u&&{...u,hurt:0};
-  for(const row of ['front','back','wings'])them[row]=them[row].map(whole);
-  const easy=l=>odds(them,enemyFleet(f.n,l,f),40)>R.reachAt(f.kind,f.n);
+  const base=enemyFleet(f.n,undefined,f).flag.level,whole=u=>u&&{...u,hurt:0};
+  const them=numbers(g).map(f=>{const t=fleetOf(g,f);for(const row of ['front','back','wings'])t[row]=t[row].map(whole);return t;});
+  const easy=l=>them.some(t=>odds(t,enemyFleet(f.n,l,f),40)>R.reachAt(f.kind,f.n));
   let a=base,b=base;
   if(f.n>1&&easy(base)){
     while(b<200&&easy(b=b*1.3+.2))a=b;
@@ -147,7 +146,7 @@ export function guardOf(g,i){
 // order. Whoever stands there defends it, and an empty system is lost.
 export const raidOn=(m,i)=>m.raids.find(r=>r.to===i);
 export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
-export const guards=(g,i)=>manned(g).filter(f=>g.map.at[f]===i);
+export const guards=(g,i)=>numbers(g).filter(f=>g.map.at[f]===i);
 const raider=(c)=>{const f={n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3),place:24+Math.floor(Math.random()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
   const m=g.map,most=layouts[m.plan].raids||1;

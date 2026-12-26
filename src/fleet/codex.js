@@ -39,7 +39,7 @@ export function specimen(g,kind,level){
   const fleet={...me,hull:hullAt(r),big:sizeAt(r),flag:{kind:'flagship',level:g.flag.level},
     front:c.type==='ship'&&kind!=='flagship'?[s]:[],back:[],wings:c.type==='wing'?[s]:[]};
   const units=muster(fleet,0),u=units.find(v=>v.kind===kind);
-  const slots=kind==='flagship'?flagSlots({...g,post:g.flagAt}):c.slots??0;
+  const slots=kind==='flagship'?flagSlots(g):c.slots??0;
   return {fleet,units,u,slots};
 }
 

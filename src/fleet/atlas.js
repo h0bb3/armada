@@ -44,7 +44,7 @@ export function show(el,g,ui,peek=false){
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice ${many?'many':''}" aria-live="polite"></div><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
-  const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!M.manned(g).some(f=>m.at[f]===r.to&&(to===null||f!==M.now(g))));
+  const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!M.numbers(g).some(f=>m.at[f]===r.to&&(to===null||f!==M.now(g))));
   const strength=(more,less)=>percent(M.might(m,more,less));
   const free=i=>i!==null&&!at(i).own&&M.open(m).includes(i);
 
@@ -59,10 +59,10 @@ export function show(el,g,ui,peek=false){
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
-    }).join('')+M.manned(g).map(f=>{
+    }).join('')+M.numbers(g).map(f=>{
       // Two in one place stand side by side.
-      const c=at((last?.i===m.i&&last.at[f]!==undefined?last.at:m.at)[f]),twins=M.manned(g).filter(k=>m.at[k]===m.at[f]),k=twins.indexOf(f)-(twins.length-1)/2;
-      return `<span class="token ${f===M.now(g)?'now':''}" data-f="${f}" style="${place(c)};--side:${k}">${vessel(f?'cruiser':'flagship')}${many?`<u>${f+1}</u>`:''}</span>`;
+      const c=at((last?.i===m.i&&last.at[f]!==undefined?last.at:m.at)[f]),twins=M.numbers(g).filter(k=>m.at[k]===m.at[f]),k=twins.indexOf(f)-(twins.length-1)/2;
+      return `<span class="token ${f===M.now(g)?'now':''}" data-f="${f}" style="${place(c)};--side:${k}">${vessel('flagship')}${many?`<u>${f+1}</u>`:''}</span>`;
     }).join('');
     for(const b of cells.querySelectorAll('.hex'))b.onclick=()=>{if(pending)return;const i=+b.dataset.i;sel=sel===i?null:i;ui.sound('place');
       // A tap on one of your fleets is a tap on that fleet.
@@ -107,7 +107,7 @@ export function show(el,g,ui,peek=false){
   // ---- what a tap would lead to ---------------------------------------------
   const face=f=>{const e=R.met(f);return vessel('flagship',{side:1,family:e.family,light:e.light});};
   const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text?`<span>${text}</span>`:''}</div></div>`;
-  const chips=()=>many&&M.manned(g).length>1?`<div class="from">${M.manned(g).map(f=>`<button data-f="${f}" aria-pressed="${f===M.now(g)}">${vessel(f?'cruiser':'flagship')}Fleet ${f+1}<small data-chance="${f}">…</small></button>`).join('')}</div>`:'';
+  const chips=()=>many?`<div class="from">${M.numbers(g).map(f=>`<button data-f="${f}" aria-pressed="${f===M.now(g)}">${vessel('flagship')}Fleet ${f+1}<small data-chance="${f}">…</small></button>`).join('')}</div>`:'';
   // Why a system falls: this fleet leaves it, or nobody was there.
   const gone=l=>!l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${M.guards(g,l[0].to).includes(M.now(g))?' when you leave it':'. Nobody is there'}`);
   function panel(){
@@ -119,7 +119,7 @@ export function show(el,g,ui,peek=false){
       html=ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',M.now(g))+flat(`${many?`Fleet ${M.now(g)+1}`:'Your fleet'} is there to meet them`);
       extra='<button class="quick">Just the result</button>';go='Defend';act=()=>ui.fight();
     }else if(m.joined&&sel===null){
-      html=ask1(vessel('cruiser'),`Fleet ${m.joined} joins you`,M.crew(g,m.joined-1).length?'One can guard while another attacks. It took ships from your hand, and brings 4 command.':'It brings 4 command but has no ships yet. Give it some, and it can guard while another attacks.');
+      html=ask1(vessel('flagship'),`Fleet ${m.joined} joins you`,M.crew(g,m.joined-1).length?'One can guard while another attacks. It took ships from your hand, and brings 4 command.':'It brings a flagship and 4 command. Give it ships, and it can guard while another attacks.');
       extra=`<button class="other">See fleet ${m.joined}</button>`;go='OK';act=()=>{delete m.joined;ui.save();panel();};
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;

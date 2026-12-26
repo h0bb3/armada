@@ -74,9 +74,17 @@ test('a second fleet comes with the third map, and no card is in two of them',()
   assert.ok(M.crew(g,1).length,'with ships from the hand');assert.ok(R.used(g)<=R.command(g));
   const all=()=>{const out=[];for(let f=0;f<2;f++){M.take(g,f);out.push(...g.flag.modules,...R.all(g).flatMap(s=>[s.id,...s.modules]));}M.take(g,0);return [...out,...R.hand(g).map(c=>c.id)].sort((a,b)=>a-b);};
   assert.deepEqual(all(),g.cards.map(c=>c.id).sort((a,b)=>a-b));saved(g);
-  assert.ok(R.fleet(g).hull>M.fleetOf(g,1).hull,'the second has no flagship');
+  assert.equal(M.fleetOf(g,1).hull,R.fleet(g).hull,'the second has a flagship too');
   // Something lost for good leaves the fleet that is not looked at as well.
   const c=M.crew(g,1)[0];R.scrapped(g,c);assert.ok(!M.crew(g,1).includes(c));assert.deepEqual(all(),g.cards.map(c=>c.id).sort((a,b)=>a-b));saved(g);
+});
+test('a fleet of only its flagship guards a system, whichever fleet it is',()=>{
+  for(const f of [0,1]){
+    const g=player(2,2),m=M.realm(g);for(let k=0;k<2;k++){M.take(g,k);for(const r of ['front','back','wings'])g[r].fill(null);}M.take(g,1-f);
+    const a=M.open(m).find(i=>m.cells[i].guard);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.at[f]=a;
+    m.raids=[{from,to:a,foe:{n:15,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];
+    M.wait(g);assert.equal(M.enemyTurn(g),true);assert.equal(M.now(g),f);assert.ok(m.cells[a].own);saved(g);
+  }
 });
 test('a place nobody guards is taken by flying there, and what is there happens once',()=>{
   for(const kind of ['yard','trade','event']){

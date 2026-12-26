@@ -80,7 +80,7 @@ if(isMainThread){
       for(const list of w.picks)R.give(g,pick(list),w.level);
     }
     M.fought(g,won);spend(g);
-    if(M.fleets(g)>1&&g.map){for(let f=1;f<M.fleets(g);f++){M.take(g,f);fill(g);}M.take(g,0);}
+    if(M.fleets(g)>1&&g.map){fill(g);for(let f=1;f<M.fleets(g);f++){M.take(g,f);fill(g);}M.take(g,0);}
     return won;
   }
   // One sector, until its boss is gone. False when that takes too long.

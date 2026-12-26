@@ -158,7 +158,7 @@ function drawOwn(zone=own,n=g){
     for(const [r,i] of cells){
       const seat=r==='flag'?n.flag:n[r][i],c=r==='flag'?{kind:'flagship',level:n.flag.level}:seat&&R.card(n,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(n,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(n,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(n,seat),hurt:c.hurt,id:c.id,...(r==='flag'?R.leader(n):{})})}${r==='flag'?'':price(seat)}</button>`:
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(n,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(n,seat),hurt:c.hurt,id:c.id,...(r==='flag'?R.grown(n):{})})}${r==='flag'?'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
@@ -565,11 +565,10 @@ function toFleet(f,dir){
     end(){peek.remove();coach();},back(){peek.remove();coach();}};
 }
 function toMap(dir){
-  const was=M.now(g);if(vacant())M.take(g,0);
   const map=chart(true);$('#yard').inert=false;
   return {parts:[[$('#yard'),0],[$('#map'),dir]],width:root.clientWidth,dir,
     commit(){chosen=null;$('#yard').inert=true;if(g.map.due)chart();else map.enter();drawPages();},
-    end(){},back(){shut();if(was!==M.now(g))M.take(g,was);coach();}};
+    end(){},back(){shut();coach();}};
 }
 function fromMap(f,dir){
   const was=M.now(g);atlasNow.set();M.take(g,f);lastOdds=null;draw();$('#yard').inert=false;
@@ -600,8 +599,6 @@ function drawTop(){
 // button, the win chance, the hint and the attack itself all ask here.
 const nextShip=()=>stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]).find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
 const needed=()=>R.all(g).length?null:nextShip();
-// A further fleet without a single ship can neither guard nor attack.
-const vacant=()=>R.station(g)&&!R.all(g).length;
 // How much command there is too much of for a battle. A raid at night does not
 // wait for what only another part of the fleet can change.
 const excess=()=>g.map?.aim?.raid&&R.used({...g,front:[],back:[],wings:[]})>R.command(g)?0:R.over(g);
@@ -660,8 +657,8 @@ function chance(b,goes,tell,a=R.fleet(g)){
 function drawOdds(){
   const run=++meterRun;
   // One frame later, so that the tap is answered first.
-  const lost=M.undecided(g),stuck=!!needed()||vacant()||!lost&&!!excess(),wait=stuck||lost,go=$('#go');
-  go.textContent=lost&&!needed()&&!vacant()?'To the map':M.realm(g).aim?.raid?'Defend':'Attack';
+  const lost=M.undecided(g),stuck=!!needed()||!lost&&!!excess(),wait=stuck||lost,go=$('#go');
+  go.textContent=lost&&!needed()?'To the map':M.realm(g).aim?.raid?'Defend':'Attack';
   go.classList.toggle('wait',stuck);go.setAttribute('aria-disabled',stuck);
   if(wait){
     // No battle, no chance of winning it.
@@ -1163,10 +1160,10 @@ function alone(id){
 }
 function openShip(row,i){
   const hand=row==='hand',seat=hand?{id:i,modules:[]}:seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=shipStats(kind,level+1),hull=row==='flag'?R.leader(g).hull:1;
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=shipStats(kind,level+1),hull=row==='flag'?R.grown(g).hull:1;
   const units=hand?alone(i):unitsOf(0),u=hand?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),fits=!hand||R.affordable(g,kind),swaps=!hand&&row!=='flag'&&spares(row).length;
   const kin=hand?R.hand(g).filter(x=>stackKey(x)===stackKey(c)).length:1;
-  details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':row==='flag'&&R.station(g)?` It leads fleet ${M.now(g)+1} on a smaller hull, without what your rank gives.`:''}${kin>1?` You have ${kin} like this.`:''}</p>${fits?'':`<p class="nogo">Needs ${def.cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
+  details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}${kin>1?` You have ${kin} like this.`:''}</p>${fits?'':`<p class="nogo">Needs ${def.cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods,hull)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods,hull)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${hand?'<button class="move">Place</button>':row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`}</div>${hand||row==='flag'||M.fleets(g)<2?'':`<div class="acts hop">${Array.from({length:M.fleets(g)},(_,f)=>f).filter(f=>f!==M.now(g)).map(f=>`<button data-f="${f}">Move to fleet ${f+1}</button>`).join('')}</div>`}
@@ -1469,7 +1466,7 @@ function advice(){
   if(R.over(g))return null;
   if(!g.seen.shop&&g.battle>4&&!needed()&&R.starPrice(g)<=g.scrap)return {at:$('#purse'),text:'Tap to spend your scrap'};
   // Another fleet, once: that it is there, and how a ship gets to it.
-  if(M.fleets(g)>1&&!needed()&&!vacant()){
+  if(M.fleets(g)>1&&!needed()){
     const next=(M.now(g)+1)%M.fleets(g),touch=matchMedia('(pointer:coarse)').matches,ships=own.querySelectorAll('.seat.ship:not([data-seat=flag])');
     if(!g.seen.pages)return {at:$(`#pages [data-p="${next+1}"]`),text:touch?`Swipe to see fleet ${next+1}`:`See fleet ${next+1}`};
     if(!g.seen.carry&&ships.length)return {at:ships[0],text:touch?'Hold a ship to move it to another fleet':'Drag a ship to the edge to move it to another fleet'};
@@ -1550,7 +1547,6 @@ async function attack(tap){
   // So does the second tap on the button of the map.
   if(tap&&performance.now()<ashore)return;
   if(needed()){closeSheet();needShip($('#go'));return;}
-  if(vacant()){closeSheet();refuse($('#go'),`Fleet ${M.now(g)+1} has no ships yet. Move some here.`);return;}
   if(M.undecided(g)){turn(0);return;}
   if(excess()){closeSheet();chosen=null;mark();pop($('#command'));refuse($('#go'),tooMany());return;}
   busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();if(g.seen.pages&&M.fleets(g)>1)g.seen.carry=true;sound('attack');$('#coach').hidden=true;
@@ -1988,7 +1984,6 @@ function openMap(arrive=false){
   if(busy)return;
   hush();unpick();if(chosen){chosen=null;change();}closeSheet();
   if(!g.battle){coach();return;} // the first battle needs no map
-  if(vacant())M.take(g,0);
   chart();
   // A finger on its way to a card must not choose a system.
   if(arrive){const el=$('#map');el.inert=true;setTimeout(()=>{el.inert=false;},400);}

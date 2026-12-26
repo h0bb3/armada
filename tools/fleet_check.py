@@ -319,7 +319,7 @@ def loadouts(width, height, b, errors):
     after = board(); assert after[0]['wings'] == other[0]['wings'] and not after[0]['front'][2] and after[0]['flag'] == [6, 7]
     tap('#undo'); assert board() == before
     # Only the wing is free. The first fleet keeps the cruiser and both flagship modules.
-    p.evaluate("""()=>{const {R,state:g}=fleetGame;g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];g.map.at.push(g.map.at[0]);
+    p.evaluate("""()=>{const {R,state:g}=fleetGame;g.post=0;g.posts=[null,R.layout(R.fresh())];g.map.at.push(g.map.at[0]);
       R.place(g,R.give(g,'medic').id,'back',1);fleetGame.state=g}""")
     tap('#pages [data-p="2"]'); p.wait_for_selector('#fleet:not(.sliding)')
     before = board(); show(); shot('second')
@@ -330,8 +330,8 @@ def loadouts(width, height, b, errors):
     p.reload(); p.wait_for_selector('#loadouts'); assert board() == after
     tap('#pages [data-p="1"]'); p.wait_for_selector('#fleet:not(.sliding)'); tap('#undo')
     p.wait_for_selector('#fleet:not(.sliding)'); assert board() == before and p.evaluate('fleetGame.state.post') == 1
-    # Save the wing in Fleet 2 and later load it onto Fleet 1. Fleet 2 has
-    # no flagship sockets, which must not strip the flagship on this page.
+    # Save the wing and the bare flagship of Fleet 2, and later load it onto
+    # Fleet 1. A plan means the same wherever it was saved.
     tap('#undo'); assert board() == after
     show(); tap(button(3, 'overwrite')); p.wait_for_timeout(670); tap(button(3, 'confirm')); p.keyboard.press('Escape')
     # Fleet 2 holds the entire plan. Identify it even when Load is unavailable.
@@ -344,7 +344,7 @@ def loadouts(width, height, b, errors):
     tap('#undo'); assert board() == before
     tap('#pages [data-p="1"]'); p.wait_for_selector('#fleet:not(.sliding)'); p.reload(); p.wait_for_selector('#loadouts')
     show(); tap(button(3, 'load')); first = board()[0]['fleets'][0]
-    assert first['wings'] == second['wings'] and first['flag'] == [6, 7] and not any(first['front'])
+    assert first['wings'] == second['wings'] and first['flag'] == [] and not any(first['front'])
     tap('#undo'); assert board()[0] == before[0]
     p.close()
 
@@ -930,7 +930,7 @@ def swap(width, height, b, errors):
 
 
 def second(width, height, b, errors):
-    """Every large ship takes modules, in both fleets: two battleships of a kind and the ship that leads the fleet."""
+    """Every large ship takes modules, in both fleets: two battleships of a kind and the flagship, which is the same in both."""
     small = width < 900
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
     p.on('pageerror', lambda e: errors.append(str(e)))
@@ -947,8 +947,8 @@ def second(width, height, b, errors):
     p.goto(URL); p.wait_for_selector('.own .seat')
     p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id},two=()=>[null,{id:add('battleship',2),modules:[]},{id:add('battleship',2),modules:[]},null];
       g.cards=[];Object.assign(g,{battle:15,best:15,maps:2,xp:900,extra:20,scrap:100,seen:{brain:1,upgrade:1,repair:1,carry:1,pages:1,hold:1}});delete g.map;delete g.was;
-      g.flag={level:1,modules:[]};g.front=two();g.back=[null,null,null];g.wings=[{id:add('fighters'),modules:[]},null];g.post=g.flagAt=0;g.posts=[null,{flag:[],front:two(),back:[null,null,null],wings:[null,null]}];
-      for(const k of ['rail','shield','armour'])add(k);fleetGame.state=g;fleetGame.sail()}""")
+      g.flag={level:1,modules:[]};g.front=two();g.back=[null,null,null];g.wings=[{id:add('fighters'),modules:[]},null];g.post=0;g.posts=[null,{flag:[],front:two(),back:[null,null,null],wings:[null,null]}];
+      for(const k of ['rail','shield','armour','flak'])add(k);fleetGame.state=g;fleetGame.sail()}""")
     p.wait_for_timeout(500)
     if p.locator('#map').is_visible(): ashore(p)
     mods = lambda r, i: p.evaluate("([r,i])=>{const g=fleetGame.state;return (r==='flag'?g.flag:g[r][i]).modules.map(id=>g.cards.find(c=>c.id===id).kind)}", [r, i])
@@ -959,26 +959,28 @@ def second(width, height, b, errors):
     p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(300)
     card = lambda k: f'#hand [data-id="{p.evaluate("k=>fleetGame.state.cards.find(c=>c.kind===k).id", k)}"]'
     seat = lambda r, i: f'.own [data-seat={r}][data-i="{i}"]'
+    same = []
     hull = lambda: p.evaluate("[document.querySelector('.own [data-seat=flag] .hp').textContent,Math.round(620*fleetGame.R.fleet(fleetGame.state).hull)]")
     for f in (0, 1):
         if f: tap('#pages button[data-p="2"]'); p.wait_for_function('fleetGame.state.post===1'); p.wait_for_timeout(700)
-        slots = p.locator(seat('flag', 0)+' .mods s').count(); assert slots == (2 if f else 3), (width, f, slots)
+        slots = p.locator(seat('flag', 0)+' .mods s').count(); assert slots == 3, (width, f, slots)
         shown, real = hull(); assert int(shown) == real, (width, f, shown, real)
+        same.append([slots, real, p.evaluate("(({hull,big,flag})=>[hull,big,flag.level])(fleetGame.R.fleet(fleetGame.state))")]); assert same[0] == same[-1], (width, same)
         for r, i in (('front', 1), ('front', 2), ('flag', 0)):
             for way in ('drag', 'tap'):
                 if way == 'drag': drag(card('rail'), seat(r, i))
                 else: tap(card('rail')); assert p.locator(seat(r, i)+'.can').count() == 1, (width, f, r, i, 'does not light up'); tap(seat(r, i)); p.wait_for_timeout(80)
                 assert holds(r, i, ['rail']), (width, f'fleet {f+1}', r, i, way, mods(r, i)); tap('#undo'); assert holds(r, i, []), (width, 'undo')
-    # The leader is full after two. The third asks which one makes room, and all is there after a reload.
+    # The flagship of fleet 2 is full after three, as in fleet 1. The fourth asks which one makes room, and all is there after a reload.
     lead = seat('flag', 0)
-    for n, k in enumerate(('rail', 'shield')): drag(card(k), lead); assert holds('flag', 0, ['rail', 'shield'][:n+1])
-    drag(card('armour'), lead); p.wait_for_timeout(450); assert p.locator('.swap .mod').count() == 2; tap('.swap .mod:nth-child(1)'); p.wait_for_timeout(400); assert mods('flag', 0) == ['armour', 'shield'], mods('flag', 0)
+    for n, k in enumerate(('rail', 'shield', 'armour')): drag(card(k), lead); assert holds('flag', 0, ['rail', 'shield', 'armour'][:n+1])
+    drag(card('flak'), lead); p.wait_for_timeout(450); assert p.locator('.swap .mod').count() == 3; tap('.swap .mod:nth-child(1)'); p.wait_for_timeout(400); had = ['flak', 'shield', 'armour']; assert mods('flag', 0) == had, mods('flag', 0)
     p.screenshot(path=f'review/fleet-second-{width}.png'); fits(p)
-    details(tap, lead); p.wait_for_timeout(300); assert p.locator('.fitted-list .out').count() == 2 and 'leads fleet 2' in p.locator('#sheet .about').text_content(); p.screenshot(path=f'review/fleet-second-{width}-page.png'); p.keyboard.press('Escape')
+    details(tap, lead); p.wait_for_timeout(300); assert p.locator('.fitted-list .out').count() == 3 and 'smaller' not in p.locator('#sheet .about').text_content(); p.screenshot(path=f'review/fleet-second-{width}-page.png'); p.keyboard.press('Escape')
     # A card that does not suit the ship it is let go on says why.
     p.evaluate("()=>{const g=fleetGame.state;g.cards.push({id:++g.uid,kind:'decoys',level:1});fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(150)
-    drag(card('decoys'), lead); assert mods('flag', 0) == ['armour', 'shield'] and 'Decoys' in p.locator('#toast.on').text_content()
-    again(p); p.wait_for_selector('.own .ship'); assert p.evaluate('fleetGame.state.post') == 1 and mods('flag', 0) == ['armour', 'shield']; p.close()
+    drag(card('decoys'), lead); assert mods('flag', 0) == had and 'Decoys' in p.locator('#toast.on').text_content()
+    again(p); p.wait_for_selector('.own .ship'); assert p.evaluate('fleetGame.state.post') == 1 and mods('flag', 0) == had; p.close()
 
 
 def cloak(width, height, b, errors):
@@ -1494,9 +1496,11 @@ def pages(width, height, b, errors):
     tap('.own [data-seat=back][data-i="1"]'); p.wait_for_timeout(100); assert game('g.back[1].id') == big; tap('#undo'); rest(); assert fleets() == had
     # Too much command for all of them together stops the attack, not the move. It is the same on either page.
     assert p.locator('#command.over').count() == 1 and p.locator('#go').get_attribute('aria-disabled') == 'true'
-    # A fleet without ships can not attack, and says why. On the map the first one takes over.
+    # A fleet of only its flagship may attack, the second as well as the first. On the map it stays the chosen one.
     p.evaluate("()=>{const g=fleetGame.state,M=fleetGame.M;M.take(g,1);g.front=g.front.map(()=>null);g.back=g.back.map(()=>null);g.wings=[null,null];g.cards=g.cards.filter(c=>[g.posts[0]].some(p=>[...p.front,...p.back,...p.wings].some(s=>s&&(s.id===c.id||s.modules.includes(c.id)))));M.aim(g,M.open(g.map).find(i=>g.map.cells[i].guard));fleetGame.state=g}"); p.wait_for_timeout(300)
-    assert p.locator('#go').get_attribute('aria-disabled') == 'true'; tap('#go'); p.wait_for_timeout(100); assert 'no ships' in p.locator('#toast').text_content() and not p.evaluate('!!fleetGame.live'); shot('empty'); tap('#pages [data-p="0"]'); rest(); assert page() == 0 and game('g.post') == 0
+    assert p.locator('#go').get_attribute('aria-disabled') == 'false' and p.locator('#go').text_content() == 'Attack'; p.wait_for_function("/%/.test(document.querySelector('.meter b').textContent)", timeout=30000); shot('alone')
+    tap('#pages [data-p="0"]'); rest(); assert page() == 0 and game('g.post') == 1 and p.locator('.token').count() == 2 and p.locator('.token.now').text_content() == '2'
+    tap('#pages [data-p="2"]'); rest(); tap('#go'); p.wait_for_function('!!fleetGame.live', timeout=60000)
     # Raiders at the door: the other pages wait.
     p.evaluate(JOURNEY, [16, 2500, 6]); p.evaluate(TWO); p.evaluate(MAP, [3, ['fight'], True, 2, 2]); p.evaluate("()=>{const g=fleetGame.state,m=g.map;m.at[0]=m.raids[0].to;m.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert p.locator('#map .next').text_content() == 'Defend'
     tap('#pages [data-p="2"]'); p.wait_for_timeout(100); assert page() == 0 and 'raiders' in p.locator('#toast').text_content()

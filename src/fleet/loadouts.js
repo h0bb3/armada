@@ -1,5 +1,5 @@
 import {cards} from './cards.js';
-import {all,card,keepsFlag,loadout,loadoutSize} from './rules.js';
+import {all,card,loadout,loadoutSize} from './rules.js';
 import {icon} from './icons.js';
 
 // Two names fit beside the button on a phone. Keep a count of the rest and
@@ -30,12 +30,12 @@ export function slotRow(g,i,current,ask){
   const badge=`<b class="number">${n}</b>`;
   if(!p)return `${badge}<span class="unused">Empty slot</span>${button('save','Save','primary')}`;
   const {partial,...plan}=loadout(g,i),same=JSON.stringify(plan)===current;
-  // Show what Load will actually place. A plan from another leader has no
-  // orders for the flagship, so any modules it keeps are not part of this count.
-  const ready=keepsFlag(g,p)?{...plan,flag:[]}:plan,have=loadoutSize(ready),none=partial&&!have.ships&&!have.modules;
+  // Show what Load will actually place. Modules that the flagship keeps because
+  // the plan says nothing about it are not part of this count.
+  const ready=p.flag?plan:{...plan,flag:[]},have=loadoutSize(ready),none=partial&&!have.ships&&!have.modules;
   // When nothing can be placed, keep the saved fleet recognisable.
-  const shown=none?p:ready,ships=all(shown),mods=[...shown.flag,...ships.flatMap(s=>s.modules)];
-  const name=ships.length?names(g,ships.map(s=>s.id)):none&&!mods.length?'No cards left':p.led?'Leader only':'Flagship only';
+  const shown=none?p:ready,ships=all(shown),mods=[...shown.flag??[],...ships.flatMap(s=>s.modules)];
+  const name=ships.length?names(g,ships.map(s=>s.id)):none&&!mods.length?'No cards left':'Flagship only';
   const info=mods.length?names(g,mods,true):partial?.modules||none?'':'No modules';
   const note=partial?`${have.ships}/${partial.ships} ships${partial.modules?` · ${have.modules}/${partial.modules} modules`:''}`:'';
   const use=none?'<span class="missing">Unavailable</span>':same?`<span class="current">${icon('check')} In use</span>`:button('load','Load','primary');

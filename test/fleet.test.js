@@ -219,7 +219,7 @@ test('a loadout leaves other fleets alone and can use their cards once they come
   const g=R.fresh(),add=k=>R.give(g,k).id,wing=add('fighters'),cloak=add('cloak'),ion=add('ion'),flak=add('flak'),extra=add('cruiser');
   g.front[0]={id:1,modules:[ion]};g.wings[1]={id:wing,modules:[cloak]};g.flag.modules=[flak];R.saveLoadout(g,0);
   const first=R.layout(g);
-  g.posts=[null,{flag:[],front:[null,null,null,null],back:[null,null,null],wings:[null,null]}];g.post=g.flagAt=0;
+  g.posts=[null,{flag:[],front:[null,null,null,null],back:[null,null,null],wings:[null,null]}];g.post=0;
   R.lift(g,'front',0);g.flag.modules.push(ion);M.take(g,1);R.place(g,extra,'back',1);R.saveLoadout(g,1);
   const before=R.layout(g);R.mend(g);R.remember(g);
   assert.deepEqual(R.applyLoadout(g,0).partial,{ships:2,modules:3});assert.deepEqual(R.all(g),[{id:1,modules:[]}]);assert.deepEqual(g.flag.modules,[]);
@@ -229,47 +229,68 @@ test('a loadout leaves other fleets alone and can use their cards once they come
   M.take(g,1);assert.deepEqual(R.loadout(g,1),before.fleets[1]);
 });
 
-test('a loadout saved without a flagship keeps the modules it does not need on the flagship',()=>{
-  const g=R.fresh(),ion=R.give(g,'ion').id,shield=R.give(g,'shield').id;
-  g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];R.saveLoadout(g,0);
-  M.take(g,1);g.back[1]={id:1,modules:[ion]};R.saveLoadout(g,1);R.lift(g,'back',1);
-  M.take(g,0);g.flag.modules=[ion,shield];R.mend(g);
-  assert.ok(g.loadouts[1].led&&!g.loadouts[0].led);assert.deepEqual(g.loadouts[0].flag,[]);
-  // It was written like this before leaders had slots.
-  const old=structuredClone(g);old.loadouts[1].flag=null;delete old.loadouts[1].led;assert.deepEqual(R.mend(old),g);
-  R.remember(g);R.applyLoadout(g,1);
-  assert.deepEqual(g.flag.modules,[shield]);assert.deepEqual(g.back[1],{id:1,modules:[ion]});assert.deepEqual(R.hand(g),[]);
-  R.undo(g);assert.deepEqual(g.flag.modules,[ion,shield]);
-  R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[],'an explicitly empty flagship still clears the sockets');
+test('every fleet has the same flagship: slots, also those from rank, hull, size and level',()=>{
+  for(const {at} of ranks){
+    const g=R.fresh();g.xp=at;g.post=0;g.posts=[null,R.layout(R.fresh()),R.layout(R.fresh())];g.flag.level=3;
+    const [first,...rest]=[0,1,2].map(f=>{M.take(g,f);const {hull,big,flag}=R.fleet(g);return {slots:R.flagSlots(g),sockets:R.sockets(g,g.flag),hull,big,flag};});
+    assert.equal(first.slots,cards.flagship.slots+ranks.filter(r=>r.slot&&r.at<=at).length);
+    for(const other of rest)assert.deepEqual(other,first,`rank at ${at}`);
+  }
 });
 
-test('the ship that leads another fleet carries modules, but has no slots from rank',()=>{
-  const g=R.fresh(),add=k=>R.give(g,k).id,[rail,ion,shield,armour,flak]=['rail','ion','shield','armour','flak'].map(add);
-  g.xp=2900;g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];g.flag.modules=[shield,armour,flak];
-  assert.equal(R.flagSlots(g),4);M.take(g,1);assert.equal(R.flagSlots(g),2);
-  for(const id of [rail,ion]){assert.ok(R.room(g,g.flag,R.card(g,id).kind));R.fit(g,id,g.flag);}
-  assert.equal(R.free(g,g.flag),0);assert.deepEqual(R.fleet(g).flag.modules.map(m=>m.kind),['rail','ion']);
-  // Saved, and with either fleet on the board.
-  for(const f of [1,0]){M.take(g,f);R.mend(g);const {fleets}=R.layout(g);assert.deepEqual(fleets.map(p=>p.flag),[[shield,armour,flak],[rail,ion]]);assert.deepEqual(R.hand(g).map(c=>c.kind),['destroyer']);}
-  // A plan with modules on the leader puts them back. One with a bare leader clears it.
-  M.take(g,1);R.saveLoadout(g,0);assert.deepEqual(g.loadouts[0].flag,[rail,ion]);
-  g.flag.modules=[];R.saveLoadout(g,1);
-  R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[rail,ion]);R.applyLoadout(g,1);assert.deepEqual(g.flag.modules,[]);
-  // The plan of the flagship keeps to the slots of the leader.
-  M.take(g,0);R.saveLoadout(g,2);g.flag.modules=[];M.take(g,1);R.applyLoadout(g,2);assert.deepEqual(g.flag.modules,[shield,armour]);
-  // And the plan of the leader never empties the flagship: with its module still out there, free or gone.
-  g.flag.modules=[rail];g.posts[0].flag=[shield,armour,flak];R.saveLoadout(g,0);M.take(g,0);R.mend(g);
-  assert.deepEqual(R.applyLoadout(g,0),{flag:[shield,armour,flak],front:[null,null,null,null],back:[null,null,null],wings:[null,null],partial:{ships:0,modules:1}});
-  // Nothing of it can be placed there, so it is not offered. An empty board would be all it gave.
-  assert.match(slotRow(g,0,''),/Unavailable/);assert.doesNotMatch(slotRow(g,0,''),/data-act="load"/);
-  M.take(g,1);assert.doesNotMatch(slotRow(g,0,''),/Unavailable/);g.flag.modules=[];M.take(g,0);R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
-  R.dismantle(g,R.card(g,rail));R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
+test('the same cards win as often in any fleet, and the enemies keep up with each of them',()=>{
+  const g=R.fresh(),s=(k,l,...m)=>({id:R.give(g,k,l).id,modules:m.map(x=>R.give(g,x,l).id)});
+  g.best=15;g.xp=2900;g.front=[s('battleship',5,'shield','armour'),s('battleship',5,'repair','lance'),s('cruiser',5,'shield'),null];g.back=[s('cruiser',5,'arc'),s('medic',5),null];
+  g.flag.modules=['rail','ion','flak','armour'].map(k=>R.give(g,k,5).id);g.post=0;g.posts=[null,R.layout(R.fresh())];g.battle=15;
+  const m=M.realm(g),i=M.open(m)[0];m.at=[0,0];Object.assign(m.cells[i],{kind:'fight',n:15,guard:{n:15,kind:'fight',of:1}});M.aim(g,i);
+  const foe=R.enemy(g),chance=odds(R.fleet(g),foe,200);
+  // The other fleet takes over everything, and what stays behind is a bare flagship.
+  const moved=structuredClone(g);[moved.posts[1],moved.flag.modules]=[{flag:g.flag.modules,front:g.front,back:g.back,wings:g.wings},[]];
+  Object.assign(moved,{front:[null,null,null,null],back:[null,null,null],wings:[null,null]});delete moved.map.cells[i].guard.level;M.take(moved,1);
+  assert.deepEqual(R.layout(R.mend(structuredClone(moved))),R.layout(moved));assert.deepEqual(R.fleet(moved),R.fleet(g));
+  assert.equal(odds(R.fleet(moved),foe,200),chance);
+  const base=enemyFleet(15,undefined,{n:15,kind:'fight',of:1}).flag.level;
+  assert.ok(foe.flag.level>base&&R.enemy(moved).flag.level>base,'it does not matter which fleet is the strong one');
+});
+
+test('modules on every flagship are saved, and a loadout with four of them goes on any',()=>{
+  const g=R.fresh(),add=k=>R.give(g,k).id,mine=['shield','armour','flak','rail'].map(add),theirs=['ion','rail','repair','engines'].map(add);
+  g.xp=2900;g.post=0;g.posts=[null,R.layout(R.fresh())];g.flag.modules=[...mine];R.saveLoadout(g,0);M.take(g,1);
+  for(const id of theirs){assert.ok(R.room(g,g.flag,R.card(g,id).kind));R.fit(g,id,g.flag);}
+  assert.equal(R.free(g,g.flag),0);assert.deepEqual(R.fleet(g).flag.modules.map(m=>m.kind),['ion','rail','repair','engines']);R.saveLoadout(g,1);
+  for(const f of [1,0]){M.take(g,f);R.mend(g);assert.deepEqual(R.layout(g).fleets.map(p=>p.flag),[mine,theirs]);assert.deepEqual(R.hand(g).map(c=>c.kind),['destroyer']);}
+  // In use on the other flagship: nothing to load, and an empty board is not offered.
+  assert.match(slotRow(g,1,''),/Unavailable/);assert.doesNotMatch(slotRow(g,1,''),/data-act="load"/);
+  // Free again, either plan goes on either flagship, whole.
+  g.flag.modules=[];M.take(g,1);g.flag.modules=[];
+  R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,mine);M.take(g,0);R.applyLoadout(g,1);assert.deepEqual(g.flag.modules,theirs);
+  // A merge into a module on the flagship that is not on the board.
+  const x=R.give(g,'armour');M.take(g,0);assert.ok(R.merge(g,R.card(g,mine[1]),x));assert.equal(R.card(g,mine[1]).level,2);assert.deepEqual(g.posts[1].flag,mine);
+  assert.deepEqual(R.mend(structuredClone(g)),g);
+});
+
+test('a save from when a smaller ship led the other fleets keeps everything, and its loadouts never empty a flagship',()=>{
+  const g=R.fresh(),add=k=>R.give(g,k).id,[ion,shield,rail,flak]=['ion','shield','rail','flak'].map(add),bare=()=>R.layout(R.fresh());
+  g.xp=2900;g.post=0;g.flagAt=0;g.flag.modules=[ion,shield];g.posts=[null,{...bare(),flag:[rail,flak]}];
+  const ship={...bare(),back:[null,{id:1,modules:[ion]},null]};
+  // First written without slots, then with none in use, and with two modules on the leader.
+  g.loadouts=[{...ship,flag:null},{...structuredClone(ship),led:true},{...bare(),flag:[rail,flak],led:true}];
+  R.mend(g);assert.equal(g.flagAt,undefined);assert.deepEqual(R.layout(g).fleets.map(p=>p.flag),[[ion,shield],[rail,flak]]);
+  assert.deepEqual(g.loadouts,[{...ship,flag:null},{...ship,flag:null},{...bare(),flag:[rail,flak]}]);assert.deepEqual(R.mend(structuredClone(g)),g);
+  // The two without orders leave the flagship what the ship does not need, in either fleet.
+  R.remember(g);R.applyLoadout(g,1);assert.deepEqual(g.flag.modules,[shield]);assert.deepEqual(g.back[1],{id:1,modules:[ion]});
+  R.undo(g);assert.deepEqual(g.flag.modules,[ion,shield]);assert.match(slotRow(g,0,''),/Destroyer/);
+  M.take(g,1);R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[rail,flak]);R.lift(g,'back',1);
+  // One lost module does not turn a plan with orders into one without.
+  R.dismantle(g,R.card(g,rail));assert.deepEqual(g.loadouts[2],{...bare(),flag:[flak],partial:{ships:0,modules:2}});
+  // A bare flagship that is saved now is an order like any other, from every fleet.
+  g.flag.modules=[];R.saveLoadout(g,0);M.take(g,0);g.flag.modules=[shield];R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[]);
 });
 
 test('two of a kind say which fleet they are in',()=>{
   const g=R.fresh(),mod=()=>R.give(g,'rail',2).id;g.scrap=0;g.flag.modules=[mod()];mod();
   assert.match(merges(g),/<small>on your flagship<\/small>/);
-  g.post=g.flagAt=0;g.posts=[null,{...R.layout(R.fresh()),flag:[mod()]}];mod();
+  g.post=0;g.posts=[null,{...R.layout(R.fresh()),flag:[mod()]}];mod();
   for(const f of [0,1]){M.take(g,f);assert.deepEqual([...merges(g).matchAll(/<small>(.*?)<\/small>/g)].map(m=>m[1]).sort(),['on flagship, fleet\u00a01','on flagship, fleet\u00a02']);}
 });
 
@@ -501,7 +522,7 @@ test('the codex includes every class once, at the best level across fleets and h
   const g=R.fresh(),ship=R.give(g,'cruiser',6),mod=R.give(g,'armour',4);
   g.flag.level=3;g.xp=2900;ship.hurt=.5;ship.fix=9;
   R.give(g,'cruiser',2);R.give(g,'armour',1);R.give(g,'shield',7);
-  g.posts=[{flag:[],front:[{id:ship.id,modules:[mod.id]}],back:[],wings:[]},null];g.flagAt=0;g.post=1;
+  g.posts=[{flag:[],front:[{id:ship.id,modules:[mod.id]}],back:[],wings:[]},null];g.post=1;
   const was=structuredClone(g),levels=collection(g);
   assert.deepEqual(Object.fromEntries(levels),{flagship:3,destroyer:1,cruiser:6,armour:4,shield:7});
   const html=catalogue(levels,()=>''),entries=[...html.matchAll(/data-kind="(\w+)"/g)].map(m=>m[1]);
