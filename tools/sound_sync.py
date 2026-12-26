@@ -10,6 +10,7 @@ def main():
     parser.add_argument('--only', choices=('mobile', 'seeks', 'glass', 'full'))
     parser.add_argument('--window', help='from,to: repeat one passage three times')
     parser.add_argument('--seed', default='arcturus', help='the battle for --window')
+    parser.add_argument('--speed', type=float, choices=(.5, 1, 2), default=1)
     args = parser.parse_args()
     url = args.url
     run = Path(__file__).with_suffix('.js').read_text(encoding='utf-8')
@@ -34,6 +35,8 @@ def main():
             page.goto(url+'?bench&seed='+seed)
             page.wait_for_function('window.armada?.stats.mode !== undefined')
             page.keyboard.press('Space')
+            for _ in range((1, 2, .5).index(args.speed)):
+                page.locator('#speed').click()
             page.keyboard.press('m')
             page.wait_for_function('armada.stats.paused && armada.audio.status()==="suspended"')
             meta = page.evaluate("""()=>{

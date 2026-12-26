@@ -171,6 +171,16 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const previous=$('previous');
   previous.onclick=goBack;
   play.onclick=()=>toggle();
+  const speedButton=$('speed');
+  let speed=1;
+  speedButton.title=speedButton.getAttribute('aria-label');
+  speedButton.onclick=()=>{
+    speed=speed===2 ? 0.5 : speed*2;
+    speedButton.textContent=speed+'×';
+    speedButton.title='Playback speed '+speedButton.textContent;
+    speedButton.setAttribute('aria-label',speedButton.title);
+    audio.seek();
+  };
   const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
   slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
   slider.oninput=()=>{selectedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
@@ -397,5 +407,5 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     paused=value;playedHere=!paused&&document.activeElement===play;wake();updateTime();
     icon('pause',paused?'play':'pause',paused?'Play':'Pause');
   }
-  return {battle,track,pause,update,pilot,voyage:xr};
+  return {battle,track,pause,update,pilot,voyage:xr,get speed(){return speed;}};
 }

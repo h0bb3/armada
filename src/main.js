@@ -125,10 +125,10 @@ async function start(){
     const elapsed=prev?Math.max(0,(now-prev)/1000):0;prev=now;
     const dt=Math.min(.25,elapsed);
     adapt(elapsed);
-    const old=t;
+    const old=t,speed=ui.speed;
     if(!paused){
       if(resumeUntil>now&&audio.status()==='suspended')prev=0;
-      else {resumeUntil=0;t+=dt*dir.speed(t);}
+      else {resumeUntil=0;t+=dt*speed*dir.speed(t);}
     }
     if(t>=w.end)next();
     // Let the finale play out while a worker plans the next encounter.
@@ -148,7 +148,7 @@ async function start(){
     const viewer=xr?listener:eye;
     const flashes=fx.update(t,viewer,fullHeight,low,xr);
     ships.update(t,xr,flashes,viewer,fullHeight,low);
-    if(!paused)audio.update(old,t,viewer,dt,mode,low);
+    if(!paused)audio.update(old,t,viewer,dt,mode,low,speed);
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }

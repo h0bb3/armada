@@ -37,7 +37,7 @@ MONITOR = """(()=>{
 })()"""
 
 PLAY = """async seed=>{
-  const {audio,eye}=armada,m=monitor;
+  const {audio,eye,ui}=armada,m=monitor;
   armada.next(seed);
   armada.frame(0);
   m.maxNodes=m.peak=0;
@@ -47,6 +47,7 @@ PLAY = """async seed=>{
   audio.onlimit=(cue,active,reason)=>{
     if(active!==m.sources.size+(reason==='replaced'?1:0))throw Error('incorrect active voice count');
     if(active<({reserve:88,clock:32,replaced:96,capacity:96})[reason])throw Error('early rejection');
+    if(reason==='reserve'&&cue.kind==='thrust')throw Error('fighter launch lost with slots to spare');
     limits[reason]=(limits[reason]??0)+1;
   };
   let peak=0,latePeak=0;
@@ -54,7 +55,7 @@ PLAY = """async seed=>{
   // voices can decay. The audio clock and ended events are real.
   const end=Number(document.querySelector('#seek').max);
   for(let t=1;t<=end;t++){
-    audio.update(t-1,t,eye,1,'free');
+    audio.update(t-1,t,eye,1,'free',false,ui.speed);
     await new Promise(resolve=>setTimeout(resolve,25));
     if(m.ctx.state!=='running')throw Error(m.ctx.state);
     m.meter.getFloatTimeDomainData(samples);
@@ -69,11 +70,11 @@ PLAY = """async seed=>{
   // ended sources. An off-by-one or a bypass of the pool must fail.
   const normalPeak=m.peak, events=m.started-before;
   const endTime=armada.world.kills.at(-1).die;
-  for(let i=0;i<120;i++)audio.update(endTime-1,endTime,eye,1,'free');
+  for(let i=0;i<120;i++)audio.update(endTime-1,endTime,eye,1,'free',false,ui.speed);
   const saturated=m.sources.size;
   delete audio.onlimit;
-  audio.seek();audio.update(0,0,eye,0,'free');
-  return {seed,peak,latePeak,events,normalPeak,saturated,limits,started:m.started-before,seconds:m.ctx.currentTime-start,
+  audio.seek();audio.update(0,0,eye,0,'free',false,ui.speed);
+  return {seed,speed:ui.speed,peak,latePeak,events,normalPeak,saturated,limits,started:m.started-before,seconds:m.ctx.currentTime-start,
           voices:m.peak,nodes:m.maxNodes};
 }"""
 
@@ -157,9 +158,36 @@ def main():
           audio.seek();audio.update(12,12,eye,0,'free');
         }""")
         drained()
+        # Seek into the same gravity well at each speed. The source must
+        # resume at the same sample, with the same amount of audio left.
+        page.evaluate("""()=>{
+          const {audio,world}=armada,well=world.wells.find(f=>f.weapon);
+          const start=AudioBufferSourceNode.prototype.start;
+          const segments=new WeakMap(),heard=[];
+          AudioBufferSourceNode.prototype.start=function(at,offset,duration){
+            segments.set(this,{offset,duration});
+            return start.call(this,at,offset,duration);
+          };
+          audio.onstart=(cue,src)=>{
+            if(cue.kind==='well'&&cue.field===well)heard.push({...segments.get(src),rate:src.playbackRate.value});
+          };
+          for(const rate of [2,.5,1]){
+            document.querySelector('#speed').click();
+            armada.frame(well.t+.75);
+            const voice=heard.at(-1);
+            if(voice?.rate!==rate||!(voice.offset>0)||voice.offset!==heard[0].offset||voice.duration!==heard[0].duration)
+              throw Error('wrong gravity sample or speed: '+JSON.stringify(heard));
+          }
+          AudioBufferSourceNode.prototype.start=start;
+          delete audio.onstart;
+          audio.seek();
+        }""")
+        drained()
         for i in range(12):
+            page.locator('#speed').click()
             result = page.evaluate(PLAY, ['3-0000', '3-0001', '3-0007'][i] if i < 3 else 'soak-'+str(i))
             print(result, flush=True)
+            assert result['speed'] == (2,.5,1)[i%3]
             assert result['seconds'] > 2 and result['started'] >= 96
             assert result['events'] >= 96 and result['normalPeak'] <= 96
             assert result['saturated'] == 96

@@ -137,14 +137,15 @@ export function soundscape(){
       detuneVal=Math.abs(speed)<230?-100*Math.tanh(speed/95):0;
       v.distance=dist;
     }
+    if(cue.kind==='thrust'){
+      amp*=t<Math.min(cue.unit.die,cue.unit.depart)?1/(1+(dist/92)**2):0;
+    }
     if(cue.track){
       detuneVal=finite(cue.track.cents);
       amp=cue.track.t===t?1/(1+(dist/45)**2):0;
-    }else if(cue.kind==='thrust'){
-      amp*=t<Math.min(cue.unit.die,cue.unit.depart)?1/(1+(dist/92)**2):0;
     }else if(v.impulse){
-      // Cutting from a wide shot to a gun deck must not turn a distant
-      // shot's fading tail into a second, apparently late muzzle report.
+      // A cut to a nearby deck must not turn a distant gun or fighter
+      // launch into a second, apparently late attack.
       if(first)v.initialGain=amp;
       amp=Math.min(amp,v.initialGain*1.35);
     }
@@ -166,7 +167,7 @@ export function soundscape(){
     if(first&&api.onstart)v.pos={x:rel.x,y:rel.y,z:panZ};
   }
 
-  function perform(cue,eye,t,elapsed=0){
+  function perform(cue,eye,t,speed,elapsed=0){
     const {kind,unit:u,e,i}=cue;
     if(cue.part?.dead)return;
     const large=kind==='well'||kind==='implode'||kind==='blast'&&u.rank>=3||kind==='warp'&&u.rank===4;
@@ -180,7 +181,9 @@ export function soundscape(){
       kind==='failure'||kind==='collapse'&&u.rank===4||kind==='blast'||kind==='ram'||u.rank===4&&kind==='warp'||
       big||(!beam&&(e?.featured||e?.system||e?.cover))||e?.kill||e?.kind==='gravity';
     const softCap=lagCount>=2?Math.min(32,SOFT_VOICES):SOFT_VOICES;
-    if(!solo&&voices.size>=softCap){
+    // At 2× a launch can share a frame with a whole salvo. Let it use a
+    // reserved slot without boosting its level or bypassing clock recovery.
+    if(!solo&&voices.size>=softCap&&(kind!=='thrust'||lagCount>=2)){
       api.onlimit?.(cue,voices.size,softCap===SOFT_VOICES?'reserve':'clock');
       return;
     }
@@ -193,9 +196,15 @@ export function soundscape(){
     const pitch=big||kind==='reboot'||kind==='intake'||kind==='well'?1:detail?r.range(.83,1.23):
       kind==='blast'&&u.rank<3?r.range(.88,1.12):r.range(.93,1.08);
     const rate=beam?pitch*duration/seconds:pitch;
-    const offset=elapsed*rate;
-    const length=Math.min(seconds,buffer.duration/rate)-elapsed;
-    if(!(length>.01))return;
+    // The first plate clicks 20 ms into the reboot (arsenal.py). Keep
+    // that lead-in within 20 ms of real time even at half speed.
+    const trim=kind==='reboot' ? .02*Math.max(0,1-speed) : 0;
+    const offset=(elapsed+trim)*rate;
+    // Both the seek offset and start()'s duration are in buffer time.
+    // Only the envelope runs on the real audio clock.
+    const remaining=Math.min(seconds,buffer.duration/rate)-elapsed-trim;
+    if(!(remaining>.01))return;
+    const length=remaining/speed;
 
     const now=ctx.currentTime;
     const startAt=now+LOOKAHEAD;
@@ -228,21 +237,21 @@ export function soundscape(){
       levels.push(pair);
     });
     if(!src){api.onlimit?.(cue,voices.size,'capacity');return;}
-    const impulse=kind==='shot'&&(!beam||e.kind==='lance')||kind==='hit'||kind==='shield'||length<.85;
+    const impulse=kind==='shot'&&(!beam||e.kind==='lance')||kind==='hit'||kind==='shield'||kind==='thrust'||remaining<.85;
     const {gain,env}=pair;
     v={cue,solo,large,chain:chain||big||kind==='blast',detail,impulse,pan,filter,detune:src.detune,gain:gain.gain,
       panVal:0,freqVal:0,gainVal:0,detuneVal:0,lastNow:now};
     position(v,eye,t,now,true);
     live.add(v);
     const amp=level*(detail?r.range(.78,1.16):r.range(.93,1.04));
-    const release=Math.min(length*.36,.16);
+    const release=Math.min(remaining*.36,.16)/speed;
     env.gain.setValueAtTime(0,startAt);
     env.gain.linearRampToValueAtTime(amp,startAt+Math.min(elapsed?.012:.001,length*.25));
     env.gain.setValueAtTime(amp,startAt+length-release);
     env.gain.linearRampToValueAtTime(0,startAt+length);
-    src.playbackRate.value=rate;
+    src.playbackRate.value=rate*speed;
     api.onpath?.(v);
-    src.start(startAt,offset,length*rate);
+    src.start(startAt,offset,remaining*rate);
     api.onstart?.(cue,src,pan,v.pos);
   }
 
@@ -268,14 +277,14 @@ export function soundscape(){
     reset=true;lastDuck=undefined;passes.clear();
     voices?.fade(paused||ctx.state!=='running'?0:.016);live.clear();
   }
-  function update(old,t,eye,dt=t-old,mode,low=false){
+  function update(old,t,eye,dt=t-old,mode,low=false,speed=1){
     if(!enabled||paused||!clips||!world||!events||!Number.isFinite(old)||!Number.isFinite(t))return;
     if(ctx.state!=='running'){wake();return;}
     const now=ctx.currentTime;
     if(!sampleClock(now)&&stalled)return;
     if(t<old){seek();old=t;}
     view.copy(eye.quaternion).invert();
-    passes.update(world,events,eye,t,dt,mode,cue=>perform(cue,eye,t));
+    passes.update(world,events,eye,t,dt,mode,cue=>perform(cue,eye,t,speed));
     for(const v of live)position(v,eye,t,now,false,dt);
     let duck=1;
     for(const f of world.wells){
@@ -309,10 +318,10 @@ export function soundscape(){
     for(let i=eventIndex(events,reset?old-9:old);i<events.length&&events[i].t<=t;i++){
       const cue=events[i];
       if(cue.kind==='fireball'&&cue.i>=fireballCount(low))continue;
-      if(cue.t>old||reset&&cue.t===old)perform(cue,eye,t);
+      if(cue.t>old||reset&&cue.t===old)perform(cue,eye,t,speed);
       else if(reset&&(['intake','crossing','warp','blast','ram','well','implode','failure'].includes(cue.kind)||
         sustained(cue)&&old<sustainEnd(cue)||cue.kind==='shot'&&cue.e.kind==='driver'&&old<cue.e.t+2.4)){
-        perform(cue,eye,t,playbackSeconds(world,cue.t,old));
+        perform(cue,eye,t,speed,playbackSeconds(world,cue.t,old));
       }
     }
     reset=false;

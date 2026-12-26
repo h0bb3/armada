@@ -8,6 +8,8 @@
 
 A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts emerge from hyperspace in orbit and launch 400 fighters in waves. After about three minutes the surviving fleet takes the field and the next system loads. No accounts, tracking, server simulation, model downloads, music files or external runtime dependencies.
 
+Tap **1×** beside the clock to speed up to **2×**. Tap again for **0.5×** and once more to return to normal. You can change speed while paused or playing, in Director or Free flight. The next battle keeps your choice. Shared links open at normal speed.
+
 Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
 To return to the battle you just left, use the button beside **Next battle**, press **P** or go back in the browser. It opens paused where you left it, ready to share.
@@ -211,13 +213,15 @@ after panning. Only the latter determines the 50 ms verdict. Compare the
 scheduled gain targets `targetStart` and `targetMax` and their camera views
 to see how a camera cut changes the level. Use `--window 15,17.7` for three
 passes over the Arcturus launch or `--seed 3-0010 --window 55.2,59.5` for
-the collision. All three passes run before the check reports any failure.
+the collision. Add `--speed 0.5` or `--speed 2` to test the other playback
+speeds. All three passes run before the check reports any failure.
 
 ```sh
 python tools/sound_sync.py
 ```
 
-The audio soak test runs 12 accelerated battles in Chrome. It checks the
+The audio soak test seeks into a gravity well at all three speeds and
+runs 12 accelerated battles in Chrome, cycling speeds between battles. It checks the
 live output near each finale, late opt-in, battle transitions, pause, mute
 and recovery from an interrupted audio clock. An extra burst after each
 battle exercises the 96-voice limit and node cleanup.

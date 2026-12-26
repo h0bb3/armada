@@ -106,6 +106,8 @@ def check_links(browser, url, errors):
     assert first['seed']=='arcturus' and first['t']==22.4 and first['paused']
     assert first['audio']=='off' and first['mode'] not in ('free','xr')
     assert p.locator('#clock').text_content()=='0:22.4'
+    p.get_by_role('button',name='Playback speed 1×').tap()
+    p.get_by_role('button',name='Playback speed 2×').tap()
     p.get_by_role('button',name='Copy link to this moment').tap()
     p.wait_for_function('!!window.shared')
     assert p.evaluate('window.shared')==moment
@@ -125,12 +127,55 @@ def check_links(browser, url, errors):
         p.screenshot(path=f'review/moment-{width}.png')
     p.close()
 
+def check_speed(p,touch):
+    """Measure battle time between real frames, including the director's own slow motion."""
+    press=lambda button:button.tap() if touch else button.click()
+    speed=p.locator('#speed')
+    def layout():
+        return [p.locator(s).bounding_box() for s in ('footer','#seek','#speed','#clock','#shareTime')]
+    def cycle(rate):
+        fixed=layout()
+        press(speed)
+        assert speed.text_content()==f'{rate}×'
+        assert speed.get_attribute('aria-label')==f'Playback speed {rate}×'
+        assert layout()==fixed
+    assert speed.text_content()=='1×'
+    for rate in (2,0.5,1):
+        cycle(rate)
+        assert stats(p)['paused'] and stats(p)['t']==22.4 and stats(p)['audio']=='off'
+    press(p.locator('#pause'))
+    p.wait_for_function('armada.stats.t>22.4')
+    for rate in (2,0.5,1):
+        if rate==0.5:press(p.locator('#free'))
+        if rate==1:press(p.locator('#director'))
+        cycle(rate)
+        if rate==0.5:
+            p.locator('#seek').evaluate("""s=>{
+              s.value=armada.world.kills.find(u=>u.rank>=3).die+.5;
+              s.dispatchEvent(new Event('input'));
+            }""")
+        samples=p.evaluate("""async()=>{
+          const frame=()=>new Promise(requestAnimationFrame),a=armada,ratios=[];
+          let last=await frame(),t=a.stats.t;
+          for(let i=0;i<5;i++){
+            const now=await frame(),dt=Math.min(.25,(now-last)/1000);
+            if(dt>0)ratios.push((a.stats.t-t)/(dt*a.director.speed(t)));
+            last=now;t=a.stats.t;
+          }
+          return ratios;
+        }""")
+        assert samples and all(abs(r-rate)<1e-6 for r in samples), (rate,samples)
+        assert (stats(p)['mode']=='free')==(rate==0.5)
+    press(p.locator('#pause'))
+    p.wait_for_function('armada.stats.paused')
+
 def check_scrubbing(browser, url, errors):
     for locale in ('sv-SE','en-GB'):
         for touch, sizes in [(True,[(390,844),(320,667),(844,390)]),(False,[(1440,900)])]:
             p=browser.new_page(locale=locale,has_touch=touch,is_mobile=touch)
             p.set_viewport_size(dict(zip(('width','height'),sizes[0])))
             inspect(p,url+'?bench&seed=arcturus&t=22.4',errors)
+            check_speed(p,touch)
             cdp=p.context.new_cdp_session(p)
             bar=p.locator('#seek')
             def footer():
@@ -175,6 +220,8 @@ def check_moment(browser, url, errors):
     assert p.locator('#shareTime').is_hidden()
     p.locator('#pause').click()
     p.locator('#free').click()
+    p.locator('#speed').press('Enter')
+    assert p.locator('#speed').text_content()=='2×'
     p.evaluate('armada.frame(22.4)')
     assert stats(p)['paused'] and stats(p)['mode']=='free'
     p.get_by_role('button',name='Copy link to this moment').click()
@@ -190,6 +237,7 @@ def check_moment(browser, url, errors):
     tab.locator('#splash').wait_for(state='hidden')
     assert tab.url==link and tab.title()==p.title() and tab.evaluate('!window.armada')
     assert tab.locator('#director').get_attribute('aria-pressed')=='true'
+    assert tab.locator('#speed').text_content()=='1×'
     assert tab.locator('#pause').get_attribute('aria-label')=='Play'
     assert tab.locator('#sound').get_attribute('aria-pressed')=='false' and not audio
     assert tab.locator('#clock').text_content()=='0:22.4'

@@ -54,9 +54,10 @@ h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-
 .switch button[aria-pressed=true]{color:#091322;background:#eef5fb}
 #next,#previous{height:48px}
 #previous{width:48px;padding:0}
-.scrub{gap:12px;width:100%;height:26px}
+.scrub{gap:9px;width:100%;height:26px}
 #pause{margin-left:-11px;height:32px;min-width:32px;padding:0 8px}
 #pause svg{width:16px;height:16px}
+#speed{flex:0 0 46px;min-width:0;height:32px;padding:0;font-size:.8125rem;font-weight:600}
 input[type=range]{accent-color:#e4f3ff}
 #seek{flex:1;appearance:none;background:transparent;min-width:40px;height:24px;margin:0;border:0}
 #seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,#f3f8ff var(--elapsed,0%),#ebf3ff45 var(--elapsed,0%))}
@@ -119,10 +120,17 @@ dialog input{width:53%}
   footer{padding-bottom:max(12px,env(safe-area-inset-bottom));row-gap:13px}
   #location{width:100%}.names{margin-top:4px;font-size:.75rem}
   #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
-  .scrub{gap:6px}#toast{bottom:34%}
+  .scrub{gap:4px}#speed{flex-basis:40px}#toast{bottom:34%}
   #shareTime{min-width:36px;padding:0}
   #shareTime span{display:none}
   #hits ol button{font-size:.8125rem;column-gap:8px}
+}
+@media(max-width:360px){
+  .scrub{gap:3px}
+  #pause{margin-left:-13px;padding:0}
+  #speed{flex-basis:36px}
+  time{font-size:.75rem}
+  #shareTime{min-width:30px;margin-right:-12px}
 }
 @media(orientation:portrait){
   /* Clear the 106px control stack and the hint's 12px entrance motion. */
