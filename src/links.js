@@ -22,12 +22,13 @@ export function leftAt(time,end=timeEnd){
   return linkTenths(Math.min(time,end-2.2),end)/10;
 }
 
-// Where each battle was left, for as long as the tab is open. Only the
-// current address can be changed, and one can be returned to and left again.
+// Visiting a seed again from Battles creates another history entry with
+// its own time. Only the current address can be changed when navigating.
 // An embedded page may lack storage: then the address has to do.
-export function keepMoment(seed,time){try{sessionStorage.setItem('armada '+seed,time);}catch{}}
-export function keptMoment(seed){
-  try{return readTime(new URLSearchParams({t:sessionStorage.getItem('armada '+seed)}));}catch{return null;}
+const momentKey=(place,seed)=>'armada.moment.'+place+' '+seed;
+export function keepMoment(place,seed,time){try{sessionStorage.setItem(momentKey(place,seed),time);}catch{}}
+export function keptMoment(place,seed){
+  try{return readTime(new URLSearchParams({t:sessionStorage.getItem(momentKey(place,seed))}));}catch{return null;}
 }
 
 export function battleLink(href,seed,time,end){

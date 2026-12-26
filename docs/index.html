@@ -136,10 +136,10 @@ dialog input{width:53%}
 @media(min-width:760px){dialog{max-width:720px}dl{display:grid;grid-template-columns:1fr 1fr;column-gap:38px}#remaining,#hits{width:calc(50% - 19px)}#hits .head{margin-top:-11px}}
 #roster{width:790px;max-width:94vw;max-height:min(86dvh,780px);padding:24px 26px 16px;overflow:hidden;font-variant-numeric:tabular-nums}
 #roster[open]{display:flex;flex-direction:column}
-.rosterHead,.fleetSwitch,#roster h3,.summary{display:flex;align-items:center}
-.rosterHead{gap:16px}
-.rosterHead time{font-size:.92rem;color:#bacbdf;font-kerning:none;text-align:left}
-#closeShips{margin:-6px -9px -6px auto}
+.dialogHead,.fleetSwitch,#roster h3,.summary{display:flex;align-items:center}
+.dialogHead{gap:16px}
+.dialogHead time{font-size:.92rem;color:#bacbdf;font-kerning:none;text-align:left}
+.dialogHead button{margin:-6px -9px -6px auto}
 #rosterHint{margin:5px 0 18px;font-size:.90625rem}
 .fleets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;min-height:0}
 .fleets section{display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -178,6 +178,65 @@ dialog input{width:53%}
   #rosterHint{margin:2px 0 8px}
   .summary{padding-block:5px}
 }
+#battles{width:748px;max-width:94vw;padding:0;overflow:hidden}
+#battles[open]{display:flex;flex-direction:column}
+#battles .dialogHead{padding:22px 26px 0}
+.battleChoices{display:grid;grid-template-columns:1.04fr 1fr;gap:36px;padding:22px 26px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b4d7ff50 transparent}
+.newBattle{display:flex;flex-direction:column;gap:22px;min-width:0}
+#battles h3,#battles label{margin:0 0 9px;color:#becde0;font-size:.8125rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+#featured,#recent{margin-inline:-8px}
+#featured button,#recent button{width:100%;border:0;border-radius:10px;padding:4px 8px;text-align:left;justify-content:space-between}
+#featured button{display:grid;height:54px;grid-template-columns:auto 1fr;gap:1px 5px;align-content:center}
+#featured button+button,#recent button+button{position:relative}
+#featured button+button::before,#recent button+button::before{content:"";position:absolute;inset:0 8px auto;border-top:1px solid #d5e7ff16}
+#battles bdi{font:.78125rem/1.35 ui-monospace,monospace;color:#acbdd2;overflow:hidden;text-overflow:ellipsis}
+.pair,.pair span{display:flex;align-items:center}
+.pair{grid-area:1/2/3/3;justify-self:end;gap:7px;color:#96a9c1;font-size:.8125rem}
+.pair span{gap:4px;color:#dde8f4}
+.pair svg{width:15px;height:15px;stroke:none}
+.family0 svg{fill:#8bcaff}.family1 svg{fill:#ffa575}.family2 svg{fill:#c5a6ff}
+#matchups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#matchups button{padding-inline:4px;font-size:.84375rem}
+#customBattle>div{display:flex;gap:9px}
+#seed{flex:1;min-width:0;user-select:text;cursor:text;border-radius:12px;border:1px solid var(--edge);background:#02081499;padding:0 12px}
+#seed::placeholder{color:#8e9fb7}
+#launch{padding-inline:16px;background:#eef5fb;color:#091322;gap:6px}
+#launch svg{width:16px;height:16px}
+#launch:disabled{opacity:.52;cursor:default}
+#launch:hover:enabled{background:#b4e6ff}
+#recent button{height:40px}
+#recent [aria-current]{background:#b4d7ff17}
+#recent [aria-current] span::after{content:"Current";margin-left:9px;color:#94defd;font-size:.75rem}
+@media(max-width:759px){
+  #battles{max-width:min(94vw,440px)}
+  #battles .dialogHead{padding:16px 16px 0}
+  .battleChoices{grid-template-columns:minmax(0,1fr);gap:16px;padding:14px 16px}
+  .newBattle{gap:16px}
+  #battles h3,#battles label{margin-bottom:6px;font-size:.75rem}
+  #featured button{height:48px}
+  #matchups button{font-size:.8125rem}
+  .pair{gap:5px}
+}
+@media(max-width:350px){
+  #matchups button,.pair{font-size:.75rem}
+  .pair svg{width:12px}
+}
+@media(max-height:700px) and (max-width:759px){
+  #battles{max-height:96dvh}
+  #featured button{height:44px}
+  .battleChoices,.newBattle{gap:12px}
+}
+@media(max-height:520px){
+  #battles{max-height:96dvh}
+  #battles .dialogHead{padding-top:12px}
+  #battles h2{font-size:1.25rem}
+  .battleChoices{padding-block:10px}
+  #battles h3,#battles label{margin-bottom:5px;font-size:.75rem}
+  .newBattle{gap:10px}
+  #featured button{height:46px}
+  #matchups button,#launch{height:38px}
+  #recent button{height:34px}
+}
 :root{--flight-base:calc(178px + env(safe-area-inset-bottom))}
 #stick,.rise{position:absolute;bottom:var(--flight-base);pointer-events:auto;touch-action:none}
 #stick{width:104px;height:104px;border:1px solid #fff6;background:#10253766;border-radius:50%;left:18px;display:grid;place-items:center}
@@ -186,7 +245,7 @@ dialog input{width:53%}
 .rise button{height:48px;width:48px}
 @media(max-width:800px){
   .brand{gap:9px;font-size:.875rem;letter-spacing:.31em}.brand svg{width:30px}
-  .tools{gap:2px}.tools button{min-width:38px;padding-inline:8px}#sound{padding-inline:11px}
+  .tools{gap:2px}.tools button,#xr{min-width:38px;padding-inline:8px}#sound{padding-inline:11px}
   #next span{display:none}#next{width:48px;padding:0}#modes{gap:9px}
   .switch button{padding-inline:12px}footer{row-gap:11px}
 }
@@ -206,8 +265,15 @@ dialog input{width:53%}
   #duration::before{content:"/"}
   #hits ol button{font-size:.8125rem;column-gap:8px}
 }
-@media(max-width:470px){#sound span{display:none}#sound{padding-inline:8px}#ships{font-size:.8125rem;gap:6px}}
-@media(max-width:390px){.tools:has(#xr:not([hidden])) #ships svg{display:none}}
+@media(max-width:570px){
+  #sound span{display:none}#sound{padding-inline:8px}
+  #ships,#openBattles{font-size:.8125rem;gap:6px}
+}
+@media(max-width:480px){header:has(#xr:not([hidden])) .brand{font-size:0;gap:0}}
+@media(max-width:440px){header .brand{font-size:0;gap:0}}
+@media(max-width:400px){#ships,#openBattles{padding-inline:6px;gap:4px}}
+@media(max-width:389px){header:has(#xr:not([hidden])){padding-inline:14px}}
+@media(max-width:345px){#ships svg,#openBattles svg{display:none}}
 @media(max-width:360px){
   .scrub{gap:3px}
   #pause{margin-left:-13px;padding:0}
@@ -255,6 +321,7 @@ dialog input{width:53%}
   <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
   <div class="tools">
     <button id="xr" hidden>VR</button>
+    <button id="openBattles" class="pill" data-icon="battles" aria-haspopup="dialog" aria-controls="battles"><span>Battles</span></button>
     <button id="ships" class="pill" data-icon="ships" aria-haspopup="dialog" aria-controls="roster"><span>Ships</span></button>
     <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
     <button id="help" data-icon="help" aria-label="Controls and audio"></button>
@@ -295,8 +362,37 @@ dialog input{width:53%}
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <aside id="toast" role="status"></aside>
+<dialog id="battles" aria-labelledby="battlesTitle">
+  <div class="dialogHead">
+    <h2 id="battlesTitle">Battles</h2>
+    <button id="closeBattles" aria-label="Close" data-icon="close"></button>
+  </div>
+  <div class="battleChoices">
+    <section aria-labelledby="featuredTitle">
+      <h3 id="featuredTitle">Featured battles</h3>
+      <div id="featured"></div>
+    </section>
+    <div class="newBattle">
+      <section aria-labelledby="matchupTitle">
+        <h3 id="matchupTitle">Fleet matchup</h3>
+        <div id="matchups"></div>
+      </section>
+      <form id="customBattle">
+        <label for="seed">Custom seed</label>
+        <div>
+          <input id="seed" type="text" maxlength="64" required placeholder="e.g. 5-0001" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+          <button id="launch" data-icon="play" disabled><span>Launch</span></button>
+        </div>
+      </form>
+      <section aria-labelledby="recentTitle">
+        <h3 id="recentTitle">Recent</h3>
+        <div id="recent"></div>
+      </section>
+    </div>
+  </div>
+</dialog>
 <dialog id="roster" aria-labelledby="rosterTitle" aria-describedby="rosterHint">
-  <div class="rosterHead">
+  <div class="dialogHead">
     <h2 id="rosterTitle">Ships</h2>
     <time></time>
     <button id="closeShips" aria-label="Close" data-icon="close"></button>
@@ -324,5 +420,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=ba61044f8c45"></script>
+<script type="module" src="./armada.js?v=bcaf5ec84f9a"></script>
 </body></html>

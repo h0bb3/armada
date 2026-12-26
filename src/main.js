@@ -81,7 +81,7 @@ async function start(){
     if(w&&!returning){
       url.searchParams.set('seed',w.seed);url.searchParams.set('t',leftAt(t,w.end));
       history.replaceState({place},'',url);
-      keepMoment(w.seed,leftAt(t,w.end));
+      keepMoment(place,w.seed,leftAt(t,w.end));
     }
     url.searchParams.set('seed',seed);
     if(at===null)url.searchParams.delete('t');
@@ -181,9 +181,9 @@ async function start(){
     if(state.place===place){if(backing)history.back();return;}
     backing=false;
     const params=new URLSearchParams(location.search),seed=readSeed(params);
-    keepMoment(w.seed,leftAt(t,w.end));
+    keepMoment(place,w.seed,leftAt(t,w.end));
     place=state.place;
-    next(seed,keptMoment(seed)??readTime(params),true);
+    next(seed,keptMoment(place,seed)??readTime(params),true);
   });
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||paused);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});

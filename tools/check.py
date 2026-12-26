@@ -480,6 +480,95 @@ def check_return(browser,url,errors,sizes=((1440,900),(390,844),(360,640),(844,3
             assert p.evaluate('document.activeElement.id')=='next'
         ctx.close()
 
+def check_battles(browser,url,errors):
+    """Choose a battle with touch or mouse and return to the exact visit."""
+    for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
+        touch=width<600
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch,
+                           permissions=['clipboard-read','clipboard-write'])
+        audio=audio_contexts(p)
+        inspect(p,url+'?test&seed=arcturus&t=41.5',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        opener=p.get_by_role('button',name='Battles',exact=True)
+        dialog=p.get_by_role('dialog',name='Battles',exact=True)
+        custom=dialog.get_by_role('textbox',name='Custom seed')
+        recent=p.locator('#recent bdi')
+        def opened():
+            press(opener)
+            assert dialog.is_visible() and p.locator('#featured button').first.evaluate('b=>b===document.activeElement')
+        def started():
+            p.evaluate('armada.frame(0)')
+            data=stats(p)
+            assert dialog.is_hidden() and not data['paused'] and data['mode']!='free'
+            assert p.evaluate("!new URL(location.href).searchParams.has('t') && armada.world.seed===new URL(location.href).searchParams.get('seed')")
+            assert p.locator('#markers .hit').count()==p.evaluate('armada.world.highlights.filter(h=>h.hit).length')
+            assert not audio
+            return data['seed']
+
+        press(p.locator('#free'))
+        for w,h in ([(360,640),(844,390),(390,844)] if touch else [(width,height)]):
+            p.set_viewport_size(dict(width=w,height=h))
+            for vr in (False,True):
+                p.locator('#xr').evaluate('(e,vr)=>e.hidden=!vr',vr)
+                assert p.evaluate("""()=>{
+                    let edge=0;
+                    return [...document.querySelectorAll('.brand,.tools button')].every(e=>{
+                      const r=e.getBoundingClientRect();
+                      if(!r.width)return true;
+                      const fits=r.left>=edge&&r.right<=innerWidth&&e.scrollWidth<=e.clientWidth+1;
+                      edge=r.right;return fits;
+                    });
+                }"""),(w,vr)
+            opened()
+            assert dialog.evaluate("""d=>{
+                const r=d.getBoundingClientRect(),list=d.querySelector('.battleChoices');
+                return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
+                  list.scrollWidth<=list.clientWidth+1&&[...d.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1);
+            }"""),w
+            p.keyboard.press('Escape')
+            assert dialog.is_hidden() and p.locator('#free').get_attribute('aria-pressed')=='true'
+        opened()
+        assert p.locator('#featured bdi').all_text_contents()==['arcturus','vesper','kepler','vega','rhea','4-0005']
+        custom.press_sequentially('mn phw?')
+        assert dialog.is_visible() and p.evaluate('armada.world.seed')=='arcturus' and not audio
+        p.mouse.click(2,2)
+        assert dialog.is_hidden()
+        opened()
+        glass=p.locator('#featured button').filter(has_text='4-0005')
+        assert glass.locator('.pair').inner_text().split()==['Glass','vs','Kinetic']
+        press(glass)
+        assert started()=='4-0005' and p.locator('#sector').inner_text()=='Nysa Veil'
+        opened()
+        press(dialog.get_by_role('button',name='Kinetic vs Glass'))
+        seed=started()
+        assert seed.startswith('4-') and p.evaluate('armada.world.fleets.map(f=>f.family).sort()')==[0,2]
+        p.evaluate('armada.frame(33.7)')
+        opened()
+        assert recent.all_text_contents()==[seed,'4-0005','arcturus']
+        custom.fill('   ')
+        assert p.locator('#launch').is_disabled()
+        word='5-0001' if touch else 'A + Ö & #? 🪐'
+        custom.fill(word)
+        if touch:press(dialog.get_by_role('button',name='Launch'))
+        else:custom.press('Enter')
+        assert started()==word
+        press(p.locator('#share'))
+        p.locator('#toast.show').filter(has_text='Battle link copied').wait_for()
+        assert p.evaluate("async()=>new URL(await navigator.clipboard.readText()).searchParams.get('seed')")==word
+        press(p.locator('#ships'))
+        assert p.locator('#roster').is_visible()
+        p.keyboard.press('Escape')
+        opened()
+        assert recent.all_text_contents()==[word,seed,'4-0005']
+        press(p.locator('#recent button').nth(1))
+        assert started()==seed
+        p.evaluate('armada.frame(7.5)')
+        for expected,clock in [(word,'0:00.0'),(seed,'0:33.7')]:
+            press(p.locator('#previous'))
+            p.wait_for_function('s=>armada.world.seed===s',arg=expected)
+            assert p.locator('#clock').text_content()==clock and p.locator('#pause').get_attribute('aria-label')=='Play'
+        p.close()
+
 def check_history(browser,url,errors):
     """The moment follows each battle, however it is left and found again."""
     p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True);watch(p,errors);p.set_default_timeout(20000)
@@ -1068,6 +1157,7 @@ def main():
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
         check_return(browser,args.url,errors)
+        check_battles(browser,args.url,errors)
         check_history(browser,args.url,errors)
         check_fleet_counts(browser,args.url,errors)
         check_ships(browser,args.url,errors)

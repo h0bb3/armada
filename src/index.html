@@ -25,6 +25,7 @@
   <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
   <div class="tools">
     <button id="xr" hidden>VR</button>
+    <button id="openBattles" class="pill" data-icon="battles" aria-haspopup="dialog" aria-controls="battles"><span>Battles</span></button>
     <button id="ships" class="pill" data-icon="ships" aria-haspopup="dialog" aria-controls="roster"><span>Ships</span></button>
     <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
     <button id="help" data-icon="help" aria-label="Controls and audio"></button>
@@ -65,8 +66,37 @@
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <aside id="toast" role="status"></aside>
+<dialog id="battles" aria-labelledby="battlesTitle">
+  <div class="dialogHead">
+    <h2 id="battlesTitle">Battles</h2>
+    <button id="closeBattles" aria-label="Close" data-icon="close"></button>
+  </div>
+  <div class="battleChoices">
+    <section aria-labelledby="featuredTitle">
+      <h3 id="featuredTitle">Featured battles</h3>
+      <div id="featured"></div>
+    </section>
+    <div class="newBattle">
+      <section aria-labelledby="matchupTitle">
+        <h3 id="matchupTitle">Fleet matchup</h3>
+        <div id="matchups"></div>
+      </section>
+      <form id="customBattle">
+        <label for="seed">Custom seed</label>
+        <div>
+          <input id="seed" type="text" maxlength="64" required placeholder="e.g. 5-0001" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+          <button id="launch" data-icon="play" disabled><span>Launch</span></button>
+        </div>
+      </form>
+      <section aria-labelledby="recentTitle">
+        <h3 id="recentTitle">Recent</h3>
+        <div id="recent"></div>
+      </section>
+    </div>
+  </div>
+</dialog>
 <dialog id="roster" aria-labelledby="rosterTitle" aria-describedby="rosterHint">
-  <div class="rosterHead">
+  <div class="dialogHead">
     <h2 id="rosterTitle">Ships</h2>
     <time></time>
     <button id="closeShips" aria-label="Close" data-icon="close"></button>

@@ -45,10 +45,18 @@ export function stylePair(seed){
   const turn=c()<.5,light=c.pick(glass);
   return {pair:turn?[pair[1],pair[0]]:pair,light};
 }
-// New battles let wreckage collide. Those behind
-// ?look=classic do not.
+function randomSeed(prefix){
+  return prefix+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
+}
 export function nextSeed(crumbling=true){
-  return (crumbling?'5-':'3-')+Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,'0')).join('');
+  return randomSeed(crumbling?'5-':'3-');
+}
+// Match either orientation. Only the seed travels in the shared link.
+export function matchupSeed(pair){
+  for(;;){
+    const seed=randomSeed('4-');
+    if(!pair||stylePair(seed).pair.every(family=>pair.includes(family)))return seed;
+  }
 }
 export const timeEnd = 172; // the longest battle; each one stops at its own w.end
 export const finale = 157;
@@ -83,12 +91,19 @@ export function warpOffset(u,t){
   const left=clamp((u.arrive-t)/warpDuration,0,1);
   return -(left**3)*(1150+u.length*2);
 }
-export function makeWorld(seed) {
-  const r = random(seed), formation=random(seed+'/layout'), sc=random(seed+'/scenario');
+// The picker needs the system name and fleet order without simulating a
+// battle. Keep the same five draws from the world's stream, even for Glass.
+export function battleInfo(seed,r=random(seed)){
   const catalog=random(seed+'/names'),inner=r.pick(sectors);
   const name=(catalog()<.34?inner:catalog.pick(outerSectors))+' '+r.pick(regions);
   const first = r.pick(houses);
   const winner = r()<.5?0:1, family = r()<.5?1:0;
+  const styled=stylePair(seed);
+  return {name,first,winner,pair:styled?.pair??[family,1-family],light:styled?.light};
+}
+export function makeWorld(seed) {
+  const r = random(seed), formation=random(seed+'/layout'), sc=random(seed+'/scenario');
+  const {name,first,winner,pair,light}=battleInfo(seed,r);
   const tempo = sc.pick(['ambush','escalation','siege','melee']);
   const cfg = {
     ambush:{first:[5.4,8.2],end:[139,149],warp:[[.75,1.85],[2.3,4.3]],bias:.74,winLoss:[.42,.60]},
@@ -107,16 +122,12 @@ export function makeWorld(seed) {
   const arrivals=['echelon','simultaneous','flanking'];
   const fleets = [0,1].map(side=>({
     side, sign:1-side*2, name:side?r.pick(houses.filter(h=>h!==first)):first,
-    light:r.pick(side?hot:cold), family:family^side, sweep:r.range(.65,1.3),
+    light:r.pick(side?hot:cold), family:pair[side], sweep:r.range(.65,1.3),
     arm:r.range(.82,1.14), fin:r.range(.85,1.35),
     plan:sc.pick(plans), arrival:sc.pick(arrivals),
     ships:[], wings:[], squadrons:[]
   }));
-  const styled=stylePair(seed);
-  if(styled)for(const f of fleets){
-    f.family=styled.pair[f.side];
-    if(f.family===2)f.light=styled.light;
-  }
+  for(const f of fleets)if(f.family===2)f.light=light;
   const world = {seed,name,fleets,winner,tempo,firstShot:worldFirst,finale:worldFinale,
     departBase,end,ships:[],fighters:[],kills:[]};
   world.shards=fragments(seed);

@@ -2,6 +2,7 @@ import {clamp,vec,finale,smoothstep} from './world.js';
 import {battleLink,linkTenths} from './links.js';
 import {battleMarkers,placeMarkers,zones} from './timeline.js';
 import {insignia,roster,shipLabel} from './roster.js';
+import {battlePicker} from './battles.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
 import {integrity} from './tactics.js';
@@ -13,6 +14,7 @@ const paths={
   reduce:'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 0 1 6 0c0 2-3 2.4-3 4.5 M12 17v.1',
   ships:'M12 2 8 11l4-2 4 2z M5 11 1 21l4-2 4 2z M19 11l-4 10 4-2 4 2z',
+  battles:'M3 3l4 1 12 12-3 3L4 7z M14 20l6-6m-2 4 3 3 M14 8l3-4 4-1-1 4-4 3 M8 14l-3 3m5-1-3 3m-3-5 6 6m-4-2-3 3',
   close:'M6 6l12 12M6 18 18 6',
   camera:'M4 6h10q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 10l6-3v10l-6-3',
   flight:'M12 2 2 21l10-5 10 5Z M12 16V9',
@@ -35,7 +37,8 @@ const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle}){
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   const ships=$('roster'),list=roster(ships,follow,time=>clockText(linkTenths(time,w.end)));
-  const inDialog=()=>guide.open||ships.open;
+  const battles=$('battles'),picker=battlePicker(battles,seed=>{play.focus();next(seed);});
+  const dialogs=[guide,ships,battles],inDialog=()=>dialogs.find(d=>d.open);
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   let marks=[],selected,startedFrom,returnFocus;
@@ -139,6 +142,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   }
   $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
+  $('openBattles').onclick=()=>{
+    if(scrub||xr.session)return;
+    pilot.clear();
+    picker.open();
+  };
   $('ships').onclick=()=>{
     if(scrub||xr.session)return;
     pilot.clear();
@@ -159,7 +167,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     const m=upcomingHit();
     if(paused&&m)jumpTo(m);
   };
-  for(const dialog of [guide,ships]){
+  for(const dialog of dialogs){
     dialog.addEventListener('click',e=>{
       const b=dialog.getBoundingClientRect();
       if(e.target===dialog&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))dialog.close();
@@ -314,8 +322,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(e.detail>0&&button&&button===document.activeElement)button.blur();
   });
   window.addEventListener('keydown',e=>{
-    if(inDialog()){
-      if(e.key==='Escape'||e.code==='Escape'){e.preventDefault();(ships.open?ships:guide).close();}
+    const dialog=inDialog();
+    if(dialog){
+      if(e.key==='Escape'||e.code==='Escape'){e.preventDefault();dialog.close();}
       return;
     }
     if(e.metaKey||e.altKey||e.ctrlKey)return;
@@ -382,6 +391,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(immersive){xr.track(dt,t);return false;}
     pilot.time(t);if(!inDialog())pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
+    if(battles.open)return false;
     pilot.fly(dt);
     if(pilot.ship){home.hidden=true;return false;}
     bearing.copy(center).sub(eye.position).applyQuaternion(homeRotation.copy(eye.quaternion).invert());
@@ -505,6 +515,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // What it says about a paused battle is about the one that is gone.
     if(!$('pausedInfo').hidden)guide.close();
     if(ships.open)ships.close();
+    picker.visit(world.seed);
     w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     $('duration').textContent=minutes(Math.floor(w.end));
     listMarkers();
