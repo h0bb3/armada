@@ -1,4 +1,4 @@
-import {ranks,rankOf,progress,sizeAt,tougher} from './career.js';
+import {ranks,rankOf,progress,sizeAt,tougher,summary} from './career.js';
 import {icon,star} from './icons.js';
 import {vessel} from './vessels.js';
 
@@ -35,3 +35,56 @@ export const tour=(t,cards)=>{
   const best=Object.entries(t.score).sort((a,b)=>b[1]-a[1])[0];
   return `<div class="tour">${[[t.fights,t.fights>1?'battles':'battle'],[t.kills,'ships destroyed'],[t.fallen,t.fallen===1?'ship lost':'ships lost']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>${best?`<p>Best weapon: ${cards[best[0]].name}${cards[best[0]].type==='ship'?' guns':''}</p>`:''}`;
 };
+
+export function recordsSheet(g,cards){
+  const s=summary(g),dash='—',slots=cards.flagship.slots+s.extraSlots,any=s.fights>0;
+  const stats=[
+    ['Battles',any?s.fights:dash,''],
+    ['Victories',any?s.wins:dash,s.winRate!==null?`${s.winRate}% win rate`:''],
+    ['Ships destroyed',any?s.kills:dash,''],
+    ['Sectors cleared',any||s.sectorsCleared?s.sectorsCleared:dash,''],
+    ['Win streak',any?s.streak:dash,''],
+    ['Best streak',any?s.bestStreak:dash,''],
+    ['Fastest win',s.fastest!==null?`${s.fastest.toFixed(1)} s`:dash,''],
+    ['Hardest hit',s.hardest!==null?s.hardest:dash,'']
+  ];
+  const dmg=s.sector.scores.filter(([k])=>cards[k]);
+  const total=dmg.reduce((n,[,v])=>n+v,0),peak=dmg[0]?.[1]??1;
+  const label=k=>cards[k].type==='ship'?`${cards[k].name} guns`:cards[k].name;
+  const pic=k=>icon(cards[k].type==='module'?k:k==='fighters'?'craft':k==='bombers'?'bomber':'gun');
+  const secAny=s.sector.fights>0;
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="records-title">
+    <div class="top">
+      <button class="back round" aria-label="Back to menu">${icon('back')}</button>
+      <h2 id="records-title">Records</h2>
+      <span class="xp-total">${s.xp} XP</span>
+      <button class="x round" aria-label="Close">${icon('close')}</button>
+    </div>
+    <div class="pages">
+      <section class="rec-block">
+        <h3>Rank &amp; progression</h3>
+        ${rankLine(s.xp)}
+        <p class="rec-perk"><span>${icon('heart')}Flagship hull <b>+${s.hullBonus}%</b></span><span>${icon('gem')}Flagship slots <b>${slots}</b></span></p>
+        <ol class="ladder">${s.ladder.map(r=>`<li class="${r.current?'now':r.reached?'had':'locked'}${r.slot?' slot-rank':''}"${r.current?' aria-current="step"':''}>
+          ${badge(r.i)}<div><b>${r.name}</b><span class="meta"><small>${r.at} XP${r.i?`<span class="hull-step"> · +${r.hull}%</span>`:''}</small>${r.slot?`<em class="slot-tag">${icon('gem')}+1 slot</em>`:''}</span></div>
+        </li>`).join('')}</ol>
+      </section>
+      <section class="rec-block">
+        <h3>Lifetime records</h3>
+        <dl class="stat-grid">${stats.map(([k,v,sub])=>`<div data-stat="${k.toLowerCase().replace(/\s+/g,'-')}"><dt>${k}</dt><dd><b${v===dash?' class="dash"':''}>${v}</b>${sub?`<small>${sub}</small>`:''}</dd></div>`).join('')}</dl>
+      </section>
+      <section class="rec-block" style="--hue:${s.sector.hue}">
+        <div class="sec-head"><h3>Current sector</h3><span class="sec-name">${s.sector.title}</span></div>
+        <div class="sec-stats">${[
+          [secAny?s.sector.fights:dash,s.sector.fights===1?'battle':'battles'],
+          [secAny?s.sector.kills:dash,'ships destroyed'],
+          [secAny?s.sector.fallen:dash,s.sector.fallen===1?'ship lost':'ships lost']
+        ].map(([n,t])=>`<span><b${n===dash?' class="dash"':''}>${n}</b>${t}</span>`).join('')}</div>
+        ${dmg.length?`<h4>Damage dealt</h4><ol class="dmg-list">${dmg.map(([k,v],i)=>`<li data-kind="${k}" class="${i===0?'top-dmg':''}">
+          <div class="dmg-row"><span class="dmg-who">${pic(k)}<b>${label(k)}</b></span><span class="dmg-val"><b>${v}</b><small>${Math.round(100*v/total)}%</small></span></div>
+          <div class="dmg-bar"><i style="width:${(100*v/peak).toFixed(1)}%"></i></div>
+        </li>`).join('')}</ol>`:`<p class="rec-empty">${secAny?'No damage recorded in this sector yet.':'No battles fought in this sector yet.'}</p>`}
+      </section>
+    </div>
+  </div>`;
+}

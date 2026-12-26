@@ -5,7 +5,7 @@ import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
 import {vessel} from './vessels.js';
 import {sector,sectorOf,ranks,rankOf,progress,fame,log} from './career.js';
-import {promotion,rankLine,records,tour} from './journey.js';
+import {promotion,rankLine,records,recordsSheet,tour} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
@@ -1091,7 +1091,7 @@ function opened(){
 }
 addEventListener('keydown',e=>{
   const el=$('#sheet');if(el.hidden||e.key!=='Tab'&&e.key!=='Escape')return;
-  if(e.key==='Escape'&&el.matches('.module,.reference,.codex')){e.preventDefault();el.querySelector('.back,.x').click();return;}
+  if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records')){e.preventDefault();el.querySelector('.back,.x').click();return;}
   if(e.key==='Escape'){e.preventDefault();const back=opener;unpick();closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled])')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
@@ -1099,8 +1099,8 @@ addEventListener('keydown',e=>{
 function closeSheet(){
   hush();undock();
   const el=$('#sheet');if(el.hidden)return;
-  if(el.matches('.codex,.loadouts'))$('#yard').inert=false;
-  if(el.classList.contains('loadouts'))$('#pages').inert=false;
+  if(el.matches('.codex,.records,.loadouts'))$('#yard').inert=false;
+  if(el.matches('.records,.loadouts'))$('#pages').inert=false;
   el.hidden=true;el.innerHTML='';el.className='';own.querySelector('.over')?.classList.remove('over');
 }
 // Everything about one ship fills the screen, with the ship itself to turn
@@ -1379,8 +1379,8 @@ function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true}
 // Keep the board inert through pointerup. Otherwise Chrome can send the
 // touch's click to Attack behind the backdrop. Protect the next view too.
 $('#sheet').addEventListener('click',e=>{
-  const outside=e.target.matches('#sheet.codex');
-  if(e.detail&&(outside||e.target.closest('.loadouts,.menu .guide,.codex .top button,.crown .back')))once(e,650,true);
+  const outside=e.target.matches('#sheet.codex,#sheet.records');
+  if(e.detail&&(outside||e.target.closest('.loadouts,.menu .guide,.menu .log,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
   if(e.target.matches('#sheet.loadouts'))closeLoadouts();
   if(outside)closeCodex();
 },true);
@@ -1404,6 +1404,12 @@ function openCodex(){
   };
   show();
 }
+function openRecords(){
+  const el=$('#sheet'),panel=make(recordsSheet(g,cards));
+  el.className='records';el.replaceChildren(panel);opened();$('#yard').inert=true;$('#pages').inert=true;
+  panel.querySelector('.x').onclick=closeCodex;
+  panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.log').focus();};
+}
 
 // ---- the menu, the app and a new beginning --------------------------------
 let installer=null;
@@ -1421,11 +1427,12 @@ function openMenu(){
   g.seen.install=true;save();drawInstall();
   const el=$('#sheet'),apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const how=installer?'Its own icon, full screen, also without a connection':apple?'Tap Share, then Add to Home Screen. The app begins a fleet of its own.':'Open the browser menu and choose Install or Add to Home screen';
-  const m=M.realm(g);
+  const m=M.realm(g),fights=g.records.fights??0,wins=g.records.wins??0;
   el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(m.i).title}</h2>
     ${rankLine(g.xp)}
     <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
+    <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
@@ -1434,6 +1441,7 @@ function openMenu(){
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
   el.querySelector('.chart').onclick=()=>{closeSheet();openMap();};
   el.querySelector('.guide').onclick=openCodex;
+  el.querySelector('.log').onclick=openRecords;
   if(installer)el.querySelector('.get').onclick=install;
   el.querySelector('.again').onclick=askAgain;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();$('#menu').focus({preventScroll:true});};opened();opener=$('#menu');
@@ -2137,7 +2145,7 @@ function toggleSound(){
 // The loudspeaker at the top is everything at once.
 $('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(!busy&&!dragged)openShop();};$('.where').onclick=$('#ways').onclick=()=>turn(0);$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
-  if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.loadouts,.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
+  if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.records,#sheet.loadouts,.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
   // Putting a card down can reveal Loadouts under this very finger.
   if((picked||chosen)&&e.target.closest('#deck.hasLoadouts .bar')&&!e.target.closest('button'))once(e,450,true);
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}

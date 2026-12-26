@@ -325,6 +325,53 @@ footer{display:flex;gap:9px}#go{flex:1}
 .codex .pages{padding-inline:18px}.codex .entries{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.codex .card:not(.r0){height:132px}}
 /* As many modules in a row as make full rows of them. */
 @media(min-width:1000px){.codex .panel{max-width:940px}.codex h3~h3+.entries{grid-template-columns:repeat(7,minmax(0,1fr))}}
+/* ---- the career log and records ---- */
+#sheet.records{pointer-events:auto;background:#020617a6}
+.records .panel{display:flex;flex-direction:column;max-width:780px;max-height:calc(100% - max(24px,env(safe-area-inset-top)));padding:0;overflow:hidden;background:#0d1935}
+.records .top{display:flex;align-items:center;gap:6px;padding:7px 8px;flex:none;border-bottom:1px solid #ffffff1c}
+.records .top .round{position:static!important;width:44px;height:44px}
+.records h2{margin:0 auto 0 0}.records .xp-total{font-size:13px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.records .pages{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px calc(18px + env(safe-area-inset-bottom));scroll-padding-block:6px}
+.records h3{margin:16px 0 9px;color:#c3d0ea;font-size:16px}.records .rec-block:first-child h3{margin-top:12px}
+.records .rank{margin:0 0 8px}
+.rec-perk{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px!important;font-size:13px;color:#c8d5ee!important}
+.rec-perk span{display:inline-flex;align-items:center;gap:5px}.rec-perk .i{color:var(--gold);font-size:15px}.rec-perk b{color:#fff;font-variant-numeric:tabular-nums}
+.ladder{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ladder li{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:11px;background:#142244;border:1px solid #ffffff12;min-width:0}
+.ladder .badge{width:24px;height:24px}.ladder div{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ladder b{font-size:13.5px;line-height:1.2;color:#e4eeff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ladder .meta{display:flex;align-items:center;gap:5px;min-width:0;font-variant-numeric:tabular-nums}
+.ladder small{font-size:11.5px;color:#b5c4e0;white-space:nowrap}
+.ladder .slot-tag{display:inline-flex;align-items:center;gap:2px;padding:1px 5px;border-radius:7px;background:#5a4313c4;color:var(--gold);font-style:normal;font-weight:700;font-size:10.5px;white-space:nowrap}
+.ladder .slot-tag .i{font-size:11px}
+.ladder .had{background:#17294f;border-color:#86c6f42b}
+.ladder .now{background:#223b6c;border-color:var(--gold);box-shadow:inset 0 0 0 1px #ffd27a88}.ladder .now b{color:#fff}
+.ladder .locked{opacity:.58}.ladder .locked .slot-tag{color:#ffe09a}
+.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+.stat-grid div{padding:9px 11px;border-radius:12px;background:#152447;border:1px solid #86c6f41c;min-width:0}
+.stat-grid dt{font-size:12px;color:#b5c4e0;line-height:1.2}
+.stat-grid dd{margin:4px 0 0;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;font-variant-numeric:tabular-nums}
+.stat-grid dd b{font-size:20px;line-height:1.1;color:#fff}.stat-grid dd b.dash,.sec-stats b.dash{color:var(--soft);font-weight:600}
+.stat-grid dd small{font-size:12px;font-weight:700;color:var(--good);white-space:nowrap}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 9px}.sec-head h3{margin:0}
+.sec-name{padding:3px 10px;border-radius:11px;font-size:13px;font-weight:700;color:color-mix(in srgb,var(--hue) 78%,#fff);background:color-mix(in srgb,var(--hue) 16%,#142344);border:1px solid color-mix(in srgb,var(--hue) 42%,transparent);white-space:nowrap}
+.sec-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sec-stats span{padding:8px 6px;border-radius:12px;background:#152447;border:1px solid #86c6f41c;text-align:center;font-size:12px;color:#c8d5ee}
+.sec-stats b{display:block;font-size:20px;line-height:1.15;color:#fff;font-variant-numeric:tabular-nums}
+.records h4{margin:12px 0 7px;font-size:13.5px;color:var(--soft);font-weight:600}
+.dmg-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.dmg-list li{padding:7px 10px;border-radius:11px;background:#152447;border:1px solid #86c6f41a}
+.dmg-list li.top-dmg{border-color:#ffd27a4d;background:#1a2a50}
+.dmg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.dmg-who{display:flex;align-items:center;gap:7px;min-width:0;font-size:14px}.dmg-who .i{font-size:17px;color:var(--me)}.top-dmg .dmg-who .i{color:var(--gold)}
+.dmg-who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dmg-val{display:flex;align-items:baseline;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}.dmg-val b{font-size:14.5px;color:#fff}.dmg-val small{font-size:12px;color:var(--soft);min-width:30px;text-align:right}
+.dmg-bar{height:5px;border-radius:3px;background:#ffffff1a;overflow:hidden}.dmg-bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#4b8fe8,var(--me))}.top-dmg .dmg-bar i{background:linear-gradient(90deg,#e09b35,var(--gold))}
+.rec-empty{margin:10px 0 0!important;padding:10px 12px;border-radius:11px;background:#142244;color:var(--soft)!important;font-size:13.5px;text-align:center}
+@media(max-width:429px){.ladder .slot-rank .hull-step{display:none}}
+@media(max-width:375px){.records .pages{padding-inline:9px}.ladder{gap:5px}.ladder li{padding:5px 6px;gap:5px}.ladder .badge{width:21px;height:21px}.ladder b{font-size:12.5px}.ladder small{font-size:11px}}
+@media(min-width:640px){.stat-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}}
+@media(min-width:700px){#sheet.records{align-items:center;padding:0 14px}.records .panel{border-radius:20px;max-height:calc(100% - 36px)}.records .pages{padding-inline:18px}.ladder{gap:8px}.ladder li{padding:7px 10px;gap:9px}.ladder .badge{width:26px;height:26px}.ladder b{font-size:14px}}
 .crown .x.back{display:flex;align-items:center;gap:3px;width:auto;border-radius:24px;padding:0 15px 0 9px!important;font-weight:700!important}.crown .back .i{font-size:21px}
 .reference .role{font-size:18px;color:var(--ink)}.specs{margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 .specs div{display:flex;align-items:center;justify-content:space-between;gap:4px;border-top:1px solid #ffffff20;padding:9px 0}

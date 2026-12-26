@@ -61,3 +61,24 @@ export function log(g,n,r){
   for(const [k,v] of Object.entries(r.score[0]))s.score[k]=Math.round((s.score[k]??0)+v);
   return {beaten,whole:won&&mine.length>0&&!fallen};
 }
+
+// Read-only career snapshot for the Records sheet. Never mutates g.
+export function summary(g){
+  const xp=Math.max(0,Math.floor(g.xp??0)),rank=rankOf(xp),rec=g.records??{};
+  const fights=rec.fights??0,wins=rec.wins??0,kills=rec.kills??0,streak=rec.streak??0;
+  const bestStreak=Math.max(rec.run??0,streak);
+  const sectorsCleared=Math.max(g.maps??0,sectorOf(g.best??g.battle??0));
+  const at=sector(sectorOf(g.battle??0));
+  const trip=g.tour?.i===at.i?g.tour:null;
+  const scores=trip?Object.entries(trip.score??{}).filter(([,v])=>v>=1).map(([k,v])=>[k,Math.round(v)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])):[];
+  return {
+    xp,rank,next:ranks[rank+1]??null,hullBonus:tougher*rank,extraSlots:slotsAt(rank),
+    ladder:ranks.map((r,i)=>({...r,i,hull:tougher*i,reached:i<=rank,current:i===rank})),
+    fights,wins,winRate:fights?Math.round(100*wins/fights):null,
+    kills,streak,bestStreak,
+    fastest:Number.isFinite(rec.fast)?rec.fast:null,
+    hardest:rec.hit>0?Math.round(rec.hit):null,
+    sectorsCleared,
+    sector:{i:at.i,title:at.title,hue:at.hue,fights:trip?.fights??0,kills:trip?.kills??0,fallen:trip?.fallen??0,scores}
+  };
+}

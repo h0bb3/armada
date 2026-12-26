@@ -18,7 +18,8 @@ import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {slotRow} from '../src/fleet/loadouts.js';
 import {kinds,merges} from '../src/fleet/workshop.js';
 import {strainAt,bending} from '../src/strain.js';
-import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log} from '../src/fleet/career.js';
+import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log,summary} from '../src/fleet/career.js';
+import {recordsSheet} from '../src/fleet/journey.js';
 
 // A fleet as a player would have it before battle n.
 function player(n){
@@ -585,6 +586,39 @@ test('the sectors, the ranks and the records lead somewhere',()=>{
   assert.deepEqual(log(p,legs,{...r,t:20}).beaten,[{key:'fast',v:20,was:30}]);
   assert.equal(p.tour.i,1);assert.equal(p.tour.fights,1);
   assert.equal(log(p,legs,{...r,winner:1}).beaten.length,0);assert.equal(p.records.streak,0);assert.equal(p.tour.fights,2);
+});
+test('the records summary and sheet read career stats without changing the save',()=>{
+  const empty=R.fresh(),wasEmpty=structuredClone(empty),s0=summary(empty);
+  assert.equal(s0.rank,0);assert.equal(s0.fights,0);assert.equal(s0.winRate,null);assert.equal(s0.fastest,null);assert.equal(s0.hardest,null);
+  assert.equal(s0.sectorsCleared,0);assert.equal(s0.sector.title,'The Shallows');assert.deepEqual(s0.sector.scores,[]);
+  const h0=recordsSheet(empty,cards);
+  assert.match(h0,/Ensign/);assert.match(h0,/Captain[\s\S]*?\+1 slot/);assert.match(h0,/Vice Admiral[\s\S]*?\+1 slot/);
+  assert.equal((h0.match(/\+1 slot/g)??[]).length,2);
+  assert.match(h0,/No battles fought in this sector yet\./);
+  assert.doesNotMatch(h0,/undefined|NaN/);
+  assert.deepEqual(empty,wasEmpty);
+
+  const g=player(10);g.xp=1450;g.maps=1;
+  g.records={fights:12,wins:9,kills:31,streak:2,run:1,fast:18.4,hit:412.4};
+  g.tour={i:1,from:7,fights:4,kills:11,fallen:2,score:{rail:510,cruiser:840.2,fighters:190,flagship:420,ghost:99}};
+  const was=structuredClone(g),s=summary(g);
+  assert.equal(s.rank,4);assert.equal(s.hullBonus,20);assert.equal(s.extraSlots,1);
+  assert.equal(s.winRate,75);assert.equal(s.bestStreak,2);assert.equal(s.hardest,412);assert.equal(s.sectorsCleared,1);
+  assert.equal(s.sector.title,'Ember Gate');
+  assert.deepEqual(s.sector.scores.map(([k])=>k),['cruiser','rail','flagship','fighters','ghost']);
+  const html=recordsSheet(g,cards);
+  const shown=[...html.matchAll(/<li data-kind="(\w+)"/g)].map(m=>m[1]);
+  assert.deepEqual(shown,['cruiser','rail','flagship','fighters']);
+  assert.match(html,/75% win rate/);assert.match(html,/18\.4 s/);assert.match(html,/412/);assert.match(html,/Flagship slots <b>3<\/b>/);
+  assert.doesNotMatch(html,/undefined|NaN/);
+  assert.deepEqual(g,was);
+
+  // Entering a new sector before fighting there resets the sector breakdown view cleanly.
+  g.battle=g.best=2*legs;g.maps=2;g.xp=7200;
+  const s2=summary(g),h2=recordsSheet(g,cards);
+  assert.equal(s2.rank,ranks.length-1);assert.equal(s2.extraSlots,2);assert.equal(s2.sectorsCleared,2);
+  assert.equal(s2.sector.title,'Jade Reach');assert.equal(s2.sector.fights,0);assert.deepEqual(s2.sector.scores,[]);
+  assert.match(h2,/Grand Admiral/);assert.match(h2,/Flagship slots <b>4<\/b>/);assert.match(h2,/No battles fought in this sector yet\./);
 });
 test('every gamble keeps its word',()=>{
   W.events.forEach((e,event)=>e.options.forEach((o,i)=>{

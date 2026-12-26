@@ -40,6 +40,7 @@ const p={
   note:'<circle cx="7" cy="18" r="2.500"/><circle cx="17" cy="16" r="2.500"/><path d="M9.500 18V6l10-2v12"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   book:'<path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/>',
+  trophy:'<path d="M8 4h8v6a4 4 0 0 1-8 0V4zM8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a3 3 0 0 1-3 3M12 14v5M8 19h8"/>',
   loadouts:'<path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
   more:'<path d="M9 6l6 6-6 6"/>',
   install:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',

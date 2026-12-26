@@ -469,6 +469,120 @@ def codex(width, height, b, errors):
     p.close()
 
 
+def records(width, height, b, errors):
+    """Career log and records: fresh save, played campaign, keyboard, double-tap and backdrop guards."""
+    small = width < 600
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    tap = lambda q: p.locator(q).tap() if small else p.locator(q).click()
+    p.goto(URL); p.wait_for_selector('#menu')
+    state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
+
+    # 1. Fresh save: Records sits right below Codex and shows dashes cleanly.
+    tap('#menu')
+    order = p.locator('.menu button.line b').all_text_contents()
+    assert order.index('Records') == order.index('Codex') + 1, order
+    assert p.locator('.menu .log em').text_content() == 'Rank & stats'
+    tap('#sheet .log')
+    p.wait_for_selector('#sheet.records .ladder')
+    p.locator('#sheet .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+    start = state()
+    assert p.locator('.records .ladder li').count() == 10
+    assert p.locator('.records .ladder li[aria-current=step] b').text_content() == 'Ensign'
+    assert p.locator('.records .ladder .slot-tag').count() == 2
+    slot_ranks = p.locator('.records .ladder li:has(.slot-tag) b').all_text_contents()
+    assert slot_ranks == ['Captain', 'Vice Admiral'], slot_ranks
+    assert p.locator('.records .stat-grid dd b').all_text_contents() == ['—'] * 8
+    assert p.locator('.records .sec-name').text_content() == 'The Shallows'
+    assert p.locator('.records .sec-stats b').all_text_contents() == ['—'] * 3
+    assert 'No battles fought in this sector yet.' in p.locator('.records .rec-empty').text_content()
+    overflow = p.evaluate("""()=>[...document.querySelectorAll('.records .panel,.records .pages,.records .ladder li,.records .stat-grid div,.records .sec-stats span')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className||e.tagName)""")
+    assert not overflow, (width, 'fresh overflow', overflow)
+    p.screenshot(path=f'review/fleet-records-fresh-{width}.png')
+    assert start == state(), 'viewing fresh records does not mutate the save'
+
+    # Keyboard navigation & focus return.
+    assert p.locator('.records .x:focus').count()
+    p.keyboard.press('Tab'); assert p.locator('.records .back:focus').count()
+    p.keyboard.press('Tab'); assert p.locator('.records .x:focus').count()
+    p.keyboard.press('Escape'); assert p.locator('.menu .log:focus').count()
+    p.keyboard.press('Escape'); assert p.locator('#menu:focus').count()
+
+    # 2. Populated campaign state with played battles and sector breakdown.
+    p.evaluate("""()=>{const {state:g,R}=fleetGame;
+      g.battle=11;g.best=11;g.maps=1;g.xp=2950;g.scrap=120;
+      const cruiser=R.give(g,'cruiser',5);R.place(g,cruiser.id,'front',1);
+      R.fit(g,R.give(g,'lance',4).id,g.front[1]);
+      R.place(g,R.give(g,'bombers',3).id,'wings',0);
+      g.records={fights:14,wins:11,kills:38,streak:4,run:6,fast:16.4,hit:485};
+      g.tour={i:1,from:7,fights:5,kills:16,fallen:2,score:{rail:420,cruiser:1680,flagship:940,bombers:710,lance:1230}};
+      fleetGame.state=g;fleetGame.sail()}""")
+    assert p.locator('#go[aria-disabled=false]').text_content() == 'Attack'
+    tap('#menu')
+    assert p.locator('.menu .log em').text_content() == '11 of 14 won'
+    tap('#sheet .log')
+    p.wait_for_selector('#sheet.records .dmg-list')
+    p.locator('#sheet .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+    start = state()
+    assert p.locator('.records .xp-total').text_content() == '2950 XP'
+    assert p.locator('.records .ladder li[aria-current=step] b').text_content() == 'Vice Admiral'
+    assert 'Flagship hull +30%' in p.locator('.records .rec-perk').text_content()
+    assert 'Flagship slots 4' in p.locator('.records .rec-perk').text_content()
+    stats = p.locator('.records .stat-grid div').evaluate_all("list=>Object.fromEntries(list.map(d=>[d.dataset.stat,d.querySelector('dd').textContent.trim()]))")
+    assert stats == {
+        'battles': '14', 'victories': '1179% win rate', 'ships-destroyed': '38', 'sectors-cleared': '1',
+        'win-streak': '4', 'best-streak': '6', 'fastest-win': '16.4 s', 'hardest-hit': '485'
+    }, stats
+    assert p.locator('.records .sec-name').text_content() == 'Ember Gate'
+    assert p.locator('.records .sec-stats b').all_text_contents() == ['5', '16', '2']
+    dmg_order = p.locator('.records .dmg-list li').evaluate_all("list=>list.map(li=>[li.dataset.kind,li.querySelector('.dmg-who b').textContent,li.querySelector('.dmg-val b').textContent])")
+    assert dmg_order == [
+        ['cruiser', 'Cruiser guns', '1680'],
+        ['lance', 'Lance', '1230'],
+        ['flagship', 'Flagship guns', '940'],
+        ['bombers', 'Bomber wing', '710'],
+        ['rail', 'Rail gun', '420'],
+    ], dmg_order
+    overflow = p.evaluate("""()=>[...document.querySelectorAll('.records .panel,.records .pages,.records .ladder li,.records .stat-grid div,.records .sec-stats span,.records .dmg-list li')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className||e.tagName)""")
+    assert not overflow, (width, 'populated overflow', overflow)
+    p.screenshot(path=f'review/fleet-records-{width}.png')
+    p.locator('.records .pages').evaluate('e=>{e.scrollTop=e.scrollHeight}')
+    p.wait_for_timeout(120)
+    p.screenshot(path=f'review/fleet-records-{width}-sector.png')
+    assert start == state(), 'viewing populated records does not mutate the save'
+
+    # 3. Double-tap and backdrop guards (cannot open Workshop or trigger Attack).
+    def twice(q, x=.5):
+        p.locator('#sheet .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+        r = p.locator(q).bounding_box()
+        hit = p.touchscreen.tap if small else p.mouse.click
+        point = r['x']+r['width']*x, r['y']+r['height']*.7
+        assert p.locator(q).evaluate('(b,xy)=>b.contains(document.elementFromPoint(...xy))', point), (width, q)
+        hit(*point); p.wait_for_timeout(200); hit(*point)
+
+    twice('.records .back'); assert p.locator('.menu .log:focus').count()
+    p.wait_for_timeout(700); twice('#sheet .log'); assert p.locator('.records .pages').is_visible()
+    p.wait_for_timeout(700); twice('.records .x'); assert p.locator('#sheet').is_hidden() and p.locator('#menu:focus').count()
+    targets = [('#purse', 'top')] if small else ([('#purse', 'top'), ('#go', 'right')] if height < 500 else [('#purse', 'top'), ('#pages button', 'bottom')])
+    for q, edge in targets:
+        p.wait_for_timeout(700); tap('#menu'); tap('#sheet .log'); p.wait_for_timeout(300)
+        p.locator('#sheet .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+        r = p.locator(q).first.bounding_box()
+        if edge == 'top':
+            pt = (r['x'] + r['width'] / 2, r['y'] + 4)
+        elif edge == 'right':
+            pt = (r['x'] + r['width'] - 6, r['y'] + r['height'] / 2)
+        else:
+            pt = (r['x'] + r['width'] / 2, r['y'] + r['height'] - 4)
+        assert p.evaluate('(xy)=>document.elementFromPoint(...xy)?.id==="sheet"', pt), (width, q, pt)
+        p.touchscreen.tap(*pt)
+        p.wait_for_timeout(300)
+        assert p.locator('#sheet').is_hidden() and p.locator('#jump').is_hidden(), (width, q)
+        assert p.evaluate('!fleetGame.live && !document.querySelector("#yard").inert && !document.querySelector("#pages").inert'), (width, q)
+    p.close()
+
+
 def ships(width, height, b, errors):
     """Pick a ship, look at it in 3D, both sides, and nothing is picked afterwards."""
     small = width < 600
@@ -1700,6 +1814,7 @@ if __name__ == '__main__':
     parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  loadouts=[partial(loadouts, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
+                 records=[partial(records, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
