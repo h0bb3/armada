@@ -1031,9 +1031,11 @@ function openModule(card,{foe=false,back}={}){
       R.upgrade(g,card);g.seen.upgrade=true;sound('power');change();here();pop($('#sheet h2'));};
     if(both)both.onclick=()=>fuse(both,card,here);
   }
-  picked=null;showPick();mark();opened();$('#yard').inert=true;
+  picked=null;showPick();mark();opened();$('#yard').inert=true;tell();
   dock('module '+kind+level,th=>th.explain(kind,level),(th,d)=>{th.onframe=caption(d,$('#sheet .over3d'));});
 }
+// How much of the screen the text of a module takes, so that the scene ends there.
+function tell(){const e=$('#sheet.module .about');if(e)root.style.setProperty('--told',e.offsetHeight+'px');}
 // The bars, numbers and names over the ships in the scene.
 function caption(d,box){
   const {marks}=d.record,tags=new Map(),names=new Map(),pops=new Map();let at=0,last=Infinity;
@@ -1840,7 +1842,7 @@ root.addEventListener('pointerdown',e=>{
   // A tap beside everything puts the picked card down.
   if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more')){chosen=null;change();}
 });
-addEventListener('resize',()=>{if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
+addEventListener('resize',()=>{tell();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
 claim();
 welcome();

@@ -665,6 +665,11 @@ def module(width, height, b, errors):
     ship, flak = '.own [data-seat=front][data-i="1"]', p.evaluate("'#hand [data-id=\"'+fleetGame.state.cards.find(c=>c.kind==='flak').id+'\"]'")
     # In the hand.
     hold(flak); shows('Flak', 'hand'); tap('#sheet .x'); p.wait_for_timeout(80); assert p.locator('#sheet').is_hidden() and p.locator('.held,.own .can').count() == 0 and fleet() == had
+    # With another like it in the hand the button to merge them is below, and in sight. It fits after the merge and a turn of the phone too.
+    p.evaluate("()=>{const g=fleetGame.state;window.was=structuredClone(g);g.cards.push({id:++g.uid,kind:'flak',level:4});fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(100)
+    hold(flak); shows('Flak', 'merge'); r = p.locator('#sheet .fuse').bounding_box(); assert r['y']+r['height'] <= height, (width, r); tap('#sheet .fuse'); p.wait_for_timeout(450); assert p.locator('#sheet .fuse').count() == 0; shows('Flak')
+    if small: p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(300); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(300); shows('Flak')
+    tap('#sheet .x'); p.evaluate("()=>{fleetGame.state=window.was;fleetGame.sail()}"); p.wait_for_timeout(100); assert fleet() == had
     # On a ship, and back to it. A press on Upgrade is not a press on the module.
     tap(ship); tap(ship); hold('#sheet .mod:nth-child(2)'); shows('Mass driver'); tap('#sheet .x'); p.wait_for_timeout(80)
     assert 'Cruiser' in p.locator('#sheet h2').text_content() and card.count() == 0; p.wait_for_selector('#sheet .view.gone3d', state='attached', timeout=30000)
