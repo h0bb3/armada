@@ -79,6 +79,7 @@ input[type=range]{accent-color:#e4f3ff}
 #markers{position:absolute;inset:50% 0 auto}
 #markers button{position:absolute;bottom:6px;min-width:0;height:18px;border:0;padding:0;touch-action:none}
 #markers button.below{top:6px;bottom:auto}
+#markers button::before,#markers i{translate:var(--shift) 0}
 #markers button:focus-visible{outline-offset:-1px}
 #markers button::before{content:"";position:absolute;top:50%;height:10px;width:1px;background:currentColor;opacity:.6;transform-origin:top;transform:skewX(var(--tilt));pointer-events:none}
 #markers button.below::before{top:auto;bottom:50%;transform-origin:bottom}
@@ -265,5 +266,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=448618ec6aa8"></script>
+<script type="module" src="./armada.js?v=e34f16215a18"></script>
 </body></html>

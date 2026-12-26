@@ -262,13 +262,17 @@ def check_markers(browser,url,errors):
             box=label.bounding_box()
             assert box['x']>=0 and box['x']+box['width']<=width
         p.keyboard.press('Enter')
-        def landed(i):
+        def landed(i,keyboard=False):
             p.wait_for_function('t=>armada.stats.t===t && armada.stats.paused',arg=times[i])
             assert buttons.nth(i).get_attribute('aria-label').startswith(p.locator('#clock').text_content()+' · ')
             assert abs(float(bar.input_value())-times[i])<=.051
-            assert p.evaluate('document.activeElement.id==="pause"') and layout()==fixed
-        landed(len(times)-1)
+            focus=buttons.nth(i) if keyboard else p.locator('#pause')
+            assert focus.evaluate('b=>document.activeElement===b') and layout()==fixed
+        landed(len(times)-1,keyboard=True)
         assert 'Carrier lost' in buttons.last.get_attribute('aria-label')
+        p.keyboard.press('ArrowLeft')
+        p.keyboard.press('Enter')
+        landed(len(times)-2,keyboard=True)
         # A core collapse and a gravity torpedo only 1.14 seconds apart.
         for kind in ('Core collapse','Gravity torpedo'):
             i=next(i for i in range(len(times)) if kind in buttons.nth(i).get_attribute('aria-label'))
@@ -278,6 +282,17 @@ def check_markers(browser,url,errors):
                 assert label.is_visible() and label.text_content()==b.get_attribute('aria-label')
             press(b)
             landed(i)
+            assert label.is_visible() and label.text_content()==b.get_attribute('aria-label')
+            assert stats(p)['mode']==('fall' if kind=='Core collapse' else 'gravity')
+        # A ram between two other ships would normally take this shot.
+        i=next(i for i,t in enumerate(times) if round(t,1)==94.6)
+        press(buttons.nth(i))
+        landed(i)
+        assert p.evaluate("""()=>{
+          const a=armada,u=a.world.ships.find(s=>s.die===a.stats.t+1);
+          const {x,y,z}=u.pos.clone().project(a.eye);
+          return a.stats.mode==='fall' && Math.abs(x)<.5 && Math.abs(y)<.5 && z<1;
+        }""")
         # Even starting on the button instead of the rail, a drag is a scrub.
         box=buttons.first.bounding_box()
         x,y=box['x']+box['width']/2,box['y']+box['height']/2
@@ -291,7 +306,14 @@ def check_markers(browser,url,errors):
         else:
             p.mouse.move(x,y);p.mouse.down();p.mouse.move(dest,y,steps=4);p.mouse.up()
         p.wait_for_function('Math.abs(armada.stats.t/armada.world.end-.72)<.01')
-        assert stats(p)['paused'] and layout()==fixed
+        # On desktop the release point hovers another loss at 1:53.0.
+        # It may show its own label until the pointer leaves for the rail.
+        if not touch:
+            hovered=p.locator('#markers button:hover')
+            if hovered.count():
+                assert label.is_visible() and label.text_content()==hovered.get_attribute('aria-label')
+            p.mouse.move(dest,rail['y']+rail['height']/2)
+        assert stats(p)['paused'] and layout()==fixed and label.is_hidden()
         press(p.locator('#pause'))
         press(buttons.first)
         p.wait_for_function('t=>!armada.stats.paused && armada.stats.t>t && armada.stats.t<t+3',arg=times[0])

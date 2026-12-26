@@ -10,12 +10,12 @@ export function battleMarkers(w){
     if(field.t>=w.end)continue;
     const u=field.source;
     if(!field.weapon)cores.add(u);
-    marks.push({kind:'well',time:field.t-1,below:!field.weapon,
+    marks.push({kind:'well',time:field.t-1,loss:field.weapon?null:u,
       label:field.weapon?'Gravity torpedo':'Core collapse · '+classes[u.rank]+' lost'});
   }
   for(const u of w.ships){
     if(u.rank>=3&&u.die<w.end&&!cores.has(u))
-      marks.push({kind:'loss',time:u.die-1,below:true,label:classes[u.rank]+' lost · '+u.f.name});
+      marks.push({kind:'loss',time:u.die-1,loss:u,label:classes[u.rank]+' lost · '+u.f.name});
   }
   for(const h of w.highlights){
     if(h.hit)marks.push({kind:'hit',time:h.end-1,hit:h,label:zones[h.system]+' · '+h.target.f.name});
@@ -28,8 +28,10 @@ export function battleMarkers(w){
 export function placeMarkers(marks,end,width){
   const places=marks.map(m=>({at:4+(width-8)*m.time/end}));
   for(const below of [false,true]){
-    const row=places.filter((_,i)=>!!marks[i].below===below);
-    const size=Math.min(24,Math.floor(width/row.length));
+    const row=places.filter((_,i)=>!!marks[i].loss===below);
+    // Separate the glyphs first. Reserving a full 24px around each one
+    // displaced the first loss by 38 seconds on a phone in 5-0013.
+    const size=Math.min(14,Math.floor(width/row.length));
     const groups=[];
     for(const place of row){
       let sum=place.at,count=1;
@@ -43,7 +45,13 @@ export function placeMarkers(marks,end,width){
     let i=0;
     for(const {sum,count} of groups){
       const start=clamp(sum/count-size*count/2,i*size,width-(row.length-i)*size);
-      for(let j=0;j<count;j++)Object.assign(row[i++],{left:start+j*size,size});
+      for(let j=0;j<count;j++)row[i++].x=start+(j+.5)*size;
+    }
+    // Grow the touch targets to either side, stopping halfway to a neighbour.
+    for(const [j,p] of row.entries()){
+      const left=Math.max(0,p.x-12,j?(row[j-1].x+p.x)/2:0);
+      const right=Math.min(width,p.x+12,j+1<row.length?(p.x+row[j+1].x)/2:width);
+      p.left=left;p.size=right-left;
     }
   }
   return places;

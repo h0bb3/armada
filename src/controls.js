@@ -34,7 +34,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
-  let marks=[],selectedHit,playedHere=false,returnFocus;
+  let marks=[],selected,playedHere=false,returnFocus;
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');};
   function hideControls(){
     // Park button focus on the player. A range still needs its native arrow
@@ -92,12 +92,12 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   }
   function upcomingHit(){
     if(scrub||free||xr.session)return;
-    return marks.find(m=>m.hit&&m.hit!==selectedHit&&m.time>t);
+    return marks.find(m=>m.hit&&m!==selected&&m.time>t);
   }
   // Every marked hit of the battle, also those already seen. Unlike the
   // button for the next one, a row can be chosen again.
   function listHits(){
-    const list=paused&&!scrub&&!free&&!xr.session?marks.filter(m=>m.hit):[],now=selectedHit&&t<=hitEnd(selectedHit)?selectedHit:null;
+    const list=paused&&!scrub&&!free&&!xr.session?marks.filter(m=>m.hit):[];
     hits.hidden=!list.length;
     hits.querySelector('ol').replaceChildren(...list.map(m=>{
       const row=document.createElement('li'),button=document.createElement('button'),h=m.hit,u=h.target;
@@ -105,18 +105,19 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
         const el=document.createElement('span');el.className=name;el.textContent=text;button.append(el,' ');
       }
       button.style.setProperty('--f',u.f.light);
-      if(h===now)button.setAttribute('aria-current','true');
+      if(m===selected&&t<=hitEnd(h))button.setAttribute('aria-current','true');
       button.onclick=()=>jumpTo(m);
       row.append(button);return row;
     }));
   }
-  function jumpTo({time,hit}){
+  function jumpTo(mark,keepFocus=false){
     if(scrub||xr.session)return;
     change(false);
-    selectedHit=hit;t=time;
+    selected=mark;t=mark.time;
     seek(t);
+    $('toast').classList.remove('show');
     if(guide.open)guide.close();
-    play.focus();
+    if(!keepFocus)play.focus();
   }
   function showHitOption(){
     const h=upcomingHit(),hideButton=!paused||!h,hideHint=paused||!h;
@@ -184,13 +185,15 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     audio.seek();
   };
   const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
-  function startScrub(){scrub=true;before=paused;toggle(true);}
+  function startScrub(){labelMarker(null);scrub=true;before=paused;toggle(true);}
   slider.onpointerdown=startScrub;
-  slider.oninput=()=>{selectedHit=null;t=slider.valueAsNumber;fill(t);seek(t);};
+  slider.oninput=()=>{labelMarker(null);selected=null;t=slider.valueAsNumber;fill(t);seek(t);};
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
   const markers=$('markers'),label=$('eventLabel');
+  let labelTimer;
   function labelMarker(button){
+    clearTimeout(labelTimer);
     label.hidden=!button;
     if(!button)return;
     label.textContent=button.getAttribute('aria-label');
@@ -204,10 +207,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   }
   function layoutMarkers(){
     const places=placeMarkers(marks,w.end,markers.getBoundingClientRect().width);
-    for(const [i,{at,left,size}] of places.entries()){
+    for(const [i,{at,x,left,size}] of places.entries()){
       const b=markers.children[i];
       b.style.left=left+'px';b.style.width=size+'px';
-      b.style.setProperty('--tilt',Math.atan((at-left-size/2)/10)*(marks[i].below?-1:1)+'rad');
+      b.style.setProperty('--shift',x-left-size/2+'px');
+      b.style.setProperty('--tilt',Math.atan((at-x)/10)*(marks[i].loss?-1:1)+'rad');
     }
     if(!label.hidden)labelMarker(markers.querySelector(':focus-visible,:hover'));
   }
@@ -218,13 +222,13 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     label.hidden=true;
     markers.replaceChildren(...marks.map(m=>{
       const b=document.createElement('button');
-      b.className=m.kind+(m.below?' below':'');
+      b.className=m.kind+(m.loss?' below':'');
       b.setAttribute('aria-label',clockText(linkTenths(m.time,w.end))+' · '+m.label);
       b.append(document.createElement('i'));
       b.onfocus=()=>labelMarker(b);
       b.onblur=()=>labelMarker(null);
       b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!scrub)labelMarker(b);};
-      b.onpointerleave=()=>labelMarker(markers.querySelector(':focus-visible'));
+      b.onpointerleave=e=>{if(e.pointerType==='mouse')labelMarker(markers.querySelector(':focus-visible'));};
       // The centre of the rail is always the native range. A drag that
       // starts on a marker's wider touch target can still scrub across it.
       let start,dragged;
@@ -243,8 +247,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       };
       b.onclick=e=>{
         if(dragged&&e.detail)return;
-        jumpTo(m);
-        if(e.pointerType==='touch')toast(b.getAttribute('aria-label'));
+        jumpTo(m,!e.detail&&document.activeElement===b);
+        labelMarker(b);
+        if(e.pointerType==='touch')labelTimer=setTimeout(()=>labelMarker(null),2400);
       };
       return b;
     }));
@@ -287,6 +292,15 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     }
     // Resume the same tab order without activating an invisible button.
     if(e.key==='Tab')returnFocus?.focus();
+    const active=document.activeElement;
+    if(markers.contains(active)){
+      if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggle();return;}
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+        e.preventDefault();
+        (e.key==='ArrowLeft'?active.previousElementSibling:active.nextElementSibling)?.focus();
+        return;
+      }
+    }
     if(returnFocus===play&&(e.key==='Enter'||e.code==='Space')){
       e.preventDefault();
       if(!e.repeat){play.focus();toggle();}
@@ -356,6 +370,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     let u,caption,from,to;
     // Only a jump or its shared link can displace another shot's label.
     // Once the result has been visible for 1.5s, let a new escort shot take over.
+    const selectedHit=selected?.hit;
     const chosen=selectedHit&&activeHit(selectedHit)&&(!pilot||t<selectedHit.end+1.5);
     if(mode==='system'||chosen){
       const e=chosen?selectedHit:w.highlights.find(activeHit);
@@ -458,7 +473,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     listMarkers();
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.
-    selectedHit=at===null?null:marks.find(m=>m.hit&&linkTenths(m.time,w.end)/10===at)?.hit;
+    const sameMoment=m=>linkTenths(m.time,w.end)/10===at;
+    selected=at===null?null:marks.find(m=>m.hit&&sameMoment(m))??marks.find(sameMoment);
     $('toast').textContent='';victory.classList.remove('show');home.hidden=true;
     $('sector').textContent=w.name;
     document.title=w.name+' · Armada';
@@ -475,5 +491,5 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     paused=value;playedHere=!paused&&document.activeElement===play;wake();updateTime();
     icon('pause',paused?'play':'pause',paused?'Play':'Pause');
   }
-  return {battle,track,pause,update,pilot,voyage:xr,get speed(){return speed;}};
+  return {battle,track,pause,update,pilot,voyage:xr,get speed(){return speed;},get loss(){return selected?.loss;}};
 }

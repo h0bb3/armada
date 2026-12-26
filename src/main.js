@@ -136,7 +136,7 @@ async function start(){
     if(!manual&&!paused&&!plan&&t>=w.end-12&&t<w.end-4)prepare(nextSeed(real));
     stepWorld(w,t);
     prepareFire(w,t);
-    mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t):xr?'xr':'free';
+    mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr)?dir.update(eye,t,ui.loss):xr?'xr':'free';
     if(!xr)eye.updateWorldMatrix(true,false);
     bounds.update(xr?null:eye,fullHeight);
     const low=scale<.83||small||xr;

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {styles} from './styles.js';
 import {fieldStrength} from './gravity.js';
 import {quadVert} from './sky.js';
-import {clamp,onHull,vec,random,hash,fly,course,driftShip,smoothstep,battleSpeed} from './world.js';
+import {clamp,onHull,vec,random,hash,fly,course,driftShip,stepWorld,smoothstep,battleSpeed} from './world.js';
 import {mountPoint,vortexPosition,crosses,prismStations} from './arsenal.js';
 import {movePart} from './fracture.js';
 import {fired,transform,strikePoint,hides} from './fireControl.js';
@@ -581,7 +581,7 @@ export function director(w) {
   const swayOf=(seg,narrow)=>seg.sway?.[narrow>.45?1:0];
   const turned=new T.Quaternion();
   // Go round a ship that falls until no large hull stands in front of it.
-  function clearFall(f){
+  function clearFall(f,selected=false){
     const ship=f.ship,core=!!ship.breakup?.core,base=f.turn;
     const make=()=>core?[[1,1],[-1,1],[1,1.9],[-1,1.9],[1,-1],[-1,-1]].map(([side,lift],i)=>({side,lift,turn:0,cost:i*.3})):
       [0,.75,-.6,1.5,-1.35,2.3,-2.2,3.1].map((turn,i)=>({side:1,lift:1,turn,cost:turn===base?0:.4+i*.1}));
@@ -596,7 +596,7 @@ export function director(w) {
       }
       for(const [k,lens] of views.entries())for(const o of sets[k]){
         f.view=[o,o];
-        if(compose(lens,t).mode!=='fall')continue;
+        if(compose(lens,t,selected?f:null).mode!=='fall')continue;
         // A torn section may drift past but not into the lens.
         for(const [at,r] of rocks)if(at.distanceToSquared(p)<(r+3)**2)o.cost+=40;
         for(const u of near){
@@ -732,17 +732,17 @@ export function director(w) {
     if(seg.shot==='wreck')clearWreck(seg);
   }
   for(const seg of segments.slice(-2))clearEnding(seg);
-  function compose(camera,t){
+  function compose(camera,t,focus){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
-    const seg=segments[i],shot=fall(t)?.hold?'fall':shots[i];
+    const falling=focus??fall(t),kill=falling?.ship;
+    const seg=segments[i],shot=focus||falling?.hold?'fall':shots[i];
     const from=seg.from??seg.start,u=clamp((t-from)/Math.max(.001,(seg.to??seg.end)-from),0,1);
     const opts=choices[i],viewSide=opts.side;
     const fleet=w.fleets[viewSide], enemy=w.fleets[1-viewSide];
     const flagship=fleet.ships[0],foe=enemy.ships[0];
     const narrow=clamp((1.32-camera.aspect)*1.02,0,1);
     let roll=opts.bank,fov=48;
-    const falling=fall(t),kill=falling?.ship;
-    const anomaly=w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
+    const anomaly=!focus&&w.wells.find(field=>field.weapon&&t>field.t-2.2&&t<field.t+7.25);
     let mode=shot;
     if(t>=departStart){
       const ship=w.fleets[w.winner].ships[0],x=(t-departStart)/Math.max(1,w.end-departStart);
@@ -872,7 +872,7 @@ export function director(w) {
       // A flagship that tears slowly stays together. Move in instead of back.
       const slow=!!ship.breakup?.bent,near=slow?1-.2*(1-narrow)*smoothstep(a,.7,3.6):1;
       p.set(Math.sin(yaw)*len*1.24,len*(.24+.09*Math.sin(a*.5)),Math.cos(yaw)*len*1.43).multiplyScalar(near).add(ship.pos);
-      if(slow&&seg.sway)p.y+=len*swayOf(seg,narrow)[3];
+      if(slow&&seg.sway&&!focus)p.y+=len*swayOf(seg,narrow)[3];
       look.copy(ship.pos);
       fov=43+clamp(a,0,8)*(slow?1.5:2.7);
       roll=.057;mode='fall';
@@ -950,16 +950,16 @@ export function director(w) {
   // Sample the dolly before the shot begins. Use a single vertical offset
   // for the whole shot to avoid a last-moment swerve when passing a hull.
   const corrections=new Map(),local=vec(),sight=vec(),inv=new T.Quaternion();
-  function plan(camera,t,mode){
+  function plan(camera,t,mode,focus){
     if(mode==='ram'||mode==='wreck')return 0; // clearRam has already found a free place
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i];
     // The last two shots are already placed clear of hulls.
-    if(seg.sway)return 0;
-    const m=mode==='fall'?fall(t)?.ship:null,held=m&&falls.find(f=>f.ship===m);
+    if(seg.sway&&!focus)return 0;
+    const held=mode==='fall'?focus??fall(t):null,m=held?.ship;
     const well=mode==='gravity'?w.wells.find(field=>field.weapon):null;
-    const final=mode==='fall'&&seg.shot==='end';
-    const key=well?'gravity':final?'end':m?'fall'+m.id:mode+i;
+    const final=!focus&&mode==='fall'&&seg.shot==='end';
+    const key=focus??(well?'gravity':final?'end':m?'fall'+m.id:mode+i);
     const aspect=clamp((1.32-camera.aspect)*1.02,0,1);
     const old=corrections.get(key);
     if(old&&old.aspect===aspect)return old.dy;
@@ -969,7 +969,7 @@ export function director(w) {
     for(let s=a;s<b;s+=.16){
       for(const u of w.ships)driftShip(u,s);
       if(choices[i].lead)fly(choices[i].lead,s);
-      if(compose(camera,s).mode!==mode)continue;
+      if(compose(camera,s,focus).mode!==mode)continue;
       for(const ship of w.ships){
         if(s>ship.die+8)continue;
         const l=ship.length;
@@ -1000,12 +1000,29 @@ export function director(w) {
     corrections.set(key,{dy,aspect});
     for(const u of w.ships)driftShip(u,t);
     if(choices[i].lead)fly(choices[i].lead,t);
-    compose(camera,t);
+    compose(camera,t,focus);
     return dy;
   }
-  function update(camera,t){
-    const {mode,roll,fov}=compose(camera,t);
-    const offset=plan(camera,t,mode);
+  // Two losses can share a shot, or a ram or gravity torpedo can take
+  // precedence. Only an explicit jump gets a view of that particular loss.
+  // The carrier already has the finale to itself.
+  const selectedViews=new Map();
+  function selectedFall(ship,t){
+    if(ship?.rank!==3||t<ship.die-1.1||t>=ship.die+watched(ship))return;
+    if(!selectedViews.has(ship)){
+      const regular=falls.find(f=>f.ship===ship);
+      const f={ship,from:ship.die-1.1,to:ship.die+watched(ship),turn:regular?.turn??0};
+      clearFall(f,true);
+      // clearFall samples other times, including positions of flying wreckage.
+      stepWorld(w,t);
+      selectedViews.set(ship,f);
+    }
+    return selectedViews.get(ship);
+  }
+  function update(camera,t,loss){
+    const focus=selectedFall(loss,t);
+    const {mode,roll,fov}=compose(camera,t,focus);
+    const offset=plan(camera,t,mode,focus);
     camera.position.copy(p);camera.position.y+=offset;
     if(mode==='fall'){
       for(const m of w.kills){
