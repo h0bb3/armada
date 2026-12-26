@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first fair undo loadouts app codex ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first fair undo loadouts app codex ships replay report fly follow swap brain hand shop second cloak wings module ahead journey atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -929,6 +929,53 @@ def swap(width, height, b, errors):
     drag(six, '.own [data-seat=back][data-i="0"]'); assert used() == 12 and p.locator('#command.over').count() == 1 and p.locator('#go').get_attribute('aria-disabled') == 'true'; drag('.own [data-seat=front][data-i="2"]', '#deck'); assert used() == 8 and p.locator('#go').get_attribute('aria-disabled') == 'false'; p.close()
 
 
+def second(width, height, b, errors):
+    """Every large ship takes modules, in both fleets: two battleships of a kind and the ship that leads the fleet."""
+    small = width < 900
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    at = lambda q: (lambda r: (r['x']+r['width']/2, r['y']+r['height']/2))(p.locator(q).first.bounding_box())
+    tap = (lambda q: p.touchscreen.tap(*at(q))) if small else (lambda q: p.mouse.click(*at(q)))
+    cdp = p.context.new_cdp_session(p)
+    def drag(q, to):
+        x, y = at(q); X, Y = at(to); path = [(x+(X-x)*k/8, y+(Y-y)*k/8) for k in range(1, 9)]
+        if small:
+            finger = lambda kind, *pos: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': a, 'y': c, 'id': 1} for a, c in pos]})
+            finger('touchStart', (x, y)); [finger('touchMove', q) for q in path]; p.wait_for_timeout(80); finger('touchEnd')
+        else: p.mouse.move(x, y); p.mouse.down(); [p.mouse.move(*q) for q in path]; p.wait_for_timeout(80); p.mouse.up()
+        p.wait_for_timeout(80)
+    p.goto(URL); p.wait_for_selector('.own .seat')
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id},two=()=>[null,{id:add('battleship',2),modules:[]},{id:add('battleship',2),modules:[]},null];
+      g.cards=[];Object.assign(g,{battle:15,best:15,maps:2,xp:900,extra:20,scrap:100,seen:{brain:1,upgrade:1,repair:1,carry:1,pages:1,hold:1}});delete g.map;delete g.was;
+      g.flag={level:1,modules:[]};g.front=two();g.back=[null,null,null];g.wings=[{id:add('fighters'),modules:[]},null];g.post=g.flagAt=0;g.posts=[null,{flag:[],front:two(),back:[null,null,null],wings:[null,null]}];
+      for(const k of ['rail','shield','armour'])add(k);fleetGame.state=g;fleetGame.sail()}""")
+    p.wait_for_timeout(500)
+    if p.locator('#map').is_visible(): ashore(p)
+    mods = lambda r, i: p.evaluate("([r,i])=>{const g=fleetGame.state;return (r==='flag'?g.flag:g[r][i]).modules.map(id=>g.cards.find(c=>c.id===id).kind)}", [r, i])
+    card = lambda k: f'#hand [data-id="{p.evaluate("k=>fleetGame.state.cards.find(c=>c.kind===k).id", k)}"]'
+    seat = lambda r, i: f'.own [data-seat={r}][data-i="{i}"]'
+    hull = lambda: p.evaluate("[document.querySelector('.own [data-seat=flag] .hp').textContent,Math.round(620*fleetGame.R.fleet(fleetGame.state).hull)]")
+    for f in (0, 1):
+        if f: tap('#pages button[data-p="2"]'); p.wait_for_function('fleetGame.state.post===1'); p.wait_for_timeout(700)
+        slots = p.locator(seat('flag', 0)+' .mods s').count(); assert slots == (2 if f else 3), (width, f, slots)
+        shown, real = hull(); assert int(shown) == real, (width, f, shown, real)
+        for r, i in (('front', 1), ('front', 2), ('flag', 0)):
+            for way in ('drag', 'tap'):
+                if way == 'drag': drag(card('rail'), seat(r, i))
+                else: tap(card('rail')); assert p.locator(seat(r, i)+'.can').count() == 1, (width, f, r, i, 'does not light up'); tap(seat(r, i)); p.wait_for_timeout(80)
+                assert mods(r, i) == ['rail'], (width, f'fleet {f+1}', r, i, way, mods(r, i)); tap('#undo'); assert mods(r, i) == [], (width, 'undo')
+    # The leader is full after two. The third asks which one makes room, and all is there after a reload.
+    lead = seat('flag', 0)
+    for k in ('rail', 'shield'): drag(card(k), lead)
+    drag(card('armour'), lead); p.wait_for_timeout(450); assert p.locator('.swap .mod').count() == 2; tap('.swap .mod:nth-child(1)'); p.wait_for_timeout(400); assert mods('flag', 0) == ['armour', 'shield'], mods('flag', 0)
+    p.screenshot(path=f'review/fleet-second-{width}.png'); fits(p)
+    details(tap, lead); p.wait_for_timeout(300); assert p.locator('.fitted-list .out').count() == 2 and 'leads fleet 2' in p.locator('#sheet .about').text_content(); p.screenshot(path=f'review/fleet-second-{width}-page.png'); p.keyboard.press('Escape')
+    # A card that does not suit the ship it is let go on says why.
+    p.evaluate("()=>{const g=fleetGame.state;g.cards.push({id:++g.uid,kind:'decoys',level:1});fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(150)
+    drag(card('decoys'), lead); assert mods('flag', 0) == ['armour', 'shield'] and 'Decoys' in p.locator('#toast.on').text_content()
+    again(p); p.wait_for_selector('.own .ship'); assert p.evaluate('fleetGame.state.post') == 1 and mods('flag', 0) == ['armour', 'shield']; p.close()
+
+
 def cloak(width, height, b, errors):
     """A cloaked ship: its card, its countdown in the panel, and out of sight in the picture."""
     small = width < 900
@@ -1645,6 +1692,7 @@ if __name__ == '__main__':
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
                  shop=[partial(shop, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 second=[partial(second, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  wings=[partial(wings, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

@@ -42,8 +42,11 @@ export function hand(g){
   return g.cards.filter(c=>!out.has(c.id));
 }
 export const rank=g=>rankOf(g.xp);
-const flagshipSlots=g=>cards.flagship.slots+slotsAt(rank(g));
-export const flagSlots=g=>station(g)?0:flagshipSlots(g);
+// A ship that leads another fleet has the slots of a flagship, but none of
+// those that come with rank.
+const slotsIn=(g,f)=>cards.flagship.slots+(!g.posts||f===g.flagAt?slotsAt(rank(g)):0);
+const flagshipSlots=g=>slotsIn(g,g.flagAt);
+export const flagSlots=g=>slotsIn(g,g.post);
 const kindOf=(g,seat)=>seat===g.flag?'flagship':card(g,seat.id).kind;
 export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[kindOf(g,seat)].slots??0;
 export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
@@ -132,8 +135,8 @@ const slot=i=>Number.isInteger(i)&&i>=0&&i<loadoutCount;
 export function saveLoadout(g,i){
   if(!slot(i))return;
   const p=positions(g,g.flag.modules);
-  // No flagship is different from an order to take all its modules off.
-  if(station(g))p.flag=null;
+  // A bare leader is different from an order to take the flagship's modules off.
+  if(station(g)&&!p.flag.length)p.flag=null;
   g.loadouts[i]=p;
 }
 export function clearLoadout(g,i){if(slot(i))g.loadouts[i]=null;}
@@ -153,7 +156,7 @@ export function loadout(g,i){
   const busy=new Set([...postedFlag(g),...posted(g).flatMap(s=>[s.id,...s.modules])]);
   const plan=checkedLoadout(g,p,flagSlots(g),busy);
   // Keep the remaining flagship modules unless a ship in the plan needs them.
-  if(plan.flag===null)plan.flag=g.flag.modules.filter(id=>!busy.has(id));
+  if(plan.flag===null)plan.flag=station(g)?[]:g.flag.modules.filter(id=>!busy.has(id));
   return plan;
 }
 export function loadoutSize(p){
@@ -180,6 +183,7 @@ export function upgrade(g,c){
   g.scrap-=cost;c.level++;return true;
 }
 export const stationHull=.75;
+export const leader=g=>station(g)?{hull:stationHull,big:.72}:{hull:hullAt(rank(g)),big:sizeAt(rank(g))};
 // ---- the workshop ---------------------------------------------------------
 // What scrap is for besides upgrades and repairs, wherever the fleet is.
 // One more command, dearer every time. With the largest ship in every place
@@ -231,7 +235,7 @@ export function redraw(g,rng=Math.random){
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
   const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
-  return {...me,hull:station(g)?stationHull:hullAt(rank(g)),big:station(g)?.72:sizeAt(rank(g)),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
+  return {...me,...leader(g),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
 // How often a fleet may win before the enemy is made stronger (settle in
@@ -348,7 +352,7 @@ export function mend(g){
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
   const seen=new Set();
-  g.posts?.forEach((p,f)=>{if(p&&f!==g.post)g.posts[f]=checked(g,p,p.flag,f===g.flagAt?flagshipSlots(g):0,seen);});
+  g.posts?.forEach((p,f)=>{if(p&&f!==g.post)g.posts[f]=checked(g,p,p.flag,slotsIn(g,f),seen);});
   if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
   arrange(g,checked(g,g,g.flag.modules,flagSlots(g),seen));
   mendLoadouts(g);

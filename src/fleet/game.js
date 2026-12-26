@@ -4,7 +4,7 @@ import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
 import {vessel} from './vessels.js';
-import {sector,sectorOf,ranks,rankOf,progress,sizeAt,hullAt,fame,log} from './career.js';
+import {sector,sectorOf,ranks,rankOf,progress,fame,log} from './career.js';
 import {promotion,rankLine,records,tour} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
@@ -158,7 +158,7 @@ function drawOwn(zone=own,n=g){
     for(const [r,i] of cells){
       const seat=r==='flag'?n.flag:n[r][i],c=r==='flag'?{kind:'flagship',level:n.flag.level}:seat&&R.card(n,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(n,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(n,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(n,seat),hurt:c.hurt,id:c.id,...(r==='flag'?{hull:hullAt(R.rank(n)),big:sizeAt(R.rank(n))}:{})})}${r==='flag'?'':price(seat)}</button>`:
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(n,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(n,seat),hurt:c.hurt,id:c.id,...(r==='flag'?R.leader(n):{})})}${r==='flag'?'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
@@ -1071,7 +1071,11 @@ function drag(el,what){
       else if(w.seat&&tab&&+tab.dataset.p&&+tab.dataset.p-1!==w.seat.f)send(w.seat,+tab.dataset.p-1);
       else if(w.seat&&w.seat.f!==f&&hit&&hit.closest('#berths'))send(w.seat,f);
       else if(w.seat&&hit&&hit.closest('#deck'))takeOff(w.seat);
-      else change();
+      else{
+        const no=w.card&&hit&&hit.closest('.own .seat');change();
+        // Say why, as after a tap. A card that just falls back looks like a fault.
+        if(no){const {seat:r,i}=no.dataset;refuse(own.querySelector(`[data-seat=${r}][data-i="${i}"]`),wrong(w.card,r,+i));}
+      }
     };
     letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
@@ -1159,10 +1163,10 @@ function alone(id){
 }
 function openShip(row,i){
   const hand=row==='hand',seat=hand?{id:i,modules:[]}:seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=shipStats(kind,level+1),hull=row==='flag'?hullAt(R.rank(g)):1;
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=shipStats(kind,level+1),hull=row==='flag'?R.leader(g).hull:1;
   const units=hand?alone(i):unitsOf(0),u=hand?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),fits=!hand||R.affordable(g,kind),swaps=!hand&&row!=='flag'&&spares(row).length;
   const kin=hand?R.hand(g).filter(x=>stackKey(x)===stackKey(c)).length:1;
-  details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}${kin>1?` You have ${kin} like this.`:''}</p>${fits?'':`<p class="nogo">Needs ${def.cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
+  details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':row==='flag'&&R.station(g)?` It leads fleet ${M.now(g)+1} and has less hull than your first flagship.`:''}${kin>1?` You have ${kin} like this.`:''}</p>${fits?'':`<p class="nogo">Needs ${def.cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods,hull)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods,hull)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
     <div class="acts">${upButton(kind,level)}${hand?'<button class="move">Place</button>':row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`}</div>${hand||row==='flag'||M.fleets(g)<2?'':`<div class="acts hop">${Array.from({length:M.fleets(g)},(_,f)=>f).filter(f=>f!==M.now(g)).map(f=>`<button data-f="${f}">Move to fleet ${f+1}</button>`).join('')}</div>`}

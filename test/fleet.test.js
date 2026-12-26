@@ -240,6 +240,22 @@ test('a loadout saved without a flagship keeps the modules it does not need on t
   R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[],'an explicitly empty flagship still clears the sockets');
 });
 
+test('the ship that leads another fleet carries modules, but has no slots from rank',()=>{
+  const g=R.fresh(),add=k=>R.give(g,k).id,[rail,ion,shield,armour,flak]=['rail','ion','shield','armour','flak'].map(add);
+  g.xp=2900;g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];g.flag.modules=[shield,armour,flak];
+  assert.equal(R.flagSlots(g),4);M.take(g,1);assert.equal(R.flagSlots(g),2);
+  for(const id of [rail,ion]){assert.ok(R.room(g,g.flag,R.card(g,id).kind));R.fit(g,id,g.flag);}
+  assert.equal(R.free(g,g.flag),0);assert.deepEqual(R.fleet(g).flag.modules.map(m=>m.kind),['rail','ion']);
+  // Saved, and with either fleet on the board.
+  for(const f of [1,0]){M.take(g,f);R.mend(g);const {fleets}=R.layout(g);assert.deepEqual(fleets.map(p=>p.flag),[[shield,armour,flak],[rail,ion]]);assert.deepEqual(R.hand(g).map(c=>c.kind),['destroyer']);}
+  // A plan with modules on the leader puts them back. One with a bare leader clears it.
+  M.take(g,1);R.saveLoadout(g,0);assert.deepEqual(g.loadouts[0].flag,[rail,ion]);
+  g.flag.modules=[];R.saveLoadout(g,1);assert.equal(g.loadouts[1].flag,null);
+  R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[rail,ion]);R.applyLoadout(g,1);assert.deepEqual(g.flag.modules,[]);
+  // The plan of the flagship keeps to the slots of the leader.
+  M.take(g,0);R.saveLoadout(g,2);g.flag.modules=[];M.take(g,1);R.applyLoadout(g,2);assert.deepEqual(g.flag.modules,[shield,armour]);
+});
+
 test('mend bounds loadouts and checks rows, sockets, module types and unique ids within each slot',()=>{
   const g=R.fresh(),add=k=>R.give(g,k).id,f=add('fighters'),seekers=add('seekers'),shield=add('shield'),gun=add('rail'),cloak=add('cloak');
   delete g.loadouts;R.mend(g);assert.deepEqual(g.loadouts,[null,null,null]);
