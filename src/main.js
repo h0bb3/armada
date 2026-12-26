@@ -20,7 +20,7 @@ const touch=matchMedia('(pointer:coarse)').matches;
 const small=touch||innerWidth<700;
 // The first, more colourful look remains for comparison.
 const real=query.get('look')!=='classic';
-const canvas=$('space');
+const canvas=$('space'),launching=$('launching');
 function fail(message) {
   $('splash').hidden=true;$('hud').hidden=true;
   $('error').hidden=false;$('error').textContent=message;
@@ -121,6 +121,9 @@ async function start(){
     }
   }
   function draw(now){
+    // Hold the outgoing moment while the picker paints its loading state.
+    // An automatic transition here would add an extra battle to history.
+    if(!launching.hidden)return;
     const xr=renderer.xr.isPresenting;
     const elapsed=prev?Math.max(0,(now-prev)/1000):0;prev=now;
     const dt=Math.min(.25,elapsed);

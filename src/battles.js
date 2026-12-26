@@ -16,12 +16,28 @@ function readRecent(){
 
 export function battlePicker(dialog,next){
   const $=id=>dialog.querySelector('#'+id);
-  const input=$('seed'),launch=$('launch');
+  const input=$('seed'),launch=$('launch'),loading=$('launching');
   let recent=readRecent();
 
   function choose(seed){
-    dialog.close();
-    next(seed);
+    if(!loading.hidden)return;
+    loading.lastElementChild.textContent='Launching '+battleInfo(seed).name+'…';
+    loading.hidden=false;
+    // Let Chrome paint the selection before next() builds the world.
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(loading.hidden)return;
+      loading.hidden=true;
+      if(!dialog.open)return;
+      dialog.close();
+      next(seed);
+    }));
+  }
+  function showRecent(){
+    const list=$('recent'),focus=list.contains(document.activeElement)?document.activeElement.title:null;
+    const buttons=recent.map(seed=>entry(seed,battleInfo(seed).name));
+    buttons[0].setAttribute('aria-current','true');
+    list.replaceChildren(...buttons);
+    if(focus)(buttons[recent.indexOf(focus)]??buttons.at(-1)).focus();
   }
   function entry(seed,sector){
     const button=document.createElement('button'),name=document.createElement('span'),code=document.createElement('bdi');
@@ -62,14 +78,15 @@ export function battlePicker(dialog,next){
   $('closeBattles').onclick=()=>dialog.close();
   return {
     visit(seed){
-      if(dialog.open)dialog.close();
       recent=[seed,...recent.filter(s=>s!==seed)].slice(0,3);
       // Keep the list in memory even in embedded viewers without storage.
       try{sessionStorage.setItem(recentKey,JSON.stringify(recent));}catch{}
+      // The battle can end while someone is typing a seed.
+      if(dialog.open)showRecent();
     },
     open(){
-      $('recent').replaceChildren(...recent.map(seed=>entry(seed,battleInfo(seed).name)));
-      $('recent').firstElementChild.setAttribute('aria-current','true');
+      loading.hidden=true;
+      showRecent();
       input.value='';
       launch.disabled=true;
       dialog.showModal();
