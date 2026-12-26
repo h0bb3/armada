@@ -43,7 +43,7 @@ export function upgrades(g,face){
 const place=g=>c=>{
   const here={...g,flag:g.flag.modules},fleets=g.posts?g.posts.map((p,f)=>f===g.post?here:p):[here];
   for(const [f,p] of fleets.entries()){
-    const s=[{modules:p.flag},...R.all(p)].find(s=>s.id===c.id||s.modules.includes(c.id)),fleet=`fleet ${f+1}`;if(!s)continue;
+    const s=[{modules:p.flag},...R.all(p)].find(s=>s.id===c.id||s.modules.includes(c.id)),fleet=`fleet\u00a0${f+1}`;if(!s)continue;
     const ship=s.id?cards[R.card(g,s.id).kind].name.toLowerCase():'flagship';
     return s.id===c.id?`in ${g.posts?fleet:'your fleet'}`:g.posts?`on ${ship}, ${fleet}`:`on your ${ship}`;
   }

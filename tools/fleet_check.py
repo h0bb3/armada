@@ -952,6 +952,11 @@ def second(width, height, b, errors):
     p.wait_for_timeout(500)
     if p.locator('#map').is_visible(): ashore(p)
     mods = lambda r, i: p.evaluate("([r,i])=>{const g=fleetGame.state;return (r==='flag'?g.flag:g[r][i]).modules.map(id=>g.cards.find(c=>c.id===id).kind)}", [r, i])
+    def holds(r, i, want):
+        for _ in range(40):
+            if mods(r, i) == want: return True
+            p.wait_for_timeout(50)
+    p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(300)
     card = lambda k: f'#hand [data-id="{p.evaluate("k=>fleetGame.state.cards.find(c=>c.kind===k).id", k)}"]'
     seat = lambda r, i: f'.own [data-seat={r}][data-i="{i}"]'
     hull = lambda: p.evaluate("[document.querySelector('.own [data-seat=flag] .hp').textContent,Math.round(620*fleetGame.R.fleet(fleetGame.state).hull)]")
@@ -963,10 +968,10 @@ def second(width, height, b, errors):
             for way in ('drag', 'tap'):
                 if way == 'drag': drag(card('rail'), seat(r, i))
                 else: tap(card('rail')); assert p.locator(seat(r, i)+'.can').count() == 1, (width, f, r, i, 'does not light up'); tap(seat(r, i)); p.wait_for_timeout(80)
-                assert mods(r, i) == ['rail'], (width, f'fleet {f+1}', r, i, way, mods(r, i)); tap('#undo'); assert mods(r, i) == [], (width, 'undo')
+                assert holds(r, i, ['rail']), (width, f'fleet {f+1}', r, i, way, mods(r, i)); tap('#undo'); assert holds(r, i, []), (width, 'undo')
     # The leader is full after two. The third asks which one makes room, and all is there after a reload.
     lead = seat('flag', 0)
-    for k in ('rail', 'shield'): drag(card(k), lead)
+    for n, k in enumerate(('rail', 'shield')): drag(card(k), lead); assert holds('flag', 0, ['rail', 'shield'][:n+1])
     drag(card('armour'), lead); p.wait_for_timeout(450); assert p.locator('.swap .mod').count() == 2; tap('.swap .mod:nth-child(1)'); p.wait_for_timeout(400); assert mods('flag', 0) == ['armour', 'shield'], mods('flag', 0)
     p.screenshot(path=f'review/fleet-second-{width}.png'); fits(p)
     details(tap, lead); p.wait_for_timeout(300); assert p.locator('.fitted-list .out').count() == 2 and 'leads fleet 2' in p.locator('#sheet .about').text_content(); p.screenshot(path=f'review/fleet-second-{width}-page.png'); p.keyboard.press('Escape')

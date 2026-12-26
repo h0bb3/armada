@@ -15,6 +15,7 @@ import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
+import {slotRow} from '../src/fleet/loadouts.js';
 import {kinds,merges} from '../src/fleet/workshop.js';
 import {strainAt,bending} from '../src/strain.js';
 import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log} from '../src/fleet/career.js';
@@ -258,8 +259,10 @@ test('the ship that leads another fleet carries modules, but has no slots from r
   M.take(g,0);R.saveLoadout(g,2);g.flag.modules=[];M.take(g,1);R.applyLoadout(g,2);assert.deepEqual(g.flag.modules,[shield,armour]);
   // And the plan of the leader never empties the flagship: with its module still out there, free or gone.
   g.flag.modules=[rail];g.posts[0].flag=[shield,armour,flak];R.saveLoadout(g,0);M.take(g,0);R.mend(g);
-  assert.deepEqual(R.applyLoadout(g,0),{flag:[shield,armour,flak],front:[null,null,null,null],back:[null,null,null],wings:[null,null]});
-  M.take(g,1);g.flag.modules=[];M.take(g,0);R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
+  assert.deepEqual(R.applyLoadout(g,0),{flag:[shield,armour,flak],front:[null,null,null,null],back:[null,null,null],wings:[null,null],partial:{ships:0,modules:1}});
+  // Nothing of it can be placed there, so it is not offered. An empty board would be all it gave.
+  assert.match(slotRow(g,0,''),/Unavailable/);assert.doesNotMatch(slotRow(g,0,''),/data-act="load"/);
+  M.take(g,1);assert.doesNotMatch(slotRow(g,0,''),/Unavailable/);g.flag.modules=[];M.take(g,0);R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
   R.dismantle(g,R.card(g,rail));R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
 });
 
@@ -267,7 +270,7 @@ test('two of a kind say which fleet they are in',()=>{
   const g=R.fresh(),mod=()=>R.give(g,'rail',2).id;g.scrap=0;g.flag.modules=[mod()];mod();
   assert.match(merges(g),/<small>on your flagship<\/small>/);
   g.post=g.flagAt=0;g.posts=[null,{...R.layout(R.fresh()),flag:[mod()]}];mod();
-  for(const f of [0,1]){M.take(g,f);assert.deepEqual([...merges(g).matchAll(/<small>(.*?)<\/small>/g)].map(m=>m[1]).sort(),['on flagship, fleet 1','on flagship, fleet 2']);}
+  for(const f of [0,1]){M.take(g,f);assert.deepEqual([...merges(g).matchAll(/<small>(.*?)<\/small>/g)].map(m=>m[1]).sort(),['on flagship, fleet\u00a01','on flagship, fleet\u00a02']);}
 });
 
 test('mend bounds loadouts and checks rows, sockets, module types and unique ids within each slot',()=>{

@@ -160,7 +160,7 @@ export const keepsFlag=(g,p)=>!!p.led&&!station(g);
 export function loadout(g,i){
   const p=slot(i)&&g.loadouts[i];if(!p)return null;
   const busy=new Set([...postedFlag(g),...posted(g).flatMap(s=>[s.id,...s.modules])]);
-  const keeps=keepsFlag(g,p),plan=checkedLoadout(g,keeps?{...p,flag:[]}:p,flagSlots(g),busy);
+  const keeps=keepsFlag(g,p),plan=checkedLoadout(g,keeps?{...p,flag:[],partial:wanted(p)}:p,flagSlots(g),busy);
   // The flagship keeps its modules unless a ship in the plan needs them.
   if(keeps)plan.flag=g.flag.modules.filter(id=>!busy.has(id));
   return plan;
@@ -169,11 +169,15 @@ export function loadoutSize(p){
   const ships=all(p);
   return {ships:ships.length,modules:ships.reduce((n,s)=>n+(Array.isArray(s.modules)?s.modules.length:0),p.flag.length)};
 }
+// The original counts, also after a sale or a merge, without any lost ids.
+function wanted(p){
+  const want=loadoutSize(p);
+  for(const k of ['ships','modules'])if(Number.isSafeInteger(p.partial?.[k]))want[k]=Math.max(want[k],p.partial[k]);
+  return want;
+}
 function checkedLoadout(g,p,slots,seen){
   const plan=checked(g,p,p.flag,slots,seen);
-  // Keep the original counts after a sale or a merge, without any lost ids.
-  const want=loadoutSize(p),have=loadoutSize(plan);
-  for(const k of ['ships','modules'])if(Number.isSafeInteger(p.partial?.[k]))want[k]=Math.max(want[k],p.partial[k]);
+  const want=wanted(p),have=loadoutSize(plan);
   if(have.ships<want.ships||have.modules<want.modules)plan.partial=want;
   return plan;
 }
