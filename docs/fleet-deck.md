@@ -29,11 +29,11 @@ När en förlust kostar allt måste oddsen vara schyssta. Fiendens styrka sänkt
 
 ## Leken
 
-- Startlek: 4 jagare, 2 kryssare, 1 jaktgrupp.
+- Startlek, tio skepp: 5 jagare, 3 kryssare, 2 jaktgrupper.
 - **Draghög och vilande skepp.** De som har varit ute vilar tills högen är slut, sedan blandas allt om. Därför går det att spara på sig: ligger slagskeppet kvar i högen kommer det snart. Sidan Deck visar handen, högen och de vilande.
 - **Modulen hör till skeppet.** En modul som monterats sitter kvar och följer med varje gång skeppet dras. Den som byter ut en skrotar den gamla. Då finns inget att flytta runt mellan slagen. Flaggskeppets moduler är med i varje slag.
 - **Nya skepp kommer utrustade.** Många av de tre skeppen har redan en modul ombord. Lösa moduler kommer från var tredje seger, eliter, bossar, handlaren och förstörda skepp.
-- **Pensionera.** Att ta bort ett skepp kostar ungefär ett slags inkomst och blir dyrare varje gång. Inget scrap tillbaka, men modulerna blir kvar. Leken kan aldrig bli mindre än två fler än handen, annars ger omdragningen samma hand varje gång. Ett varv gör det gratis i stället för att förbättra ett kort.
+- **Pensionera.** Att ta bort ett skepp kostar ungefär ett slags inkomst och blir dyrare varje gång. Inget scrap tillbaka, men modulerna blir kvar. Det går bara så länge leken är större än två fulla händer (tio skepp, tolv efter första bossen). Med sju skepp fick den som bytte smart samma fem favoriter i 78 % av slagen, med tio i 13 %. Ett varv gör det gratis i stället för att förbättra ett kort.
 - **Nåla fast.** Från rangen Commander kan ett skepp alltid vara med i handen. Det ersätter loadouts. Risken är att det också är med i varje slag.
 - **Reserver.** Räcker leken inte till en hand fyller lånade jagare på för det slaget. Man kan alltså aldrig fastna.
 
@@ -55,7 +55,7 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | Låta gå | 5 scrap och halva uppgraderingen tillbaka, modulerna kvar |
 | Hoppa över belöning | 40 % av vad slaget gav |
 | Pensionera | 80 % av ett slags inkomst, +35 procentenheter per gång |
-| Minsta lek | två fler än handen, alltså 7 från start |
+| Minsta lek för att pensionera | två händer: 10, och 12 efter första bossen |
 
 ## Simulerat med game over
 

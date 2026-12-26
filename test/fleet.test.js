@@ -98,7 +98,7 @@ test('a hand may be changed once, for others that were not in it',()=>{
   const got=R.redrawHand(g,ids);assert.equal(got.length,3);assert.ok(got.every(id=>!had.includes(id)));assert.equal(g.hand.length,had.length);assert.ok(ids.every(id=>g.rest.includes(id)));sound(g);
   assert.deepEqual(R.redrawHand(g,[g.hand[0]]),[],'once');R.deal(g);
   // Never more than there are others, and the one that is pinned stays.
-  const h=R.fresh();assert.equal(R.spare(h),2);assert.equal(R.redrawHand(h,h.hand.slice()).length,2);sound(h);
+  const h=R.fresh();assert.equal(R.deck(h).length,R.smallest(h));for(const id of h.pile.slice(0,3))R.scrapped(h,R.card(h,id));assert.equal(R.spare(h),2);assert.equal(R.redrawHand(h,h.hand.slice()).length,2);sound(h);
   g.xp=1e5;R.pin(g,R.card(g,g.hand[0]));assert.deepEqual(R.redrawHand(g,[g.pin]),[]);assert.ok(!g.redrawn);
 });
 test('the ship that is pinned is in every hand, once the rank allows it',()=>{
