@@ -56,7 +56,8 @@
     <time id="clock">0:00</time>
     <div class="moment">
       <button id="shareTime" class="pill" data-icon="link" hidden><span>Copy link to this moment</span></button>
-      <div class="legend"><i class="hit"></i>Hit<i class="well"></i>Black hole<i class="loss"></i>Loss</div>
+      <button id="savePng" class="pill" data-icon="photo" hidden><span>Save PNG</span></button>
+      <div class="legend"><span><i class="hit"></i>Hit</span><span><i class="well"></i>Black hole</span><span><i class="loss"></i>Loss</span></div>
       <span id="duration"></span>
     </div>
   </div>
@@ -109,7 +110,7 @@
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
 <h2 id="guideTitle">Controls and audio</h2>
-<p id="info">Pick a timeline marker to see a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× to change speed. The title link replays the battle. Pause to share a moment by the clock.</p>
+<p id="info">Pick a timeline marker to see a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× to change speed. The title link replays the battle. Pause to share a link or save a PNG.</p>
 <p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
 <div id="pausedInfo" hidden>
   <table id="remaining">

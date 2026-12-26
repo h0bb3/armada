@@ -1,5 +1,5 @@
 """Exercise the actual page in Chrome, including audio, navigation and touch."""
-import argparse, base64, json, statistics, time
+import argparse, base64, json, statistics, struct, time, zlib
 from urllib.parse import quote
 from capture import launch,handle,sync_playwright,Path
 
@@ -121,9 +121,10 @@ def check_links(browser, url, errors):
         assert p.locator('#clock').text_content()=='1:11.0'
         assert p.locator('#seek').bounding_box()==bar
         p.evaluate('armada.frame(22.4)')
-        modes,clock,button=[p.locator(sel).bounding_box() for sel in ('#modes','#clock','#shareTime')]
+        modes,clock,button,png=[p.locator(sel).bounding_box() for sel in ('#modes','#clock','#shareTime','#savePng')]
         assert modes['y']+modes['height']+6<=button['y'] and button['y']+button['height']+6<=height
-        assert clock['x']+clock['width']<=button['x'] and button['x']+button['width']<=width
+        assert modes['y']+modes['height']+6<=png['y'] and png['y']+png['height']+6<=height
+        assert clock['x']+clock['width']<=button['x'] and button['x']+button['width']<=png['x'] and png['x']+png['width']<=width
         p.screenshot(path=f'review/moment-{width}.png')
     p.close()
 
@@ -132,7 +133,7 @@ def check_speed(p,touch):
     press=lambda button:button.tap() if touch else button.click()
     speed=p.locator('#speed')
     def layout():
-        return [p.locator(s).bounding_box() for s in ('footer','#seek','#speed','#clock','#shareTime')]
+        return [p.locator(s).bounding_box() for s in ('footer','#seek','#speed','#clock','#shareTime','#savePng')]
     def cycle(rate):
         fixed=layout()
         press(speed)
@@ -196,7 +197,7 @@ def check_scrubbing(browser, url, errors):
                 for paused in (True,False):
                     box=bar.bounding_box()
                     assert box==rail
-                    assert box['width']>=width*(.51 if touch else .7), (width,box)
+                    assert box['width']>=width*(.4 if touch else .62), (width,box)
                     y=box['y']+box['height']/2
                     for i,fraction in enumerate((.26,.68,.39)):
                         x=box['x']+4+(box['width']-8)*fraction
@@ -212,6 +213,7 @@ def check_scrubbing(browser, url, errors):
                         filled=bar.evaluate("""b=>parseFloat(b.style.getPropertyValue('--elapsed'))/100-b.value/b.max""")
                         assert abs(filled)<1e-6 and bar.bounding_box()==box and footer()==fixed
                         assert p.locator('#shareTime').is_visible()==paused
+                        assert p.locator('#savePng').is_visible()==paused
                     if touch:cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
                     else:p.mouse.up()
                     p.wait_for_function('paused=>armada.stats.paused===paused',arg=paused)
@@ -363,7 +365,7 @@ def check_moment(browser, url, errors):
                             permissions=['clipboard-read','clipboard-write'])
     p=ctx.new_page()
     inspect(p,start+'&test&bench#help',errors)
-    assert p.locator('#shareTime').is_hidden()
+    assert p.locator('#shareTime').is_hidden() and p.locator('#savePng').is_hidden()
     p.locator('#pause').click()
     p.locator('#free').click()
     p.locator('#speed').press('Enter')
@@ -391,6 +393,7 @@ def check_moment(browser, url, errors):
     tab.keyboard.press('h')
     tab.wait_for_function('getComputedStyle(document.querySelector("#hud")).opacity==="0"')
     assert tab.locator('#shareTime').evaluate('el=>getComputedStyle(el).pointerEvents')=='none'
+    assert tab.locator('#savePng').evaluate('el=>getComputedStyle(el).pointerEvents')=='none'
     tab.keyboard.press('h')
     assert tab.locator('#seek').input_value()=='22.4'
     tab.locator('#share').click()
@@ -399,7 +402,7 @@ def check_moment(browser, url, errors):
     assert plain==start, plain
     tab.locator('#pause').click()
     tab.wait_for_function('document.querySelector("#seek").valueAsNumber>22.4')
-    assert tab.locator('#shareTime').is_hidden() and not audio
+    assert tab.locator('#shareTime').is_hidden() and tab.locator('#savePng').is_hidden() and not audio
     tab.locator('#next').click()
     tab.wait_for_function('document.querySelector("#seek").valueAsNumber<5')
     assert tab.evaluate('new URL(location.href).searchParams.get("seed")!=="arcturus"')
@@ -409,14 +412,14 @@ def check_moment(browser, url, errors):
     tab.locator('#splash').wait_for(state='hidden')
     tab.wait_for_function('document.querySelector("#seek").valueAsNumber>0')
     assert float(tab.locator('#seek').input_value())<5 and tab.title()==p.title()
-    assert tab.locator('#shareTime').is_hidden() and not audio
+    assert tab.locator('#shareTime').is_hidden() and tab.locator('#savePng').is_hidden() and not audio
     bar=tab.locator('#seek')
     end=float(bar.get_attribute('max'))
     box=bar.bounding_box()
     tab.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
     tab.mouse.down()
     tab.wait_for_function('document.querySelector("#seek").valueAsNumber>5')
-    assert tab.locator('#shareTime').is_hidden() and bar.bounding_box()==box
+    assert tab.locator('#shareTime').is_hidden() and tab.locator('#savePng').is_hidden() and bar.bounding_box()==box
     tab.mouse.up()
     tab.close()
     # A moment after this battle's own end opens on its last view, not on the next battle.
@@ -1027,6 +1030,142 @@ def check_hit_links(browser,url,errors):
         check_jump(exact)
     p.close()
 
+def inspect_png(path, expected_size):
+    data=path.read_bytes()
+    assert data[:8]==b'\x89PNG\r\n\x1a\n', f'Not a PNG: {path}'
+    pos=8;width=height=color_type=0;idat=bytearray()
+    while pos<len(data):
+        length,ctype=struct.unpack('>I4s',data[pos:pos+8])
+        chunk=data[pos+8:pos+8+length]
+        if ctype==b'IHDR':
+            width,height,depth,color_type=struct.unpack('>IIBB',chunk[:10])
+            assert depth==8 and color_type in (2,6), (depth,color_type)
+        elif ctype==b'IDAT':
+            idat.extend(chunk)
+        elif ctype==b'IEND':
+            break
+        pos+=12+length
+    assert (width,height)==expected_size, ((width,height),expected_size)
+    raw=zlib.decompress(bytes(idat))
+    bpp=4 if color_type==6 else 3
+    stride=width*bpp
+    # Reconstruct scanlines (PNG filters 0..4) and check that the image is not blank/black.
+    prev=bytes(stride);bright=0;peak=0;samples=0;distinct=set()
+    for y in range(0,height):
+        ftype=raw[y*(stride+1)]
+        row=bytearray(raw[y*(stride+1)+1:(y+1)*(stride+1)])
+        if ftype==1:
+            for i in range(bpp,stride):row[i]=(row[i]+row[i-bpp])&255
+        elif ftype==2:
+            for i in range(stride):row[i]=(row[i]+prev[i])&255
+        elif ftype==3:
+            for i in range(stride):
+                a=row[i-bpp] if i>=bpp else 0
+                row[i]=(row[i]+((a+prev[i])>>1))&255
+        elif ftype==4:
+            for i in range(stride):
+                a=row[i-bpp] if i>=bpp else 0
+                b=prev[i]
+                c=prev[i-bpp] if i>=bpp else 0
+                p=a+b-c
+                pa,pb,pc=abs(p-a),abs(p-b),abs(p-c)
+                pr=a if pa<=pb and pa<=pc else (b if pb<=pc else c)
+                row[i]=(row[i]+pr)&255
+        prev=bytes(row)
+        if y%16==0:
+            for x in range(0,width,16):
+                o=x*bpp
+                r,g,b=row[o],row[o+1],row[o+2]
+                if bpp==4:assert row[o+3]==255
+                lum=max(r,g,b)
+                if lum>peak:peak=lum
+                if lum>28:bright+=1
+                samples+=1
+                distinct.add((r>>3,g>>3,b>>3))
+    assert peak>=90 and bright>=max(10,samples//40) and len(distinct)>=12, (peak,bright,samples,len(distinct))
+    return data
+
+def check_save_png(browser,url,errors):
+    """Save a clean HUD-free PNG of the paused frame in Director and Free flight."""
+    out=Path('review');out.mkdir(exist_ok=True)
+    for width,height,locale,sizes in [
+        (1440,900,'en-GB',[(1440,900)]),
+        (390,844,'sv-SE',[(360,640),(844,390),(390,844)])
+    ]:
+        touch=width<600
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch,accept_downloads=True)
+        inspect(p,url+'?bench&seed=arcturus&t=22.4',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        button=p.get_by_role('button',name='Save PNG',exact=True)
+        share=p.get_by_role('button',name='Copy link to this moment',exact=True)
+        def boxes():
+            return [p.locator(s).bounding_box() for s in ('footer','#seek','#clock')]
+        for w,h in sizes:
+            p.set_viewport_size(dict(width=w,height=h))
+            p.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+            assert button.is_visible() and share.is_visible()
+            assert button.get_attribute('aria-label')=='Save PNG'
+            assert p.locator('#savePng span').is_visible()==(w>650)
+            paused_boxes=boxes()
+            modes,clock,sbox,pbox=[p.locator(s).bounding_box() for s in ('#modes','#clock','#shareTime','#savePng')]
+            assert modes['y']+modes['height']+6<=pbox['y'] and pbox['y']+pbox['height']+6<=h, (w,h,modes,pbox)
+            assert clock['x']+clock['width']<=sbox['x'] and sbox['x']+sbox['width']<=pbox['x'] and pbox['x']+pbox['width']<=w, (w,h,clock,sbox,pbox)
+            assert p.evaluate("""()=>['#shareTime','#savePng'].every(s=>{const e=document.querySelector(s);return e.scrollWidth<=e.clientWidth+1})"""), (w,h)
+            # Playing hides both buttons without moving the footer or slider.
+            press(p.locator('#pause'))
+            p.wait_for_function('!armada.stats.paused')
+            assert button.is_hidden() and share.is_hidden()
+            assert boxes()==paused_boxes, (w,h,boxes(),paused_boxes)
+            press(p.locator('#pause'))
+            p.wait_for_function('armada.stats.paused')
+            assert button.is_visible() and boxes()==paused_boxes, (w,h)
+        # Re-seek to exact 22.4 so filenames and frames are deterministic.
+        p.locator('#seek').evaluate("""s=>{s.value=22.4;s.dispatchEvent(new Event('input'));}""")
+        p.wait_for_function('armada.stats.t===22.4 && armada.stats.paused')
+        before=stats(p)
+        with p.expect_download() as dl:
+            press(button)
+        download=dl.value
+        assert download.suggested_filename=='armada-arcturus-22.4s.png', download.suggested_filename
+        director_path=out/f'saved-{width}-director.png'
+        download.save_as(director_path)
+        p.locator('#toast.show').filter(has_text='Saved PNG').wait_for()
+        expected_size=tuple(p.evaluate('[document.querySelector("#space").width,document.querySelector("#space").height]'))
+        assert expected_size[0]>=width*.5 and expected_size[1]>=height*.5, expected_size
+        director_png=inspect_png(director_path,expected_size)
+        after=stats(p)
+        assert after['t']==before['t']==22.4 and after['paused'] and after['mode']==before['mode'] and after['camera']==before['camera']
+        # Free flight: move camera while paused and verify the saved PNG captures the moved view.
+        press(p.locator('#free'))
+        p.wait_for_function('armada.stats.mode==="free" && armada.stats.paused')
+        if touch:
+            p.mouse.move(180,300);p.mouse.down();p.mouse.move(320,240,steps=6);p.mouse.up()
+        else:
+            p.mouse.move(400,320);p.mouse.down();p.mouse.move(740,260,steps=8);p.mouse.up()
+            p.keyboard.down('w');p.wait_for_timeout(350);p.keyboard.up('w')
+            # Wait for free-flight inertia to settle before checking camera invariance.
+            p.wait_for_function("""()=>{
+              const c=armada.stats.camera,prev=window._cam;window._cam=c;
+              return !!prev&&Math.hypot(c[0]-prev[0],c[1]-prev[1],c[2]-prev[2])<1e-3;
+            }""")
+        p.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+        free_before=stats(p)
+        assert free_before['mode']=='free' and free_before['t']==22.4 and free_before['paused']
+        with p.expect_download() as dl:
+            press(button)
+        download=dl.value
+        assert download.suggested_filename=='armada-arcturus-22.4s.png', download.suggested_filename
+        free_path=out/f'saved-{width}-free.png'
+        download.save_as(free_path)
+        p.locator('#toast.show').filter(has_text='Saved PNG').wait_for()
+        free_size=tuple(p.evaluate('[document.querySelector("#space").width,document.querySelector("#space").height]'))
+        free_png=inspect_png(free_path,free_size)
+        assert free_png!=director_png
+        free_after=stats(p)
+        assert free_after['t']==22.4 and free_after['paused'] and free_after['mode']=='free'
+        assert sum((a-b)**2 for a,b in zip(free_after['camera'],free_before['camera']))<1e-4
+        p.close()
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
@@ -1169,6 +1308,7 @@ def main():
         check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
+        check_save_png(browser,args.url,errors)
         check_return(browser,args.url,errors)
         check_battles(browser,args.url,errors)
         check_history(browser,args.url,errors)

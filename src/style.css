@@ -85,14 +85,14 @@ input[type=range]{accent-color:#e4f3ff}
 #eventLabel{position:absolute;bottom:calc(100% + 17px);padding:6px 11px;background:#06101eef;border:1px solid var(--edge);border-radius:9px;font-size:.8125rem;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 8px #0005}
 time,#duration{font-variant-numeric:tabular-nums;font-kerning:none;font-size:.8125rem;color:#d1dbeb}
 time{flex:0 0 5.1ch;text-align:right}
-/* Reserve the same space during playback as for the paused link. */
-.moment{position:relative}
-#shareTime[hidden]{display:flex!important;visibility:hidden}
+/* Reserve the same space during playback as for the paused actions. */
+.moment{position:relative;display:flex;align-items:center;gap:6px}
+.moment button[hidden]{display:flex!important;visibility:hidden}
 .legend,#duration{display:none;position:absolute;inset:0;align-items:center}
-#shareTime[hidden]+.legend{display:flex;justify-content:space-evenly;color:#d1dbeb;font-size:.75rem}
-.legend i:not(:first-child){margin-left:7px}
-#shareTime{height:32px;padding-inline:12px;gap:7px;font-size:.8125rem}
-#shareTime svg{width:16px;height:16px}
+#shareTime[hidden]~.legend{display:flex;justify-content:flex-end;gap:16px;color:#d1dbeb;font-size:.75rem;white-space:nowrap}
+.legend span{display:flex;align-items:center;gap:6px}
+.moment button{height:32px;padding-inline:12px;gap:7px;font-size:.8125rem}
+.moment button svg{width:16px;height:16px}
 #toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:24%;background:#060d19dd;padding:11px 20px;max-width:95vw;width:max-content;text-align:center;border-radius:16px;opacity:0;pointer-events:none;transition:opacity .22s,transform .25s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 dialog{padding:30px;border-radius:22px;color:white;border:1px solid var(--edge);background:#07101dea;backdrop-filter:blur(26px);max-width:min(440px,93vw);max-height:90dvh;touch-action:pan-y}
@@ -251,10 +251,11 @@ dialog input{width:53%}
   #location{width:100%}.names{margin-top:4px;font-size:.75rem}
   #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
   .scrub{gap:4px}#speed{flex-basis:40px}#toast{bottom:34%}
-  #shareTime{min-width:36px;padding:0}
-  #shareTime span{display:none}
-  #shareTime[hidden]+.legend{display:none}
-  #shareTime[hidden]~#duration{display:flex;justify-content:space-between;color:#b1bed1}
+  .moment{gap:4px}
+  .moment button{min-width:36px;padding:0}
+  .moment button span{display:none}
+  #shareTime[hidden]~.legend{display:none}
+  #shareTime[hidden]~#duration{display:flex;justify-content:flex-start;gap:4px;color:#b1bed1}
   #duration::before{content:"/"}
   #hits ol button{font-size:.8125rem;column-gap:8px}
 }
@@ -272,8 +273,8 @@ dialog input{width:53%}
   #pause{margin-left:-13px;padding:0}
   #speed{flex-basis:36px}
   time,#duration{font-size:.75rem}
-  #shareTime{min-width:30px;margin-right:-12px}
-  #duration{right:-12px}
+  .moment{gap:3px;margin-right:-12px}
+  .moment button{min-width:30px}
 }
 @media(orientation:portrait){
   /* Clear the 106px control stack and the hint's 12px entrance motion. */

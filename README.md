@@ -14,7 +14,7 @@ The timeline marks system hits with blue diamonds, black holes with violet rings
 
 With a marker in focus, use the left and right arrows to browse events, Enter to jump and Space to play or pause. Drag along the line to scrub freely and return to the usual camera sequence.
 
-Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock. On small screens, tap the link icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
+Use the link beside the system name to replay the same battle from the start. To share a particular moment, pause, scrub the timeline and choose **Copy link to this moment** beside the clock, or **Save PNG** to download a clean screenshot without controls. On small screens, tap the link or camera icon there. The link opens paused in Director mode, as in [Cygnus IV at 0:22.4](https://h0bb3.github.io/armada/?seed=arcturus&t=22.4). Controls fade while watching and return on a tap or mouse movement.
 
 To return to the battle you just left, use the button beside **Next battle**, press **P** or go back in the browser. It opens paused where you left it, ready to share.
 
