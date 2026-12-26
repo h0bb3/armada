@@ -31,7 +31,7 @@ export function noiseMap(){
 }
 export const quadVert = `varying vec2 vUv;
 void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`;
-const bakeFrag = noiseCode+`
+export const bakeFrag = noiseCode+`
 varying vec2 vUv;
 uniform vec3 offset, dust, mist, haze;
 uniform float angle;
@@ -64,7 +64,7 @@ void main(){
 }`;
 // The same continuous 3D field is sampled on a sphere, with a second
 // independent atmosphere layer. No seam at the longitude discontinuity.
-const planetFrag=noiseCode+`
+export const planetFrag=noiseCode+`
 varying vec2 vUv;
 uniform vec3 offset;
 uniform float bands;
@@ -90,7 +90,7 @@ void main(){
 }`;
 // Belts sheared by the wind, with fine eddies along their edges. The first
 // planet has a few broad waves that repeat.
-const calmPlanet=planetFrag.replace('float high=',`vec3 w=vec3(d.x*2.3,d.y*31.+curl*2.6,d.z*2.3)+offset;
+export const calmPlanet=planetFrag.replace('float high=',`vec3 w=vec3(d.x*2.3,d.y*31.+curl*2.6,d.z*2.3)+offset;
   float shear=fbm(w*.8);
   stria=.54*fbm(vec3(d.x*2.7,d.y*44.+shear*4.2+curl*2.4,d.z*2.7)+offset)+.46*fbm(vec3(d.x*8.,d.y*118.+shear*11.,d.z*8.)+offset);
   float high=`).replace('.4+.2*sin(lat)+.13*sin(3.2*lat)+.4*(stria-.4)','.4+.13*sin(lat*.7+shear*2.)+.08*sin(2.3*lat+shear*3.)+.85*(stria-.45)')
@@ -98,7 +98,7 @@ const calmPlanet=planetFrag.replace('float high=',`vec3 w=vec3(d.x*2.3,d.y*31.+c
 if(calmPlanet.length<planetFrag.length+200)throw Error('Planet shader has changed');
 export const skyCoord=`vec2 coord(vec3 d){return vec2(atan(d.x,-d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;}
 `;
-function bake(renderer,uniforms,fragmentShader,width) {
+export function bake(renderer,uniforms,fragmentShader,width) {
   const target=new T.WebGLRenderTarget(width,width/2,{depthBuffer:false,wrapS:T.RepeatWrapping,
     minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms,vertexShader:quadVert,fragmentShader,depthTest:false}));

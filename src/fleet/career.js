@@ -5,22 +5,22 @@
 // Seven steps to a sector, the last against its boss. The way there is the
 // player's own (way.js). Behind the boss lies the next sector under another
 // sky. After the last one they come back, harder.
-//   sky  what sky.js draws there: a seed, the kind of planet and its colours
+//   sky  which system of systems.js it lies in
 //   big  how much larger than a flagship the boss is
 export const legs=7;
 export const sectors=[
   {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Corsairs','Shield wall','Carrier group'],elites:['Red Talon','Night raiders'],boss:'The Hammer',
-    sky:{seed:'shallows2',biome:4}},
+    sky:{seed:'shallows2'}},
   {name:'Ember Gate',hue:'#ff9a5c',big:1.32,fights:['Storm coven','Glass choir','Hornets','Iron line'],elites:['Cinder court','Ash widow'],boss:'The Eclipse',
-    sky:{seed:'ember1',biome:2}},
+    sky:{seed:'ember1'}},
   {name:'Jade Reach',hue:'#6fe0c4',big:1.34,fights:['Frost scouts','Wolf pack','Mirror guard','Sky hunters'],elites:['Jade blades','The Gardener'],boss:'The Warden',
-    sky:{seed:'jade',biome:3}},
+    sky:{seed:'jade'}},
   {name:'Violet Deep',hue:'#c79bff',big:1.36,fights:['Thunder kin','Crystal court','Locusts','The Bastion'],elites:['Violet twins','The Deep One'],boss:'The Leviathan',
-    sky:{seed:'violet3',biome:0}},
+    sky:{seed:'violet3'}},
   {name:'Pale Shore',hue:'#d6e6f5',big:1.38,fights:['Grave riders','Night pack','White glass','Black wings'],elites:['Bone choir','Pale riders'],boss:'The Executioner',
-    sky:{seed:'pale3',biome:1}},
+    sky:{seed:'pale3'}},
   {name:'The Black Sun',hue:'#ff6a5e',big:1.42,fights:['Last storm','Silent choir','The Plague','Final wall'],elites:['Solar guard','The Hollow'],boss:'The Devourer',
-    sky:{seed:'blacksun',biome:0,colours:[0x33220f,0x1d1410,0xc99a5a,0xffc27a,0x050404,0x1c1512],planet:[.3,.2,-1],sun:[.59,.41,-1],size:.33}}
+    sky:{seed:'blacksun'}}
 ];
 const again=k=>k?' '+(['II','III','IV','V','VI','VII','VIII','IX','X'][k-1]??k+1):'';
 export const sectorOf=n=>Math.floor(n/legs);

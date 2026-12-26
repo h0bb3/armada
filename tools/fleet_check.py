@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first fair undo app ships replay fly follow swap brain hand shop cloak module ahead journey ways dock music]
+   python tools/fleet_check.py [address of the game] [first fair undo app ships replay fly follow swap brain hand shop cloak module ahead journey ways dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -800,7 +800,7 @@ def dock(width, height, way, b, errors):
     if way == 'flaky': p.add_init_script("""let bad=2,calls=0;const get=HTMLCanvasElement.prototype.getContext,post=Worker.prototype.postMessage;
       HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)&&!this.id&&bad-->0?null:get.call(this,t,...a)};
       Worker.prototype.postMessage=function(...a){if(calls++===1)throw Error('no');return post.apply(this,a)}""")
-    p.add_init_script("window.orders=[];{const post=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...a){orders.push([m.kind,m.side,m.family,m.light].join());return post.call(this,m,...a)}}")
+    p.add_init_script("window.orders=[];{const post=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...a){if(m.kind)orders.push([m.kind,m.side,m.family,m.light].join());return post.call(this,m,...a)}}")
     def drawn(q='.vessel'):
         p.wait_for_function("q=>fleetGame.dock&&[...document.querySelectorAll(q)].every(e=>{const k=fleetGame.dock.known.get(e);return k&&(!e.offsetWidth||!k.seen||e.dataset.on)})", arg=q, timeout=20000)
         out = p.evaluate(DRAWN, q); assert out and all(x[1] > .015 for x in out), (width, way, q, out); return out
@@ -843,6 +843,37 @@ for(let k=0;k<own;k++){const x=M.open(m).filter(x=>m.cells[x].kind!=='boss')[0],
 M.open(m).filter(x=>m.cells[x].kind!=='boss').forEach((x,k)=>{const c=m.cells[x],kind=around[k%around.length];c.kind=kind;c.used=false;c.guard=['fight','elite'].includes(kind)?{n:c.n,kind,of:0}:undefined});
 if(raid){const to=M.mine(m).filter(i=>i!==M.home(m)).find(i=>M.near(m,i).some(k=>m.cells[k].guard)),from=M.near(m,to).find(k=>m.cells[k].guard);m.at[0]=M.home(m);m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:.4,hull:.8,plain:true,raid:true}}]}
 m.calm=99;g.scrap=80;fleetGame.state=g;fleetGame.map()}"""
+
+
+def sky(width, height, way, b, errors):
+    """The worlds behind the fleet, the map and the battle turn, and only while they are seen. way: also for one who wants no motion."""
+    small = min(width, height) < 700
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, reduced_motion='reduce' if way == 'still' else 'no-preference')
+    p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('console', lambda m: errors.append(m.text[:400]) if 'Shader Error' in m.text or 'WebGLProgram' in m.text or 'INVALID_' in m.text else None)
+    p.goto(URL); p.wait_for_function("document.querySelector('#backdrop canvas.on')", timeout=20000)
+    # What is on the canvas, in a small picture. It has to be read in the frame it was drawn.
+    look = """at=>{const b=fleetGame.backdrop,c=document.querySelector('#backdrop canvas'),s=document.createElement('canvas');s.width=64;s.height=64;const x=s.getContext('2d',{willReadFrequently:true});
+      if(at!==null)b.time=at;x.drawImage(c,0,0,64,64);return [...x.getImageData(0,0,64,64).data].filter((v,i)=>i%4<3)}"""
+    apart = lambda a, b: sum(abs(x-y) for x, y in zip(a, b))/len(a)
+    seen = set()
+    for spot in range(7):
+        p.evaluate("spot=>fleetGame.backdrop.set({seed:'jade',spot,lap:0})", spot); p.wait_for_function("spot=>fleetGame.backdrop.shown.startsWith('jade,'+spot+',')", arg=spot, timeout=20000)
+        a, c = p.evaluate(look, 0), p.evaluate(look, 40)
+        assert max(a) > 60 and sum(a)/len(a) > 4, (width, spot, 'nothing in the sky'); assert .15 < apart(a, c) < 25, (width, spot, 'it moves calmly', apart(a, c)); seen.add(tuple(a))
+    assert len(seen) == 7
+    # It goes on by itself, unless motion is not wanted.
+    clock = "fleetGame.backdrop.sky.uniforms.time.value"
+    a = p.evaluate(clock); p.wait_for_timeout(700); assert (p.evaluate(clock) > a) == (way != 'still'), (width, way)
+    p.evaluate("fleetGame.home()"); battle(p); p.wait_for_timeout(300); a = p.evaluate(clock); p.wait_for_timeout(500)
+    assert p.evaluate(clock) == a, 'nothing is drawn behind a battle'
+    # The battle is fought under the sky that was seen before it.
+    assert p.evaluate("(()=>{const s=fleetGame.theatre.world.sky;return fleetGame.backdrop.shown.startsWith([s.seed,s.spot,s.lap].join())})()"), 'the same sky'
+    assert p.evaluate("(()=>{const {planet,bounce}=fleetGame.theatre.world.light;return planet.length()>.99&&bounce.r+bounce.g+bounce.b>0})()")
+    # A phone takes the graphics back: the picture is there at once, and the sky comes again.
+    p.evaluate("()=>{fleetGame.skip()}"); p.evaluate("()=>{window.old=fleetGame.backdrop;document.querySelector('#backdrop canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()}")
+    p.wait_for_function("!document.querySelector('#backdrop canvas.on')", timeout=3000); p.wait_for_function("fleetGame.backdrop&&fleetGame.backdrop!==old&&document.querySelector('#backdrop canvas.on')", timeout=20000)
+    cx.close()
 
 
 def atlas(width, height, b, errors):
@@ -1085,6 +1116,7 @@ if __name__ == '__main__':
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  atlas=[partial(atlas, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  dock=[partial(dock, *phone_, 'worker'), partial(dock, 844, 390, 'worker'), partial(dock, *desk_, 'worker'), partial(dock, *phone_, 'alone'), partial(dock, *phone_, 'still'), partial(dock, *phone_, 'flaky'), partial(dock, *phone_, 'blocked'), partial(dock, *desk_, 'blocked')],
+                 sky=[partial(sky, *phone_, 'live'), partial(sky, *desk_, 'live'), partial(sky, *phone_, 'still')],
                  music=[partial(music, *size) for size in (phone_, (360, 640), desk_)])
     chosen = sys.argv[2:] or list(parts)
     with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))

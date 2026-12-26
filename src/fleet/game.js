@@ -64,6 +64,7 @@ const sound=name=>{if(g.sound)stage3d?.sounds.play(name);};
 
 // ---- the fleet screen -----------------------------------------------------
 root.innerHTML=`
+<div id="backdrop"><canvas></canvas></div>
 <main id="yard">
   <header><button class="where"><b><span id="nr"></span></b><span id="foe"></span></button><button id="install" hidden>${icon('install')}Install</button>
     <button class="purse" id="purse">${scrap}<b>0</b></button><button id="menu" class="round" aria-label="Menu">${icon('menu')}</button></header>
@@ -470,6 +471,7 @@ function drawFleets(){
   [...el.children].forEach((b,f)=>{b.onclick=()=>{if(busy||finger!==null||f===M.now(g))return;closeSheet();chosen=null;marks=null;M.take(g,f);save();sound('place');lastOdds=null;draw();};});
 }
 const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
+let heavens3d=null,under=null; // the living sky, and which one it is
 function drawTop(){
   drawMend();drawUndo();
   const e=R.enemy(g);
@@ -477,7 +479,7 @@ function drawTop(){
   const lost=M.undecided(g),what=lost?'No target yet':e.name;drawFleets();
   $('#nr').textContent=lost?s.title:label(e);$('#foe').textContent=what;
   $('.where').setAttribute('aria-label',`${what}. ${s.title}. Open the map`);
-  root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);root.style.setProperty('--hue',s.hue);
+  root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);under=lost?{...e.sky,spot:6}:e.sky;heavens3d?.set(under);root.style.setProperty('--hue',s.hue);
   $('#purse b').textContent=g.scrap;$('#purse').setAttribute('aria-label',`${g.scrap} scrap. Open the workshop`);
   {const on=g.sound||g.music;$('#mute').innerHTML=icon(on?'sound':'mute');$('#mute').setAttribute('aria-label',on?'Sound on':'Sound off');}
   drawInstall();
@@ -1852,10 +1854,19 @@ function moor(){
     .catch(e=>{console.error(e);worker?.terminate();setTimeout(moor,patience);patience=Math.min(20000,patience*2);});
 }
 moor();
+// Then the sky behind them. Without it, and until it is there, a picture of the
+// same sector is seen.
+let night=1500;
+function dawn(){
+  let c=$('#backdrop canvas');if(c.dataset.used){const n=document.createElement('canvas');c.replaceWith(n);c=n;}c.dataset.used=1;
+  import('./backdrop.js').then(m=>{heavens3d=m.backdrop(c,{still,onlost:()=>{heavens3d=null;setTimeout(dawn,night=Math.min(60000,night*2));},
+    seen:()=>!$('#yard').hidden&&!$('#yard').classList.contains('leaving')&&(!$('#map').hidden||$('#sheet').hidden)});if(under)heavens3d.set(under);}).catch(e=>console.error(e));
+}
+setTimeout(dawn,900);
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
 setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250);
-window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get live(){return live;},music,attack,skip,home,
+window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
   // For the checks: the fleet is heading for a battle of this kind, or has come
   // to a place without one.
   to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>g.map.cells[i].kind!=='boss'))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>m.cells[i].kind!=='boss')??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];

@@ -194,6 +194,6 @@ export function enemyFleet(n,level,{kind,of}=usual(n)){
   const at=sector(sectorOf(n)),them=foes[drawn(n)],c=kind==='boss'?them.boss:them[kind+'s'][of],boss=kind==='boss';
   level??=levelOf(c.power*strengthAt(n)*harder[kind]);
   const [f,b,w,m]=c.line.split('/').map(t=>side(t,level)),lap=Math.floor(sectorOf(n)/foes.length);
-  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,lap,sky:at.sky,
+  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,lap,sky:{...at.sky,lap,spot:boss?6:kind==='elite'?4+of%2:of%4},
     flag:{kind:'flagship',level,modules:(m??[]).map(({kind})=>({kind,level}))},front:f,back:b??[],wings:w??[]};
 }

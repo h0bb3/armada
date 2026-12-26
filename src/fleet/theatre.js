@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {vec,stepWorld,smoothstep,clamp} from '../world.js';
-import {createSky,noiseMap} from '../sky.js';
+import {noiseMap} from '../sky.js';
+import {firmament,lightOf} from './heavens.js';
 import {metalAtlas} from '../armour.js';
 import {plating,mirror} from '../realism.js';
 import {viewBounds} from '../instances.js';
@@ -25,7 +26,7 @@ export function theatre(canvas,{stick,up,down}){
   const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false});
   renderer.info.autoReset=false;
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,1,.16,9000);
-  const post=cinema(renderer,true),noise=noiseMap(),atlas=metalAtlas(),plates={...plating(renderer,noise,small),small},bounds=viewBounds();
+  const post=cinema(renderer,true),noise=noiseMap(),atlas=metalAtlas(),plates={...plating(renderer,noise,small),small},bounds=viewBounds(),dome=firmament(renderer,noise,{small});
   const audio=soundscape();
   let w,sky,ships,fx,dir,net,shown=null,loads=0,t=0,prev=0,scale=1,fullHeight=2,rate=1,running=false,paused=false,free=false,timing=0,frames=0,slow=0,fast=0,warm=4;
   function fly(on){
@@ -69,7 +70,8 @@ export function theatre(canvas,{stick,up,down}){
   async function load(record,step=()=>{},seed,single){
     running=false;clear();const mine=loads;
     const world=stage(record,seed);if(single?.record)lively(world,single);step(.15);await pause();if(mine!==loads)return;
-    sky=createSky(scene,renderer,world,noise,small,mirror);step(.3);await pause();if(mine!==loads)return;
+    await dome.warm(world.sky,pause);if(mine!==loads)return;
+    sky=dome.create(scene,world.sky,mirror,innerWidth>innerHeight);world.sun=sky.h.sun;world.light={...lightOf(sky.h),around:sky.around.texture};step(.3);await pause();if(mine!==loads)return;
     ships=armada(scene,world,renderer,noise,atlas,bounds,plates);step(.7);await pause();if(mine!==loads)return;
     fx=effects(scene,world,noise,small,bounds,true);
     prepareFire(world,0);step(.85);await pause();if(mine!==loads)return;
@@ -126,7 +128,7 @@ export function theatre(canvas,{stick,up,down}){
     bounds.update(eye,fullHeight);
     const low=scale<.83||small;
     renderer.info.reset();
-    sky.update(t,false);
+    sky.update(t);
     const flashes=fx.update(t,eye,fullHeight,low,false);
     ships.update(t,false,flashes,eye,fullHeight,low);net?.update(t,fullHeight);
     if(dt&&!paused&&!shown)audio.update(old,t,eye,dt,mode,low);
