@@ -353,7 +353,7 @@ def report(width, height, b, errors):
         r = item.bounding_box()
         hit = p.touchscreen.tap if small else p.mouse.click
         x, y = r['x'] + 20, r['y'] + r['height']/2
-        gap = 500 if item.get_attribute('id') == 'done' else 120
+        gap = 120 if lost else 500
         # Measure from touch to touch. Chrome can spend a frame on the first one.
         start = monotonic()
         hit(x, y); p.wait_for_timeout(max(0, gap - (monotonic()-start)*1000)); hit(x, y)
@@ -391,7 +391,7 @@ def report(width, height, b, errors):
             assert item.evaluate("e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth"), text
             if lost and u['kind'] not in ('flagship', 'medic', 'bombers'): continue
             item.evaluate("e=>e.scrollIntoView({block:'center'})")
-            press = twice if lost and u['kind'] == 'flagship' else tap
+            press = twice if u['kind'] == 'flagship' else tap
             if not small and u['kind'] == 'medic': item.press('Enter')
             else: press(item)
             a = look(p)

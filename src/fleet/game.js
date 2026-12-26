@@ -1672,7 +1672,7 @@ function shipReport(record,firstShot=0){
       ${live?icon('play'):''}</${tag}>`);
     if(live){
       item.setAttribute('aria-description','Follow in replay');
-      item.onclick=e=>{if(e.detail)once(e);replay(u,item);};
+      item.onclick=e=>{if(e.detail)once(e,650);replay(u,item);};
     }
     el.append(item);
   }
