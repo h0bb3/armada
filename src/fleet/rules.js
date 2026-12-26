@@ -51,8 +51,9 @@ export const room=(g,seat,kind)=>carries(g,seat,kind)&&free(g,seat)>0;
 // Whether there is anything at all to put it on.
 export const useful=(g,kind)=>kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>suits(kind,c.kind));
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
-export function firstSeat(g,kind){
-  for(const row of rowsFor(kind)){
+// The row it stood in comes first, when it comes from another fleet.
+export function firstSeat(g,kind,from){
+  for(const row of rowsFor(kind).sort((a,b)=>(b===from)-(a===from))){
     // The middle of a row is where ships look and work best.
     const order=row==='front'?[1,2,0,3]:row==='back'?[1,0,2]:[0,1];
     const i=order.find(i=>!g[row][i]);
@@ -63,7 +64,13 @@ export function firstSeat(g,kind){
 export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
 export function place(g,id,row,i){g[row][i]={id,modules:[]};}
 export function fit(g,id,seat){seat.modules.push(id);}
-export function lift(g,row,i){g[row][i]=null;}
+export function lift(g,row,i,f){of(g,f)[row][i]=null;}
+// A place in any of the fleets is {f,row,i}, and without f it is on the board.
+const of=(g,f)=>!g.posts||f===undefined||f===g.post?g:g.posts[f];
+export const seatOf=(g,{f,row,i})=>of(g,f)[row][i];
+// What stands in two places changes places, with every module on board. The
+// places may be in two fleets. All fleets share the command, so it stays the same.
+export function exchange(g,a,b){const x=seatOf(g,a);of(g,a.f)[a.row][a.i]=seatOf(g,b);of(g,b.f)[b.row][b.i]=x;}
 // One ship for another in the same place. It takes over the modules it has
 // slots for, the battle brain before the rest. The others go to the hand with
 // the old ship. Returns what went there.
@@ -89,16 +96,22 @@ export function scrapped(g,c){
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades and repairs made in between.
 export function layout(g){
-  const copy=s=>s&&{id:s.id,modules:[...s.modules]};
-  return {flag:[...g.flag.modules],front:g.front.map(copy),back:g.back.map(copy),wings:g.wings.map(copy)};
+  const copy=s=>s&&{id:s.id,modules:[...s.modules]},all=(p,flag)=>({flag:[...flag],front:p.front.map(copy),back:p.back.map(copy),wings:p.wings.map(copy)});
+  // With several fleets it is all of them, for a ship may have changed fleets.
+  return g.posts?{fleets:g.posts.map((p,f)=>f===g.post?all(g,g.flag.modules):all(p,p.flag))}:all(g,g.flag.modules);
+}
+function arrange(g,to){
+  (to.fleets??[to]).forEach(({flag,front,back,wings},f)=>{
+    if(to.fleets&&f!==g.post)g.posts[f]={flag,front,back,wings};
+    else{g.flag.modules=flag;Object.assign(g,{front,back,wings});}
+  });
 }
 export function remember(g){g.was=layout(g);delete g.redo;}
 // The last change and what it replaced trade places, so that the two fleets
 // can be compared. What is not in a place is in the hand.
 export function undo(g){
   if(!g.was)return false;
-  const {flag,front,back,wings}=g.was;
-  g.was=layout(g);g.flag.modules=flag;Object.assign(g,{front,back,wings});
+  const was=g.was;g.was=layout(g);arrange(g,was);
   if(g.redo)delete g.redo;else g.redo=true;
   return true;
 }
@@ -114,7 +127,7 @@ export const stationHull=.75;
 // What scrap is for besides upgrades and repairs, wherever the fleet is.
 // One more command, dearer every time. With the largest ship in every place
 // there is nothing more to command. A fleet in parts has more places.
-export const fullBoard=g=>((seats.front+seats.back)*cards.battleship.cost+seats.wings*cards.bombers.cost)*Math.max(1,g.posts?.filter(Boolean).length??1);
+export const fullBoard=g=>((seats.front+seats.back)*cards.battleship.cost+seats.wings*cards.bombers.cost)*(g.posts?.length??1);
 export const starPrice=g=>command(g)>=fullBoard(g)?Infinity:Math.round(80*1.35**(g.bought??0)/5)*5;
 export function buyStar(g){
   const p=starPrice(g);if(g.scrap<p)return false;
@@ -260,21 +273,24 @@ export function mend(g){
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
   const fits=(id,on)=>cards[card(g,id)?.kind]?.type==='module'&&suits(card(g,id).kind,on);
-  for(const s of posted(g)){const c=known(s.id);if(c)s.modules=s.modules.filter(id=>fits(id,c.kind));s.modules.forEach(known);}for(const [i,p] of (g.posts??[]).entries())if(p&&i!==g.post)p.flag=p.flag.filter(id=>fits(id,'flagship'));postedFlag(g).forEach(known);
+  const rows=p=>{
+    for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
+      const s=p[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
+      if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){p[row][i]=null;continue;}
+      modules(s,def.slots??0,c.kind);
+    }
+  };
+  g.posts?.forEach((p,f)=>{if(p&&f!==g.post){p.flag=p.flag.filter(id=>fits(id,'flagship')&&known(id));rows(p);}});
   if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
   modules(g.flag,flagSlots(g));
-  for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
-    const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
-    if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){g[row][i]=null;continue;}
-    modules(s,def.slots??0,c.kind);
-  }
+  rows(g);
   // The step back must be a fleet that the rules allow as well.
   if(g.was||g.redo){
     let sound=false;
     try{
-      const old=JSON.stringify(g.was),{flag,...rows}=JSON.parse(old);
-      const trial=mend({...g,...rows,flag:{...g.flag,modules:flag},was:null,redo:false});
-      sound=JSON.stringify(layout(trial))===old;
+      const old=JSON.stringify(g.was),trial={...g,flag:{...g.flag},posts:g.posts&&[...g.posts],was:null,redo:false};
+      arrange(trial,JSON.parse(old));
+      sound=JSON.stringify(layout(mend(trial)))===old;
     }catch{}
     if(!sound)settled(g);
   }

@@ -108,3 +108,23 @@ test('who beat you is weaker the next time, the boss as well',()=>{
   const boss=M.boss(m),full=M.might(m),level=M.guardOf(g,boss).level;M.aim(g,boss);out=M.fought(g,false);
   assert.ok(out.some(([ok,t])=>ok&&/weaker/.test(t))&&M.might(m)<full&&M.guardOf(g,boss).level<level);saved(g);
 });
+test('a ship changes fleets with all it carries, by itself or for another one',()=>{
+  const g=player(2,2,['brain']);M.realm(g);const ids=()=>g.cards.map(c=>c.id).sort((a,b)=>a-b);
+  const placed=()=>[0,1].flatMap(f=>{const v=M.view(g,f);return [...v.flag.modules,...R.all(v).flatMap(s=>[s.id,...s.modules])];});
+  const from={f:0,row:'front',i:1},ship=R.seatOf(g,from),brain=R.hand(g).find(c=>c.kind==='brain')??R.give(g,'brain',2);
+  ship.modules=[brain.id];const used=R.used(g),n=placed().length,v=M.view(g,1),to={f:1,...R.firstSeat(v,'cruiser','front')};
+  assert.equal(M.view(g,0),g);assert.equal(R.seatOf(g,to),null);
+  R.remember(g);R.exchange(g,from,to);
+  assert.equal(R.seatOf(g,from),null);assert.equal(R.seatOf(g,to),ship);assert.deepEqual(ship.modules,[brain.id]);
+  assert.equal(R.used(g),used,'the command is shared, also what the brain saves');assert.equal(placed().length,n);assert.ok(M.crew(g,1).some(c=>c.id===ship.id));saved(g);
+  // Undo reaches the fleet that is not looked at, and redo as well, from either page.
+  M.take(g,1);assert.ok(g.was,'a look at the other fleet keeps it');assert.equal(g.front[to.row==='front'?to.i:0]?.id,ship.id);saved(g);
+  R.undo(g);assert.equal(M.now(g),1);assert.equal(R.seatOf(g,to),null);assert.equal(R.seatOf(g,from).id,ship.id);assert.deepEqual(R.seatOf(g,from).modules,[brain.id]);saved(g);
+  R.undo(g);assert.equal(R.seatOf(g,to).id,ship.id);assert.equal(R.seatOf(g,from),null);saved(g);R.undo(g);
+  // Two ships change places, both with what they have.
+  const other=R.seatOf(g,{f:1,row:'front',i:g.front.findIndex(Boolean)}),there={f:1,row:'front',i:g.front.findIndex(Boolean)};
+  R.exchange(g,from,there);assert.equal(R.seatOf(g,from).id,other.id);assert.equal(R.seatOf(g,there).id,ship.id);assert.equal(R.used(g),used);
+  assert.equal(new Set(placed()).size,placed().length,'nothing is in two places');assert.ok(placed().every(id=>ids().includes(id)));saved(g);
+  // Taken off from the page beside it.
+  R.lift(g,'front',from.i,0);assert.equal(R.seatOf(g,from),null);assert.ok(R.hand(g).some(c=>c.id===other.id));saved(g);
+});

@@ -27,14 +27,16 @@ export const waiting=g=>R.hand(g).filter(c=>cards[c.kind].type==='module'?[g.fla
 const known=new Map();
 let last=null; // where the fleets stood when the map was last seen
 
-export function show(el,g,ui){
+// peek: it is only pulled in from the side. Nothing has happened before enter().
+export function show(el,g,ui,peek=false){
   const m=M.realm(g),at=i=>m.cells[i],s=sector(m.i),many=M.fleets(g)>1,lead=M.boss(m);
   // The enemy's turn comes when the map is back, so that it is seen.
-  if(!m.stop&&M.enemyTurn(g))ui.save();
+  if(!peek&&!m.stop&&M.enemyTurn(g))ui.save();
   const pending=!!m.aim?.raid;
   let sel=m.aim?.to??null;
-  if(!pending)m.aim=null;
-  const won=m.won??[],fell=m.fell??[],news=m.news;delete m.won;delete m.fell;m.news=[];ui.save();
+  const won=m.won??[],fell=m.fell??[],news=m.news;
+  const enter=()=>{if(!pending)m.aim=null;delete m.won;delete m.fell;m.news=[];ui.save();};
+  if(!peek)enter();
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
@@ -163,9 +165,9 @@ export function show(el,g,ui){
     choice.innerHTML=html;both.innerHTML=(pending?extra:extra||(spare&&sel===null&&!m.raids.length?mineBtn.replace('"fleet"','"fleet next"'):mineBtn))+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     if(go)on('.both .next',act);on('.quick',()=>ui.settle());
-    on('.other',()=>{M.take(g,m.joined-1);delete m.joined;ui.save();ui.leave();});
+    on('.other',()=>{M.take(g,m.joined-1);delete m.joined;ui.leave();});
     // Off to the cards, against the one that was looked at.
-    on('.fleet',()=>{if(free(sel)&&at(sel).guard)M.aim(g,sel);ui.save();ui.leave();});
+    on('.fleet',()=>ui.leave());
     for(const b of choice.querySelectorAll('.from button'))b.onclick=()=>{M.take(g,+b.dataset.f);ui.save();tiles();panel();};
     top();marks();
     // What was tapped may be gone. The keys still belong to the map.
@@ -184,4 +186,6 @@ export function show(el,g,ui){
   // A large map begins where the fleet is, or where the arrow points.
   const eye=cells.querySelector(`.hex[data-i="${sel??m.raids[0]?.to??m.at[M.now(g)]}"]`);
   if(eye&&field.scrollHeight>field.clientHeight+2)field.scrollTop=eye.offsetTop+eye.offsetHeight/2-field.clientHeight*.55;
+  // Whoever goes to the cards goes against the one that is looked at.
+  return {enter,set(){if(free(sel)&&at(sel).guard)M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
 }

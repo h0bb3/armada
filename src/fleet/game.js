@@ -8,6 +8,7 @@ import {sector,sectorOf,ranks,rankOf,progress,sizeAt,hullAt,fame,log} from './ca
 import {promotion,rankLine,records,tour} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
+import {pager} from './pager.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -64,6 +65,7 @@ for(const type of ['pointerup','keydown'])addEventListener(type,()=>{if(touched)
 const sound=name=>{if(g.sound)stage3d?.sounds.play(name);};
 
 // ---- the fleet screen -----------------------------------------------------
+const rows='<div class="row front" data-row="front"></div><div class="row back" data-row="back"></div><div class="row flag" data-row="flag"></div>';
 root.innerHTML=`
 <div id="backdrop"><canvas></canvas></div>
 <main id="yard">
@@ -72,13 +74,14 @@ root.innerHTML=`
   <section id="board">
     <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div><button id="ways" hidden>${icon('fly')}<b>No target yet</b><span>Choose one on the map</span></button></div>
     <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span>${icon('more')}</div><div id="why"></div></button>
-    <div class="zone own"><div class="row front" data-row="front"></div><div class="row back" data-row="back"></div><div class="row flag" data-row="flag"></div><nav id="fleets" hidden></nav></div>
+    <div id="berths"><div class="zone own">${rows}</div><span class="edge left" hidden></span><span class="edge right" hidden></span></div>
   </section>
   <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button><button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div></section>
   <footer><button id="mend" hidden></button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
 <div id="map" hidden></div>
+<nav id="pages" aria-label="Map and fleets" hidden></nav>
 <div id="coach" hidden></div>
 <div id="toast" role="status"></div>
 <canvas id="space" hidden></canvas>
@@ -95,7 +98,7 @@ root.innerHTML=`
 <div id="jump" hidden><canvas></canvas><div><div class="face"></div><small></small><b></b><div class="load"><i></i></div></div></div>
 <div id="result" hidden></div>`;
 const $=s=>root.querySelector(s);
-const own=$('.zone.own'),foes=$('.zone.foe');
+const own=$('.zone.own'),foes=$('.zone.foe'),berths=$('#berths');
 // New cards, and cards just taken off a ship, lie first in the hand.
 let chosen=null,fresh=new Set(),recent=new Set(),lastOdds=null,busy=false;
 
@@ -140,26 +143,29 @@ function price(seat){
   const n=R.costOf(g,seat);
   return `<span class="price ${n<R.fullCost(g,seat)?'less':''}">${star}${n}</span>`;
 }
-function drawOwn(){
-  const now=muster(R.fleet(g),0),at=(r,i)=>now.find(u=>place(u)===(r==='flag'?'flag0':r+i));
-  own.style.setProperty('--light',R.me.light);
-  own.classList.toggle('grounded',!g.cards.some(c=>cards[c.kind].type==='wing'));
+// The fleet on the board, or another one on its way in. A tap always means the
+// fleet that is on the board when it comes.
+function drawOwn(zone=own,n=g){
+  const now=muster(R.fleet(n),0),at=(r,i)=>now.find(u=>place(u)===(r==='flag'?'flag0':r+i));
+  zone.style.setProperty('--light',R.me.light);
+  zone.classList.toggle('grounded',!g.cards.some(c=>cards[c.kind].type==='wing'));
   for(const row of ['front','back','flag']){
-    const el=own.querySelector(`[data-row=${row}]`);el.innerHTML=row==='flag'?'':`<label>${row}</label>`;
-    const cells=row==='flag'?[['wings',0],['flag',0],['wings',1]]:g[row].map((_,i)=>[row,i]);
+    const el=zone.querySelector(`[data-row=${row}]`);el.innerHTML=row==='flag'?'':`<label>${row}</label>`;
+    const cells=row==='flag'?[['wings',0],['flag',0],['wings',1]]:n[row].map((_,i)=>[row,i]);
     for(const [r,i] of cells){
-      const seat=seatAt(r,i),c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
-      const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),hurt:c.hurt,id:c.id,...(r==='flag'?{hull:hullAt(R.rank(g)),big:sizeAt(R.rank(g))}:{})})}${r==='flag'?'':price(seat)}</button>`:
+      const seat=r==='flag'?n.flag:n[r][i],c=r==='flag'?{kind:'flagship',level:n.flag.level}:seat&&R.card(n,seat.id);
+      const mods=seat?seat.modules.map(id=>R.card(n,id)):[];
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(n,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(n,seat),hurt:c.hurt,id:c.id,...(r==='flag'?{hull:hullAt(R.rank(n)),big:sizeAt(R.rank(n))}:{})})}${r==='flag'?'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
       b.onclick=()=>tapSeat(r,i);
       if(c&&r!=='flag')drag(b,{seat:{row:r,i}});
-      if(c)press(b,()=>look({side:0,row:r,i}));
+      if(c)press(b,()=>look({side:0,row:r,i}),r!=='flag');
       el.append(b);
     }
   }
+  if(zone!==own)return;
   drawLinks(own);
   mark();
 }
@@ -209,8 +215,8 @@ function drawLinks(zone,units=[],bright=new Set()){
 const suppose=(what,row,i)=>muster(R.fleet(supposed(what,row,i)),0);
 function supposed(what,row,i){
   const copy=s=>s&&{...s,modules:[...s.modules]};
-  const n={...g,flag:copy(g.flag),front:g.front.map(copy),back:g.back.map(copy),wings:g.wings.map(copy)};
-  if(!what.card){const s=what.seat;[n[s.row][s.i],n[row][i]]=[n[row][i],n[s.row][s.i]];}
+  const n={...g,flag:copy(g.flag),front:g.front.map(copy),back:g.back.map(copy),wings:g.wings.map(copy),posts:g.posts?.map(p=>p&&{...p,front:[...p.front],back:[...p.back],wings:[...p.wings]})};
+  if(!what.card)R.exchange(n,what.seat,{f:M.now(g),row,i});
   else if(cards[what.card.kind].type==='module')R.fit(n,what.card.id,row==='flag'?n.flag:n[row][i]);
   else R.trade(n,what.card.id,row,i);
   return n;
@@ -407,7 +413,9 @@ $('#more').onclick=()=>{if(!busy&&chosen?.card)openCard(chosen.card);};
 $('#undo').onclick=()=>{
   if(busy||finger!==null||!g.was)return;
   const held=new Set(R.hand(g).map(c=>c.id)),now={fresh,recent};
-  R.undo(g);chosen=null;closeSheet();
+  const was=arranged();R.undo(g);chosen=null;closeSheet();
+  // What changed may be in the fleet that is not looked at.
+  const moved=arranged().flatMap((x,f)=>x===was[f]?[]:[f]);if(moved.length&&!moved.includes(M.now(g)))turn(moved[0]+1);
   // The hand lies as it did. After a reload the cards that come back lie first.
   const back=R.hand(g).filter(c=>!held.has(c.id));
   if(marks)({fresh,recent}=marks);else recent=new Set(back.map(c=>c.id));
@@ -467,11 +475,59 @@ function drawHand(){
 }
 // What the battle is about, in the words of the map.
 const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];return m.aim?.raid?`Raid on ${c.name}`:e.boss?`Boss of ${sector(m.i).title}`:!g.battle||!c?sector(m.i).title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
-// With more than one fleet, the one on the board and the others.
-function drawFleets(){
-  const el=$('#fleets'),n=M.fleets(g);el.hidden=n<2;if(n<2)return;
-  el.innerHTML=Array.from({length:n},(_,f)=>`<button aria-pressed="${f===M.now(g)}" aria-label="Fleet ${f+1}, ${M.crew(g,f).length} ${M.crew(g,f).length===1?'card':'cards'}">${vessel(f?'cruiser':'flagship')}${f+1}</button>`).join('');
-  [...el.children].forEach((b,f)=>{b.onclick=()=>{if(busy||finger!==null||f===M.now(g))return;closeSheet();chosen=null;marks=null;M.take(g,f);save();sound('place');lastOdds=null;draw();};});
+// ---- the pages ------------------------------------------------------------
+// The map and the fleets lie side by side. Before the first battle there is
+// nowhere else to go.
+const pages=()=>g.battle?M.fleets(g)+1:0,page=()=>$('#map').hidden?M.now(g)+1:0;
+const pageName=p=>!p?'Map':M.fleets(g)>1?`Fleet ${p}`:'Fleet';
+// Raiders wait for nobody, and so does this page.
+const raided=()=>!!g.map?.aim?.raid;
+const arranged=()=>{const l=R.layout(g);return (l.fleets??[l]).map(x=>JSON.stringify(x));};
+function drawPages(){
+  const el=$('#pages'),n=pages(),on=page();el.hidden=!n;root.classList.toggle('paged',!!n);if(!n)return;
+  if(el.children.length!==n)el.replaceChildren(...Array.from({length:n},(_,p)=>{const b=make(`<button data-p="${p}"><i></i><span></span></button>`);b.onclick=()=>turn(p);return b;}));
+  [...el.children].forEach((b,p)=>{b.lastChild.textContent=pageName(p);if(p===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  el.classList.toggle('locked',raided());
+}
+function turn(to,then){
+  turner.finish();
+  if($('#map').hidden&&busy||live||finger!==null&&!root.classList.contains('carrying'))return;
+  if(!pages())return openMap();
+  if(to===page())return then?.();
+  if(raided())return refuse($('#pages'),'Meet the raiders first.');
+  turner.go(to,then);
+}
+// The neighbour in that direction, or a certain page, is put in place.
+function leaf(dir,to=page()+dir){
+  const from=page(),wall=to==='wall';
+  if(!wall&&(to<0||to>=pages()||to===from||raided()))return null;
+  if(wall)return {parts:[[from?$('#yard'):$('#map'),0]],width:root.clientWidth,commit(){},end(){},back(){}};
+  dir=Math.sign(to-from);hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
+  return !to?toMap(dir):from?toFleet(to-1,dir):fromMap(to-1,dir);
+}
+// Only your ships change. The enemy, the hand and the button stay where they are.
+function toFleet(f,dir){
+  const peek=make(`<div class="zone own peek" aria-hidden="true">${rows}</div>`);berths.append(peek);drawOwn(peek,M.view(g,f));
+  return {parts:[[own,0],[peek,dir]],width:berths.offsetWidth,dir,
+    commit(){
+      const old=[...own.children];own.replaceChildren(...peek.children);peek.replaceChildren(...old);
+      M.take(g,f);g.seen.pages=true;save();lastOdds=null;reason='';before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));
+      drawTop();drawWhy();mark();drawOdds();drawEdges();return [[peek,0],[own,dir]];
+    },
+    end(){peek.remove();coach();},back(){peek.remove();coach();}};
+}
+function toMap(dir){
+  const was=M.now(g);if(vacant())M.take(g,0);
+  const map=chart(true);$('#yard').inert=false;
+  return {parts:[[$('#yard'),0],[$('#map'),dir]],width:root.clientWidth,dir,
+    commit(){chosen=null;$('#yard').inert=true;if(g.map.due)chart();else map.enter();drawPages();},
+    end(){},back(){shut();if(was!==M.now(g))M.take(g,was);coach();}};
+}
+function fromMap(f,dir){
+  const was=M.now(g);atlasNow.set();M.take(g,f);lastOdds=null;draw();$('#yard').inert=false;
+  return {parts:[[$('#map'),0],[$('#yard'),dir]],width:root.clientWidth,dir,
+    commit(){save();for(const b of $('#pages').children)if(+b.dataset.p===f+1)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');},
+    end(){shut();coach();},back(){M.take(g,was);atlasNow.clear();$('#yard').inert=true;drawPages();}};
 }
 const anySocket=c=>[g.flag,...R.all(g)].some(s=>R.room(g,s,c.kind));
 let heavens3d=null,under=null; // the living sky, and which one it is
@@ -479,7 +535,7 @@ function drawTop(){
   drawMend();drawUndo();
   const e=R.enemy(g);
   const s=sector(sectorOf(g.battle));
-  const lost=M.undecided(g),what=lost?'No target yet':e.name;drawFleets();
+  const lost=M.undecided(g),what=lost?'No target yet':e.name;drawPages();
   $('#nr').textContent=lost?s.title:label(e);$('#foe').textContent=what;
   $('.where').setAttribute('aria-label',`${what}. ${s.title}. Open the map`);
   root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);under=lost?{...e.sky,spot:6}:e.sky;heavens3d?.set(under);root.style.setProperty('--hue',s.hue);
@@ -496,6 +552,8 @@ function drawTop(){
 // button, the win chance, the hint and the attack itself all ask here.
 const nextShip=()=>stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]).find(c=>cards[c.kind].type!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind));
 const needed=()=>R.all(g).length?null:nextShip();
+// A further fleet without a single ship can neither guard nor attack.
+const vacant=()=>R.station(g)&&!R.all(g).length;
 // How much command there is too much of for a battle. A raid at night does not
 // wait for what only another part of the fleet can change.
 const excess=()=>g.map?.aim?.raid&&R.used({...g,front:[],back:[],wings:[]})>R.command(g)?0:R.over(g);
@@ -554,8 +612,8 @@ function chance(b,goes,tell,a=R.fleet(g)){
 function drawOdds(){
   const run=++meterRun;
   // One frame later, so that the tap is answered first.
-  const lost=M.undecided(g),stuck=!!needed()||!lost&&!!excess(),wait=stuck||lost,go=$('#go');
-  go.textContent=lost&&!needed()?'To the map':M.realm(g).aim?.raid?'Defend':'Attack';
+  const lost=M.undecided(g),stuck=!!needed()||vacant()||!lost&&!!excess(),wait=stuck||lost,go=$('#go');
+  go.textContent=lost&&!needed()&&!vacant()?'To the map':M.realm(g).aim?.raid?'Defend':'Attack';
   go.classList.toggle('wait',stuck);go.setAttribute('aria-disabled',stuck);
   if(wait){
     // No battle, no chance of winning it.
@@ -633,7 +691,7 @@ function mark(){
   // What is held may be gone.
   if(chosen?.card&&!g.cards.includes(chosen.card))chosen=null;
   if(chosen||previewing)plainLinks();
-  if(chosen)aim(chosen.card?.kind??R.card(g,g[chosen.seat.row][chosen.seat.i].id).kind);else if(!reason)aim();
+  if(chosen)aim(chosen.card?.kind??R.card(g,R.seatOf(g,chosen.seat).id).kind);else if(!reason)aim();
   // The card you hold says what it does.
   const c=chosen?.card;
   // A ship in the hand has its details behind a button, once the first battle is won.
@@ -666,8 +724,22 @@ function takes(what,row,i){
     if(def.type==='module')return !!seat&&R.carries(g,seat,c.kind);
     return R.rowsFor(c.kind).includes(row);
   }
-  if(row==='flag'||!seatAt(what.seat.row,what.seat.i))return false;
-  return !(what.seat.row===row&&what.seat.i===i)&&(what.seat.row==='wings')===(row==='wings');
+  if(row==='flag'||!R.seatOf(g,what.seat))return false;
+  return !isHere(what.seat,row,i)&&(what.seat.row==='wings')===(row==='wings');
+}
+const isHere=(s,row,i)=>s.f===M.now(g)&&s.row===row&&s.i===i;
+// Seldom is one hint worth more than what the ship did there.
+function joined(from,to,c,other){g.seen.carry=true;return `${cards[c.kind].name} is in fleet ${to+1}${other?`, ${cards[other.kind].name.toLowerCase()} in fleet ${from+1}`:' now'}`;}
+// To the first free place in another fleet. With none left you say with whom it
+// changes places.
+function send(from,f){
+  if(busy)return;
+  const c=R.card(g,R.seatOf(g,from).id),to=R.firstSeat(M.view(g,f),c.kind,from.row);
+  closeSheet();chosen=null;
+  if(!to){const ask=()=>{chosen={seat:from};mark();coach();toast(`Fleet ${f+1} is full. Tap a ship to swap with.`);};change();return f===M.now(g)?ask():turn(f+1,ask);}
+  remember();R.exchange(g,from,{f,...to});sound('place');
+  const there=()=>{reason=joined(from.f,f,c);mark();glow();own.querySelector(`[data-seat=${to.row}][data-i="${to.i}"]`).classList.add('landed');};
+  change();if(f===M.now(g))there();else turn(f+1,there);
 }
 function apply(what,row,i,from){
   // A key may have put the card somewhere while the finger carried it.
@@ -675,7 +747,7 @@ function apply(what,row,i,from){
   if(isFull(what,row,i))return askSwap(what.card,row,i);
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
   remember();
-  const had=R.used(g);let back=[];
+  const had=R.used(g);let back=[],across='';
   if(what.card){
     const c=what.card;fresh.delete(c.id);
     const f=from??root.querySelector(`#hand [data-id="${c.id}"]`)?.getBoundingClientRect();
@@ -684,12 +756,14 @@ function apply(what,row,i,from){
     chosen=null;
     fly(c,f,target);
   }else{
-    const s=what.seat;[g[s.row][s.i],g[row][i]]=[g[row][i],g[s.row][s.i]];
-    chosen=null;sound('place');
+    const s=what.seat,f=M.now(g),c=R.card(g,R.seatOf(g,s).id),other=seatAt(row,i);
+    R.exchange(g,s,{f,row,i});chosen=null;sound('place');
+    if(s.f!==f)across=joined(s.f,f,c,other&&R.card(g,other.id));
   }
   if(what.card&&cards[what.card.kind].type==='module')return fitted(what.card,row,i,had);
   change(row,i);
   if(back.length){const [old,...rest]=back.map(id=>cards[R.card(g,id).kind].name);reason=`${old}${rest.length?` and ${rest.length>1?`${rest.length} modules`:rest[0].toLowerCase()}`:''} back in your hand`;mark();}
+  if(across){reason=across;mark();}
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('landed');
 }
 // A module is on its ship.
@@ -804,7 +878,7 @@ function tapSeat(row,i){
   hush();
   if(chosen){
     if(takes(chosen,row,i))return apply(chosen,row,i);
-    const same=chosen.seat&&chosen.seat.row===row&&chosen.seat.i===i;
+    const same=chosen.seat&&isHere(chosen.seat,row,i);
     if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),wrong(chosen.card,row,i));return;}
     chosen=null;change();return;
   }
@@ -819,9 +893,13 @@ function tapSeat(row,i){
 
 // ---- dragging -------------------------------------------------------------
 let dragged=false,finger=null,letGo=null;
+// A ship that was held still long enough to come loose, by the finger that did it.
+let lifted=null;
 // Held still for a moment: everything about the ship or the module. It comes up under the
 // finger, which must not press anything there when it lets go.
-function press(el,open){
+// With loose it comes loose first, as an icon on a phone: it can be carried from
+// there, and opens when the finger leaves it where it is.
+function press(el,open,loose=false){
   el.addEventListener('pointerdown',e=>{
     const prize=!$('#result').hidden&&!!el.closest('#result,#sheet'),inner=e.target.closest('button');
     if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
@@ -834,14 +912,17 @@ function press(el,open){
       // The ship may have gone elsewhere meanwhile, by a key.
       if(busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected)return end();
       closeSheet();
-      on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();
+      if(loose&&e.pointerType!=='mouse'){lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);return;}
+      up();
     };
+    const up=()=>{on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
     let timer=setTimeout(held,450);
-    const move=e=>{if(!on&&e.pointerId===id&&Math.hypot(e.clientX-x,e.clientY-y)>=12)end();};
+    const move=e=>{if(!on&&lifted?.id!==id&&e.pointerId===id&&Math.hypot(e.clientX-x,e.clientY-y)>=12)end();};
     // A finger whose end was never told must not leave the sheet dead.
     const again=()=>end();
     const end=e=>{
       if(e&&e.pointerId!==id)return;
+      if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
       if(on)setTimeout(()=>{dragged=false;root.classList.remove('landing');},350);
     };
@@ -852,19 +933,47 @@ function press(el,open){
 }
 const lookModule=(c,o)=>{if(chosen){chosen=null;change();}openModule(c,o);};
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
-const beside=edge=>own.getBoundingClientRect().right<=edge+1;
+const beside=edge=>berths.getBoundingClientRect().right<=edge+1;
+// While a ship or a card is carried, both edges say which fleet is behind them.
+function drawEdges(){
+  const on=root.classList.contains('carrying');
+  for(const [q,p] of [['.left',page()-1],['.right',page()+1]]){const el=berths.querySelector('.edge'+q),there=on&&p>0&&p<pages();el.hidden=!there;el.classList.remove('near');if(there)el.textContent=pageName(p);}
+}
 function drag(el,what){
   el.addEventListener('pointerdown',e=>{
     // One finger at a time.
     if(e.button||busy||finger!==null||!e.isPrimary)return;
     const id=finger=e.pointerId;
-    const x=e.clientX,y=e.clientY;let ghost=null,over=null,along=null;dragged=false;
+    const x=e.clientX,y=e.clientY;let ghost=null,over=null,along=null,wait=null,at=null;dragged=false;
+    // Beside the edge, or on the name of a fleet, for a moment: that page comes.
+    const near=(again=false)=>{
+      const r=berths.getBoundingClientRect(),tab=at.hit?.closest('#pages button'),deck=$('#deck').getBoundingClientRect().left;
+      let to=null;
+      if(tab)to=+tab.dataset.p;
+      else if(at.y>r.top-20&&at.y<r.bottom){if(at.x<r.left+28&&at.x>r.left-(beside(deck)?40:1e4))to=page()-1;else if(at.x>r.right-28&&!(beside(deck)&&at.x>=deck))to=page()+1;}
+      if(to===null||to<1||to>=pages()||to===page())to=null;
+      if(to===wait?.to&&!again)return;
+      clearTimeout(wait?.timer);for(const q of root.querySelectorAll('.near'))q.classList.remove('near');wait=null;
+      if(to===null)return;
+      (tab??berths.querySelector(to<page()?'.edge.left':'.edge.right')).classList.add('near');
+      // The next one waits longer, so that nobody flies past the fleet they want.
+      wait={to,timer:setTimeout(()=>{wait=null;turn(to,()=>{if(ghost&&finger===id){look();near(true);}});},again?1000:tab?260:420)};
+    };
+    // What lies under the finger.
+    const look=()=>{
+      at.hit=document.elementFromPoint(at.x,at.y);const hit=at.hit?.closest('.seat');
+      if(hit===over)return;
+      over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');preview(over);
+    };
     const move=e=>{
       if(e.pointerId!==id)return;
       const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
-        if(Math.hypot(dx,dy)<12)return;
+        const loose=lifted?.id===id;
+        if(Math.hypot(dx,dy)<(loose?6:12))return;
         if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
+        // Sideways turns the page. A ship that is held first goes anywhere.
+        if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(dx)>=Math.abs(dy)*1.2)return stop();
         // Along the hand is a scroll, out of it is a card on its way.
         if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
           const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
@@ -877,15 +986,17 @@ function drag(el,what){
             hand.scrollLeft=along.at-dx;return;
           }
         }
-        dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;
+        dragged=true;closeSheet();picked=null;showPick();chosen=what.seat?{seat:{...what.seat,f:M.now(g)}}:what;mark();$('#coach').hidden=true;if(loose)lifted.carried=true;
+        // The page it was taken from may go. The finger stays with the game.
+        try{root.setPointerCapture(id);}catch{}
+        root.classList.add('carrying');drawEdges();
         const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id),def=cards[c.kind];
         ghost=make(`<div class="ghost held">${def.type==='module'?icon(c.kind):vessel(c.kind,{hurt:c.hurt,id:c.id,level:c.level})}</div>`);
         root.append(ghost);el.classList.add('gone');
       }
       e.preventDefault();
       ghost.style.transform=`translate(${e.clientX}px,${e.clientY-(e.pointerType==='touch'?34:0)}px)`;
-      const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.seat');
-      if(hit!==over){over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');preview(over);}
+      at={x:e.clientX,y:e.clientY};look();near();
     };
     const stop=e=>{
       if(e&&e.pointerId!==id)return;
@@ -898,19 +1009,25 @@ function drag(el,what){
         if(e?.type==='pointerup'&&e.timeStamp-along.t<60)$('#hand').scrollBy({left:along.v*220,behavior:still?'auto':'smooth'});
         return;
       }
-      ghost.remove();setTimeout(()=>{dragged=false;},0);
-      const w=chosen;chosen=null;
+      ghost.remove();ghost=null;setTimeout(()=>{dragged=false;},0);clearTimeout(wait?.timer);
+      root.classList.remove('carrying');drawEdges();for(const q of root.querySelectorAll('.near'))q.classList.remove('near');
+      const w=chosen;chosen=null;turner.finish();
       if(!w||busy)return;
-      if(e?.type==='pointerup'&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
-      else if(e?.type==='pointerup'&&w.seat&&document.elementFromPoint(e.clientX,e.clientY)?.closest('#deck')){takeOff(w.seat.row,w.seat.i);}
-      else{change();}
+      const up=e?.type==='pointerup';if(up&&!over){at={x:e.clientX,y:e.clientY};look();}
+      const hit=up&&document.elementFromPoint(e.clientX,e.clientY),f=M.now(g),tab=hit&&hit.closest('#pages button');
+      if(up&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
+      // Let go on the name of a fleet, or beside the places of another one.
+      else if(w.seat&&tab&&+tab.dataset.p&&+tab.dataset.p-1!==w.seat.f)send(w.seat,+tab.dataset.p-1);
+      else if(w.seat&&w.seat.f!==f&&hit&&hit.closest('#berths'))send(w.seat,f);
+      else if(w.seat&&hit&&hit.closest('#deck'))takeOff(w.seat);
+      else change();
     };
     letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
-function takeOff(row,i){
-  remember();const seat=g[row][i];recent=new Set([seat.id,...seat.modules]);R.lift(g,row,i);$('#hand').scrollLeft=0;closeSheet();change();}
+function takeOff({f=M.now(g),row,i}){
+  remember();const seat=R.seatOf(g,{f,row,i});recent=new Set([seat.id,...seat.modules]);R.lift(g,row,i,f);$('#hand').scrollLeft=0;closeSheet();change();}
 
 // ---- looking at a ship ----------------------------------------------------
 // The keyboard goes into the sheet, and stays there until it is closed.
@@ -996,7 +1113,7 @@ function openShip(row,i){
   details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}${kin>1?` You have ${kin} like this.`:''}</p>${fits?'':`<p class="nogo">Needs ${def.cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hullOf(kind,level,mods,hull)}</b>${next?`<i>→ ${hullOf(kind,level+1,mods,hull)}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${c?.hurt?`<div class="hurtbox"><div><b>${state(c.hurt)}</b><span>${Math.round(100*(1-c.hurt))}% hull, ${s.mend?'mending':'weapons'} −${Math.round(50*c.hurt)}%</span></div><button class="fix ${g.scrap>=c.fix?'':'poor'}">${icon('wrench')}Repair<b>${scrap}${c.fix}</b></button></div>`:''}
-    <div class="acts">${upButton(kind,level)}${hand?'<button class="move">Place</button>':row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`}</div>
+    <div class="acts">${upButton(kind,level)}${hand?'<button class="move">Place</button>':row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`}</div>${hand||row==='flag'||M.fleets(g)<2?'':`<div class="acts hop">${Array.from({length:M.fleets(g)},(_,f)=>f).filter(f=>f!==M.now(g)).map(f=>`<button data-f="${f}">Move to fleet ${f+1}</button>`).join('')}</div>`}
     ${mergeButton(c)}${cards[kind].type==='ship'&&refits.some(l=>l>level&&l<=level+3)?`<p class="soon">${icon('up')}New plating and lights at level ${refits.find(l=>l>level)}</p>`:''}
     ${u.wing&&!hand?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units);drawEnd();
   if(el.querySelector('.fuse'))el.querySelector('.fuse').onclick=e=>fuse(e.currentTarget,c,()=>openShip(row,i));
@@ -1024,8 +1141,9 @@ function openShip(row,i){
     el.querySelector('.wreckit').onclick=()=>askScrap(row,i);
     if(hand){el.querySelector('.move').onclick=()=>tapCard(onTop(c));return;}
     if(swaps)el.querySelector('.trade').onclick=()=>askShip(row,i);
-    el.querySelector('.off').onclick=()=>takeOff(row,i);
-    el.querySelector('.move').onclick=()=>{closeSheet();chosen={seat:{row,i}};mark();coach();};
+    el.querySelector('.off').onclick=()=>takeOff({row,i});
+    el.querySelector('.move').onclick=()=>{closeSheet();chosen={seat:{f:M.now(g),row,i}};mark();coach();};
+    for(const b of el.querySelectorAll('.hop button'))b.onclick=e=>{if(e.detail)once(e,700);send({f:M.now(g),row,i},+b.dataset.f);};
   }
 }
 // ---- looking at a module --------------------------------------------------
@@ -1293,6 +1411,12 @@ function advice(){
   // The line above the hand says what to do about it.
   if(R.over(g))return null;
   if(!g.seen.shop&&g.battle>4&&!needed()&&R.starPrice(g)<=g.scrap)return {at:$('#purse'),text:'Tap to spend your scrap'};
+  // Another fleet, once: that it is there, and how a ship gets to it.
+  if(M.fleets(g)>1&&!needed()&&!vacant()){
+    const next=(M.now(g)+1)%M.fleets(g),touch=matchMedia('(pointer:coarse)').matches,ships=own.querySelectorAll('.seat.ship:not([data-seat=flag])');
+    if(!g.seen.pages)return {at:$(`#pages [data-p="${next+1}"]`),text:touch?`Swipe to see fleet ${next+1}`:`See fleet ${next+1}`};
+    if(!g.seen.carry&&ships.length)return {at:ships[0],text:touch?'Hold a ship to move it to another fleet':'Drag a ship to the edge to move it to another fleet'};
+  }
   if(g.battle>3&&!needed())return null;
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
   const by=c=>root.querySelector(`#hand [data-id="${c.id}"]`);
@@ -1329,7 +1453,11 @@ function coach(){
   if(inHand)inHand.scrollTo({left:Math.max(0,a.at.offsetLeft-inHand.clientWidth/2+a.at.offsetWidth/2)});
   const r=a.at.getBoundingClientRect(),w=root.clientWidth;
   el.textContent=a.text;
-  const half=el.offsetWidth/2+8,x=Math.max(half,Math.min(w-half,r.left+r.width/2));
+  // This one lies on Attack, and must not let a tap through to it.
+  const names=!!a.at.closest('#pages');el.classList.toggle('acts',names);el.onclick=names?e=>{once(e,700);a.at.click();}:null;
+  const half=el.offsetWidth/2+8,mid=r.left+r.width/2,off=w/2+half-2;
+  // The middle of Attack stays free.
+  const x=Math.max(half,Math.min(w-half,!names||w>700?mid:mid<w/2?Math.min(mid,w-off):Math.max(mid,off)));
   // Under what lies at the top of the screen, else above.
   const under=r.top<60;el.classList.toggle('under',under);
   el.style.left=x+'px';el.style.top=(under?r.bottom+10:r.top-8)+'px';
@@ -1365,9 +1493,10 @@ async function attack(tap){
   // So does the second tap on the button of the map.
   if(tap&&performance.now()<ashore)return;
   if(needed()){closeSheet();needShip($('#go'));return;}
-  if(M.undecided(g)){openMap();return;}
+  if(vacant()){closeSheet();refuse($('#go'),`Fleet ${M.now(g)+1} has no ships yet. Move some here.`);return;}
+  if(M.undecided(g)){turn(0);return;}
   if(excess()){closeSheet();chosen=null;mark();pop($('#command'));refuse($('#go'),tooMany());return;}
-  busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
+  busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();if(g.seen.pages&&M.fleets(g)>1)g.seen.carry=true;sound('attack');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   let record=fight(mine,e,{log:true});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
@@ -1802,23 +1931,30 @@ function openMap(arrive=false){
   if(busy)return;
   hush();unpick();if(chosen){chosen=null;change();}closeSheet();
   if(!g.battle){coach();return;} // the first battle needs no map
-  busy=true;$('#coach').hidden=true;$('#yard').inert=true;
-  const el=$('#map');el.hidden=false;
-  const shut=()=>{el.hidden=true;el.innerHTML='';busy=false;$('#yard').inert=false;ashore=performance.now()+450;};
+  if(vacant())M.take(g,0);
+  chart();
+  // A finger on its way to a card must not choose a system.
+  if(arrive){const el=$('#map');el.inert=true;setTimeout(()=>{el.inert=false;},400);}
+}
+function shut(){const el=$('#map');el.hidden=true;el.innerHTML='';busy=false;$('#yard').inert=false;drawPages();}
+// The map as it is now. peek: it is only pulled in, and may go back again.
+let atlasNow=null;
+function chart(peek=false){
+  const el=$('#map');busy=true;$('#coach').hidden=true;$('#yard').inert=true;el.hidden=false;
   let run=0;
-  atlas.show(el,g,{still,toast,sound,save,
-    leave(){shut();draw();coach();$('.where').focus({preventScroll:true});},
+  atlasNow=atlas.show(el,g,{still,toast,sound,save,
+    // Attack comes to lie where the button was. After a stroke it answers at once.
+    leave(){turn(M.now(g)+1,()=>{ashore=performance.now()+450;$('.where').focus({preventScroll:true});});},
     menu(){shut();draw();openMenu();},
     // Into the battle that was chosen, with the pictures or without them.
-    fight(){shut();draw();ashore=0;attack();},
+    fight(){shut();draw();attack();},
     settle(){shut();draw();if(excess())return attack();busy=true;const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     again(){shut();openMap(true);},
     // The chance of a fleet against somebody, as long as the map is open.
     chance(foe,tell,fleet){const mine=run;if(R.over(g))return tell(-R.over(g));chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
-    forget(){run++;}});
-  // A finger on its way to a card must not choose a system.
-  if(arrive){el.inert=true;setTimeout(()=>{el.inert=false;},400);}
+    forget(){run++;}},peek);
+  drawPages();return atlasNow;
 }
 // A place without a battle. It fills the screen until the fleet flies on, also
 // when the game is closed in between.
@@ -1902,6 +2038,7 @@ async function gifts(){
   }
 }
 function home(){
+  turner.finish();
   if(!$('#hud').hidden)leave();
   $('#hud').classList.remove('over');
   $('#result').hidden=true;$('#yard').hidden=$('#yard').inert=false;busy=false;lastOdds=null;
@@ -1927,7 +2064,7 @@ function welcome(){
 }
 
 $('#go').onclick=attack;
-$('#line').onclick=()=>{if(busy)return;if(M.undecided(g))openMap();else openWhy();};
+$('#line').onclick=()=>{if(busy)return;if(M.undecided(g))turn(0);else openWhy();};
 own.addEventListener('pointerleave',()=>{if(previewing)plainLinks();});
 own.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&chosen&&finger===null)preview(e.target.closest('.seat'));});
 $('#skip').onclick=skip;
@@ -1946,15 +2083,33 @@ function toggleSound(){
   if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
 }
 // The loudspeaker at the top is everything at once.
-$('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(!busy&&!dragged)openShop();};$('.where').onclick=$('#ways').onclick=()=>openMap();$('#install').onclick=install;
+$('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(!busy&&!dragged)openShop();};$('.where').onclick=$('#ways').onclick=()=>turn(0);$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
   // A tap beside everything puts the picked card down.
-  if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more')){chosen=null;change();}
+  // Not one that turns the page: it goes along.
+  dropped=null;if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more,#pages')){dropped=chosen;chosen=null;change();}
 });
-addEventListener('resize',()=>{tell();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
-document.addEventListener('visibilitychange',()=>{if(!here)return;if(document.hidden)save();else welcome();});
+let dropped=null;
+const turner=pager(root,{still,busy:()=>finger!==null||!!lifted,
+  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input')&&(!$('#map').hidden&&!!el.closest('#map,#pages')||($('#map').hidden?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand .card')),
+  leaf(dir,to){const s=leaf(dir,to);if(s&&dropped&&!chosen&&page()){chosen=dropped;mark();}return s;}});
+// While the map glides its buttons pass under the finger. The second tap of a
+// double tap on "Fleet 1" hit Attack that way.
+root.addEventListener('click',e=>{if(turner.turning&&!$('#map').hidden&&!e.target.closest('#pages')){e.stopImmediatePropagation();e.preventDefault();}},true);
+// The arrows do the same where nothing else wants them.
+addEventListener('keydown',e=>{
+  const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live||!pages()||!$('#sheet').hidden||!$('#result').hidden||$('#map').hidden&&busy||e.target.closest?.('input'))return;
+  e.preventDefault();turner.finish();const to=page()+dir;if(to>=0&&to<pages())turn(to);
+});
+let wide=innerWidth;
+addEventListener('resize',()=>{
+  // The screen was turned: what lay under the finger is somewhere else now.
+  if(wide!==innerWidth){wide=innerWidth;letGo?.();}
+  turner.finish();tell();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
+document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden)save();else welcome();});
 claim();
 welcome();
 // The ships of this screen first.

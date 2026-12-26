@@ -72,10 +72,12 @@ export const now=g=>g.post??0;
 export function take(g,f){
   if(!g.posts||f===g.post)return;
   g.posts[g.post]=packed(g);const p=g.posts[f];g.post=f;
-  g.flag.modules=[...p.flag];Object.assign(g,{front:p.front,back:p.back,wings:p.wings});R.settled(g);
+  g.flag.modules=[...p.flag];Object.assign(g,{front:p.front,back:p.back,wings:p.wings});
 }
 const board=(g,f)=>f===now(g)?packed(g):g.posts[f];
-export function fleetOf(g,f){const p=board(g,f);return f===now(g)?R.fleet(g):R.fleet({...g,...p,post:f,flag:{...g.flag,modules:p.flag}});}
+// The game as it is with that fleet on the board.
+export function view(g,f){const p=board(g,f);return f===now(g)?g:{...g,front:p.front,back:p.back,wings:p.wings,post:f,posts:g.posts.map((q,i)=>i===g.post?packed(g):q),flag:{...g.flag,modules:p.flag}};}
+export const fleetOf=(g,f)=>R.fleet(view(g,f));
 export const crew=(g,f)=>{const p=board(g,f);return [...p.front,...p.back,...p.wings].filter(Boolean).map(s=>R.card(g,s.id));};
 // The ones that have something to fight with. The first always has its flagship.
 export const manned=g=>[...Array(fleets(g)).keys()].filter(f=>!f||crew(g,f).length);
@@ -89,7 +91,7 @@ function another(g){
     if(seat)R.place(g,c.id,seat.row,seat.i);
   }
   for(const c of R.hand(g))if(typeOf(c)==='module'){const s=R.all(g).find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
-  take(g,was);
+  take(g,was);R.settled(g);
 }
 // ---- the map of a game ----------------------------------------------------
 export function realm(g){
