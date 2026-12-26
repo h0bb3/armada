@@ -33,7 +33,7 @@ export const records=(beaten,whole)=>{
 };
 export const tour=(t,cards)=>{
   const best=Object.entries(t.score).sort((a,b)=>b[1]-a[1])[0];
-  return `<div class="tour">${[[t.fights,t.fights>1?'battles':'battle'],[t.kills,'ships destroyed'],[t.fallen,t.fallen===1?'ship lost':'ships lost']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>${best?`<p>Best weapon: ${cards[best[0]].name}${cards[best[0]].type==='ship'?' guns':''}</p>`:''}`;
+  return `<div class="tour">${[[t.fights,t.fights>1?'battles':'battle'],[t.kills,t.kills===1?'ship destroyed':'ships destroyed'],[t.fallen,t.fallen===1?'ship lost':'ships lost']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>${best?`<p>Best weapon: ${cards[best[0]].name}${cards[best[0]].type==='ship'?' guns':''}</p>`:''}`;
 };
 
 export function recordsSheet(g,cards){
@@ -60,7 +60,7 @@ export function recordsSheet(g,cards){
       <span class="xp-total">${s.xp} XP</span>
       <button class="x round" aria-label="Close">${icon('close')}</button>
     </div>
-    <div class="pages">
+    <div class="pages" tabindex="0" role="region" aria-label="Career records">
       <section class="rec-block">
         <h3>Rank &amp; progression</h3>
         ${rankLine(s.xp)}
@@ -77,7 +77,7 @@ export function recordsSheet(g,cards){
         <div class="sec-head"><h3>Current sector</h3><span class="sec-name">${s.sector.title}</span></div>
         <div class="sec-stats">${[
           [secAny?s.sector.fights:dash,s.sector.fights===1?'battle':'battles'],
-          [secAny?s.sector.kills:dash,'ships destroyed'],
+          [secAny?s.sector.kills:dash,s.sector.kills===1?'ship destroyed':'ships destroyed'],
           [secAny?s.sector.fallen:dash,s.sector.fallen===1?'ship lost':'ships lost']
         ].map(([n,t])=>`<span><b${n===dash?' class="dash"':''}>${n}</b>${t}</span>`).join('')}</div>
         ${dmg.length?`<h4>Damage dealt</h4><ol class="dmg-list">${dmg.map(([k,v],i)=>`<li data-kind="${k}" class="${i===0?'top-dmg':''}">

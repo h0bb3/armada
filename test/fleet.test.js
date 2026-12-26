@@ -600,7 +600,7 @@ test('the records summary and sheet read career stats without changing the save'
 
   const g=player(10);g.xp=1450;g.maps=1;
   g.records={fights:12,wins:9,kills:31,streak:2,run:1,fast:18.4,hit:412.4};
-  g.tour={i:1,from:7,fights:4,kills:11,fallen:2,score:{rail:510,cruiser:840.2,fighters:190,flagship:420,ghost:99}};
+  g.tour={i:1,from:7,fights:4,kills:1,fallen:1,score:{rail:510,cruiser:840.2,fighters:190,flagship:420,ghost:99}};
   const was=structuredClone(g),s=summary(g);
   assert.equal(s.rank,4);assert.equal(s.hullBonus,20);assert.equal(s.extraSlots,1);
   assert.equal(s.winRate,75);assert.equal(s.bestStreak,2);assert.equal(s.hardest,412);assert.equal(s.sectorsCleared,1);
@@ -610,6 +610,7 @@ test('the records summary and sheet read career stats without changing the save'
   const shown=[...html.matchAll(/<li data-kind="(\w+)"/g)].map(m=>m[1]);
   assert.deepEqual(shown,['cruiser','rail','flagship','fighters']);
   assert.match(html,/75% win rate/);assert.match(html,/18\.4 s/);assert.match(html,/412/);assert.match(html,/Flagship slots <b>3<\/b>/);
+  assert.match(html,/1<\/b>ship destroyed/);assert.match(html,/1<\/b>ship lost/);
   assert.doesNotMatch(html,/undefined|NaN/);
   assert.deepEqual(g,was);
 

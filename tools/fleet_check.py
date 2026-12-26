@@ -502,8 +502,19 @@ def records(width, height, b, errors):
     p.screenshot(path=f'review/fleet-records-fresh-{width}.png')
     assert start == state(), 'viewing fresh records does not mutate the save'
 
-    # Keyboard navigation & focus return.
+    # Keyboard navigation, scrolling & focus return.
     assert p.locator('.records .x:focus').count()
+    scroll = lambda: p.locator('.records .pages').evaluate('e=>e.scrollTop')
+    can_scroll = p.locator('.records .pages').evaluate('e=>e.scrollHeight>e.clientHeight+1')
+    if can_scroll:
+        assert scroll() == 0
+        p.keyboard.press('ArrowDown'); assert scroll() > 0, (width, 'ArrowDown from Close')
+        p.keyboard.press('End'); at_end = scroll(); assert at_end > 0
+        p.keyboard.press('Home'); assert scroll() == 0
+    p.keyboard.press('Tab'); assert p.locator('.records .pages:focus').count()
+    if can_scroll:
+        p.keyboard.press('PageDown'); assert scroll() > 0, (width, 'PageDown on pages')
+        p.keyboard.press('Home'); assert scroll() == 0
     p.keyboard.press('Tab'); assert p.locator('.records .back:focus').count()
     p.keyboard.press('Tab'); assert p.locator('.records .x:focus').count()
     p.keyboard.press('Escape'); assert p.locator('.menu .log:focus').count()
@@ -547,9 +558,12 @@ def records(width, height, b, errors):
     overflow = p.evaluate("""()=>[...document.querySelectorAll('.records .panel,.records .pages,.records .ladder li,.records .stat-grid div,.records .sec-stats span,.records .dmg-list li')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className||e.tagName)""")
     assert not overflow, (width, 'populated overflow', overflow)
     p.screenshot(path=f'review/fleet-records-{width}.png')
-    p.locator('.records .pages').evaluate('e=>{e.scrollTop=e.scrollHeight}')
+    p.keyboard.press('End')
     p.wait_for_timeout(120)
+    assert p.locator('.records .pages').evaluate('e=>e.scrollTop>0||e.scrollHeight<=e.clientHeight+1'), (width, 'keyboard scroll to bottom')
     p.screenshot(path=f'review/fleet-records-{width}-sector.png')
+    p.keyboard.press('Home')
+    assert p.locator('.records .pages').evaluate('e=>e.scrollTop===0')
     assert start == state(), 'viewing populated records does not mutate the save'
 
     # 3. Double-tap and backdrop guards (cannot open Workshop or trigger Attack).

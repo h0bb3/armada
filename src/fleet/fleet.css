@@ -332,6 +332,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .records .top .round{position:static!important;width:44px;height:44px}
 .records h2{margin:0 auto 0 0}.records .xp-total{font-size:13px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
 .records .pages{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px calc(18px + env(safe-area-inset-bottom));scroll-padding-block:6px}
+.records .pages:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .records h3{margin:16px 0 9px;color:#c3d0ea;font-size:16px}.records .rec-block:first-child h3{margin-top:12px}
 .records .rank{margin:0 0 8px}
 .rec-perk{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px!important;font-size:13px;color:#c8d5ee!important}
@@ -346,7 +347,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .ladder .slot-tag .i{font-size:11px}
 .ladder .had{background:#17294f;border-color:#86c6f42b}
 .ladder .now{background:#223b6c;border-color:var(--gold);box-shadow:inset 0 0 0 1px #ffd27a88}.ladder .now b{color:#fff}
-.ladder .locked{opacity:.58}.ladder .locked .slot-tag{color:#ffe09a}
+.ladder .locked{background:#0f1b38;border-color:#ffffff10}.ladder .locked .badge{opacity:.48}.ladder .locked b{color:#b8c9e8}.ladder .locked small{color:#9ab0d4}.ladder .locked .slot-tag{color:#ffe09a}
 .stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
 .stat-grid div{padding:9px 11px;border-radius:12px;background:#152447;border:1px solid #86c6f41c;min-width:0}
 .stat-grid dt{font-size:12px;color:#b5c4e0;line-height:1.2}

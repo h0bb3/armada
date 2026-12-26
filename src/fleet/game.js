@@ -1090,10 +1090,22 @@ function opened(){
   el.hidden=false;$('#coach').hidden=true;el.querySelector('.x').focus({preventScroll:true});
 }
 addEventListener('keydown',e=>{
-  const el=$('#sheet');if(el.hidden||e.key!=='Tab'&&e.key!=='Escape')return;
+  const el=$('#sheet');if(el.hidden)return;
+  if(el.classList.contains('records')&&['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(e.key)){
+    const p=el.querySelector('.pages');
+    if(p){
+      e.preventDefault();
+      const step=Math.max(120,Math.round(p.clientHeight*.85));
+      if(e.key==='Home')p.scrollTop=0;
+      else if(e.key==='End')p.scrollTop=p.scrollHeight;
+      else p.scrollTop+=({ArrowDown:64,ArrowUp:-64,PageDown:step,PageUp:-step})[e.key];
+    }
+    return;
+  }
+  if(e.key!=='Tab'&&e.key!=='Escape')return;
   if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records')){e.preventDefault();el.querySelector('.back,.x').click();return;}
   if(e.key==='Escape'){e.preventDefault();const back=opener;unpick();closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
-  const list=[...el.querySelectorAll('button:not([disabled])')],i=list.indexOf(document.activeElement);
+  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"]')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 function closeSheet(){
