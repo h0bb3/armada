@@ -17,7 +17,12 @@ with sync_playwright() as pw:
         """From the end of a battle to the map."""
         p.wait_for_selector('#result:not([hidden])', timeout=30000); p.wait_for_timeout(750)
         for _ in range(12):
-            if p.locator('#map').is_visible(): return
+            if p.locator('#map').is_visible() or p.locator('#result.over').is_visible(): return
+            if p.locator('#build').is_visible():
+                # A new module goes on the first ship that has room for it.
+                shot('deck'); tap('#build [data-loose]'); p.wait_for_timeout(300)
+                if p.locator('#build .tile.can:not(:has(.full)) .card').count(): tap('#build .tile.can:not(:has(.full)) .card'); p.wait_for_timeout(500)
+                tap('#build .next'); p.wait_for_timeout(700); return
             if p.locator('#result .three button.card').count(): tap('#result .three button.card'); p.wait_for_timeout(650); continue
             for q in ['#result .all:not(.poor)','#result .rebuild:not(.poor)','#result .leave','#result .shelf button.card','#result .deals button:not([disabled])', '#result .next:not([disabled])']:
                 if p.locator(q).count(): tap(q); break
@@ -26,6 +31,7 @@ with sync_playwright() as pw:
         p.wait_for_selector('#hud:not([hidden]) #skip', timeout=30000); p.wait_for_timeout(200); tap('#skip'); p.wait_for_selector('#result:not([hidden])', timeout=30000); p.wait_for_timeout(700); shot(name); said.append(text('#result .panel')[:150])
     p.evaluate(FILL); p.wait_for_timeout(400); tap('#go'); fight('0-result'); cards(); p.wait_for_timeout(900); shot('0-map')
     for n in range(1, TURNS+1):
+        if p.locator('#result.over').is_visible(): said.append('GAME OVER '+text('#result .panel')[:160]); shot(f'{n}-over'); break
         if not p.locator('#map').is_visible(): said.append('no map: '+text('#fleet')[:80]); shot(f'{n}-lost'); break
         p.wait_for_timeout(500)
         if p.evaluate('!!fleetGame.state.map.aim?.raid'): said.append('RAID '+text('.choice')); shot(f'{n}-raid'); tap('.both .next'); fight(f'{n}-raid-result'); cards(); continue

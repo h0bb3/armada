@@ -1,13 +1,13 @@
-import {cards,done} from './cards.js';
+import {cards} from './cards.js';
 import {icon,scrap,star} from './icons.js';
 import * as R from './rules.js';
 
-// What scrap is good for, one thing at a time. Only pictures here; rules.js has
-// the prices and game.js the buttons. face(kind,level,options) draws a card.
-const lv=n=>`<u class="lv">${n}</u>`;
-const head=(title,g,back)=>`<div class="top">${back?`<button class="back round" aria-label="Back">${icon('back')}</button>`:''}<h2>${title}</h2><div class="purse">${scrap}<b>${g.scrap}</b></div><button class="x round" aria-label="Close">${icon('close')}</button></div>`;
-const cost=(p,g,free='Free')=>`<b class="due ${p>g.scrap?'poor':''}">${p?scrap+p:free}</b>`;
+// The page where the deck is built, beside the map and the battle: every ship
+// there is and what it carries, what an upgrade costs, and the modules that sit
+// nowhere yet. Only pictures here; rules.js has the prices and game.js the
+// buttons. face(c,slots) draws a card with its places for modules.
 const shape=c=>`r${cards[c.kind].rarity??2} t-${cards[c.kind].type}`;
+const best=(a,b)=>cards[b.kind].cost*b.level-cards[a.kind].cost*a.level||a.kind.localeCompare(b.kind)||a.id-b.id;
 
 // Everything there is, the flagship first and each ship before what it carries:
 // those of this hand, then the others of the deck. Loose modules come last.
@@ -15,33 +15,24 @@ export function owned(g){
   const at=id=>R.card(g,id),flag={kind:'flagship',level:g.flag.level,flag:true};
   return {fleet:[flag,...g.flag.modules.map(at),...[...g.hand,...g.pile,...g.rest].map(at).filter(c=>!c.lent).flatMap(c=>[c,...c.modules.map(at)])],hand:R.loose(g)};
 }
-export function main(g){
-  const {fleet}=owned(g),near=fleet.filter(c=>R.price(g,c)<=g.scrap).length;
-  const p=R.starPrice(g),n=R.command(g),most=R.canRetire(g);
-  const line=(cls,pic,name,text,end)=>`<button class="${cls}">${pic}<span><b>${name}</b><small>${text}</small></span>${end}</button>`,go=icon('more','go');
-  return `<div class="panel shop">${head('Workshop',g)}<div class="deals">
-    ${p<Infinity?line('star',star,'One more command',`${n} → ${n+1}. Play more of each hand, for good`,cost(p,g)):''}
-    ${line('raise',icon('up'),'Upgrade',near?`${near} ${near===1?'card':'cards'} in your deck within reach`:'Better ships and modules',go)}
-    ${line('thin',icon('scrapping'),'Retire a ship',most?`A smaller deck brings your best ships more often. ${scrap}${R.retirePrice(g)}`:'Your deck is as small as it can be',go)}</div></div>`;
-}
-// Group each shelf by what can be paid for, keeping the indices in owned().
-export function upgrades(g,face){
-  const {fleet,hand}=owned(g);
-  // Two of a kind are told apart by where they are.
-  const where=c=>{
-    if(c.flag||g.flag.modules.includes(c.id))return c.flag?'':'Flagship';
-    const s=c.modules?c:R.deck(g).find(s=>s.modules.includes(c.id));if(!s)return '';
-    return s!==c?`On ${cards[s.kind].name.toLowerCase()}${s.level>1?` L${s.level}`:''}`:g.hand.includes(s.id)?'In hand':'';
+// held is the module that is on its way to a ship. raided: they are already here.
+export function page(g,face,{held=null,undo=false,raided=false}={}){
+  const loose=R.loose(g),hand=g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(best),others=R.deck(g).filter(c=>!g.hand.includes(c.id)).sort(best);
+  const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules};
+  const tile=c=>{
+    const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name;
+    const can=held&&R.carries(g,seat,held.kind),full=can&&R.free(g,seat)<=0;
+    return `<div class="tile ${held?can?'can':'not':''}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}${can?full?'. Swap a module here':'. Fit it here':''}">${face(c,R.sockets(g,seat))}${full?'<span class="full">Swap</span>':''}</button>
+      <button class="raise ${p>g.scrap?'poor':''}" data-id="${c.id}" ${p===Infinity?'disabled':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button></div>`;
   };
-  function part(list,from){
-    const ready=[],later=[];
-    for(const [i,c] of list.entries()){
-      const p=R.price(g,c);if(p===Infinity)continue;
-      const poor=p>g.scrap;
-      (poor?later:ready).push(`<button class="buy ${poor?'poor':''}" data-i="${i+from}" aria-label="Upgrade ${cards[c.kind].name} to level ${c.level+1} for ${p} scrap${where(c)?`. ${where(c)}`:''}"><span class="card ${shape(c)}">${face(c.kind,c.level,{id:c.id,mods:(c.modules??[]).map(id=>R.card(g,id))})}</span><b>${scrap+p}</b><small class="where-on">${where(c)}</small></button>`);
-    }
-    return `<div class="shelf">${ready.join('')}${later.join('')}</div>`;
-  }
-  return `<div class="panel shop">${head('Upgrade',g,true)}${part(fleet,0)}${hand.some(c=>!done(c.kind,c.level))?`<h3>Not on a ship yet</h3>${part(hand,fleet.length)}`:''}</div>`;
+  const p=R.starPrice(g),n=R.command(g),fits=R.unfitted(g).length;
+  const tray=loose.length?`<section class="tray"><h3>${held?`Tap a ship for the ${cards[held.kind].name.toLowerCase()}`:fits?'Fit your modules':'Modules without a ship'}</h3><div class="lying">${loose.map(c=>`<button class="card ${shape(c)} ${c===held?'held':''} ${fits&&!held?'lead':''}" data-loose="${c.id}" aria-pressed="${c===held}">${face(c)}</button>`).join('')}</div></section>`:'';
+  return `<header class="plan"><div><h2>Your deck</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b><b class="most">${star}${n} command</b></p></div>
+      ${undo?`<button class="undo round" aria-label="Undo the last module" title="Undo the last module">${icon('undo')}</button>`:''}<button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
+    <div class="scroll" tabindex="-1">${tray}
+      <h3>Flagship and this hand</h3><div class="tiles">${[flag,...hand].map(tile).join('')}</div>
+      ${others.length?`<h3>The rest of your deck<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}
+      ${p<Infinity?`<div class="deals"><button class="star">${star}<span><b>One more command</b><small>${n} → ${n+1}. Play more of each hand, for good</small></span><b class="due ${p>g.scrap?'poor':''}">${scrap}${p}</b></button></div>`:''}</div>
+    <footer><button class="next">${raided?'Meet the raiders':'To the map'}</button></footer>`;
 }
 export const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(cards[k].type==='module')===(type==='module')).sort((a,b)=>cards[a].rarity-cards[b].rarity);

@@ -67,5 +67,8 @@ export function pager(root,{still,leaf,may,busy}){
     };
     addEventListener('pointermove',move);addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
+  // The browser must not take the stroke for a throw of its own. Chrome then
+  // swallowed the next tap, about every third time.
+  root.addEventListener('touchmove',e=>{if(on&&e.cancelable)e.preventDefault();},{passive:false});
   return {go,finish,get turning(){return !!on;}};
 }

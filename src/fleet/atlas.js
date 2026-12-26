@@ -30,7 +30,7 @@ export function show(el,g,ui,peek=false){
   // The enemy's turn comes when the map is back, so that it is seen.
   if(!peek&&!m.stop&&M.enemyTurn(g))ui.save();
   const pending=!!m.aim?.raid;
-  let sel=m.aim?.to??null;
+  let sel=m.aim?.to??ui.eyed??null;
   const won=m.won??[],fell=m.fell??[],news=m.news;
   const enter=()=>{if(!pending)m.aim=null;delete m.won;delete m.fell;m.news=[];ui.save();};
   if(!peek)enter();
@@ -114,7 +114,7 @@ export function show(el,g,ui,peek=false){
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Each system you hold makes the boss weaker. The chances are for this hand:')
+        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Each system you hold makes the boss weaker. If your flagship falls, the game is over.')
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
         :ask1(icon('fly'),'Where to?','Tap a system next to yours.');
       html+=held();
@@ -173,5 +173,5 @@ export function show(el,g,ui,peek=false){
   const eye=cells.querySelector(`.hex[data-i="${sel??m.raids[0]?.to??m.at}"]`);
   if(eye&&field.scrollHeight>field.clientHeight+2)field.scrollTop=eye.offsetTop+eye.offsetHeight/2-field.clientHeight*.55;
   // Whoever goes to the cards goes against the one that is looked at.
-  return {enter,set(){if(free(sel)&&at(sel).guard)M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
+  return {enter,get at(){return sel;},set(){if(free(sel)&&at(sel).guard)M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
 }

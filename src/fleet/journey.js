@@ -1,4 +1,4 @@
-import {ranks,rankOf,progress,sizeAt,tougher,summary} from './career.js';
+import {ranks,rankOf,progress,sizeAt,tougher,summary,sector,sectorOf,legs} from './career.js';
 import {icon,star} from './icons.js';
 import {vessel} from './vessels.js';
 
@@ -36,9 +36,15 @@ export const tour=(t,cards)=>{
   return `<div class="tour">${[[t.fights,t.fights>1?'battles':'battle'],[t.kills,t.kills===1?'ship destroyed':'ships destroyed'],[t.fallen,t.fallen===1?'ship lost':'ships lost']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>${best?`<p>Best weapon: ${cards[best[0]].name}${cards[best[0]].type==='ship'?' guns':''}</p>`:''}`;
 };
 
+// How far a game came, and whether none came further.
+export const farthest=n=>`${sector(sectorOf(n)).title}, step ${n%legs+1} of ${legs}`;
+export const reached=o=>`<div class="tour">${[[o.wins,o.wins===1?'battle won':'battles won'],[o.kills,o.kills===1?'ship destroyed':'ships destroyed'],[o.maps,o.maps===1?'sector cleared':'sectors cleared']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>
+  ${o.record?`<div class="feats"><span>${star}<b>Your best game yet</b><small>New record</small></span></div>`:o.was>o.best?`<p class="so-far">Your best game reached ${farthest(o.was)}.</p>`:''}`;
+
 export function recordsSheet(g,cards){
   const s=summary(g),dash='—',slots=cards.flagship.slots+s.extraSlots,any=s.fights>0;
   const stats=[
+    ['Games',any||s.games?s.games+1:dash,s.games?`Best: ${farthest(Math.max(g.records.far??0,g.best??0))}`:''],
     ['Battles',any?s.fights:dash,''],
     ['Victories',any?s.wins:dash,s.winRate!==null?`${s.winRate}% win rate`:''],
     ['Ships destroyed',any?s.kills:dash,''],

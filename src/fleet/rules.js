@@ -20,10 +20,24 @@ export const starter=['cruiser','destroyer','fighters','destroyer','cruiser','de
 const isShip=c=>cards[c.kind].type!=='module';
 const shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 export function fresh(){
-  const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
+  const g={v:1,battle:0,best:0,xp:0,records:{},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[]};
   for(const kind of [...starter].reverse())give(g,kind);
   deal(g);return g;
+}
+// The flagship is lost, and with it the game. What is kept is what was done, how
+// the game is set, and which hints have been read.
+export const lost=r=>r.sides[0][0].hp<=0;
+export function end(g,n,by,left){
+  const rec=g.records,was=rec.far,run=g.run??{};
+  rec.games=(rec.games??0)+1;rec.far=Math.max(was??0,g.best);
+  return g.over={n,by,left,best:g.best,maps:g.maps??0,wins:run.wins??0,kills:run.kills??0,deck:deck(g).length,xp:g.xp,record:was!==undefined&&g.best>was,was};
+}
+export function anew(g){
+  const seen={...g.seen};for(const k of firsts)delete seen[k];
+  // One that is given up counts for the records as well.
+  if(!g.over&&g.battle)end(g,g.battle);
+  return {...fresh(),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music};
 }
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // A new ship is the next one to be drawn. It brings the modules it was offered with.
@@ -123,11 +137,10 @@ export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
 // While it is put together a fleet may take more command than there is. It
 // just cannot fight like that.
 export const over=g=>Math.max(0,used(g)-command(g));
-// The cards at the bottom of the screen: the ships that are not on the board
-// yet, and the modules that sit nowhere.
+// The cards at the bottom of the screen: the ships that are not on the board yet.
 export function hand(g){
   const out=new Set(all(g).map(s=>s.id));
-  return [...g.hand.filter(id=>!out.has(id)).map(id=>card(g,id)),...loose(g)];
+  return g.hand.filter(id=>!out.has(id)).map(id=>card(g,id));
 }
 export const rank=g=>rankOf(g.xp);
 export const flagSlots=g=>cards.flagship.slots+slotsAt(rank(g));
@@ -137,6 +150,11 @@ export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
 // Not every module goes everywhere, and some are only for wings.
 export const carries=(g,seat,kind)=>sockets(g,seat)>0&&suits(kind,kindOf(g,seat))&&!card(g,seat.id)?.lent;
 export const room=(g,seat,kind)=>carries(g,seat,kind)&&free(g,seat)>0;
+// The ships of the deck that have a place for it, the flagship too. It goes on
+// any of them, in the hand or not.
+export const homes=(g,kind,test=room)=>[g.flag,...deck(g).map(c=>seatFor(g,c.id))].filter(s=>test(g,s,kind));
+// What lies there and could be on a ship.
+export const unfitted=g=>loose(g).filter(c=>homes(g,c.kind).length);
 // Whether there is anything at all to put it on.
 export const useful=(g,kind)=>kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>!c.lent&&!c.down&&suits(kind,c.kind));
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
@@ -221,7 +239,7 @@ export function undo(g){
   return true;
 }
 export function settled(g){delete g.was;delete g.redo;}
-export function price(g,c){return done(c.kind??'flagship',c.level)?Infinity:upgradeCost(c.kind,c.level);}
+export function price(g,{kind='flagship',level}){return done(kind,level)?Infinity:upgradeCost(kind,level);}
 export function upgrade(g,c){
   const cost=price(g,c);
   if(g.scrap<cost)return false;
@@ -255,7 +273,7 @@ export function fleet(g){
 // How often a fleet may win before the enemy is made stronger (settle in
 // realm.js). A fleet that has come far has more to win with, and so they let it
 // get away with less.
-const reach={fight:[.9,.78],elite:[.72,.62],boss:[.75,.65]};
+export const reach={fight:[.97,.93],elite:[.88,.82],boss:[.92,.88]};
 export const reachAt=(kind,n)=>{const [a,b]=reach[kind];return a+(b-a)*Math.min(1,Math.max(0,(n-2*legs)/(3*legs)));};
 // Somebody on the map, written down as {n,kind,of,level}.
 export const met=f=>{const e=enemyFleet(f.n,f.level,f);return {...e,name:f.raid?'Raiders':e.name,hull:f.hull??e.hull};};
@@ -324,7 +342,7 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
-  g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
+  g.records??={};g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});
   g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');

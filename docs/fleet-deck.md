@@ -7,9 +7,25 @@ Utkast 26 december 2026 (t1274). Tobias tyckte att det var tråkig administratio
 1. **Handen.** Du har alltid en hand med fem skepp ur leken (sex efter första bossen). Den delas ut direkt efter förra slaget, så du vet vad du har innan du väljer mål.
 2. **Kartan.** Vinstchansen på varje system räknas på just den handen. En svag hand passar en patrull eller ett varv, en stark hand en elit eller bossen.
 3. **Brädet.** Skeppen spelas från handen och kostar command. Allt får sällan plats, så varje hand är ett val. `Auto` lägger ut ett rimligt förslag. `Redraw` byter valfria kort en gång per hand.
-4. **Slaget.** Flaggskeppet är alltid med och är inget kort. Faller det är slaget förlorat, men aldrig spelet.
+4. **Slaget.** Flaggskeppet är alltid med och är inget kort. Faller det är spelet slut (Tobias 26 december 2026) och man börjar om med en ny lek. Rekorden finns kvar.
 5. **Förlusterna.** Ett skepp som faller är borta, om du inte bygger upp det på en gång för scrap. Det som inte byggs upp lämnar scrap och alla sina moduler. Resten lagas gratis.
 6. **Belöningen.** Välj ett av tre skepp till leken, eller hoppa över och få lite scrap. Det nya skeppet kommer i nästa hand.
+
+## Tre sidor
+
+Tobias 26 december 2026: ”det ska vara en separat sida för att bygga sitt deck, en annan sida för att spela sitt deck - dvs placera och spela de kort man får.”
+
+- **Deck.** Här görs allt som varar: montera moduler, uppgradera, köpa command, nåla fast och pensionera. Hela leken syns, med handen först.
+- **Map.** Här väljs målet.
+- **Battle.** Här finns bara handen och brädet: placera, byta plats, dra om och anfalla. Detaljvyn visar vad ett skepp gör och har en knapp som öppnar det på Deck.
+
+Efter ett slag med en ny modul kommer Deck först, annars kartan.
+
+## Game over
+
+Första slaget vinns alltid. Därefter är ett förlorat flaggskepp slutet. Skärmen visar vunna slag, sänkta skepp, klarade sektorer och om spelet kom längre än något tidigare. Lek, rang, scrap och karta börjar om. Rekord, ljudval och lästa tips finns kvar.
+
+När en förlust kostar allt måste oddsen vara schyssta. Fiendens styrka sänktes därför till 75 % i alla sektorer (`mercy` i `cards.js`). I vanliga slag håller spelet kvar vinstchansen under ungefär 97 % och mot bossen under 92 % för en stark flotta (`reach` i `rules.js`), så risken försvinner aldrig helt.
 
 ## Leken
 
@@ -32,7 +48,7 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | | |
 |---|---|
 | Hand | 5, och 6 efter första bossen |
-| Command | 5 från start, +1 vartannat steg på kartan, +1 till köps i verkstaden |
+| Command | 5 från start, +1 vartannat steg på kartan, +1 till köps på sidan Deck |
 | Skepp | jagare 1, kryssare 2, slagskepp 4, reparationsskepp 2, jaktgrupp 1, bombgrupp 2 |
 | Bygga upp | 30 % av vad skeppet kostar hos handlaren: jagare 5, kryssare 5, slagskepp 8 på nivå 1 |
 | Håller man ett varv | halva priset för att bygga upp |
@@ -41,7 +57,19 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | Pensionera | 80 % av ett slags inkomst, +35 procentenheter per gång |
 | Minsta lek | två fler än handen, alltså 7 från start |
 
-## Simulerad första karta
+## Simulerat med game over
+
+`tools/campaign.mjs` spelar tills flaggskeppet faller. Andel av de spel som nådde sektorn och klarade den, med fiendens styrka 75 %:
+
+| | Sektor 1 | Sektor 2 | Sektor 3 |
+|---|---|---|---|
+| Väger risken och spelar på siffran (16 spel) | 94 % | 93 % | 93 % |
+| Väljer högsta chansen men lägger på måfå (56 spel) | 57 % | 3 % | |
+| Struntar i chansen och lägger på måfå (16 spel) | 6 % | | |
+
+Med den gamla styrkan klarade den första spelstilen 54 %, 35 % och 0 %. Inget slag slutade med förlust medan flaggskeppet levde.
+
+## Simulerad första karta, före game over
 
 24 kampanjer per spelstil med `tools/campaign.mjs`, reglerna ovan och samma fiendestyrka som i första versionen:
 

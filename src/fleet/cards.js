@@ -4,7 +4,7 @@ import {sector,sectorOf,legs} from './career.js';
 // Modules go into a ship. A card in a collection is {id,kind,level}.
 export const cards={
   flagship:{type:'ship',rank:4,name:'Flagship',cost:0,hp:620,dmg:22,every:1.9,slots:2,
-    text:'If it falls, the battle is lost.'},
+    text:'It leads every battle. If it falls, the game is over.'},
   destroyer:{type:'ship',rank:1,name:'Destroyer',cost:1,hp:155,dmg:9,every:1.45,slots:1,rarity:1,
     text:'Small, cheap and quick to fire.'},
   cruiser:{type:'ship',rank:2,name:'Cruiser',cost:2,hp:340,dmg:18,every:1.7,slots:2,rarity:1,
@@ -197,7 +197,12 @@ const built=[.3,.45,.6,.75,.85,.95];
 // When the sectors come back so do their names, but with the fleets of the last
 // three, a little stronger at every step.
 const drawn=n=>n<foes.length*legs?sectorOf(n):3+sectorOf(n)%3;
-export function strengthAt(n){
+// A lost flagship ends the game, so nobody may be as strong as when a defeat was
+// only a step back: climb is for an even campaign, and this is how much of it
+// they get.
+export const mercy={of:.75};
+export const strengthAt=n=>full(n)*mercy.of;
+function full(n){
   if(n in climb)return climb[n];
   const i=drawn(n),middle=i=>climb[i*legs+3];
   return climb[i*legs+n%legs]*middle(5)/middle(i)*onward**(n-foes.length*legs+1);

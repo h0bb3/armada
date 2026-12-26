@@ -54,6 +54,7 @@ export function log(g,n,r){
   const won=r.winner===0,mine=r.units.filter(u=>!u.side&&u.row!=='flag'),foes=r.units.filter(u=>u.side&&!u.wing&&u.hp<=0).length;
   const hit=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg).map(m=>m.dmg)),fallen=mine.filter(u=>u.hp<=0).length,old={...g.records},rec=g.records;
   rec.streak=won?(old.streak??0)+1:0;rec.kills=(old.kills??0)+foes;rec.fights=(old.fights??0)+1;rec.wins=(old.wins??0)+won;
+  const run=g.run??={fights:0,wins:0,kills:0};run.fights++;run.wins+=won;run.kills+=foes;
   const beaten=[],best=(key,v,better)=>{if(old[key]===undefined||better(v,old[key])){rec[key]=v;if(old[key]!==undefined&&n>1)beaten.push({key,v,was:old[key]});}};
   if(won)best('fast',Math.round(r.t*10)/10,(a,b)=>a<b);
   if(hit)best('hit',hit,(a,b)=>a>b);
@@ -69,7 +70,7 @@ export function summary(g){
   const xp=Math.max(0,Math.floor(g.xp??0)),rank=rankOf(xp),rec=g.records??{};
   const fights=rec.fights??0,wins=rec.wins??0,kills=rec.kills??0,streak=rec.streak??0;
   const bestStreak=Math.max(rec.run??0,streak);
-  const sectorsCleared=Math.max(g.maps??0,sectorOf(g.best??g.battle??0));
+  const sectorsCleared=Math.max(g.maps??0,sectorOf(Math.max(rec.far??0,g.best??g.battle??0)));
   const at=sector(sectorOf(g.battle??0));
   const trip=g.tour?.i===at.i?g.tour:null;
   const scores=trip?Object.entries(trip.score??{}).filter(([,v])=>v>=1).map(([k,v])=>[k,Math.round(v)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])):[];
@@ -80,7 +81,7 @@ export function summary(g){
     kills,streak,bestStreak,
     fastest:Number.isFinite(rec.fast)?rec.fast:null,
     hardest:rec.hit>0?Math.round(rec.hit):null,
-    sectorsCleared,
+    sectorsCleared,games:rec.games??0,
     sector:{i:at.i,title:at.title,hue:at.hue,fights:trip?.fights??0,kills:trip?.kills??0,fallen:trip?.fallen??0,scores}
   };
 }

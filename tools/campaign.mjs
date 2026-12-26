@@ -9,7 +9,7 @@
 // at the same time. RULES='{"rebuild":false}' plays without rebuilding.
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {fight,odds} from '../src/fleet/combat.js';
-import {cards,climb,foes,levelOf,enemyFleet} from '../src/fleet/cards.js';
+import {cards,climb,foes,levelOf,enemyFleet,mercy} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
 import * as W from '../src/fleet/way.js';
@@ -29,11 +29,11 @@ if(isMainThread){
     const at=all.filter(x=>x.i===i);if(!at.length)break;
     const of=k=>at.flatMap(x=>x.first[k]??[]),m=k=>mean(at.map(x=>x[k])).toFixed(1);
     const sum=k=>at.reduce((n,x)=>n+x[k],0),won=sum('fights')-sum('lost');
-    console.log(`${i+1} done ${pc(at.map(x=>+x.done))}  first try: early ${pc(of('early'))} late ${pc(of('late'))} elite ${pc(of('elite'))} raid ${pc(of('raid'))} boss ${pc(of('boss'))}  boss tries ${m('tries')} (max ${Math.max(...at.map(x=>x.tries))})  battles ${m('fights')} lost ${m('lost')} fell ${m('fell')} held ${m('held')}/${m('size')}`);
+    console.log(`${i+1} runs left ${at.length}/${all.filter(x=>!x.i).length} withdrew ${at.reduce((n,x)=>n+(x.fled??0),0)} done ${pc(at.map(x=>+x.done))}  first try: early ${pc(of('early'))} late ${pc(of('late'))} elite ${pc(of('elite'))} raid ${pc(of('raid'))} boss ${pc(of('boss'))}  boss tries ${m('tries')} (max ${Math.max(...at.map(x=>x.tries))})  battles ${m('fights')} lost ${m('lost')} fell ${m('fell')} held ${m('held')}/${m('size')}`);
     console.log(`    played ${(sum('played')/sum('fights')).toFixed(1)}  fallen a win ${(sum('fellWon')/won).toFixed(2)} a loss ${(sum('fellLost')/Math.max(1,sum('lost'))).toFixed(2)}  rebuilt ${m('rebuilt')} passed ${m('passed')} retired ${m('retired')} reserves ${m('lent')}  deck ${m('deck')} (thinnest ${Math.min(...at.map(x=>x.thin))}, mean ${m('thin')})  level ${m('level')} flag ${m('flag')} modules ${m('mods')}  scrap ${m('scrap')} income ${m('income')} command ${m('command')} might ${m('might')}`);
   }
 }else{
-  const {players,style,last,rules,tier}=workerData,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
+  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),__=rules.mercy&&(mercy.of=rules.mercy),smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
   const spots={front:[1,2,0,3],back:[1,0,2],wings:[0,1]};
   // The cards of the hand in some order, on places nobody thought about.
   const fill=(g,wild)=>{
@@ -80,6 +80,7 @@ if(isMainThread){
     if(kind)(log.first[kind]??=[]).push(odds(R.fleet(g),e,60));
     const r=fight(R.fleet(g),e),won=!g.battle||r.winner===0,gain=R.spoils(f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
+    if(g.battle&&r.sides[0][0].hp<=0)log.over=true;if(!won&&!log.over)log.fled=(log.fled??0)+1;
     const {gone}=R.fallen(g,r.units);log[won?'fellWon':'fellLost']+=gone.length;if(!won)log.lost++;
     // Rebuild what is worth it, the best first.
     if(rules.rebuild!==false)for(const c of [...gone].sort((a,b)=>worthOf(g,b)-worthOf(g,a))){const thin=worthOf(g,c)<mean(R.deck(g).map(c=>worthOf(g,c)))*(style==='thin'?1:.75)&&R.deck(g).length>R.handSize(g);if((!smart||!thin)&&R.rebuildPrice(g,c)<=g.scrap*(smart?.8:1)&&R.rebuild(g,c))log.rebuilt++;}
@@ -97,7 +98,7 @@ if(isMainThread){
   function sector(g){
     const m=M.realm(g),i=m.i,seen=new Set(),log={i,plan:m.plan,size:m.cells.length,first:{},turns:0,fights:0,lost:0,raids:0,fell:0,tries:0,done:false,played:0,fellWon:0,fellLost:0,rebuilt:0,passed:0,lent:0,thin:99};
     while(log.turns<90){
-      if(M.enemyTurn(g)){log.raids++;battle(g,log,'raid');continue;}
+      if(M.enemyTurn(g)){log.raids++;battle(g,log,'raid');if(log.over&&rules.over!==false)break;continue;}
       log.fell+=(m.fell??[]).length;m.fell=[];
       const d=R.deck(g);log.thin=Math.min(log.thin,d.length);
       log.turns++;Object.assign(log,{might:100*M.might(m),held:M.mine(m).length,scrap:g.scrap,income:M.income(g),deck:d.length,level:mean(d.map(c=>c.level)),flag:g.flag.level,mods:mean(d.map(c=>c.modules.length)),command:R.command(g),retired:g.retired??0});
@@ -107,7 +108,7 @@ if(isMainThread){
         if(!smart){to=pick(l);if(style==='taps'){const at=l.map(k=>[m.cells[k].guard?chance(g,R.met(M.guardOf(g,k)),40):.8,k]);to=at.sort((a,b)=>b[0]-a[0])[0][1];}}
         else{
           const of=l.map(k=>({k,c:m.cells[k],p:m.cells[k].guard?chance(g,R.met(M.guardOf(g,k)),40):1}));
-          const worth=x=>x.p*(x.k===boss?x.p>.55?1.6:.2:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
+          const safe=rules.over===false?1:6,worth=x=>x.p**safe*(x.k===boss?x.p>(safe>1?.93:.55)?1.6:safe>1?.7:.2:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
           to=of.sort((a,b)=>worth(b)-worth(a))[0].k;
         }
         if(m.cells[to].guard)M.aim(g,to);
@@ -122,7 +123,7 @@ if(isMainThread){
       }
       const c=m.cells[to],kind=seen.has(to)||c.guard.plain?null:c.kind==='fight'?c.n%legs<3?'early':'late':c.kind;seen.add(to);
       if(c.kind==='boss')log.tries++;
-      battle(g,log,kind);
+      battle(g,log,kind);if(log.over&&rules.over!==false){log.at=kind;break;}
       if(g.map!==m){log.done=true;break;}
     }
     out.push(log);return log.done;
