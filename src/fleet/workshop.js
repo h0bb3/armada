@@ -25,9 +25,18 @@ export function main(g){
     ${pairs.length?line('merge',icon('merge'),'Merge two alike',free?`${free} ${free===1?'pair':'pairs'} for free. Clears your hand`:`${pairs.length} ${pairs.length===1?'pair':'pairs'}. Clears your hand`,go):''}
     ${line('build',icon('plus'),'Build a card',`Any ship or module${l>1?`, at level ${l}`:''}`,go)}</div></div>`;
 }
-// Those that can be paid for lie first in each part.
+// Group each shelf by what can be paid for, keeping the indices in owned().
 export function upgrades(g,face){
-  const {fleet,hand}=owned(g),part=(list,from)=>`<div class="shelf">${list.map((c,i)=>{const p=R.price(g,c);return p===Infinity?'':`<button class="buy ${p>g.scrap?'poor':''}" data-i="${i+from}" aria-label="Upgrade ${cards[c.kind].name} to level ${c.level+1} for ${p} scrap"><span class="card ${shape(c)}">${face(c.kind,c.level,{hurt:c.hurt,id:c.id})}</span><b>${scrap+p}</b></button>`;}).join('')}</div>`;
+  const {fleet,hand}=owned(g);
+  function part(list,from){
+    const ready=[],later=[];
+    for(const [i,c] of list.entries()){
+      const p=R.price(g,c);if(p===Infinity)continue;
+      const poor=p>g.scrap;
+      (poor?later:ready).push(`<button class="buy ${poor?'poor':''}" data-i="${i+from}" aria-label="Upgrade ${cards[c.kind].name} to level ${c.level+1} for ${p} scrap"><span class="card ${shape(c)}">${face(c.kind,c.level,{hurt:c.hurt,id:c.id})}</span><b>${scrap+p}</b></button>`);
+    }
+    return `<div class="shelf">${ready.join('')}${later.join('')}</div>`;
+  }
   return `<div class="panel shop">${head('Upgrade',g,true)}${part(fleet,0)}${hand.some(c=>!done(c.kind,c.level))?`<h3>In your hand</h3>${part(hand,fleet.length)}`:''}</div>`;
 }
 export function merges(g){

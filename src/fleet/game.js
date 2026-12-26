@@ -1123,8 +1123,16 @@ function openShop(view='main',held){
   el.innerHTML=view==='raise'?shop.upgrades(g,cardFace):view==='merge'?shop.merges(g):view==='build'?shop.yard(g,held,cardFace,(kind,l)=>fill(cards[kind].text,kind,l)):shop.main(g);
   const panel=el.querySelector('.panel'),on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=()=>{if(performance.now()>quiet)f(b);};};
   if(again)panel.style.animation='none';
-  // The same button is where it was, for the next tap and for the keyboard.
-  const paid=(b,next=held)=>{const all=[...el.querySelectorAll('button')],i=all.indexOf(b);change();openShop(view,next);pop(purse());const now=el.querySelectorAll('button')[i];(now&&!now.disabled?now:el.querySelector('.x')).focus({preventScroll:true});return now;};
+  // An upgrade can move to another row. Follow the card with the keyboard,
+  // but keep the list still under a finger.
+  const paid=b=>{
+    const upgrade=view==='raise',keyboard=upgrade&&b.matches(':focus-visible');
+    const i=upgrade?b.dataset.i:[...el.querySelectorAll('button')].indexOf(b);
+    change();openShop(view,held);pop(purse());
+    const now=upgrade?el.querySelector(`.buy[data-i="${i}"]`):el.querySelectorAll('button')[i];
+    (now&&!now.disabled?now:el.querySelector('.x')).focus({preventScroll:!keyboard});
+    return now;
+  };
   const short=(b,p)=>{pop(purse());refuse(b,`You need ${p-g.scrap} more scrap. Every battle pays some.`);};
   on('.x',()=>{closeSheet();coach();});on('.back',()=>openShop());
   if(view==='main'){
@@ -1135,7 +1143,7 @@ function openShop(view='main',held){
     const {fleet,hand}=shop.owned(g),list=[...fleet,...hand];
     on('.buy',b=>{
       const c=list[+b.dataset.i],p=R.price(g,c),t=c.flag?g.flag:c;if(g.scrap<p)return short(b,p);
-      g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');const now=paid(b);if(now?.dataset.i===b.dataset.i)pop(now.querySelector('.card'));
+      g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');const now=paid(b);if(now)pop(now.querySelector('.card'));
       if(refitted(c.kind,t.level))toast(`${cards[c.kind].name} refitted: new plating and lights.`);
     });
   }

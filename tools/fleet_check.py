@@ -1012,10 +1012,29 @@ def shop(width, height, b, errors):
         r = p.locator(q).first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
         for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y)
         p.wait_for_timeout(420)
+    def shelves(*expected):
+        rows = p.locator('.shop .shelf').evaluate_all("""shelves=>shelves.map(s=>[...s.querySelectorAll('.buy')].map(b=>[+b.dataset.i,b.classList.contains('poor')]))""")
+        assert rows == [[[i, False] for i in ready]+[[i, True] for i in poor] for ready, poor in expected], rows
     own = lambda k: p.evaluate('k=>fleetGame.state[k]??0', k)
     lit = lambda: p.evaluate("""()=>[...document.querySelectorAll('#sheet.shop button')].filter(b=>b.offsetWidth).map(b=>[b.className,b.getBoundingClientRect()]).filter(([c,r])=>r.left<0||r.right>innerWidth||r.height<38||r.width<38||/next|round/.test(c)&&r.bottom>innerHeight).map(x=>x[0])""")
     p.goto(URL); p.wait_for_selector('.own .seat')
-    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=45;g.scrap=1108;g.seen={map:7,brain:1,cloak:1,upgrade:1,repair:1};
+    # Each shelf keeps ownership order within both price groups. The maxed brain still takes index 1.
+    p.evaluate("""()=>{const {R,state:g}=fleetGame;g.scrap=62;g.flag.level=6;g.flag.modules=[R.give(g,'brain',2).id];
+      R.place(g,R.give(g,'cruiser',3).id,'front',1);R.fit(g,R.give(g,'shield').id,g.front[1]);R.place(g,R.give(g,'bombers',5).id,'wings',1);
+      g.cards[0].level=6;R.give(g,'rail',3);R.give(g,'fighters',5);R.give(g,'ion');fleetGame.state=g}""")
+    tap('#purse'); tap('.shop .raise')
+    shelves(([2, 3], [0, 4]), ([6, 8], [5, 7]))
+    p.screenshot(path=f'review/fleet-shop-{width}-sorted.png')
+    assert p.locator('.shop .buy').first.get_attribute('aria-label') == 'Upgrade Cruiser to level 4 for 31 scrap'
+    twice('.shop .buy')  # The shield takes the cruiser's place under the finger.
+    assert own('scrap') == 31 and p.evaluate('fleetGame.state.cards.find(c=>c.kind==="cruiser").level') == 4
+    shelves(([3], [0, 2, 4]), ([6, 8], [5, 7]))
+    p.get_by_role('button', name='Upgrade Rail gun to level 4 for 31 scrap').press('Enter')
+    assert own('scrap') == 0 and p.evaluate('fleetGame.state.cards.find(c=>c.kind==="rail").level') == 4
+    shelves(([], [0, 2, 3, 4]), ([], [5, 6, 7, 8]))
+    assert p.locator('.shop .buy:focus').get_attribute('data-i') == '6'
+    p.keyboard.press('Escape')
+    p.evaluate("""()=>{const g=fleetGame.R.fresh(),add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=45;g.scrap=1108;g.seen={map:7,brain:1,cloak:1,upgrade:1,repair:1};
       g.front=[{id:add('cruiser',6),modules:[add('shield',5)]},{id:add('destroyer',5),modules:[]},null,null];g.back=[{id:add('battleship',9),modules:[]},null,null];g.wings=[null,null];
       add('shield',5);add('rail',7);add('rail',7);add('cruiser',8);add('medic',6);add('medic',6);fleetGame.state=g;fleetGame.sail()}""")
     p.wait_for_timeout(300); assert 'spend your scrap' in p.locator('#coach').inner_text(), 'the first time it says so'
