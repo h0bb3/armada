@@ -286,6 +286,35 @@ def check_return(browser,url,errors,sizes=((1440,900),(390,844),(360,640),(844,3
             assert p.evaluate('document.activeElement.id')=='next'
         ctx.close()
 
+def check_history(browser,url,errors):
+    """The moment follows each battle, however it is left and found again."""
+    p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True);watch(p,errors);p.set_default_timeout(20000)
+    p.goto(url+'?test&seed=arcturus&t=41.5',timeout=90000)
+    p.wait_for_function('window.armada?.stats.mode!==undefined')
+    def at(name,time):
+        p.wait_for_function('n=>armada.world.seed===n',arg=name)
+        assert p.locator('#clock').text_content()==time and p.locator('#pause').get_attribute('aria-label')=='Play',(name,p.locator('#clock').text_content())
+    def leave(name,time):
+        p.evaluate('([n,t])=>{armada.frame(t);armada.next(n)}',[name,time])
+        p.wait_for_function('n=>armada.world.seed===n',arg=name)
+    leave('vega',41.5);p.go_back();at('arcturus','0:41.5')
+    # Left again at another moment, by going forward.
+    p.evaluate('armada.frame(66.3)');p.go_forward();p.wait_for_function('armada.world.seed==="vega"')
+    leave('kepler',23.4);p.evaluate('armada.frame(54.3)')
+    p.keyboard.press('p');at('vega','0:23.4');p.keyboard.press('p');at('arcturus','1:06.3')
+    # A reload forgets nothing.
+    p.go_forward();at('vega','0:23.4');p.reload(timeout=90000);p.wait_for_function('window.armada?.stats.mode!==undefined')
+    p.go_forward();at('kepler','0:54.3')
+    # A fragment is no battle of its own, also after a reload.
+    p.evaluate('location.hash="one"');p.evaluate('location.hash="two"');p.wait_for_function('history.state?.place===2')
+    p.reload(timeout=90000);p.wait_for_function('window.armada?.stats.mode!==undefined')
+    p.locator('#previous').tap();at('vega','0:23.4')
+    # The guide of a paused battle goes away with it.
+    p.locator('#help').tap();assert p.locator('#hits').is_visible()
+    p.go_back();at('arcturus','1:06.3');assert p.locator('#guide').is_hidden() and p.locator('#previous').is_hidden()
+    p.locator('#help').tap();assert 'Nadir' in p.locator('#remaining').text_content()
+    p.close()
+
 def assert_fleet_counts(p):
     table=p.get_by_role('table',name='Remaining',exact=True)
     assert table.is_visible() and table.locator('caption').is_visible()
@@ -741,6 +770,7 @@ def main():
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
         check_return(browser,args.url,errors)
+        check_history(browser,args.url,errors)
         check_fleet_counts(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
         check_hit_list(browser,args.url,errors)

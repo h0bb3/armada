@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {makeWorld,stepWorld,nextSeed,smoothstep,clamp} from './world.js';
 import {createSky,noiseMap} from './sky.js';
-import {readSeed,readTime,leftAt} from './links.js';
+import {readSeed,readTime,leftAt,keepMoment,keptMoment} from './links.js';
 import {metalAtlas} from './armour.js';
 import {plating,mirror} from './realism.js';
 import {viewBounds} from './instances.js';
@@ -36,17 +36,15 @@ async function start(){
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
   const post=cinema(renderer,real),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small}:null,bounds=viewBounds();
-  const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle});
+  const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,back,seek,toggle});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test'),bench=query.has('bench');
   let resumeUntil=0,pin=null,plan,load;
   const stats={};
   // Every battle has its own place in the browser's history. The address
-  // of one that is left keeps the moment, so Back and a reload return to it.
-  // Going forward again needs the moments kept here.
-  let place=history.state?.place??0;
-  const moments=new Map();
+  // of one that is left keeps the moment, so Back returns to it.
+  let place=history.state?.place??0,backing=false;
   function resize(){
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
     eye.aspect=innerWidth/innerHeight;eye.updateProjectionMatrix();
@@ -64,6 +62,7 @@ async function start(){
     plan?.cancel?.();
     plan=planAhead(seed);
   }
+  function back(){if(place){backing=true;history.back();}}
   function next(seed=plan?.seed??nextSeed(real),at=null,returning=false){
     const data=plan?.seed===seed?plan.data:null;
     plan?.cancel?.();
@@ -82,7 +81,7 @@ async function start(){
     if(w&&!returning){
       url.searchParams.set('seed',w.seed);url.searchParams.set('t',leftAt(t,w.end));
       history.replaceState({place},'',url);
-      moments.clear();
+      keepMoment(w.seed,leftAt(t,w.end));
     }
     url.searchParams.set('seed',seed);
     if(at===null)url.searchParams.delete('t');
@@ -177,12 +176,14 @@ async function start(){
   }
   window.addEventListener('resize',resize);
   window.addEventListener('popstate',({state})=>{
-    // A changed #fragment also ends up here, but is the same battle.
-    if(state?.place===undefined||state.place===place)return;
+    // A changed #fragment is an entry too, but the same battle.
+    if(state?.place===undefined)return history.replaceState({place},'');
+    if(state.place===place){if(backing)history.back();return;}
+    backing=false;
     const params=new URLSearchParams(location.search),seed=readSeed(params);
-    moments.set(place,leftAt(t,w.end));
+    keepMoment(w.seed,leftAt(t,w.end));
     place=state.place;
-    next(seed,moments.get(place)??readTime(params),true);
+    next(seed,keptMoment(seed)??readTime(params),true);
   });
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||paused);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});

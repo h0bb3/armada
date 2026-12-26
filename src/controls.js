@@ -29,7 +29,7 @@ function icon(id,name,label){
 }
 const minutes=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
-export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle}){
+export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle}){
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
@@ -168,7 +168,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   home.onclick=regroup;
   $('next').onclick=()=>next();
-  const previous=$('previous'),goBack=()=>{if(!previous.hidden)history.back();};
+  const previous=$('previous');
   previous.onclick=goBack;
   play.onclick=()=>toggle();
   const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
@@ -375,6 +375,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   function battle(world,at=null,past=false){
     if(!past&&document.activeElement===previous)$('next').focus();
     previous.hidden=!past;
+    // What it says about a paused battle is about the one that is gone.
+    if(!$('pausedInfo').hidden)guide.close();
     w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.

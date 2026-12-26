@@ -22,6 +22,14 @@ export function leftAt(time,end=timeEnd){
   return linkTenths(Math.min(time,end-2.2),end)/10;
 }
 
+// Where each battle was left, for as long as the tab is open. Only the
+// current address can be changed, and one can be returned to and left again.
+// An embedded page may lack storage: then the address has to do.
+export function keepMoment(seed,time){try{sessionStorage.setItem('armada '+seed,time);}catch{}}
+export function keptMoment(seed){
+  try{return readTime(new URLSearchParams({t:sessionStorage.getItem('armada '+seed)}));}catch{return null;}
+}
+
 export function battleLink(href,seed,time,end){
   const url=new URL(href),look=url.searchParams.get('look');
   url.search='';url.hash='';
