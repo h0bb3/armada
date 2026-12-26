@@ -668,7 +668,12 @@ def module(width, height, b, errors):
     # With another like it in the hand the button to merge them is below, and in sight. It fits after the merge and a turn of the phone too.
     p.evaluate("()=>{const g=fleetGame.state;window.was=structuredClone(g);g.cards.push({id:++g.uid,kind:'flak',level:4});fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(100)
     hold(flak); shows('Flak', 'merge'); r = p.locator('#sheet .fuse').bounding_box(); assert r['y']+r['height'] <= height, (width, r); tap('#sheet .fuse'); p.wait_for_timeout(450); assert p.locator('#sheet .fuse').count() == 0; shows('Flak')
-    if small: p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(300); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(300); shows('Flak')
+    if small:
+        # On a phone that is turned the camera stands as far away as when the card is opened there.
+        away = lambda: p.evaluate("()=>{const T=fleetGame.theatre,u=T.world.ships.find(u=>!u.f.side&&u.pos.y>-1e3),e=T.eye;return e.position.distanceTo(u.pos)}")
+        turn = lambda w, h: (p.set_viewport_size({'width': w, 'height': h}), p.wait_for_timeout(400))
+        turn(height, width); turned = away(); tap('#sheet .x'); p.wait_for_timeout(100); hold(flak); shows('Flak'); fresh = away(); assert abs(turned/fresh-1) < .08, (width, turned, fresh)
+        turn(width, height); shows('Flak')
     tap('#sheet .x'); p.evaluate("()=>{fleetGame.state=window.was;fleetGame.sail()}"); p.wait_for_timeout(100); assert fleet() == had
     # On a ship, and back to it. A press on Upgrade is not a press on the module.
     tap(ship); tap(ship); hold('#sheet .mod:nth-child(2)'); shows('Mass driver'); tap('#sheet .x'); p.wait_for_timeout(80)

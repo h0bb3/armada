@@ -81,15 +81,19 @@ export function theatre(canvas,{stick,up,down}){
     draw(0,0);step(1);
     return world;
   }
+  // How far away the camera is depends on the shape of the picture, which
+  // changes when the phone is turned.
+  function fitTo(reach){shown.reach=reach;return shown.far=reach();}
+  function refit(){if(!shown?.reach)return;const was=shown.far;pilot.reframe(fitTo(shown.reach)/was);}
   // One ship, or the first craft of a wing, on its own. Drag turns it, pinch
   // and the wheel bring it closer.
   function present(u){
     const craft=u.wing?u.squad.members[0]:u.ship;
     shown={craft,own:new Set(u.wing?u.squad.members:[craft]),still:true};
     t=(u.wing?craft.arrive:craft.arrive)+5;pilot.time(t);
-    const wide=Math.min(1,eye.aspect);
+    const reach=()=>craft.length*(u.wing?3.4:1.25*(1+(craft.rend?.longer??0)))/(.35+.65*Math.min(1,eye.aspect))+(u.wing?2:6);
     pilot.room={left:0,right:0,top:0,bottom:0};
-    pilot.orbit(craft,craft.length*(u.wing?3.4:1.25*(1+(craft.rend?.longer??0)))/(.35+.65*wide)+(u.wing?2:6),u.wing?.7:u.side?-2.2:.95,.42);
+    pilot.orbit(craft,fitTo(reach),u.wing?.7:u.side?-2.2:.95,.42);
   }
   // A module at work, over and over. Everything that takes part fits in the
   // picture, seen from behind the ship that has it.
@@ -101,16 +105,18 @@ export function theatre(canvas,{stick,up,down}){
     const turn=new T.Quaternion().setFromEuler(new T.Euler(-d.pitch,d.yaw,0,'YXZ')),back=turn.clone().invert(),ends=[],box=new T.Box3(),sway=d.turn?Math.PI/2:.09*d.length/(2*Math.PI);
     for(const at of [from,(from+until)/2]){stepWorld(w,at);for(const u of on)for(const x of [-.52,.52])ends.push(vec(x*u.length,0,0).applyQuaternion(u.rot).add(u.pos).applyQuaternion(back));}
     box.setFromPoints(ends).getCenter(focus.pos);
-    const tan=Math.tan(eye.fov*Math.PI/360),p=vec(),aside=new T.Quaternion();let far=0;
+    const tan=Math.tan(eye.fov*Math.PI/360),p=vec(),aside=new T.Quaternion(),middle=focus.pos.clone();
+    const reach=()=>{let far=0;
     for(const a of [-sway,0,sway]){
       aside.setFromEuler(new T.Euler(-d.pitch,d.yaw+a,0,'YXZ')).invert().multiply(turn);
-      for(const e of ends){p.copy(e).sub(focus.pos).applyQuaternion(aside);far=Math.max(far,p.z+Math.max(Math.abs(p.x)/(tan*eye.aspect*.93),(Math.abs(p.y)+9)/(tan*.7)));}
+      for(const e of ends){p.copy(e).sub(middle).applyQuaternion(aside);far=Math.max(far,p.z+Math.max(Math.abs(p.x)/(tan*eye.aspect*.93),(Math.abs(p.y)+9)/(tan*.7)));}
     }
-    far*=d.far;focus.pos.applyQuaternion(turn);focus.length=far*.35;
+    far*=d.far;focus.length=far*.35;return far;};
+    focus.pos.applyQuaternion(turn);
     shown={craft:focus,own:new Set([...w.ships,...w.fighters]),still:true,d,from,until};
     if(d.net)net=nerves(scene,on[0]);
     t=from;pilot.time(t);pilot.room={left:0,right:0,top:.1,bottom:0};
-    pilot.orbit(focus,far,d.yaw,d.pitch);
+    pilot.orbit(focus,fitTo(reach),d.yaw,d.pitch);
   }
   const nowhere=vec(0,-9e4,0);
   function draw(old,dt){
@@ -149,7 +155,7 @@ export function theatre(canvas,{stick,up,down}){
     draw(old,dt);
     api.onframe?.(t,w,eye);
   }
-  addEventListener('resize',()=>{if(w){sky.turn(innerWidth>innerHeight);resize();if(paused)draw(t,0);}});
+  addEventListener('resize',()=>{if(w){sky.turn(innerWidth>innerHeight);resize();refit();if(paused)draw(t,0);}});
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||!running||paused||!!shown);});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;api.onlost?.();});
   // A ship to look at, from the units of a fleet that has not fought.

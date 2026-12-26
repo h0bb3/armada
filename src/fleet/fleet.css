@@ -340,7 +340,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .dmg.help{color:var(--good)}.over3d .dmg:not(.big){font-size:16px}.over3d .dmg svg{width:15px;height:15px;margin-right:2px;vertical-align:-2px}
 .does{display:flex;align-items:center;gap:12px;font-size:18px;line-height:1.3;color:var(--ink)!important}.does s{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:27px;background:#1a2a50;border:1.5px solid #7f9cc8;text-decoration:none}.does .r2{border-color:#a689f5}.does .r3{border-color:var(--gold)}
 .when{font-size:16px;margin-top:10px!important}
-.rungs{list-style:none;display:flex;gap:6px;margin:6px 0 0;padding:0}.rungs li{flex:0 1 96px;min-width:0;padding:7px 2px;border-radius:11px;background:#1a2a50;text-align:center;color:#b5c4e0}.rungs b{display:block;font-size:17px;color:#dce8ff}.rungs small{font-size:12px}
+.rungs{list-style:none;display:flex;gap:6px;margin:6px 0 0;padding:0}.rungs li{flex:0 1 96px;min-width:0;padding:7px 2px;border-radius:11px;background:#1a2a50;text-align:center;color:#b5c4e0}.rungs b{display:block;font-size:17px;color:#dce8ff}@media(max-width:350px){.rungs{gap:4px}.rungs b{font-size:15px;letter-spacing:-.02em}}.rungs small{font-size:12px}
 .rungs .had{opacity:.5}.rungs .now{background:#2b4682;box-shadow:inset 0 0 0 1.5px var(--light);color:#fff}.rungs .now b{color:#fff}
 .gifting #sheet{z-index:31}.gifting #space.dock{z-index:30}
 /* The text takes the room it needs, and the scene has the rest (--told is its height, from tell in game.js). */

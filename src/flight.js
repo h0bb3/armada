@@ -81,6 +81,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   const look=(dx,dy,k)=>{angles.y-=dx*k;angles.x=clamp(angles.x-dy*k,-1.555,1.555);};
   // To look at one ship and nothing else: from there, at that distance.
   function orbit(u,far,yaw,pitch){release();ship=u;arrive=1;fit=0;range=far;angles.set(-pitch,yaw,0);farthest=far*2.2;}
+  // The picture has another shape: as far away in relation to it as before.
+  const reframe=k=>{range*=k;farthest*=k;};
   const zoom=k=>{if(fit)fit=clamp(fit*k,.35,3);else range=clamp(range*k,ship.length*.55+5,farthest);};
   function faster(k){speed=clamp(speed*k,least,most);say('speed',Math.round(speed));}
 
@@ -216,7 +218,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     vel.lerp(intent,1-Math.exp(-7*dt));
     eye.position.addScaledVector(vel,dt).clampLength(0,1650);
   }
-  return {clear,take,leave,key,set room(v){room=v;},up:e=>keys.delete(e.code),pad,fly,focus,orbit,find,reaches,angles,
+  return {clear,take,leave,key,set room(v){room=v;},up:e=>keys.delete(e.code),pad,fly,focus,orbit,reframe,find,reaches,angles,
     get dragging(){return pointers.size>0;},
     get ship(){return ship;},get speed(){return speed;},
     time(t){now=t;},battle(w){world=w;ship=null;now=0;}};
