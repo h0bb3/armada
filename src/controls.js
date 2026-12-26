@@ -1,5 +1,5 @@
 import {clamp,vec,finale,smoothstep} from './world.js';
-import {battleLink,linkTenths} from './links.js';
+import {battleLink,linkTenths,shotName} from './links.js';
 import {battleMarkers,placeMarkers,zones} from './timeline.js';
 import {insignia,roster,shipLabel} from './roster.js';
 import {battlePicker} from './battles.js';
@@ -21,6 +21,7 @@ const paths={
   next:'M5 5v14l11-7z M19 5v14',previous:'M19 5v14L8 12z M5 5v14',
   hit:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01',
   link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2',
+  photo:'M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7'
 };
 function icon(id,name,label){
@@ -34,8 +35,8 @@ function icon(id,name,label){
 }
 const minutes=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
-export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle}){
-  const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
+export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle,capture}){
+  const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),savePng=$('savePng'),slider=$('seek'),play=$('pause');
   const ships=$('roster'),list=roster(ships,follow,time=>clockText(linkTenths(time,w.end)));
   const battles=$('battles'),picker=battlePicker(battles,seed=>{play.focus();next(seed);});
   const dialogs=[guide,ships,battles],inDialog=()=>dialogs.find(d=>d.open);
@@ -190,6 +191,23 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   }
   $('share').onclick=()=>copyLink();
   shareTime.onclick=()=>copyLink(t);
+  let saving=false;
+  savePng.onclick=async()=>{
+    if(saving||!paused||scrub||xr.session||!capture)return;
+    saving=true;
+    const name=shotName(w.seed,t,w.end);
+    try{
+      const blob=await capture();
+      if(!blob)throw Error('PNG unavailable');
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;link.download=name;
+      document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      toast('Saved PNG');
+    }catch(e){toast('Unable to save PNG');console.warn(e);}
+    finally{saving=false;}
+  };
   const home=$('return'),victory=$('victory'),center=vec(),bearing=vec();
   if(!touch)home.querySelector('span').textContent+='  ·  G';
   function regroup(){
@@ -488,9 +506,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // Keep the slider's width fixed during a temporary pause for scrubbing.
     const precise=paused&&!xr.session&&(!scrub||before);
     const tick=precise?linkTenths(t,w.end):Math.floor(t*4);
-    if(stamp===tick&&shareTime.hidden===!precise)return;
+    if(stamp===tick&&shareTime.hidden===!precise&&savePng.hidden===!precise)return;
     stamp=tick;
-    shareTime.hidden=!precise;
+    shareTime.hidden=savePng.hidden=!precise;
     $('clock').textContent=precise?clockText(tick):minutes(Math.floor(t));
     updateFleets();
   }

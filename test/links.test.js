@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {battleLink,leftAt,readSeed,readTime} from '../src/links.js';
+import {battleLink,leftAt,readSeed,readTime,shotName} from '../src/links.js';
 import {stylePair,timeEnd} from '../src/world.js';
 import {careful} from '../src/traffic.js';
 import {crumbles} from '../src/debris.js';
@@ -78,4 +78,12 @@ test('a battle that is left is returned to at the tenth on the clock, before the
   assert.equal(leftAt(0,150),0);
   assert.equal(leftAt(150.02,150),147.8);
   for(const t of [0,41.5,149.9])assert.equal(readTime(new URLSearchParams({t:leftAt(t,150)})),leftAt(t,150));
+});
+
+test('a saved PNG filename keeps the seed and paused tenth safe across platforms',()=>{
+  assert.equal(shotName('arcturus',22.36,172),'armada-arcturus-22.4s.png');
+  assert.equal(shotName('5-0001',0,155),'armada-5-0001-0.0s.png');
+  assert.equal(shotName('6-0014',151.11,151.12),'armada-6-0014-151.1s.png');
+  assert.equal(shotName('3-A + Ö&?#%/🪐',41.5,172),'armada-3-A-41.5s.png');
+  assert.equal(shotName('///',7,172),'armada-battle-7.0s.png');
 });

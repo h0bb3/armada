@@ -36,7 +36,7 @@ async function start(){
   };
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
   const post=cinema(renderer,real),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small}:null,bounds=viewBounds();
-  const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,back,seek,toggle});
+  const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,back,seek,toggle,capture});
   let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test'),bench=query.has('bench');
@@ -58,6 +58,22 @@ async function start(){
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,w.end-.01);audio.seek(t);}
+  function capture(){
+    if(!w||renderer.xr.isPresenting)return Promise.resolve(null);
+    // Render the paused frame synchronously before reading the drawing buffer
+    // (preserveDrawingBuffer is false), without advancing battle time.
+    stepWorld(w,t);
+    prepareFire(w,t);
+    eye.updateWorldMatrix(true,false);
+    bounds.update(eye,fullHeight);
+    const low=scale<.83||small;
+    sky.update(t,false);
+    const flashes=fx.update(t,eye,fullHeight,low,false);
+    ships.update(t,false,flashes,eye,fullHeight,low);
+    post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),
+      w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
+    return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  }
   function prepare(seed){
     plan?.cancel?.();
     plan=planAhead(seed);

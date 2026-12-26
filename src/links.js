@@ -39,3 +39,8 @@ export function battleLink(href,seed,time,end){
   else if(look==='classic')url.searchParams.set('look',look);
   return url.href;
 }
+
+export function shotName(seed,time,end){
+  const tag=String(seed??'').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'')||'battle';
+  return `armada-${tag}-${(linkTenths(time,end)/10).toFixed(1)}s.png`;
+}

@@ -101,7 +101,9 @@ def main():
         assert abs(a['yaw']-c['yaw'])>.5 and far(a,c)<4.5*(c['t']-a['t']+1/60)+.03,(a,c)
         p.evaluate('window.step=0')
         # Pause and go on.
-        tap(1,4);a=look();p.wait_for_timeout(300);assert look()['t']==a['t'];tap(1,4)
+        tap(1,4);a=look();p.wait_for_timeout(300);assert look()['t']==a['t']
+        assert p.locator('#savePng').is_hidden() and p.locator('#shareTime').is_hidden()
+        tap(1,4)
         # The left stick takes over. The right stick turns in steps, on the spot.
         p.evaluate('stick(0,0,-1)');p.wait_for_timeout(150);a=look();p.wait_for_timeout(1000);c=look();p.evaluate('stick(0,0,0)')
         assert not c['guided'] and 9<far(a,c)<25,far(a,c)
