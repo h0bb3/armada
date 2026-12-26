@@ -14,6 +14,8 @@ import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
 import {demo} from '../src/fleet/demo.js';
+import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
+import {kinds} from '../src/fleet/workshop.js';
 import {strainAt,bending} from '../src/strain.js';
 import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log} from '../src/fleet/career.js';
 
@@ -391,6 +393,29 @@ test('no hull gives way before the hit lands, and a black hole bends it slowly',
       assert.ok(at(f.t+.35)-at(f.t)<.12,'gives way before the hole is there');if(at(f.t+3)>at(f.t)+.1)holes++;}
   }
   assert.ok(holes>1,`${holes}`);
+});
+test('the codex includes every class once, at the best level across fleets and hand',()=>{
+  const g=R.fresh(),ship=R.give(g,'cruiser',6),mod=R.give(g,'armour',4);
+  g.flag.level=3;g.xp=2900;ship.hurt=.5;
+  R.give(g,'cruiser',2);R.give(g,'armour',1);R.give(g,'shield',7);
+  g.posts=[{flag:[],front:[{id:ship.id,modules:[mod.id]}],back:[],wings:[]},null];g.flagAt=0;g.post=1;
+  const was=structuredClone(g),levels=collection(g);
+  assert.deepEqual(Object.fromEntries(levels),{flagship:3,destroyer:1,cruiser:6,armour:4,shield:7});
+  const html=catalogue(levels,()=>''),entries=[...html.matchAll(/data-kind="(\w+)"/g)].map(m=>m[1]);
+  assert.deepEqual(entries,['flagship',...kinds('ship'),...kinds('module')]);
+  assert.deepEqual([...entries].sort(),Object.keys(cards).sort());
+  assert.match(html,/Cruiser, Common, owned at level 6/);
+  assert.match(html,/Black hole, Rare, not owned/);
+  for(const kind of entries.filter(k=>cards[k].type!=='module')){
+    const ship=specimen(g,kind,levels.get(kind)??1),{u,units,slots}=ship;
+    assert.equal(u.kind,kind);assert.equal(u.hurt,0);assert.equal(u.shield,0);
+    assert.equal(slots,kind==='flagship'?4:cards[kind].slots??0);
+    if(u.wing)assert.equal(units[0].kind,'flagship');
+    if(kind==='flagship')assert.equal(u.max,muster(M.fleetOf(g,0),0)[0].max);
+    if(kind==='cruiser')assert.equal(u.max,850,'no armour or battle damage');
+    assert.doesNotMatch(facts(ship,''),/undefined|NaN/);
+  }
+  assert.deepEqual(g,was);
 });
 test('every module has a scene that shows what it does',()=>{
   for(const [kind,c] of Object.entries(cards)){

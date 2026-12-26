@@ -36,6 +36,7 @@ const p={
   boss:'<path d="M4 18L3 7l5 4 4-7 4 7 5-4-1 11z"/>',
   note:'<circle cx="7" cy="18" r="2.500"/><circle cx="17" cy="16" r="2.500"/><path d="M9.500 18V6l10-2v12"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  book:'<path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/>',
   more:'<path d="M9 6l6 6-6 6"/>',
   install:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   undo:'<path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/>',

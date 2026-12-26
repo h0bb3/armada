@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first fair undo app ships replay report fly follow swap brain hand shop cloak module ahead journey atlas dock sky music]
+   python tools/fleet_check.py [address of the game] [first fair undo app codex ships replay report fly follow swap brain hand shop cloak module ahead journey atlas dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -257,6 +257,71 @@ def app(width, height, b, errors):
     cdp = c.new_cdp_session(p); found = cdp.send('Page.getAppManifest'); assert found['url'] and not found['errors'], found
     problems = [e['errorId'] for e in cdp.send('Page.getInstallabilityErrors')['installabilityErrors']]
     assert not [e for e in problems if e != 'in-incognito'], problems; c.close()
+
+
+def codex(width, height, b, errors):
+    """Every class is readable, including cards the player has never seen."""
+    small = width < 600
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    tap = lambda q: p.locator(q).tap() if small else p.locator(q).click()
+    p.goto(URL); p.wait_for_selector('#menu')
+    p.evaluate("""()=>{const {state:g,R}=fleetGame;g.flag.level=3;g.xp=850;
+      const cruiser=R.give(g,'cruiser',6);cruiser.hurt=.5;R.place(g,cruiser.id,'front',1);
+      R.fit(g,R.give(g,'shield',4).id,g.front[1]);R.give(g,'shield',2);R.give(g,'cruiser',1);
+      fleetGame.state=g}""")
+    tap('#menu'); tap('#sheet .guide')
+    p.wait_for_function("document.querySelectorAll('.codex .vessel[data-on]').length===7", timeout=60000)
+    state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
+    start = state()
+    assert p.locator('.codex h3').all_text_contents() == ['Ships & wings', 'Modules']
+    assert p.locator('.codex .glyph').count() == 18
+    entries = p.locator('.codex [data-kind].card').evaluate_all("""list=>list.map(b=>[b.dataset.kind,b.querySelector('.name').textContent,
+        b.querySelector('.owned')?.textContent,b.querySelector('.rarity').textContent])""")
+    assert len(entries) == len(set(k for k, *_ in entries)) == 25
+    assert {k: badge for k, _, badge, _ in entries if badge} == {'flagship':'L3', 'destroyer':'L1', 'cruiser':'L6', 'shield':'L4'}
+    assert p.evaluate("""()=>[...document.querySelectorAll('.codex .pages,.codex .card,.codex .name')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
+    p.screenshot(path=f'review/fleet-codex-{width}.png')
+    scroll = lambda: p.locator('.pages').evaluate('e=>e.scrollTop')
+    for i, (kind, name, badge, rarity) in enumerate(entries):
+        q = f'.codex [data-kind="{kind}"].card'
+        if small: p.locator(q).scroll_into_view_if_needed()
+        else:
+            p.keyboard.press('Tab')
+            assert p.locator(q+':focus').count(), (width, kind, 'tab order')
+        y = scroll()
+        if small or i % 2: tap(q)
+        else: p.keyboard.press('Enter')
+        p.wait_for_selector('#space.ready', timeout=60000)
+        assert p.locator('#sheet h2').text_content() == name
+        level = 'Level '+(badge[1:] if badge else '1')
+        assert p.locator('.crown small').text_content() == f'{rarity} · {level}'
+        assert p.locator('#sheet button').count() == 1 and p.locator('#sheet .back:focus').count()
+        assert p.locator('#sheet .when').text_content()
+        assert p.locator('.about').evaluate('e=>e.scrollHeight<=e.clientHeight+1 && e.scrollWidth<=e.clientWidth+1'), (width, kind)
+        if i < 7:
+            stats = p.locator('.specs dd').all_text_contents()
+            assert len(stats) >= 4 and p.locator('.role').text_content()
+            if kind == 'cruiser': assert stats == ['850','26','2','2'], stats
+            if kind == 'flagship': assert stats[-1] == '3'
+            if kind == 'medic': assert stats[1:] == ['0','2','1','20']
+        else:
+            assert p.locator('.rungs .now small').text_content() == level
+            assert p.locator('.does').text_content() and p.locator('.over3d').is_visible()
+        if kind in ('cruiser','bombers','shield','gravity'):
+            p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-codex-{width}-{kind}.png')
+        if i % 2: p.keyboard.press('Escape')
+        else: tap('#sheet .back')
+        assert p.locator(q+':focus').count() and p.locator('#space').is_hidden(), (width, kind, 'back')
+        assert abs(scroll()-y) <= 1, (width, kind, y, scroll())
+    assert start == state(), 'browsing changes neither the fleet nor tutorial progress'
+    p.keyboard.press('Tab'); assert p.locator('.codex .back:focus').count()
+    p.keyboard.press('Escape'); assert p.locator('.menu .guide:focus').count()
+    p.keyboard.press('Escape'); assert p.locator('#menu:focus').count()
+    tap('#menu'); tap('#sheet .guide'); tap('.codex .x')
+    assert p.locator('#sheet').is_hidden() and p.locator('#menu:focus').count()
+    p.close()
 
 
 def ships(width, height, b, errors):
@@ -1262,6 +1327,7 @@ if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
     parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+                 codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],

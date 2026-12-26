@@ -258,6 +258,35 @@ footer{display:flex;gap:9px}#go{flex:1}
 .menu .line{display:flex;align-items:center;gap:13px;width:100%;min-height:54px;border-top:1px solid #ffffff1c!important;text-align:left}.menu .line .i{font-size:22px;color:var(--me)}
 .menu .line span{flex:1;min-width:0;display:flex;flex-direction:column;padding:8px 0}.menu .line b{font-size:17px}.menu .line small{font-size:13px;color:#b5c4e0}.menu .line em{font-style:normal;color:var(--soft)}
 .menu .acts button{flex:1}.menu .over{background:#8c2f22!important}
+/* The codex header stays outside the scrolling pages, including when a
+   keyboard moves focus to the first card in the row above. */
+#sheet.codex{pointer-events:auto;background:#020617a6}
+.codex .panel{display:flex;flex-direction:column;max-width:812px;max-height:calc(100% - max(24px,env(safe-area-inset-top)));padding:0;overflow:hidden;background:#0d1935}
+.codex .panel.stay{animation:none}
+.codex .top{display:flex;align-items:center;gap:6px;padding:7px 8px;flex:none;border-bottom:1px solid #ffffff1c}
+.codex .top .round{position:static!important;width:44px;height:44px}
+.codex h2{margin:0 auto 0 0}.codex .top span,.codex .owned{display:flex;align-items:center;gap:3px;color:var(--good);font-size:13px;font-weight:600}
+.codex .pages{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px calc(18px + env(safe-area-inset-bottom));scroll-padding-block:6px}
+.codex h3{margin:16px 0 9px;color:#c3d0ea;font-size:16px}
+.codex .entries{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.codex .card{width:100%;height:124px;touch-action:pan-y!important}
+.codex .pic{bottom:44px}.codex .name{padding:4px 7px 0}.codex .rarity{padding:1px 7px 6px;font-size:12px;color:var(--me)}
+.codex .r2 .rarity{color:#c3aeff}.codex .r3 .rarity{color:var(--gold)}
+.codex .owned{position:absolute;top:4px;right:4px;padding:3px 6px 3px 4px;background:#051721eb;border-radius:12px;font-size:12px}
+.codex .owned .i,.codex .top span .i{stroke-width:3;width:15px;height:15px}
+.codex .r0{grid-column:1/-1;height:78px;padding-left:108px!important;justify-content:center;background:linear-gradient(110deg,#22396c,#14264a 60%,#101b38)!important}
+.codex .r0 .pic{inset:0 auto 0 0;width:108px;background:none}.codex .r0 .name{background:none;font-size:17px}
+.codex .r0 .owned{top:50%;right:12px;transform:translateY(-50%)}
+@media(hover:hover){.codex .card:hover{filter:brightness(1.22);border-color:#e7f2ff!important}}
+@media(max-width:375px){.codex .pages{padding-inline:9px}.codex .entries{gap:8px}.codex .name,.codex .rarity{padding-inline:5px}}
+@media(min-width:700px){#sheet.codex{align-items:center;padding:0 14px}.codex .panel{border-radius:20px;max-height:calc(100% - 36px)}
+.codex .pages{padding-inline:18px}.codex .entries{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.codex .card:not(.r0){height:132px}}
+.crown .x.back{display:flex;align-items:center;gap:3px;width:auto;border-radius:24px;padding:0 15px 0 9px!important;font-weight:700!important}.crown .back .i{font-size:21px}
+.reference .role{font-size:18px;color:var(--ink)}.specs{margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.specs div{display:flex;align-items:center;justify-content:space-between;gap:4px;border-top:1px solid #ffffff20;padding:9px 0}
+.specs dt{display:flex;align-items:center;gap:6px;font-size:14px;color:#c3d0ea}.specs .i{color:var(--me);font-size:17px}
+.specs dd{margin:0;font-size:18px;font-weight:700}
+.reference .weak{margin-top:16px!important}
 details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;line-height:34px;list-style-position:inside}
 .roster{margin:0 auto 15px;max-width:480px}
 .roster h3{display:flex;align-items:baseline;justify-content:space-between;margin:6px 3px;color:var(--ink);font-size:14px}
@@ -354,7 +383,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .rungs .had{opacity:.5}.rungs .now{background:#2b4682;box-shadow:inset 0 0 0 1.5px var(--light);color:#fff}.rungs .now b{color:#fff}
 .gifting #sheet{z-index:31}.gifting #space.dock{z-index:30}
 /* The text takes the room it needs, and the scene has the rest (--told is its height, from tell in game.js). */
-@media(orientation:portrait) and (max-width:799px){.module .about{height:auto;min-height:37%;max-height:64%}.module .view,.over3d{bottom:var(--told,37%)}.showing #space.dock{height:calc(100% - var(--told,37%))}}
+@media(orientation:portrait) and (max-width:799px){.showing .about{height:auto;min-height:37%;max-height:64%}.showing .view,.over3d{bottom:var(--told,37%)}.showing #space.dock{height:calc(100% - var(--told,37%))}}
 @media(min-width:800px){.over3d{inset:0 460px 0 0}}
 @media(orientation:landscape) and (max-height:500px){.over3d{inset:0 54% 0 0}}
 /* Who comes next opens too, before a card is picked. */

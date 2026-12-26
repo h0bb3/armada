@@ -11,6 +11,7 @@ import * as atlas from './atlas.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
+import * as guide from './codex.js';
 import {soundtrack} from './music.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
@@ -441,10 +442,12 @@ function stacks(){
   const idle=s=>cards[s[0].kind].type!=='module'&&!R.affordable(g,s[0].kind)?200:0;
   return [...out.values()].sort((a,b)=>idle(a)-idle(b)||Math.min(...a.map(order))-Math.min(...b.map(order)));
 }
+function cardPicture(kind,level,hurt=0,id=0){
+  return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',hurt,id,level})}</span>`;
+}
 function cardFace(kind,level,{n=1,isNew=false,big=false,hurt=0,id=0}={}){
   const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level);
-  const picture=c.type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',hurt,id,level})}</span>`;
-  return `${picture}
+  return `${cardPicture(kind,level,hurt,id)}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost">${star}${c.cost}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${isNew?'<span class="new">new</span>':hurt?`<span class="new worn">${state(hurt)}</span>`:''}
     <span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
@@ -916,7 +919,7 @@ function opened(){
 }
 addEventListener('keydown',e=>{
   const el=$('#sheet');if(el.hidden||e.key!=='Tab'&&e.key!=='Escape')return;
-  if(e.key==='Escape'&&el.classList.contains('module')){e.preventDefault();el.querySelector('.x').click();return;}
+  if(e.key==='Escape'&&el.matches('.module,.reference,.codex')){e.preventDefault();el.querySelector('.back,.x').click();return;}
   if(e.key==='Escape'){e.preventDefault();const back=opener;unpick();closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled])')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
@@ -924,6 +927,7 @@ addEventListener('keydown',e=>{
 function closeSheet(){
   hush();undock();
   const el=$('#sheet');if(el.hidden)return;
+  if(el.classList.contains('codex'))$('#yard').inert=false;
   el.hidden=true;el.innerHTML='';el.className='';own.querySelector('.over')?.classList.remove('over');
 }
 // Everything about one ship fills the screen, with the ship itself to turn
@@ -935,20 +939,26 @@ function undock(){
   $('#space').hidden=true;$('#space').classList.remove('dock','ready');
   if(!busy||!$('#result').hidden)stage3d?.stop();
 }
-function details(at,u,html,units=unitsOf(at.side)){
+function crown(kind,level,label,pay,reference){
+  return `<div class="crown"><div><small>${reference?`${guide.rarity(kind)} · Level ${level}`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2></div>
+    ${pay&&!reference?`<div class="purse">${scrap}<b>${g.scrap}</b></div>`:''}
+    ${reference?`<button class="x back" aria-label="Back to Codex">${icon('back')}Codex</button>`:`<button class="x round" aria-label="Close">${icon('close')}</button>`}</div>`;
+}
+function details(at,u,html,units=unitsOf(at.side),reference){
   const el=$('#sheet'),e=R.enemy(g),before=el.querySelector('.about')?.scrollTop,looks=[at.side,at.row,at.i,u.kind,u.hurt,refit(u.level??1),g.battle].join();
-  el.className='full';el.style.setProperty('--light',at.side?e.light:R.me.light);
-  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${vessel(u.kind,{side:at.side,hurt:u.hurt,id:u.spec.id,level:u.level,...(at.side?{family:e.family,light:e.light}:{})})}</div><div class="crown"><div><small>${at.side?'Enemy':'Your fleet'}</small><h2>${nameOf(u)}${levelMark(at.side?1:u.level??1)}</h2></div>${at.side?'':`<div class="purse">${scrap}<b>${g.scrap}</b></div>`}<button class="x round" aria-label="Close">${icon('close')}</button></div>
+  el.className=reference?'full reference':'full';el.style.setProperty('--light',at.side?e.light:R.me.light);
+  el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${vessel(u.kind,{side:at.side,hurt:u.hurt,id:u.spec.id,level:u.level,...(at.side?{family:e.family,light:e.light}:{})})}</div>
+    ${crown(u.kind,at.side?1:u.level??1,at.side?'Enemy':'Your fleet',!at.side,reference)}
     <div class="panel about ${before===undefined?'':'stay'}">${html}</div>`;
-  el.querySelector('.x').onclick=()=>{const back=opener;unpick();closeSheet();coach();if(back?.closest('#result'))back.focus({preventScroll:true});};
+  el.querySelector('.x').onclick=()=>{const back=opener;unpick();closeSheet();if(reference)return reference.back();coach();if(back?.closest('#result'))back.focus({preventScroll:true});};
   el.querySelector('.about').scrollTop=before??0;
   picked=null;showPick();mark();opened();$('#yard').inert=true;
-  dock(looks,th=>th.exhibit(u,units,[R.fleet(g),e]));
+  dock(looks,th=>th.exhibit(u,units,[reference?.fleet??R.fleet(g),e]));
 }
 // The engine draws in the upper part of the sheet, once it has built what to show.
 function dock(looks,show,ready=()=>{}){
   if(docked?.looks===looks)return;
-  const mine=docked={looks};root.classList.add('docked');root.classList.toggle('gifting',!$('#result').hidden);root.classList.toggle('showing',looks.startsWith('module'));$('#result').inert=true;
+  const mine=docked={looks};root.classList.add('docked');root.classList.toggle('gifting',!$('#result').hidden);root.classList.toggle('showing',$('#sheet').matches('.module,.reference'));$('#result').inert=true;tell();
   const c=$('#space');c.classList.remove('ready');
   theatre().then(async th=>{
     if(docked!==mine)return;
@@ -1018,20 +1028,20 @@ function openShip(row,i){
 // ---- looking at a module --------------------------------------------------
 // Held still, a module opens a card that says what it does and shows it doing
 // it. back is where it was opened from.
-function openModule(card,{foe=false,back}={}){
+function openModule(card,{foe=false,back,reference=false}={}){
   const {kind,level=1}=card,mine=!foe&&card.id&&g.cards.includes(card);
   const c=cards[kind],el=$('#sheet'),say=text=>foe?text.replace('the enemy flagship','your flagship').replace(/\bYour\b/,'Their'):text;
   // What is saved is a plain number, and only what a player can reach has steps:
   // the enemy's strength lies between them.
   const [,lead,unit]=c.tag.match(/(\+?)\{n\}(%?)/)??[,'',''];
-  let rungs='';if(!foe&&!g.seen.hold){g.seen.hold=true;save();}
+  let rungs='';if(!foe&&!reference&&!g.seen.hold){g.seen.hold=true;save();}
   // Some reach all they can give long before the level they have.
   let here=level;while(here>1&&done(kind,here-1))here--;
   for(let l=Math.max(1,here-2);l<=Math.max(5,here+2);l++){rungs+=`<li class="${l===here?'now':l<here?'had':''}" ${l===here?'aria-current="true"':''}><b>${lead}${amount(kind,l)}${unit}</b><small>Level ${l===here?level:l}</small></li>`;if(done(kind,l))break;}
   makeRoom();
   el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
-    <div class="crown"><div><small>${foe?'Enemy module':'Module'}</small><h2>${c.name}${foe?'':levelMark(level)}</h2></div>${mine?`<div class="purse">${scrap}<b>${g.scrap}</b></div>`:''}<button class="x round" aria-label="Close">${icon('close')}</button></div>
+    ${crown(kind,foe?1:level,foe?'Enemy module':'Module',mine,reference)}
     <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}
     ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}${mine?`<div class="acts">${upButton(kind,level)}</div>${mergeButton(card)}`:''}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
@@ -1041,11 +1051,11 @@ function openModule(card,{foe=false,back}={}){
       R.upgrade(g,card);g.seen.upgrade=true;sound('power');change();here();pop($('#sheet h2'));};
     if(both)both.onclick=()=>fuse(both,card,here);
   }
-  picked=null;showPick();mark();opened();$('#yard').inert=true;tell();
+  picked=null;showPick();mark();opened();$('#yard').inert=true;
   dock('module '+kind+level,th=>th.explain(kind,level),(th,d)=>{th.onframe=caption(d,$('#sheet .over3d'));});
 }
-// How much of the screen the text of a module takes, so that the scene ends there.
-function tell(){const e=$('#sheet.module .about');if(e)root.style.setProperty('--told',e.offsetHeight+'px');}
+// How much of the screen the text takes, so that the scene ends there.
+function tell(){const e=$('#sheet:is(.module,.reference) .about');if(e)root.style.setProperty('--told',e.offsetHeight+'px');}
 // The bars, numbers and names over the ships in the scene.
 function caption(d,box){
   const {marks}=d.record,tags=new Map(),names=new Map(),pops=new Map();let at=0,last=Infinity;
@@ -1190,6 +1200,28 @@ function fuse(b,c,then){
   marks=null;fresh.delete(x.id);if(chosen&&!g.cards.includes(chosen))chosen=null;sound('fit');change();then();pop($('#sheet h2'));toast(`${cards[c.kind].name} is now level ${c.level}.`);
 }
 
+// ---- the codex ------------------------------------------------------------
+function openCodex(){
+  const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture)),pages=panel.querySelector('.pages');
+  // Keep the original buttons and their canvases while the theatre is in use.
+  function show(entry,y){
+    el.className='codex';el.replaceChildren(panel);opened();$('#yard').inert=true;
+    if(entry){
+      panel.classList.add('stay');pages.scrollTop=y;entry.focus({preventScroll:true});
+      entry.scrollIntoView({block:'nearest'});
+    }
+  }
+  panel.querySelector('.x').onclick=()=>{closeSheet();coach();$('#menu').focus({preventScroll:true});};
+  panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.guide').focus();};
+  for(const entry of panel.querySelectorAll('button[data-kind]'))entry.onclick=()=>{
+    const {kind}=entry.dataset,level=levels.get(kind)??1,y=pages.scrollTop,back=()=>show(entry,y);
+    if(cards[kind].type==='module')return openModule({kind,level},{back,reference:true});
+    const ship=guide.specimen(g,kind,level);
+    details({side:0,row:'codex'},ship.u,guide.facts(ship,weakness(ship.u)),ship.units,{fleet:ship.fleet,back});
+  };
+  show();
+}
+
 // ---- the menu, the app and a new beginning --------------------------------
 let installer=null;
 const standalone=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
@@ -1210,6 +1242,7 @@ function openMenu(){
   el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(m.i).title}</h2>
     ${rankLine(g.xp)}
     <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>
+    <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
@@ -1217,9 +1250,10 @@ function openMenu(){
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
   el.querySelector('.chart').onclick=()=>{closeSheet();openMap();};
+  el.querySelector('.guide').onclick=openCodex;
   if(installer)el.querySelector('.get').onclick=install;
   el.querySelector('.again').onclick=askAgain;
-  el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
+  el.querySelector('.x').onclick=()=>{closeSheet();coach();$('#menu').focus({preventScroll:true});};opened();opener=$('#menu');
 }
 function askAgain(){
   const el=$('#sheet');
