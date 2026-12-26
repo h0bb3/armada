@@ -245,6 +245,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   });
   window.addEventListener('keyup',pilot.up);
   window.addEventListener('blur',()=>{pilot.clear();endScrub();});
+  // A tap on the view reveals the controls on pointerdown. Chrome can
+  // then send a synthetic click to a button that was hidden at touch-down.
+  // Flight and double-tap already use pointer events on the canvas.
+  canvas.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
   for(const name of ['pointermove','pointerdown','wheel','focusin'])window.addEventListener(name,wake,{passive:true});
   const xr=voyage({eye,scene,actions:{seek,pause:()=>toggle()}});
   if(navigator.xr&&isSecureContext)navigator.xr.isSessionSupported('immersive-vr')

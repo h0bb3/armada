@@ -140,6 +140,14 @@ def check_speed(p,touch):
         assert speed.get_attribute('aria-label')==f'Playback speed {rate}×'
         assert layout()==fixed
     assert speed.text_content()=='1×'
+    if touch:
+        # A tap on the view reveals the controls. Only a second tap on
+        # the now visible button may change the playback speed.
+        box=speed.bounding_box()
+        p.keyboard.press('h')
+        p.wait_for_function('getComputedStyle(document.querySelector("#hud")).opacity==="0"')
+        p.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
+        assert p.evaluate('!document.body.matches(".idle")') and speed.text_content()=='1×'
     for rate in (2,0.5,1):
         cycle(rate)
         assert stats(p)['paused'] and stats(p)['t']==22.4 and stats(p)['audio']=='off'
