@@ -585,7 +585,10 @@ def check_ships(browser,url,errors):
         fixed=p.locator('footer').bounding_box()
         press(ships)
         assert dialog.is_visible()
+        assert p.locator('#fleet0 li button').first.evaluate('b=>document.activeElement===b')
         p.screenshot(path=f'review/ships-{width}.png')
+        p.keyboard.press('ArrowDown')
+        assert p.locator('#fleet0 li button').nth(1).evaluate('b=>document.activeElement===b')
         for side in (0,1):
             fleet=p.locator(f'#fleet{side}')
             name,ships_left,fighters,bombers,rows=p.evaluate("""side=>{
@@ -647,12 +650,14 @@ def check_ships(browser,url,errors):
         following(4,loss-3)
         press(pause)
         press(ships)
-        nadir.nth(4).focus()
+        assert nadir.nth(4).evaluate('b=>document.activeElement===b')
         assert 'Active' in nadir.nth(4).text_content()
         p.wait_for_function('t=>armada.stats.t>=t',arg=loss)
         assert nadir.nth(4).evaluate('b=>document.activeElement===b && b.textContent.includes("Lost 0:36.4")')
         assert p.evaluate('armada.ui.pilot.ship===armada.world.fleets[1].ships[4] && !armada.stats.paused')
         p.keyboard.press('Escape')
+        p.wait_for_function('t=>armada.stats.t>=t+6 && !armada.ui.pilot.ship',arg=loss)
+        assert 'Free flight' in p.locator('#toast.show').text_content()
         press(p.locator('#director'))
         p.wait_for_function("armada.stats.mode!=='free' && !armada.ui.pilot.ship")
         # A ship can be alive yet still be in hyperspace.

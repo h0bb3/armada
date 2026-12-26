@@ -99,8 +99,10 @@ export function roster(dialog,follow,format){
     fleets=w.fleets.map(fleet);
     choose(current?.f.side??0);
     update(t,current);
+    const row=dialog.querySelector('[aria-current]')??fleets[0].rows[0].button;
+    row.autofocus=true;
     dialog.showModal();
-    dialog.querySelector('[aria-current]')?.scrollIntoView({block:'center'});
+    row.scrollIntoView({block:'center'});
   }
   function clear(){
     fleets=[];panels.replaceChildren();switcher.replaceChildren();

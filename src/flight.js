@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {clamp,vec} from './world.js';
+import {clamp,vec,driftShip,onHull} from './world.js';
+import {crosses} from './arsenal.js';
 
 // Free flight outside VR, with the conventions of common 3D editors and
 // games. Mouse, touch and gamepad all drive the same few variables.
@@ -57,23 +58,35 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   function frameShip(){
     const tan=Math.tan(eye.fov*Math.PI/360);
     range=ship.length*Math.max(1.1,.72/(tan*Math.min(eye.aspect,1.35)));
-    let best=Infinity;
-    for(const lift of [.42,.95,-.55])for(const side of [1,-1]){
-      dir.set(.45,lift,side).normalize().applyQuaternion(ship.rot);
-      let cost=0;
-      for(const u of world.ships){
-        if(u===ship||!live(u))continue;
-        slide.subVectors(u.pos,ship.pos);
-        const depth=clamp(slide.dot(dir),0,range);
-        const space=slide.addScaledVector(dir,-depth).length()-u.length*.48-ship.length*.12;
-        if(space<0)cost-=space;
-      }
-      if(cost<best){
-        best=cost;
-        angles.set(-Math.asin(dir.y),Math.atan2(dir.x,dir.z),0);
-        if(!cost)return;
+    // Test the whole keel against oriented hulls. A cruiser crossing the
+    // bow can hide a destroyer even when the centre line is clear.
+    const views=[];
+    for(const lift of [.42,.95,-.55])for(const x of [.45,-.45])for(const side of [1,-1]){
+      views.push({dir:vec(x,lift,side).normalize().applyQuaternion(ship.rot),cost:0});
+    }
+    // Only on selection. Sample copies so the next few seconds of motion
+    // cannot move the scene being rendered or override a subsequent drag.
+    const hulls=world.ships.map(u=>({...u,pos:vec(),rot:new T.Quaternion(),vel:vec()}));
+    const target=hulls.find(u=>u.id===ship.id);
+    for(let dt=0;dt<=5&&now+dt<ship.depart;dt++){
+      const t=now+dt;
+      driftShip(target,t);
+      const points=[target.pos,onHull(target,.39,0,0),onHull(target,-.39,0,0)];
+      const near=hulls.filter(u=>{
+        if(u===target||t<u.arrive||t>=u.depart||t>u.die+3)return false;
+        driftShip(u,t);
+        return u.pos.distanceTo(target.pos)<range+u.length*.65;
+      });
+      for(const view of views){
+        offset.copy(target.pos).addScaledVector(view.dir,range);
+        for(const u of near){
+          if(offset.distanceTo(u.pos)<u.length*.42)view.cost+=12;
+          for(const p of points)if(crosses(u,offset,p))view.cost+=dt?1:6;
+        }
       }
     }
+    const best=views.reduce((a,b)=>a.cost<=b.cost?a:b).dir;
+    angles.set(-Math.asin(best.y),Math.atan2(best.x,best.z),0);
   }
   const look=(dx,dy,k)=>{angles.y-=dx*k;angles.x=clamp(angles.x-dy*k,-1.555,1.555);};
   const zoom=k=>{range=clamp(range*k,ship.length*.55+5,900);};
@@ -189,7 +202,10 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   }
   const aim=new T.Quaternion();
   function fly(dt){
-    if(ship&&!live(ship))leave();
+    if(ship&&!live(ship)){
+      if(now>=ship.die+6)say('released');
+      leave();
+    }
     if(ship&&cut){frameShip();cut=false;}
     aim.setFromEuler(angles);
     if(ship){

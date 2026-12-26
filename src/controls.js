@@ -298,8 +298,15 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const ranks=[0,'Destroyer','Cruiser','Battleship','Flagship'];
   const pilot=flight({eye,canvas,joystick:$('stick'),rise:[[$('up'),1],[$('down'),-1]],isFree:()=>free,release:()=>change(true,false),
     actions:{director:()=>change(false),swap:()=>change(!free),next:()=>next(),pause:()=>toggle()},
-    say:(what,x)=>what==='speed'?toast('Speed '+x,900):
-      toast('Following '+x.f.name+' · '+shipLabel(x)+(touch?'':' · Drag to orbit, wheel to zoom'),2600,true)});
+    say(what,x){
+      if(what==='speed')return toast('Speed '+x,900);
+      if(what==='released'){
+        if(scrub||inDialog()||last===-Infinity)return;
+        wake();
+        return toast('Free flight · Choose Director to return',2600,true);
+      }
+      toast('Following '+x.f.name+' · '+shipLabel(x)+(touch?'':' · Drag to orbit, wheel to zoom'),2600,true);
+    }});
   // Pointer activation must not leave the previous action bound to Space.
   // Keep normal button keyboard activation after explicit Tab navigation.
   document.addEventListener('click',e=>{
