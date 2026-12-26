@@ -14,7 +14,7 @@ export function badge(rank){
     Array.from({length:rank+1},(_,i)=>`<rect x="9" y="${18.2-rank*3.5+i*7}" width="22" height="3.6" rx="1"/>`).join('');
   return `<svg class="badge ${grand?'grand':''}" viewBox="0 0 40 40" aria-hidden="true"><path class="plate" d="M20 1.500L36 7v17c0 7-8 12-16 14.500C12 36 4 31 4 24V7z"/>${inside}</svg>`;
 }
-export const gives=rank=>[`+${tougher}% flagship hull`,'Larger flagship',...(ranks[rank].slot?['+1 flagship module slot']:[])];
+export const gives=rank=>[`+${tougher}% flagship hull`,'Larger flagship',...(ranks[rank].slot?['+1 flagship module slot']:[]),...(ranks[rank].pin?['Pin a ship: it is in every hand']:[])];
 // The rank with what is missing to the next one. from is where the bar begins.
 export function rankLine(xp,from=xp){
   // A battle that brings a new rank fills the bar of the old one.
@@ -24,7 +24,7 @@ export function rankLine(xp,from=xp){
 // The moment of a promotion. The flagship grows before your eyes.
 export function promotion(from,to){
   return `<div class="panel"><small>Promoted</small>${badge(to)}<h1>${ranks[to].name}</h1><div class="grown" style="--a:${sizeAt(from)/sizeAt(to)}">${vessel('flagship',{view:'card'})}</div>
-    <ul>${gives(to).map((t,i)=>`<li>${icon(['heart','up','link'][i])}${t}</li>`).join('')}</ul><button class="next">Continue</button></div>`;
+    <ul>${gives(to).map((t,i)=>`<li>${icon(t.startsWith('Pin')?'pin':['heart','up','link'][i])}${t}</li>`).join('')}</ul><button class="next">Continue</button></div>`;
 }
 const say={fast:v=>['Fastest win',`${v.toFixed(1)} s`],hit:v=>['Hardest hit',v],run:v=>['Wins in a row',v]};
 export const records=(beaten,whole)=>{
@@ -66,7 +66,7 @@ export function recordsSheet(g,cards){
         ${rankLine(s.xp)}
         <p class="rec-perk"><span>${icon('heart')}Flagship hull <b>+${s.hullBonus}%</b></span><span>${icon('gem')}Flagship slots <b>${slots}</b></span></p>
         <ol class="ladder">${s.ladder.map(r=>`<li class="${r.current?'now':r.reached?'had':'locked'}${r.slot?' slot-rank':''}"${r.current?' aria-current="step"':''}>
-          ${badge(r.i)}<div><b>${r.name}</b><span class="meta"><small>${r.at} XP${r.i?`<span class="hull-step"> · +${r.hull}%</span>`:''}</small>${r.slot?`<em class="slot-tag">${icon('gem')}+1 slot</em>`:''}</span></div>
+          ${badge(r.i)}<div><b>${r.name}</b><span class="meta"><small>${r.at} XP${r.i?`<span class="hull-step"> · +${r.hull}%</span>`:''}</small>${r.slot?`<em class="slot-tag">${icon('gem')}+1 slot</em>`:r.pin?`<em class="slot-tag">${icon('pin')}Pin</em>`:''}</span></div>
         </li>`).join('')}</ol>
       </section>
       <section class="rec-block">

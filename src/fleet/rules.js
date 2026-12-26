@@ -1,61 +1,142 @@
-import {cards,amount,done,suits,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
-import {rankOf,slotsAt,sizeAt,hullAt,earned,legs} from './career.js';
+import {cards,amount,done,suits,upgradeCost,enemyFleet,usual,grow} from './cards.js';
+import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
 import {cost} from './way.js';
-import {placed,target,realm,guardOf,income,holds} from './realm.js';
+import {placed,target,realm,guardOf,income} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
+//
+// The ships are a deck. Every battle deals a hand from it, and what is played
+// from the hand costs command. A module that has been fitted belongs to its
+// ship and comes with it. The flagship is no card: it is in every battle, and
+// what it carries always counts.
+//   cards  every ship, wing and module there is. A ship has its own modules
+//   hand   the ships that are dealt for the next battle, on the board or not
+//   pile   what is still to be drawn, the next one first
+//   rest   what has been out. It is shuffled when the pile is empty
 export const seats={front:4,back:3,wings:2};
-export const loadoutCount=3;
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
+export const starter=['cruiser','destroyer','fighters','destroyer','cruiser','destroyer','destroyer'];
+const isShip=c=>cards[c.kind].type!=='module';
+const shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 export function fresh(){
   const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
-    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],loadouts:Array(loadoutCount).fill(null)};
-  give(g,'destroyer');
-  return g;
+    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[]};
+  for(const kind of [...starter].reverse())give(g,kind);
+  deal(g);return g;
 }
-export function give(g,kind,level=1){const c={id:++g.uid,kind,level};g.cards.push(c);return c;}
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
-// Two steps of three let you command one more, until every place is filled.
-// Every fleet after the first brings a little of its own.
-export const perFleet=4;
-export const command=g=>4+Math.min(Math.ceil(g.best*2/3),14)+(g.extra??0)+perFleet*((g.posts?.length??1)-1);
-// Larger maps have more than one fleet (realm.js). The board is one of them,
-// g.post, and what the others hold is neither in the hand nor free.
-export const posted=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?[...p.front,...p.back,...p.wings].filter(Boolean):[]):[];
-export const postedFlag=g=>g.posts?g.posts.flatMap((p,i)=>p&&i!==g.post?p.flag:[]):[];
+// A new ship is the next one to be drawn. It brings the modules it was offered with.
+export function give(g,kind,level=1,mods=[]){
+  const c={id:++g.uid,kind,level};g.cards.push(c);
+  if(isShip(c)){c.modules=mods.map(m=>give(g,m,level).id);g.pile.unshift(c.id);}
+  return c;
+}
+// ---- the deck --------------------------------------------------------------
+// The first boss makes room for one more in the hand.
+export const handSize=g=>5+Math.min(1,g.maps??0);
+export const deck=g=>g.cards.filter(c=>isShip(c)&&!c.lent&&!c.down);
+// Modules that sit nowhere yet.
+export function loose(g){const on=new Set([...g.flag.modules,...g.cards.flatMap(c=>c.modules??[])]);return g.cards.filter(c=>!isShip(c)&&!on.has(c.id));}
+const forget=(g,id)=>{for(const k of ['hand','pile','rest'])g[k]=g[k].filter(x=>x!==id);};
+function next(g){
+  if(!g.pile.length){g.pile=shuffled(g.rest);g.rest=[];}
+  return g.pile.shift();
+}
+// Up to a full hand. When the whole deck is in it, reserves fill the places:
+// they fight one battle and are never a part of the deck.
+export function fill(g){
+  const n=handSize(g);
+  while(g.hand.length<n&&g.pile.length+g.rest.length)g.hand.push(next(g));
+  while(g.hand.length<n){const c={id:++g.uid,kind:'destroyer',level:cardLevel(g.best),modules:[],lent:true};g.cards.push(c);g.hand.push(c.id);}
+}
+export function deal(g){
+  clearBoard(g);
+  for(const c of g.cards.filter(c=>c.lent)){forget(g,c.id);g.cards.splice(g.cards.indexOf(c),1);}
+  g.rest.push(...g.hand);g.hand=[];delete g.redrawn;delete g.spent;
+  // The one that is pinned is always there.
+  if(g.pin&&(g.pile.includes(g.pin)||g.rest.includes(g.pin))){forget(g,g.pin);g.hand.push(g.pin);}
+  fill(g);settled(g);
+}
+export const clearBoard=g=>{for(const row of Object.keys(seats))g[row]=Array(seats[row]).fill(null);};
+// Once for every hand some of it may go back for others.
+export const spare=g=>g.pile.length+g.rest.length;
+export function redrawHand(g,ids){
+  ids=ids.filter(id=>g.hand.includes(id)&&id!==g.pin&&!card(g,id).lent).slice(0,spare(g));
+  if(g.redrawn||!ids.length)return [];
+  for(const id of ids){takeOff(g,id);g.hand=g.hand.filter(x=>x!==id);}
+  const got=ids.map(()=>next(g));
+  g.hand.push(...got);g.rest.push(...ids);g.redrawn=true;settled(g);
+  return got;
+}
+const takeOff=(g,id)=>{for(const row of Object.keys(seats))g[row]=g[row].map(s=>s?.id===id?null:s);};
+export const canPin=g=>pinAt(rank(g));
+export function pin(g,c){if(!canPin(g)||c.lent)return;if(g.pin===c.id)delete g.pin;else g.pin=c.id;}
+// A ship may leave the deck for good, for a fee that rises every time. Its
+// modules stay. A deck is never thinner than a hand.
+export const canRetire=g=>deck(g).length>handSize(g);
+export const retirePrice=g=>Math.round(spoils(g.best,true)*(.8+.35*(g.retired??0)));
+export function retire(g,c,free=false){
+  const p=free?0:retirePrice(g);if(g.scrap<p||!canRetire(g)||c.lent)return false;
+  g.scrap-=p;if(!free)g.retired=(g.retired??0)+1;scrapped(g,c);fill(g);return true;
+}
+// ---- after a battle --------------------------------------------------------
+// A ship that fell is lost, unless it is rebuilt there and then. What is not
+// rebuilt leaves scrap and its modules. A repair ship that is still there saves
+// one of them. Whatever came home is made ready without a cost.
+export function fallen(g,units){
+  const mine=units.filter(u=>!u.side&&u.spec.id),gone=mine.filter(u=>u.hp<=0).map(u=>card(g,u.spec.id)).filter(c=>c&&!c.lent);
+  let saved=null;
+  if(gone.length&&mine.some(u=>u.kind==='medic'&&u.hp>0))saved=gone.reduce((a,b)=>rebuildPrice(g,b)>rebuildPrice(g,a)?b:a);
+  for(const c of gone)if(c!==saved){c.down=true;forget(g,c.id);takeOff(g,c.id);}
+  // The hand has fought. The next one is dealt when all is settled.
+  g.spent=true;
+  return {gone:gone.filter(c=>c!==saved),saved};
+}
+export const down=g=>g.cards.filter(c=>c.down);
+// A shipyard that is held does it for half.
+export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*(g.map?.cells?.some(x=>x.kind==='yard'&&x.own)?.15:.3)));
+export function rebuild(g,c){
+  const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
+  g.scrap-=p;delete c.down;g.rest.push(c.id);return true;
+}
+// Always a little, and a part of what its level cost.
+export const hulk=5;
+export const worth=c=>Math.round(Math.min(hulk+.5*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0),.6*cost(c.kind,c.level)));
+export function letGo(g,c){const got=worth(c);g.scrap+=got;scrapped(g,c);return got;}
+export const salvaged=g=>down(g).reduce((n,c)=>n+letGo(g,c),0);
+// ---- the fleet -------------------------------------------------------------
+// Two steps of four let you command one more, until a full hand can be played.
+export const command=g=>5+Math.min(Math.ceil(g.best/2),15)+(g.extra??0);
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const fullCost=(g,seat)=>cards[card(g,seat.id).kind].cost;
 export const costOf=(g,seat)=>Math.max(0,fullCost(g,seat)-seat.modules.map(id=>card(g,id)).reduce((n,c)=>n+(c.kind==='brain'?amount('brain',c.level):0),0));
-export const used=g=>[...all(g),...posted(g)].reduce((n,s)=>n+costOf(g,s),0);
+export const priceOf=(g,c)=>costOf(g,{id:c.id,modules:c.modules??[]});
+export const used=g=>all(g).reduce((n,s)=>n+costOf(g,s),0);
 export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
 // While it is put together a fleet may take more command than there is. It
 // just cannot fight like that.
 export const over=g=>Math.max(0,used(g)-command(g));
-// One module for another, in the same slot.
-export const swapped=(seat,out,id)=>seat.modules.map(m=>m===out?id:m);
-export function swap(g,seat,out,id){seat.modules=swapped(seat,out,id);}
+// The cards at the bottom of the screen: the ships that are not on the board
+// yet, and the modules that sit nowhere.
 export function hand(g){
-  const out=new Set([...g.flag.modules,...postedFlag(g),...[...all(g),...posted(g)].flatMap(s=>[s.id,...s.modules])]);
-  return g.cards.filter(c=>!out.has(c.id));
+  const out=new Set(all(g).map(s=>s.id));
+  return [...g.hand.filter(id=>!out.has(id)).map(id=>card(g,id)),...loose(g)];
 }
 export const rank=g=>rankOf(g.xp);
-// Every fleet has a flagship, and they are all alike: the same level, the same
-// hull and the same slots.
 export const flagSlots=g=>cards.flagship.slots+slotsAt(rank(g));
 const kindOf=(g,seat)=>seat===g.flag?'flagship':card(g,seat.id).kind;
 export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[kindOf(g,seat)].slots??0;
 export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
 // Not every module goes everywhere, and some are only for wings.
-export const carries=(g,seat,kind)=>sockets(g,seat)>0&&suits(kind,kindOf(g,seat));
+export const carries=(g,seat,kind)=>sockets(g,seat)>0&&suits(kind,kindOf(g,seat))&&!card(g,seat.id)?.lent;
 export const room=(g,seat,kind)=>carries(g,seat,kind)&&free(g,seat)>0;
 // Whether there is anything at all to put it on.
 export const useful=(g,kind)=>kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>suits(kind,c.kind));
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
-// The row it stood in comes first, when it comes from another fleet.
-export function firstSeat(g,kind,from){
-  for(const row of rowsFor(kind).sort((a,b)=>(b===from)-(a===from))){
+export function firstSeat(g,kind){
+  for(const row of rowsFor(kind)){
     // The middle of a row is where ships look and work best.
     const order=row==='front'?[1,2,0,3]:row==='back'?[1,0,2]:[0,1];
     const i=order.find(i=>!g[row][i]);
@@ -63,121 +144,78 @@ export function firstSeat(g,kind,from){
   }
   return null;
 }
-export const affordable=(g,kind)=>used(g)+cards[kind].cost<=command(g);
-export function place(g,id,row,i){g[row][i]={id,modules:[]};}
+export const affordable=(g,c)=>used(g)+priceOf(g,c)<=command(g);
+// A ship on the board and the ship itself share one list of modules.
+export const seatFor=(g,id)=>({id,modules:card(g,id).modules});
+export function place(g,id,row,i){g[row][i]=seatFor(g,id);}
 export function fit(g,id,seat){seat.modules.push(id);}
-export function lift(g,row,i,f){of(g,f)[row][i]=null;}
-// A place in any of the fleets is {f,row,i}, and without f it is on the board.
-const of=(g,f)=>!g.posts||f===undefined||f===g.post?g:g.posts[f];
-export const seatOf=(g,{f,row,i})=>of(g,f)[row][i];
-// What stands in two places changes places, with every module on board. The
-// places may be in two fleets. All fleets share the command, so it stays the same.
-export function exchange(g,a,b){const x=seatOf(g,a);of(g,a.f)[a.row][a.i]=seatOf(g,b);of(g,b.f)[b.row][b.i]=x;}
-// One ship for another in the same place. It takes over the modules it has
-// slots for, the battle brain before the rest. The others go to the hand with
-// the old ship. Returns what went there.
-export function trade(g,id,row,i){
-  const old=g[row][i];place(g,id,row,i);
-  if(!old)return [];
-  const brain=m=>card(g,m).kind==='brain',list=old.modules.filter(m=>suits(card(g,m).kind,card(g,id).kind)).sort((a,b)=>brain(b)-brain(a)).slice(0,cards[card(g,id).kind].slots??0);
-  g[row][i].modules=old.modules.filter(m=>list.includes(m));
-  return [old.id,...old.modules.filter(m=>!list.includes(m))];
+export function lift(g,row,i){g[row][i]=null;}
+export function exchange(g,a,b){[g[a.row][a.i],g[b.row][b.i]]=[g[b.row][b.i],g[a.row][a.i]];}
+// One ship for another in the same place. The other goes back to the hand.
+export function trade(g,id,row,i){const old=g[row][i];place(g,id,row,i);return old?[old.id]:[];}
+// A module is there to stay. To make room for another one it is scrapped.
+export const partsOf=c=>Math.round(cost(c.kind,c.level)*.3);
+export function swap(g,seat,out,id){
+  const c=card(g,out),got=partsOf(c);
+  seat.modules.splice(seat.modules.indexOf(out),1,id);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);return got;
 }
-// A ship taken apart for good, from its place or from the hand. It always pays
-// a little, and a part of what its level costs, but never as much as a new one.
-// What it carried goes to the hand.
-export const hulk=5;
-export const worth=c=>Math.max(hulk,Math.round(Math.min(hulk+.4*Array.from({length:c.level-1},(_,i)=>upgradeCost(c.kind,i+1)).reduce((a,b)=>a+b,0),.6*cost(c.kind,c.level))));
-export function dismantle(g,c){const got=worth(c);scrapped(g,c);g.scrap+=got;return got;}
+// Gone for good. What it carried is loose again.
 export function scrapped(g,c){
-  for(const row of ['front','back','wings'])g[row].forEach((s,i)=>{if(s?.id===c.id)lift(g,row,i);});
-  for(const p of g.posts??[])if(p){for(const row of ['front','back','wings'])p[row]=p[row].map(s=>s?.id===c.id?null:s);p.flag=p.flag.filter(id=>id!==c.id);}
-  for(const s of [g.flag,...all(g),...posted(g)])s.modules=s.modules.filter(id=>id!==c.id);
+  takeOff(g,c.id);forget(g,c.id);if(g.pin===c.id)delete g.pin;
+  for(const s of [g.flag,...g.cards])if(s.modules)s.modules=s.modules.filter(id=>id!==c.id);
+  for(const s of all(g))s.modules=card(g,s.id).modules;
   g.cards.splice(g.cards.indexOf(c),1);settled(g);
 }
-// Where everything stands, without what the cards themselves have become. A
-// step back therefore keeps the upgrades and repairs made in between.
-function positions(p,flag){
-  const copy=s=>s&&{id:s.id,modules:[...s.modules]};
-  return {flag:[...flag],front:p.front.map(copy),back:p.back.map(copy),wings:p.wings.map(copy)};
+// A fair way to play a hand: what the command is best spent on, the tough ones
+// in front and the others behind them. The map counts its chances with it, and
+// it is what Auto does. Where the ships stand can always be done better.
+const strong=(g,c)=>{const mods=c.modules.map(id=>card(g,id));
+  return ({destroyer:1,cruiser:2.1,battleship:4.5,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0));};
+const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'?amount('shield',m.level):0),0);
+export function suggest(g,ids=g.hand){
+  const list=ids.map(id=>card(g,id)).filter(Boolean),most=command(g),wing=c=>cards[c.kind].type==='wing';
+  let best=[],top=-1;
+  for(let m=1;m<1<<list.length;m++){
+    const pick=list.filter((_,i)=>m>>i&1),ships=pick.filter(c=>!wing(c)).length;
+    if(pick.length-ships>seats.wings||ships>seats.front+seats.back||pick.reduce((n,c)=>n+priceOf(g,c),0)>most)continue;
+    const v=pick.reduce((n,c)=>n+strong(g,c),0)*(ships&&pick.every(c=>c.kind==='medic'||wing(c))?.5:1);
+    if(v>top){top=v;best=pick;}
+  }
+  const out={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
+  best.filter(wing).forEach((c,i)=>{out.wings[i]=seatFor(g,c.id);});
+  const line=best.filter(c=>!wing(c)).sort((a,b)=>tough(g,b)-tough(g,a)),front=Math.min(seats.front,Math.max(1,line.length-seats.back,Math.ceil(line.length/2)));
+  line.slice(0,front).forEach((c,i)=>{out.front[[1,2,0,3][i]]=seatFor(g,c.id);});
+  line.slice(front).forEach((c,i)=>{out.back[[1,0,2][i]]=seatFor(g,c.id);});
+  return out;
 }
+export function auto(g){Object.assign(g,suggest(g));}
+// The fleet as it would fight: as it stands, or as it would be put when nothing
+// has been played yet.
+export const likely=g=>all(g).length?g:{...g,...suggest(g)};
+// Some hands this deck could give.
+export function hands(g,n){
+  return Array.from({length:n},()=>{const ids=shuffled(deck(g).map(c=>c.id)).slice(0,handSize(g));return fleet({...g,...suggest(g,ids)});});
+}
+// Where everything stands, without what the cards themselves have become. A
+// step back therefore keeps the upgrades made in between.
 export function layout(g){
-  // With several fleets it is all of them, for a ship may have changed fleets.
-  return g.posts?{fleets:g.posts.map((p,f)=>f===g.post?positions(g,g.flag.modules):positions(p,p.flag))}:positions(g,g.flag.modules);
+  return {flag:[...g.flag.modules],...Object.fromEntries(Object.keys(seats).map(r=>[r,g[r].map(s=>s&&s.id)])),fits:Object.fromEntries(g.cards.filter(isShip).map(c=>[c.id,[...c.modules]]))};
 }
 function arrange(g,to){
-  (to.fleets??[to]).forEach(({flag,front,back,wings},f)=>{
-    if(to.fleets&&f!==g.post)g.posts[f]={flag,front,back,wings};
-    else{g.flag.modules=flag;Object.assign(g,{front,back,wings});}
-  });
+  g.flag.modules=[...to.flag];
+  for(const c of g.cards)if(isShip(c)&&to.fits[c.id])c.modules=[...to.fits[c.id]];
+  for(const r of Object.keys(seats))g[r]=to[r].map(id=>id&&g.hand.includes(id)?seatFor(g,id):null);
 }
 export function remember(g){g.was=layout(g);delete g.redo;}
 // The last change and what it replaced trade places, so that the two fleets
-// can be compared. What is not in a place is in the hand.
+// can be compared.
 export function undo(g){
   if(!g.was)return false;
   const was=g.was;g.was=layout(g);arrange(g,was);
   if(g.redo)delete g.redo;else g.redo=true;
   return true;
 }
-export function settled(g){
-  delete g.was;delete g.redo;
-  // Selling, scrapping and merging all end here. Drop the lost ids now.
-  if(g.loadouts?.some(Boolean))mendLoadouts(g);
-}
-
-// Each slot remembers just the fleet on the board. The same card may belong
-// to several plans, but only to one place within each of them.
-const slot=i=>Number.isInteger(i)&&i>=0&&i<loadoutCount;
-export function saveLoadout(g,i){
-  if(!slot(i))return;
-  g.loadouts[i]=positions(g,g.flag.modules);
-}
-export function clearLoadout(g,i){if(slot(i))g.loadouts[i]=null;}
-
-// Only the cards themselves can disappear for good. What is in another fleet
-// may be used again later.
-function mendLoadouts(g){
-  const saved=g.loadouts;
-  g.loadouts=Array.from({length:loadoutCount},(_,i)=>{
-    let p=Array.isArray(saved)&&saved[i];
-    // Once a smaller ship led the other fleets (led), at first without slots.
-    // A plan without modules for it says nothing about the flagship: flag is null.
-    if(p?.led&&!p.flag?.length)p={...p,flag:null};
-    if(!p||p.flag!==null&&!Array.isArray(p.flag)||!Object.keys(seats).every(r=>Array.isArray(p[r])&&p[r].length===seats[r]))return null;
-    const plan=checkedLoadout(g,p,new Set());
-    if(!p.flag)plan.flag=null;
-    return plan;
-  });
-}
-export function loadout(g,i){
-  const p=slot(i)&&g.loadouts[i];if(!p)return null;
-  const busy=new Set([...postedFlag(g),...posted(g).flatMap(s=>[s.id,...s.modules])]);
-  const plan=checkedLoadout(g,p,busy);
-  // Without orders the flagship keeps its modules, unless a ship in the plan needs them.
-  if(!p.flag)plan.flag=g.flag.modules.filter(id=>!busy.has(id));
-  return plan;
-}
-export function loadoutSize(p){
-  const ships=all(p);
-  return {ships:ships.length,modules:ships.reduce((n,s)=>n+(Array.isArray(s.modules)?s.modules.length:0),p.flag?.length??0)};
-}
-// The original counts, also after a sale or a merge, without any lost ids.
-function wanted(p){
-  const want=loadoutSize(p);
-  for(const k of ['ships','modules'])if(Number.isSafeInteger(p.partial?.[k]))want[k]=Math.max(want[k],p.partial[k]);
-  return want;
-}
-function checkedLoadout(g,p,seen){
-  const plan=checked(g,p,p.flag,seen);
-  const want=wanted(p),have=loadoutSize(plan);
-  if(have.ships<want.ships||have.modules<want.modules)plan.partial=want;
-  return plan;
-}
-export function applyLoadout(g,i){
-  const p=loadout(g,i);if(!p)return null;
-  arrange(g,p);return p;
-}
+export function settled(g){delete g.was;delete g.redo;}
 export function price(g,c){return done(c.kind??'flagship',c.level)?Infinity:upgradeCost(c.kind,c.level);}
 export function upgrade(g,c){
   const cost=price(g,c);
@@ -187,56 +225,25 @@ export function upgrade(g,c){
 // What the rank makes of the flagships.
 export const grown=g=>({hull:hullAt(rank(g)),big:sizeAt(rank(g))});
 // ---- the workshop ---------------------------------------------------------
-// What scrap is for besides upgrades and repairs, wherever the fleet is.
-// One more command, dearer every time. With the largest ship in every place
-// there is nothing more to command. A fleet in parts has more places.
-export const fullBoard=g=>((seats.front+seats.back)*cards.battleship.cost+seats.wings*cards.bombers.cost)*(g.posts?.length??1);
+// What scrap is for besides upgrades and rebuilt ships.
+// One more command, dearer every time. With the largest ship for every card in the hand
+// there is nothing more to command.
+export const fullBoard=g=>handSize(g)*cards.battleship.cost;
 export const starPrice=g=>command(g)>=fullBoard(g)?Infinity:Math.round(80*1.35**(g.bought??0)/5)*5;
 export function buyStar(g){
   const p=starPrice(g);if(g.scrap<p)return false;
   g.scrap-=p;g.bought=(g.bought??0)+1;g.extra=(g.extra??0)+1;return true;
 }
-// Two cards of a kind become one, a level above the better of them. Two of the
-// same level cost nothing. A lesser one pays a part of the upgrade: half when it
-// is one level below, three quarters when it is two. The ship that comes out is as
-// whole as the better of them.
-export const mergePrice=(g,a,b)=>{const c=a.level<b.level?b:a,p=price(g,c);return p===Infinity?p:Math.round(p*(1-.5**Math.abs(a.level-b.level)));};
-// The card in the hand that is cheapest to put into this one.
-export const twin=(g,c)=>c.id?hand(g).filter(x=>x!==c&&x.kind===c.kind&&mergePrice(g,c,x)<Infinity).sort((a,b)=>mergePrice(g,c,a)-mergePrice(g,c,b)||a.level-b.level)[0]:undefined;
-export function merge(g,c,x=twin(g,c)){
-  const p=x?mergePrice(g,c,x):Infinity;if(g.scrap<p)return false;
-  if((x.hurt??0)<(c.hurt??0)){c.hurt=x.hurt??0;c.fix=x.fix;}if(!c.hurt)delete c.fix;
-  g.scrap-=p;c.level=Math.max(c.level,x.level)+1;g.cards.splice(g.cards.indexOf(x),1);settled(g);return true;
-}
-// Every pair, the free ones first and each card once. One of them always comes
-// from the hand; what is already on board keeps its place.
-export function pairs(g){
-  const left=new Set(hand(g)),used=new Set(),out=[],mine=g.cards.filter(c=>!left.has(c));
-  for(const free of [true,false])for(const c of [...mine,...[...left].sort((a,b)=>b.level-a.level||(a.hurt??0)-(b.hurt??0))]){
-    if(used.has(c))continue;
-    const x=[...left].filter(x=>x!==c&&!used.has(x)&&x.kind===c.kind&&mergePrice(g,c,x)<Infinity&&(!free||x.level===c.level)).sort((a,b)=>mergePrice(g,c,a)-mergePrice(g,c,b)||a.level-b.level)[0];
-    if(x){used.add(c).add(x);out.push({c,x,price:mergePrice(g,c,x)});}
-  }
-  return out;
-}
-// Any card, at the level the battles give. A trader sells for less.
-export const buildLevel=g=>cardLevel(g.best);
-export const buildPrice=(g,kind)=>Math.round(cost(kind,buildLevel(g))*1.4);
-export function build(g,kind){
-  const p=buildPrice(g,kind);if(g.scrap<p)return null;
-  g.scrap-=p;return give(g,kind,buildLevel(g));
-}
 // Other cards to pick from after a battle. The price doubles each time.
 export const redrawPrice=g=>Math.max(5,Math.round(spoils(g.gifts.at,true)*.12))*2**(g.gifts.turns??0);
 export function redraw(g,rng=Math.random){
   const p=redrawPrice(g),{at,kind,won,picks}=g.gifts;if(g.scrap<p)return false;
-  const ships=picks.length===2;
   g.scrap-=p;g.gifts.turns=(g.gifts.turns??0)+1;
-  picks[0]=rewards(g,at,{kind,won,rng,not:picks[0]}).picks[ships?0:1];return true;
+  picks[0]=rewards(g,at,{kind,won,rng,not:picks[0]}).picks[0];return true;
 }
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
-  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
+  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:0,id:seat.id,modules:mods(seat),slot};
   return {...me,...grown(g),flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
@@ -252,37 +259,6 @@ export function enemy(g){
   const m=realm(g),f=target(g);
   return met(f??guardOf(g,m.cells.findIndex(c=>c.kind==='boss')));
 }
-// What the battle left behind. Only ships that went down or were badly hurt
-// keep a mark; the flagship is always made ready, and wings get new craft. The
-// repairs of one battle cost a fifth to two fifths of what it paid.
-// A lost battle always costs the fifth, so that trying again stays cheap.
-export function wear(g,units,gain,won=true){
-  const mine=units.filter(u=>!u.side&&u.spec.id&&!u.wing),medic=mine.some(u=>u.kind==='medic'&&u.hp>0);
-  const out={wrecked:[],damaged:[],eased:0},fresh=[];
-  if(!g.best)return out; // the first battle is for learning to place a ship
-  for(const u of mine){
-    const c=card(g,u.spec.id),old=c.hurt??0,left=Math.max(0,u.hp)/u.max;
-    let now=!left?wrecked:left<.35?Math.max(old,damaged):left<=1-old+.05?old:left<.8?Math.min(old,damaged):0;
-    if(now&&medic){now=now>.1?now/2:0;if(now<.1)now=0;out.eased++;}
-    if(now>old||now&&!left)fresh.push(c);else if(now&&now<old)c.fix=Math.max(1,Math.round(c.fix*now/old));
-    c.hurt=now;if(!now)delete c.fix;
-    if(now)out[now>=wrecked?'wrecked':'damaged'].push(c);
-  }
-  const heavy=c=>cards[c.kind].cost*c.hurt/wrecked,sum=fresh.reduce((n,c)=>n+heavy(c),0);
-  const all=mine.reduce((n,u)=>n+cards[u.kind].cost,0),bill=gain*(.2+(won?.2*sum/Math.max(1,all):0))*(holds(g,'yard')?.5:1);
-  // Whole scrap, at least one a ship, and together still within the range.
-  const rest=Math.max(0,Math.min(Math.floor(gain*.4),Math.max(Math.ceil(gain*(holds(g,'yard')?.1:.2)),Math.round(bill)))-fresh.length);
-  let part=0;
-  for(const c of fresh){const from=Math.round(rest*part/sum);part+=heavy(c);c.fix=1+Math.round(rest*part/sum)-from;}
-  return out;
-}
-export const broken=g=>all(g).map(s=>card(g,s.id)).filter(c=>c.hurt).sort((a,b)=>b.hurt*cards[b.kind].cost-a.hurt*cards[a.kind].cost);
-export const bill=g=>broken(g).reduce((n,c)=>n+c.fix,0);
-export function repair(g,c){
-  if(!c.hurt||g.scrap<c.fix)return false;
-  g.scrap-=c.fix;c.hurt=0;delete c.fix;return true;
-}
-export function repairWhole(g){for(const c of g.cards){delete c.hurt;delete c.fix;}}
 const draw=(list,n,rng,not=[])=>{
   const out=[],last=list.filter(k=>not.includes(k[0]));list=list.filter(k=>!not.includes(k[0]));
   while(out.length<n&&(list.length||last.length)){
@@ -294,80 +270,65 @@ const draw=(list,n,rng,not=[])=>{
   return out;
 };
 export const cardLevel=n=>1+Math.floor(n/5.5);
-// What you may choose from after winning at step n (from 0). An elite leaves
-// better cards behind. won is how many battles were won before this one. not is
-// what lay there before, when other cards have been paid for.
+// What you may choose from after winning at step n (from 0): one of three ships,
+// some of them with modules on board. Every third battle, an elite and a boss
+// leave a loose module as well. won is how many battles were won before this
+// one. not is what lay there before, when other cards have been paid for.
 // Shown for certain once, when their time comes.
 export const firsts=['brain','cloak','decoys'];
+export function offer(g,kind,n,level,rng=Math.random,lucky=0){
+  const slots=cards[kind].slots??0,mods=[];
+  const chance=Math.min(.9,.25+.07*n+lucky);
+  while(mods.length<slots&&rng()<chance*(mods.length?.45:1)){
+    const list=Object.keys(cards).filter(k=>cards[k].type==='module'&&suits(k,kind)&&!mods.includes(k)&&(n>=4||cards[k].rarity<3)&&(k!=='hangar'||useful(g,k))&&k!=='brain');
+    mods.push(draw(list.map(k=>[k,[0,3,2.4,1][cards[k].rarity]*(cards[k].on&&cards[k].on!=='any'?2:1)]),1,rng)[0]);
+  }
+  return {kind,level,mods};
+}
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
-  const ships=n===0&&!not?['cruiser','destroyer','fighters']:
-    draw([['destroyer',n<4?3:1],['cruiser',4],['fighters',2.5],...(n>=2?[['battleship',n>=4?4:2]]:[]),...(n>=3||not?[['bombers',3],['medic',2.5]]:[])],3,rng,not);
-  // The medic is on offer once the first ships have come home hurt.
-  if(n===2&&!not)ships[2]='medic';
-  const rare=n>=4;
-  const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
-  const modules=n===0&&!not?['shield','rail','armour']:n===1&&!not?['ion','torpedo','shield']:n===2&&!not?['repair','engines',wings?'hangar':'flak']:
-    boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]].filter(([k])=>cards[k]):[])],3,rng,not):
-    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&useful(g,k)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng,not);
-  // The battle brain shows itself once there is a fleet that is short of command.
-  if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
-  // The cloak comes before the first enemy that has one.
-  if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[modules[1]==='brain'?0:1]='cloak';
-  // And whoever has a wing gets to see that it carries modules too.
-  // It takes the place of a card that is not itself shown for the first time.
-  if(n>=3&&!not&&wings&&!g.seen?.decoys&&!modules.includes('decoys')){const i=modules.findIndex(k=>!firsts.includes(k)||g.seen?.[k]);if(i>=0)modules[i]='decoys';}
+  const kinds=n===0&&!not?['cruiser','destroyer','bombers']:
+    draw([['destroyer',n<4?2:1],['cruiser',4],['fighters',2],['bombers',n>=2?2.5:1],['medic',n>=1?2.5:0],['battleship',n>=4?4:n>=1?2.5:0]].filter(k=>k[1]),3,rng,not?.map(o=>o.kind));
+  // The repair ship is on offer once the first ships have been lost.
+  if(n===1&&!not&&!kinds.includes('medic'))kinds[2]='medic';
+  // What is common comes better equipped.
+  const ships=kinds.map(k=>offer(g,k,n,level,rng,(cards[k].rarity===1?.25:0)+(elite||boss?.2:0)));
+  if(n===0&&!not){ships[0].mods=['armour'];ships[1].mods=['rail'];ships[2].mods=[];}
+  if(!(boss||elite||n%3===1))return {level,at,kind,won,picks:[ships]};
+  const wings=g.cards?.some(c=>cards[c.kind].type==='wing'),rare=n>=4;
+  const modules=n===1?['shield','ion','torpedo']:
+    boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]]:[])],3,rng):
+    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&useful(g,k)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+  // Each of these shows itself once: command is short, the first enemy that has
+  // one comes, and whoever has a wing gets to see that it carries modules too.
+  for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){const i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i>=0)modules[i]=k;}
   return {level,at,kind,won,picks:[ships,modules]};
 }
+// To take none of them pays a little.
+export const passPay=g=>Math.round(spoils(g.gifts.at,true)*.4);
+export function pass(g){const got=passPay(g);g.scrap+=got;return got;}
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
-// The board, Undo and saved loadouts use the same rules. Only take an id
-// once its place and fit are known, so a bad entry cannot reserve a card.
-function checked(g,p,flag,seen){
-  const known=id=>Number.isSafeInteger(id)&&id>0&&!seen.has(id)&&card(g,id);
-  function modules(list,n,on){
-    const out=[];
-    if(Array.isArray(list))for(const id of list){
-      if(out.length>=n)break;
-      const c=known(id);
-      if(c&&cards[c.kind]?.type==='module'&&suits(c.kind,on)){seen.add(id);out.push(id);}
-    }
-    return out;
-  }
-  const row=r=>Array.from({length:seats[r]},(_,i)=>{
-    const s=p[r][i],c=s&&known(s.id),def=c&&cards[c.kind];
-    if(!def||def.type!==(r==='wings'?'wing':'ship')||c.kind==='flagship')return null;
-    seen.add(c.id);return {id:c.id,modules:modules(s.modules,def.slots??0,c.kind)};
-  });
-  return {flag:modules(flag,flagSlots(g),'flagship'),front:row('front'),back:row('back'),wings:row('wings')};
-}
 // A saved fleet may only hold what the rules allow. Anything else goes back
-// to the hand.
+// to the deck.
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
-  for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
-  // Sectors had five battles before there were ways to choose.
-  if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.tour;}
-  // The map was a way of seven steps before there were systems to hold.
-  if(g.way)delete g.tour;
-  delete g.foe;delete g.way;delete g.strat;delete g.flagAt;
-  // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
-  const seen=new Set();
-  g.posts?.forEach((p,f)=>{if(p&&f!==g.post)g.posts[f]=checked(g,p,p.flag,seen);});
-  if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
-  arrange(g,checked(g,g,g.flag.modules,seen));
-  mendLoadouts(g);
-  // The step back must be a fleet that the rules allow as well.
-  if(g.was||g.redo){
-    let sound=false;
-    try{
-      const old=JSON.stringify(g.was),trial={...g,flag:{...g.flag},posts:g.posts&&[...g.posts],was:null,redo:false};
-      arrange(trial,JSON.parse(old));
-      sound=JSON.stringify(layout(mend(trial)))===old;
-    }catch{}
-    if(!sound)settled(g);
-  }
+  const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
+  const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});
+  g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');
+  for(const c of g.cards)if(isShip(c))c.modules=fits(c.modules,cards[c.kind].slots??0,c.kind);
+  // Every ship is in one of the three, or down.
+  const at=new Set();
+  for(const k of ['hand','pile','rest'])g[k]=(Array.isArray(g[k])?g[k]:[]).filter(id=>{const c=card(g,id);if(!c||!isShip(c)||c.down||at.has(id))return false;at.add(id);return true;});
+  for(const c of g.cards)if(isShip(c)&&!c.down&&!at.has(c.id))g.rest.push(c.id);
+  if(g.pin&&!card(g,g.pin))delete g.pin;
+  const on=new Set();
+  for(const r of Object.keys(seats))g[r]=Array.from({length:seats[r]},(_,i)=>{
+    const id=g[r]?.[i]?.id;if(!g.hand.includes(id)||on.has(id)||!rowsFor(card(g,id).kind).includes(r))return null;
+    on.add(id);return seatFor(g,id);});
+  // A step back is only worth keeping when it is about the same cards.
+  if(g.was&&!(g.was.fits&&g.was.flag))settled(g);
   return g;
 }
 // The systems that are held pay by the hour while you are away.

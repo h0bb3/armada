@@ -1,0 +1,13 @@
+// Keeps the whole game, so that it opens and plays without a connection. The
+// build fills in the files and a version of them. The fleet itself is in the
+// page's own storage and is never touched here.
+const cache='armada-v1-3893d8d213',files=['./','art/m-arc.webp','art/m-armour.webp','art/m-brain.webp','art/m-busters.webp','art/m-cloak.webp','art/m-decoys.webp','art/m-driver.webp','art/m-engines.webp','art/m-flak.webp','art/m-gravity.webp','art/m-hangar.webp','art/m-ion.webp','art/m-lance.webp','art/m-loader.webp','art/m-prism.webp','art/m-rail.webp','art/m-repair.webp','art/m-seekers.webp','art/m-shield.webp','art/m-swarm.webp','art/m-torpedo.webp','art/sky1.webp','art/sky2.webp','art/sky3.webp','art/sky4.webp','art/sky5.webp','art/sky6.webp','backdrop-7EE734DQ.js','berth-X2MXN2AV.js','chunk-2XMZRV5M.js','chunk-4BYZE3KD.js','chunk-F3YPYPZ5.js','chunk-FHYKVRXJ.js','chunk-LGWXN7ZB.js','chunk-MBTWCEZE.js','chunk-MSCACLZX.js','chunk-WOT6VMZA.js','dock-H5P37CW5.js','fleet.js?v=d03109b9f6','icon-180.png','icon-192.png','icon-512.png','manifest.webmanifest','music/battle1.ogg','music/battle2.ogg','music/battle3.ogg','music/boss1.ogg','music/boss2.ogg','music/boss3.ogg','music/lose.ogg','music/win.ogg','music/yard.ogg','odds-BAPD46M6.js','theatre-JTMKIWIO.js','yard-TI5OJ6UL.js'];
+addEventListener('install',e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(files.map(f=>new Request(f,{cache:'no-cache'}))))));
+addEventListener('activate',e=>e.waitUntil(caches.keys().then(all=>Promise.all(all.filter(k=>k.startsWith('armada-v1-')&&k!==cache).map(k=>caches.delete(k))))));
+addEventListener('fetch',e=>{
+  if(e.request.method!=='GET'||!e.request.url.startsWith(registration.scope))return;
+  const kept=()=>caches.open(cache);
+  // The newest page when there is a connection. All it names carries a version.
+  if(e.request.mode==='navigate')e.respondWith(fetch(e.request,{signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r:Promise.reject(r)).catch(async()=>await (await kept()).match('./')??Response.error()));
+  else e.respondWith(kept().then(c=>c.match(e.request)).then(r=>r??fetch(e.request)));
+});

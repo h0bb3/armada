@@ -12,7 +12,7 @@ export const cards={
   battleship:{type:'ship',rank:3,name:'Battleship',cost:4,hp:760,dmg:40,every:2.1,slots:3,rarity:2,
     text:'Heavy guns, thick armour. Its flak kills fighters.'},
   medic:{type:'ship',rank:1,pic:'m',name:'Repair ship',cost:2,hp:210,dmg:0,every:1,weld:50,per:2.5,slots:1,rarity:2,
-    text:'Mends hurt ships next to it, also after the battle.'},
+    text:'Mends hurt ships next to it. If it survives, it saves one ship that fell.'},
   fighters:{type:'wing',name:'Fighter wing',cost:1,craft:8,hp:32,dmg:5,every:.5,slots:1,rarity:1,
     text:'Hunts bombers with double damage.'},
   bombers:{type:'wing',name:'Bomber wing',cost:2,craft:6,hp:44,dmg:28,every:1.7,slots:2,rarity:2,

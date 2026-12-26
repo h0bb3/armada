@@ -33,12 +33,14 @@ export const isBoss=n=>n%legs===legs-1;
 // Every battle makes a name, a lost one too. A rank makes the flagship larger
 // and tougher, and two of them give it another place for a module.
 export const ranks=[
-  {name:'Ensign',at:0},{name:'Lieutenant',at:200},{name:'Commander',at:450},{name:'Captain',at:850,slot:true},{name:'Commodore',at:1400},
+  {name:'Ensign',at:0},{name:'Lieutenant',at:200},{name:'Commander',at:450,pin:true},{name:'Captain',at:850,slot:true},{name:'Commodore',at:1400},
   {name:'Rear Admiral',at:2100},{name:'Vice Admiral',at:2900,slot:true},{name:'Admiral',at:3900},{name:'Fleet Admiral',at:5100},{name:'Grand Admiral',at:6500}
 ];
 export const tougher=5; // percent of hull for every rank
 export const rankOf=xp=>ranks.findLastIndex(r=>xp>=r.at);
 export const slotsAt=rank=>ranks.slice(1,rank+1).filter(r=>r.slot).length;
+// From this rank on one ship of the deck can be in every hand.
+export const pinAt=rank=>ranks.slice(0,rank+1).some(r=>r.pin);
 export const sizeAt=rank=>.84+.045*rank;
 export const hullAt=rank=>1+tougher*rank/100;
 export const progress=xp=>{const r=rankOf(xp),next=ranks[r+1];return next?(xp-ranks[r].at)/(next.at-ranks[r].at):1;};

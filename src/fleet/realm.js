@@ -17,10 +17,10 @@ import * as R from './rules.js';
 export const layouts=[
   {raids:0,rows:['.B.','fe','?fy','sf','.H.']},
   {raids:1,rows:['.B.','ef','t.f','ff','?fy','Hs']},
-  {raids:1,fleets:2,rows:['.eB.','f.f','tf.?','.ff','?fy.','sH.']},
-  {raids:1,fleets:2,rows:['.fB.','e.f','ft.f','f.?','f.fy','fs.','.H?.']},
-  {raids:2,fleets:2,rows:['fBf.','e.f','f.tf','f?f','yf.f','.ff','?sH.']},
-  {raids:2,fleets:3,rows:['.eB.','f.f','ft.f','.fe','?f.f','f.f','fyf?','.sf','.H..']}
+  {raids:1,rows:['.eB.','f.f','tf.?','.ff','?fy.','sH.']},
+  {raids:1,rows:['.fB.','e.f','ft.f','f.?','f.fy','fs.','.H?.']},
+  {raids:2,rows:['fBf.','e.f','f.tf','f?f','yf.f','.ff','?sH.']},
+  {raids:2,rows:['.eB.','f.f','ft.f','.fe','?f.f','f.f','fyf?','.sf','.H..']}
 ];
 export const kinds={H:'home',B:'boss',f:'fight',s:'fight',e:'elite',y:'yard',t:'trade','?':'event'};
 export const isStop=c=>c.kind==='yard'||c.kind==='trade'||c.kind==='event';
@@ -60,45 +60,14 @@ export function makeMap(i,tier=0){
     delete c.first;
   });
   placed(m);
-  m.at=[home];
+  m.at=home;
   return m;
-}
-// ---- the fleets -----------------------------------------------------------
-// The board of the game is one of them, g.post. Each has a flagship.
-const empty=()=>({flag:[],front:Array(R.seats.front).fill(null),back:Array(R.seats.back).fill(null),wings:Array(R.seats.wings).fill(null)});
-const packed=g=>({flag:[...g.flag.modules],front:g.front,back:g.back,wings:g.wings});
-export const fleets=g=>g.posts?.length??1;
-export const now=g=>g.post??0;
-export function take(g,f){
-  if(!g.posts||f===g.post)return;
-  g.posts[g.post]=packed(g);const p=g.posts[f];g.post=f;
-  g.flag.modules=[...p.flag];Object.assign(g,{front:p.front,back:p.back,wings:p.wings});
-}
-const board=(g,f)=>f===now(g)?packed(g):g.posts[f];
-// The game as it is with that fleet on the board.
-export function view(g,f){const p=board(g,f);return f===now(g)?g:{...g,front:p.front,back:p.back,wings:p.wings,post:f,posts:g.posts.map((q,i)=>i===g.post?packed(g):q),flag:{...g.flag,modules:p.flag}};}
-export const fleetOf=(g,f)=>R.fleet(view(g,f));
-export const crew=(g,f)=>{const p=board(g,f);return [...p.front,...p.back,...p.wings].filter(Boolean).map(s=>R.card(g,s.id));};
-export const numbers=g=>[...Array(fleets(g)).keys()];
-const typeOf=c=>cards[c.kind].type;
-// One more fleet, with what lies in the hand and there is command for.
-function another(g){
-  g.posts??=[null];g.post??=0;g.posts.push(empty());
-  const was=g.post,f=g.posts.length-1;take(g,f);
-  for(const c of R.hand(g).sort((a,b)=>b.level-a.level)){
-    const seat=typeOf(c)!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind);
-    if(seat)R.place(g,c.id,seat.row,seat.i);
-  }
-  for(const c of R.hand(g))if(typeOf(c)==='module'){const s=[...R.all(g),g.flag].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
-  take(g,was);R.settled(g);
 }
 // ---- the map of a game ----------------------------------------------------
 export function realm(g){
   const i=sectorOf(g.battle);
   if(g.map?.i!==i){
     g.map=makeMap(i,g.maps??0);
-    while(fleets(g)<(layouts[g.map.plan].fleets??1)){another(g);g.map.joined=fleets(g);}
-    g.map.at=Array(fleets(g)).fill(g.map.at[0]);
     // The first battle of all needs no map.
     if(!g.battle)g.map.aim={to:g.map.cells.findIndex(c=>c.guard?.n===0)};
   }
@@ -122,13 +91,12 @@ export const might=(m,more=[],less=[])=>{
 const whole=1.5; // the boss with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(.05,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system. How strong they are is settled when it comes in reach,
-// so what is done after that counts. Against a fleet that would walk over them
-// they are stronger, whichever fleet that is.
+// so what is done after that counts. Against a deck whose hands would walk over
+// them they are stronger.
 export function settle(g,i){
   const f=g.map.cells[i].guard;if(!f||f.level)return f;
-  const base=enemyFleet(f.n,undefined,f).flag.level,whole=u=>u&&{...u,hurt:0};
-  const them=numbers(g).map(f=>{const t=fleetOf(g,f);for(const row of ['front','back','wings'])t[row]=t[row].map(whole);return t;});
-  const easy=l=>them.some(t=>odds(t,enemyFleet(f.n,l,f),40)>R.reachAt(f.kind,f.n));
+  const base=enemyFleet(f.n,undefined,f).flag.level,them=f.n>1?R.hands(g,6):[];
+  const easy=l=>{const e=enemyFleet(f.n,l,f);return them.reduce((n,t)=>n+odds(t,e,16),0)/them.length>R.reachAt(f.kind,f.n);};
   let a=base,b=base;
   if(f.n>1&&easy(base)){
     while(b<200&&easy(b=b*1.3+.2))a=b;
@@ -146,7 +114,7 @@ export function guardOf(g,i){
 // order. Whoever stands there defends it, and an empty system is lost.
 export const raidOn=(m,i)=>m.raids.find(r=>r.to===i);
 export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
-export const guards=(g,i)=>numbers(g).filter(f=>g.map.at[f]===i);
+export const guarded=(g,i)=>g.map.at===i;
 const raider=(c)=>{const f={n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3),place:24+Math.floor(Math.random()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
   const m=g.map,most=layouts[m.plan].raids||1;
@@ -154,7 +122,7 @@ function plan(g){
   if(m.calm-->0||mine(m).length<4)return;
   const ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))));
   // Rather where nobody stands, or where the player would miss it.
-  const worth=w=>(guards(g,w.to).length?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+Math.random()*2;
+  const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+Math.random()*2;
   for(const w of ways.sort((a,b)=>worth(b)-worth(a)))if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from])});
   m.calm=layouts[m.plan].raids>1?1:2;
 }
@@ -163,7 +131,7 @@ export const undecided=g=>!!g.battle&&!realm(g).aim;
 export const target=g=>{const a=realm(g).aim;return a?a.raid?raidOn(g.map,a.to)?.foe:guardOf(g,a.to):null;};
 export function aim(g,to){g.map.aim=to===null?null:{to};}
 // To one of yours. That costs nothing. To wait for the enemy is to end the turn.
-export function move(g,to){g.map.at[now(g)]=to;g.map.aim=null;}
+export function move(g,to){g.map.at=to;g.map.aim=null;}
 export function wait(g){g.map.aim=null;g.map.due=true;}
 // To a place nobody guards. It is yours, and what is there happens (way.js).
 export function land(g,to){const m=g.map;move(g,to);m.due=true;const c=m.cells[to];m.won=[to];gain(g,c);if(c.used)return false;c.used=true;m.stop={cell:to,kind:c.kind};return true;}
@@ -182,7 +150,7 @@ export function fought(g,won){
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);
     if(won){out.push([true,`${c.name} is safe`]);const f=m.cells[r.from].guard;if(f?.level){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
-    else{for(const f of guards(g,to))m.at[f]=retreat(m,to);fall(g,r);out.push([false,`${c.name} is lost`]);}
+    else{fall(g,r);out.push([false,`${c.name} is lost`]);}
     return out;
   }
   m.due=true;
@@ -191,7 +159,7 @@ export function fought(g,won){
     if(c.kind==='boss')m.worn=(m.worn??0)+1;else if(c.guard?.level)c.guard.level=level(c.guard.level,.88);
     out.push([null,`${c.name} still stands`],[true,`${c.kind==='boss'?sector(m.i).boss:c.name} is weaker now`]);return out;
   }
-  const f=c.guard;delete c.guard;m.at[now(g)]=to;m.won=[to];
+  const f=c.guard;delete c.guard;m.at=to;m.won=[to];
   if(c.kind==='boss'){g.battle=(m.i+1)*legs;g.best=Math.max(g.best,g.battle);g.maps=(g.maps??0)+1;delete g.map;return out;}
   gain(g,c);
   out.push([true,`${c.name} is yours`]);
@@ -199,15 +167,14 @@ export function fought(g,won){
   return out;
 }
 function retreat(m,from){const d=steps(m,[from],i=>m.cells[i].own);return mine(m).filter(i=>i!==from).sort((a,b)=>d[a]-d[b])[0]??home(m);}
-function fall(g,r){const m=g.map,c=m.cells[r.to];c.own=false;const {raid,hull,...f}=r.foe;c.guard={...f,level:level(f.level,.9)};(m.fell??=[]).push(r.to);for(const f of m.at.keys())if(m.at[f]===r.to)m.at[f]=retreat(m,r.to);}
-// The enemy's turn, once the order is carried out. True when a raid meets one of
-// your fleets and has to be fought. Called again after it.
+function fall(g,r){const m=g.map,c=m.cells[r.to];c.own=false;const {raid,hull,...f}=r.foe;c.guard={...f,level:level(f.level,.9)};(m.fell??=[]).push(r.to);if(m.at===r.to)m.at=retreat(m,r.to);}
+// The enemy's turn, once the order is carried out. True when a raid meets
+// your fleet and has to be fought. Called again after it.
 export function enemyTurn(g){
   const m=realm(g);if(!m.due)return false;
   m.raids=m.raids.filter(r=>!m.cells[r.from].own&&m.cells[r.to].own);
   for(const r of [...m.raids]){
-    const here=guards(g,r.to);
-    if(here.length){if(!here.includes(now(g)))take(g,here[0]);m.aim={to:r.to,raid:true};return true;}
+    if(guarded(g,r.to)){m.aim={to:r.to,raid:true};return true;}
     m.raids=m.raids.filter(x=>x!==r);fall(g,r);m.news.push(`${m.cells[r.to].name} was raided and lost`);
   }
   m.due=false;plan(g);

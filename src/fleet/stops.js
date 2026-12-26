@@ -1,18 +1,18 @@
 import {cards} from './cards.js';
 import {icon,scrap} from './icons.js';
-import {events,cost,offer} from './way.js';
+import {events,priced,offer} from './way.js';
 
 // The places without a battle: the shipyard, the trader and what happens out
 // there. Only pictures here; way.js has the rules and game.js the buttons.
 // face(kind,level,options) draws a card, held is the scrap there is.
-export const yard=({hurt,cards:n})=>`<div class="panel"><h1>Shipyard</h1><p>One job before you fly on.</p>
-  <div class="deals"><button class="mendall" ${hurt?'':'disabled'}>${icon('wrench')}<span><b>Repair every ship</b><small>${hurt?`${hurt} ${hurt===1?'ship is':'ships are'} damaged`:'No ship is damaged'}</small></span></button>
-  <button class="improve" ${n?'':'disabled'}>${icon('up')}<span><b>Improve one card</b><small>${n?'One level up, for free':'No card to improve'}</small></span></button></div>${hurt||n?'':'<button class="next">Fly on</button>'}</div>`;
-export const pickOne=(list,face)=>`<div class="panel"><h1>Improve one card</h1><div class="shelf">${list.map((c,i)=>`<button class="card r${cards[c.kind].rarity??2} t-${cards[c.kind].type}" data-i="${i}">${face(c.kind,c.level,{hurt:c.hurt,id:c.id})}</button>`).join('')}</div><div class="pay"><button class="next quiet">Back</button></div></div>`;
+export const yard=({cards:n,retire})=>`<div class="panel"><h1>Shipyard</h1><p>One job before you fly on.</p>
+  <div class="deals"><button class="improve" ${n?'':'disabled'}>${icon('up')}<span><b>Improve one card</b><small>${n?'One level up, for free':'No card to improve'}</small></span></button>
+  <button class="retire" ${retire?'':'disabled'}>${icon('scrapping')}<span><b>Retire one ship</b><small>${retire?'It leaves your deck, for free':'Your deck is as small as it can be'}</small></span></button></div>${n||retire?'':'<button class="next">Fly on</button>'}</div>`;
+export const pickOne=(title,list,face,note='')=>`<div class="panel"><h1>${title}</h1>${note?`<p>${note}</p>`:''}<div class="shelf">${list.map((c,i)=>`<button class="card r${cards[c.kind].rarity??2} t-${cards[c.kind].type}" data-i="${i}">${face(c)}</button>`).join('')}</div><div class="pay"><button class="next quiet">Back</button></div></div>`;
 export const trader=(stock,spare,held,face)=>`<div class="panel"><h1>Trader</h1><p class="gain">${scrap}<b>${held}</b> scrap</p>
-  <div class="shelf stock">${stock.map((x,i)=>{const p=cost(x.kind,x.level);return `<button class="buy ${x.sold?'sold':p>held?'poor':''}" data-i="${i}" ${x.sold?'disabled':''} aria-label="Buy ${cards[x.kind].name} for ${p} scrap"><span class="card r${cards[x.kind].rarity} t-${cards[x.kind].type}">${face(x.kind,x.level,{})}</span><b>${x.sold?'Yours':scrap+p}</b></button>`;}).join('')}</div>
+  <div class="shelf stock">${stock.map((x,i)=>{const p=priced(x);return `<button class="buy ${x.sold?'sold':p>held?'poor':''}" data-i="${i}" ${x.sold?'disabled':''} aria-label="Buy ${cards[x.kind].name} for ${p} scrap"><span class="card r${cards[x.kind].rarity} t-${cards[x.kind].type}">${face(x.kind,x.level,{mods:(x.mods??[]).map(kind=>({kind,level:x.level}))})}</span><b>${x.sold?'Yours':scrap+p}</b></button>`;}).join('')}</div>
   <p class="hold">Hold a card to read about it.</p>
-  ${spare.length?`<h2>He buys</h2><div class="shelf spare">${spare.map((c,i)=>`<button class="sell" data-i="${i}" aria-label="Sell ${cards[c.kind].name} for ${offer(c)} scrap"><span class="card r${cards[c.kind].rarity} t-${cards[c.kind].type}">${face(c.kind,c.level,{hurt:c.hurt,id:c.id})}</span><b>+${offer(c)}</b></button>`).join('')}</div>`:''}
+  ${spare.length?`<h2>He buys loose modules</h2><div class="shelf spare">${spare.map((c,i)=>`<button class="sell" data-i="${i}" aria-label="Sell ${cards[c.kind].name} for ${offer(c)} scrap"><span class="card r${cards[c.kind].rarity} t-${cards[c.kind].type}">${face(c.kind,c.level,{id:c.id})}</span><b>+${offer(c)}</b></button>`).join('')}</div>`:''}
   <div class="pay"><button class="next">Fly on</button></div></div>`;
 export function happening(i,g){
   const e=events[i];
