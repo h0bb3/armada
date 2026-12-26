@@ -273,6 +273,25 @@ def check_markers(browser,url,errors):
         p.keyboard.press('ArrowLeft')
         p.keyboard.press('Enter')
         landed(len(times)-2,keyboard=True)
+        # Starting playback with Space lets the panel fade. A fresh Tab
+        # stop on a neighbouring marker must keep it visible.
+        p.keyboard.press('Space')
+        p.wait_for_function('!armada.stats.paused')
+        p.keyboard.press('?')
+        p.keyboard.press('Escape')
+        p.wait_for_function('getComputedStyle(document.querySelector("#hud")).opacity==="0"',timeout=11000)
+        assert p.evaluate('document.activeElement.id==="space"') and label.is_hidden()
+        p.keyboard.press('Space')
+        p.wait_for_function('armada.stats.paused')
+        assert buttons.nth(len(times)-2).evaluate('b=>document.activeElement===b')
+        assert stats(p)['t']>times[-2] and label.is_visible()
+        p.keyboard.press('Space')
+        p.keyboard.press('Shift+Tab')
+        p.wait_for_timeout(6800)
+        assert buttons.nth(len(times)-3).evaluate('b=>document.activeElement===b')
+        assert not stats(p)['paused'] and p.evaluate('!document.body.matches(".idle")') and label.is_visible()
+        p.keyboard.press('Space')
+        p.wait_for_function('armada.stats.paused')
         # A core collapse and a gravity torpedo only 1.14 seconds apart.
         for kind in ('Core collapse','Gravity torpedo'):
             i=next(i for i in range(len(times)) if kind in buttons.nth(i).get_attribute('aria-label'))

@@ -34,7 +34,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
-  let marks=[],selected,playedHere=false,returnFocus;
+  let marks=[],selected,startedFrom,returnFocus;
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');};
   function hideControls(){
     // Park button focus on the player. A range still needs its native arrow
@@ -51,7 +51,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   document.addEventListener('focusin',e=>{
     if(e.target===canvas||guide.contains(e.target))return;
     returnFocus=null;
-    if(e.target!==play)playedHere=false;
+    if(e.target!==startedFrom)startedFrom=null;
   });
   function toast(msg,ms=2400){
     clearTimeout(timer);$('toast').textContent=msg;$('toast').classList.add('show');
@@ -191,6 +191,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
   const markers=$('markers'),label=$('eventLabel');
+  const playsFrom=button=>button===play||markers.contains(button);
   let labelTimer;
   function labelMarker(button){
     clearTimeout(labelTimer);
@@ -301,9 +302,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
         return;
       }
     }
-    if(returnFocus===play&&(e.key==='Enter'||e.code==='Space')){
+    if(playsFrom(returnFocus)&&(e.key==='Enter'||e.code==='Space')){
       e.preventDefault();
-      if(!e.repeat){play.focus();toggle();}
+      if(!e.repeat){returnFocus.focus();toggle();}
       return;
     }
     if(e.code==='Space'&&document.activeElement?.matches('button:focus-visible'))return;
@@ -424,7 +425,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(guide.open)showHitOption();
     annotate(mode,pilot);
     if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
-       (playedHere||!document.querySelector('#hud :focus-visible')))hideControls();
+       (startedFrom||!document.querySelector('#hud :focus-visible')))hideControls();
     if(!scrub){
       slider.value=String(t);fill(t);
     }
@@ -488,7 +489,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(!xr.session)change(false);
   }
   function pause(value){
-    paused=value;playedHere=!paused&&document.activeElement===play;wake();updateTime();
+    paused=value;
+    const active=document.activeElement;
+    startedFrom=!paused&&playsFrom(active)?active:null;
+    wake();updateTime();
     icon('pause',paused?'play':'pause',paused?'Play':'Pause');
   }
   return {battle,track,pause,update,pilot,voyage:xr,get speed(){return speed;},get loss(){return selected?.loss;}};
