@@ -1122,6 +1122,17 @@ def check_save_png(browser,url,errors):
         # Re-seek to exact 22.4 so filenames and frames are deterministic.
         p.locator('#seek').evaluate("""s=>{s.value=22.4;s.dispatchEvent(new Event('input'));}""")
         p.wait_for_function('armada.stats.t===22.4 && armada.stats.paused')
+        full_size=tuple(p.evaluate("""()=>{
+          const small=matchMedia('(pointer:coarse)').matches||innerWidth<700;
+          const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
+          return [Math.max(2,Math.round(innerWidth*base)),Math.max(2,Math.round(innerHeight*base))];
+        }"""))
+        # Force adaptive quality down to 0.5: Save PNG must still export full resolution
+        # and restore the adaptive scale once encoding finishes.
+        p.evaluate('armada.scale(0.5)')
+        p.wait_for_function('armada.stats.scale===0.5')
+        half_canvas=tuple(p.evaluate('[document.querySelector("#space").width,document.querySelector("#space").height]'))
+        assert half_canvas[0]<full_size[0] and half_canvas[1]<full_size[1], (half_canvas,full_size)
         before=stats(p)
         with p.expect_download() as dl:
             press(button)
@@ -1130,12 +1141,11 @@ def check_save_png(browser,url,errors):
         director_path=out/f'saved-{width}-director.png'
         download.save_as(director_path)
         p.locator('#toast.show').filter(has_text='Saved PNG').wait_for()
-        expected_size=tuple(p.evaluate('[document.querySelector("#space").width,document.querySelector("#space").height]'))
-        assert expected_size[0]>=width*.5 and expected_size[1]>=height*.5, expected_size
-        director_png=inspect_png(director_path,expected_size)
+        director_png=inspect_png(director_path,full_size)
+        p.wait_for_function('w=>document.querySelector("#space").width===w',arg=half_canvas[0])
         after=stats(p)
-        assert after['t']==before['t']==22.4 and after['paused'] and after['mode']==before['mode'] and after['camera']==before['camera']
-        # Free flight: move camera while paused and verify the saved PNG captures the moved view.
+        assert after['scale']==0.5 and after['t']==before['t']==22.4 and after['paused'] and after['mode']==before['mode'] and after['camera']==before['camera']
+        # Free flight: move camera while paused (still at scale=0.5) and verify full-res PNG captures moved view.
         press(p.locator('#free'))
         p.wait_for_function('armada.stats.mode==="free" && armada.stats.paused')
         if touch:
@@ -1158,8 +1168,7 @@ def check_save_png(browser,url,errors):
         free_path=out/f'saved-{width}-free.png'
         download.save_as(free_path)
         p.locator('#toast.show').filter(has_text='Saved PNG').wait_for()
-        free_size=tuple(p.evaluate('[document.querySelector("#space").width,document.querySelector("#space").height]'))
-        free_png=inspect_png(free_path,free_size)
+        free_png=inspect_png(free_path,full_size)
         assert free_png!=director_png
         free_after=stats(p)
         assert free_after['t']==22.4 and free_after['paused'] and free_after['mode']=='free'

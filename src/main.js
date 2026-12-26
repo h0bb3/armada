@@ -37,7 +37,7 @@ async function start(){
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,innerWidth/innerHeight,.16,9000);
   const post=cinema(renderer,real),noise=noiseMap(),atlas=metalAtlas(),plates=real?{...plating(renderer,noise,small),small}:null,bounds=viewBounds();
   const audio=soundscape(), ui=controls({eye,scene,canvas,touch,renderer,audio,next,back,seek,toggle,capture});
-  let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0;
+  let w,sky,ships,fx,dir,prev=0,scale=1,t=0,paused=false,first=true,mode,frames=0,capturing=false;
   let timing=0,average=0,slow=0,fast=0,fullHeight,warmup=4;
   const manual=query.has('test'),bench=query.has('bench');
   let resumeUntil=0,pin=null,plan,load;
@@ -45,12 +45,13 @@ async function start(){
   // Every battle has its own place in the browser's history. The address
   // of one that is left keeps the moment, so Back returns to it.
   let place=history.state?.place??0,backing=false;
-  function resize(){
+  function resizeFor(s){
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
     eye.aspect=innerWidth/innerHeight;eye.updateProjectionMatrix();
-    fullHeight=Math.max(2,Math.round(innerHeight*base*scale));
-    if(!renderer.xr.isPresenting)post.resize(Math.max(2,Math.round(innerWidth*base*scale)),fullHeight,!small&&scale>.9);
+    fullHeight=Math.max(2,Math.round(innerHeight*base*s));
+    if(!renderer.xr.isPresenting)post.resize(Math.max(2,Math.round(innerWidth*base*s)),fullHeight,!small&&s>.9);
   }
+  const resize=()=>resizeFor(scale);
   function toggle(value=!paused){
     // Chrome can take a frame to wake the audio clock. Keep the landing
     // frame until then, but never block the battle on a failed device.
@@ -58,21 +59,37 @@ async function start(){
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,w.end-.01);audio.seek(t);}
-  function capture(){
-    if(!w||renderer.xr.isPresenting)return Promise.resolve(null);
-    // Render the paused frame synchronously before reading the drawing buffer
-    // (preserveDrawingBuffer is false), without advancing battle time.
+  function paint(low){
     stepWorld(w,t);
     prepareFire(w,t);
     eye.updateWorldMatrix(true,false);
     bounds.update(eye,fullHeight);
-    const low=scale<.83||small;
     sky.update(t,false);
     const flashes=fx.update(t,eye,fullHeight,low,false);
     ships.update(t,false,flashes,eye,fullHeight,low);
     post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),
       w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
-    return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  }
+  function capture(){
+    if(!w||renderer.xr.isPresenting)return Promise.resolve(null);
+    // Render the paused frame synchronously at full resolution (scale=1)
+    // before reading the drawing buffer (preserveDrawingBuffer is false),
+    // then restore the adaptive scale once toBlob finishes.
+    capturing=true;
+    const scaled=scale<1;
+    try{
+      if(scaled)resizeFor(1);
+      paint(small);
+      return new Promise(resolve=>canvas.toBlob(blob=>{
+        capturing=false;
+        if(scaled){resizeFor(scale);if(manual)paint(scale<.83||small);}
+        resolve(blob);
+      },'image/png'));
+    }catch(e){
+      capturing=false;
+      if(scaled)resizeFor(scale);
+      return Promise.reject(e);
+    }
   }
   function prepare(seed){
     plan?.cancel?.();
@@ -137,9 +154,10 @@ async function start(){
     }
   }
   function draw(now){
-    // Hold the outgoing moment while the picker paints its loading state.
+    // Hold the outgoing moment while the picker paints its loading state,
+    // or while Save PNG reads back a full-resolution still from the canvas.
     // An automatic transition here would add an extra battle to history.
-    if(!launching.hidden)return;
+    if(!launching.hidden||capturing)return;
     const xr=renderer.xr.isPresenting;
     const elapsed=prev?Math.max(0,(now-prev)/1000):0;prev=now;
     const dt=Math.min(.25,elapsed);
@@ -215,7 +233,8 @@ async function start(){
       next,prepare,get load(){return load;},get preparation(){return plan&&(plan.failed?'failed':plan.data?'ready':'running');},
       get world(){return w;},get director(){return dir;},eye,renderer,audio,ui,
       // Test only: a scripted camera for close inspection of one event.
-      pin(f){pin=f;}};
+      pin(f){pin=f;},
+      scale(s){scale=clamp(s,.5,1);resize();}};
   }
   if(manual){draw(0);$('splash').hidden=true;}
   else renderer.setAnimationLoop(draw);
