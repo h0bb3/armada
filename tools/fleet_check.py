@@ -1136,7 +1136,7 @@ DRAWN = """q=>[...document.querySelectorAll(q)].filter(e=>{const k=fleetGame.doc
 if(!e.dataset.on)return [e.dataset.kind,0,0];const d=e.getContext('2d').getImageData(0,0,e.width,e.height).data;let n=0,h=0;for(let i=3;i<d.length;i+=4)if(d[i]>200){n++;h=(h*31+d[i-1]+i)%1e9}return [e.dataset.kind,n/(e.width*e.height),h]})"""
 SHIPS = """()=>{const g=fleetGame.state;let id=0;g.cards=[];const c=(kind,hurt)=>{g.cards.push({id:++id,kind,level:1,...(hurt?{hurt,fix:5}:{})});return {id,modules:[]}};
 g.front=[c('battleship'),c('cruiser',.5),c('destroyer',.25),c('destroyer')];g.back=[c('medic'),null,null];g.wings=[c('fighters'),c('bombers')];for(const k of ['battleship','cruiser','medic','destroyer','fighters','bombers'])c(k);
-g.uid=id;g.seen={map:2};Object.assign(g,{battle:7,best:14,scrap:99,xp:700,gifts:null});fleetGame.state=g;fleetGame.sail()}"""
+g.uid=id;g.seen={map:2};Object.assign(g,{battle:7,best:14,scrap:99,xp:700,extra:1,gifts:null});fleetGame.state=g;fleetGame.sail()}"""
 
 
 def dock(width, height, way, b, errors):

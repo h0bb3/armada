@@ -54,7 +54,7 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | Slag till sektorn är klar | 7,1 | 13,0 |
 | Lek efter bossen (som minst) | 9,3 skepp (6) | 10,8 skepp (4) |
 
-Alla blir klara och leken dör aldrig ut. En medvetet tunn lek (7,4 skepp) slår bossen 87 % av gångerna och en som tar allt 89 %, så ingen av dem är det enda rätta. Fiendens styrka behövde inte ändras. Kartorna efter den första är spelbara men inte inställda för lekens regler.
+En upprepad körning skiljer upp till tio procentenheter (bossen 87 % och 32 %). Alla blir klara och leken dör aldrig ut. En medvetet tunn lek (7,4 skepp) slår bossen 87 % av gångerna och en som tar allt 89 %, så ingen av dem är det enda rätta. Fiendens styrka behövde inte ändras. Kartorna efter den första är spelbara men inte inställda för lekens regler.
 
 ## Sparning
 

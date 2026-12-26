@@ -5,7 +5,7 @@ import sys, time
 from capture import launch, sync_playwright
 URL = sys.argv[1]; TURNS = int(sys.argv[2]) if len(sys.argv) > 2 else 12; TAG = sys.argv[3] if len(sys.argv) > 3 else 'a'
 # Every card of the hand into the first place it fits.
-FILL = """()=>{const g=fleetGame.state,R=fleetGame.R;for(const c of R.hand(g)){const t=R.typeOf(c.kind);if(t==='module'){const s=[g.flag,...R.all(g)].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s)}else if(R.affordable(g,c.kind)){const s=R.firstSeat(g,c.kind);if(s)R.place(g,c.id,s.row,s.i)}}fleetGame.state=g}"""
+FILL = """()=>{const g=fleetGame.state,R=fleetGame.R;for(const c of R.hand(g)){const t=R.typeOf(c.kind);if(t==='module'){const s=[g.flag,...R.all(g)].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s)}else if(R.affordable(g,c)){const s=R.firstSeat(g,c.kind);if(s)R.place(g,c.id,s.row,s.i)}}fleetGame.state=g}"""
 with sync_playwright() as pw:
     b = launch(pw); p = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page(); errors = []; shots = 0; said = []
     p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
