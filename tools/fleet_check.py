@@ -6,6 +6,7 @@ from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
+from time import monotonic
 import sys
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/fleet/'
@@ -347,6 +348,16 @@ def report(width, height, b, errors):
     p.on('console', lambda msg: errors.append(msg.text[:300]) if msg.type == 'error' else None)
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     tap = lambda item: item.tap() if small else item.click()
+    def twice(item):
+        # The second tap lands on the canvas or on Continue, at the same point.
+        r = item.bounding_box()
+        hit = p.touchscreen.tap if small else p.mouse.click
+        x, y = r['x'] + 20, r['y'] + r['height']/2
+        gap = 500 if item.get_attribute('id') == 'done' else 120
+        # Measure from touch to touch. Chrome can spend a frame on the first one.
+        start = monotonic()
+        hit(x, y); p.wait_for_timeout(max(0, gap - (monotonic()-start)*1000)); hit(x, y)
+
     rows = p.locator('#result .roster button')
     saved = 'JSON.stringify([fleetGame.state.scrap,fleetGame.state.xp,fleetGame.state.battle,fleetGame.state.gifts])'
     for lost in (False, True):
@@ -380,8 +391,9 @@ def report(width, height, b, errors):
             assert item.evaluate("e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth"), text
             if lost and u['kind'] not in ('flagship', 'medic', 'bombers'): continue
             item.evaluate("e=>e.scrollIntoView({block:'center'})")
+            press = twice if lost and u['kind'] == 'flagship' else tap
             if not small and u['kind'] == 'medic': item.press('Enter')
-            else: tap(item)
+            else: press(item)
             a = look(p)
             assert a['free'] and not a['paused'] and p.locator('#focus').is_visible(), (text, a)
             assert p.evaluate("""i=>{const s=fleetGame.theatre,v=s.pilot.ship,q=v.pos.clone().project(s.eye);
@@ -389,7 +401,7 @@ def report(width, height, b, errors):
                 &&(!isFinite(v.die)||v.die-s.t<=5.01)&&Math.abs(q.x)<.8&&Math.abs(q.y)<.8&&q.z<1}""", u['i']), (u, a)
             if u['kind'] == 'cruiser' and u['n'] == 2:
                 p.screenshot(path=f'review/fleet-report-{width}-follow.png')
-            tap(p.locator('#done')); p.wait_for_selector('#result details[open]')
+            press(p.locator('#done')); p.wait_for_selector('#result details[open]', timeout=5000)
             p.locator('#result .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
             assert item.evaluate("e=>document.activeElement===e"), ('back on the same row', text)
             assert p.evaluate(saved) == before, 'a replay must not award anything twice'

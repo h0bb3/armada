@@ -699,7 +699,15 @@ function fitted(c,row,i,had){
 // When a button moves or a sheet closes, the next tap can land on something else.
 let tapped={until:0};
 const once=(e,ms=450)=>{tapped={x:e.clientX,y:e.clientY,until:performance.now()+ms};};
-root.addEventListener('click',e=>{if(performance.now()<tapped.until&&Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}},true);
+function skipRepeat(e){
+  if(performance.now()>=tapped.until)return;
+  // A different choice (including Enter on another row) ends the double tap.
+  if(Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
+  else if(live)tapped.until=0;
+}
+root.addEventListener('click',skipRepeat,true);
+// The camera and the replay slider take the pointer before a click is sent.
+root.addEventListener('pointerdown',e=>{if(live)skipRepeat(e);},true);
 // Which module makes room for the new one. Nothing changes until one is chosen.
 function askSwap(c,row,i){
   chosen=null;change();
@@ -1483,8 +1491,9 @@ function reel(t){
   range.addEventListener('input',()=>{stage3d.seek(+range.value);});
   for(const kind of ['pointerup','pointercancel','change','blur'])range.addEventListener(kind,free);
 }
-$('#done').onclick=()=>{
+$('#done').onclick=e=>{
   if(!live?.replay)return;
+  if(e.detail)once(e,650);
   hush();const w=live.w;
   stage3d.hold(false);stage3d.fly(false);stage3d.seek(w.finale+5);
   finish();tune('yard');$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;
@@ -1663,7 +1672,7 @@ function shipReport(record,firstShot=0){
       ${live?icon('play'):''}</${tag}>`);
     if(live){
       item.setAttribute('aria-description','Follow in replay');
-      item.onclick=()=>replay(u,item);
+      item.onclick=e=>{if(e.detail)once(e);replay(u,item);};
     }
     el.append(item);
   }
