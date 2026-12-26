@@ -239,7 +239,8 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   // The cloak comes before the first enemy that has one.
   if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[modules[1]==='brain'?0:1]='cloak';
   // And whoever has a wing gets to see that it carries modules too.
-  if(n>=3&&!not&&wings&&!g.seen?.decoys&&!modules.includes('decoys')&&modules[0]!=='cloak')modules[0]='decoys';
+  // It takes the place of a card that is not itself shown for the first time.
+  if(n>=3&&!not&&wings&&!g.seen?.decoys&&!modules.includes('decoys')){const i=modules.findIndex(k=>!firsts.includes(k)||g.seen?.[k]);if(i>=0)modules[i]='decoys';}
   return {level,at,kind,won,picks:[ships,modules]};
 }
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
@@ -249,7 +250,7 @@ export function mend(g){
   const seen=new Set(),known=id=>{const c=card(g,id);if(!c||!cards[c.kind]||seen.has(id))return null;seen.add(id);return c;};
   g.cards=g.cards.filter(c=>cards[c.kind]);
   for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
-  const modules=(seat,n,on='flagship')=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&suits(card(g,id).kind,on)&&known(id)).slice(0,n);};
+  const modules=(seat,n,on='flagship')=>{seat.modules=seat.modules.filter(id=>fits(id,on)&&known(id)).slice(0,n);};
   // Sectors had five battles before there were ways to choose.
   if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.tour;}
   // The map was a way of seven steps before there were systems to hold.
@@ -258,7 +259,8 @@ export function mend(g){
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
-  for(const s of posted(g)){known(s.id);s.modules.forEach(known);}postedFlag(g).forEach(known);
+  const fits=(id,on)=>cards[card(g,id)?.kind]?.type==='module'&&suits(card(g,id).kind,on);
+  for(const s of posted(g)){const c=known(s.id);if(c)s.modules=s.modules.filter(id=>fits(id,c.kind));s.modules.forEach(known);}for(const [i,p] of (g.posts??[]).entries())if(p&&i!==g.post)p.flag=p.flag.filter(id=>fits(id,'flagship'));postedFlag(g).forEach(known);
   if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
   modules(g.flag,flagSlots(g));
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){

@@ -37,7 +37,7 @@ export const cards={
     text:'Your wings start here and hit {n}% harder.',
     gives:'Wing damage',tip:'Does nothing without fighters or bombers.'},
   cloak:{type:'module',on:'any',name:'Cloak',rarity:3,tag:'ambush +{n}%',n:60,
-    text:'Hides between shots and strikes {n}% harder. Arcs and drones find it.',
+    text:'Hides between shots and strikes {n}% harder. Arcs and drones find ships.',
     gives:'Ambush',tip:'Goes best with one slow, heavy weapon.'},
   brain:{type:'module',name:'Battle brain',rarity:3,tag:'−{n} command',n:2,step:1,max:3,
     text:'Runs the ship itself. It takes {n} less command.',
@@ -81,7 +81,7 @@ export const cards={
   seekers:{type:'module',on:'fighters',weapon:'missile',name:'Seekers',rarity:2,tag:'{n} every 5 s',n:34,every:5,
     text:'Fighters fire missiles for {n} every 5 seconds, past shields, at any ship.',
     gives:'Damage',tip:'Gives fighters a punch when there are no bombers to hunt.'},
-  busters:{type:'module',on:'bombers',name:'Bunker busters',rarity:2,tag:'+{n}% of hull',n:3,max:9,
+  busters:{type:'module',on:'bombers',name:'Siege bombs',rarity:2,tag:'+{n}% of hull',n:3,step:1,max:9,
     text:'Every bomb also tears off {n}% of the hull that is left.',
     gives:'Of the hull, per bomb',tip:'Best against a flagship or battleship with a lot of armour.',fact:true}
 };

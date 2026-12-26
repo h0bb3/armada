@@ -110,8 +110,8 @@ export function matchups(mine,theirs){
       if(arm('arc'))say('arc',`arcs find ${they} cloaked ship`,'reveals it',4);
       if(arm('swarm')&&found('swarm'))say('swarm',`drones find ${they} cloaked ship`,'reveals it',4);
     }
-    const fooled=us.filter(u=>u.decoys);
-    if(fooled.length&&(arms(them,'flak')||has(them,'battleship')||has(them,'fighters')))say('decoys',`decoys fool the first shots at ${good?'your':'their'} ${fooled[0].kind}`,`${Math.max(...fooled.map(u=>u.decoys))} shots`,3);
+    const fooled=us.filter(u=>u.decoys).sort((x,y)=>y.decoys-x.decoys);
+    if(fooled.length&&(arms(them,'flak')||has(them,'battleship')||has(them,'fighters')))say('decoys',`decoys fool the first shots at ${good?'your':'their'} ${fooled[0].kind}`,`${fooled[0].decoys} shots`,3);
     // A repair ship without a weapon hides well but strikes nobody.
     const sly=us.filter(u=>u.cloak&&u.arms.some(w=>!w.light)&&!finders.some(kind=>spots(kind,u,us)&&them.some(v=>v.arms.some(w=>w.kind===kind))));
     if(sly.length)say('cloak',`cloaked ${sly.every(u=>u.wing)?'wing':'ship'} strikes from hiding, and nothing finds it`,`+${Math.round(100*Math.max(...sly.map(u=>u.cloak)))}% ambush`,4);
@@ -266,7 +266,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   // What did the work, for the summary: the module, or the ship's own guns.
   function count(hit,n,what){
     if(log)hit.by.dealt+=n;
-    if(hit.plus)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
+    if(hit.plus&&!what)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
     const a=hit.event.arm,by=what??a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
   function land(hit){
     const {to,kind}=hit;
@@ -306,7 +306,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       if(to.shield)return;
     }else if(kind==='gravity'){to.shield=0;to.back=t+back;}
     count(hit,Math.min(dmg,to.hp));
-    // What a bunker buster tears off is a share of what the bomb left.
+    // What a siege bomb tears off is a share of what the bomb left.
     if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust;count(hit,more,'busters');dmg+=more;}
     to.hp-=dmg;e.dealt=dmg;
     if(to.wing){

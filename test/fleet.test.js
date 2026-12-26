@@ -6,7 +6,7 @@ import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fight,odds,wins,muster,strength,linked,near,dice,matchups,doomed,catches,place} from '../src/fleet/combat.js';
-import {cards,done,foes,enemyFleet} from '../src/fleet/cards.js';
+import {cards,done,amount,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
@@ -676,4 +676,18 @@ test('the picture hides a cloaked wing and lets go of a flare for every shot tha
     }
     assert.ok(w.flares.length);for(const e of w.flares){assert.ok(e.miss.length()>1);assert.equal(e.target.unit.kind,'fighters');assert.ok(e.source.decoy);}
   }
+});
+test('what the review of the wing modules found stays mended',()=>{
+  // A level that gives no more is the last one.
+  for(const kind of Object.keys(cards))if(cards[kind].type==='module')for(let l=1;l<30;l++)if(done(kind,l)){assert.ok(amount(kind,l+9)<=amount(kind,l),`${kind} ${l}`);break;}
+  // Nothing that is promised is pushed out by the decoys.
+  for(let k=0;k<200;k++)for(const kind of ['fight','elite','boss']){const g=R.fresh();g.cards.push({id:77,kind:'fighters',level:1});g.seen={};const m=R.rewards(g,7,{kind}).picks[1];assert.ok(['brain','cloak','decoys'].every(k=>m.includes(k)),`${kind} ${m}`);
+    assert.ok(R.rewards({...g,seen:{}},3,{kind,won:4}).picks[1].includes('brain'));}
+  // A fleet that is elsewhere follows the same rules.
+  const g=R.fresh();const add=(kind)=>{const c={id:++g.uid,kind,level:1};g.cards.push(c);return c.id;},b=add('bombers'),s=add('seekers'),d=add('decoys'),x=add('busters');
+  g.post=0;g.posts=[null,{flag:[x],front:[null,null,null,null],back:[null,null,null],wings:[{id:b,modules:[s,d]},null]}];R.mend(g);
+  assert.deepEqual([g.posts[1].wings[0].modules,g.posts[1].flag],[[d],[]]);assert.ok([s,x].every(id=>R.hand(g).some(c=>c.id===id)));
+  // A hangar helps the bomb and not what it tears off.
+  const f=winged(['bombers','busters']);f.flag.modules=[{kind:'hangar',level:4}];
+  for(let i=0;i<9;i++){const r=fight(f,versus(),{log:true,rng:dice(i)}),plus=66.5/166.5;assert.ok((r.team[0].hangar??0)<=(r.score[0].bombers??0)*plus*1.03+1,`${r.team[0].hangar} of ${r.score[0].bombers}`);}
 });
