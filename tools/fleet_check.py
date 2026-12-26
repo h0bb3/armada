@@ -407,6 +407,21 @@ def report(width, height, b, errors):
             assert p.evaluate(saved) == before, 'a replay must not award anything twice'
         covered = p.evaluate(HIDDEN, '#result .ends button')
         assert not covered, (width, covered)
+    if small:
+        # A low row can sit exactly where Chrome will put the replay slider.
+        x, y = width/2, height-104
+        rows.last.evaluate("""(e,y)=>{const r=e.getBoundingClientRect();
+          e.closest('.panel').scrollBy(0,r.top+r.height/2-y)}""", y)
+        assert rows.last.evaluate('(e,[x,y])=>e.contains(document.elementFromPoint(x,y))', [x, y])
+        p.touchscreen.tap(x, y); p.wait_for_timeout(100)
+        track = p.locator('#reel input')
+        assert track.evaluate('(e,[x,y])=>e===document.elementFromPoint(x,y)', [x, y])
+        track.evaluate("e=>e.addEventListener('input',()=>e.dataset.moved='yes')")
+        p.touchscreen.tap(x, y)
+        assert look(p)['ship'] is not None and not track.get_attribute('data-moved')
+        p.wait_for_timeout(700); p.touchscreen.tap(x, y)
+        assert track.get_attribute('data-moved'), 'a deliberate seek still works'
+        tap(p.locator('#done')); p.wait_for_selector('#result details[open]')
     # Losing the canvas while reading the result leaves the same report without replay actions.
     p.evaluate('fleetGame.theatre.renderer.forceContextLoss()')
     p.wait_for_selector('#result .again', state='detached')

@@ -701,8 +701,9 @@ let tapped={until:0};
 const once=(e,ms=450)=>{tapped={x:e.clientX,y:e.clientY,until:performance.now()+ms};};
 function skipRepeat(e){
   if(performance.now()>=tapped.until)return;
+  const point=e.changedTouches?.[0]??e;
   // A different choice (including Enter on another row) ends the double tap.
-  if(Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
+  if(Math.hypot(point.clientX-tapped.x,point.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
   else if(live)tapped.until=0;
 }
 root.addEventListener('click',skipRepeat,true);
@@ -1487,6 +1488,8 @@ function reel(t){
 {
   const range=$('#reel input');
   const free=()=>{if(scrub===null)return;const on=scrub;scrub=null;stage3d?.hold(on);};
+  // On touch Chrome can move the native slider even if pointerdown was stopped.
+  range.addEventListener('touchstart',skipRepeat,{passive:false});
   range.addEventListener('pointerdown',()=>{scrub=stage3d.paused;stage3d.hold(true);});
   range.addEventListener('input',()=>{stage3d.seek(+range.value);});
   for(const kind of ['pointerup','pointercancel','change','blur'])range.addEventListener(kind,free);
