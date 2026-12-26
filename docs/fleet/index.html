@@ -273,6 +273,16 @@ footer{display:flex;gap:9px}#go{flex:1}
 .menu .line span{flex:1;min-width:0;display:flex;flex-direction:column;padding:8px 0}.menu .line b{font-size:17px}.menu .line small{font-size:13px;color:#b5c4e0}.menu .line em{font-style:normal;color:var(--soft)}
 .menu .acts button{flex:1}.menu .over{background:#8c2f22!important}
 details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;line-height:34px;list-style-position:inside}
+.roster{margin:0 auto 15px;max-width:480px}
+.roster h3{display:flex;align-items:baseline;justify-content:space-between;margin:6px 3px;color:var(--ink);font-size:14px}
+.roster h3 span{color:var(--me);font-weight:500;font-size:13px}
+#result .roster .shipline{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.92fr);grid-auto-columns:18px;grid-auto-flow:column;align-items:center;gap:6px;width:100%;min-height:48px;padding:6px 10px;margin-top:3px;border-radius:10px;background:#1a2a50;scroll-margin-block:6px calc(88px + env(safe-area-inset-bottom));text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.shipline .identity{text-align:left;color:#b8c9e6;font-size:12px}.shipline .identity b,.shipline .contribution span{display:block}
+.shipline b{font-size:14px;color:var(--ink)}.shipline .contribution{color:#c8d5ee}
+.shipline .mended,.shipline .mended b{color:#a8ffd0}.shipline .survived{color:var(--good)}.shipline .fell{color:#ff9d8f}
+.shipline .i{color:var(--me);font-size:18px;fill:currentColor}
+#result .roster button.shipline:is(:hover,:focus-visible){background:#243d6b}
+#result .roster button.shipline:active{background:#315183}
 /* One ship on the whole screen: above to turn around, below to read. */
 #space.dock{z-index:19;inset:0 0 auto;height:47%;opacity:0;transition:opacity .35s;background:#040817}#space.dock.ready{opacity:1;transition:none}
 .docked #yard{visibility:hidden}.docked #coach{display:none}
@@ -470,6 +480,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=006bf19242"></script>
+<script type="module" src="./fleet.js?v=6f0685b4da"></script>
 </body>
 </html>
