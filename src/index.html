@@ -97,15 +97,35 @@
   </div>
   <div id="launching" role="status" hidden><i></i><span></span></div>
 </dialog>
-<dialog id="roster" aria-labelledby="rosterTitle" aria-describedby="rosterHint">
+<dialog id="roster" aria-labelledby="shipsTab">
   <div class="dialogHead">
-    <h2 id="rosterTitle">Ships</h2>
+    <div class="tabs" role="tablist" aria-label="Fleet views">
+      <button id="shipsTab" role="tab" aria-controls="shipList">Ships</button>
+      <button id="statsTab" role="tab" aria-controls="stats">Battle stats</button>
+    </div>
     <time></time>
     <button id="closeShips" aria-label="Close" data-icon="close"></button>
   </div>
-  <p id="rosterHint">Follow a ship or jump to its last 3 seconds.</p>
-  <div class="fleetSwitch" role="group" aria-label="Choose fleet"></div>
-  <div class="fleets"></div>
+  <div id="shipList" role="tabpanel" aria-labelledby="shipsTab">
+    <p class="hint">Follow a ship or jump to its last 3 seconds.</p>
+    <div class="fleetSwitch" role="group" aria-label="Choose fleet"></div>
+    <div class="fleets"></div>
+  </div>
+  <div id="stats" role="tabpanel" aria-labelledby="statsTab" hidden>
+    <p class="hint">Pick a moment on the chart to go there.</p>
+    <div class="curves">
+      <div class="chartHead">
+        <div class="keys"></div>
+        <span class="at"></span>
+        <div class="metric" role="group" aria-label="Show in chart">
+          <button data-metric="ships">Ships</button><button data-metric="squadrons">Squadrons</button>
+        </div>
+      </div>
+      <div class="chart" role="slider" tabindex="0" aria-label="Moment in the battle" aria-valuemin="0"></div>
+      <div class="chartLegend"><span><i class="well"></i>Black hole</span><span><i class="loss"></i>Flagship lost</span></div>
+    </div>
+    <table><thead></thead><tbody></tbody><tbody></tbody></table>
+  </div>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>

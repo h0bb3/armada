@@ -1,6 +1,6 @@
 import {battleInfo,matchupSeed} from './world.js';
 import {readSeed} from './links.js';
-import {insignia} from './roster.js';
+import {insignia} from './insignia.js';
 
 const featured=['arcturus','vesper','kepler','vega','rhea','4-0005'];
 const styles=['Kinetic','Organic','Glass'];

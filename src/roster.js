@@ -1,14 +1,7 @@
 import {classes} from './world.js';
 import {zones} from './timeline.js';
-
-const emblems=[
-  'M10 1 20 16 10 11 0 16Z M6 16 10 14 14 16 10 19Z',
-  'M1 1 10 6 19 1 16 11 10 18 4 11 3 7 10 12 16 7 10 9Z',
-  'M10 0 13 9 10 20 7 9Z M4 4 6 10 4 16 2 10Z M16 4 18 10 16 16 14 10Z'
-];
-export function insignia(f){
-  return '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+emblems[f.family]+'"/></svg>'+f.name;
-}
+import {insignia} from './insignia.js';
+import {report} from './report.js';
 
 // Ships have no personal names. Keep the same number within the class
 // throughout a battle, including ships that have already been lost.
@@ -30,9 +23,27 @@ function write(el,text){
   if(el.textContent!==text)el.textContent=text;
 }
 
-export function roster(dialog,follow,format){
+export function roster(dialog,follow,format,moment){
+  const tabs=[...dialog.querySelectorAll('[role=tab]')],stats=report(dialog.querySelector('#stats'),format,moment);
   const clock=dialog.querySelector('time'),switcher=dialog.querySelector('.fleetSwitch'),panels=dialog.querySelector('.fleets');
   let fleets=[];
+  // The dialog takes its name from the chosen tab.
+  function view(tab){
+    dialog.setAttribute('aria-labelledby',tab.id);
+    for(const b of tabs){
+      b.setAttribute('aria-selected',String(b===tab));
+      b.tabIndex=b===tab?0:-1;
+      dialog.querySelector('#'+b.getAttribute('aria-controls')).hidden=b!==tab;
+    }
+  }
+  for(const [i,b] of tabs.entries()){
+    b.onclick=()=>view(b);
+    b.onkeydown=e=>{
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+      e.preventDefault();
+      view(tabs[1-i]);tabs[1-i].focus();
+    };
+  }
   function choose(side){
     for(const {f,tab,panel} of fleets){
       tab.setAttribute('aria-pressed',String(f.side===side));
@@ -67,6 +78,7 @@ export function roster(dialog,follow,format){
   // finger is scrolling the list, even within the same displayed tenth.
   function update(t,current){
     write(clock,format(t));
+    stats.update(t);
     for(const {f,ships,squads,rows} of fleets){
       let active=0,fighters=0,bombers=0;
       for(const row of f.squadrons){
@@ -94,8 +106,8 @@ export function roster(dialog,follow,format){
       write(squads,fighters+' fighter · '+bombers+' bomber squadrons');
     }
   }
-  function open(w,t,current){
-    clear();
+  function open(w,t,current,marks){
+    clear();view(tabs[0]);stats.open(w,t,marks);
     fleets=w.fleets.map(fleet);
     choose(current?.f.side??0);
     update(t,current);
@@ -105,7 +117,7 @@ export function roster(dialog,follow,format){
     row.scrollIntoView({block:'center'});
   }
   function clear(){
-    fleets=[];panels.replaceChildren();switcher.replaceChildren();
+    stats.clear();fleets=[];panels.replaceChildren();switcher.replaceChildren();
   }
   dialog.addEventListener('close',()=>{if(!dialog.open)clear();});
   dialog.addEventListener('keydown',e=>{

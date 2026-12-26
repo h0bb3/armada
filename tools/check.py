@@ -321,7 +321,8 @@ def check_markers(browser,url,errors):
         dest=rail['x']+4+(rail['width']-8)*.72
         if touch:
             cdp=p.context.new_cdp_session(p)
-            for kind,at in [('touchStart',x),('touchMove',dest)]:
+            # Chrome drops the next tap if the finger leaps there in one move.
+            for kind,at in [('touchStart',x),*(('touchMove',x+(dest-x)*i/8) for i in range(1,9))]:
                 cdp.send('Input.dispatchTouchEvent',dict(type=kind,touchPoints=[dict(x=at,y=y,id=1)]))
             cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
         else:
@@ -774,6 +775,128 @@ def check_ships(browser,url,errors):
         assert p.locator('#roster li').count()==p.evaluate('armada.world.ships.length')
         p.close()
 
+def check_stats(browser,url,errors):
+    """The curve agrees with the battle, and a chosen moment is the one shown."""
+    for seed,width,height,locale in [('arcturus',1440,900,'en-GB'),('5-0001',390,844,'sv-SE'),('arcturus',844,390,'sv-SE'),('5-0001',360,640,'en-GB')]:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+f'?bench&seed={seed}&t=66.3',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        dialog,chart,pause=p.locator('#roster'),p.locator('.chart'),p.locator('#pause')
+        ships=p.locator('#ships')
+        # The visitor's own measure: how many are left at a time.
+        left="""([t,squads])=>armada.world.fleets.map(f=>
+          (squads?f.squadrons.map(r=>Math.max(...r.members.map(u=>u.die))):f.ships.map(u=>u.die)).filter(d=>d>t).length)"""
+        shown=lambda:[int(x) for x in p.locator('.keys b').all_text_contents()]
+        def open_stats():
+            press(ships)
+            size=dialog.bounding_box()
+            assert p.locator('#shipList').is_visible() and p.locator('#stats').is_hidden()
+            press(p.get_by_role('tab',name='Battle stats'))
+            assert p.get_by_role('dialog',name='Battle stats',exact=True).is_visible()
+            assert p.locator('#shipList').is_hidden() and dialog.bounding_box()==size
+            p.locator('.chart .curve').first.wait_for()
+        fixed=p.locator('footer').bounding_box()
+        open_stats()
+        p.screenshot(path=f'review/stats-{width}.png')
+        assert shown()==p.evaluate(left,[66.3,False]) and p.locator('.chart .curve').count()==2
+        # Inside the screen, with nothing cut off sideways and every row in reach.
+        box=dialog.bounding_box()
+        assert box['x']>=0 and box['y']>=0 and box['x']+box['width']<=width and box['y']+box['height']<=height
+        assert dialog.evaluate("""d=>[d,d.querySelector('#stats'),...d.querySelectorAll('#stats th,#stats td')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
+        assert chart.bounding_box()['height']>=130
+        p.locator('#stats tbody tr').last.scroll_into_view_if_needed()
+        assert p.locator('#stats tbody tr').last.is_visible()
+        rows=p.locator('#stats tbody').first.locator('tr').evaluate_all('rs=>rs.map(r=>[...r.cells].map(c=>c.textContent))')
+        expected=p.evaluate("""()=>{
+          const {t}=armada.stats,w=armada.world,names=['Flagship','Battleships','Cruisers','Destroyers','Fighter squadrons','Bomber squadrons'];
+          return names.map((name,i)=>[name,...w.fleets.flatMap(f=>{
+            const all=i<4?f.ships.filter(u=>u.rank===4-i).map(u=>u.die):
+              f.squadrons.filter(r=>(r.mission==='strike')===(i===5)).map(r=>Math.max(...r.members.map(u=>u.die)));
+            return [all.filter(d=>d>t).length+' / '+all.length,String(all.filter(d=>d<=w.end).length)];
+          })]);
+        }""")
+        assert rows==expected, (rows,expected)
+        press(p.get_by_role('button',name='Squadrons',exact=True))
+        assert shown()==p.evaluate(left,[66.3,True])
+        press(p.locator('[data-metric=ships]'))
+        chart.scroll_into_view_if_needed()
+        # Keys step through the battle with the chart still open.
+        chart.focus()
+        p.keyboard.press('ArrowRight')
+        p.wait_for_function('Math.abs(armada.stats.t-67.3)<1e-6')
+        p.keyboard.press('PageDown')
+        p.wait_for_function('Math.abs(armada.stats.t-57.3)<1e-6')
+        assert dialog.is_visible() and shown()==p.evaluate(left,[57.3,False])
+        assert '0:57.3' in chart.get_attribute('aria-valuetext')
+        end=p.evaluate('armada.world.end')
+        p.keyboard.press('End')
+        p.wait_for_function('t=>armada.stats.t>t-2.4&&armada.stats.t<=t-2.2+1e-6',arg=end)
+        assert stats(p)['seed']==seed
+        def spot(time):
+            # Half a pixel is a fraction of a second. The jump is checked below.
+            b=chart.bounding_box()
+            return b['x']+26+4+(b['width']-26-22-8)*time/end,b['y']+24+(b['height']-60)*.45
+        def tap(x,y):
+            if touch:p.touchscreen.tap(x,y)
+            else:p.mouse.click(x,y)
+        pixel=end/(chart.bounding_box()['width']-56)
+        tap(*spot(100))
+        p.wait_for_function('([t,near])=>Math.abs(armada.stats.t-t)<=near+.06',arg=[100,pixel])
+        assert dialog.is_hidden() and stats(p)['paused'] and stats(p)['mode']!='free'
+        assert pause.evaluate('b=>document.activeElement===b') and p.locator('footer').bounding_box()==fixed
+        landed=stats(p)['t']
+        assert abs(landed*10-round(landed*10))<1e-6
+        # The late click of a tap must not reach the controls behind.
+        p.wait_for_timeout(350)
+        assert stats(p)['t']==landed and stats(p)['paused'] and stats(p)['seed']==seed
+        # A drag previews the moment and lands where it is let go.
+        open_stats()
+        chart.scroll_into_view_if_needed()
+        (x0,y),(x1,_)=spot(20),spot(130)
+        if touch:
+            cdp=p.context.new_cdp_session(p)
+            move=lambda kind,x:cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':x,'y':y}] if x else []})
+            move('touchStart',x0)
+            for i in range(1,9):move('touchMove',x0+(x1-x0)*i/8)
+        else:
+            p.mouse.move(x0,y);p.mouse.down();p.mouse.move(x1,y,steps=8)
+        p.wait_for_function("document.querySelector('.at').textContent.startsWith('2:')")
+        assert stats(p)['t']==landed and dialog.is_visible()
+        if touch:move('touchEnd',None)
+        else:p.mouse.up()
+        p.wait_for_function('([t,near])=>Math.abs(armada.stats.t-t)<=near+.06',arg=[130,pixel])
+        assert dialog.is_hidden() and stats(p)['paused']
+        # Chrome drops a tap within a few dozen ms of a flick. No hand is that fast.
+        p.wait_for_timeout(400)
+        # A ring is the event itself, so it jumps as the timeline's marker does.
+        open_stats()
+        chart.scroll_into_view_if_needed()
+        ring=p.locator('.chart .well .glyph').first.bounding_box()
+        tap(ring['x']+ring['width']/2,ring['y']+ring['height']/2)
+        first=p.evaluate('Math.min(...armada.world.wells.map(f=>f.t))-1')
+        p.wait_for_function('t=>armada.stats.t===t',arg=first)
+        assert dialog.is_hidden() and stats(p)['paused']
+        # Playback goes on: the counts follow and a jump does not pause it.
+        press(pause)
+        open_stats()
+        p.wait_for_function('armada.stats.t>'+str(first+.6))
+        assert not stats(p)['paused']
+        tap(*spot(40))
+        p.wait_for_function('armada.stats.t>=38&&armada.stats.t<44')
+        assert dialog.is_hidden() and not stats(p)['paused']
+        # The far edge shows the last view instead of starting the next battle.
+        press(pause)
+        open_stats()
+        chart.scroll_into_view_if_needed()
+        tap(spot(end)[0]+12,spot(end)[1])
+        p.wait_for_function('t=>armada.stats.t>t-2.4&&armada.stats.t<=t-2.2+1e-6',arg=end)
+        assert stats(p)['seed']==seed
+        open_stats()
+        p.evaluate("armada.next('kepler')")
+        assert dialog.is_hidden()
+        p.close()
+
 def check_next_hit(browser,url,errors):
     for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
         touch=width<600
@@ -1180,157 +1303,155 @@ def main():
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
     parser.add_argument('--secs',type=int,default=10)
     parser.add_argument('--size',default='1920x1080')
+    parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
-    width,height=map(int,args.size.split('x'))
-    out=Path('review');out.mkdir(exist_ok=True)
+    parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
+        check_fleet_counts,check_ships,check_stats,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+    names=[f.__name__.removeprefix('check_') for f in parts]
+    chosen=args.only.split(',') if args.only else ['main',*names]
+    assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)
     errors=[]
+    Path('review').mkdir(exist_ok=True)
     with sync_playwright() as pw:
         browser=launch(pw)
-        p=browser.new_page(viewport={'width':width,'height':height},locale='sv-SE',permissions=['clipboard-read','clipboard-write'])
-        inspect(p,args.url+'?bench&seed=rhea',errors)
-        print('Start',stats(p),flush=True)
-        assert stats(p)['audio']=='off'
-        p.mouse.move(400,300);p.mouse.move(420,300) # the controls hide after a while
-        p.locator('#sound').click()
-        p.wait_for_function('armada.stats.audio==="running"')
-        p.get_by_role('button',name='Sound on').wait_for()
-        p.evaluate("""()=>{
-          const chunks=[];
-          const r=window.rec=new MediaRecorder(armada.audio.record());
-          r.ondataavailable=e=>chunks.push(e.data);
-          window.clip=new Promise(resolve=>r.onstop=()=>{
-            const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
-            reader.readAsDataURL(new Blob(chunks,{type:'audio/webm'}));
-          });
-          r.start();armada.metrics.length=0;
-        }""")
-        p.wait_for_timeout(args.secs*1000)
-        data=p.evaluate('()=>{rec.stop();return clip}')
-        (out/'sound.webm').write_bytes(base64.b64decode(data))
-        frames=p.evaluate('armada.metrics.slice(5)')
-        frames.sort()
-        gpu=p.evaluate('armada.gpu.slice(10)')
-        if gpu:print('GPU ms',round(statistics.mean(gpu),2),'p99',round(sorted(gpu)[int(.99*len(gpu))],2),flush=True)
-        print('Performance',len(frames),round(1000/statistics.mean(frames),1),'fps. p50/95/99/max (ms)',[round(frames[int((len(frames)-1)*i)],1) for i in (.5,.95,.99,1)],stats(p),flush=True)
-        p.mouse.move(90,60)
-        p.locator('#free').click()
-        p.keyboard.press('Space')
-        p.wait_for_timeout(200)
-        assert stats(p)['paused'] and stats(p)['mode']=='free'
-        frozen=stats(p)['t']
-        p.wait_for_timeout(400)
-        assert frozen==stats(p)['t']
-        p.keyboard.press('h')
-        assert p.evaluate("document.body.classList.contains('idle')")
-        p.keyboard.press('h')
-        assert not p.evaluate("document.body.classList.contains('idle')")
-        original=stats(p)['camera']
-        p.mouse.move(300,300);p.mouse.down();p.mouse.move(560,330,steps=8);p.mouse.up()
-        p.keyboard.down('w');p.wait_for_timeout(850);p.keyboard.up('w')
-        assert stats(p)['mode']=='free' and stats(p)['camera']!=original
-        assert stats(p)['t']==frozen
-        p.screenshot(path=out/'free.png')
-        p.keyboard.down('Shift');p.keyboard.down('s');p.wait_for_timeout(2900)
-        p.keyboard.up('s');p.keyboard.up('Shift')
-        p.keyboard.press('g');p.wait_for_timeout(150)
-        assert stats(p)['mode']=='free' and stats(p)['t']==frozen
-        assert p.locator('#return').is_hidden()
-        p.locator('#help').click()
-        assert p.locator('#guide').is_visible()
-        p.keyboard.press('Escape')
-        p.locator('#guide').wait_for(state='hidden')
-        assert stats(p)['mode']=='free' and stats(p)['t']==frozen
-        p.locator('#director').click();p.locator('#share').click()
-        assert p.evaluate('navigator.clipboard.readText()')==args.url+'?seed=rhea'
-        p.locator('#help').click()
-        assert p.locator('#guide').is_visible()
-        p.locator('#close').click()
-        p.locator('#pause').click()
-        p.locator('#sound').click()
-        p.wait_for_function('armada.stats.audio==="off"')
-        # Prepare in the outgoing battle, then skip the remaining fade.
-        scrub="""t=>{const bar=document.querySelector('#seek');bar.value=t;bar.dispatchEvent(new Event('input'))}"""
-        end=p.evaluate('armada.world.end')
-        assert float(p.locator('#seek').get_attribute('max'))==end
-        # A visitor typing during the finale can finish in the next battle.
-        p.locator('#openBattles').click()
-        p.locator('#seed').fill('my-own-battle')
-        p.evaluate(scrub,round(end-11.5,1))
-        p.wait_for_function('armada.preparation==="ready"')
-        assert stats(p)['seed']=='rhea'
-        p.evaluate(scrub,round(end-.45,1))
-        p.wait_for_function('armada.stats.seed!=="rhea"')
-        seed=stats(p)['seed']
-        assert p.evaluate('armada.load.prepared')
-        assert p.locator('#battles').is_visible() and p.locator('#seed').input_value()=='my-own-battle'
-        assert p.locator('#seed').evaluate('e=>document.activeElement===e')
-        assert p.locator('#recent bdi').all_text_contents()==[seed,'rhea']
-        p.keyboard.press('Escape')
-        print('Auto transition',seed,flush=True)
-        p.evaluate('armada.prepare("vesper")')
-        p.locator('#next').click()
-        p.wait_for_function('(seed)=>armada.stats.seed!==seed',arg=seed)
-        assert stats(p)['mode']=='dawn' and stats(p)['seed']=='vesper'
-        # A tab can outlive a deployment. Even a matching seed is unsafe
-        # if the server responds with a different simulation version.
-        p.route('**/planner.js*',lambda route:route.fulfill(content_type='application/javascript',
-            body="onmessage=({data:seed})=>postMessage({world:{seed},version:'old'})"))
-        p.evaluate('armada.prepare("sol")')
-        p.wait_for_function('armada.preparation==="failed"')
-        p.evaluate('armada.next()')
-        assert p.evaluate('!armada.load.prepared && armada.world.seed==="sol"')
-        p.unroute('**/planner.js*')
-        p.evaluate("""()=>{window.Worker=class{constructor(){throw new DOMException('Denied','SecurityError')}};
-                    armada.prepare('sol');armada.next('arcturus')}""")
-        p.wait_for_function('armada.stats.seed==="arcturus"')
-        assert p.evaluate('!armada.load.prepared')
-        p.close()
-        p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,locale='sv-SE',device_scale_factor=2)
-        inspect(p,args.url+'?bench&seed=sol',errors)
-        p.screenshot(path=out/'touch.png')
-        p.locator('#free').tap()
-        p.wait_for_timeout(150)
-        assert p.locator('#stick').is_visible() and p.locator('#toast.show').is_visible()
-        assert 'Double-tap a ship' in p.locator('#toast').text_content()
-        gap=p.evaluate("""()=>{
-          const rect=id=>document.getElementById(id).getBoundingClientRect();
-          return Math.min(rect('stick').top,rect('up').top)-rect('toast').bottom;
-        }""")
-        assert gap>=12, f'Free-flight hint too close to controls ({gap:.1f}px)'
-        p.screenshot(path=out/'touch-fly.png')
-        xy=p.locator('#stick').bounding_box()
-        assert xy['y']>0
-        pos=stats(p)['camera']
-        cdp=p.context.new_cdp_session(p)
-        point={'x':xy['x']+51,'y':xy['y']+14,'id':1}
-        cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[point]})
-        cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[point,{'x':230,'y':280,'id':2}]})
-        p.wait_for_timeout(510)
-        cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-        assert stats(p)['camera']!=pos
-        p.locator('#director').tap()
-        p.locator('#next').tap()
-        p.wait_for_function('armada.stats.seed!=="sol"')
-        p.locator('#help').tap();p.screenshot(path=out/'help.png')
-        p.close()
-        check_director(browser,args.url,errors)
-        check_look(browser,args.url,errors)
-        check_links(browser,args.url,errors)
-        check_moment(browser,args.url,errors)
-        check_save_png(browser,args.url,errors)
-        check_return(browser,args.url,errors)
-        check_battles(browser,args.url,errors)
-        check_history(browser,args.url,errors)
-        check_fleet_counts(browser,args.url,errors)
-        check_ships(browser,args.url,errors)
-        check_next_hit(browser,args.url,errors)
-        check_hit_list(browser,args.url,errors)
-        check_hit_note(browser,args.url,errors)
-        check_hit_links(browser,args.url,errors)
-        check_markers(browser,args.url,errors)
-        check_scrubbing(browser,args.url,errors)
+        if 'main' in chosen:check_main(browser,args,errors)
+        for name,part in zip(names,parts):
+            if name in chosen:
+                part(browser,args.url,errors)
+                print('Passed',name,flush=True)
         browser.close()
         print('errors',errors,flush=True)
         assert not errors
+
+def check_main(browser,args,errors):
+    width,height=map(int,args.size.split('x'))
+    out=Path('review');out.mkdir(exist_ok=True)
+    p=browser.new_page(viewport={'width':width,'height':height},locale='sv-SE',permissions=['clipboard-read','clipboard-write'])
+    inspect(p,args.url+'?bench&seed=rhea',errors)
+    print('Start',stats(p),flush=True)
+    assert stats(p)['audio']=='off'
+    p.mouse.move(400,300);p.mouse.move(420,300) # the controls hide after a while
+    p.locator('#sound').click()
+    p.wait_for_function('armada.stats.audio==="running"')
+    p.get_by_role('button',name='Sound on').wait_for()
+    p.evaluate("""()=>{
+      const chunks=[];
+      const r=window.rec=new MediaRecorder(armada.audio.record());
+      r.ondataavailable=e=>chunks.push(e.data);
+      window.clip=new Promise(resolve=>r.onstop=()=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(new Blob(chunks,{type:'audio/webm'}));
+      });
+      r.start();armada.metrics.length=0;
+    }""")
+    p.wait_for_timeout(args.secs*1000)
+    data=p.evaluate('()=>{rec.stop();return clip}')
+    (out/'sound.webm').write_bytes(base64.b64decode(data))
+    frames=p.evaluate('armada.metrics.slice(5)')
+    frames.sort()
+    gpu=p.evaluate('armada.gpu.slice(10)')
+    if gpu:print('GPU ms',round(statistics.mean(gpu),2),'p99',round(sorted(gpu)[int(.99*len(gpu))],2),flush=True)
+    print('Performance',len(frames),round(1000/statistics.mean(frames),1),'fps. p50/95/99/max (ms)',[round(frames[int((len(frames)-1)*i)],1) for i in (.5,.95,.99,1)],stats(p),flush=True)
+    p.mouse.move(90,60)
+    p.locator('#free').click()
+    p.keyboard.press('Space')
+    p.wait_for_timeout(200)
+    assert stats(p)['paused'] and stats(p)['mode']=='free'
+    frozen=stats(p)['t']
+    p.wait_for_timeout(400)
+    assert frozen==stats(p)['t']
+    p.keyboard.press('h')
+    assert p.evaluate("document.body.classList.contains('idle')")
+    p.keyboard.press('h')
+    assert not p.evaluate("document.body.classList.contains('idle')")
+    original=stats(p)['camera']
+    p.mouse.move(300,300);p.mouse.down();p.mouse.move(560,330,steps=8);p.mouse.up()
+    p.keyboard.down('w');p.wait_for_timeout(850);p.keyboard.up('w')
+    assert stats(p)['mode']=='free' and stats(p)['camera']!=original
+    assert stats(p)['t']==frozen
+    p.screenshot(path=out/'free.png')
+    p.keyboard.down('Shift');p.keyboard.down('s');p.wait_for_timeout(2900)
+    p.keyboard.up('s');p.keyboard.up('Shift')
+    p.keyboard.press('g');p.wait_for_timeout(150)
+    assert stats(p)['mode']=='free' and stats(p)['t']==frozen
+    assert p.locator('#return').is_hidden()
+    p.locator('#help').click()
+    assert p.locator('#guide').is_visible()
+    p.keyboard.press('Escape')
+    p.locator('#guide').wait_for(state='hidden')
+    assert stats(p)['mode']=='free' and stats(p)['t']==frozen
+    p.locator('#director').click();p.locator('#share').click()
+    assert p.evaluate('navigator.clipboard.readText()')==args.url+'?seed=rhea'
+    p.locator('#help').click()
+    assert p.locator('#guide').is_visible()
+    p.locator('#close').click()
+    p.locator('#pause').click()
+    p.locator('#sound').click()
+    p.wait_for_function('armada.stats.audio==="off"')
+    # Prepare in the outgoing battle, then skip the remaining fade.
+    scrub="""t=>{const bar=document.querySelector('#seek');bar.value=t;bar.dispatchEvent(new Event('input'))}"""
+    end=p.evaluate('armada.world.end')
+    assert float(p.locator('#seek').get_attribute('max'))==end
+    # A visitor typing during the finale can finish in the next battle.
+    p.locator('#openBattles').click()
+    p.locator('#seed').fill('my-own-battle')
+    p.evaluate(scrub,round(end-11.5,1))
+    p.wait_for_function('armada.preparation==="ready"')
+    assert stats(p)['seed']=='rhea'
+    p.evaluate(scrub,round(end-.45,1))
+    p.wait_for_function('armada.stats.seed!=="rhea"')
+    seed=stats(p)['seed']
+    assert p.evaluate('armada.load.prepared')
+    assert p.locator('#battles').is_visible() and p.locator('#seed').input_value()=='my-own-battle'
+    assert p.locator('#seed').evaluate('e=>document.activeElement===e')
+    assert p.locator('#recent bdi').all_text_contents()==[seed,'rhea']
+    p.keyboard.press('Escape')
+    print('Auto transition',seed,flush=True)
+    p.evaluate('armada.prepare("vesper")')
+    p.locator('#next').click()
+    p.wait_for_function('(seed)=>armada.stats.seed!==seed',arg=seed)
+    assert stats(p)['mode']=='dawn' and stats(p)['seed']=='vesper'
+    # A tab can outlive a deployment. Even a matching seed is unsafe
+    # if the server responds with a different simulation version.
+    p.route('**/planner.js*',lambda route:route.fulfill(content_type='application/javascript',
+        body="onmessage=({data:seed})=>postMessage({world:{seed},version:'old'})"))
+    p.evaluate('armada.prepare("sol")')
+    p.wait_for_function('armada.preparation==="failed"')
+    p.evaluate('armada.next()')
+    assert p.evaluate('!armada.load.prepared && armada.world.seed==="sol"')
+    p.unroute('**/planner.js*')
+    p.evaluate("""()=>{window.Worker=class{constructor(){throw new DOMException('Denied','SecurityError')}};
+                armada.prepare('sol');armada.next('arcturus')}""")
+    p.wait_for_function('armada.stats.seed==="arcturus"')
+    assert p.evaluate('!armada.load.prepared')
+    p.close()
+    p=browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,locale='sv-SE',device_scale_factor=2)
+    inspect(p,args.url+'?bench&seed=sol',errors)
+    p.screenshot(path=out/'touch.png')
+    p.locator('#free').tap()
+    p.wait_for_timeout(150)
+    assert p.locator('#stick').is_visible() and p.locator('#toast.show').is_visible()
+    assert 'Double-tap a ship' in p.locator('#toast').text_content()
+    gap=p.evaluate("""()=>{
+      const rect=id=>document.getElementById(id).getBoundingClientRect();
+      return Math.min(rect('stick').top,rect('up').top)-rect('toast').bottom;
+    }""")
+    assert gap>=12, f'Free-flight hint too close to controls ({gap:.1f}px)'
+    p.screenshot(path=out/'touch-fly.png')
+    xy=p.locator('#stick').bounding_box()
+    assert xy['y']>0
+    pos=stats(p)['camera']
+    cdp=p.context.new_cdp_session(p)
+    point={'x':xy['x']+51,'y':xy['y']+14,'id':1}
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[point]})
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[point,{'x':230,'y':280,'id':2}]})
+    p.wait_for_timeout(510)
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    assert stats(p)['camera']!=pos
+    p.locator('#director').tap()
+    p.locator('#next').tap()
+    p.wait_for_function('armada.stats.seed!=="sol"')
+    p.locator('#help').tap();p.screenshot(path=out/'help.png')
+    p.close()
 
 if __name__=='__main__':main()

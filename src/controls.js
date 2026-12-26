@@ -1,7 +1,8 @@
 import {clamp,vec,finale,smoothstep} from './world.js';
 import {battleLink,linkTenths,shotName} from './links.js';
 import {battleMarkers,placeMarkers,zones} from './timeline.js';
-import {insignia,roster,shipLabel} from './roster.js';
+import {insignia} from './insignia.js';
+import {roster,shipLabel} from './roster.js';
 import {battlePicker} from './battles.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
@@ -37,7 +38,7 @@ const minutes=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle,capture}){
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),savePng=$('savePng'),slider=$('seek'),play=$('pause');
-  const ships=$('roster'),list=roster(ships,follow,time=>clockText(linkTenths(time,w.end)));
+  const ships=$('roster'),list=roster(ships,follow,time=>clockText(linkTenths(time,w.end)),{pick,step});
   const battles=$('battles'),picker=battlePicker(battles,seed=>{play.focus();next(seed);});
   const dialogs=[guide,ships,battles],inDialog=()=>dialogs.find(d=>d.open);
   let free=false,paused=false,t=0,w,last=performance.now();
@@ -151,7 +152,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   $('ships').onclick=()=>{
     if(scrub||xr.session)return;
     pilot.clear();
-    list.open(w,t,free?pilot.ship:null);
+    list.open(w,t,free?pilot.ship:null,marks);
   };
   $('closeShips').onclick=()=>ships.close();
   function follow(u){
@@ -162,6 +163,15 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     const at=u.die<=t?Math.max(0,u.die-3):t<u.arrive?u.arrive:t>=u.depart?u.depart-3:t;
     if(at!==t){t=at;seek(t);}
     pilot.focus(u,true);
+    play.focus();
+  }
+  // Battle stats. The arrow keys move through the curve with it open. A
+  // click shows the moment, or takes the timeline's own jump to an event.
+  function step(time){selected=null;t=time;seek(t);list.update(t,free?pilot.ship:null);}
+  function pick(time,mark){
+    ships.close();
+    if(mark){jumpTo(mark);return;}
+    if(time!==t){selected=null;t=time;seek(t);}
     play.focus();
   }
   nextHit.onclick=()=>{

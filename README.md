@@ -22,6 +22,8 @@ Open **Battles** beside **Ships** to pick a featured battle by system and seed. 
 
 Open **Ships** to follow any ship in either fleet. Choose an active ship to orbit it, or a lost one to jump back three seconds before it broke apart. A paused battle stays paused. Try **Nadir → Cruiser 02** in [Cygnus IV at 1:46.2](https://h0bb3.github.io/armada/?seed=arcturus&t=106.2) and press **Play**. Drag to orbit, use the wheel or pinch to zoom, and choose **Director** to return.
 
+**Ships → Battle stats** charts how many ships or squadrons each fleet has left from start to finish, with black holes and lost flagships marked. Click or drag on the chart to go to that moment, or use the arrow keys to step through the battle with the chart open. The table below compares every class: what is active now and what is lost by the end.
+
 On a phone, tap a fleet name to switch lists. With a ship focused, use ↑ and ↓ to browse, ← and → to switch fleets, Home and End to jump to either end of the list, and Enter to follow. Escape closes the list without changing the view.
 
 Pause and open **?** to see how many ships and fighters each fleet has left. In [Cygnus IV at 0:39.4](https://h0bb3.github.io/armada/?seed=arcturus&t=39.4), both fleets have 174 units. Pavo has two more ships and Nadir has two more fighters.
@@ -116,6 +118,12 @@ Open [the local viewer](http://127.0.0.1:8765/). Browser checks use Python Playw
 
 ```sh
 python tools/check.py
+```
+
+The full run takes several minutes. `--only` runs named parts, so that several can run side by side:
+
+```sh
+python tools/check.py --only stats,ships
 ```
 
 To check when the director marks the targeted subsystem during ordinary playback, run the same 32 battles at 1440 × 900 and 390 × 844. The report in `review/hit-check.json` distinguishes a target outside the frame from one in view during a different shot. It checks the jump, the impact and 1.5 seconds later, then samples at 0.1-second intervals if needed to find a marker anywhere in the sequence. The browser checks in `tools/check.py` cover the **Meanwhile** label after a jump and the English interface with both Swedish and English browser settings.
