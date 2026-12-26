@@ -268,9 +268,10 @@ def codex(width, height, b, errors):
     tap = lambda q: p.locator(q).tap() if small else p.locator(q).click()
     p.goto(URL); p.wait_for_selector('#menu')
     p.evaluate("""()=>{const {state:g,R}=fleetGame;g.flag.level=3;g.xp=850;
-      const cruiser=R.give(g,'cruiser',6);cruiser.hurt=.5;R.place(g,cruiser.id,'front',1);
+      const cruiser=R.give(g,'cruiser',6);cruiser.hurt=.5;cruiser.fix=9;R.place(g,cruiser.id,'front',1);
       R.fit(g,R.give(g,'shield',4).id,g.front[1]);R.give(g,'shield',2);R.give(g,'cruiser',1);
       fleetGame.state=g}""")
+    assert p.locator('#go[aria-disabled=false]').text_content() == 'Attack'
     tap('#menu'); tap('#sheet .guide')
     p.wait_for_function("document.querySelectorAll('.codex .vessel[data-on]').length===7", timeout=60000)
     state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
@@ -339,7 +340,8 @@ def codex(width, height, b, errors):
         r = p.locator(q).bounding_box()
         p.touchscreen.tap(r['x']+r['width']/2, r['y']+r['height']*.25 if small else r['y']+r['height']*.75)
         p.wait_for_timeout(300)
-        assert p.locator('#sheet').is_hidden() and p.evaluate('!fleetGame.live && !document.querySelector("#yard").inert'), (width, q)
+        assert p.locator('#sheet').is_hidden() and p.locator('#jump').is_hidden(), (width, q)
+        assert p.evaluate('!fleetGame.live && !document.querySelector("#yard").inert'), (width, q)
     p.close()
 
 

@@ -396,7 +396,7 @@ test('no hull gives way before the hit lands, and a black hole bends it slowly',
 });
 test('the codex includes every class once, at the best level across fleets and hand',()=>{
   const g=R.fresh(),ship=R.give(g,'cruiser',6),mod=R.give(g,'armour',4);
-  g.flag.level=3;g.xp=2900;ship.hurt=.5;
+  g.flag.level=3;g.xp=2900;ship.hurt=.5;ship.fix=9;
   R.give(g,'cruiser',2);R.give(g,'armour',1);R.give(g,'shield',7);
   g.posts=[{flag:[],front:[{id:ship.id,modules:[mod.id]}],back:[],wings:[]},null];g.flagAt=0;g.post=1;
   const was=structuredClone(g),levels=collection(g);
