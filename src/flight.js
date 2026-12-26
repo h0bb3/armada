@@ -9,7 +9,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   const keys=new Set(),angles=new T.Euler(0,0,0,'YXZ'),pointers=new Map();
   const vel=vec(),intent=vec(),dir=vec(),slide=vec(),offset=vec();
   let speed=49,joy=-1,jx=0,jy=0,boost=false,gx=0,gy=0,gz=0,fast=false,moved=0,tap=null,pinch=0,middle=null;
-  let ship=null,range=0,arrive=1,start=vec(),turned=new T.Quaternion(),world;
+  let ship=null,range=0,arrive=1,start=vec(),turned=new T.Quaternion(),world,cut=false;
   const rising=new Map();
   const held=code=>keys.has(code)?1:0;
   // A drag that started under the director carries on in free flight.
@@ -21,7 +21,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   // Let go where the camera is, also halfway through the glide to a ship.
   function leave(){if(ship&&arrive<1)take();ship=null;}
   function take(){angles.setFromQuaternion(eye.quaternion,'YXZ');angles.z=0;ship=null;}
-  const live=u=>u.arrive<now&&now<Math.min(u.depart??Infinity,u.die+6);
+  const live=u=>u.arrive<=now&&now<Math.min(u.depart??Infinity,u.die+6);
   let now=0;
   // The ship under a point on the screen, or the one nearest to its middle.
   function find(x=0,y=0,wide=false){
@@ -40,14 +40,40 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     return best;
   }
   // Hold on to a ship: drag to orbit, wheel or pinch for distance.
-  function focus(u){
+  function focus(u,immediate=false){
     if(!u)return false;
-    release();ship=u;arrive=0;start.copy(eye.position).sub(u.pos);turned.copy(eye.quaternion);
-    const l=start.length()||1;
-    angles.set(clamp(-Math.asin(start.y/l),-1.2,1.2),Math.atan2(start.x,start.z),0);
-    range=clamp(l,u.length*.95+8,u.length*1.7+14);vel.setScalar(0);
+    release();ship=u;cut=immediate;arrive=cut?1:0;vel.setScalar(0);
+    if(!cut){
+      start.copy(eye.position).sub(u.pos);turned.copy(eye.quaternion);
+      const l=start.length()||1;
+      angles.set(clamp(-Math.asin(start.y/l),-1.2,1.2),Math.atan2(start.x,start.z),0);
+      range=clamp(l,u.length*.95+8,u.length*1.7+14);
+    }
     say('focus',u);
     return true;
+  }
+  // The list can jump across the battle. Frame the hull after stepWorld
+  // has put it at the new time, then leave orbit and zoom to the viewer.
+  function frameShip(){
+    const tan=Math.tan(eye.fov*Math.PI/360);
+    range=ship.length*Math.max(1.1,.72/(tan*Math.min(eye.aspect,1.35)));
+    let best=Infinity;
+    for(const lift of [.42,.95,-.55])for(const side of [1,-1]){
+      dir.set(.45,lift,side).normalize().applyQuaternion(ship.rot);
+      let cost=0;
+      for(const u of world.ships){
+        if(u===ship||!live(u))continue;
+        slide.subVectors(u.pos,ship.pos);
+        const depth=clamp(slide.dot(dir),0,range);
+        const space=slide.addScaledVector(dir,-depth).length()-u.length*.48-ship.length*.12;
+        if(space<0)cost-=space;
+      }
+      if(cost<best){
+        best=cost;
+        angles.set(-Math.asin(dir.y),Math.atan2(dir.x,dir.z),0);
+        if(!cost)return;
+      }
+    }
   }
   const look=(dx,dy,k)=>{angles.y-=dx*k;angles.x=clamp(angles.x-dy*k,-1.555,1.555);};
   const zoom=k=>{range=clamp(range*k,ship.length*.55+5,900);};
@@ -163,8 +189,9 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   }
   const aim=new T.Quaternion();
   function fly(dt){
-    aim.setFromEuler(angles);
     if(ship&&!live(ship))leave();
+    if(ship&&cut){frameShip();cut=false;}
+    aim.setFromEuler(angles);
     if(ship){
       offset.set(0,0,range).applyQuaternion(aim);
       if(arrive<1){

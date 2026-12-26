@@ -134,6 +134,50 @@ dl>div,dialog label{display:flex;align-items:center;justify-content:space-betwee
 dd{margin:0;text-align:right}
 dialog input{width:53%}
 @media(min-width:760px){dialog{max-width:720px}dl{display:grid;grid-template-columns:1fr 1fr;column-gap:38px}#remaining,#hits{width:calc(50% - 19px)}#hits .head{margin-top:-11px}}
+#roster{width:790px;max-width:94vw;max-height:min(86dvh,780px);padding:24px 26px 16px;overflow:hidden;font-variant-numeric:tabular-nums}
+#roster[open]{display:flex;flex-direction:column}
+.rosterHead,.fleetSwitch,#roster h3,.summary{display:flex;align-items:center}
+.rosterHead{gap:16px}
+.rosterHead time{font-size:.92rem;color:#bacbdf;font-kerning:none;text-align:left}
+#closeShips{margin:-6px -9px -6px auto}
+#rosterHint{margin:5px 0 18px;font-size:.90625rem}
+.fleets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;min-height:0}
+.fleets section{display:flex;flex-direction:column;min-height:0;min-width:0}
+.fleetSwitch{display:none}
+#roster h3,.fleetSwitch button{margin:0;gap:8px;color:var(--f);text-transform:uppercase;letter-spacing:.11em;font-size:.9375rem;font-weight:600}
+.fleets svg,.fleetSwitch svg{fill:var(--f);stroke:none;width:20px;height:20px}
+.summary{justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:.8125rem;color:#becde0;padding-block:8px 11px;border-bottom:1px solid var(--edge)}
+.summary span:first-child{color:white}
+.fleets ol{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#b4d7ff50 transparent;list-style:none;padding:0;margin:0 0 0 -8px}
+.fleets li{border-bottom:1px solid #d5e7ff12}
+.fleets button{display:grid;grid-template-columns:28px 1fr auto;border:0;width:100%;height:auto;min-height:46px;padding:4px 8px;gap:0 10px;border-radius:10px;text-align:left;white-space:normal}
+.fleets button:focus-visible{outline-offset:-2px}
+.fleets [aria-current]{background:color-mix(in srgb,var(--f) 17%,transparent)}
+#roster .fleets li svg{width:28px;height:16px}
+.fleets small{grid-column:2/-1;color:#ffca91;font-size:.78125rem}
+.fleets small:empty{display:none}
+.status{display:flex;align-items:center;gap:7px;white-space:nowrap;margin-left:auto;font-size:.8125rem;color:#c1d3e2}
+.status::before{content:"";width:6px;height:6px;border-radius:50%;background:#83dfbd}
+.fleets .lost{color:#aab8ca}
+.lost svg{opacity:.52}
+.lost .status{color:#ffb36b}
+.lost .status::before{width:9px;height:8px;border-radius:0;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%)}
+@media(max-width:759px){
+  #roster{max-width:min(94vw,440px);max-height:90dvh;padding:18px 16px 12px}
+  #rosterHint{font-size:.84375rem;margin-bottom:12px}
+  .fleets{grid-template-columns:minmax(0,1fr)}
+  #roster h3,.fleets section:not(.chosen){display:none}
+  .fleetSwitch{display:flex;padding:3px;border-radius:50px;border:1px solid var(--edge);background:#04091675}
+  .fleetSwitch button{flex:1;font-size:.8125rem;letter-spacing:.06em;height:38px;padding-inline:4px}
+  .fleetSwitch [aria-pressed=true]{background:color-mix(in srgb,var(--f) 17%,transparent);border-color:color-mix(in srgb,var(--f) 53%,transparent)}
+  .summary{padding-block:12px}
+}
+@media(max-height:520px){
+  #roster{max-height:96dvh;padding-block:12px 6px}
+  #roster h2{font-size:1.25rem}
+  #rosterHint{margin:2px 0 8px}
+  .summary{padding-block:5px}
+}
 :root{--flight-base:calc(178px + env(safe-area-inset-bottom))}
 #stick,.rise{position:absolute;bottom:var(--flight-base);pointer-events:auto;touch-action:none}
 #stick{width:104px;height:104px;border:1px solid #fff6;background:#10253766;border-radius:50%;left:18px;display:grid;place-items:center}
@@ -162,6 +206,8 @@ dialog input{width:53%}
   #duration::before{content:"/"}
   #hits ol button{font-size:.8125rem;column-gap:8px}
 }
+@media(max-width:470px){#sound span{display:none}#sound{padding-inline:8px}#ships{font-size:.8125rem;gap:6px}}
+@media(max-width:390px){.tools:has(#xr:not([hidden])) #ships svg{display:none}}
 @media(max-width:360px){
   .scrub{gap:3px}
   #pause{margin-left:-13px;padding:0}
@@ -172,7 +218,7 @@ dialog input{width:53%}
 }
 @media(orientation:portrait){
   /* Clear the 106px control stack and the hint's 12px entrance motion. */
-  #touch:not([hidden])+#toast{bottom:max(34%,calc(var(--flight-base) + 130px))}
+  #touch:not([hidden])+#toast:not(.following){bottom:max(34%,calc(var(--flight-base) + 130px))}
 }
 @media(max-width:375px){#modes:has(#previous:not([hidden])) .switch svg{display:none}#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
 @media(max-height:520px) and (orientation:landscape){
@@ -183,6 +229,7 @@ dialog input{width:53%}
   #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
 }
 #return{position:fixed;top:17%;left:50%;transform:translateX(-50%);background:rgba(6,13,22,.84);z-index:2;cursor:pointer}
+#toast.following{bottom:auto;top:max(11%,calc(76px + env(safe-area-inset-top)))}
 #return i{display:block;color:#a7d6ef;font-size:1.32rem;font-style:normal;line-height:1}
 #victory{position:fixed;inset:auto 0 25%;text-align:center;pointer-events:none;color:#f5f8ff;text-shadow:0 2px 9px #040812,0 0 35px #061124;opacity:0;transform:translateY(12px);transition:opacity 1.15s,transform 1.8s}
 #victory.show{opacity:1;transform:none}
@@ -208,6 +255,7 @@ dialog input{width:53%}
   <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
   <div class="tools">
     <button id="xr" hidden>VR</button>
+    <button id="ships" class="pill" data-icon="ships" aria-haspopup="dialog" aria-controls="roster"><span>Ships</span></button>
     <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
     <button id="help" data-icon="help" aria-label="Controls and audio"></button>
     <button id="full" data-icon="full" aria-label="Fullscreen"></button>
@@ -247,6 +295,16 @@ dialog input{width:53%}
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <aside id="toast" role="status"></aside>
+<dialog id="roster" aria-labelledby="rosterTitle" aria-describedby="rosterHint">
+  <div class="rosterHead">
+    <h2 id="rosterTitle">Ships</h2>
+    <time></time>
+    <button id="closeShips" aria-label="Close" data-icon="close"></button>
+  </div>
+  <p id="rosterHint">Follow a ship or jump to its last 3 seconds.</p>
+  <div class="fleetSwitch" role="group" aria-label="Choose fleet"></div>
+  <div class="fleets"></div>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
 <h2 id="guideTitle">Controls and audio</h2>
@@ -266,5 +324,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=8d63569d00d8"></script>
+<script type="module" src="./armada.js?v=0499aed2c441"></script>
 </body></html>

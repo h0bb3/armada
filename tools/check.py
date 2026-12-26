@@ -572,6 +572,105 @@ def check_fleet_counts(browser,url,errors):
                 assert p.locator('#clock').text_content()==clock
         p.close()
 
+def check_ships(browser,url,errors):
+    """Follow a ship, rewind a loss and watch it change status in the open list."""
+    for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
+        touch=width<600
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?bench&seed=arcturus&t=106.2',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        ships=p.get_by_role('button',name='Ships',exact=True)
+        dialog=p.get_by_role('dialog',name='Ships',exact=True)
+        pause=p.locator('#pause')
+        fixed=p.locator('footer').bounding_box()
+        press(ships)
+        assert dialog.is_visible()
+        p.screenshot(path=f'review/ships-{width}.png')
+        for side in (0,1):
+            fleet=p.locator(f'#fleet{side}')
+            name,ships_left,fighters,bombers,rows=p.evaluate("""side=>{
+              const {t}=armada.stats,f=armada.world.fleets[side],live=u=>u.die>t;
+              const groups=new Set(f.wings.filter(live).map(u=>u.row));
+              const bombers=[...groups].filter(r=>r.members[0].bomber).length;
+              return [f.name,f.ships.filter(live).length,groups.size-bombers,bombers,
+                f.ships.map(u=>[u.rank,live(u)?null:u.die,
+                  live(u)&&Object.values(u.systems||{}).some(s=>s.down<=t)])];
+            }""",side)
+            if touch:press(dialog.get_by_role('button',name=name,exact=True))
+            assert fleet.is_visible() and fleet.get_attribute('aria-label')==name
+            assert fleet.locator('.summary span').all_text_contents()==[
+                f'{ships_left} / {len(rows)} ships',f'{fighters} fighter · {bombers} bomber squadrons']
+            names=fleet.locator('li button').evaluate_all("bs=>bs.map(b=>b.getAttribute('aria-label'))")
+            assert len(set(names))==len(names)==len(rows)
+            for label,(rank,loss,down) in zip(names,rows):
+                assert name in label and ['','Destroyer','Cruiser','Battleship','Flagship'][rank] in label
+                tenth=round(loss*10) if loss else 0
+                state=f'Lost {tenth//600}:{tenth//10%60:02}.{tenth%10}' if loss else 'Active'
+                assert state in label and ('offline' in label)==down, label
+            assert dialog.evaluate('d=>d.scrollWidth<=d.clientWidth')
+            assert fleet.locator('ol').evaluate('l=>l.scrollWidth<=l.clientWidth && l.scrollHeight>l.clientHeight')
+        nadir=p.locator('#fleet1 li button')
+        nadir.first.focus()
+        p.keyboard.press('End')
+        assert nadir.last.evaluate('b=>document.activeElement===b && b.closest("ol").scrollTop>0')
+        p.keyboard.press('Home')
+        p.keyboard.press('ArrowLeft')
+        p.keyboard.press('ArrowDown')
+        assert p.locator('#fleet0 li button').nth(1).evaluate('b=>document.activeElement===b')
+        p.keyboard.press('n')
+        p.keyboard.press('Escape')
+        assert dialog.is_hidden() and ships.evaluate('b=>document.activeElement===b')
+        assert stats(p)['seed']=='arcturus' and stats(p)['mode']!='free'
+        press(ships)
+        if touch:press(dialog.get_by_role('button',name='Nadir'))
+        press(nadir.first)
+        def following(index,t):
+            p.wait_for_function("""([i,t])=>{
+              const a=armada,u=a.world.fleets[1].ships[i],v=u.pos.clone().project(a.eye);
+              return a.stats.mode==='free' && a.stats.paused && a.stats.t===t && a.ui.pilot.ship===u &&
+                Math.abs(v.x)+Math.abs(v.y)<.001 && v.z<1;
+            }""",arg=[index,t])
+            assert dialog.is_hidden() and pause.evaluate('b=>document.activeElement===b')
+            assert p.locator('footer').bounding_box()==fixed
+        following(0,106.2)
+        assert 'Following Nadir' in p.locator('#toast').text_content()
+        press(ships)
+        assert nadir.first.get_attribute('aria-current')=='true'
+        press(dialog.get_by_role('button',name='Close'))
+        following_ship=p.evaluate('armada.ui.pilot.ship===armada.world.fleets[1].ships[0]')
+        assert following_ship
+        press(ships)
+        loss=p.evaluate('armada.world.fleets[1].ships[4].die')
+        assert 'Lost 0:36.4' in nadir.nth(4).text_content()
+        if touch:press(nadir.nth(4))
+        else:nadir.nth(4).press('Enter')
+        following(4,loss-3)
+        press(pause)
+        press(ships)
+        nadir.nth(4).focus()
+        assert 'Active' in nadir.nth(4).text_content()
+        p.wait_for_function('t=>armada.stats.t>=t',arg=loss)
+        assert nadir.nth(4).evaluate('b=>document.activeElement===b && b.textContent.includes("Lost 0:36.4")')
+        assert p.evaluate('armada.ui.pilot.ship===armada.world.fleets[1].ships[4] && !armada.stats.paused')
+        p.keyboard.press('Escape')
+        press(p.locator('#director'))
+        p.wait_for_function("armada.stats.mode!=='free' && !armada.ui.pilot.ship")
+        # A ship can be alive yet still be in hyperspace.
+        press(pause)
+        for moment,expr in [(0,'u.arrive'),(167,'u.depart-3')]:
+            p.locator('#seek').evaluate('''(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}''',moment)
+            p.wait_for_function('t=>armada.stats.t===t',arg=moment)
+            press(ships)
+            press(p.locator('#fleet0 li button').first)
+            p.wait_for_function("""()=>{const u=armada.world.fleets[0].ships[0];
+                return armada.ui.pilot.ship===u && armada.stats.t==="""+expr+"}")
+        press(ships)
+        p.evaluate("armada.next('kepler')")
+        assert dialog.is_hidden() and p.evaluate('!armada.ui.pilot.ship')
+        press(ships)
+        assert p.locator('#roster li').count()==p.evaluate('armada.world.ships.length')
+        p.close()
+
 def check_next_hit(browser,url,errors):
     for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
         touch=width<600
@@ -966,6 +1065,7 @@ def main():
         check_return(browser,args.url,errors)
         check_history(browser,args.url,errors)
         check_fleet_counts(browser,args.url,errors)
+        check_ships(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
         check_hit_list(browser,args.url,errors)
         check_hit_note(browser,args.url,errors)
