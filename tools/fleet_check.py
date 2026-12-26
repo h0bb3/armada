@@ -6,7 +6,7 @@ from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time as now_
 import sys
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/fleet/'
@@ -1401,7 +1401,13 @@ def taps(width, height, b, errors, calm=False):
     hit = (lambda *q: p.touchscreen.tap(*q)) if small else (lambda *q: p.mouse.click(*q))
     def tap(q): hit(*at(q))
     # The second one is a click of its own to the page, sent gap ms after the first.
-    def twice(q, gap): x = at(q); hit(*x); p.wait_for_timeout(gap); hit(*x); p.wait_for_timeout(500)
+    # A panel on its way in is waited for: under load it was measured below the screen.
+    def twice(q, gap): p.evaluate("Promise.all([...document.querySelectorAll('#sheet .panel,#result .panel')].flatMap(e=>e.getAnimations()).filter(a=>a.effect.getTiming().iterations<9).map(a=>a.finished.catch(()=>{})))"); x, y = at(q); t0 = now_(); [press(x, y, t0+d) for d in (0, gap/1000)]; p.wait_for_timeout(500)
+    # Each tap says itself when it was made, so that a busy computer changes nothing.
+    cdp = p.context.new_cdp_session(p)
+    def press(x, y, t):
+        if small: cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': 1}], 'timestamp': t}); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.02})
+        else: [cdp.send('Input.dispatchMouseEvent', {'type': k, 'x': x, 'y': y, 'button': 'left', 'clickCount': 1, 'timestamp': t+d}) for k, d in (('mousePressed', 0), ('mouseReleased', .02))]
     def go(n): tap(f'#pages [data-p="{n}"]'); p.wait_for_timeout(60); p.wait_for_function("!document.querySelector('#fleet').matches('.sliding')"); p.wait_for_timeout(120)
     page = lambda: p.evaluate('fleetGame.page'); idle = lambda: p.evaluate("!fleetGame.live&&document.querySelector('#jump').hidden&&document.querySelector('#result').hidden")
     def ready(n=3, *around):
@@ -1412,7 +1418,7 @@ def taps(width, height, b, errors, calm=False):
         ready(); tap('#map .hex.elite.open'); p.wait_for_timeout(100); go(0); assert page() == 0 and game('g.map.aim') is not None, 'the deck does not forget the target'
         go(2); assert page() == 2 and text('#go') == 'Attack', text('#go')
         go(0); twice('#build .next', gap); assert idle() and page() == 1, ('To the map', gap, page())
-        go(2); tap('#menu'); p.wait_for_timeout(200); p.locator('#sheet .again').scroll_into_view_if_needed(); tap('#sheet .again'); p.wait_for_timeout(200); twice('#sheet .keep', gap); assert idle() and page() == 2 and p.locator('#sheet').is_hidden(), ('Keep my fleet', gap)
+        go(2); tap('#menu'); p.wait_for_timeout(200); p.locator('#sheet .again').scroll_into_view_if_needed(); tap('#sheet .again'); p.wait_for_timeout(200); twice('#sheet .keep', gap); assert idle() and page() == 2 and p.locator('#sheet').is_hidden(), ('Keep my fleet', gap, idle(), page(), p.locator('#sheet').is_hidden(), p.locator('#sheet').inner_text()[:80])
         # One level for each price, also in the view of a ship and of a module.
         p.evaluate("()=>{const g=fleetGame.state,c=fleetGame.R.give(g,'ion',1);g.scrap=999;fleetGame.state=g}"); build(p); one = game("g.hand[0]"); tap(f'#build .tile .card[data-id="{one}"]'); p.wait_for_selector('#sheet .acts .up'); p.wait_for_timeout(750)
         was = game(f'R.card(g,{one}).level'); twice('#sheet .acts .up', gap if gap < 300 else 200); assert game(f'R.card(g,{one}).level') == was+1, ('one level', gap); tap('#sheet .x'); p.wait_for_timeout(750)
@@ -1430,13 +1436,19 @@ def taps(width, height, b, errors, calm=False):
         p.evaluate(MAP, [3, ['fight'], True, 2, 2]); p.wait_for_timeout(300); tap(f'#map [data-i="{game("g.map.raids[0].to")}"]'); p.wait_for_timeout(200); assert 'Fly here' in text('#map .next'), text('#map .next'); twice('#map .next', gap); assert game('g.map.raids.length') == 1 and not game('g.map.aim'), ('Fly here', gap)
     # The cards keep their places while the page is open.
     p.evaluate("()=>{const g=fleetGame.state;for(let k=0;k<4;k++)fleetGame.R.give(g,'destroyer',1);g.scrap=999;fleetGame.state=g}"); build(p); order = lambda: p.locator('#build .tile .card').evaluate_all('l=>l.map(b=>b.dataset.id)'); was = order(); last = p.locator('#build .raise').last; last.scroll_into_view_if_needed(); n = last.get_attribute('data-id'); tap(f'#build .raise[data-id="{n}"]'); p.wait_for_timeout(500); assert order() == was
+    # Two ships right after one another are meant, and so is leaving at once.
+    a, c = was[-2:]; p.locator('#build .raise').last.scroll_into_view_if_needed(); had = game(f'[R.card(g,{a}).level,R.card(g,{c}).level]'); x, y = at(f'#build .raise[data-id="{a}"]'), at(f'#build .raise[data-id="{c}"]'); hit(*x); p.wait_for_timeout(60); hit(*y); p.wait_for_timeout(60); hit(*at('#build .next')); p.wait_for_timeout(500)
+    assert game(f'[R.card(g,{a}).level,R.card(g,{c}).level]') == [n+1 for n in had] and page() == 1, 'what is meant is not held back'
     # Many modules: the row goes along with the finger, not the page.
     p.evaluate("()=>{const g=fleetGame.state;for(let k=0;k<9;k++)fleetGame.R.give(g,'ion',1);fleetGame.state=g}"); build(p); p.screenshot(path=f'review/fleet-taps-{tag}-many.png')
     if small:
-        cdp = p.context.new_cdp_session(p); x, y = at('#build .lying'); send = lambda kind, *q: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': q[0], 'y': q[1], 'id': 1}] if q else []})
+        x, y = at('#build .lying'); send = lambda kind, *q: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': q[0], 'y': q[1], 'id': 1}] if q else []})
         send('touchStart', x+60, y)
         for k in range(1, 11): send('touchMove', x+60-14*k, y); p.wait_for_timeout(16)
         send('touchEnd'); p.wait_for_timeout(500); assert page() == 0 and p.evaluate("document.querySelector('#build .lying').scrollLeft") > 60
+        # The one that is chosen stays in sight, and the row still follows when the screen is turned.
+        x = p.evaluate("(e=>{e.scrollLeft=9999;return e.scrollLeft})(document.querySelector('#build .lying'))"); q = p.locator('#build [data-loose]').last.bounding_box(); hit(q['x']+q['width']/2, q['y']+q['height']/2); p.wait_for_timeout(200); assert p.evaluate("document.querySelector('#build .lying').scrollLeft") == x and p.locator('#build .lying .held').count() == 1
+        p.set_viewport_size({'width': 1300, 'height': 390}); p.wait_for_timeout(200); wide = p.evaluate("(e=>e.matches('.rolls')===(e.scrollWidth>e.clientWidth+2))(document.querySelector('#build .lying'))"); p.set_viewport_size({'width': 390, 'height': 844}); p.wait_for_timeout(200); assert wide and p.locator('#build .lying.rolls').count() == 1; p.set_viewport_size({'width': width, 'height': height})
     else: assert not p.evaluate(HIDDEN, '#build [data-loose]'), 'every module can be reached with a mouse'
     p.close()
     # A new module is new after a reload as well, and one that was fitted stays.

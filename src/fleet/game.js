@@ -775,8 +775,11 @@ root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},tru
 let fitting=null,lie=[];
 const buildFace=(c,slots=0)=>cardFace(c.kind,c.level,{id:c.id,slots,isNew:fresh.has(c.id),mods:modsOf(c),pinned:!!c.id&&c.id===g.pin});
 const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
+// A row of modules that is wider than the screen follows the finger. Any other
+// one leaves the stroke to the page.
+function rolls(){const l=$('#build .lying');l?.classList.toggle('rolls',l.scrollWidth>l.clientWidth+2);}
 function drawBuild(){
-  const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0;
+  const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0,x=el.querySelector('.lying')?.scrollLeft??0;
   if(fitting&&!R.loose(g).includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden)lie=[];
@@ -784,9 +787,9 @@ function drawBuild(){
   el.hidden=false;el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
-  {const l=el.querySelector('.lying');l?.classList.toggle('rolls',l.scrollWidth>l.clientWidth+2);}
+  rolls();{const l=el.querySelector('.lying');if(l)l.scrollLeft=x;}
   el.querySelector('.scroll').scrollTop=y;
-  const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{if(performance.now()>quiet&&!dragged)f(b,e);};};
+  const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
   on('.next',(b,e)=>{if(e.detail)once(e,700,true);turn(raided()?2:1);});
   on('.menu',()=>{shut();draw();openMenu();});
@@ -798,14 +801,14 @@ function drawBuild(){
     if(e.detail)once(e,650,true);openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});
   });
   // One more tap on the same price is one more level, but not at once.
-  on('.tile .raise',b=>{
+  on('.tile .raise',(b,e,it)=>{
     const id=+b.dataset.id,c=id?R.card(g,id):{kind:'flagship',level:g.flag.level},t=id?c:g.flag,p=R.price(g,t);
     if(g.scrap<p)return short(b,p);
-    wary();g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');rebuilt();
+    wary(it);g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');rebuilt();
     const now=$(`#build .raise[data-id="${id}"]`);(now.disabled?tileOf(id):now).focus({preventScroll:true});pop(tileOf(id));pop($('#build .purse'));
     if(refitted(c.kind,t.level))toast(`${cards[c.kind].name} refitted: new plating and lights.`);
   });
-  on('.star',b=>{const p=R.starPrice(g);if(!R.buyStar(g))return short(b,p);wary();sound('power');rebuilt();pop($('#build .most'));toast(`You command ${R.command(g)} now.`);$('#build .star.star')?.focus({preventScroll:true});});
+  on('.star',(b,e,it)=>{const p=R.starPrice(g);if(!R.buyStar(g))return short(b,p);wary(it);sound('power');rebuilt();pop($('#build .most'));toast(`You command ${R.command(g)} now.`);$('#build .star.star')?.focus({preventScroll:true});});
 }
 const short=(b,p)=>{pop($('#build .purse'));refuse(b,`You need ${p-g.scrap} more scrap. Every battle pays some.`);};
 // Something was bought or fitted. The board behind this page follows when it is seen.
@@ -1155,12 +1158,12 @@ function openShip(row,i,back){
   for(const m of mods){
     const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${edit?better(m):''}</span></div>${edit?upButton(m.kind,m.level):''}</div>`);
     press(r,()=>openModule(m,{back:here}));
-    if(edit)r.querySelector('.up').onclick=e=>raise(e.currentTarget,m,here);
+    if(edit)r.querySelector('.up').onclick=e=>{if(!tooSoon(e))raise(e.currentTarget,m,here);};
     list.append(r);
   }
   const spare=c?.lent?0:R.free(g,seat);
   if(spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
-  {const up=el.querySelector('.acts .up');if(up)up.onclick=e=>raise(e.currentTarget,c??g.flag,here);}
+  {const up=el.querySelector('.acts .up');if(up)up.onclick=e=>{if(!tooSoon(e))raise(e.currentTarget,c??g.flag,here);};}
   // Whatever else can be done with it is done where the deck is built.
   if(!edit&&pages()&&!c?.lent){
     const id=c?.id??0,b=make(`<button class="toDeck">${icon('loadouts')}Upgrade it in your deck</button>`);list.append(b);
@@ -1203,7 +1206,7 @@ function openModule(card,{foe=false,back,reference=false}={}){
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   if(mine){
     const here=()=>openModule(card,{back}),up=el.querySelector('.acts .up');
-    up.onclick=()=>{if(performance.now()<quiet)return;const p=R.price(g,card);if(g.scrap<p){pop(purse());return refuse(up,`You need ${p-g.scrap} more scrap. Every battle pays some.`);}
+    up.onclick=e=>{if(tooSoon(e))return;const p=R.price(g,card);if(g.scrap<p){pop(purse());return refuse(up,`You need ${p-g.scrap} more scrap. Every battle pays some.`);}
       wary();R.upgrade(g,card);g.seen.upgrade=true;sound('power');save();here();pop($('#sheet h2'));};
   }
   picked=null;showPick();mark();opened();$('#yard').inert=true;
@@ -1271,7 +1274,7 @@ function boosts(list,u){
 }
 function raise(button,c,back){
   const kind=c.kind??'flagship';
-  if(done(kind,c.level)||performance.now()<quiet)return;
+  if(done(kind,c.level))return;
   const cost=upgradeCost(kind,c.level);
   if(g.scrap<cost){pop(purse());return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
   wary();g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');save();back();
@@ -1288,8 +1291,11 @@ function inspectFoe(at){
 }
 
 // The second tap of a double tap must not buy one more.
-let quiet=0;
-const wary=()=>{quiet=performance.now()+350;};
+// On the page of the deck only the button that was just used waits.
+let quiet=0,quietAt=null;
+const wary=(it=null)=>{quiet=performance.now()+350;quietAt=it;};
+// By when the finger was there: a slow phone hands over the second tap late.
+const tooSoon=e=>e.timeStamp<quiet;
 const refitted=(kind,level)=>cards[kind].type==='ship'&&refits.includes(level);
 // ---- the codex ------------------------------------------------------------
 function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true});}
@@ -2035,8 +2041,8 @@ async function gifts(){
   const pass=el.querySelector('.pass');
   if(pass){pass.disabled=true;setTimeout(()=>{pass.disabled=false;},450);pass.onclick=e=>{if(el.querySelector('.taken'))return;if(e.detail)once(e,650,true);R.pass(g);sound('power');next();onto();};}
   const other=el.querySelector('.redraw');
-  if(other)other.onclick=()=>{
-    if(performance.now()<quiet)return;wary();
+  if(other)other.onclick=e=>{
+    if(tooSoon(e))return;wary();
     const p=R.redrawPrice(g);if(el.querySelector('.taken'))return;if(!R.redraw(g))return refuse(other,`You need ${p-g.scrap} more scrap.`);
     save();sound('place');gifts();el.querySelector('.redraw').focus({preventScroll:true});
   };
@@ -2134,7 +2140,7 @@ let wide=innerWidth;
 addEventListener('resize',()=>{
   // The screen was turned: what lay under the finger is somewhere else now.
   if(wide!==innerWidth){wide=innerWidth;letGo?.();}
-  turner.finish();tell();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
+  turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden)save();else welcome();});
 claim();
 welcome();
