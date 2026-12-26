@@ -25,6 +25,7 @@
   <div class="brand"><svg viewBox="0 0 44 38" fill="currentColor"><path d="M22 0 1 36 15 28 22 9 29 28 43 36Z"/><path d="M22 16 17.5 28 22 25.3 26.5 28Z"/></svg>ARMADA</div>
   <div class="tools">
     <button id="xr" hidden>VR</button>
+    <button id="ships" class="pill" data-icon="ships" aria-haspopup="dialog" aria-controls="roster"><span>Ships</span></button>
     <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
     <button id="help" data-icon="help" aria-label="Controls and audio"></button>
     <button id="full" data-icon="full" aria-label="Fullscreen"></button>
@@ -64,6 +65,16 @@
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
 <aside id="toast" role="status"></aside>
+<dialog id="roster" aria-labelledby="rosterTitle" aria-describedby="rosterHint">
+  <div class="rosterHead">
+    <h2 id="rosterTitle">Ships</h2>
+    <time></time>
+    <button id="closeShips" aria-label="Close" data-icon="close"></button>
+  </div>
+  <p id="rosterHint">Follow a ship or jump to its last 3 seconds.</p>
+  <div class="fleetSwitch" role="group" aria-label="Choose fleet"></div>
+  <div class="fleets"></div>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
 <h2 id="guideTitle">Controls and audio</h2>

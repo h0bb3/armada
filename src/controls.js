@@ -1,6 +1,7 @@
 import {clamp,vec,finale,smoothstep} from './world.js';
 import {battleLink,linkTenths} from './links.js';
 import {battleMarkers,placeMarkers,zones} from './timeline.js';
+import {insignia,roster,shipLabel} from './roster.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
 import {integrity} from './tactics.js';
@@ -11,6 +12,7 @@ const paths={
   full:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
   reduce:'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 0 1 6 0c0 2-3 2.4-3 4.5 M12 17v.1',
+  ships:'M12 2 8 11l4-2 4 2z M5 11 1 21l4-2 4 2z M19 11l-4 10 4-2 4 2z',
   close:'M6 6l12 12M6 18 18 6',
   camera:'M4 6h10q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 10l6-3v10l-6-3',
   flight:'M12 2 2 21l10-5 10 5Z M12 16V9',
@@ -32,6 +34,8 @@ const minutes=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
 export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle}){
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),slider=$('seek'),play=$('pause');
+  const ships=$('roster'),list=roster(ships,follow,time=>clockText(linkTenths(time,w.end)));
+  const inDialog=()=>guide.open||ships.open;
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   let marks=[],selected,startedFrom,returnFocus;
@@ -49,11 +53,12 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   // Opening the guide or switching browser tabs temporarily blurs the
   // player. Only navigating to another control changes the return point.
   document.addEventListener('focusin',e=>{
-    if(e.target===canvas||guide.contains(e.target))return;
+    if(e.target===canvas||e.target.closest('dialog'))return;
     returnFocus=null;
     if(e.target!==startedFrom)startedFrom=null;
   });
-  function toast(msg,ms=2400){
+  function toast(msg,ms=2400,following=false){
+    $('toast').classList.toggle('following',following);
     clearTimeout(timer);$('toast').textContent=msg;$('toast').classList.add('show');
     timer=setTimeout(()=>$('toast').classList.remove('show'),ms);
   }
@@ -134,15 +139,33 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   }
   $('help').onclick=explain;
   $('close').onclick=()=>guide.close();
+  $('ships').onclick=()=>{
+    if(scrub||xr.session)return;
+    pilot.clear();
+    list.open(w,t,free?pilot.ship:null);
+  };
+  $('closeShips').onclick=()=>ships.close();
+  function follow(u){
+    ships.close();
+    selected=null;
+    // Survivors are also listed during the opening and the final jump.
+    // Land where the chosen hull is visible and preserve pause/play.
+    const at=u.die<=t?Math.max(0,u.die-3):t<u.arrive?u.arrive:t>=u.depart?u.depart-3:t;
+    if(at!==t){t=at;seek(t);}
+    pilot.focus(u,true);
+    play.focus();
+  }
   nextHit.onclick=()=>{
     const m=upcomingHit();
     if(paused&&m)jumpTo(m);
   };
-  guide.addEventListener('click',e=>{
-    const b=guide.getBoundingClientRect();
-    if(e.target===guide&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))guide.close();
-  });
-  guide.onclose=wake;
+  for(const dialog of [guide,ships]){
+    dialog.addEventListener('click',e=>{
+      const b=dialog.getBoundingClientRect();
+      if(e.target===dialog&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))dialog.close();
+    });
+    dialog.onclose=wake;
+  }
   $('full').hidden=!document.fullscreenEnabled;
   $('full').onclick=async()=>{
     try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
@@ -266,6 +289,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       pilot.take();
       if(explain)toast(touch?'Drag to look · Left stick to fly · Double-tap a ship to follow':
         'Drag to look · WASD to fly · F follows a ship',3400);
+    }else{
+      pilot.leave();
+      $('toast').classList.remove('show');
     }
   }
   $('director').onclick=()=>change(false);$('free').onclick=()=>change(true);
@@ -273,7 +299,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const pilot=flight({eye,canvas,joystick:$('stick'),rise:[[$('up'),1],[$('down'),-1]],isFree:()=>free,release:()=>change(true,false),
     actions:{director:()=>change(false),swap:()=>change(!free),next:()=>next(),pause:()=>toggle()},
     say:(what,x)=>what==='speed'?toast('Speed '+x,900):
-      toast('Following: '+x.f.name+' · '+ranks[x.rank]+(touch?'':' · Drag to orbit, wheel to zoom'),2600)});
+      toast('Following '+x.f.name+' · '+shipLabel(x)+(touch?'':' · Drag to orbit, wheel to zoom'),2600,true)});
   // Pointer activation must not leave the previous action bound to Space.
   // Keep normal button keyboard activation after explicit Tab navigation.
   document.addEventListener('click',e=>{
@@ -281,8 +307,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(e.detail>0&&button&&button===document.activeElement)button.blur();
   });
   window.addEventListener('keydown',e=>{
-    if(guide.open){
-      if(e.key==='Escape'||e.code==='Escape'){e.preventDefault();guide.close();}
+    if(inDialog()){
+      if(e.key==='Escape'||e.code==='Escape'){e.preventDefault();(ships.open?ships:guide).close();}
       return;
     }
     if(e.metaKey||e.altKey||e.ctrlKey)return;
@@ -344,9 +370,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       await renderer.xr.setSession(session);
     }catch(error){if(session)session.end().catch(()=>{});toast('VR unavailable');console.warn(error);}
   };
-  function track(dt,immersive){
+  function track(dt,immersive,time){
+    t=time;
     if(immersive){xr.track(dt,t);return false;}
-    pilot.time(t);if(!guide.open)pilot.pad(dt);
+    pilot.time(t);if(!inDialog())pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
     pilot.fly(dt);
     if(pilot.ship){home.hidden=true;return false;}
@@ -367,7 +394,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   function annotate(mode,pilot){
     // Keep a single leader line clear of the controls. Explicitly hiding
     // the interface also hides annotations during a clean screening.
-    if(free||xr.session||last===-Infinity||guide.open){intel.toggleAttribute('hidden',true);return;}
+    if(free||xr.session||last===-Infinity||inDialog()){intel.toggleAttribute('hidden',true);return;}
     let u,caption,from,to;
     // Only a jump or its shared link can displace another shot's label.
     // Once the result has been visible for 1.5s, let a new escort shot take over.
@@ -420,11 +447,12 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       back.setAttribute('width',Math.ceil(Math.max(unit.getComputedTextLength(),action.getComputedTextLength()))+14);
     }
   }
-  function update(time,stopped,now,mode,pilot){
+  function update(time,stopped,now,mode,escort){
     t=time;
     if(guide.open)showHitOption();
-    annotate(mode,pilot);
-    if(!stopped&&!guide.open&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
+    if(ships.open)list.update(t,free?pilot.ship:null);
+    annotate(mode,escort);
+    if(!stopped&&!inDialog()&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
        (startedFrom||!document.querySelector('#hud :focus-visible')))hideControls();
     if(!scrub){
       slider.value=String(t);fill(t);
@@ -469,6 +497,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     previous.hidden=!past;
     // What it says about a paused battle is about the one that is gone.
     if(!$('pausedInfo').hidden)guide.close();
+    if(ships.open)ships.close();
     w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     $('duration').textContent=minutes(Math.floor(w.end));
     listMarkers();
@@ -481,9 +510,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     document.title=w.name+' · Armada';
     for(const f of w.fleets){
       const el=$(f.side?'two':'one');
-      const emblem=f.family===2?'M10 0 13 9 10 20 7 9Z M4 4 6 10 4 16 2 10Z M16 4 18 10 16 16 14 10Z':f.family?'M1 1 10 6 19 1 16 11 10 18 4 11 3 7 10 12 16 7 10 9Z':'M10 1 20 16 10 11 0 16Z M6 16 10 14 14 16 10 19Z';
       el.style.setProperty('--f',f.light);
-      el.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+emblem+'"/></svg>'+f.name+'<b></b>';
+      el.innerHTML=insignia(f)+'<b></b>';
     }
     pilot.battle(world);xr.battle(world);
     if(!xr.session)change(false);

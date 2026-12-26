@@ -18,6 +18,10 @@ Use the link beside the system name to replay the same battle from the start. To
 
 To return to the battle you just left, use the button beside **Next battle**, press **P** or go back in the browser. It opens paused where you left it, ready to share.
 
+Open **Ships** to follow any ship in either fleet. Choose an active ship to orbit it, or a lost one to jump back three seconds before it broke apart. A paused battle stays paused. Try **Nadir → Cruiser 02** in [Cygnus IV at 1:46.2](https://h0bb3.github.io/armada/?seed=arcturus&t=106.2) and press **Play**. Drag to orbit, use the wheel or pinch to zoom, and choose **Director** to return.
+
+On a phone, tap a fleet name to switch lists. With a ship focused, use ↑ and ↓ to browse, ← and → to switch fleets, Home and End to jump to either end of the list, and Enter to follow. Escape closes the list without changing the view.
+
 Pause and open **?** to see how many ships and fighters each fleet has left. In [Cygnus IV at 0:39.4](https://h0bb3.github.io/armada/?seed=arcturus&t=39.4), both fleets have 174 units. Pavo has two more ships and Nadir has two more fighters.
 
 To find a strike on a ship’s systems, pause in Director mode, open **?** and choose **Next hit** beside the crosshair. The battle stays paused one second before impact. Try the first jump in [Kepler](https://h0bb3.github.io/armada/?seed=kepler&t=0) to see the shield generator. Open **?** again to skip to the next strike. The list below the button shows every marked strike in the battle, so you can also go back to one you have seen. A link shared at a jump also continues to the following strike when you choose **Next hit**.
