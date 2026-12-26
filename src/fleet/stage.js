@@ -158,7 +158,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   // When a ship is out of sight. It comes in for all to see and then fades. At
   // the end of the battle every cloak goes off.
   for(const u of w.ships)if(u.unit.cloaks)u.veils=u.unit.cloaks.map(c=>({from:c.from?time(c.from):u.arrive+.6,until:Math.min(time(Math.min(c.until,record.t)),u.die)}));
-  for(const u of w.fighters)if(u.unit.cloaks)u.veils=u.unit.cloaks.map(c=>({from:c.from?time(c.from):u.arrive+1.2,until:Math.min(time(Math.min(c.until,record.t)),u.die)}));
+  for(const u of w.fighters)if(u.unit.cloaks)u.veils=u.unit.cloaks.map(c=>({from:c.from?time(c.from):u.arrive+1.2,until:Math.min(time(Math.min(c.until,record.t)),u.die)})).filter(v=>v.from<v.until);
   w.welds=record.welds.map(e=>({from:e.from.ship,to:e.to.ship,t:time(e.t),until:time(e.until)}));
   w.marks=record.marks.map(m=>({...m,t:time(m.t)}));
   return w;

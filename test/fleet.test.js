@@ -672,7 +672,7 @@ test('the picture hides a cloaked wing and lets go of a flare for every shot tha
   for(let i=0;i<6;i++){
     const r=fight(winged(['fighters','decoys'],['bombers','cloak','busters']),versus('flak'),{log:true,rng:dice(i)}),w=stage(r);
     for(const u of w.fighters){
-      if(u.unit.kind==='bombers'){assert.ok(u.veils.length);for(const v of u.veils)assert.ok(v.until<=u.die&&v.from>=u.arrive);}else assert.ok(!u.veils);
+      if(u.unit.kind==='bombers'){assert.ok(u.veils.length||u.die<u.arrive+4);for(const v of u.veils)assert.ok(v.until<=u.die&&v.from>=u.arrive&&v.from<v.until);}else assert.ok(!u.veils);
     }
     assert.ok(w.flares.length);for(const e of w.flares){assert.ok(e.miss.length()>1);assert.equal(e.target.unit.kind,'fighters');assert.ok(e.source.decoy);}
   }
