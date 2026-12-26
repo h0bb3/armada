@@ -419,7 +419,14 @@ def report(width, height, b, errors):
         track.evaluate("e=>e.addEventListener('input',()=>e.dataset.moved='yes')")
         p.touchscreen.tap(x, y)
         assert look(p)['ship'] is not None and not track.get_attribute('data-moved')
-        p.wait_for_timeout(700); p.touchscreen.tap(x, y)
+        # A busy frame can deliver a second touch only after the guard expires.
+        assert track.evaluate("""async (e,[x,y])=>{
+          const point=new Touch({identifier:1,target:e,clientX:x,clientY:y});
+          const queued=new TouchEvent('touchstart',{changedTouches:[point],bubbles:true,cancelable:true});
+          await new Promise(resolve=>setTimeout(resolve,700));
+          return !e.dispatchEvent(queued);
+        }""", [x, y]), 'the time of the touch determines whether it is a repeat'
+        p.touchscreen.tap(x, y)
         assert track.get_attribute('data-moved'), 'a deliberate seek still works'
         tap(p.locator('#done')); p.wait_for_selector('#result details[open]')
     # Losing the canvas while reading the result leaves the same report without replay actions.

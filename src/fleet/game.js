@@ -698,9 +698,11 @@ function fitted(c,row,i,had){
 }
 // When a button moves or a sheet closes, the next tap can land on something else.
 let tapped={until:0};
-const once=(e,ms=450)=>{tapped={x:e.clientX,y:e.clientY,until:performance.now()+ms};};
+// A replay frame may delay delivery. Compare when the taps happened.
+const tapTime=e=>live?e.timeStamp:performance.now();
+const once=(e,ms=450)=>{tapped={x:e.clientX,y:e.clientY,until:tapTime(e)+ms};};
 function skipRepeat(e){
-  if(performance.now()>=tapped.until)return;
+  if(tapTime(e)>=tapped.until)return;
   const point=e.changedTouches?.[0]??e;
   // A different choice (including Enter on another row) ends the double tap.
   if(Math.hypot(point.clientX-tapped.x,point.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
