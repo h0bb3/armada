@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050a18">
 <title>Armada Fleet</title>
-<meta name="description" content="Build a fleet from cards. Send it into battle. Win more cards.">
+<meta name="description" content="A deck of ships. Each battle deals a new hand. Win ships, lose ships, take the map.">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Armada Fleet">
@@ -248,62 +248,57 @@ footer{flex:none;padding:2px 12px 10px}
 @media(max-height:690px){.seat.full .offer{justify-content:flex-end}.seat.full .hp{visibility:hidden}.own.linked .mods{opacity:0}.own .links{z-index:auto}.own .links>svg{z-index:3}.own .links span{z-index:5}.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
-#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}
-/* Saved positions, in the same bar as Undo. Leave room for advice on the phone. */
-#fleet #loadouts{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:6px;min-width:38px;height:32px;padding:0 8px;color:#c2d6f6;font-weight:650;border-radius:10px}
-#loadouts::after{content:"";position:absolute;inset:-5px -2px}#loadouts .i{font-size:19px;color:var(--me)}
-@media(max-width:499px){#title:not(:empty)~#loadouts span{display:none}}
+#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}@media(max-width:420px){#deck .bar:has(#undo:not([hidden])) #redraw span{display:none}#deck .bar:has(#undo:not([hidden])):has(#redraw:not([hidden])) :is(#pack span,#command em){display:none}}
+/* The deck and a new draw, in the same bar as Undo. Leave room for advice on the phone. */
+#fleet .tool{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:5px;min-width:40px;height:32px;padding:0 9px;color:#dcebff;font-weight:700;font-size:14px;border-radius:10px;background:#1b2f57}
+#fleet .tool[hidden]{display:none}
+.tool::after{content:"";position:absolute;inset:-6px -3px}.tool .i{font-size:18px;color:var(--me)}
 /* In the 300px hand column the advice needs the full width above the buttons. */
 @media(orientation:landscape) and (max-height:500px){
-#deck.hasLoadouts .bar{position:relative;justify-content:flex-end}
-#deck.hasLoadouts #title{position:absolute;bottom:calc(100% + 12px);left:14px;right:14px}}
-#sheet.loadouts{pointer-events:auto;background:#020617a6}
-.loadouts .panel{max-width:480px;max-height:calc(100% - max(16px,env(safe-area-inset-top)));padding:18px 14px calc(14px + env(safe-area-inset-bottom));background:#0d1935}
-.loadouts .x{height:44px;width:44px}
-.loadouts h2{display:flex;align-items:center;gap:12px;margin-left:4px}
-.loadouts h2 small{font-size:14px;color:var(--me);font-weight:600}
-.loadouts p{margin:4px 0 16px 4px;font-size:14px}
-.loadouts .slot{display:grid;align-items:center;grid-template-columns:32px minmax(0,1fr) 76px;column-gap:10px;margin-top:8px;padding:12px;background:#172848;border:1px solid #86c6f42b;border-radius:15px}
-.loadouts .number{display:grid;place-items:center;height:32px;border-radius:10px;background:#86c6f422;color:#b6dcff;font-variant-numeric:tabular-nums}
-.loadouts .slot:has(.unused){background:#0b152d;border-style:dashed;border-color:#86c6f455}
-.loadouts .unused,.loadouts .slot:has(.unused) .number{color:var(--soft)}
-.loadouts .summary>*{display:block;line-height:20px}
-.loadouts .summary small{font-size:13px;color:#c2d0ea}
-.loadouts .summary em{font-size:12px;color:var(--gold);font-style:normal}
-.loadouts .summary>*>span{display:flex;gap:4px;white-space:nowrap}
-.loadouts .summary span span{overflow:hidden;text-overflow:ellipsis}
-@media(max-width:379px){.loadouts .slot{column-gap:6px;padding:12px 9px}.loadouts .summary b{font-size:14px}}
-#fleet .loadouts .primary{height:44px;font-weight:750;border-radius:12px;background:var(--me);color:#061330}
-#fleet .loadouts [data-act=save]{background:#223b63;color:#c5e5ff}
-.loadouts .current{display:flex;align-items:center;justify-content:center;color:var(--good);gap:3px;font-size:14px;font-weight:650}
-.loadouts .missing{color:var(--soft);text-align:center;font-size:13px}
-.loadouts .manage{grid-column:1/-1;margin:7px 0 -7px;display:flex;align-items:center;gap:8px;border-top:1px solid #86c6f426;padding-top:2px}
-#fleet .loadouts .manage button{font-size:14px;font-weight:650;min-width:76px;height:42px;padding:0 9px;border-radius:10px;color:#bfd6f9}
-#fleet .loadouts [data-act=clear],#fleet .loadouts .manage .confirm{color:#ffb3a6}
-.loadouts .manage strong{margin-right:auto;font-size:13px}
-.formation{margin-right:auto;display:grid;gap:3px}
-.formation span{display:flex;gap:4px;justify-content:center}
-.formation i{width:7px;height:5px;border-radius:2px;background:#405578}
-.formation .set{background:#a6d8ff}.formation span:last-child :nth-child(2){background:var(--gold)}
-@media(hover:hover){#fleet #loadouts:hover,#fleet .loadouts .manage button:hover{background:#86c6f41a}#fleet .loadouts .primary:hover{filter:brightness(1.12)}}
-@media(min-width:660px){#sheet.loadouts{align-items:center}.loadouts .panel{max-width:660px;border-radius:20px;padding:16px}
-.loadouts .slot{grid-template-columns:32px minmax(0,1fr) auto 76px;padding:9px 12px}
-.loadouts .primary,.loadouts .current,.loadouts .missing{grid-column:4;grid-row:1}
-.loadouts .manage{grid-column:3;grid-row:1;margin:0;padding:0;border:0;gap:4px}
-.loadouts .formation{margin-right:8px}.loadouts .manage strong{max-width:76px}}
-#mend{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;height:54px;padding:0 15px!important;border-radius:16px!important;background:#1f7a52!important;font-weight:800!important;font-size:15px!important;line-height:19px}#mend[hidden]{display:none}
-#mend span,#mend b{display:flex;align-items:center;gap:4px}#mend.poor{background:#2a3553!important;color:#a9b6d2!important}
-.hp i{font-style:normal;color:#ffb066}.seat .worn{position:absolute;left:5px;top:4px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:#3a1c0cf0;color:#ffb066;border:1.5px solid #ffb066}
-.card .new.worn{background:#ffb066;color:#2b0f02}
-.seat.mended{animation:fit .8s}
+#deck.hasTools .bar{position:relative;justify-content:flex-end}
+#deck.hasTools #title{position:absolute;bottom:calc(100% + 12px);left:14px;right:14px}}
+@media(hover:hover){#fleet .tool:hover{background:#27427a}}
+#auto{flex:none;height:54px;padding:0 20px!important;border-radius:16px!important;background:#24365f!important;font-weight:700!important;font-size:17px!important}#auto[hidden]{display:none}
+/* What is on board, on the card itself. */
+.aboard{position:absolute;right:4px;bottom:31px;display:flex;gap:2px}.aboard s,.with s{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#060d1fe0;border:1px solid #8fb3e6;color:#dcebff;font-size:14px;text-decoration:none}
+.aboard .r2,.with .r2{border-color:#a689f5;color:#dccfff}.aboard .r3,.with .r3{border-color:var(--gold);color:var(--gold)}
+.card .new.lent{background:#a9b6d2;color:#0b1530}.card .pinned{position:absolute;left:4px;top:30px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#2b1a02;font-size:14px}
+#hand .card.can{border-color:#fff!important;box-shadow:0 0 0 2px #86c6f4}
+.withs{position:relative;display:block;height:48px;padding:2px 4px 0;background:#101b38}.with{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}.with:nth-last-child(n+3),.with:nth-last-child(n+3)~.with{font-size:11px;line-height:15px;gap:3px}.with:nth-last-child(n+3) s,.with:nth-last-child(n+3)~.with s{width:14px;height:14px;font-size:10px}
+.card.big:has(.withs){height:264px}.card.big:has(.withs) .pic{bottom:155px}
+.with:only-child{margin-top:0}
+.other{display:flex;flex-wrap:wrap;justify-content:center;gap:0 9px;grid-column:1}
+#fleet .pass{display:inline-flex;align-items:center;gap:8px;min-height:46px;margin:12px 0 0;padding:0 17px;border-radius:14px;background:#24365f;font-size:16px;font-weight:700}.pass b{display:flex;align-items:center;gap:3px;color:var(--gold)}#fleet .other .redraw{margin:12px 0 0}
+/* The whole deck, a new draw and the ships that fell. */
+#sheet.pack{pointer-events:auto;background:#020617a6}
+.pack .panel{display:flex;flex-direction:column;max-width:560px;max-height:calc(100% - max(24px,env(safe-area-inset-top)));padding:0 0 calc(12px + env(safe-area-inset-bottom));overflow:hidden;background:#0d1935}
+.pack .top{display:flex;align-items:center;gap:10px;padding:10px 60px 10px 16px;border-bottom:1px solid #ffffff1c}.pack h2{margin:0}.pack .top span{color:var(--soft)}
+#fleet .pack .x{position:absolute;right:8px;top:7px;width:44px;height:44px}
+.pack .pages{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px 8px}
+.pack h3{display:flex;align-items:baseline;gap:8px;margin:15px 0 0;font-size:16px;color:#dbe6fb}.pack h3 b{color:var(--me)}.pack .pages p{margin:2px 0 0;font-size:14px;color:var(--soft)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin-top:8px}.tiles .card{width:100%;touch-action:pan-y!important}.tiles .name{font-size:12px;letter-spacing:-.1px;padding-inline:5px}#yard:not([hidden])~#result.losses{background:#02050fd9}@media(max-height:660px) and (orientation:portrait){.gifts .ahead{margin-top:10px;padding-top:8px}#fleet .gifts .ahead button{min-height:82px}.gifts .panel{padding-block:6px!important}}
+.redrawing .panel{padding:16px 14px calc(14px + env(safe-area-inset-bottom));overflow-y:auto}.redrawing p{margin:6px 44px 6px 0;color:#c3d0ea}
+.redrawing .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.redrawing .card:disabled{opacity:.45}.redrawing .card.out{border-color:#fff!important}.redrawing .card.out>:not(.back){opacity:.3}
+.redrawing .back{position:absolute;inset:0;display:grid;place-items:center;font-size:42px;color:#fff}
+.redrawing .ends{margin-top:14px}#fleet .redrawing .next:disabled{background:#24365f!important;color:#a9b6d2!important;box-shadow:none!important;opacity:1}
+#fleet .deals small .i{width:1em;height:1em;color:var(--gold)}.losses .next .i{color:inherit}.losses .panel{max-width:460px;display:flex;flex-direction:column;overflow:hidden!important}.losses .panel>*{flex:none}.losses .fallen{flex:0 1 auto!important;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}#result.losses .ends{position:static}.shop .shelf{align-items:start}.where-on{font-size:12px;line-height:14px;min-height:14px;color:#a9b6d2;max-width:96px}
+@media(orientation:landscape) and (max-height:500px){.losses .panel{max-width:760px}.losses .fallen{grid-template-columns:1fr 1fr}.losses .panel>p{margin:2px 0!important}.gifts .ahead{grid-area:1/2/3/3!important;align-self:start;margin-top:14px!important}.gifts .other{grid-area:2/2/4/3;align-self:end;padding-left:14px}#fleet .gifts .other button{margin-top:6px;min-height:44px}.card.big:has(.withs){height:246px}.card.big:has(.withs) .pic{bottom:155px}}
+@media(max-width:400px){#fleet .other button{font-size:14.5px;padding:0 11px;gap:6px}.other .redraw em{display:none}}.losses .gain{margin:8px 0}
+.fallen{display:grid;gap:8px;text-align:left}.fallen>div{display:grid;grid-template-columns:96px 1fr;grid-template-rows:1fr 1fr;gap:6px 10px;padding:8px;border-radius:14px;background:#13234a}.fallen .card{grid-row:1/3;display:flex}
+#fleet .fallen button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;font-weight:700;font-size:16px;background:#24365f}.fallen button b{display:flex;align-items:center;gap:3px}#fleet .fallen .rebuild{background:#1f7a52}#fleet .fallen .rebuild.poor{background:#2a3553;color:#a9b6d2}
+.losses .short{color:#ffd9a0;font-size:14px}.losses .next.poor{background:#2a3553!important;color:#a9b6d2!important}
+#fleet .pinit{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;margin-top:10px;padding:4px 12px;text-align:left;border-radius:12px;background:#16264d}.pinit span{display:flex;flex-direction:column}.pinit small{color:var(--soft);font-size:13px}.pinit .i{font-size:20px;color:var(--gold)}.pinit.on{box-shadow:inset 0 0 0 1.5px var(--gold)}
+#fleet .mod>em{flex:none;display:flex;align-items:center;gap:3px;font-style:normal;font-weight:700;color:var(--gold)}
+#fleet a{color:inherit;text-decoration:none}.menu .line small{display:block;font-size:13px;color:var(--soft);font-weight:400}
+#fleet .acts a.old{flex:1;display:grid;place-items:center;min-height:48px;border-radius:12px;background:#24365f;font-weight:700}
+.choice .held{display:flex;justify-content:center;gap:4px;margin-top:8px;padding:5px 4px;border-radius:13px;background:#0b1530b8}.choice .held span{position:relative;flex:0 1 58px;min-width:0}.choice .held .vessel{display:block;width:100%;height:44px}.choice .held .lv{position:absolute;right:2px;bottom:0;margin:0}
+.plan .state{font-size:14px!important}.plan .ships{color:#c3d0ea}
 .links{--medic:#a8ffd0}.medic{color:#a8ffd0}.offer .medic{color:#a8ffd0}.panel .boost.medic .i,.work.team span.medic .i,.work.team span.medic b{color:#a8ffd0}
 .aim{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:4;padding:0 7px;border-radius:10px;background:#0f5a38f2;color:#d9ffe9;font-size:13px;font-weight:800;line-height:18px;white-space:nowrap;animation:in .25s;pointer-events:none;box-shadow:0 0 12px #6fe3a5a0}
 [data-seat=wings]>.aim{top:auto;bottom:0}@container (min-height:67px){[data-seat=wings]>.aim{bottom:15px}}
 .aim.bad{background:#7a2316f2;color:#ffe1d8;box-shadow:0 0 12px #ff8a70a0}
 .rival{display:flex;align-items:center;gap:8px;font-size:15px;margin:5px 0!important}.rival .i{font-size:20px}.rival span{flex:1;min-width:0;color:var(--ink)}.rival em{font-style:normal;font-weight:800;white-space:nowrap}.rival.good .i,.rival.good em{color:var(--good)}.rival.bad .i,.rival.bad em{color:#ff9d8f}
 .weak{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0!important}.weak span{color:var(--soft);font-size:14px}.weak i{display:flex;align-items:center;gap:4px;font-style:normal;font-weight:700;font-size:14px;padding:3px 8px;border-radius:9px;background:#0f5a3899;color:#d9ffe9}
-.hurtbox{display:flex;align-items:center;gap:10px;margin:10px 0 2px;padding:8px 8px 8px 12px;border-radius:12px;background:#3a1c0c}.hurtbox div{flex:1;display:flex;flex-direction:column}.hurtbox div b{color:#ffb066;font-size:16px}.hurtbox div span{font-size:13px;color:#f1d5c2}
-.fix{display:flex;align-items:center;gap:6px;height:44px;padding:0 14px!important;border-radius:12px!important;background:#1f7a52!important;font-weight:700!important}.fix b{display:flex;align-items:center;gap:3px}.fix.poor{background:#2a3553!important;color:#a9b6d2!important}
 .home{margin:12px 0 2px}.home small{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}.home>div{display:flex;justify-content:center;gap:7px}.home span{flex:0 1 96px;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:12px;color:#c8d5ee}.home .vessel{width:100%;height:64px;margin-bottom:3px}.home span b{color:#ffb066;font-size:13px}.home .more{justify-content:center;flex:none;font-size:17px;font-weight:800}
 .home p{font-size:15px;margin-top:6px!important}.home p .i,.eased .i{vertical-align:-.2em;margin:0 3px}.home p b{color:var(--gold)}
 #title.warned{color:#ffb39f;font-weight:600}
@@ -565,7 +560,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .plan>div{flex:1;min-width:0}.plan h2{margin:0;font-size:25px;line-height:1.1;color:color-mix(in srgb,var(--hue) 70%,#fff)}.plan p{margin:7px 0 0;display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;font-size:15px}.plan p b{display:flex;align-items:center;gap:4px}.plan .good{color:var(--good)}
 #fleet .plan .menu{background:#0b1530c9;flex:none;width:44px;height:44px;padding:0}
 .plan .chief{gap:8px;color:#ffb3a6;flex-wrap:nowrap}.chief .i{width:19px;height:19px;flex:none}.chief b{white-space:nowrap}.chief .bar{flex:0 1 150px;min-width:50px;height:9px;border-radius:5px;background:#ffffff2b;overflow:hidden}.chief .bar i{display:block;height:100%;border-radius:5px;background:#ff6d5c;transition:width .8s .3s cubic-bezier(.2,.7,.2,1)}.chief em{font-style:normal;font-weight:700}
-.plan .state{min-height:34px}#fleet .mendnow{display:flex;align-items:center;gap:5px;padding:4px 12px;min-height:34px;border-radius:17px;background:#5a3410;border:1px solid #ffb066;color:#ffe0c0;font-weight:700;font-size:14px}
+.plan .state{min-height:34px}
 .field{mask:linear-gradient(#0000,#000 9px,#000 calc(100% - 12px),#0000);flex:1;min-height:0;container-type:size;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none}.field::-webkit-scrollbar{display:none}
 .cells{--w:max(var(--least,56px),min(128px,calc((100cqw - 12px)/var(--across)),calc((100cqh - 14px)/var(--down)/1.155)));--h:calc(var(--w)*1.155);position:relative;width:calc(var(--w)*var(--across));height:calc(var(--h)*var(--down));margin:7px auto;top:max(0px,calc((100cqh - 14px - var(--h)*var(--down))/2))}
 #fleet .hex{position:absolute;left:calc(var(--w)*var(--x));top:calc(var(--h)*var(--y));width:var(--w);height:var(--h);padding:0;z-index:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;text-shadow:0 1px 4px #000;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
@@ -583,11 +578,10 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .token u{position:absolute;right:0;bottom:4px;min-width:20px;height:20px;border-radius:10px;background:#24365f;border:1.5px solid #9cc4ff;color:#fff;font-size:12px;font-weight:800;line-height:17px;text-align:center;text-decoration:none}.token.now u{background:#fff;color:#0b1530}
 .hex.ours .yield{margin-top:calc(var(--w)*.5)}.hex.ours>.i{position:absolute;top:13%}
 #map footer{display:block;height:auto;max-width:460px;width:100%;margin:0 auto;padding:8px 14px calc(12px + env(safe-area-inset-bottom))}
-.choice{min-height:148px;font-size:15px;display:flex;flex-direction:column;justify-content:flex-end}.choice.many{min-height:170px}.choice p,.after p{display:flex;align-items:flex-start;gap:7px;margin:5px 0 0;color:#d5e0f6;text-align:left;line-height:1.3}.choice p .i,.after p .i{margin-top:.13em;flex:none}.choice p span,.after p span{flex:1}
+.choice{min-height:148px;font-size:15px;display:flex;flex-direction:column;justify-content:flex-end}.choice p,.after p{display:flex;align-items:flex-start;gap:7px;margin:5px 0 0;color:#d5e0f6;text-align:left;line-height:1.3}.choice p .i,.after p .i{margin-top:.13em;flex:none}.choice p span,.after p span{flex:1}
 .plus,.after .plus{color:#a5f0c0!important}.minus,.after .minus{color:#ff9d8f!important}
 .after{display:grid;gap:2px;margin:10px auto;width:max-content;max-width:100%;font-size:16px}
 .ask{display:flex;align-items:center;gap:12px}.ask>.i{width:30px;height:30px;margin:7px;color:#c3d0ea}.ask>.warn{color:#ff8a78}.ask>.vessel{width:46px;height:46px;flex:none;margin:-1px}.ask div{flex:1;min-width:0}.ask b{display:block;font-size:18px;line-height:1.2}.ask span{display:block;margin-top:2px;color:#c3d0ea;line-height:1.3}.ask .chance{display:block;margin:1px 0 0;font-size:16px;font-weight:700}
-.from{display:flex;gap:7px;margin-top:7px}#fleet .from button{flex:1;min-width:0;height:44px;padding:0 4px;border-radius:12px;background:#16244a;border:2px solid #0000;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:5px}#fleet .from button[aria-pressed=true]{border-color:#6fb0ff;background:#10305f}.from .vessel{width:24px;height:24px}.from small{font-size:15px}.from small[data-mood=low]{color:#ff9a8b}.from small[data-mood=mid]{color:#ffd479}.from small[data-mood=high]{color:var(--good)}
 .both{display:flex;gap:9px;margin-top:11px}#map .both .next{flex:1.5;width:auto;margin:0}.both .next small{font-size:14px;font-weight:600;margin-left:5px;opacity:.8}
 #fleet .both button:not(.next){flex:1;height:54px;border-radius:16px;background:#24365f;font-size:16px;font-weight:700;padding:0 8px}#fleet .both u{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:7px;padding:0 6px;border-radius:11px;background:var(--gold);color:#2b1a02;font-size:14px;text-decoration:none}
 /* ---- pages side by side ---- */
@@ -598,23 +592,17 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #pages i{width:8px;height:8px;border-radius:50%;background:#8fa3c8;transition:background .2s,box-shadow .2s}#fleet #pages [aria-current]{color:#fff}#pages [aria-current] i{background:#fff;box-shadow:0 0 0 3px #6fb0ff8c}
 #fleet #pages .hint{border-radius:12px;clip-path:inset(-20px -20px 0)}#pages.locked button:not([aria-current]){opacity:.35}
 @media(hover:hover){#fleet #pages button:hover{color:#fff}}
-#pages .near::after{content:"";position:absolute;inset:0 3px 3px;border-radius:12px;background:#6fb0ff59;box-shadow:inset 0 0 0 2px #dff2ff;z-index:-1}
-.carrying #pages button:not([data-p="0"]):not([aria-current]){color:#dff2ff}
 .paged #yard,.paged #map{padding-bottom:calc(34px + env(safe-area-inset-bottom))}.paged #yard footer,#fleet.paged #map footer{padding-bottom:3px}.paged #toast{bottom:252px}
 #board,#deck,#yard header,#yard footer,#hand:not(:has(.card)),#fleet #board button,#fleet #yard :is(header,footer,.bar) button{touch-action:none}#map{touch-action:pan-y}
 #berths{flex:62;min-height:0;display:flex;flex-direction:column;position:relative}#berths .zone.own{flex:1}
-#berths .peek{position:absolute;inset:0;pointer-events:none}
 .sliding #berths{overflow-x:clip}.sliding #yard{transition:none}.sliding #map{animation:none}
 /* The shade of the yard is as wide as the screen, so it stays where it is while the yard moves. */
 .sliding #yard::before{content:none}.sliding #backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(#0408178c,#04081773 40%,#040817a6 75%)}
 /* A ship that came loose under the finger. */
 #fleet .lifted{z-index:5}.lifted .vessel{scale:1.16;filter:drop-shadow(0 9px 9px #000c);transition:scale .12s}.lifted :is(.mods,.hp,.lv,.price){opacity:.35}
-.edge{position:absolute;top:6px;bottom:6px;width:24px;z-index:6;display:grid;place-items:center;writing-mode:vertical-rl;pointer-events:none;border-radius:12px;background:#16315fe6;box-shadow:inset 0 0 0 1.5px #86c6f499;color:#dff2ff;font-size:13px;font-weight:800;animation:in .15s}
-.edge.left{left:3px;rotate:180deg}.edge.right{right:3px}.edge.near{background:linear-gradient(#3f86e0,#3f86e0) 0 100%/100% 100% no-repeat #16315fe6;color:#fff;animation:fill .42s linear}@keyframes fill{from{background-size:100% 0}}
 .carrying .own label{opacity:0}
-#fleet .hop{margin-top:8px}#fleet .hop button{flex:1;background:#1c3f74;box-shadow:inset 0 0 0 1.5px #6fb0ff80}
 @container(max-height:480px){.cells:is([style*='--down:7'],[style*='--down:6'],[style*='--down:5']) .hex>b:not(.chance){font-size:11.500px}.cells:is([style*='--down:7'],[style*='--down:6'],[style*='--down:5']) .hex .chance{font-size:18px}}
-@media(max-height:690px){.choice{min-height:133px}.choice.many{min-height:164px}.plan h2{font-size:21px}#fleet .plan{padding-top:calc(8px + env(safe-area-inset-top))}.plan p{margin-top:3px}}
+@media(max-height:690px){.choice{min-height:133px}.plan h2{font-size:21px}#fleet .plan{padding-top:calc(8px + env(safe-area-inset-top))}.plan p{margin-top:3px}}
 @media(orientation:landscape) and (max-height:520px){#map:not([hidden]){display:grid;grid-template:auto 1fr/1fr 340px;grid-template-areas:"f h" "f p"}#map .field{grid-area:f;height:100%}#fleet .plan{grid-area:h}#map footer{grid-area:p;align-self:end}.plan h2{font-size:20px}}
 /* A small phone on its side: the cards and both buttons without scrolling. */
 @media(orientation:landscape) and (max-height:380px){.gifts h1{font-size:21px!important;line-height:1}.gifts .cmdline{margin-top:4px!important;line-height:1.2!important}#fleet .gifts .redraw{margin-top:5px;min-height:44px}.gifts .panel{padding-top:5px!important;padding-bottom:5px!important}}
@@ -625,12 +613,11 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 /* A low screen: the names take their room from the enemy, whose ships carry fewer numbers. */
 @media(max-height:690px) and (orientation:portrait){#pages{--tall:28px}.paged #yard,.paged #map{padding-bottom:calc(28px + env(safe-area-inset-bottom))}.paged #yard footer{padding:0 12px 2px}.paged .zone.foe{flex:36}}
 @media(min-height:800px){.paged .cells{--least:54px}}
-@media(max-height:690px){.paged #toast{bottom:226px}#fleet.paged .choice{min-height:120px}}
-@media(prefers-reduced-motion:reduce){#fleet .edge.near{animation-duration:.42s!important}}
+@media(max-height:690px){.paged #toast{bottom:226px}#fleet.paged .choice{min-height:125px}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=d03109b9f6"></script>
+<script type="module" src="./fleet.js?v=188e0f2ba1"></script>
 </body>
 </html>
