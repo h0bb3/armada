@@ -1034,6 +1034,19 @@ def shop(width, height, b, errors):
     shelves(([], [0, 2, 3, 4]), ([], [5, 6, 7, 8]))
     assert p.locator('.shop .buy:focus').get_attribute('data-i') == '6'
     p.keyboard.press('Escape')
+    # Spending 10 makes the six preceding upgrades too dear. The focused card
+    # moves up to the first row, which was partly behind the sticky header.
+    p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();g.scrap=40;g.cards[0].level=3;
+      for(let i=0;i<5;i++)R.give(g,'destroyer',3);R.give(g,'ion');
+      for(let i=0;i<24;i++)R.give(g,'shield',5);fleetGame.state=g}""")
+    tap('#purse'); tap('.shop .raise')
+    p.get_by_role('button', name='Upgrade Ion cannon to level 2 for 10 scrap').focus()
+    p.evaluate("document.querySelector('.shop .panel').scrollTop=document.querySelector('.shop .shelf:last-child .buy').offsetTop-30")
+    p.keyboard.press('Enter')
+    assert own('scrap') == 30
+    assert p.locator('.shop .shelf:last-child .buy:first-child:focus').evaluate("""b=>b.dataset.i==='7'&&
+      b.getBoundingClientRect().top>=document.querySelector('.shop .top').getBoundingClientRect().bottom""")
+    p.keyboard.press('Escape')
     p.evaluate("""()=>{const g=fleetGame.R.fresh(),add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=45;g.scrap=1108;g.seen={map:7,brain:1,cloak:1,upgrade:1,repair:1};
       g.front=[{id:add('cruiser',6),modules:[add('shield',5)]},{id:add('destroyer',5),modules:[]},null,null];g.back=[{id:add('battleship',9),modules:[]},null,null];g.wings=[null,null];
       add('shield',5);add('rail',7);add('rail',7);add('cruiser',8);add('medic',6);add('medic',6);fleetGame.state=g;fleetGame.sail()}""")

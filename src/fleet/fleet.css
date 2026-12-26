@@ -396,6 +396,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #coach.under{transform:translate(-50%,0)}#coach.under::after{bottom:auto;top:-6px}
 #sheet.shop{pointer-events:auto;background:#0408178c}.shop .panel{display:flex;flex-direction:column;max-height:calc(100% - 60px);overflow-y:auto;overscroll-behavior:contain;padding-top:0}
 .shop .top{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;margin:0 -16px;padding:10px 8px 8px 16px;background:#0d1935}.shop .top h2{margin:0 auto 0 0}.shop .top .x{position:static!important}.shop .top .back{margin-left:-10px}.shop .top .round{width:44px;height:44px}
+/* Leave room for the sticky header (62px) and the keyboard focus outline. */
+.shop[data-view=raise] .buy{scroll-margin-block:66px 4px}
 .shop .deals{margin-top:4px}.shop .deals span{flex:1;min-width:0}.shop .deals .cmd{color:var(--me)}.shop .deals .go{width:20px;height:20px;color:var(--soft)}.shop .due{display:flex!important;align-items:center;gap:4px;white-space:nowrap}.shop .deals .due{font-size:18px;color:var(--gold)}.shop .due .i{width:1em;height:1em;color:var(--gold)}.shop .due.poor{color:#a9b6d2!important}
 .shop h3{margin:12px 0 0;font-size:15px;color:#c3d0ea}.shop .shelf{margin:8px 0;justify-content:flex-start;gap:10px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));justify-items:center}#fleet .shop .shelf .held .card{box-shadow:0 0 0 2px #fff,0 0 18px #86c6f4}
 .shop .mod div b small{font-weight:400;font-size:13px;color:#b5c4e0;margin-left:7px}.shop .sum{display:flex;align-items:center;gap:6px;margin-top:3px}.shop .sum .lv{position:static;margin:0;background:#1a2a50}.shop .mod .up{min-width:84px}.shop .none{padding:16px 0}
