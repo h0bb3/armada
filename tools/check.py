@@ -497,6 +497,7 @@ def check_battles(browser,url,errors):
             press(opener)
             assert dialog.is_visible() and p.locator('#featured button').first.evaluate('b=>b===document.activeElement')
         def started():
+            dialog.wait_for(state='hidden')
             p.evaluate('armada.frame(0)')
             data=stats(p)
             assert dialog.is_hidden() and not data['paused'] and data['mode']!='free'
@@ -536,8 +537,13 @@ def check_battles(browser,url,errors):
         opened()
         glass=p.locator('#featured button').filter(has_text='4-0005')
         assert glass.locator('.pair').inner_text().split()==['Glass','vs','Kinetic']
+        glass.evaluate("""button=>button.addEventListener('click',()=>requestAnimationFrame(()=>{
+            const box=document.querySelector('#launching');
+            window.feedback=[armada.world.seed,box.offsetHeight>0,box.textContent];
+        }),{once:true})""")
         press(glass)
         assert started()=='4-0005' and p.locator('#sector').inner_text()=='Nysa Veil'
+        assert p.evaluate('window.feedback')==['arcturus',True,'Launching Nysa Veil…']
         opened()
         press(dialog.get_by_role('button',name='Kinetic vs Glass'))
         seed=started()
@@ -1098,6 +1104,9 @@ def main():
         scrub="""t=>{const bar=document.querySelector('#seek');bar.value=t;bar.dispatchEvent(new Event('input'))}"""
         end=p.evaluate('armada.world.end')
         assert float(p.locator('#seek').get_attribute('max'))==end
+        # A visitor typing during the finale can finish in the next battle.
+        p.locator('#openBattles').click()
+        p.locator('#seed').fill('my-own-battle')
         p.evaluate(scrub,round(end-11.5,1))
         p.wait_for_function('armada.preparation==="ready"')
         assert stats(p)['seed']=='rhea'
@@ -1105,6 +1114,10 @@ def main():
         p.wait_for_function('armada.stats.seed!=="rhea"')
         seed=stats(p)['seed']
         assert p.evaluate('armada.load.prepared')
+        assert p.locator('#battles').is_visible() and p.locator('#seed').input_value()=='my-own-battle'
+        assert p.locator('#seed').evaluate('e=>document.activeElement===e')
+        assert p.locator('#recent bdi').all_text_contents()==[seed,'rhea']
+        p.keyboard.press('Escape')
         print('Auto transition',seed,flush=True)
         p.evaluate('armada.prepare("vesper")')
         p.locator('#next').click()
