@@ -44,7 +44,7 @@ test('every system that is held weakens the boss, and one that is lost makes it 
   hold(m,...m.cells.keys());assert.ok(Math.abs(M.might(m)-.6)<1e-9);
 });
 test('a raid strikes what its arrow points at, unless somebody is there or its home is taken',()=>{
-  const setup=()=>{const g=player(1,1),m=M.realm(g),[a]=M.open(m).filter(i=>m.cells[i].guard);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.raids=[{from,to:a,foe:{n:8,kind:'fight',of:1,level:1,hull:.8,plain:true,raid:true}}];return {g,m,a,from};};
+  const setup=()=>{const g=player(1,1),m=M.realm(g),[a]=M.open(m).filter(i=>m.cells[i].guard);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.raids=[{from,to:a,foe:{n:8,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];return {g,m,a,from};};
   { // Nobody there: it is lost, and can be taken back without new cards.
     const {g,m,a}=setup();M.wait(g);assert.equal(M.enemyTurn(g),false);assert.equal(m.cells[a].own,false);assert.ok(m.cells[a].guard.plain);assert.deepEqual(m.fell,[a]);assert.ok(M.open(m).includes(a));saved(g);
     const n=g.battle;M.aim(g,a);M.fought(g,true);assert.ok(m.cells[a].own);assert.equal(g.battle,n,'taken twice counts once');

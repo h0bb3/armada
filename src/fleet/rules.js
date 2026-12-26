@@ -1,7 +1,7 @@
 import {cards,amount,done,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs} from './career.js';
 import {cost} from './way.js';
-import {target,realm,guardOf,income,holds} from './realm.js';
+import {placed,target,realm,guardOf,income,holds} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -247,7 +247,7 @@ export function mend(g){
   delete g.foe;delete g.way;delete g.strat;
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
-  g.records??={};g.music??=true;
+  g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
   for(const s of posted(g)){known(s.id);s.modules.forEach(known);}postedFlag(g).forEach(known);
   if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
   modules(g.flag,flagSlots(g));

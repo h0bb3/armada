@@ -190,10 +190,10 @@ export const levelOf=power=>Math.max(.1,Math.round(100*(1+(power-1)/.3))/100);
 export const usual=n=>n%legs===legs-1?{kind:'boss',of:0}:n%legs?{kind:'fight',of:1+(n%legs-1)%3}:{kind:'fight',of:0};
 const side=(text,level)=>(text??'').trim().split(' ').filter(Boolean).map(t=>{const [kind,...m]=t.split('+');return {kind,level,modules:m.map(kind=>({kind,level}))};});
 // The fleet that waits at a place on the map. rules.js says at which level.
-export function enemyFleet(n,level,{kind,of}=usual(n)){
+export function enemyFleet(n,level,{kind,of,place}=usual(n)){
   const at=sector(sectorOf(n)),them=foes[drawn(n)],c=kind==='boss'?them.boss:them[kind+'s'][of],boss=kind==='boss';
   level??=levelOf(c.power*strengthAt(n)*harder[kind]);
   const [f,b,w,m]=c.line.split('/').map(t=>side(t,level)),lap=Math.floor(sectorOf(n)/foes.length);
-  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,lap,sky:{...at.sky,lap,spot:boss?6:kind==='elite'?4+of%2:of%4},
+  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,lap,sky:{...at.sky,lap,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
     flag:{kind:'flagship',level,modules:(m??[]).map(({kind})=>({kind,level}))},front:f,back:b??[],wings:w??[]};
 }

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {vec,random} from '../world.js';
 import {bake,bakeFrag,planetFrag,calmPlanet,skyCoord,skyLight} from '../sky.js';
-import {heavens,orbit} from './systems.js';
+import {heavens,orbit,flown,turned} from './systems.js';
 
 // Draws what systems.js puts in the sky, alive: worlds that turn under their
 // clouds, bands that stream past each other, moons that throw shadows, rings,
@@ -29,7 +29,7 @@ varying vec3 ray;
 struct World{
   vec3 at,axis,air,ground,land,cloud,hot;
   mat3 tilt;
-  float size,phase,turn,flow,clouds,thin,ring,wide,cities,storm,aurora,corona,gas;
+  float size,phase,turn,drift,flow,clouds,thin,ring,wide,cities,storm,aurora,corona,gas;
 };
 uniform sampler2D deepMap,rocky,gassy,randomMap;
 uniform World near,other;
@@ -126,7 +126,7 @@ vec3 globe(vec3 col,vec3 d,World w,vec4 moonA,vec4 moonB){
       // A step towards the light gives the slopes of the ground.
       vec3 kt=w.tilt*key;vec2 to=vec2(dot(normalize(vec3(-m.z,0.,m.x)+1e-5),kt),kt.y)*vec2(-.0016,.0021);
       float slope=(s.a-textureLod(rocky,u+to,lod).a)*(w.thin>0.?6.:2.6*s.r);
-      vec2 cu=uv+vec2(w.turn*1.28+.31,0.)+.006*vec2(sin(m.y*13.+time*.031),sin(uv.x*25.13+time*.023));
+      vec2 cu=uv+vec2(w.drift,0.)+.006*vec2(sin(m.y*13.+time*.031),sin(uv.x*25.13+time*.023));
       cl=smoothstep(.12,1.,textureLod(rocky,cu,lod).g*w.clouds)*(1.-.8*w.thin);
       base=mix(w.ground*(.5+1.1*s.b),w.land*(.55+.9*s.b),w.thin>0.?.35+.65*s.r:s.r);
       base*=1.+clamp(slope,-.75,.9)*smoothstep(-.05,.2,shade)*(1.-cl);
@@ -134,18 +134,18 @@ vec3 globe(vec3 col,vec3 d,World w,vec4 moonA,vec4 moonB){
       shine=pow(max(0.,dot(reflect(-key,n),-d)),70.)*(.4+1.2*wave(uv*vec2(700.,350.)))*(1.-s.r)*(1.-cl)*(1.-w.thin)*(1.-step(.001,w.hot.r))*(1.-w.corona);
       if(w.hot.r>0.){
         // The glow moves slowly along the cracks.
-        float swell=.55+.45*sin(time*.23+uv.x*31.+7.*s.b+uv.y*19.);
+        float swell=.55+.45*sin(time*.23+uv.x*31.4159+7.*s.b+uv.y*19.);
         glow+=w.hot*3.*smoothstep(.35,.68,s.b)*exp(-abs(s.g*.72+s.b*.55-.41)*70.)*(.35+.65*s.r)*(.35+.9*swell)*(1.-.75*cl);
       }
       if(w.cities>0.&&dark>0.){
-        float live=smoothstep(.45,.75,wave(u*vec2(80.,40.)+11.))*s.r;
+        u.x=fract(u.x);float live=smoothstep(.45,.75,wave(u*vec2(80.,40.)+11.))*s.r;
         float dots=smoothstep(.74,.95,wave(u*vec2(900.,450.)))+.6*smoothstep(.7,.95,wave(u*vec2(430.,215.)+77.));
         glow+=vec3(1.,.66,.32)*live*dots*dark*w.cities*.55*(1.-.8*cl);
       }
     }
     if(w.storm>0.&&dark>0.){
       // Far off lightning inside the clouds of the dark side.
-      vec2 g=(uv+vec2(w.turn,0.))*vec2(36.,18.),c=floor(g);
+      vec2 g=vec2(fract(uv.x+w.turn),uv.y)*vec2(36.,18.),c=floor(g);
       float beatOf=time*.31+wave(c*3.7)*37.,tick=fract(beatOf);
       vec3 r=hash33(vec3(c,floor(beatOf)));
       vec2 off=g-c-.38-.24*r.yz;
@@ -292,7 +292,7 @@ function beltMesh(uniforms){
   const mesh=new T.Mesh(geo,new T.ShaderMaterial({uniforms,vertexShader:beltVert,fragmentShader:beltFrag,depthTest:false,depthWrite:false}));
   mesh.frustumCulled=false;mesh.renderOrder=-9999;return mesh;
 }
-const worldFields=w=>({at:w.at,axis:w.axis,air:w.air,ground:w.ground,land:w.land,cloud:w.cloud,hot:w.hot,tilt:w.tilt,size:w.size,phase:w.phase,turn:w.from,flow:0,
+const worldFields=w=>({at:w.at,axis:w.axis,air:w.air,ground:w.ground,land:w.land,cloud:w.cloud,hot:w.hot,tilt:w.tilt,size:w.size,phase:w.phase,turn:w.from,drift:0,flow:0,
   clouds:w.clouds,thin:w.thin,ring:w.ring,wide:w.wide,cities:w.cities,storm:w.storm,aurora:w.aurora,corona:w.corona,gas:w.gas});
 // What the armour needs to know: the near world is the one that lights it from below.
 export function lightOf(h){
@@ -334,19 +334,27 @@ export function firmament(renderer,randomMap,{small=false,screen=false,calm=.62,
     box.frustumCulled=false;box.renderOrder=-10000;scene.add(box);
     let belt=null;
     if(h.belt){
-      const {at,lean}=h.belt,flat=vec().crossVectors(at,vec(0,1,0)).normalize(),up=vec().crossVectors(flat,at);
-      const along=flat.clone().multiplyScalar(Math.cos(lean)).addScaledVector(up,Math.sin(lean)),off=vec().crossVectors(at,along);
+      const {at,along,off}=h.belt;
       belt=beltMesh({at:v(at),along:v(along),off:v(off),time:uniforms.time,sun:uniforms.sun,starColor:uniforms.starColor,mist:uniforms.mist,calm:uniforms.calm,veil:uniforms.veil,screenOutput:uniforms.screenOutput});
       scene.add(belt);
     }
     const w=h.worlds[0];
     const around=mirror?.(renderer,{deepMap:uniforms.deepMap,sun:uniforms.sun,starColor:uniforms.starColor,planet:v(w.at),size:v(w.size),tint:v(w.air),surface:v(w.ground),cloud:v(w.cloud)});
     const p=vec(),api={h,uniforms,around,
+      // The page was turned: everything goes to its place in the other view. The
+      // hulls are lit from the same vectors.
+      turn(to){
+        if(to===wide)return;wide=to;
+        const n=heavens(sky??{},wide);
+        n.worlds.forEach((w,i)=>{const o=h.worlds[i],u=i?other:near;for(const k of ['at','axis','tilt'])o[k].copy(w[k]);u.size=o.size=w.size;});
+        n.moons.forEach((m,i)=>{const o=h.moons[i];if(o){o.u.copy(m.u);o.v.copy(m.v);o.far=m.far;o.radius=m.radius;}});
+        for(const k of ['comet','pulsar','belt'])if(h[k])for(const [name,value] of Object.entries(n[k]))if(value.isVector3)h[k][name].copy(value);
+      },
       update(t){
         uniforms.time.value=t;
-        h.worlds.forEach((w,i)=>{const u=i?other:near;u.turn=(w.from-t/w.day)%1;u.flow=t/46+i*.3;});
+        h.worlds.forEach((w,i)=>{const u=i?other:near;u.turn=turned(w,t);u.drift=turned(w,t,1.28);u.flow=t/46+i*.3;});
         h.moons.forEach((m,i)=>{if(m){orbit(m,t,p);moons[i].set(p.x,p.y,p.z,m.radius);}});
-        if(h.comet)uniforms.comet.value.copy(h.comet.at).addScaledVector(h.comet.way,((t+30)%240-60)*.0011).normalize();
+        if(h.comet){const {along,light}=flown(t);uniforms.comet.value.copy(h.comet.at).addScaledVector(h.comet.way,along).normalize();uniforms.cometLight.value=light;}
       },
       dispose(){for(const o of [box,belt])if(o){scene.remove(o);o.geometry.dispose();o.material.dispose();}around?.dispose();}};
     api.update(0);return api;

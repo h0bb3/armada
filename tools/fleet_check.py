@@ -870,6 +870,13 @@ def sky(width, height, way, b, errors):
     # The battle is fought under the sky that was seen before it.
     assert p.evaluate("(()=>{const s=fleetGame.theatre.world.sky;return fleetGame.backdrop.shown.startsWith([s.seed,s.spot,s.lap].join())})()"), 'the same sky'
     assert p.evaluate("(()=>{const {planet,bounce}=fleetGame.theatre.world.light;return planet.length()>.99&&bounce.r+bounce.g+bounce.b>0})()")
+    # Whoever turns the phone in a battle still sees the near world, there and behind the fleet.
+    if small and way == 'live':
+        near = """()=>{const T=fleetGame.theatre,e=T.eye,w=fleetGame.live.record.fleets[1].sky,n=T.world.light.planet.clone().multiplyScalar(1000);T.show(8);e.updateMatrixWorld();const V=e.position.constructor,v=n.clone().applyQuaternion(e.quaternion.clone().invert());
+          return [T.world.light.planet.toArray().map(x=>+x.toFixed(3)).join(),-v.z>0]}"""
+        p.evaluate('fleetGame.theatre.hold(true)'); up = p.evaluate(near); p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(300); down = p.evaluate(near)
+        assert up[0] != down[0] and up[1] and down[1], (up, down); p.screenshot(path='review/fleet-sky-turned.png')
+        p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(300); assert p.evaluate(near)[0] == up[0]
     # A phone takes the graphics back: the picture is there at once, and the sky comes again.
     p.evaluate("()=>{fleetGame.skip()}"); p.evaluate("()=>{window.old=fleetGame.backdrop;document.querySelector('#backdrop canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()}")
     p.wait_for_function("!document.querySelector('#backdrop canvas.on')", timeout=3000); p.wait_for_function("fleetGame.backdrop&&fleetGame.backdrop!==old&&document.querySelector('#backdrop canvas.on')", timeout=20000)

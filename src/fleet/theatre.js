@@ -149,7 +149,7 @@ export function theatre(canvas,{stick,up,down}){
     draw(old,dt);
     api.onframe?.(t,w,eye);
   }
-  addEventListener('resize',()=>{if(w)resize();});
+  addEventListener('resize',()=>{if(w){sky.turn(innerWidth>innerHeight);resize();if(paused)draw(t,0);}});
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||!running||paused||!!shown);});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;api.onlost?.();});
   // A ship to look at, from the units of a fleet that has not fought.

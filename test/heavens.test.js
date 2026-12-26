@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {heavens,orbit,seeds,spots} from '../src/fleet/systems.js';
+import {heavens,orbit,flown,turned,seeds,spots} from '../src/fleet/systems.js';
 import {sectors,legs} from '../src/fleet/career.js';
 import {enemyFleet} from '../src/fleet/cards.js';
+import {makeMap,placed} from '../src/fleet/realm.js';
 import {vec} from '../src/world.js';
 
 const fleets=i=>[0,1,2,3].map(of=>({kind:'fight',of})).concat([0,1].map(of=>({kind:'elite',of})),{kind:'boss',of:0}).map(at=>enemyFleet(i*legs+(at.kind==='boss'?legs-1:2),1,at));
@@ -44,5 +45,26 @@ test('the sky moves, slowly, and stays sound for hours',()=>{
       assert.ok(a.distanceTo(m.of.at)>m.of.size+m.radius,'and from its world');
       assert.ok(a.normalize().angleTo(b.normalize())*180/Math.PI<1.3,'and does not race');
     }
+  }
+});
+test('no two fleets of a map wait under the same sky, on a map from an older save either',()=>{
+  for(let i=0;i<60;i++){
+    const m=makeMap(i%8,i%7),fleets=m.cells.filter(c=>c.guard);
+    if(i%2){for(const c of fleets)delete c.guard.place;placed(m);}
+    const looks=fleets.map(c=>{const h=heavens(enemyFleet(c.guard.n,1,c.guard).sky);return [h.where,h.extra,h.worlds[0].i,h.side,...h.worlds[0].at.toArray()].join();});
+    assert.equal(new Set(looks).size,fleets.length);
+    assert.equal(fleets.filter(c=>c.guard.place===6).length,0);
+  }
+});
+test('nothing jumps when something has gone all the way round',()=>{
+  for(let t=0;t<1000;t+=.05){const a=flown(t),b=flown(t+.05);assert.ok(Math.abs(a.light-b.light)<.01);assert.ok(Math.abs(a.along-b.along)<.001||a.light<.01);}
+  assert.equal(flown(0).light,1);
+  const round=(a,b)=>Math.min(Math.abs(a-b),1-Math.abs(a-b));
+  for(const w of heavens({seed:'pale3',spot:2,lap:0}).worlds)for(const pace of [1,1.28])for(let t=0;t<3000;t+=1)assert.ok(round(turned(w,t,pace),turned(w,t+1,pace))<.012);
+});
+test('turning the page moves the sky, and nothing else about it changes',()=>{
+  for(const seed of seeds)for(let spot=0;spot<30;spot++){
+    const a=heavens({seed,spot,lap:0}),b=heavens({seed,spot,lap:0},true);
+    assert.deepEqual([a.where,a.extra,a.side,a.worlds.map(w=>[w.i,w.day,w.from,w.phase]),a.moons.map(Boolean)],[b.where,b.extra,b.side,b.worlds.map(w=>[w.i,w.day,w.from,w.phase]),b.moons.map(Boolean)]);
   }
 });

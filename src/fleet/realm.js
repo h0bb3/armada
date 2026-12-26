@@ -36,6 +36,12 @@ export function steps(m,from,through=()=>true){
   for(let k=0;k<q.length;k++)for(const j of near(m,q[k]))if(d[j]===Infinity){d[j]=d[q[k]]+1;if(through(j))q.push(j);}
   return d;
 }
+// Every fleet of a map waits at a place of its own under the sky (systems.js),
+// counted from the first one of the sector.
+// 6 is where the boss is.
+export function placed(m){
+  let p=0;for(const c of m.cells.filter(c=>c.guard&&c.kind!=='boss').sort((a,b)=>a.n-b.n||a.guard.of-b.guard.of)){c.guard.place??=p;if(++p===6)p++;}
+}
 export function makeMap(i,tier=0){
   // After the last one the large ones come again, in any order.
   const t=tier<layouts.length?tier:2+Math.floor(Math.random()*(layouts.length-2)),plan=layouts[t],flip=tier>0&&Math.random()<.5;
@@ -53,6 +59,7 @@ export function makeMap(i,tier=0){
     if(c.kind==='elite')c.guard={n:c.n,kind:'elite',of:next(elites)};
     delete c.first;
   });
+  placed(m);
   m.at=[home];
   return m;
 }
@@ -139,7 +146,7 @@ export function guardOf(g,i){
 export const raidOn=(m,i)=>m.raids.find(r=>r.to===i);
 export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
 export const guards=(g,i)=>manned(g).filter(f=>g.map.at[f]===i);
-const raider=(c)=>{const f={n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
+const raider=(c)=>{const f={n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3),place:24+Math.floor(Math.random()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
   const m=g.map,most=layouts[m.plan].raids||1;
   if(m.raids.length)return;

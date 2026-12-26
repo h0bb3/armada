@@ -41,8 +41,9 @@ export function backdrop(canvas,{still=false,seen=()=>true,onlost=()=>{}}={}){
     }catch(e){console.error(e);}
     busy=false;
   }
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(gone)return;gone=true;canvas.classList.remove('on');renderer.dispose();onlost();});
-  addEventListener('resize',()=>{if(gone)return;if(sky)draw();change();});
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(gone)return;gone=true;canvas.classList.remove('on');removeEventListener('resize',turned);sky?.dispose();dome.free();sky=null;renderer.dispose();onlost();});
+  const turned=()=>{if(gone)return;if(sky)draw();change();};
+  addEventListener('resize',turned);
   function tick(now){
     if(gone)return;
     requestAnimationFrame(tick);

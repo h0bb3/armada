@@ -52,7 +52,8 @@ const lying={beside:{down:26,aside:25,size:.25},below:{down:59,aside:12,size:.52
 const order=['beside','distant','below','above'];
 const rad=Math.PI/180,hex=c=>new T.Color(c);
 
-// spot is which fleet of the sector it is: 0-3 fights, 4-5 elites, 6 the boss.
+// spot is which place of the sector it is: 6 the boss, and any other number for
+// the fleets on the map (realm.js). It takes 24 before a view comes back.
 export function heavens(sky,wide=false){
   const seed=systems[sky.seed]?sky.seed:'shallows2',s=systems[seed],k=sky.spot??6,lap=sky.lap??0,first=seeds.indexOf(seed);
   const r=random([seed,k,lap].join('/')+'/heavens'),shift=k+lap*3;
@@ -65,7 +66,7 @@ export function heavens(sky,wide=false){
   // The other world of the system is what the cameras from the side see.
   const other=vec(r.range(-.16,.3),r.range(.1,.3),-1).normalize();
   const worlds=[near,1-near].map((i,far)=>{
-    const d=s.worlds[i],dir=far?other:main,size=far?r.range(.15,.3):at.size*r.range(.92,1.1),lean=r.range(-.5,.5);
+    const d=s.worlds[i],dir=far?other:main,size=far?r.range(.15,.3):at.size*r.range(.92,1.1),vast=!far&&where==='below',small=far?size<.2:where==='distant',lean=r.range(-.5,.5);
     // The axis leans in the picture and towards the eye or away from it, so
     // that neither the bands nor the rings are seen quite edge on.
     const up=vec(0,1,0).addScaledVector(dir,-dir.y).normalize(),nod=(r()<.5?-1:1)*r.range(.28,.5);
@@ -73,19 +74,20 @@ export function heavens(sky,wide=false){
     const x=vec().crossVectors(dir,axis).normalize(),z=x.clone().cross(axis);
     // Seconds for a turn. Calm, but it can be seen: a few pixels a second in the
     // middle of the globe.
-    const day=(d.gas?r.range(210,280):r.range(300,390))*(size>.4?1.7:size<.2?.6:1);
-    return {i,gas:d.gas??0,at:dir,size,phase:size>.4?r.range(-.4,-.18):far?.74:r.range(.3,.72),axis,tilt:new T.Matrix3().set(x.x,x.y,x.z,axis.x,axis.y,axis.z,z.x,z.y,z.z),
-      from:r(),day:day*(r()<.12?-1:1),air:hex(d.air),ground:hex(d.ground),land:hex(d.land??d.ground),cloud:hex(d.cloud),hot:hex(d.hot??0),
-      clouds:d.clouds??.85,thin:d.thin??0,ring:d.ring&&size<.45?d.ring:0,wide:r.range(1.2,1.7),
+    const day=(d.gas?r.range(210,280):r.range(300,390))*(vast?1.7:small?.6:1);
+    return {i,gas:d.gas??0,at:dir,size,vast,small,phase:vast?r.range(-.4,-.18):far?.74:r.range(.3,.72),axis,tilt:new T.Matrix3().set(x.x,x.y,x.z,axis.x,axis.y,axis.z,z.x,z.y,z.z),
+      from:r(),day:day*(r()<.12?-1:1),air:hex(d.air),ground:hex(d.ground),land:hex(d.land??d.ground),cloud:hex(d.cloud),hot:hex(d.hot??0).multiplyScalar(vast?.45:1), // a ground that fills the picture may not outshine the guns
+     
+      clouds:d.clouds??.85,thin:d.thin??0,ring:d.ring&&!vast?d.ring:0,wide:r.range(1.2,1.7),
       cities:d.cities??0,storm:d.storm??0,aurora:d.aurora??0,corona:d.corona??0};
   });
   // Moons keep to the plane of the rings, outside them, and never so far out that
   // they pass close by the eye. A wide orbit takes longer.
   const moon=(w,out,radius)=>{
-    const u=vec().crossVectors(w.at,w.axis).normalize(),v=u.clone().cross(w.axis).normalize(),far=Math.min(out*w.size,w.size>.4?.72:.55);
-    return {of:w,far,radius:radius*Math.min(w.size,.3),u,v,from:r()*2*Math.PI,pace:Math.max(220,(w.size>.4?1900:1100)*far)};
+    const u=vec().crossVectors(w.at,w.axis).normalize(),v=u.clone().cross(w.axis).normalize(),far=Math.min(out*w.size,w.vast?.72:.55);
+    return {of:w,far,radius:radius*Math.min(w.size,.3),u,v,from:r()*2*Math.PI,pace:Math.max(220,(w.vast?1900:1100)*far)};
   };
-  const [m,n]=worlds,small=m.size<.2;
+  const [m,n]=worlds,small=m.small;
   const moons=[moon(m,r.range(2.1,2.3),r.range(.1,.14)*(small?1.3:.65)),extra==='moons'||k===6?moon(m,small?r.range(2.9,3.4):1.6,r.range(.15,.19)):null,moon(n,r.range(2.2,2.6),r.range(.12,.17))];
   const sun=vec(r.range(.79,.88),r.range(.05,.19),r.range(-.59,-.45)).normalize();
   const [mist,dust,haze]=s.gas.map(hex);
@@ -94,12 +96,25 @@ export function heavens(sky,wide=false){
   // The band of gas crosses the view from the player's line (angle).
   return {where,extra,side,worlds,moons,sun,mist,dust,haze,deep:s.deep??1,star:new T.Color(...s.star),
     angle:random(seed+'/band')()*.7+1.2,offset:vec(...[91,73,63].map(n=>random(seed+'/gas'+n)()*n)),seed:random(seed+'/stars')()*49,
-    comet:extra==='comet'?{at:free(41+r.range(-3,3),9),way:vec(r.range(-.3,.1),r.range(-.6,-.3),side).normalize(),bright:1}:null,
+    comet:extra==='comet'?{at:free(41+r.range(-3,3),9),way:vec(r.range(-.3,.1),r.range(-.6,-.3),side).normalize()}:null,
     pulsar:extra==='pulsar'?{at:free(38+r.range(-4,4),8),beat:r.range(5,7)}:null,
-    belt:extra==='belt'?{at:free(47,2),lean:side*r.range(.25,.6)}:null};
+    belt:extra==='belt'?band(free(47,2),side*r.range(.25,.6)):null};
+}
+function band(at,lean){
+  const flat=vec().crossVectors(at,vec(0,1,0)).normalize(),up=vec().crossVectors(flat,at),along=flat.multiplyScalar(Math.cos(lean)).addScaledVector(up,Math.sin(lean));
+  return {at,along,off:vec().crossVectors(at,along)};
 }
 // Where a moon is at a time, with the distance to its world as one.
 export function orbit(m,t,out){
   const a=m.from+t/m.pace*2*Math.PI;
   return out.copy(m.of.at).addScaledVector(m.u,Math.cos(a)*m.far).addScaledVector(m.v,Math.sin(a)*m.far);
 }
+// Where a comet is on its way, and how much of it is seen. It is gone when it
+// starts over.
+export function flown(t){
+  const s=(t+30)%240;
+  return {along:(s-60)*.0011,light:Math.min(1,s/12,(240-s)/12)};
+}
+// How far a world has turned, and its clouds, which are a little faster. Both
+// come round without a jump, after hours as well.
+export const turned=(w,t,pace=1)=>((w.from*pace-t*pace/w.day)%1+1)%1;
