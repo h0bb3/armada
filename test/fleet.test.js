@@ -181,6 +181,76 @@ test('the last change to the fleet can be taken back and made again',()=>{
   }
 });
 
+test('three loadouts keep places, not levels, damage or ownership of the cards',()=>{
+  const g=R.fresh(),add=k=>R.give(g,k).id;
+  const cruiser=add('cruiser'),wing=add('bombers'),ion=add('ion'),bombs=add('busters'),shield=add('shield'),cloak=add('cloak');
+  g.front[2]={id:cruiser,modules:[ion,cloak]};g.wings[0]={id:wing,modules:[bombs]};g.flag.modules=[shield];
+  const first=R.layout(g);R.saveLoadout(g,0);
+  R.exchange(g,{row:'front',i:2},{row:'back',i:0});g.back[0].modules.pop();g.flag.modules.push(cloak);
+  const big=add('battleship');R.place(g,big,'front',1);R.lift(g,'wings',0);
+  const second=R.layout(g);R.saveLoadout(g,1);R.saveLoadout(g,2);R.saveLoadout(g,3);R.saveLoadout(g,-1);
+  assert.deepEqual(g.loadouts,[first,second,second]);assert.equal(R.applyLoadout(g,3),null);
+  Object.assign(R.card(g,cruiser),{level:6,hurt:.25,fix:5});R.card(g,ion).level=3;
+  R.remember(g);R.applyLoadout(g,0);
+  assert.deepEqual(R.layout(g),first);assert.deepEqual(R.hand(g).map(c=>c.id),[1,big]);
+  assert.equal(R.fleet(g).front[2].level,6);assert.equal(R.fleet(g).front[2].hurt,.25);assert.equal(R.fleet(g).front[2].modules[0].level,3);
+  R.saveLoadout(g,2);R.clearLoadout(g,2);
+  const reloaded=R.mend(structuredClone(g));
+  assert.deepEqual(reloaded,g);assert.ok(R.undo(reloaded));assert.deepEqual(R.layout(reloaded),second);
+  R.undo(reloaded);assert.deepEqual(R.layout(reloaded),first);
+  R.remember(g);R.applyLoadout(g,1);assert.deepEqual(R.layout(g),second);
+  R.fit(g,shield,g.back[0]);g.flag.modules.shift();
+  assert.deepEqual(g.loadouts,[first,second,null],'the board never edits the saved plans');
+  assert.ok(R.over(g),'only Attack cares about command');
+});
+
+test('loadouts skip lost cards even after reload and do not substitute a twin',()=>{
+  const g=R.fresh(),ship=R.give(g,'cruiser'),gun=R.give(g,'ion'),loose=R.give(g,'shield'),twin=R.give(g,'ion'),sold=R.give(g,'rail');
+  g.front[0]={id:ship.id,modules:[loose.id]};g.back[2]={id:1,modules:[gun.id]};g.flag.modules=[sold.id];R.saveLoadout(g,0);
+  R.dismantle(g,ship);R.lift(g,'back',2);g.flag.modules=[];W.sell(g,sold);assert.ok(R.merge(g,twin,gun));
+  R.mend(g);assert.deepEqual(g.loadouts[0].partial,{ships:2,modules:3});
+  assert.equal(g.loadouts[0].front[0],null);assert.deepEqual(g.loadouts[0].flag,[]);assert.deepEqual(g.loadouts[0].back[2].modules,[]);
+  R.remember(g);assert.ok(R.applyLoadout(g,0).partial);assert.deepEqual(g.back[2],{id:1,modules:[]});
+  assert.deepEqual(R.hand(g),[loose,twin]);R.undo(g);assert.deepEqual(R.all(g),[]);
+});
+
+test('a loadout leaves other fleets alone and can use their cards once they come home',()=>{
+  const g=R.fresh(),add=k=>R.give(g,k).id,wing=add('fighters'),cloak=add('cloak'),ion=add('ion'),flak=add('flak'),extra=add('cruiser');
+  g.front[0]={id:1,modules:[ion]};g.wings[1]={id:wing,modules:[cloak]};g.flag.modules=[flak];R.saveLoadout(g,0);
+  const first=R.layout(g);
+  g.posts=[null,{flag:[],front:[null,null,null,null],back:[null,null,null],wings:[null,null]}];g.post=g.flagAt=0;
+  R.lift(g,'front',0);g.flag.modules.push(ion);M.take(g,1);R.place(g,extra,'back',1);R.saveLoadout(g,1);
+  const before=R.layout(g);R.mend(g);R.remember(g);
+  assert.deepEqual(R.applyLoadout(g,0).partial,{ships:2,modules:3});assert.deepEqual(R.all(g),[{id:1,modules:[]}]);assert.deepEqual(g.flag.modules,[]);
+  assert.deepEqual(R.layout(g).fleets[0],before.fleets[0]);assert.deepEqual(R.hand(g).map(c=>c.id),[extra]);
+  M.take(g,0);R.mend(g);assert.ok(R.undo(g));assert.deepEqual(R.layout(g),before);
+  R.applyLoadout(g,0);assert.deepEqual(R.layout(g).fleets[0],first);assert.deepEqual(g.loadouts[0],first);
+  M.take(g,1);assert.deepEqual(R.loadout(g,1),before.fleets[1]);
+});
+
+test('a loadout saved without a flagship keeps the modules it does not need on the flagship',()=>{
+  const g=R.fresh(),ion=R.give(g,'ion').id,shield=R.give(g,'shield').id;
+  g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];R.saveLoadout(g,0);
+  M.take(g,1);g.back[1]={id:1,modules:[ion]};R.saveLoadout(g,1);R.lift(g,'back',1);
+  M.take(g,0);g.flag.modules=[ion,shield];R.mend(g);
+  assert.equal(g.loadouts[1].flag,null);assert.deepEqual(g.loadouts[0].flag,[]);
+  R.remember(g);R.applyLoadout(g,1);
+  assert.deepEqual(g.flag.modules,[shield]);assert.deepEqual(g.back[1],{id:1,modules:[ion]});assert.deepEqual(R.hand(g),[]);
+  R.undo(g);assert.deepEqual(g.flag.modules,[ion,shield]);
+  R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[],'an explicitly empty flagship still clears the sockets');
+});
+
+test('mend bounds loadouts and checks rows, sockets, module types and unique ids within each slot',()=>{
+  const g=R.fresh(),add=k=>R.give(g,k).id,f=add('fighters'),seekers=add('seekers'),shield=add('shield'),gun=add('rail'),cloak=add('cloak');
+  delete g.loadouts;R.mend(g);assert.deepEqual(g.loadouts,[null,null,null]);
+  const bad={flag:[shield,shield,seekers,100],front:[{id:1,modules:[shield,seekers,gun,cloak]},{id:1},null,{id:f}],back:[{id:gun},{id:999},null],wings:[{id:f,modules:[gun,cloak,seekers]},null]};
+  g.loadouts=[bad,{front:3},bad,R.layout(g)];R.mend(g);
+  const ok={flag:[shield],front:[{id:1,modules:[gun]},null,null,null],back:[null,null,null],wings:[{id:f,modules:[cloak]},null],partial:{ships:6,modules:11}};
+  assert.deepEqual(g.loadouts,[ok,null,ok]);assert.deepEqual(R.hand(g),g.cards);
+  R.applyLoadout(g,2);assert.deepEqual(R.hand(g).map(c=>c.id),[seekers]);
+  assert.deepEqual(R.mend(structuredClone(g)),g);
+});
+
 test('the enemy keeps up with a fleet that would walk over it, once for each battle',()=>{
   const g=R.fresh(),s=(k,l,...m)=>({id:R.give(g,k,l).id,modules:m.map(x=>R.give(g,x,l).id)});
   assert.deepEqual(R.enemy(g),enemyFleet(0)); // the first one is always won

@@ -249,6 +249,48 @@ footer{flex:none;padding:2px 12px 10px}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
 #undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}
+/* Saved positions, in the same bar as Undo. Leave room for advice on the phone. */
+#fleet #loadouts{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:6px;min-width:38px;height:32px;padding:0 8px;color:#c2d6f6;font-weight:650;border-radius:10px}
+#loadouts::after{content:"";position:absolute;inset:-5px -2px}#loadouts .i{font-size:19px;color:var(--me)}
+@media(max-width:499px){#title:not(:empty)~#loadouts span{display:none}}
+/* In the 300px hand column the advice needs the full width above the buttons. */
+@media(orientation:landscape) and (max-height:500px){
+#deck.hasLoadouts .bar{position:relative;justify-content:flex-end}
+#deck.hasLoadouts #title{position:absolute;bottom:calc(100% + 12px);left:14px;right:14px}}
+#sheet.loadouts{pointer-events:auto;background:#020617a6}
+.loadouts .panel{max-width:480px;max-height:calc(100% - max(16px,env(safe-area-inset-top)));padding:18px 14px calc(14px + env(safe-area-inset-bottom));background:#0d1935}
+.loadouts .x{height:44px;width:44px}
+.loadouts h2{display:flex;align-items:center;gap:12px;margin-left:4px}
+.loadouts h2 small{font-size:14px;color:var(--me);font-weight:600}
+.loadouts p{margin:4px 0 16px 4px;font-size:14px}
+.loadouts .slot{display:grid;align-items:center;grid-template-columns:32px minmax(0,1fr) 76px;column-gap:10px;margin-top:8px;padding:12px;background:#172848;border:1px solid #86c6f42b;border-radius:15px}
+.loadouts .number{display:grid;place-items:center;height:32px;border-radius:10px;background:#86c6f422;color:#b6dcff;font-variant-numeric:tabular-nums}
+.loadouts .slot:has(.unused){background:#0b152d;border-style:dashed;border-color:#86c6f455}
+.loadouts .unused,.loadouts .slot:has(.unused) .number{color:var(--soft)}
+.loadouts .summary>*{display:block;line-height:20px}
+.loadouts .summary small{font-size:13px;color:#c2d0ea}
+.loadouts .summary em{font-size:12px;color:var(--gold);font-style:normal}
+.loadouts .summary>*>span{display:flex;gap:4px;white-space:nowrap}
+.loadouts .summary span span{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:379px){.loadouts .slot{column-gap:6px;padding:12px 9px}.loadouts .summary b{font-size:14px}}
+#fleet .loadouts .primary{height:44px;font-weight:750;border-radius:12px;background:var(--me);color:#061330}
+#fleet .loadouts [data-act=save]{background:#223b63;color:#c5e5ff}
+.loadouts .current{display:flex;align-items:center;justify-content:center;color:var(--good);gap:3px;font-size:14px;font-weight:650}
+.loadouts .missing{color:var(--soft);text-align:center;font-size:13px}
+.loadouts .manage{grid-column:1/-1;margin:7px 0 -7px;display:flex;align-items:center;gap:8px;border-top:1px solid #86c6f426;padding-top:2px}
+#fleet .loadouts .manage button{font-size:14px;font-weight:650;min-width:76px;height:42px;padding:0 9px;border-radius:10px;color:#bfd6f9}
+#fleet .loadouts [data-act=clear],#fleet .loadouts .manage .confirm{color:#ffb3a6}
+.loadouts .manage strong{margin-right:auto;font-size:13px}
+.formation{margin-right:auto;display:grid;gap:3px}
+.formation span{display:flex;gap:4px;justify-content:center}
+.formation i{width:7px;height:5px;border-radius:2px;background:#405578}
+.formation .set{background:#a6d8ff}.formation span:last-child :nth-child(2){background:var(--gold)}
+@media(hover:hover){#fleet #loadouts:hover,#fleet .loadouts .manage button:hover{background:#86c6f41a}#fleet .loadouts .primary:hover{filter:brightness(1.12)}}
+@media(min-width:660px){#sheet.loadouts{align-items:center}.loadouts .panel{max-width:660px;border-radius:20px;padding:16px}
+.loadouts .slot{grid-template-columns:32px minmax(0,1fr) auto 76px;padding:9px 12px}
+.loadouts .primary,.loadouts .current,.loadouts .missing{grid-column:4;grid-row:1}
+.loadouts .manage{grid-column:3;grid-row:1;margin:0;padding:0;border:0;gap:4px}
+.loadouts .formation{margin-right:8px}.loadouts .manage strong{max-width:76px}}
 #mend{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;height:54px;padding:0 15px!important;border-radius:16px!important;background:#1f7a52!important;font-weight:800!important;font-size:15px!important;line-height:19px}#mend[hidden]{display:none}
 #mend span,#mend b{display:flex;align-items:center;gap:4px}#mend.poor{background:#2a3553!important;color:#a9b6d2!important}
 .hp i{font-style:normal;color:#ffb066}.seat .worn{position:absolute;left:5px;top:4px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:#3a1c0cf0;color:#ffb066;border:1.5px solid #ffb066}
@@ -541,6 +583,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=366c08db0e"></script>
+<script type="module" src="./fleet.js?v=8f0c2565e7"></script>
 </body>
 </html>

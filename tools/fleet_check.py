@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first fair undo app codex ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas dock sky music]
+   python tools/fleet_check.py [address of the game] [first fair undo loadouts app codex ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -223,6 +223,130 @@ def undo(width, height, b, errors):
     p.wait_for_function('fleetGame.theatre', timeout=60000); tap('#go')
     p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2', timeout=90000); tap('#skip')
     p.wait_for_selector('#result:not([hidden])', timeout=60000); assert p.evaluate('fleetGame.state.was===undefined'); p.close()
+
+
+def loadouts(width, height, b, errors):
+    """Two one-tap formations against the same target, including a partial load onto another page."""
+    small = min(width, height) < 600
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    shot = lambda name: p.screenshot(path=f'review/fleet-loadouts-{width}-{name}.png')
+    tap = p.tap if small else p.click
+    point = p.touchscreen.tap if small else p.mouse.click
+    at = lambda q: (lambda r: (r['x']+r['width']/2, r['y']+r['height']/2))(p.locator(q).bounding_box())
+    button = lambda n, act: f'.loadouts .slot:nth-of-type({n}) [data-act="{act}"]'
+    sheet = p.locator('#sheet')
+    layout = lambda: p.evaluate("fleetGame.R.layout(fleetGame.state)")
+
+    def board():
+        p.wait_for_selector('.meter:not(.counting)', timeout=60000); p.wait_for_timeout(480)
+        assert sheet.is_hidden() and p.locator('#jump').is_hidden() and not p.evaluate('!!fleetGame.live')
+        assert p.evaluate("""()=>{const {state:g,R}=fleetGame,l=R.layout(g),ids=(l.fleets??[l]).flatMap(p=>[...p.flag,...R.all(p).flatMap(s=>[s.id,...s.modules])]);
+          const used=new Set([...ids,...R.hand(g).map(c=>c.id)]);return new Set(ids).size===ids.length&&used.size===g.cards.length&&g.cards.every(c=>used.has(c.id))}""")
+        return layout(), p.locator('.meter b').text_content()
+
+    def show():
+        tap('#loadouts'); panel = p.locator('#sheet.loadouts .panel')
+        # The first frame of the slide can arrive late while the ships are being built.
+        panel.evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+        hidden = p.evaluate(HIDDEN, '.loadouts button')
+        assert not hidden and p.evaluate("document.querySelector('#yard').inert"), (width, hidden)
+        assert p.locator('.slot').count() == 3 and panel.evaluate('e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight')
+
+    def twice(q):
+        x, y = at(q); point(x, y); p.wait_for_timeout(120); point(x, y)
+
+    p.goto(URL); p.wait_for_selector('#coach:not([hidden])')
+    assert p.locator('#loadouts').is_hidden()
+    p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh(),add=k=>R.give(g,k).id;
+      Object.assign(g,{best:2,battle:2,sound:false,music:false,seen:{shop:1,pages:1,carry:1,upgrade:1,repair:1}});
+      g.front[1]={id:add('cruiser'),modules:[add('ion')]};g.wings[0]={id:add('bombers'),modules:[add('cloak')]};
+      g.flag.modules=[add('shield')];add('rail');fleetGame.state=g;fleetGame.to('fight',1,1.5)}""")
+    assert p.locator('#loadouts').is_hidden()
+    p.evaluate("()=>{const g=fleetGame.state;g.battle=g.best=3;fleetGame.to('fight',1,1.5)}")
+    a = board(); assert a[1] == '25%', (width, a)
+    show(); shot('empty'); twice(button(1, 'save')); assert p.locator('.current').count() == 1
+    assert 'Ion cannon' in sheet.inner_text() and 'Cloak' in sheet.inner_text()
+    twice('.loadouts .x'); assert board() == a and p.locator('#undo').is_hidden()
+    if height < 500:
+        # Chrome can send a tap in the advice line to Details just below.
+        tap('#hand [data-id="1"]')
+        point(at('#more')[0], at('#title')[1])
+        assert sheet.is_hidden() and p.locator('#loadouts').is_visible()
+    tap('#hand [data-id="1"]'); tap('.own [data-seat=front][data-i="2"]')
+    tap('#hand [data-id="7"]'); tap('.own [data-seat=flag]')
+    other = board(); assert other[1] == '92%', (width, other)
+    assert not p.evaluate(HIDDEN, '#loadouts,#undo,#command'); shot('board')
+    show(); tap(button(2, 'save')); assert p.locator('#undo').is_visible()
+    p.wait_for_timeout(350); shot('saved'); p.keyboard.press('Escape')
+    assert p.evaluate("document.activeElement.id==='loadouts'")
+    if width >= 660:
+        # A tap on the backdrop goes straight to Attack if it closes too early.
+        show(); x, y = at('#go')
+        assert p.evaluate('([x,y])=>document.elementFromPoint(x,y).id', [x, y]) == 'sheet'
+        point(x, y); p.wait_for_timeout(120); point(x, y); assert board() == other
+    p.reload(); p.wait_for_selector('#loadouts'); assert board() == other
+    show(); twice(button(1, 'load')); assert board() == a
+    tap('#undo'); assert board() == other
+    tap('#undo'); assert board() == a
+    show(); twice(button(2, 'load')); assert board() == other
+    # Neither a new plan nor a change to it spends the step back.
+    # On a narrow screen Clear appears right underneath the finger that saved.
+    show(); twice(button(3, 'save')); assert p.locator(button(3, 'clear')).is_visible()
+    p.wait_for_timeout(650); twice(button(3, 'clear')); assert p.locator(button(3, 'cancel')).is_visible()
+    tap(button(3, 'cancel')); tap(button(1, 'overwrite')); p.wait_for_timeout(200); shot('confirm')
+    tap(button(1, 'cancel')); tap(button(3, 'clear')); p.wait_for_timeout(670); tap(button(3, 'confirm'))
+    assert p.locator(button(3, 'save')).is_visible()
+    p.keyboard.press('Escape'); tap('#undo'); assert board() == a
+    show(); tap(button(3, 'save')); p.keyboard.press('Escape'); tap('#undo'); assert board() == other
+    # On a phone the last Load covers Attack. Make the second tap in the same place.
+    show()
+    x, y = at(button(3, 'load'))
+    if width < 600:
+        go = p.locator('#go').bounding_box(); y = max(y, go['y']+4)
+        assert go['x'] <= x <= go['x']+go['width'] and y <= go['y']+go['height'], (width, x, y, go)
+        assert p.evaluate('([x,y])=>document.elementFromPoint(x,y).dataset.act', [x, y]) == 'load'
+    point(x, y); p.wait_for_timeout(120); point(x, y); assert board() == a
+    tap('#undo'); assert board() == other
+    show(); tap(button(3, 'overwrite')); p.wait_for_timeout(670); tap(button(3, 'confirm')); p.keyboard.press('Escape')
+    assert p.evaluate('JSON.stringify(fleetGame.state.loadouts[2])===JSON.stringify(fleetGame.state.loadouts[1])')
+    # A lost ship after a reload. The rest, including its neighbour, still loads.
+    p.evaluate("""()=>{const {R,state:g}=fleetGame;R.dismantle(g,R.card(g,1));R.lift(g,'wings',0);fleetGame.state=g}""")
+    p.reload(); p.wait_for_selector('#loadouts'); before = board()
+    show(); assert '2/3 ships · 4/4 modules' in sheet.inner_text()
+    twice(button(2, 'load')); assert p.locator('#toast.on').count() and 'skipped' in p.locator('#toast').inner_text()
+    after = board(); assert after[0]['wings'] == other[0]['wings'] and not after[0]['front'][2] and after[0]['flag'] == [6, 7]
+    tap('#undo'); assert board() == before
+    # Only the wing is free. The first fleet keeps the cruiser and both flagship modules.
+    p.evaluate("""()=>{const {R,state:g}=fleetGame;g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];g.map.at.push(g.map.at[0]);
+      R.place(g,R.give(g,'medic').id,'back',1);fleetGame.state=g}""")
+    tap('#pages [data-p="2"]'); p.wait_for_selector('#fleet:not(.sliding)')
+    before = board(); show(); shot('second')
+    assert '1/2 ships · 1/3 modules' in sheet.inner_text()
+    twice(button(1, 'load'))
+    after = board(); assert after[0]['fleets'][0] == before[0]['fleets'][0]
+    second = after[0]['fleets'][1]; assert second['wings'] == a[0]['wings'] and not second['flag'] and not any(second['front'])
+    p.reload(); p.wait_for_selector('#loadouts'); assert board() == after
+    tap('#pages [data-p="1"]'); p.wait_for_selector('#fleet:not(.sliding)'); tap('#undo')
+    p.wait_for_selector('#fleet:not(.sliding)'); assert board() == before and p.evaluate('fleetGame.state.post') == 1
+    # Save the wing in Fleet 2 and later load it onto Fleet 1. Fleet 2 has
+    # no flagship sockets, which must not strip the flagship on this page.
+    tap('#undo'); assert board() == after
+    show(); tap(button(3, 'overwrite')); p.wait_for_timeout(670); tap(button(3, 'confirm')); p.keyboard.press('Escape')
+    # Fleet 2 holds the entire plan. Identify it even when Load is unavailable.
+    tap('#pages [data-p="1"]'); p.wait_for_selector('#fleet:not(.sliding)'); show()
+    held = p.locator('.loadouts .slot').last.inner_text()
+    assert all(t in held for t in ['Bomber wing', 'Cloak', 'Unavailable', '0/1 ships · 0/1 modules']), held
+    assert not p.locator(button(3, 'load')).count()
+    shot('unavailable'); p.keyboard.press('Escape')
+    tap('#pages [data-p="2"]'); p.wait_for_selector('#fleet:not(.sliding)')
+    tap('#undo'); assert board() == before
+    tap('#pages [data-p="1"]'); p.wait_for_selector('#fleet:not(.sliding)'); p.reload(); p.wait_for_selector('#loadouts')
+    show(); tap(button(3, 'load')); first = board()[0]['fleets'][0]
+    assert first['wings'] == second['wings'] and first['flag'] == [6, 7] and not any(first['front'])
+    tap('#undo'); assert board()[0] == before[0]
+    p.close()
 
 
 def app(width, height, b, errors):
@@ -749,6 +873,8 @@ def swap(width, height, b, errors):
     # What the neighbours give never lies over the cost.
     tap(ship); p.wait_for_timeout(300); over = p.evaluate("()=>{const hit=(a,b)=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1,n=[...document.querySelectorAll('.own .links span')].map(e=>e.getBoundingClientRect());return [n.length,[...document.querySelectorAll('.own .price')].filter(e=>getComputedStyle(e).visibility!=='visible'||n.some(r=>hit(r,e.getBoundingClientRect()))).length]}")
     assert over[0] and not over[1], over; p.screenshot(path=f'review/fleet-swap-{width}-looked.png'); tap('#title')
+    # Clearing a selection must not open the Loadouts button revealed beneath it.
+    assert p.locator('#sheet').is_hidden(), (width, 'a tap on the title opened a sheet')
     # With the keyboard, and back to the ship.
     p.locator(rail).focus(); p.keyboard.press('Enter'); p.locator(ship).focus(); p.keyboard.press('Enter'); p.wait_for_timeout(450); assert p.locator(full).is_visible(); p.keyboard.press('Escape')
     assert p.evaluate(f"document.activeElement===document.querySelector('{ship}')") and p.locator('.own .over').count() == 0
@@ -1512,6 +1638,7 @@ if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
     parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+                 loadouts=[partial(loadouts, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],

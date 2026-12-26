@@ -6,10 +6,11 @@ import {placed,target,realm,guardOf,income,holds} from './realm.js';
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
 export const seats={front:4,back:3,wings:2};
+export const loadoutCount=3;
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
 export function fresh(){
   const g={v:1,battle:0,best:0,xp:0,records:{},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
-    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null]};
+    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],loadouts:Array(loadoutCount).fill(null)};
   give(g,'destroyer');
   return g;
 }
@@ -41,7 +42,8 @@ export function hand(g){
   return g.cards.filter(c=>!out.has(c.id));
 }
 export const rank=g=>rankOf(g.xp);
-export const flagSlots=g=>station(g)?0:cards.flagship.slots+slotsAt(rank(g));
+const flagshipSlots=g=>cards.flagship.slots+slotsAt(rank(g));
+export const flagSlots=g=>station(g)?0:flagshipSlots(g);
 const kindOf=(g,seat)=>seat===g.flag?'flagship':card(g,seat.id).kind;
 export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[kindOf(g,seat)].slots??0;
 export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
@@ -95,10 +97,13 @@ export function scrapped(g,c){
 }
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades and repairs made in between.
+function positions(p,flag){
+  const copy=s=>s&&{id:s.id,modules:[...s.modules]};
+  return {flag:[...flag],front:p.front.map(copy),back:p.back.map(copy),wings:p.wings.map(copy)};
+}
 export function layout(g){
-  const copy=s=>s&&{id:s.id,modules:[...s.modules]},all=(p,flag)=>({flag:[...flag],front:p.front.map(copy),back:p.back.map(copy),wings:p.wings.map(copy)});
   // With several fleets it is all of them, for a ship may have changed fleets.
-  return g.posts?{fleets:g.posts.map((p,f)=>f===g.post?all(g,g.flag.modules):all(p,p.flag))}:all(g,g.flag.modules);
+  return g.posts?{fleets:g.posts.map((p,f)=>f===g.post?positions(g,g.flag.modules):positions(p,p.flag))}:positions(g,g.flag.modules);
 }
 function arrange(g,to){
   (to.fleets??[to]).forEach(({flag,front,back,wings},f)=>{
@@ -115,7 +120,59 @@ export function undo(g){
   if(g.redo)delete g.redo;else g.redo=true;
   return true;
 }
-export function settled(g){delete g.was;delete g.redo;}
+export function settled(g){
+  delete g.was;delete g.redo;
+  // Selling, scrapping and merging all end here. Drop the lost ids now.
+  if(g.loadouts?.some(Boolean))mendLoadouts(g);
+}
+
+// Each slot remembers just the fleet on the board. The same card may belong
+// to several plans, but only to one place within each of them.
+const slot=i=>Number.isInteger(i)&&i>=0&&i<loadoutCount;
+export function saveLoadout(g,i){
+  if(!slot(i))return;
+  const p=positions(g,g.flag.modules);
+  // No flagship is different from an order to take all its modules off.
+  if(station(g))p.flag=null;
+  g.loadouts[i]=p;
+}
+export function clearLoadout(g,i){if(slot(i))g.loadouts[i]=null;}
+
+// Only the cards themselves can disappear for good. A ship in another fleet,
+// or a flagship module on a page without the flagship, may be used again later.
+function mendLoadouts(g){
+  const saved=g.loadouts;
+  g.loadouts=Array.from({length:loadoutCount},(_,i)=>{
+    const p=Array.isArray(saved)&&saved[i];
+    if(!p||p.flag!==null&&!Array.isArray(p.flag)||!Object.keys(seats).every(r=>Array.isArray(p[r])&&p[r].length===seats[r]))return null;
+    return checkedLoadout(g,p,flagshipSlots(g),new Set());
+  });
+}
+export function loadout(g,i){
+  const p=slot(i)&&g.loadouts[i];if(!p)return null;
+  const busy=new Set([...postedFlag(g),...posted(g).flatMap(s=>[s.id,...s.modules])]);
+  const plan=checkedLoadout(g,p,flagSlots(g),busy);
+  // Keep the remaining flagship modules unless a ship in the plan needs them.
+  if(plan.flag===null)plan.flag=g.flag.modules.filter(id=>!busy.has(id));
+  return plan;
+}
+export function loadoutSize(p){
+  const ships=all(p);
+  return {ships:ships.length,modules:ships.reduce((n,s)=>n+(Array.isArray(s.modules)?s.modules.length:0),p.flag?.length??0)};
+}
+function checkedLoadout(g,p,slots,seen){
+  const plan=checked(g,p,p.flag,slots,seen);
+  if(p.flag===null)plan.flag=null;
+  // Keep the original counts after a sale or a merge, without any lost ids.
+  const want=loadoutSize(p),have=loadoutSize(plan);
+  for(const k of ['ships','modules'])if(Number.isSafeInteger(p.partial?.[k]))want[k]=Math.max(want[k],p.partial[k]);
+  if(have.ships<want.ships||have.modules<want.modules)plan.partial=want;
+  return plan;
+}
+export function applyLoadout(g,i){
+  const p=loadout(g,i);if(!p)return null;
+  arrange(g,p);return p;
+}
 export function price(g,c){return done(c.kind??'flagship',c.level)?Infinity:upgradeCost(c.kind,c.level);}
 export function upgrade(g,c){
   const cost=price(g,c);
@@ -257,13 +314,31 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   return {level,at,kind,won,picks:[ships,modules]};
 }
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
+// The board, Undo and saved loadouts use the same rules. Only take an id
+// once its place and fit are known, so a bad entry cannot reserve a card.
+function checked(g,p,flag,slots,seen){
+  const known=id=>Number.isSafeInteger(id)&&id>0&&!seen.has(id)&&card(g,id);
+  function modules(list,n,on){
+    const out=[];
+    if(Array.isArray(list))for(const id of list){
+      if(out.length>=n)break;
+      const c=known(id);
+      if(c&&cards[c.kind]?.type==='module'&&suits(c.kind,on)){seen.add(id);out.push(id);}
+    }
+    return out;
+  }
+  const row=r=>Array.from({length:seats[r]},(_,i)=>{
+    const s=p[r][i],c=s&&known(s.id),def=c&&cards[c.kind];
+    if(!def||def.type!==(r==='wings'?'wing':'ship')||c.kind==='flagship')return null;
+    seen.add(c.id);return {id:c.id,modules:modules(s.modules,def.slots??0,c.kind)};
+  });
+  return {flag:modules(flag,slots,'flagship'),front:row('front'),back:row('back'),wings:row('wings')};
+}
 // A saved fleet may only hold what the rules allow. Anything else goes back
 // to the hand.
 export function mend(g){
-  const seen=new Set(),known=id=>{const c=card(g,id);if(!c||!cards[c.kind]||seen.has(id))return null;seen.add(id);return c;};
   g.cards=g.cards.filter(c=>cards[c.kind]);
   for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
-  const modules=(seat,n,on='flagship')=>{seat.modules=seat.modules.filter(id=>fits(id,on)&&known(id)).slice(0,n);};
   // Sectors had five battles before there were ways to choose.
   if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.tour;}
   // The map was a way of seven steps before there were systems to hold.
@@ -272,18 +347,11 @@ export function mend(g){
   // What a fleet did before there were ranks counts.
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.music??=true;if(g.map?.cells)placed(g.map);
-  const fits=(id,on)=>cards[card(g,id)?.kind]?.type==='module'&&suits(card(g,id).kind,on);
-  const rows=p=>{
-    for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
-      const s=p[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
-      if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){p[row][i]=null;continue;}
-      modules(s,def.slots??0,c.kind);
-    }
-  };
-  g.posts?.forEach((p,f)=>{if(p&&f!==g.post){p.flag=p.flag.filter(id=>fits(id,'flagship')&&known(id));rows(p);}});
+  const seen=new Set();
+  g.posts?.forEach((p,f)=>{if(p&&f!==g.post)g.posts[f]=checked(g,p,p.flag,f===g.flagAt?flagshipSlots(g):0,seen);});
   if(g.gifts&&!(g.gifts.at>=0))Object.assign(g.gifts,{at:Math.max(0,g.battle-1),kind:'fight',won:g.records.wins??g.battle});
-  modules(g.flag,flagSlots(g));
-  rows(g);
+  arrange(g,checked(g,g,g.flag.modules,flagSlots(g),seen));
+  mendLoadouts(g);
   // The step back must be a fleet that the rules allow as well.
   if(g.was||g.redo){
     let sound=false;

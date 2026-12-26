@@ -13,6 +13,7 @@ import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
 import * as guide from './codex.js';
+import {slotRow} from './loadouts.js';
 import {soundtrack} from './music.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
@@ -76,7 +77,9 @@ root.innerHTML=`
     <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span>${icon('more')}</div><div id="why"></div></button>
     <div id="berths"><div class="zone own">${rows}</div><span class="edge left" hidden></span><span class="edge right" hidden></span></div>
   </section>
-  <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button><button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div></section>
+  <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button>
+    <button id="loadouts" title="Loadouts" aria-label="Loadouts" aria-haspopup="dialog" hidden>${icon('loadouts')}<span>Loadouts</span></button>
+    <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div></section>
   <footer><button id="mend" hidden></button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
@@ -424,6 +427,51 @@ $('#undo').onclick=()=>{
   const card=pile&&$(`#hand [data-id="${(pile.find(c=>fresh.has(c.id))??pile[0]).id}"]`);
   if(card)hand.scrollLeft=card.offsetLeft-hand.clientWidth/2+card.offsetWidth/2;
 };
+// Saved formations are shared. Only the fleet on this page is replaced.
+const closeLoadouts=()=>{closeSheet();coach();$('#loadouts').focus({preventScroll:true});};
+$('#loadouts').onclick=e=>{
+  if(busy||finger!==null||turner.turning)return;
+  if(e.detail)once(e,650,true);
+  const el=$('#sheet'),current=arranged()[M.now(g)];
+  el.className='loadouts';
+  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-label="Loadouts">
+    <button class="x round" aria-label="Close">${icon('close')}</button>
+    <h2>Loadouts${M.fleets(g)>1?`<small>Fleet ${M.now(g)+1}</small>`:''}</h2>
+    <p>${M.fleets(g)>1?'Other fleets keep their cards.':'Load a fleet, then use Undo to compare.'}</p>
+    ${g.loadouts.map((_,i)=>`<div class="slot" role="group" aria-label="Loadout ${i+1}"></div>`).join('')}</div>`;
+  const rows=[...el.querySelectorAll('.slot')];
+  let asking=null;
+  function drawSlot(i,focus){
+    const row=rows[i];
+    row.innerHTML=slotRow(g,i,current,asking?.i===i&&asking.act);
+    if(focus)(row.querySelector(`[data-act="${focus}"]`)??row.querySelector('button')).focus({preventScroll:true});
+  }
+  rows.forEach((row,i)=>{
+    drawSlot(i);
+    row.onclick=e=>{
+      const act=e.target.closest('button')?.dataset.act;if(!act)return;
+      const prior=asking;asking=null;
+      if(prior&&prior.i!==i)drawSlot(prior.i);
+      if(act==='load'){
+        const held=new Set(R.hand(g).map(c=>c.id));
+        remember();const plan=R.applyLoadout(g,i);
+        const hand=R.hand(g);
+        recent=new Set(hand.filter(c=>!held.has(c.id)).map(c=>c.id));
+        fresh=new Set(hand.filter(c=>fresh.has(c.id)).map(c=>c.id));
+        $('#hand').scrollLeft=0;closeLoadouts();sound('place');change();pop($('#undo'));
+        if(plan.partial)toast('Unavailable cards skipped. Undo to go back.');
+        return;
+      }
+      if(act==='clear'||act==='overwrite'){asking={i,act};return drawSlot(i,'cancel');}
+      if(act==='cancel')return drawSlot(i,prior.act);
+      const clear=act==='confirm'&&prior.act==='clear';
+      if(clear)R.clearLoadout(g,i);else R.saveLoadout(g,i);
+      save();drawSlot(i,clear?'save':'overwrite');pop(row.querySelector('.number'));
+    };
+  });
+  el.querySelector('.x').onclick=closeLoadouts;
+  opened();opener=$('#loadouts');$('#yard').inert=$('#pages').inert=true;
+};
 const mended={x:0,until:0};
 $('#mend').onclick=()=>{
   if(busy)return;
@@ -697,6 +745,9 @@ function mark(){
   // A ship in the hand has its details behind a button, once the first battle is won.
   const ship=!!c&&!!g.battle&&cards[c.kind].type!=='module'&&!dragged;
   $('#more').hidden=!ship;
+  const plans=(g.records.fights??g.battle)>=3&&(g.cards.length>=2||g.loadouts.some(Boolean));
+  $('#deck').classList.toggle('hasLoadouts',plans);
+  $('#loadouts').hidden=!plans||!!chosen||!!picked;
   $('#title').textContent=c?g.battle||cards[c.kind].type==='module'?about(c):'Tap a place. The front takes the hits.':R.over(g)?tooMany():reason||(needed()||M.undecided(g)?'':warning());
   if(picked)$('#title').innerHTML=aboutPick();
   {const over=!!R.over(g);$('#title').classList.toggle('told',!chosen&&!over&&!!reason);$('#title').classList.toggle('warned',!chosen&&!picked&&(over||!reason&&!needed()&&!!warning()));}
@@ -1047,7 +1098,8 @@ addEventListener('keydown',e=>{
 function closeSheet(){
   hush();undock();
   const el=$('#sheet');if(el.hidden)return;
-  if(el.classList.contains('codex'))$('#yard').inert=false;
+  if(el.matches('.codex,.loadouts'))$('#yard').inert=false;
+  if(el.classList.contains('loadouts'))$('#pages').inert=false;
   el.hidden=true;el.innerHTML='';el.className='';own.querySelector('.over')?.classList.remove('over');
 }
 // Everything about one ship fills the screen, with the ship itself to turn
@@ -1327,7 +1379,8 @@ function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true}
 // touch's click to Attack behind the backdrop. Protect the next view too.
 $('#sheet').addEventListener('click',e=>{
   const outside=e.target.matches('#sheet.codex');
-  if(e.detail&&(outside||e.target.closest('.menu .guide,.codex .top button,.crown .back')))once(e,650,true);
+  if(e.detail&&(outside||e.target.closest('.loadouts,.menu .guide,.codex .top button,.crown .back')))once(e,650,true);
+  if(e.target.matches('#sheet.loadouts'))closeLoadouts();
   if(outside)closeCodex();
 },true);
 function openCodex(){
@@ -2085,7 +2138,9 @@ function toggleSound(){
 // The loudspeaker at the top is everything at once.
 $('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(!busy&&!dragged)openShop();};$('.where').onclick=$('#ways').onclick=()=>turn(0);$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
-  if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
+  if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.loadouts,.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
+  // Putting a card down can reveal Loadouts under this very finger.
+  if((picked||chosen)&&e.target.closest('#deck.hasLoadouts .bar')&&!e.target.closest('button'))once(e,450,true);
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
   // A tap beside everything puts the picked card down.
   // Not one that turns the page: it goes along.
