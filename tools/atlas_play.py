@@ -19,7 +19,7 @@ with sync_playwright() as pw:
         for _ in range(12):
             if p.locator('#map').is_visible(): return
             if p.locator('#result .three button.card').count(): tap('#result .three button.card'); p.wait_for_timeout(650); continue
-            for q in ['#result .shelf button.card','#result .deals button:not([disabled])', '#result .next:not([disabled])']:
+            for q in ['#result .all:not(.poor)','#result .rebuild:not(.poor)','#result .leave','#result .shelf button.card','#result .deals button:not([disabled])', '#result .next:not([disabled])']:
                 if p.locator(q).count(): tap(q); break
             p.wait_for_timeout(700)
     def fight(name):
@@ -29,14 +29,11 @@ with sync_playwright() as pw:
         if not p.locator('#map').is_visible(): said.append('no map: '+text('#fleet')[:80]); shot(f'{n}-lost'); break
         p.wait_for_timeout(500)
         if p.evaluate('!!fleetGame.state.map.aim?.raid'): said.append('RAID '+text('.choice')); shot(f'{n}-raid'); tap('.both .next'); fight(f'{n}-raid-result'); cards(); continue
-        if p.locator('.other').count(): shot(f'{n}-joined'); tap('.both .next')
-        if p.locator('.both .fleet u').count():
-            tap('.both .fleet'); p.wait_for_timeout(300); p.evaluate(FILL); p.wait_for_timeout(300); shot(f'{n}-board'); tap('#go'); p.wait_for_timeout(300)
-        if p.locator('.mendnow').count(): tap('.mendnow')
         p.wait_for_function("()=>[...document.querySelectorAll('.hex.open.held .chance')].every(e=>e.textContent!=='…')", timeout=20000)
         best = p.evaluate("()=>[...document.querySelectorAll('.hex.open')].map(b=>[b.classList.contains('held')?parseInt(b.querySelector('.chance').textContent):70,b.dataset.i]).sort((a,b)=>b[0]-a[0])[0]")
         shot(f'{n}-map'); tap(f'.hex[data-i="{best[1]}"]'); p.wait_for_timeout(500); said.append(f'{n} {best[0]}%: '+text('.choice')); shot(f'{n}-pick')
-        held = p.evaluate(f"document.querySelector('.hex[data-i=\"{best[1]}\"]').classList.contains('held')"); tap('.both .next')
+        held = p.evaluate(f"document.querySelector('.hex[data-i=\"{best[1]}\"]').classList.contains('held')"); tap('.both .next'); p.wait_for_timeout(500)
+        if held and p.locator('#auto').is_visible(): tap('#auto'); p.wait_for_timeout(800); shot(f'{n}-board'); tap('#go')
         if held: fight(f'{n}-result')
         cards()
     print('\n'.join(said)); print('scrap, battle, maps:', p.evaluate('[fleetGame.state.scrap,fleetGame.state.battle,fleetGame.state.maps]')); print('errors', errors); b.close()

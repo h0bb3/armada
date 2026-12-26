@@ -6,7 +6,6 @@ const p={
   pin:'<path d="M9 3.500h6M10 3.500v6l-3.500 4h11L14 9.500v-6M12 13.500V21"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   back:'<path d="M15 6l-6 6 6 6"/>',
-  merge:'<path d="M5 4v3c0 3 7 3 7 7v6M19 4v3c0 3-7 3-7 7M8.500 17l3.500 3.500 3.500-3.500"/>',
   dice:'<path d="M7 4h10q3 0 3 3v10q0 3-3 3H7q-3 0-3-3V7q0-3 3-3z"/><circle cx="9" cy="9" r=".8"/><circle cx="15" cy="15" r=".8"/><circle cx="12" cy="12" r=".8"/>',
   check:'<path d="M5 13l4.500 4.500L19 7"/>',
   shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',

@@ -234,7 +234,7 @@ footer{flex:none;padding:2px 12px 10px}
 @media(max-height:690px){.seat.full .offer{justify-content:flex-end}.seat.full .hp{visibility:hidden}.own.linked .mods{opacity:0}.own .links{z-index:auto}.own .links>svg{z-index:3}.own .links span{z-index:5}.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
-#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}
+#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}@media(max-width:420px){#deck .bar:has(#undo:not([hidden])) #redraw span{display:none}}
 /* The deck and a new draw, in the same bar as Undo. Leave room for advice on the phone. */
 #fleet .tool{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:5px;min-width:40px;height:32px;padding:0 9px;color:#dcebff;font-weight:700;font-size:14px;border-radius:10px;background:#1b2f57}
 #fleet .tool[hidden]{display:none}
@@ -250,7 +250,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .aboard .r2,.with .r2{border-color:#a689f5;color:#dccfff}.aboard .r3,.with .r3{border-color:var(--gold);color:var(--gold)}
 .card .new.lent{background:#a9b6d2;color:#0b1530}.card .pinned{position:absolute;left:4px;top:30px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#2b1a02;font-size:14px}
 #hand .card.can{border-color:#fff!important;box-shadow:0 0 0 2px #86c6f4}
-.withs{position:relative;display:block;height:48px;padding:2px 4px 0;background:#101b38}.with{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}
+.withs{position:relative;display:block;height:48px;padding:2px 4px 0;background:#101b38}.with{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}.with:nth-last-child(n+3),.with:nth-last-child(n+3)~.with{font-size:11px;line-height:15px;gap:3px}.with:nth-last-child(n+3) s,.with:nth-last-child(n+3)~.with s{width:14px;height:14px;font-size:10px}
 .card.big:has(.withs){height:264px}.card.big:has(.withs) .pic{bottom:155px}
 .with:only-child{margin-top:0}
 .other{display:flex;flex-wrap:wrap;justify-content:center;gap:0 9px;grid-column:1}
@@ -267,7 +267,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .redrawing .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.redrawing .card:disabled{opacity:.45}.redrawing .card.out{border-color:#fff!important}.redrawing .card.out>:not(.back){opacity:.3}
 .redrawing .back{position:absolute;inset:0;display:grid;place-items:center;font-size:42px;color:#fff}
 .redrawing .ends{margin-top:14px}#fleet .redrawing .next:disabled{background:#24365f!important;color:#a9b6d2!important;box-shadow:none!important;opacity:1}
-#fleet .deals small .i{width:1em;height:1em;color:var(--gold)}.losses .next .i{color:inherit}.losses .panel{max-width:460px}
+#fleet .deals small .i{width:1em;height:1em;color:var(--gold)}.losses .next .i{color:inherit}.losses .panel{max-width:460px;display:flex;flex-direction:column;overflow:hidden!important}.losses .panel>*{flex:none}.losses .fallen{flex:0 1 auto!important;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}#result.losses .ends{position:static}.shop .shelf{align-items:start}.where-on{font-size:12px;line-height:14px;min-height:14px;color:#a9b6d2;max-width:96px}
 @media(orientation:landscape) and (max-height:500px){.losses .panel{max-width:760px}.losses .fallen{grid-template-columns:1fr 1fr}.losses .panel>p{margin:2px 0!important}.gifts .ahead{grid-area:1/2/3/3!important;align-self:start;margin-top:14px!important}.gifts .other{grid-area:2/2/4/3;align-self:end;padding-left:14px}#fleet .gifts .other button{margin-top:6px;min-height:44px}.card.big:has(.withs){height:246px}.card.big:has(.withs) .pic{bottom:155px}}
 @media(max-width:400px){#fleet .other button{font-size:14.5px;padding:0 11px;gap:6px}.other .redraw em{display:none}}.losses .gain{margin:8px 0}
 .fallen{display:grid;gap:8px;text-align:left}.fallen>div{display:grid;grid-template-columns:96px 1fr;grid-template-rows:1fr 1fr;gap:6px 10px;padding:8px;border-radius:14px;background:#13234a}.fallen .card{grid-row:1/3;display:flex}
@@ -277,7 +277,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 #fleet .mod>em{flex:none;display:flex;align-items:center;gap:3px;font-style:normal;font-weight:700;color:var(--gold)}
 #fleet a{color:inherit;text-decoration:none}.menu .line small{display:block;font-size:13px;color:var(--soft);font-weight:400}
 #fleet .acts a.old{flex:1;display:grid;place-items:center;min-height:48px;border-radius:12px;background:#24365f;font-weight:700}
-.held{display:flex;justify-content:center;gap:4px;margin-top:8px;padding:5px 4px;border-radius:13px;background:#0b1530b8}.held span{position:relative;flex:0 1 58px;min-width:0}.held .vessel{display:block;width:100%;height:44px}.held .lv{position:absolute;right:2px;bottom:0;margin:0}
+.choice .held{display:flex;justify-content:center;gap:4px;margin-top:8px;padding:5px 4px;border-radius:13px;background:#0b1530b8}.choice .held span{position:relative;flex:0 1 58px;min-width:0}.choice .held .vessel{display:block;width:100%;height:44px}.choice .held .lv{position:absolute;right:2px;bottom:0;margin:0}
 .plan .state{font-size:14px!important}.plan .ships{color:#c3d0ea}
 .links{--medic:#a8ffd0}.medic{color:#a8ffd0}.offer .medic{color:#a8ffd0}.panel .boost.medic .i,.work.team span.medic .i,.work.team span.medic b{color:#a8ffd0}
 .aim{position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:4;padding:0 7px;border-radius:10px;background:#0f5a38f2;color:#d9ffe9;font-size:13px;font-weight:800;line-height:18px;white-space:nowrap;animation:in .25s;pointer-events:none;box-shadow:0 0 12px #6fe3a5a0}

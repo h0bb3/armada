@@ -19,6 +19,7 @@ const known=g=>g.cards.filter(c=>!c.lent&&!c.down);
 export const better=g=>known(g).filter(c=>R.price(g,c)<Infinity);
 // What can go up two steps. That leaves out the battle brain, which the fleet
 // may need to keep within its command.
+const ships=g=>better(g).filter(c=>c.modules);
 const twice=g=>better(g).filter(c=>R.price(g,{...c,level:c.level+1})<Infinity);
 const roll=(list,n)=>shuffled(list).slice(0,n);
 const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(type==='module'?cards[k].type==='module':cards[k].type!=='module'));
@@ -43,7 +44,7 @@ export function sell(g,c){g.scrap+=offer(c);g.cards.splice(g.cards.indexOf(c),1)
 // A ship that is lost out there leaves its modules, as in a battle. It is never
 // the best one, and never so many that a hand could not be filled.
 const lose=g=>{
-  if(!R.canRetire(g))return null;
+  if(R.deck(g).length<=R.handSize(g))return null; // a hand of its own is never taken
   const list=R.deck(g).filter(c=>c.id!==g.pin).sort((a,b)=>b.level*cards[b.kind].cost-a.level*cards[a.kind].cost).slice(1),c=list.length?rand(list):null;
   if(c){R.scrapped(g,c);R.fill(g);}
   return c;
@@ -72,7 +73,7 @@ export const events=[
     {label:'Answer it',odds:.6,good:'a repair ship joins your deck',bad:'a trap: they take scrap',win:g=>({card:R.give(g,'medic',levelAt(g.battle)),say:'“We owe you one.”'}),lose:g=>({scrap:-Math.min(g.scrap,Math.round(pay(g)*.8)),say:'Pirates. You pay to get away.'})},
     {label:'Record and report',sure:()=>'+40 to your rank',win:()=>({xp:40,say:'Command thanks you for the report.'})}]},
   {title:'Quiet nebula',text:'Nobody finds a fleet in here. The crews have a night to themselves.',options:[
-    {label:'Work on the ships',sure:()=>'a ship of your deck, one level up',win:g=>{const c=rand(better(g).filter(c=>c.modules));c.level++;return {card:c,say:'By morning she is better than new.'};}},
+    {label:'Work on the ships',sure:g=>ships(g).length?'a ship of your deck, one level up':'You have no ship of your own to work on',can:g=>ships(g).length>0,win:g=>{const c=rand(ships(g));c.level++;return {card:c,say:'By morning she is better than new.'};}},
     {label:'Drill the crews',sure:()=>'+60 to your rank',win:()=>({xp:60,say:'They are tired, and better.'})}]},
   {title:'Sealed vault',text:'Old, heavy and locked. The charge needed might crack more than the door.',options:[
     {label:'Blow it open',odds:.5,good:'a rare module',bad:'you lose a ship',win:g=>({card:find(g,'module',0,3),say:'Untouched for a hundred years.'}),lose:g=>{const c=lose(g);return {say:'Empty, and loud. '+lostText(c)};}},

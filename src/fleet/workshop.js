@@ -27,12 +27,18 @@ export function main(g){
 // Group each shelf by what can be paid for, keeping the indices in owned().
 export function upgrades(g,face){
   const {fleet,hand}=owned(g);
+  // Two of a kind are told apart by where they are.
+  const where=c=>{
+    if(c.flag||g.flag.modules.includes(c.id))return c.flag?'':'Flagship';
+    const s=c.modules?c:R.deck(g).find(s=>s.modules.includes(c.id));if(!s)return '';
+    return s!==c?`On ${cards[s.kind].name.toLowerCase()}${s.level>1?` L${s.level}`:''}`:g.hand.includes(s.id)?'In hand':'';
+  };
   function part(list,from){
     const ready=[],later=[];
     for(const [i,c] of list.entries()){
       const p=R.price(g,c);if(p===Infinity)continue;
       const poor=p>g.scrap;
-      (poor?later:ready).push(`<button class="buy ${poor?'poor':''}" data-i="${i+from}" aria-label="Upgrade ${cards[c.kind].name} to level ${c.level+1} for ${p} scrap"><span class="card ${shape(c)}">${face(c.kind,c.level,{id:c.id,mods:(c.modules??[]).map(id=>R.card(g,id))})}</span><b>${scrap+p}</b></button>`);
+      (poor?later:ready).push(`<button class="buy ${poor?'poor':''}" data-i="${i+from}" aria-label="Upgrade ${cards[c.kind].name} to level ${c.level+1} for ${p} scrap${where(c)?`. ${where(c)}`:''}"><span class="card ${shape(c)}">${face(c.kind,c.level,{id:c.id,mods:(c.modules??[]).map(id=>R.card(g,id))})}</span><b>${scrap+p}</b><small class="where-on">${where(c)}</small></button>`);
     }
     return `<div class="shelf">${ready.join('')}${later.join('')}</div>`;
   }

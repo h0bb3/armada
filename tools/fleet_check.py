@@ -879,9 +879,9 @@ def swap(width, height, b, errors):
     # With the keyboard, and back to the ship.
     p.locator(rail).focus(); p.keyboard.press('Enter'); p.locator(ship).focus(); p.keyboard.press('Enter'); p.wait_for_timeout(450); assert p.locator(full).is_visible(); p.keyboard.press('Escape')
     assert p.evaluate(f"document.activeElement===document.querySelector('{ship}')") and p.locator('.own .over').count() == 0
-    # Without the brain it costs too much, and that is no reason to say no.
+    # Without the brain it costs too much. What is scrapped is gone, so that is said and cannot be done.
     p.evaluate("()=>{const g=fleetGame.state;g.best=9;fleetGame.state=g;fleetGame.sail()}"); had = fleet(); assert used() == 10, used()
-    scrap = lambda: p.evaluate('fleetGame.state.scrap'); q = p.locator('.swap .mod'); drag(rail, ship); p.wait_for_timeout(450); assert q.nth(0).is_enabled() and q.nth(1).is_enabled(); fits(p)
+    scrap = lambda: p.evaluate('fleetGame.state.scrap'); q = p.locator('.swap .mod'); drag(rail, ship); p.wait_for_timeout(450); assert q.nth(0).is_disabled() and '2 command too much' in q.nth(0).inner_text() and q.nth(1).is_enabled(), q.nth(0).inner_text(); fits(p)
     # The old one becomes scrap, and the panel says how much.
     pays = int(p.locator('.swap .mod em').nth(1).inner_text().strip('+')); had_ = scrap()
     box = p.locator('.swap .panel').bounding_box(); assert box['y'] >= 0 and box['y']+box['height'] <= height+1, box; p.screenshot(path=f'review/fleet-swap-{width}.png')
@@ -1088,7 +1088,7 @@ def ahead(width, height, b, errors):
 
 JOURNEY = """([n,xp,level])=>{const g=fleetGame.state;let id=0;g.cards=[];const c=(kind)=>{g.cards.push({id:++id,kind,level});return id};
 g.front=[null,{id:c('battleship'),modules:[c('shield'),c('armour')]},{id:c('battleship'),modules:[c('driver')]},null];g.back=[null,{id:c('cruiser'),modules:[c('rail')]},null];g.wings=[null,null];g.uid=id;
-g.tour={i:Math.floor(n/7),from:n-n%7,fights:0,kills:0,fallen:0,score:{}};Object.assign(g,{battle:n,best:n,xp,scrap:0,flag:{level,modules:[]},gifts:null,records:{fast:99,hit:3,streak:4,run:4}});g.seen={brain:1,cloak:1,install:1,repair:1,upgrade:1,fly:1,follow:1};delete g.map;delete g.maps;delete g.spent;fleetGame.state=g;fleetGame.to(n%7===6?'boss':'fight',1,.3)}"""
+g.tour={i:Math.floor(n/7),from:n-n%7,fights:0,kills:0,fallen:0,score:{}};Object.assign(g,{battle:n,best:n,xp,scrap:0,extra:4,flag:{level,modules:[]},gifts:null,records:{fast:99,hit:3,streak:4,run:4}});g.seen={brain:1,cloak:1,install:1,repair:1,upgrade:1,fly:1,follow:1};delete g.map;delete g.maps;delete g.spent;fleetGame.state=g;fleetGame.to(n%7===6?'boss':'fight',1,.3)}"""
 HIDDEN = """q=>[...document.querySelectorAll(q)].filter(b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
 return !(r.width&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&h&&(h===b||b.contains(h)))}).map(b=>b.outerHTML.slice(0,90))"""
 
@@ -1277,7 +1277,7 @@ def atlas(width, height, b, errors):
     n = game('g.battle'); assert 'Nobody guards it' in on('.yard.open'); tap('#map .next'); panel(); shot('shipyard'); assert game('g.battle') == n+1
     p.reload(); panel(); tap('.improve'); panel(); shot('improve'); up = game('g.cards.reduce((n,c)=>n+c.level,g.flag.level)'); tap('.shelf .card >> nth=1'); p.wait_for_selector('#map:not([hidden])'); assert game('g.cards.reduce((n,c)=>n+c.level,g.flag.level)') == up+1 and p.locator('.hex.yard.ours').count() == 1; assert 'half' in on('.yard.ours'), text('.choice')
     # It takes a ship out of the deck for nothing as well.
-    p.evaluate("()=>{const {R,state:g}=fleetGame;document.querySelector('#map').hidden=true;for(let k=0;k<5;k++)R.give(g,'destroyer');fleetGame.state=g;fleetGame.to('yard')}"); panel(); n, scrap = game('[g.cards.filter(c=>c.modules).length,g.scrap]'); tap('#result .retire'); panel(); shot('retire'); tap('.shelf .card >> nth=0'); p.wait_for_selector('#map:not([hidden])'); assert game('[g.cards.filter(c=>c.modules&&!c.lent).length,g.scrap]') == [n-1, scrap]
+    p.evaluate("()=>{const {R,state:g}=fleetGame;document.querySelector('#map').hidden=true;for(let k=0;k<8;k++)R.give(g,'destroyer');fleetGame.state=g;fleetGame.to('yard')}"); panel(); n, scrap = game('[g.cards.filter(c=>c.modules).length,g.scrap]'); tap('#result .retire'); panel(); shot('retire'); tap('.shelf .card >> nth=0'); p.wait_for_selector('#map:not([hidden])'); assert game('[g.cards.filter(c=>c.modules&&!c.lent).length,g.scrap]') == [n-1, scrap]
     # The trader takes scrap for a card and gives some back for another. He has new goods later.
     p.evaluate("()=>{document.querySelector('#map').hidden=true;const g=fleetGame.state;for(const k of ['rail','ion'])g.cards.push({id:++g.uid,kind:k,level:1});g.scrap=400;fleetGame.to('trade')}"); panel(); shot('trade'); n, scrap = game('[g.cards.length,g.scrap]'); tap('.buy:not(.poor) >> nth=0'); p.wait_for_timeout(450); assert game('g.cards.length') > n and game('g.scrap') < scrap and p.locator('.buy.sold').count() == 1 # a ship brings its modules
     n, scrap = game('[g.cards.length,g.scrap]'); p.locator('.sell').first.scroll_into_view_if_needed(); tap('.sell >> nth=0'); p.wait_for_timeout(450); assert game('g.cards.length') == n-1 and game('g.scrap') > scrap
@@ -1409,7 +1409,7 @@ def shop(width, height, b, errors):
     p.goto(URL); p.wait_for_selector('.own .seat')
     p.evaluate("""()=>{const g=fleetGame.R.fresh(),add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=16;g.scrap=1108;g.seen={map:7,brain:1,cloak:1,upgrade:1,repair:1,hold:1};
       g.front=[{id:add('cruiser',6),modules:[add('shield',5)]},{id:add('destroyer',5),modules:[]},null,null];g.back=[{id:add('battleship',9),modules:[]},null,null];g.wings=[null,null];
-      add('shield',5);add('rail',7);add('cruiser',8);add('medic',6);add('bombers',6);add('destroyer',2);fleetGame.state=g;fleetGame.sail()}""")
+      add('shield',5);add('rail',7);add('cruiser',8);add('medic',6);add('bombers',6);add('destroyer',2);add('fighters');add('fighters');fleetGame.state=g;fleetGame.sail()}""")
     p.wait_for_timeout(300); assert 'spend your scrap' in p.locator('#coach').inner_text(), 'the first time it says so'
     n = p.locator('#command b').inner_text(); tap('#purse'); assert p.locator('#sheet.shop').is_visible() and p.locator('.shop .deals button').count() == 3; assert not lit(), lit(); p.screenshot(path=f'review/fleet-shop-{width}.png')
     s = own('scrap'); tap('.shop .star'); assert own('scrap') == s-80 and own('extra') == 1 and p.locator('#command b').inner_text() != n and '110' in p.locator('.shop .star .due').inner_text()

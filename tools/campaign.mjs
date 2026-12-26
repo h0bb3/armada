@@ -44,7 +44,7 @@ if(isMainThread){
   };
   // Loose modules go on what is there to stay: the flagship first, then the best.
   const equip=g=>{for(const c of R.loose(g)){
-    const seats=[...(R.room(g,g.flag,c.kind)?[g.flag]:[]),...R.deck(g).map(x=>R.seatFor(g,x.id)).filter(s=>R.room(g,s,c.kind)).sort((a,b)=>worthOf(g,R.card(g,b.id))-worthOf(g,R.card(g,a.id)))];
+    const seats=[...(R.room(g,g.flag,c.kind)?[g.flag]:[]),...R.deck(g).filter(x=>g.hand.includes(x.id)).map(x=>R.seatFor(g,x.id)).filter(s=>R.room(g,s,c.kind)).sort((a,b)=>worthOf(g,R.card(g,b.id))-worthOf(g,R.card(g,a.id)))];
     if(seats.length)R.fit(g,c.id,smart?seats[0]:pick(seats));}};
   const worthOf=(g,c)=>cards[c.kind].cost*(1+.3*(c.level-1))+.6*c.modules.length+(c.kind==='medic'?.5:0);
   const snap=g=>Object.fromEntries(['front','back','wings'].map(r=>[r,g[r].map(s=>s&&s.id)])),put=(g,x)=>{for(const r in x)g[r]=x[r].map(id=>id&&R.seatFor(g,id));};

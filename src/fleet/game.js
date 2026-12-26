@@ -80,7 +80,7 @@ root.innerHTML=`
     <div id="berths"><div class="zone own">${rows}</div></div>
   </section>
   <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button>
-    <button id="redraw" class="tool" aria-haspopup="dialog" hidden>${icon('dice')}<span>Redraw</span></button>
+    <button id="redraw" class="tool" aria-label="Redraw" aria-haspopup="dialog" hidden>${icon('dice')}<span>Redraw</span></button>
     <button id="pack" class="tool" aria-haspopup="dialog" hidden>${icon('loadouts')}<span></span></button>
     <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div></section>
   <footer><button id="auto" hidden>Auto</button><button id="go">Attack</button></footer>
@@ -216,9 +216,13 @@ function drawLinks(zone,units=[],bright=new Set()){
 }
 // The fleet as it would be with this card, or this ship, in that place.
 const suppose=(what,row,i)=>muster(R.fleet(supposed(what,row,i)),0);
-function supposed(what,row,i){
+function copy(){
   const n={...g,cards:g.cards.map(c=>c.modules?{...c,modules:[...c.modules]}:c),flag:{...g.flag,modules:[...g.flag.modules]}};
   for(const r of Object.keys(R.seats))n[r]=g[r].map(s=>s&&R.seatFor(n,s.id));
+  return n;
+}
+function supposed(what,row,i){
+  const n=copy();
   if(!what.card)R.exchange(n,what.seat,{row,i});
   else if(cards[what.card.kind].type==='module')R.fit(n,what.card.id,row==='flag'?n.flag:n[row][i]);
   else R.trade(n,what.card.id,row,i);
@@ -446,7 +450,9 @@ $('#redraw').onclick=e=>{
     cover($('#redraw'));if(focus){el.querySelector('.panel').style.animation='none';el.querySelector(`[data-id="${focus}"]`).focus({preventScroll:true});}
   })();
 };
-$('#auto').onclick=()=>{
+// The button goes away when the hand is out, and Attack comes to lie there.
+$('#auto').onclick=e=>{
+  if(e.detail)once(e,650,true);
   if(busy||finger!==null)return;
   unpick();chosen=null;remember();R.auto(g);sound('place');change();
   reason='Played for you. Move the ships as you like';mark();glow();
@@ -794,7 +800,10 @@ function askSwap(c,row,i){
   el.onclick=e=>{if(e.target===el&&el.className==='swap')cancel();};
   el.querySelector('.x').onclick=el.querySelector('.cancel').onclick=cancel;
   for(const m of seat.modules.map(id=>R.card(g,id))){
-    const b=make(`<button class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}</span></div><em>${scrap}+${R.partsOf(m)}</em></button>`);
+    // What is scrapped does not come back, so it must not leave a hand that may not fight.
+    const n=copy();R.swap(n,row==='flag'?n.flag:n[row][i],m.id,c.id);
+    const much=R.over(n),needs=much>0&&much>R.over(g);
+    const b=make(`<button class="mod r${cards[m.kind].rarity}" ${needs?'disabled':''}><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${needs?`Without it your ships take ${much} command too much.`:fill(cards[m.kind].text,m.kind,m.level)}</span></div><em>${scrap}+${R.partsOf(m)}</em></button>`);
     b.onclick=e=>{
       if(performance.now()<ready)return;
       once(e);const had=R.used(g),from=b.getBoundingClientRect();
@@ -1191,14 +1200,15 @@ function caption(d,box){
 // A ship that retires is gone for good, and that costs. So it asks first.
 function askRetire(c,back,then){
   const p=R.retirePrice(g),n=c.modules.length,name=cards[c.kind].name.toLowerCase(),about=$('#sheet .about'),ok=R.canRetire(g),poor=g.scrap<p;
-  about.innerHTML=`<h2>Retire the ${name}?</h2><p>${ok?`It leaves your deck for good, and the others come up more often.${n?` Its ${n>1?`${n} modules stay`:'module stays'} with you.`:''}`:`Your deck has ${R.deck(g).length} ships. It must have more than the ${R.handSize(g)} of a hand.`}</p>
+  about.innerHTML=`<h2>Retire the ${name}?</h2><p>${ok?`It leaves your deck for good, and the others come up more often.${n?` Its ${n>1?`${n} modules stay`:'module stays'} with you.`:''}`:`Your deck has ${R.deck(g).length} ships. It never gets smaller than ${R.smallest(g)}.`}</p>
     ${ok?`<p class="gain">${scrap}<b>${p}</b> scrap <small>and more for the next one. You have ${g.scrap}.</small></p>`:''}
     <div class="acts"><button class="keep">Keep it</button>${ok?`<button class="over ${poor?'poor':''}">Retire it</button>`:''}</div>`;
   about.scrollTop=0;
   about.querySelector('.keep').onclick=back;about.querySelector('.keep').focus({preventScroll:true});
   // It comes up under the finger that asked for it.
   const over=about.querySelector('.over');if(!over)return;over.disabled=true;setTimeout(()=>{over.disabled=false;},650);
-  over.onclick=()=>{
+  over.onclick=e=>{
+    if(e.detail)once(e,650,true);
     if(!R.retire(g,c))return refuse(over,`You need ${p-g.scrap} more scrap. A shipyard does it for free.`);
     marks=null;fresh.delete(c.id);sound('power');closeSheet();change();pop($('#purse'));
     toast(`${cards[c.kind].name} retired. ${R.deck(g).length} ships in your deck.`);if(then)then();
@@ -1976,18 +1986,18 @@ function lookAhead(b){
 // Two rounds: a ship, then a module.
 function losses(){
   const el=$('#result');makeRoom();busy=true;$('#yard').inert=true;el.className='losses';el.innerHTML=pack.losses(g,deckFace);el.hidden=false;
-  const again=(f,c)=>{const p=f(g,c);if(p===false)return false;sound('power');save();if(!R.down(g).length)onto();else losses();return true;};
+  const again=(f,c,e)=>{if(e?.detail)once(e,450,true);const p=f(g,c);if(p===false)return false;sound('power');save();if(!R.down(g).length)onto();else losses();return true;};
   const all=[...el.querySelectorAll('button')];for(const b of all)b.disabled=true;setTimeout(()=>{for(const b of all)b.disabled=false;},450);
   for(const row of el.querySelectorAll('.fallen>div')){
     const c=R.card(g,+row.dataset.id),fix=row.querySelector('.rebuild');
-    fix.onclick=()=>{if(!again(R.rebuild,c))refuse(fix,`You need ${R.rebuildPrice(g,c)-g.scrap} more scrap.`);};
-    row.querySelector('.leave').onclick=()=>again(R.letGo,c);
+    fix.onclick=e=>{if(!again(R.rebuild,c,e))refuse(fix,`You need ${R.rebuildPrice(g,c)-g.scrap} more scrap.`);};
+    row.querySelector('.leave').onclick=e=>again(R.letGo,c,e);
   }
   const every=el.querySelector('.all');
-  if(every)every.onclick=()=>{const l=R.down(g),sum=l.reduce((n,c)=>n+R.rebuildPrice(g,c),0);if(sum>g.scrap)return refuse(every,`You need ${sum-g.scrap} more scrap. Let one go first.`);for(const c of l)R.rebuild(g,c);sound('power');save();onto();};
+  if(every)every.onclick=e=>{if(e.detail)once(e,650,true);const l=R.down(g),sum=l.reduce((n,c)=>n+R.rebuildPrice(g,c),0);if(sum>g.scrap)return refuse(every,`You need ${sum-g.scrap} more scrap. Let one go first.`);for(const c of l)R.rebuild(g,c);sound('power');save();onto();};
 }
 async function gifts(){
-  const el=$('#result'),{picks,level}=g.gifts;
+  const el=$('#result'),{picks,level}=g.gifts;R.suited(g);save();
   const list=picks[0],ships=typeof list[0]==='object';busy=true;
   el.className='gifts';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">It joins your ${R.deck(g).length} ships and comes in your next hand</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}<div class="other">${ships?`<button class="pass">Take none<b>${scrap}+${R.passPay(g)}</b></button>`:''}${ships&&g.battle>2?`<button class="redraw ${R.redrawPrice(g)>g.scrap?'poor':''}">${icon('dice')}Other cards<b>${scrap}${R.redrawPrice(g)}</b><em>of ${g.scrap}</em></button>`:''}</div>${ahead()}</div>`;

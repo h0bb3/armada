@@ -51,7 +51,7 @@ export const earned=steps=>Math.round(70*steps)+200*Math.floor(steps/legs);
 
 // The records, and what went on in this sector. Gives what was beaten.
 export function log(g,n,r){
-  const won=r.winner===0,mine=r.units.filter(u=>!u.side&&!u.wing&&u.row!=='flag'),foes=r.units.filter(u=>u.side&&!u.wing&&u.hp<=0).length;
+  const won=r.winner===0,mine=r.units.filter(u=>!u.side&&u.row!=='flag'),foes=r.units.filter(u=>u.side&&!u.wing&&u.hp<=0).length;
   const hit=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg).map(m=>m.dmg)),fallen=mine.filter(u=>u.hp<=0).length,old={...g.records},rec=g.records;
   rec.streak=won?(old.streak??0)+1:0;rec.kills=(old.kills??0)+foes;rec.fights=(old.fights??0)+1;rec.wins=(old.wins??0)+won;
   const beaten=[],best=(key,v,better)=>{if(old[key]===undefined||better(v,old[key])){rec[key]=v;if(old[key]!==undefined&&n>1)beaten.push({key,v,was:old[key]});}};

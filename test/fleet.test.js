@@ -79,7 +79,8 @@ test('a battle offers three different ships, and now and then a module as well',
 });
 test('a broken save is mended',()=>{
   const g=player(5);sound(g);
-  const [a,b]=g.hand,away=g.pile[0]??g.rest[0];g.pin=999;
+  const ship=()=>g.hand.filter(id=>cards[R.card(g,id).kind].type==='ship');while(ship().length<2)R.deal(g);
+  const [a,b]=ship(),away=g.pile[0]??g.rest[0];g.pin=999;
   g.wings[0]={id:away,modules:[]};g.front[3]={id:a};g.back[2]={id:a};g.front[0]={id:999};g.pile.push(b,b,998);g.flag.modules.push(a,997);delete g.rest;
   R.mend(g);sound(g);assert.equal(g.pin,undefined);assert.equal(R.all(g).filter(s=>s.id===a).length,1);assert.ok(!R.all(g).some(s=>s.id===away));
   fight(R.fleet(g),R.enemy(g));
@@ -106,12 +107,27 @@ test('the ship that is pinned is in every hand, once the rank allows it',()=>{
   R.scrapped(g,c);assert.equal(g.pin,undefined);sound(g);
   const d=R.card(g,g.hand[0]);R.pin(g,d);R.pin(g,d);assert.equal(g.pin,undefined,'and can be let go');
 });
-test('a ship retires for a price that rises, leaves its modules, and never leaves less than a hand',()=>{
+test('a ship retires for a price that rises, leaves its modules, and never leaves a deck that is the same every time',()=>{
   const g=player(4);g.maps=0;R.deal(g);const c=put(g,'cruiser','front',0,2,['shield']);g.hand=g.hand.filter((id,i)=>i||id===c.id);R.mend(g);
   const p=R.retirePrice(g);g.scrap=p-1;assert.ok(!R.retire(g,c));g.scrap=p+9;const n=R.deck(g).length,mods=R.loose(g).length;
   assert.ok(R.retire(g,c));assert.equal(g.scrap,9);assert.equal(R.deck(g).length,n-1);assert.equal(R.loose(g).length,mods+1);assert.ok(R.retirePrice(g)>p);sound(g);
   const next=R.retirePrice(g);assert.ok(R.retire(g,R.deck(g)[0],true));assert.equal(R.retirePrice(g),next,'a shipyard does it for nothing');
-  while(R.canRetire(g))assert.ok(R.retire(g,R.deck(g)[0],true));assert.equal(R.deck(g).length,R.handSize(g));assert.ok(!R.retire(g,R.deck(g)[0],true));sound(g);
+  while(R.canRetire(g))assert.ok(R.retire(g,R.deck(g)[0],true));assert.equal(R.deck(g).length,R.smallest(g));assert.ok(!R.retire(g,R.deck(g)[0],true));sound(g);
+});
+test('what is offered after the losses is of use',()=>{
+  const g=player(6);for(const c of R.deck(g).filter(c=>c.kind==='fighters'||c.kind==='bombers'))R.scrapped(g,c);R.fill(g);
+  g.gifts={level:2,at:6,kind:'fight',won:6,picks:[['decoys','rail','shield']]};R.suited(g);const [a,...rest]=g.gifts.picks[0];
+  assert.ok(R.useful(g,a)&&a!=='decoys'&&!rest.includes(a),a);assert.deepEqual(rest,['rail','shield']);const was=[...g.gifts.picks[0]];R.suited(g);assert.deepEqual(g.gifts.picks[0],was);
+  const ship=[{kind:'cruiser',level:1,mods:[]}];g.gifts={level:2,at:6,kind:'elite',won:6,picks:[ship]};R.suited(g);assert.equal(g.gifts.picks[0],ship);
+  const elite=R.passPay(g);g.gifts.kind='fight';assert.ok(elite>R.passPay(g),'more to pass on after an elite');
+});
+test('every happening can be left with nothing but reserves',()=>{
+  const g=player(6);for(const c of R.deck(g))R.scrapped(g,c);R.deal(g);assert.equal(R.deck(g).length,0);
+  for(const [i,e] of W.events.entries())for(const [k,o] of e.options.entries())for(let n=0;n<12;n++){
+    const h=structuredClone(g);h.map=structuredClone(M.realm(g));h.map.stop={kind:'event',event:i};if(e.when&&!e.when(h)||o.can&&!o.can(h))continue;
+    W.choose(h,k);sound(h);
+  }
+  assert.ok(!W.events.find(e=>e.title==='Quiet nebula').options[0].can(g));
 });
 test('salvage grows with time and stops',()=>{
   const g=player(3);M.realm(g);g.away=1;const pays=M.income(g);assert.ok(pays>0);
@@ -159,7 +175,8 @@ test('a repair ship that is still there saves the dearest that fell, and a shipy
   const g=R.fresh();g.best=6;const a=put(g,'cruiser','front',1),b=put(g,'battleship','front',2);put(g,'medic','back',0);
   let l=muster(R.fleet(g),0);for(const u of l)if(u.kind!=='medic')u.hp=0;
   const out=R.fallen(g,l);assert.equal(out.saved,b);assert.deepEqual(out.gone,[a]);assert.ok(g.hand.includes(b.id));sound(g);
-  const p=R.rebuildPrice(g,a),m=M.realm(g);m.cells.find(c=>c.kind==='yard').own=true;assert.ok(R.rebuildPrice(g,a)<=p/2+1);
+  const p=R.rebuildPrice(g,a),m=M.realm(g);m.cells.find(c=>c.kind==='yard').own=true;assert.equal(R.rebuildPrice(g,a),p,'as it was when the ship fell');
+  R.fallen(g,[]);const half=R.rebuildPrice(g,a);assert.ok(half<=p/2+1);delete g.map;assert.equal(R.rebuildPrice(g,a),half,'also when the sector is won and its map gone');M.realm(g);delete g.spent;
   delete a.down;g.hand.push(a.id);R.clearBoard(g);R.place(g,a.id,'front',1);const medic=g.cards.find(c=>c.kind==='medic');R.place(g,medic.id,'back',0);
   l=muster(R.fleet(g),0);for(const u of l)u.hp=0;assert.equal(R.fallen(g,l).saved,null);
 });

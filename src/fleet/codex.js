@@ -9,7 +9,7 @@ import {kinds} from './workshop.js';
 // flagship is the one exception, both here and in the workshop's build list.
 export function collection(g){
   const levels=new Map([['flagship',g.flag.level]]);
-  for(const {kind,level} of g.cards)levels.set(kind,Math.max(level,levels.get(kind)??0));
+  for(const {kind,level,lent} of g.cards)if(!lent)levels.set(kind,Math.max(level,levels.get(kind)??0));
   return levels;
 }
 export const rarity=kind=>['Unique','Common','Uncommon','Rare'][cards[kind].rarity??0];

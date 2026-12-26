@@ -74,7 +74,9 @@ export const canPin=g=>pinAt(rank(g));
 export function pin(g,c){if(!canPin(g)||c.lent)return;if(g.pin===c.id)delete g.pin;else g.pin=c.id;}
 // A ship may leave the deck for good, for a fee that rises every time. Its
 // modules stay. A deck is never thinner than a hand.
-export const canRetire=g=>deck(g).length>handSize(g);
+// With only one ship more than a hand, a redraw gave the same hand every time.
+export const smallest=g=>handSize(g)+2;
+export const canRetire=g=>deck(g).length>smallest(g);
 export const retirePrice=g=>Math.round(spoils(g.best,true)*(.8+.35*(g.retired??0)));
 export function retire(g,c,free=false){
   const p=free?0:retirePrice(g);if(g.scrap<p||!canRetire(g)||c.lent)return false;
@@ -84,7 +86,10 @@ export function retire(g,c,free=false){
 // A ship that fell is lost, unless it is rebuilt there and then. What is not
 // rebuilt leaves scrap and its modules. A repair ship that is still there saves
 // one of them. Whatever came home is made ready without a cost.
+const yard=g=>!!g.map?.cells?.some(x=>x.kind==='yard'&&x.own);
 export function fallen(g,units){
+  // The map may be gone when the price is asked for, as after a boss.
+  g.half=yard(g);
   const mine=units.filter(u=>!u.side&&u.spec.id),gone=mine.filter(u=>u.hp<=0).map(u=>card(g,u.spec.id)).filter(c=>c&&!c.lent);
   let saved=null;
   if(gone.length&&mine.some(u=>u.kind==='medic'&&u.hp>0))saved=gone.reduce((a,b)=>rebuildPrice(g,b)>rebuildPrice(g,a)?b:a);
@@ -95,7 +100,7 @@ export function fallen(g,units){
 }
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
-export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*(g.map?.cells?.some(x=>x.kind==='yard'&&x.own)?.15:.3)));
+export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half:yard(g))?.15:.3)));
 export function rebuild(g,c){
   const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
   g.scrap-=p;delete c.down;g.rest.push(c.id);return true;
@@ -133,7 +138,7 @@ export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
 export const carries=(g,seat,kind)=>sockets(g,seat)>0&&suits(kind,kindOf(g,seat))&&!card(g,seat.id)?.lent;
 export const room=(g,seat,kind)=>carries(g,seat,kind)&&free(g,seat)>0;
 // Whether there is anything at all to put it on.
-export const useful=(g,kind)=>kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>suits(kind,c.kind));
+export const useful=(g,kind)=>kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>!c.lent&&!c.down&&suits(kind,c.kind));
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
 export function firstSeat(g,kind){
   for(const row of rowsFor(kind)){
@@ -194,7 +199,7 @@ export function auto(g){Object.assign(g,suggest(g));}
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};
 // Some hands this deck could give.
 export function hands(g,n){
-  return Array.from({length:n},()=>{const ids=shuffled(deck(g).map(c=>c.id)).slice(0,handSize(g));return fleet({...g,...suggest(g,ids)});});
+  return Array.from({length:n},()=>{const all=shuffled(deck(g).map(c=>c.id)),ids=[...all.filter(id=>id===g.pin),...all.filter(id=>id!==g.pin)].slice(0,handSize(g));return fleet({...g,...suggest(g,ids)});});
 }
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades made in between.
@@ -304,8 +309,14 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){const i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i>=0)modules[i]=k;}
   return {level,at,kind,won,picks:[ships,modules]};
 }
+// The prize was settled before the ships that fell. A module nobody can carry any
+// longer gives way to another.
+export function suited(g,rng=Math.random){
+  const list=g.gifts?.picks[0];if(!list||typeof list[0]==='object')return;
+  list.forEach((k,i)=>{if(useful(g,k))return;const other=draw(Object.keys(cards).filter(x=>cards[x].type==='module'&&useful(g,x)&&cards[x].rarity<=cards[k].rarity&&!list.includes(x)).map(x=>[x,1]),1,rng)[0];if(other)list[i]=other;});
+}
 // To take none of them pays a little.
-export const passPay=g=>Math.round(spoils(g.gifts.at,true)*.4);
+export const passPay=g=>Math.round(spoils(g.gifts.at,true,g.gifts.kind)*.4);
 export function pass(g){const got=passPay(g);g.scrap+=got;return got;}
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
 // A saved fleet may only hold what the rules allow. Anything else goes back

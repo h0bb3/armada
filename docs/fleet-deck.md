@@ -17,7 +17,7 @@ Utkast 26 december 2026 (t1274). Tobias tyckte att det var tråkig administratio
 - **Draghög och vilande skepp.** De som har varit ute vilar tills högen är slut, sedan blandas allt om. Därför går det att spara på sig: ligger slagskeppet kvar i högen kommer det snart. Sidan Deck visar handen, högen och de vilande.
 - **Modulen hör till skeppet.** En modul som monterats sitter kvar och följer med varje gång skeppet dras. Den som byter ut en skrotar den gamla. Då finns inget att flytta runt mellan slagen. Flaggskeppets moduler är med i varje slag.
 - **Nya skepp kommer utrustade.** Många av de tre skeppen har redan en modul ombord. Lösa moduler kommer från var tredje seger, eliter, bossar, handlaren och förstörda skepp.
-- **Pensionera.** Att ta bort ett skepp kostar ungefär ett slags inkomst och blir dyrare varje gång. Inget scrap tillbaka, men modulerna blir kvar. Leken kan aldrig bli mindre än en hand. Ett varv gör det gratis i stället för att förbättra ett kort.
+- **Pensionera.** Att ta bort ett skepp kostar ungefär ett slags inkomst och blir dyrare varje gång. Inget scrap tillbaka, men modulerna blir kvar. Leken kan aldrig bli mindre än två fler än handen, annars ger omdragningen samma hand varje gång. Ett varv gör det gratis i stället för att förbättra ett kort.
 - **Nåla fast.** Från rangen Commander kan ett skepp alltid vara med i handen. Det ersätter loadouts. Risken är att det också är med i varje slag.
 - **Reserver.** Räcker leken inte till en hand fyller lånade jagare på för det slaget. Man kan alltså aldrig fastna.
 
@@ -39,21 +39,22 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | Låta gå | 5 scrap och halva uppgraderingen tillbaka, modulerna kvar |
 | Hoppa över belöning | 40 % av vad slaget gav |
 | Pensionera | 80 % av ett slags inkomst, +35 procentenheter per gång |
-| Minsta lek | lika många som handen |
+| Minsta lek | två fler än handen, alltså 7 från start |
 
 ## Simulerad första karta
 
 24 kampanjer per spelstil med `tools/campaign.mjs`, reglerna ovan och samma fiendestyrka som i första versionen:
 
-| | Den som läser kartan och spelar på siffran | Den som lägger på måfå |
+| | Läser kartan och spelar på siffran | Lägger på måfå |
 |---|---|---|
-| Vinner tidiga / sena slag | 100 % / 90 % | – / 44 % |
-| Vinner elit | 76 % | 18 % |
-| Slår bossen vid ett försök | 90 % (1,2 försök) | 32 % (2,4 försök) |
-| Slag till sektorn är klar | 7,2 | 12,1 |
-| Lek efter bossen | 10,0 skepp (som minst 7) | 11,5 skepp |
+| Vinner tidiga / sena slag | 100 % / 86 % | 100 % / 48 % |
+| Vinner elit | 74 % | 13 % |
+| Slår bossen vid första försöket | 86 % | 22 % |
+| Försök på bossen | 1,1 | 2,7 |
+| Slag till sektorn är klar | 7,1 | 13,0 |
+| Lek efter bossen (som minst) | 9,3 skepp (6) | 10,8 skepp (4) |
 
-Alla blir klara och leken dör aldrig ut. En medvetet tunn lek (6,8 skepp) slår bossen 88 %, en som tar allt 84 %, så ingen av dem är det enda rätta. Fiendens styrka behövde inte ändras. Kartorna efter den första är spelbara men inte inställda för lekens regler.
+Alla blir klara och leken dör aldrig ut. En medvetet tunn lek (7,4 skepp) slår bossen 87 % av gångerna och en som tar allt 89 %, så ingen av dem är det enda rätta. Fiendens styrka behövde inte ändras. Kartorna efter den första är spelbara men inte inställda för lekens regler.
 
 ## Sparning
 
