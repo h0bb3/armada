@@ -861,6 +861,7 @@ def check_stats(browser,url,errors):
             for i in range(1,9):move('touchMove',x0+(x1-x0)*i/8)
         else:
             p.mouse.move(x0,y);p.mouse.down();p.mouse.move(x1,y,steps=8)
+            assert p.evaluate('getSelection().toString()')==''
         p.wait_for_function("document.querySelector('.at').textContent.startsWith('2:')")
         assert stats(p)['t']==landed and dialog.is_visible()
         if touch:move('touchEnd',None)
@@ -896,6 +897,38 @@ def check_stats(browser,url,errors):
         p.evaluate("armada.next('kepler')")
         assert dialog.is_hidden()
         p.close()
+
+def check_stats_fit(browser,url,errors):
+    """Every event's preview and both headers fit, also on small and short screens."""
+    p=browser.new_page(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True)
+    inspect(p,url+'?bench&seed=kepler&t=95.3',errors)
+    for seed in ('kepler','5-0013'):
+        p.evaluate("s=>{armada.next(s,95.3)}",seed)
+        for width,height in [(320,568),(360,640),(390,844),(640,360),(667,375),(740,360),(844,390),(1440,900)]:
+            p.set_viewport_size(dict(width=width,height=height))
+            p.locator('#ships').tap()
+            p.locator('#statsTab').tap()
+            p.locator('.chart .curve').first.wait_for()
+            box,close=p.locator('#roster').bounding_box(),p.locator('#closeShips').bounding_box()
+            assert close['x']+close['width']<=box['x']+box['width'], (width,close,box)
+            assert p.evaluate("""()=>[...document.querySelectorAll('#stats th,#stats td')].every(e=>e.scrollWidth<=e.clientWidth+1)"""), (seed,width)
+            for metric in ('ships','squadrons'):
+                p.locator(f'[data-metric={metric}]').tap()
+                seen=p.evaluate("""()=>{
+                  const chart=document.querySelector('.chart'),at=document.querySelector('.at'),out=[];
+                  for(const g of chart.querySelectorAll('.glyph')){
+                    const b=g.getBoundingClientRect();
+                    chart.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:b.x+b.width/2,clientY:b.y+b.height/2}));
+                    out.push([at.textContent,at.scrollWidth<=at.clientWidth]);
+                  }
+                  chart.dispatchEvent(new PointerEvent('pointerleave'));
+                  return [...out,[at.textContent,at.scrollWidth<=at.clientWidth]];
+                }""")
+                assert len(seen)>=3 and all(fits for _,fits in seen), (seed,width,seen)
+                assert any('Flagship lost' in text for text,_ in seen) and seen[-1][0]=='Now', seen
+            if seed=='kepler':p.screenshot(path=f'review/fit-{width}.png')
+            p.locator('#closeShips').tap()
+    p.close()
 
 def check_next_hit(browser,url,errors):
     for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
@@ -1306,7 +1339,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_stats,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

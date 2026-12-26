@@ -225,7 +225,13 @@ dialog input{width:53%}
   #stats table{font-size:.8125rem}
   #stats thead td{width:34%}
 }
-@media(max-height:520px) and (min-width:640px){
+@media(max-width:400px){.metric button{padding-inline:9px}}
+@media(max-width:345px){
+  #roster .dialogHead{gap:9px}
+  .tabs button{padding-inline:9px}
+  .at{flex-basis:100%}
+}
+@media(max-height:520px) and (min-width:760px){
   #stats:not([hidden]){display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:0 24px}
   #stats .hint{grid-column:1/-1}
   #roster #stats .hint{margin-bottom:5px}
@@ -501,5 +507,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=50321298f5e0"></script>
+<script type="module" src="./armada.js?v=9c664bda596f"></script>
 </body></html>

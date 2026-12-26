@@ -81,7 +81,7 @@ export function report(panel,format,{pick,step}){
       '</tr><tr>'+'<th scope="col">Active</th><th scope="col">Lost by end</th>'.repeat(2)+'</tr>';
     classes.innerHTML=data.fleets[0].classes.map((row,i)=>`<tr><th scope="row">${row.name}</th>`+
       data.fleets.map(f=>`<td class="active"></td><td>${f.classes[i].lost}</td>`).join('')+'</tr>').join('');
-    totals.innerHTML=[['Systems hit','hits'],['Black holes nearby','wells'],['Result','won']].map(([name,key])=>
+    totals.innerHTML=[['Systems lost','systems'],['Black holes nearby','wells'],['Result','won']].map(([name,key])=>
       `<tr><th scope="row">${name}</th>`+data.fleets.map(f=>
         `<td colspan="2">${key==='won'?(f.won?'Victorious':'Defeated'):f[key]}</td>`).join('')+'</tr>').join('');
     const cells=[...classes.querySelectorAll('.active')];
@@ -109,6 +109,8 @@ export function report(panel,format,{pick,step}){
   }
   function forget(){hover=null;show();}
   let held=null;
+  // A mouse drag would otherwise select the numbers on the axes.
+  chart.onmousedown=e=>e.preventDefault();
   chart.onpointerdown=e=>{
     if(!plot||held!==null||e.button)return;
     held=e.pointerId;chart.setPointerCapture(held);aim(e);

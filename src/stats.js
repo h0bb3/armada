@@ -37,7 +37,9 @@ export function battleStats(w,marks=battleMarkers(w)){
     return {f,classes,
       ships:curve(f.ships.map(u=>u.die),end),
       squadrons:curve([...squads(false),...squads(true)],end),
-      hits:w.highlights.filter(h=>h.hit&&h.end<end&&h.target.f===f).length,
+      // Every system put out on a ship that was still there, not only the hits
+      // the director marks. The list of ships calls the same ones offline.
+      systems:f.ships.reduce((n,u)=>n+Object.values(u.systems??{}).filter(z=>z.down<=end&&z.down<u.die).length,0),
       wells:w.wells.filter(field=>field.t<end&&field.source.f===f).length,
       won:w.winner===f.side
     };
@@ -46,9 +48,9 @@ export function battleStats(w,marks=battleMarkers(w)){
   // flagship's reactor collapses, its loss and the hole share one mark.
   const events=[];
   for(const mark of marks){
-    if(mark.kind!=='loss')events.push({kind:mark.kind,time:mark.time+1,label:mark.label,mark});
+    if(mark.kind!=='loss')events.push({kind:mark.kind,time:mark.time+1,label:mark.label.split(' · ')[0],mark});
     if(mark.loss?.rank===4)
-      events.push({kind:'loss',time:mark.loss.die,loss:mark.loss,label:'Flagship lost · '+mark.loss.f.name,mark});
+      events.push({kind:'loss',time:mark.loss.die,loss:mark.loss,label:'Flagship lost',mark});
   }
   return {end,fleets,events:events.sort((a,b)=>a.time-b.time)};
 }

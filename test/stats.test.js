@@ -28,14 +28,28 @@ test('arcturus loses the ships, systems and flagship that the viewer shows',()=>
   assert.deepEqual(pavo.classes.map(c=>[c.name,c.total,c.lost]),[
     ['Flagship',1,0],['Battleships',2,1],['Cruisers',6,2],['Destroyers',9,2],['Fighter squadrons',11,1],['Bomber squadrons',9,0]]);
   assert.ok(pavo.won&&!nadir.won);
-  assert.deepEqual([pavo.hits,nadir.hits,pavo.wells,nadir.wells],[2,1,1,1]);
+  assert.deepEqual([pavo.wells,nadir.wells],[1,1]);
   assert.deepEqual([nadir.ships[0][1],nadir.ships.at(-1)[1]],[17,0]);
   assert.equal(events.filter(e=>e.kind==='hit').length,3);
   assert.deepEqual(events.filter(e=>e.kind==='well').map(e=>e.time.toFixed(1)),['31.5','102.8']);
   const fall=events.filter(e=>e.kind==='loss');
   assert.equal(fall.length,1);
   assert.equal(fall[0].time,w.fleets[1].ships[0].die);
-  assert.equal(fall[0].label,'Flagship lost · Nadir');
+  assert.equal(fall[0].label,'Flagship lost');
+});
+
+test('every system the list of ships calls offline is counted',()=>{
+  // Kepler marks no hit on Oryn, yet its flagship ends without gunnery.
+  for(const seed of ['kepler','vesper']){
+    const w=equip(seed);
+    for(const {f,systems} of battleStats(w).fleets){
+      let seen=new Set();
+      for(let t=0;t<=w.end;t+=.05)for(const u of f.ships)if(u.die>t)
+        for(const z of Object.values(u.systems??{}))if(z.down<=t)seen.add(z);
+      assert.equal(systems,seen.size,seed+' '+f.name);
+      assert.ok(systems>0);
+    }
+  }
 });
 
 test('a collapsing flagship is both a loss and a black hole with the same jump',()=>{
