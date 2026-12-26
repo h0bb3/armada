@@ -16,14 +16,16 @@ export function owned(g){
   return {fleet:[flag,...g.flag.modules.map(at),...[...g.hand,...g.pile,...g.rest].map(at).filter(c=>!c.lent).flatMap(c=>[c,...c.modules.map(at)])],hand:R.loose(g)};
 }
 // held is the module that is on its way to a ship. raided: they are already here.
-export function page(g,face,{held=null,undo=false,raided=false}={}){
-  const loose=R.loose(g),hand=g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(best),others=R.deck(g).filter(c=>!g.hand.includes(c.id)).sort(best);
+// lie is the order the ships lie in already.
+export function page(g,face,{held=null,undo=false,raided=false,lie=[]}={}){
+  const at=c=>{const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
+  const loose=R.loose(g),hand=g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!g.hand.includes(c.id)).sort(order);
   const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules};
   const tile=c=>{
     const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name;
     const can=held&&R.carries(g,seat,held.kind),full=can&&R.free(g,seat)<=0;
     return `<div class="tile ${held?can?'can':'not':''}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}${can?full?'. Swap a module here':'. Fit it here':''}">${face(c,R.sockets(g,seat))}${full?'<span class="full">Swap</span>':''}</button>
-      <button class="raise ${p>g.scrap?'poor':''}" data-id="${c.id}" ${p===Infinity?'disabled':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button></div>`;
+      <button class="raise ${p>g.scrap?'poor':''}" data-id="${c.id}" ${p===Infinity||held?'disabled':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button></div>`;
   };
   const p=R.starPrice(g),n=R.command(g),fits=R.unfitted(g).length;
   const tray=loose.length?`<section class="tray"><h3>${held?`Tap a ship for the ${cards[held.kind].name.toLowerCase()}`:fits?'Fit your modules':'Modules without a ship'}</h3><div class="lying">${loose.map(c=>`<button class="card ${shape(c)} ${c===held?'held':''} ${fits&&!held?'lead':''}" data-loose="${c.id}" aria-pressed="${c===held}">${face(c)}</button>`).join('')}</div></section>`:'';

@@ -26,7 +26,7 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const key='armada-fleet-deck-1',before1='armada-fleet-1';
 let g=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return R.mend(s);}catch{}
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit)R.settled(m);return m;}}catch{}
   return R.fresh();
 }
 // The fleet is played in one window at a time. The others stand still until
@@ -34,7 +34,7 @@ function load(){
 let here=true;
 function save(){
   if(!here)return;
-  g.away=Date.now();
+  g.away=Date.now();g.news=[...fresh];
   try{localStorage.setItem(key,JSON.stringify(g));}catch{}
 }
 const lock=(options,got=()=>{})=>navigator.locks.request(key,options,l=>{if(!l)return false;got();return new Promise(()=>{});});
@@ -55,7 +55,7 @@ async function claim(){
   }catch(e){return stolen(e);}
   // A window that is just closing gets a moment to let go.
   here=false;
-  lock({signal:AbortSignal.timeout(500)},()=>{here=true;g=load();home();welcome();}).catch(()=>elsewhere());
+  lock({signal:AbortSignal.timeout(500)},()=>{here=true;g=load();fresh=new Set(g.news);home();welcome();}).catch(()=>elsewhere());
 }
 
 // Only what is done to the fleet is heard, never a tap that just looks around.
@@ -107,7 +107,7 @@ root.innerHTML=`
 const $=s=>root.querySelector(s);
 const own=$('.zone.own'),foes=$('.zone.foe'),berths=$('#berths');
 // New cards, and cards just taken off a ship, lie first in the hand.
-let chosen=null,fresh=new Set(),recent=new Set(),lastOdds=null,busy=false;
+let chosen=null,fresh=new Set(g.news),recent=new Set(),lastOdds=null,busy=false;
 
 const seatAt=(row,i)=>row==='flag'?g.flag:g[row][i];
 // Each ship is a card of its own, with what is on board. Modules lie in piles.
@@ -521,9 +521,10 @@ function leaf(dir,to=at+dir){
   if(from<2&&to<2)parts.push([$('#yard'),2]);
   return {parts,width,dir,
     commit(){
-      if(from===1&&to===0)eyed={map:g.map,n:g.battle,to:atlasNow.at};
+      // What was chosen on the map is the target, whichever way it is left.
+      if(from===1&&to===0){eyed={map:g.map,n:g.battle,to:atlasNow.at};atlasNow.set();}
       at=to;fitting=null;
-      if(from===0&&fits){fits=false;R.settled(g);}
+      if(from===0)kept();
       if(to<2){chosen=null;busy=true;$('#yard').inert=true;}
       if(to===1){if(g.map.due)chart();else atlasNow.enter();}
       save();drawPages();
@@ -534,6 +535,12 @@ function leaf(dir,to=at+dir){
       if(from===1&&to===2)atlasNow.clear();
       busy=from<2;$('#yard').inert=busy;drawPages();if(!busy)coach();
     }};
+}
+// The page of the deck is left. A module that was fitted stays there, and one
+// that was left lying has been seen.
+function kept(){
+  if(g.was?.fit){R.settled(g);drawUndo();}
+  for(const c of R.loose(g))fresh.delete(c.id);
 }
 const clearPage=p=>{const el=[$('#build'),$('#map')][p];if(el){el.hidden=true;el.innerHTML='';}};
 let heavens3d=null,overhead=null; // the living sky, and which one it is
@@ -765,24 +772,29 @@ root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},tru
 // ---- building the deck ----------------------------------------------------
 // The module that is on its way to a ship, and whether the last one can still be
 // taken back.
-let fitting=null,fits=false;
+let fitting=null,lie=[];
 const buildFace=(c,slots=0)=>cardFace(c.kind,c.level,{id:c.id,slots,isNew:fresh.has(c.id),mods:modsOf(c),pinned:!!c.id&&c.id===g.pin});
 const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
 function drawBuild(){
   const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0;
   if(fitting&&!R.loose(g).includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
+  if(el.hidden)lie=[];
   $('#pages .hint')?.classList.remove('hint');
-  el.hidden=false;el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:fits&&!!g.was,raided:raided()});
+  el.hidden=false;el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie});
+  // The cards keep their places while the page is open, whatever is bought.
+  lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
+  {const l=el.querySelector('.lying');l?.classList.toggle('rolls',l.scrollWidth>l.clientWidth+2);}
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{if(performance.now()>quiet&&!dragged)f(b,e);};};
-  on('.next',()=>turn(raided()?2:1));
+  // Attack and the systems come to lie where these buttons were.
+  on('.next',(b,e)=>{if(e.detail)once(e,700,true);turn(raided()?2:1);});
   on('.menu',()=>{shut();draw();openMenu();});
-  on('.undo',()=>{fits=false;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
+  on('.undo',()=>{R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
   for(const b of el.querySelectorAll('[data-loose]'))press(b,()=>openModule(R.card(g,+b.dataset.loose),{back:drawBuild}));
   on('.tile .card',(b,e)=>{
-    const id=+b.dataset.id;if(fitting)return fitOn(id);
+    const id=+b.dataset.id;if(fitting)return fitOn(id,e);
     if(e.detail)once(e,650,true);openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});
   });
   // One more tap on the same price is one more level, but not at once.
@@ -798,14 +810,19 @@ function drawBuild(){
 const short=(b,p)=>{pop($('#build .purse'));refuse(b,`You need ${p-g.scrap} more scrap. Every battle pays some.`);};
 // Something was bought or fitted. The board behind this page follows when it is seen.
 function rebuilt(){save();drawPages();drawBuild();}
+// The same, with this ship where it was. The row of modules above may be gone.
+function rebuiltAt(id){
+  const y=tileOf(id).getBoundingClientRect().top;rebuilt();
+  $('#build .scroll').scrollTop+=tileOf(id).getBoundingClientRect().top-y;
+}
 // After a battle, when there is a module to put on a ship.
 function openBuild(){at=0;busy=true;$('#yard').inert=true;$('#coach').hidden=true;drawBuild();drawPages();const s=$('#build .scroll');s.inert=true;setTimeout(()=>{s.inert=false;},400);}
 const seatOf=id=>id?R.seatFor(g,id):g.flag;
-function fitOn(id){
+function fitOn(id,e){
   const c=fitting,s=seatOf(id),b=tileOf(id);
   if(!R.carries(g,s,c.kind))return refuse(b,wingOnly(c.kind)?`${cards[c.kind].name}: ${goesOn(c.kind).toLowerCase()}.`:id&&cards[R.card(g,id).kind].type==='wing'?`${cards[c.kind].name} is too big for a wing.`:'No slot for modules there.');
   if(R.free(g,s)<=0)return askSwap(c,id);
-  const had=R.used(g);R.remember(g);fits=true;marks=null;R.fit(g,c.id,s);fresh.delete(c.id);fitting=null;sound('fit');rebuilt();fitted(c,id,had);
+  const had=R.used(g);R.remember(g);g.was.fit=true;marks=null;R.fit(g,c.id,s);fresh.delete(c.id);fitting=null;sound('fit');if(e?.detail)once(e,650,true);rebuiltAt(id);fitted(c,id,had);
 }
 // A module is on its ship. What that means, where it is not plain.
 function fitted(c,id,had,and=''){
@@ -836,7 +853,7 @@ function askSwap(c,id){
     b.onclick=e=>{
       if(performance.now()<ready)return;
       once(e);const had=R.used(g);
-      fresh.delete(c.id);fitting=null;fits=false;marks=null;const got=R.swap(g,seat,m.id,c.id);closeSheet();sound('fit');rebuilt();
+      fresh.delete(c.id);fitting=null;marks=null;const got=R.swap(g,seat,m.id,c.id);closeSheet();sound('fit');rebuiltAt(id);
       fitted(c,id,had,`${cards[m.kind].name} scrapped. +${got} scrap.`);
     };
     press(b,()=>openModule(m,{back:()=>askSwap(c,id)}));el.querySelector('.outs').append(b);
@@ -1061,7 +1078,7 @@ function closeSheet(){
   hush();undock();
   const el=$('#sheet');if(el.hidden)return;
   if(el.matches('.codex,.records,.pack'))$('#yard').inert=under();
-  if(el.matches('.records,.pack'))$('#pages').inert=false;
+  $('#pages').inert=false;
   el.hidden=true;el.innerHTML='';el.className='';own.querySelector('.over')?.classList.remove('over');
 }
 // Everything about one ship fills the screen, with the ship itself to turn
@@ -1147,7 +1164,7 @@ function openShip(row,i,back){
   // Whatever else can be done with it is done where the deck is built.
   if(!edit&&pages()&&!c?.lent){
     const id=c?.id??0,b=make(`<button class="toDeck">${icon('loadouts')}Upgrade it in your deck</button>`);list.append(b);
-    b.onclick=()=>{closeSheet();turn(0,()=>{const t=tileOf(id);t?.scrollIntoView({block:'center'});openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});});};
+    b.onclick=e=>{if(e.detail)once(e,700,true);closeSheet();turn(0,()=>{const t=tileOf(id);t?.scrollIntoView({block:'center'});openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});});};
   }
   if(!c)return;
   if(edit){
@@ -1186,8 +1203,8 @@ function openModule(card,{foe=false,back,reference=false}={}){
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   if(mine){
     const here=()=>openModule(card,{back}),up=el.querySelector('.acts .up');
-    up.onclick=()=>{const p=R.price(g,card);if(g.scrap<p){pop(purse());return refuse(up,`You need ${p-g.scrap} more scrap. Every battle pays some.`);}
-      R.upgrade(g,card);g.seen.upgrade=true;sound('power');save();here();pop($('#sheet h2'));};
+    up.onclick=()=>{if(performance.now()<quiet)return;const p=R.price(g,card);if(g.scrap<p){pop(purse());return refuse(up,`You need ${p-g.scrap} more scrap. Every battle pays some.`);}
+      wary();R.upgrade(g,card);g.seen.upgrade=true;sound('power');save();here();pop($('#sheet h2'));};
   }
   picked=null;showPick();mark();opened();$('#yard').inert=true;
   dock('module '+kind+level,th=>th.explain(kind,level),(th,d)=>{th.onframe=caption(d,$('#sheet .over3d'));});
@@ -1234,7 +1251,7 @@ function askRetire(c,back){
   over.onclick=e=>{
     if(e.detail)once(e,650,true);
     if(!R.retire(g,c))return refuse(over,`You need ${p-g.scrap} more scrap. A shipyard does it for free.`);
-    marks=null;fits=false;fresh.delete(c.id);sound('power');closeSheet();rebuilt();
+    marks=null;fresh.delete(c.id);sound('power');closeSheet();rebuilt();
     toast(`${cards[c.kind].name} retired. ${R.deck(g).length} ships in your deck.`);
   };
 }
@@ -1254,10 +1271,10 @@ function boosts(list,u){
 }
 function raise(button,c,back){
   const kind=c.kind??'flagship';
-  if(done(kind,c.level))return;
+  if(done(kind,c.level)||performance.now()<quiet)return;
   const cost=upgradeCost(kind,c.level);
   if(g.scrap<cost){pop(purse());return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
-  g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');save();back();
+  wary();g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');save();back();
   pop($('#sheet h2'));
   if(refitted(kind,c.level))toast('Refitted: new plating and lights.');
 }
@@ -1280,7 +1297,9 @@ function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true}
 // touch's click to Attack behind the backdrop. Protect the next view too.
 $('#sheet').addEventListener('click',e=>{
   const outside=e.target.matches('#sheet.codex,#sheet.records,#sheet.pack');
-  if(e.detail&&(outside||e.target.closest('.menu .guide,.menu .log,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
+  // Two crosses after one another are meant, when they are not a double tap.
+  if(e.detail&&e.target.closest('.x'))once(e,350,true);
+  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
   if(outside)e.target.querySelector('.x').click();
 },true);
 function openCodex(){
@@ -1825,7 +1844,7 @@ function book(record){
   g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
   g.scrap+=gain+paid;R.settled(g);marks=null;
   const worn=R.fallen(g,record.units);
-  if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});}
+  if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
   const boss=kind==='boss',lines=M.fought(g,won);
   save();
   return record.booked={lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
@@ -1868,6 +1887,7 @@ function settle(record,e){
 // The flagship is gone. record is the battle, when it has just been fought.
 function gameOver(record,e){
   const el=$('#result'),o=g.over,at=sector(sectorOf(o.n));busy=true;$('#yard').inert=true;
+  $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
   el.innerHTML=`<div class="panel"><small>${at.title}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=()=>begin();
@@ -1879,7 +1899,7 @@ function gameOver(record,e){
 // A new fleet from the first battle on. The records stay.
 function begin(){
   g=R.anew(g);g.seen.install=true;
-  fresh.clear();recent.clear();marks=chosen=fitting=null;fits=false;save();closeSheet();home();
+  fresh.clear();recent.clear();marks=chosen=fitting=null;save();closeSheet();home();
 }
 // The bar runs to the end when there is a new rank. The next screen shows it.
 function fillRank(el,was,xp){
@@ -1904,9 +1924,12 @@ const onto=()=>{
   if(g.spent){R.deal(g);marks=null;save();}
   home();
   // A new module goes on a ship before it is decided where to go.
-  if(pages()&&!raided()&&R.unfitted(g).some(c=>fresh.has(c.id)))return openBuild();
-  if(unseen())openMap(true);
+  begins(true);
 };
+function begins(arrive){
+  if(pages()&&(arrive||M.undecided(g))&&!raided()&&R.unfitted(g).some(c=>fresh.has(c.id)))return openBuild();
+  if(unseen())openMap(arrive);
+}
 function openMap(arrive=false){
   if(busy)return;
   hush();unpick();if(chosen){chosen=null;change();}closeSheet();
@@ -1915,7 +1938,7 @@ function openMap(arrive=false){
   // A finger on its way to a card must not choose a system.
   if(arrive){const el=$('#map');el.inert=true;setTimeout(()=>{el.inert=false;},400);}
 }
-function shut(){fitting=null;clearPage(0);clearPage(1);at=2;busy=false;$('#yard').inert=false;drawPages();}
+function shut(){fitting=null;if(at===0){kept();save();}clearPage(0);clearPage(1);at=2;busy=false;$('#yard').inert=false;drawPages();}
 // The map as it is now. peek: it is only pulled in, and may go back again.
 // eyed is the place that was chosen when the deck was looked at in between.
 let atlasNow=null,eyed=null;
@@ -1923,6 +1946,8 @@ function chart(peek=false){
   const el=$('#map');busy=true;$('#coach').hidden=true;$('#yard').inert=true;el.hidden=false;if(!peek)at=1;
   let run=0;
   atlasNow=atlas.show(el,g,{eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
+    // What the button does next may be to send the fleet away.
+    guard(e){if(e.detail)once(e,700,true);},
     // Attack comes to lie where the button was. After a stroke it answers at once.
     leave(){turn(2,()=>{ashore=performance.now()+450;$('.where').focus({preventScroll:true});});},
     menu(){shut();draw();openMenu();},
@@ -2054,12 +2079,12 @@ function welcome(){
   }
   if(g.map?.stop){g.scrap+=got;visit();return;}
   draw();
-  if(got<3){save();if(unseen())openMap();return;}
+  if(got<3){save();begins();return;}
   busy=true;g.scrap+=got;save();
   const el=$('#result');el.className='away';$('#yard').inert=true;
   el.innerHTML=`<div class="panel"><h1>Welcome back</h1><p>Your systems paid while you were away.</p><p class="gain">${scrap}<b>+${got}</b></p><button class="next">Collect</button></div>`;
   el.hidden=false;
-  el.querySelector('.next').onclick=()=>{sound('power');home();pop($('#purse'));if(unseen())openMap();};
+  el.querySelector('.next').onclick=()=>{sound('power');home();pop($('#purse'));begins();};
 }
 
 $('#go').onclick=attack;
@@ -2094,7 +2119,7 @@ root.addEventListener('pointerdown',e=>{
 });
 let dropped=null;
 const turner=pager(root,{still,busy:()=>finger!==null||!!lifted,
-  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand .card')),
+  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input,.lying.rolls')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand .card')),
   leaf(dir,to){const s=leaf(dir,to);if(s&&dropped&&!chosen&&at===2){chosen=dropped;mark();}return s;}});
 // While the map glides its buttons pass under the finger. The second tap of a
 // double tap on "Fleet" hit Attack that way.

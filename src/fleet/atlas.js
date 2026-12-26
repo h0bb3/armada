@@ -154,7 +154,7 @@ export function show(el,g,ui,peek=false){
     }
     choice.innerHTML=html;both.innerHTML=(pending?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
-    if(go)on('.both .next',act);on('.quick',()=>ui.settle());
+    if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());
     // Off to the cards, against the one that was looked at.
     on('.fleet',()=>ui.leave());
     top();marks();
