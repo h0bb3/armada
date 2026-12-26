@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {makeWorld,stepWorld,nextSeed,smoothstep,clamp} from './world.js';
 import {createSky,noiseMap} from './sky.js';
-import {readSeed,readTime} from './links.js';
+import {readSeed,readTime,leftAt} from './links.js';
 import {metalAtlas} from './armour.js';
 import {plating,mirror} from './realism.js';
 import {viewBounds} from './instances.js';
@@ -42,6 +42,11 @@ async function start(){
   const manual=query.has('test'),bench=query.has('bench');
   let resumeUntil=0,pin=null,plan,load;
   const stats={};
+  // Every battle has its own place in the browser's history. The address
+  // of one that is left keeps the moment, so Back and a reload return to it.
+  // Going forward again needs the moments kept here.
+  let place=history.state?.place??0;
+  const moments=new Map();
   function resize(){
     const base=Math.min(devicePixelRatio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(innerWidth*innerHeight)));
     eye.aspect=innerWidth/innerHeight;eye.updateProjectionMatrix();
@@ -59,7 +64,7 @@ async function start(){
     plan?.cancel?.();
     plan=planAhead(seed);
   }
-  function next(seed=plan?.seed??nextSeed(real),at=null){
+  function next(seed=plan?.seed??nextSeed(real),at=null,returning=false){
     const data=plan?.seed===seed?plan.data:null;
     plan?.cancel?.();
     plan=null;
@@ -73,9 +78,17 @@ async function start(){
         if(performance.memory)load.peakBytes=Math.max(load.peakBytes??0,performance.memory.usedJSHeapSize);
       };
     }
-    const url=new URL(location.href);url.searchParams.set('seed',seed);
+    const url=new URL(location.href);
+    if(w&&!returning){
+      url.searchParams.set('seed',w.seed);url.searchParams.set('t',leftAt(t,w.end));
+      history.replaceState({place},'',url);
+      moments.clear();
+    }
+    url.searchParams.set('seed',seed);
     if(at===null)url.searchParams.delete('t');
-    history.replaceState(null,'',url);
+    else url.searchParams.set('t',at);
+    if(w&&!returning)history.pushState({place:++place},'',url);
+    else history.replaceState({place},'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     mark?.('dispose');
     w=data?unpack(data):makeWorld(seed);mark?.('world');
@@ -86,7 +99,7 @@ async function start(){
     prepareFire(w,0);mark?.('fire');
     dir=director(w);t=0;mark?.('director');
     audio.battle(w);mark?.('audio');
-    ui.battle(w,at);
+    ui.battle(w,at,place>0);
     // A link past the end opens on the last view before the fade.
     if(at!==null)seek(at<w.end?at:w.end-2.2);
     prev=0;warmup=4;timing=frames=0;toggle(at!==null);
@@ -163,6 +176,14 @@ async function start(){
     if(bench&&elapsed>0&&metrics.length<36000)metrics.push(elapsed*1000);
   }
   window.addEventListener('resize',resize);
+  window.addEventListener('popstate',({state})=>{
+    // A changed #fragment also ends up here, but is the same battle.
+    if(state?.place===undefined||state.place===place)return;
+    const params=new URLSearchParams(location.search),seed=readSeed(params);
+    moments.set(place,leftAt(t,w.end));
+    place=state.place;
+    next(seed,moments.get(place)??readTime(params),true);
+  });
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||paused);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());

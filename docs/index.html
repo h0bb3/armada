@@ -61,7 +61,8 @@ h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-
 .switch{border-radius:48px;padding:4px;gap:2px}
 .switch button{padding-inline:16px;height:38px;color:#d1d9e3}
 .switch button[aria-pressed=true]{color:#091322;background:#eef5fb}
-#next{height:48px}
+#next,#previous{height:48px}
+#previous{width:48px;padding:0}
 .scrub{gap:12px;width:100%;height:26px}
 #pause{margin-left:-11px;height:32px;min-width:32px;padding:0 8px}
 #pause svg{width:16px;height:16px}
@@ -136,7 +137,7 @@ dialog input{width:53%}
   /* Clear the 106px control stack and the hint's 12px entrance motion. */
   #touch:not([hidden])+#toast{bottom:max(34%,calc(var(--flight-base) + 130px))}
 }
-@media(max-width:375px){#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
+@media(max-width:375px){#modes:has(#previous:not([hidden])) .switch svg{display:none}#full{display:none}.switch button{font-size:.8125rem}.brand{gap:6px;letter-spacing:.16em}}
 @media(max-height:520px) and (orientation:landscape){
   header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
   .scrub{height:36px}
@@ -184,6 +185,7 @@ dialog input{width:53%}
       <button id="director" data-icon="camera" aria-pressed="true"><span>Director</span></button>
       <button id="free" data-icon="flight" aria-pressed="false"><span>Free flight</span></button>
     </div>
+    <button id="previous" class="pill" data-icon="previous" aria-label="Previous battle" hidden></button>
     <button id="next" class="pill" data-icon="next"><span>Next battle</span></button>
   </div>
   <div class="scrub">
@@ -217,5 +219,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=aa7b184b41ca"></script>
+<script type="module" src="./armada.js?v=d6ca72272085"></script>
 </body></html>

@@ -16,6 +16,12 @@ export function linkTenths(time,end=timeEnd){
   return Math.min(Math.round(time*10),Math.ceil(end*10)-1);
 }
 
+// The moment to come back to in a battle that is left: the tenth on the
+// clock, but never in the fade at the end.
+export function leftAt(time,end=timeEnd){
+  return linkTenths(Math.min(time,end-2.2),end)/10;
+}
+
 export function battleLink(href,seed,time,end){
   const url=new URL(href),look=url.searchParams.get('look');
   url.search='';url.hash='';

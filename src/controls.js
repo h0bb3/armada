@@ -13,7 +13,7 @@ const paths={
   close:'M6 6l12 12M6 18 18 6',
   camera:'M4 6h10q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 10l6-3v10l-6-3',
   flight:'M12 2 2 21l10-5 10 5Z M12 16V9',
-  next:'M5 5v14l11-7z M19 5v14',
+  next:'M5 5v14l11-7z M19 5v14',previous:'M19 5v14L8 12z M5 5v14',
   hit:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01',
   link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2',
   pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7'
@@ -79,7 +79,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
     ['Closer / further','Wheel'],['Flying speed','Wheel while dragging'],
     ['Follow a ship','F or double-click'],['Director / free flight','C'],
     ['Return to battle','G'],['Pause','Space'],
-    ['Sound','M'],['Next battle','N'],['Hide controls','H'],
+    ['Sound','M'],['Next battle','N'],['Previous battle','P'],['Hide controls','H'],
     ['Gamepad','Sticks, triggers, A follows, Y switches']
   ];
   for(const [a,b] of shortcuts){
@@ -168,6 +168,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
   }
   home.onclick=regroup;
   $('next').onclick=()=>next();
+  const previous=$('previous'),goBack=()=>{if(!previous.hidden)history.back();};
+  previous.onclick=goBack;
   play.onclick=()=>toggle();
   const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
   slider.onpointerdown=()=>{scrub=true;before=paused;toggle(true);};
@@ -225,6 +227,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       if(e.code==='KeyM')audioToggle();
       if(e.code==='Space')toggle();
       if(e.code==='KeyN')next();
+      if(e.code==='KeyP')goBack();
       if(e.code==='Escape'){if(pilot.ship)pilot.leave();else change(false);}
       if(e.key==='?'){explain();return;}
     }
@@ -369,7 +372,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,seek,toggle
       }
     }
   }
-  function battle(world,at=null){
+  function battle(world,at=null,past=false){
+    if(!past&&document.activeElement===previous)$('next').focus();
+    previous.hidden=!past;
     w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.

@@ -235,6 +235,57 @@ def check_moment(browser, url, errors):
         assert stats(p)['seed']=='arcturus' and stats(p)['t']==0 and not stats(p)['paused']
     ctx.close()
 
+def check_return(browser,url,errors,sizes=((1440,900),(390,844),(360,640),(844,390))):
+    """Back to the battle that was just left, with the button, the key and the browser."""
+    for width,height in sizes:
+        small=width<900
+        ctx=browser.new_context(viewport={'width':width,'height':height},has_touch=small,is_mobile=small,
+                                permissions=['clipboard-read','clipboard-write'])
+        p=ctx.new_page();watch(p,errors);p.set_default_timeout(20000)
+        p.goto(url+'?seed=arcturus&t=41.5',timeout=90000)
+        p.locator('#splash').wait_for(state='hidden')
+        previous,following,clock=p.locator('#previous'),p.locator('#next'),p.locator('#clock')
+        press=lambda b:b.tap() if small else b.click()
+        seed=lambda:p.evaluate('new URL(location.href).searchParams.get("seed")')
+        def shows(name,time):
+            p.wait_for_function('n=>document.title.startsWith(n)',arg=name)
+            assert clock.text_content()==time and p.locator('#pause').get_attribute('aria-label')=='Play', clock.text_content()
+        assert previous.is_hidden()
+        where=following.bounding_box()
+        press(following);previous.wait_for()
+        other=seed();title=p.title();assert other!='arcturus' and '&t=' not in p.url
+        assert following.bounding_box()==where
+        p.wait_for_function('document.querySelector("#seek").valueAsNumber>.3')
+        # Nothing is cut or pushed out of the window by the extra button.
+        assert p.evaluate("""()=>[...document.querySelectorAll('#modes,#modes button')].every(e=>{
+            const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth})"""),width
+        p.screenshot(path=f'review/return-{width}.png')
+        press(previous);shows('Cygnus IV','0:41.5')
+        assert previous.is_hidden() and seed()=='arcturus'
+        press(p.locator('#shareTime'));p.locator('#toast.show').filter(has_text='0:41.5').wait_for()
+        assert p.evaluate('navigator.clipboard.readText()')==url+'?seed=arcturus&t=41.5'
+        # The rest does not depend on the size. Each part runs once.
+        if width==390:
+            # The browser goes both ways, and a reload keeps the place.
+            p.go_forward();p.wait_for_function('t=>document.title===t',arg=title)
+            assert seed()==other and previous.is_visible() and p.locator('#pause').get_attribute('aria-label')=='Play'
+            assert not clock.text_content().startswith('0:00.0')
+            p.reload(timeout=90000);p.locator('#splash').wait_for(state='hidden');assert previous.is_visible()
+            p.go_back();p.locator('#splash').wait_for(state='hidden');shows('Cygnus IV','0:41.5')
+            # A battle that played to its end is returned to before the fade.
+            end=float(p.locator('#seek').get_attribute('max'))
+            p.locator('#seek').evaluate("(e,t)=>{e.value=t;e.dispatchEvent(new Event('input'))}",round(end-.3,1))
+            press(p.locator('#pause'));previous.wait_for(timeout=60000)
+            p.go_back();p.wait_for_function('document.title.startsWith("Cygnus IV")')
+            assert abs(p.locator('#seek').evaluate('e=>e.valueAsNumber')-(end-2.2))<.11
+            assert p.evaluate('history.state.place')==0
+        if not small:
+            p.keyboard.press('p');p.wait_for_timeout(200);assert seed()=='arcturus'
+            p.keyboard.press('n');previous.wait_for();p.keyboard.press('p');shows('Cygnus IV','0:41.5')
+            p.keyboard.press('n');previous.focus();p.keyboard.press('Enter');shows('Cygnus IV','0:41.5')
+            assert p.evaluate('document.activeElement.id')=='next'
+        ctx.close()
+
 def assert_fleet_counts(p):
     table=p.get_by_role('table',name='Remaining',exact=True)
     assert table.is_visible() and table.locator('caption').is_visible()
@@ -689,6 +740,7 @@ def main():
         check_look(browser,args.url,errors)
         check_links(browser,args.url,errors)
         check_moment(browser,args.url,errors)
+        check_return(browser,args.url,errors)
         check_fleet_counts(browser,args.url,errors)
         check_next_hit(browser,args.url,errors)
         check_hit_list(browser,args.url,errors)

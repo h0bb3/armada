@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {battleLink,readSeed,readTime} from '../src/links.js';
+import {battleLink,leftAt,readSeed,readTime} from '../src/links.js';
 import {stylePair,timeEnd} from '../src/world.js';
 import {careful} from '../src/traffic.js';
 import {crumbles} from '../src/debris.js';
@@ -70,4 +70,12 @@ test('each glass pairing is drawn twice as often, in either orientation',()=>{
     // Each glass pairing has twice the weight, in either orientation.
     assert.ok(Math.abs(n-(key.includes(2)?120:60))<35,key+' '+n);
   }
+});
+
+test('a battle that is left is returned to at the tenth on the clock, before the fade',()=>{
+  assert.equal(leftAt(41.5,150),41.5);
+  assert.equal(leftAt(41.46,150),41.5);
+  assert.equal(leftAt(0,150),0);
+  assert.equal(leftAt(150.02,150),147.8);
+  for(const t of [0,41.5,149.9])assert.equal(readTime(new URLSearchParams({t:leftAt(t,150)})),leftAt(t,150));
 });
