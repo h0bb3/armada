@@ -58,7 +58,7 @@ header{display:flex;align-items:center;gap:10px;padding:8px 12px 2px;height:48px
 .mods{position:absolute;bottom:15px;left:0;right:0;display:flex;justify-content:center;gap:2px}
 .mods s{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:14px;text-decoration:none;background:#0b1730e8;color:#dff0ff;border:1.5px solid #7f9cc8}
 .zone.foe .mods s{border-color:var(--light);color:#ffe9dd;width:19px;height:19px}
-.mods s.empty{display:none;background:#040817cc;border:1.5px dashed #a9d8fa}.fitting .mods s.empty{display:grid}
+.mods s.empty{display:none;background:#040817cc;border:1.5px dashed #a9d8fa}.fitting .mods s.empty{display:grid}.fitting .seat .wn{display:none}
 .mods .r2{border-color:#b79bff}.mods .r3{border-color:var(--gold)}
 .row{container-type:size}.wn{position:absolute;bottom:16px;font-size:12px;color:var(--soft)}@container (max-height:66px){.wn{display:none}.ship .vessel.k0{height:calc(100% - 12px)!important}}
 .seat.empty>span:first-child:not(.offer){font-size:22px;opacity:.4}.grounded [data-seat=wings]{visibility:hidden}
@@ -295,6 +295,8 @@ footer{display:flex;gap:9px}#go{flex:1}
 @media(max-width:375px){.codex .pages{padding-inline:9px}.codex .entries{gap:8px}.codex .name,.codex .rarity{padding-inline:5px}}
 @media(min-width:700px){#sheet.codex{align-items:center;padding:0 14px}.codex .panel{border-radius:20px;max-height:calc(100% - 36px)}
 .codex .pages{padding-inline:18px}.codex .entries{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.codex .card:not(.r0){height:132px}}
+/* As many modules in a row as make full rows of them. */
+@media(min-width:1000px){.codex .panel{max-width:940px}.codex h3~h3+.entries{grid-template-columns:repeat(7,minmax(0,1fr))}}
 .crown .x.back{display:flex;align-items:center;gap:3px;width:auto;border-radius:24px;padding:0 15px 0 9px!important;font-weight:700!important}.crown .back .i{font-size:21px}
 .reference .role{font-size:18px;color:var(--ink)}.specs{margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 .specs div{display:flex;align-items:center;justify-content:space-between;gap:4px;border-top:1px solid #ffffff20;padding:9px 0}
@@ -392,7 +394,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .over3d .name.them{color:#2a0f00;background:var(--foe)}.over3d .tagbar{height:8px}.over3d .tagbar .field{bottom:4px}
 .dmg.help{color:var(--good)}.over3d .dmg:not(.big){font-size:16px}.over3d .dmg svg{width:15px;height:15px;margin-right:2px;vertical-align:-2px}
 .does{display:flex;align-items:center;gap:12px;font-size:18px;line-height:1.3;color:var(--ink)!important}.does s{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:27px;background:#1a2a50;border:1.5px solid #7f9cc8;text-decoration:none}.does .r2{border-color:#a689f5}.does .r3{border-color:var(--gold)}
-.when{font-size:16px;margin-top:10px!important}
+.when{font-size:16px;margin-top:10px!important}.goes{display:flex;align-items:center;gap:7px;font-size:14px;margin-top:8px!important;color:var(--soft)}.goes .i{font-size:18px}
 .rungs{list-style:none;display:flex;gap:6px;margin:6px 0 0;padding:0}.rungs li{flex:0 1 96px;min-width:0;padding:7px 2px;border-radius:11px;background:#1a2a50;text-align:center;color:#b5c4e0}.rungs b{display:block;font-size:17px;color:#dce8ff}@media(max-width:350px){.rungs{gap:4px}.rungs b{font-size:15px;letter-spacing:-.02em}}.rungs small{font-size:12px}
 .rungs .had{opacity:.5}.rungs .now{background:#2b4682;box-shadow:inset 0 0 0 1.5px var(--light);color:#fff}.rungs .now b{color:#fff}
 .gifting #sheet{z-index:31}.gifting #space.dock{z-index:30}
@@ -509,6 +511,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=bc4a274c5d"></script>
+<script type="module" src="./fleet.js?v=153b522094"></script>
 </body>
 </html>
