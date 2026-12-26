@@ -24,7 +24,7 @@ function player(n){
   const g=R.fresh();
   for(let i=0;i<n;i++){const w=R.rewards(g,i);for(const l of w.picks)R.give(g,l[Math.floor(Math.random()*l.length)],w.level);g.battle=g.best=i+1;}
   for(const c of R.hand(g))if(cards[c.kind].type!=='module'&&R.affordable(g,c.kind)){const s=R.firstSeat(g,c.kind);if(s)R.place(g,c.id,s.row,s.i);}
-  for(const c of R.hand(g))if(cards[c.kind].type==='module'){const s=[...R.all(g),g.flag].find(s=>R.free(g,s)>0);if(s)R.fit(g,c.id,s);}
+  for(const c of R.hand(g))if(cards[c.kind].type==='module'){const s=[...R.all(g),g.flag].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
   return g;
 }
 test('the picture tells the same battle as the numbers',()=>{
@@ -609,10 +609,71 @@ test('the luck of a shot belongs to its weapon, whatever else is on board',()=>{
 test('when a better card does not help, the battles say why',()=>{
   const foe=enemyFleet(51,12.2,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
   const c=catches(look(admiral(6),foe),look(admiral(10),foe),them);
-  assert.equal(c.kind,'flak');assert.equal(c.u.kind,'fighters');assert.ok(c.after>=4&&c.after<=8,`${c.after} s`);
+  assert.equal(c.kind,'flak');assert.equal(c.u.kind,'fighters');assert.ok(c.after>=10&&c.after<=15,`${c.after} s`);
   // More armour on the cruiser, and the lance turns to the battleship beside it.
   const wall=enemyFleet(24,6.4,{kind:'fight',of:3}),mine=level=>{const f={...enemyFleet(23,6,{kind:'boss',of:0}),family:0};f.front[0].modules[0].level=level;return f;};
   const was=look(mine(6),wall),now=look(mine(10),wall),d=catches(was,now,muster(wall,1));
   assert.equal(d?.kind,'lance');assert.equal(d.u.kind,'battleship');
   assert.equal(doomed({n:300,fell:300,at:300*30,flak:300}),null);assert.ok(now.fates[place(d.u)]);
+});
+
+// Tobias wanted modules for fighters and bombers, some of the usual ones and a few of their own.
+const winged=(...wings)=>({family:0,hull:1,flag:{kind:'flagship',level:4,hurt:0,slot:0,modules:[]},front:[1,2].map(slot=>({kind:'cruiser',level:4,hurt:0,slot,modules:[]})),back:[],
+  wings:wings.map(([kind,...m],slot)=>({kind,level:4,hurt:0,slot,modules:m.map(kind=>({kind,level:4}))}))});
+const versus=(row='rail')=>({family:1,hull:1,flag:{kind:'flagship',level:4,hurt:0,slot:0,modules:[]},front:[1,2].map(slot=>({kind:'battleship',level:4,hurt:0,slot,modules:[{kind:row,level:4}]})),back:[],wings:[]});
+test('a module goes where it suits, and stays there when the card is changed',()=>{
+  const g=R.fresh();g.cards=[];g.xp=1e4;const add=(kind,level=1)=>{const c={id:++g.uid,kind,level};g.cards.push(c);return c.id;};
+  g.front=[null,{id:add('cruiser'),modules:[]},null,null];g.wings=[{id:add('fighters'),modules:[]},{id:add('bombers'),modules:[]}];
+  const [f,b]=g.wings,s=g.front[1],on=kind=>[f,b,s,g.flag].map(x=>+R.room(g,x,kind)).join('');
+  for(const kind of ['armour','engines','loader','cloak'])assert.equal(on(kind),'1111',kind);
+  for(const kind of ['rail','shield','flak','repair','torpedo','hangar','brain','gravity'])assert.equal(on(kind),'0011',kind);
+  assert.deepEqual(['decoys','seekers','busters'].map(on),['1100','1000','0100']);
+  assert.equal(R.sockets(g,f),1);assert.equal(R.sockets(g,b),2);
+  // Bombers give their place to fighters: a module of theirs goes back to the hand.
+  const busters=add('busters'),decoys=add('decoys'),next=add('fighters',3);R.fit(g,busters,b);R.fit(g,decoys,b);assert.deepEqual(b.modules,[busters,decoys]);
+  R.trade?.(g,next,'wings',1);assert.deepEqual(g.wings[1].modules,[decoys]);assert.ok(R.hand(g).some(c=>c.id===busters));
+  // A save with a module in the wrong place opens, and the module is in the hand.
+  const rail=add('rail');g.wings[0].modules=[rail];g.front[1].modules=[busters];R.mend(g);assert.deepEqual([g.wings[0].modules,g.front[1].modules],[[],[]]);assert.ok([rail,busters].every(id=>R.hand(g).some(c=>c.id===id)));
+});
+test('modules made for a kind of wing are offered to those who have one',()=>{
+  const seen=wings=>{const got=new Set();for(let i=0;i<300;i++){const g=R.fresh();g.cards=[...g.cards.filter(c=>cards[c.kind].type!=='wing'),...wings.map((kind,i)=>({id:900+i,kind,level:1}))];g.seen={brain:1,cloak:1,decoys:1};for(const k of R.rewards(g,12).picks[1])got.add(k);}return ['decoys','seekers','busters'].filter(k=>got.has(k));};
+  assert.deepEqual(seen([]),[]);assert.deepEqual(seen(['fighters']),['decoys','seekers']);assert.deepEqual(seen(['bombers']),['decoys','busters']);
+});
+test('decoys take the first shots, a cloaked wing is not a target and bombs tear off more',()=>{
+  const run=(a,b,f)=>{for(let i=0;i<30;i++)f(fight(a,b,{log:true,rng:dice(i)}));};
+  let fooled=0;
+  run(winged(['fighters','decoys']),versus('flak'),r=>{
+    const u=r.units.find(u=>u.wing),on=r.events.filter(e=>e.to===u),marks=r.marks.filter(m=>m.u===u);
+    const n=marks.filter(m=>m.decoy).length;fooled+=n;assert.ok(n<=u.decoys+n&&n+u.decoys===Math.round(12*1.9));
+    const first=marks.filter(m=>m.dmg)[0];if(first)assert.ok(marks.filter(m=>m.decoy).every(m=>m.t<=first.t+1e-9),'hurt before the decoys were gone');
+    assert.equal(on.filter(e=>e.decoy&&e.dealt).length,0);
+  });
+  assert.ok(fooled>200);
+  let hidden=0;
+  run(winged(['bombers','cloak']),versus('flak'),r=>{
+    const u=r.units.find(u=>u.wing),away=t=>u.cloaks.some(c=>t>c.from+1e-6&&t<c.until-1e-6);assert.ok(u.cloaks.length);
+    for(const e of r.events)if(e.to===u)assert.ok(!away(e.t),`shot at while hidden at ${e.t}`);
+    for(const e of r.events)if(e.u===u)assert.ok(!away(e.t),`fires while hidden at ${e.t}`);
+    hidden+=u.cloaks.length;
+  });
+  assert.ok(hidden>40);
+  const did=(...m)=>{let n=0;run(winged(['bombers',...m]),versus(),r=>{n+=(r.score?.[0]??r.sides[0].score??{}).busters??0;for(const e of r.events)if(e.dealt)assert.ok(Number.isFinite(e.dealt));});return n;};
+  assert.ok(did('busters')>0);assert.equal(did(),0);
+  // Missiles from fighters go past shields, at ships.
+  let away=0;run(winged(['fighters','seekers']),versus('shield'),r=>{for(const e of r.events)if(e.arm.module==='seekers'){away++;assert.ok(!e.to.wing);assert.equal(e.kind,'missile');}});assert.ok(away>60);
+});
+test('fighters are worth their place and their level in every sector',()=>{
+  const gain=n=>{const foe=enemyFleet(n),L=foe.flag.level,base=(k,wings)=>{const f=winged(...wings);for(const u of [f.flag,...f.front,...f.wings]){u.level=k*L;for(const m of u.modules)m.level=k*L;}return f;};
+    let a=.3,b=12;for(let i=0;i<9;i++){const k=Math.sqrt(a*b);if(odds(base(k,[]),foe,100)>.45)b=k;else a=k;}const k=Math.sqrt(a*b);
+    return {none:odds(base(k,[]),foe,400),with:odds(base(k,[['fighters']]),foe,400)};};
+  for(const n of [10,24,38]){const {none,with:w}=gain(n);assert.ok(w>none+.02,`battle ${n}: ${none} without, ${w} with`);}
+});
+test('the picture hides a cloaked wing and lets go of a flare for every shot that is fooled',()=>{
+  for(let i=0;i<6;i++){
+    const r=fight(winged(['fighters','decoys'],['bombers','cloak','busters']),versus('flak'),{log:true,rng:dice(i)}),w=stage(r);
+    for(const u of w.fighters){
+      if(u.unit.kind==='bombers'){assert.ok(u.veils.length);for(const v of u.veils)assert.ok(v.until<=u.die&&v.from>=u.arrive);}else assert.ok(!u.veils);
+    }
+    assert.ok(w.flares.length);for(const e of w.flares){assert.ok(e.miss.length()>1);assert.equal(e.target.unit.kind,'fighters');assert.ok(e.source.decoy);}
+  }
 });

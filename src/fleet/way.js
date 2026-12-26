@@ -22,7 +22,7 @@ const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(type==='module'?
 export function arrive(g){
   const s=g.map.stop,{kind}=s,n=g.battle;
   if(s.stock||s.event!==undefined)return s;
-  if(kind==='trade')s.stock=[...roll(kinds('ship'),2),...roll(kinds('module'),3)].map(kind=>({kind,level:levelAt(n)}));
+  if(kind==='trade')s.stock=[...roll(kinds('ship'),2),...roll(kinds('module').filter(k=>R.useful(g,k)),3)].map(kind=>({kind,level:levelAt(n)}));
   if(kind==='event'){
     const had=g.seen.events??=[],left=events.map((_,i)=>i).filter(i=>!had.includes(i)&&(events[i].when?.(g)??true));
     if(!left.length){had.length=0;left.push(0);}
@@ -45,7 +45,7 @@ const hit=(g,much=damaged)=>{
 };
 const name=c=>cards[c.kind].name.toLowerCase();
 const hurtText=(c,much)=>c?`Your ${name(c)} came back ${much===wrecked?'a wreck':'damaged'}.`:'Nothing worse than scratches.';
-const find=(g,type,up=0,rare=0)=>R.give(g,rand(kinds(type).filter(k=>cards[k].rarity>=rare)),levelAt(g.battle)+up);
+const find=(g,type,up=0,rare=0)=>R.give(g,rand(kinds(type).filter(k=>cards[k].rarity>=rare&&R.useful(g,k))),levelAt(g.battle)+up);
 const pay=g=>R.spoils(g.battle,true);
 // A gamble says its odds. Each choice has what it may bring (good) and what it
 // may cost (bad), and says what came of it.

@@ -68,7 +68,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     else if(!row.members[0].bomber)row.target=r.pick(foes.ships);
   }
   // The shots.
-  const events=[],drawn=new Map(),turns=new Map();
+  const events=[],drawn=new Map(),turns=new Map(),flares=w.flares=[];
   const craft=(u,k=0)=>u.squad.left[(k)%Math.max(1,u.squad.left.length)]??u.squad.members.at(-1);
   // Losses are handed out in the order the hits land.
   for(const e of [...record.events].sort((a,b)=>a.end-b.end)){
@@ -88,8 +88,10 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     const target=e.to.wing?e.victim??r.pick(flying(e.to,t,end+.01).concat(e.to.squad.members.filter(m=>m.die>=end)).slice(0,6)):e.to.ship;
     if(!gun||!target||gun.die<t||target.die<end)continue;
     const shot={game:true,t,end,gun,target,kind:e.kind,side:r()<.5?-1:1,at:r.range(-.36,.36),bias:r.range(-1,1),seed:Math.floor(r()*997),source:e};
-    if(e.miss&&target.rank)shot.miss=vec(0,(r()<.5?-1:1)*(5+target.length*.14),(r()<.5?-1:1)*(9+target.length*.2));
+    if(e.miss||e.decoy)shot.miss=vec(0,(r()<.5?-1:1)*(5+target.length*.14),(r()<.5?-1:1)*(9+target.length*.2));
     if(!target.rank)shot.intercept=true;
+    // It goes for a flare that the craft lets go of just before.
+    if(e.decoy)flares.push(shot);
     if(e.kill&&target.rank)shot.kill=true;
     if(e.field)shot.field_={...e.field,through:!!e.dealt};
     if(e.kind==='arc'){
@@ -156,6 +158,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   // When a ship is out of sight. It comes in for all to see and then fades. At
   // the end of the battle every cloak goes off.
   for(const u of w.ships)if(u.unit.cloaks)u.veils=u.unit.cloaks.map(c=>({from:c.from?time(c.from):u.arrive+.6,until:Math.min(time(Math.min(c.until,record.t)),u.die)}));
+  for(const u of w.fighters)if(u.unit.cloaks)u.veils=u.unit.cloaks.map(c=>({from:c.from?time(c.from):u.arrive+1.2,until:Math.min(time(Math.min(c.until,record.t)),u.die)}));
   w.welds=record.welds.map(e=>({from:e.from.ship,to:e.to.ship,t:time(e.t),until:time(e.until)}));
   w.marks=record.marks.map(m=>({...m,t:time(m.t)}));
   return w;

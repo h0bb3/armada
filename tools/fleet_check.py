@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first fair undo app codex ships replay report fly follow swap brain hand shop cloak module ahead journey atlas dock sky music]
+   python tools/fleet_check.py [address of the game] [first fair undo app codex ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -277,10 +277,10 @@ def codex(width, height, b, errors):
     state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
     start = state()
     assert p.locator('.codex h3').all_text_contents() == ['Ships & wings', 'Modules']
-    assert p.locator('.codex .glyph').count() == 18
+    assert p.locator('.codex .glyph').count() == 21
     entries = p.locator('.codex [data-kind].card').evaluate_all("""list=>list.map(b=>[b.dataset.kind,b.querySelector('.name').textContent,
         b.querySelector('.owned')?.textContent,b.querySelector('.rarity').textContent])""")
-    assert len(entries) == len(set(k for k, *_ in entries)) == 25
+    assert len(entries) == len(set(k for k, *_ in entries)) == 28
     assert {k: badge for k, _, badge, _ in entries if badge} == {'flagship':'L3', 'destroyer':'L1', 'cruiser':'L6', 'shield':'L4'}
     assert p.evaluate("""()=>[...document.querySelectorAll('.codex .pages,.codex .card,.codex .name')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
     p.screenshot(path=f'review/fleet-codex-{width}.png')
@@ -821,6 +821,50 @@ def cloak(width, height, b, errors):
     p.evaluate("()=>fleetGame.theatre.seek(U.veils[0].until+.2)"); p.wait_for_timeout(500); assert 'In sight' in act.text_content() and '2.8 s' in act.text_content(), act.text_content(); p.screenshot(path=f'review/fleet-cloak-{width}-seen.png'); p.close()
 
 
+WINGED = """()=>{const g=fleetGame.state,add=(kind,level=2)=>{const c={id:++g.uid,kind,level};g.cards.push(c);return c.id};
+  Object.assign(g,{cards:[],battle:16,best:16,xp:900,scrap:300,sound:false,music:false,front:[null,null,null,null],back:[null,null,null],wings:[null,null]});delete g.map;delete g.gifts;
+  g.seen={map:2,hold:true,cloak:true,brain:true,shop:true,upgrade:true,repair:true,decoys:true};g.flag={level:4,modules:[]};
+  g.front[1]={id:add('cruiser',4),modules:[]};g.back[1]={id:add('cruiser',4),modules:[]};g.wings=[{id:add('fighters',4),modules:[]},{id:add('bombers',4),modules:[]}];
+  for(const k of ['rail','seekers','busters','decoys','armour','cloak','loader'])add(k);fleetGame.state=g;fleetGame.to('fight',2)}"""
+
+
+def wings(width, height, b, errors):
+    """Wings carry modules: those that suit them and no others, put on, swapped and taken off as on a ship, and they work in the battle."""
+    small = width < 900
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, device_scale_factor=2).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(WINGED); p.wait_for_timeout(500)
+    def tap(q):
+        e = p.locator(q).first; e.scroll_into_view_if_needed(); e.tap(force=True) if small else e.click(force=True)
+        p.wait_for_timeout(120)
+    card = lambda k: p.evaluate("k=>`#hand [data-id=\"${fleetGame.state.cards.filter(c=>c.kind===k).find(c=>!JSON.stringify([fleetGame.state.flag,fleetGame.state.front,fleetGame.state.back,fleetGame.state.wings].flat().map(s=>s?.modules)).match(new RegExp('\\\\b'+c.id+'\\\\b'))).id}\"]`", k)
+    seat = lambda row, i: f'.own [data-seat={row}]' + (f'[data-i="{i}"]' if row != 'flag' else '')
+    on = lambda i: p.evaluate("i=>(g=>g.wings[i].modules.map(id=>g.cards.find(c=>c.id===id).kind))(fleetGame.state)", i)
+    lit = lambda: p.evaluate("[...document.querySelectorAll('.own .can')].map(e=>e.dataset.seat+(e.dataset.i??''))")
+    fighters, bombers = seat('wings', 0), seat('wings', 1)
+    for kind, want in (('seekers', {'wings0'}), ('busters', {'wings1'}), ('decoys', {'wings0', 'wings1'}), ('rail', {'flag', 'front1', 'back1'}), ('armour', {'flag', 'front1', 'back1', 'wings0', 'wings1'})):
+        tap(card(kind)); got = {x if not x.startswith('flag') else 'flag' for x in lit()}; assert got == want, (width, kind, got)
+        if kind == 'decoys': p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-wings-{width}-held.png')
+        tap(card(kind))
+    # Where a card does not go, the game says why and nothing changes.
+    tap(card('rail')); tap(fighters); assert on(0) == [] and 'wing' in p.locator('#toast').text_content(), p.locator('#toast').text_content(); tap(card('rail')) if p.locator('.held').count() else None
+    # On, and the slots are the wing's own: one for fighters, two for bombers.
+    tap(card('seekers')); tap(fighters); assert on(0) == ['seekers'], on(0)
+    tap(card('busters')); tap(bombers); tap(card('cloak')); tap(bombers); assert on(1) == ['busters', 'cloak'], on(1)
+    p.wait_for_timeout(500); p.screenshot(path=f'review/fleet-wings-{width}-on.png')
+    # A full wing offers a swap.
+    tap(card('decoys')); tap(fighters); p.wait_for_timeout(450); assert p.locator('#sheet.swap .mod').count() == 1; p.screenshot(path=f'review/fleet-wings-{width}-swap.png')
+    tap('.swap .mod'); p.wait_for_timeout(300); assert on(0) == ['decoys'], on(0); tap('#undo'); assert on(0) == ['seekers'], on(0)
+    # Off again on the page of the wing, which has room for all of it.
+    tap(bombers); tap(bombers); p.wait_for_selector('#sheet .view.gone3d', state='attached', timeout=30000); assert p.locator('#sheet .mod').count() == 2; p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-wings-{width}-page.png')
+    off = p.locator('#sheet .mod').nth(1).locator('button').last; off.tap(force=True) if small else off.click(force=True); p.wait_for_timeout(200); assert on(1) == ['busters'], on(1); tap('#sheet .x'); tap('#undo'); assert on(1) == ['busters', 'cloak'], on(1)
+    # The battle has what they carry.
+    p.evaluate('fleetGame.attack()'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.world&&fleetGame.theatre.t>.2', timeout=90000)
+    got = p.evaluate("""()=>{const T=fleetGame.theatre,w=T.world,by=k=>w.fighters.filter(u=>!u.f.side&&u.unit.kind===k);
+      return {veiled:by('bombers').filter(u=>u.veils?.length).length,seekers:w.events.filter(e=>e.kind==='missile'&&e.gun.unit?.kind==='fighters'&&!e.gun.f.side).length,open:by('fighters').some(u=>u.veils)}}""")
+    assert got['veiled'] and got['seekers'] and not got['open'], (width, got); p.close()
+
+
 def module(width, height, b, errors):
     """A module held still opens a card that shows what it does, wherever the module is, and goes back there."""
     small = width < 900
@@ -1354,6 +1398,7 @@ if __name__ == '__main__':
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
                  shop=[partial(shop, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 wings=[partial(wings, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  module=[partial(module, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

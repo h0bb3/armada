@@ -1,4 +1,4 @@
-import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,weak,lurk,bare,volley,finders} from './cards.js';
+import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders} from './cards.js';
 
 // The battle itself. It knows nothing about pictures: it decides who fires at
 // whom, when it lands and what it costs. The stage then flies exactly these
@@ -23,8 +23,8 @@ export function muster(fleet,side){
     const sum=kind=>mods.filter(m=>m.kind===kind).reduce((n,m)=>n+amount(kind,m.level),0);
     const u={side,row,index,n,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)),
-      shield:sum('shield'),dodge:c.type==='wing'?0:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
-      cloak:sum('cloak')/100,hid:null,ambush:-1,bare:0,
+      shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
+      cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
       arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
@@ -34,7 +34,8 @@ export function muster(fleet,side){
     u.x=row==='wing'?-140:spot[row].x;u.z=row==='flag'||row==='wing'?0:lane(row,index)*spot[row].step;
     if(u.wing){
       u.craft=c.craft;u.each=u.hp/c.craft;
-      u.arms.push({kind:spec.kind==='bombers'?'missile':'bolt',dmg:s.dmg*(spec.kind==='bombers'?1:1),every:c.every,wing:true});
+      u.arms.push({kind:spec.kind==='bombers'?'missile':'bolt',dmg:s.dmg,every:c.every,wing:true});
+      for(const m of mods)if(cards[m.kind].weapon)u.arms.push({kind:cards[m.kind].weapon,dmg:amount(m.kind,m.level),every:cards[m.kind].every,module:m.kind});
     }else{
       const k=weak(u.hurt);
       if(s.dmg)u.arms.push({kind:'gun',dmg:s.dmg*k,every:c.every});
@@ -84,14 +85,14 @@ function link(units){
 export const linked=l=>l.kind==='cover'?l.wall.some(v=>v.hp>0):l.from.hp>0;
 const gain=(u,kind)=>{let n=0;for(const l of u.in)if(l.kind===kind&&linked(l))n+=l.n;return n;};
 // Lightning jumps to any ship. Drones look behind the front line.
-export const spots=(kind,u,fleet)=>!!u.cloak&&(kind==='arc'||kind==='swarm'&&u.row===(fleet.some(v=>v.row==='back')?'back':'flag'));
+export const spots=(kind,u,fleet)=>!!u.cloak&&!u.wing&&(kind==='arc'||kind==='swarm'&&u.row===(fleet.some(v=>v.row==='back')?'back':'flag'));
 // What beats what, as it stands between two fleets. The rules sit in fight():
 // fighters hit bombers twice as hard, bombers go for the big ships, flak and
 // big ships shoot down fighters, and some weapons are made for shields.
 export function matchups(mine,theirs){
   const a=muster(mine,0),b=muster(theirs,1),out=[];
   const look=(us,them,good)=>{
-    const has=(list,kind)=>list.some(u=>u.kind===kind),arm=kind=>us.some(u=>u.arms.some(w=>w.kind===kind&&!w.light)),guns=own((good?mine:theirs).family);
+    const has=(list,kind)=>list.some(u=>u.kind===kind),arms=(list,kind)=>list.some(u=>u.arms.some(w=>w.kind===kind&&!w.light)),arm=kind=>arms(us,kind),guns=own((good?mine:theirs).family);
     const [we,they]=good?['Your','their']:['Their','your'],wings=['bombers','fighters'].filter(k=>has(them,k)).join(' and ');
     const say=(pic,text,note,weight)=>out.push({good,pic,text:`${we} ${text}`,note,weight});
     if(has(us,'fighters')&&has(them,'bombers'))say('craft',`fighters hunt ${they} bombers`,'×2 damage',5);
@@ -109,9 +110,11 @@ export function matchups(mine,theirs){
       if(arm('arc'))say('arc',`arcs find ${they} cloaked ship`,'reveals it',4);
       if(arm('swarm')&&found('swarm'))say('swarm',`drones find ${they} cloaked ship`,'reveals it',4);
     }
+    const fooled=us.filter(u=>u.decoys);
+    if(fooled.length&&(arms(them,'flak')||has(them,'battleship')||has(them,'fighters')))say('decoys',`decoys fool the first shots at ${good?'your':'their'} ${fooled[0].kind}`,`${Math.max(...fooled.map(u=>u.decoys))} shots`,3);
     // A repair ship without a weapon hides well but strikes nobody.
     const sly=us.filter(u=>u.cloak&&u.arms.some(w=>!w.light)&&!finders.some(kind=>spots(kind,u,us)&&them.some(v=>v.arms.some(w=>w.kind===kind))));
-    if(sly.length)say('cloak','cloaked ship strikes from hiding, and nothing finds it',`+${Math.round(100*Math.max(...sly.map(u=>u.cloak)))}% ambush`,4);
+    if(sly.length)say('cloak',`cloaked ${sly.every(u=>u.wing)?'wing':'ship'} strikes from hiding, and nothing finds it`,`+${Math.round(100*Math.max(...sly.map(u=>u.cloak)))}% ambush`,4);
   };
   look(a,b,true);look(b,a,false);
   return out.sort((x,y)=>y.good-x.good||y.weight-x.weight);
@@ -128,7 +131,7 @@ export function strength(fleet,foe){
     const units=muster(f,0),o={units,ion:own(f.family)==='ion',hull:0,shield:0,mend:0,weld:0,flak:0,hunters:0,wing:{fighters:0,bombers:0}};
     for(const u of units){
       for(const w of u.arms)if(w.kind==='flak')o.flak+=w.dmg*(1+gain(u,'cover')/100)*u.quick/w.every;else if(u.kind==='fighters')o.hunters+=w.dmg/w.every;
-      if(u.wing){o.wing[u.kind]+=u.hp;continue;}
+      if(u.wing){o.wing[u.kind]+=u.hp/(1-u.dodge)*(u.cloak?1.6:1)+u.decoys*6*grow(u.level);continue;}
       const k=1/(1-u.dodge)*(u.cloak?1.1:1);
       o.hull+=u.hp*stand[u.row]*k;o.shield+=u.shield*k*.85;o.mend+=(u.mend+gain(u,'repair'))*k;
       if(u.out.some(l=>l.kind==='medic'))o.weld+=u.weld/u.per*(1+gain(u,'cover')/100);
@@ -141,7 +144,7 @@ export function strength(fleet,foe){
     const lives=kind=>{const hp=o.wing[kind];return hp/(hp+downed*(to.flak+to.hunters*(kind==='bombers'?hunt:1))||1);};
     for(const u of o.units)for(const w of u.arms){
       const k=1+gain(u,u.wing?'hangar':'cover')/100,sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg:w.dmg*k*sly*u.quick/w.every;
-      n+=each*(u.wing?(u.kind==='bombers'?1.6:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(w.kind==='gun'&&o.ion?3:melt[w.kind]??0)*s));
+      n+=each*(u.wing?(u.kind==='bombers'?1.6*(1+u.bust*22):w.module?1.3:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(w.kind==='gun'&&o.ion?3:melt[w.kind]??0)*s));
     }
     return n;
   };
@@ -169,7 +172,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   if(rng.turn)name(units);
   for(const u of units)for(const w of u.arms){
     w.shots=0;rng.turn?.(w.id,0);
-    w.next=w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3)+(u.wing?5:0);
+    w.next=(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble:0);
   }
   // A good or a bad day for each gun crew. It keeps the odds from being all or nothing.
   const luck=(rng.days??[rng(),rng()]).map(x=>.72+.56*x);
@@ -177,7 +180,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   const alive=u=>u.hp>0,seen=u=>alive(u)&&!u.hid;
   // Nobody can aim at a cloaked ship. What is on its way already still lands.
   function hide(u){u.hid={from:t,until:Infinity};if(log)(u.cloaks??=[]).push(u.hid);}
-  function reveal(u,by){u.hid.until=t;u.hid.by=by;u.hid=null;u.bare=t+bare;if(by)note(u,{found:by});else u.ambush=t+volley;}
+  function reveal(u,by){u.hid.until=t;u.hid.by=by;u.hid=null;u.bare=t+bare;if(by)note(u,{found:by});else u.ambush=t+(u.kind==='bombers'?0:volley);}
+  // Bombs are saved up as well, and only the first of them is an ambush.
   // It keeps loading while it is hidden and fires what it saved up when it shows.
   const holds=(u,w)=>{
     const since=t-u.hid.from;
@@ -194,12 +198,12 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     return [];
   }
-  const wings=side=>sides[1-side].filter(u=>u.wing&&alive(u));
+  const wings=side=>sides[1-side].filter(u=>u.wing&&seen(u));
   const ready=list=>{const l=list.filter(open);return l.length?l:list;};
   const far=(u,v)=>Math.hypot(u.x+v.x,u.z+v.z);
   function shoot(u,w){
     const side=u.side,flag=sides[1-side][0];
-    const boost=w.kind==='gravity'?0:gain(u,w.wing?'hangar':'cover')/100,plus=boost/(1+boost);
+    const boost=w.kind==='gravity'?0:gain(u,u.wing?'hangar':'cover')/100,plus=boost/(1+boost);
     let to,kind=w.kind==='gun'?own((side?b:a).family):w.kind,reach=1;
     const flyers=wings(side);
     if(w.kind==='flak'){
@@ -207,6 +211,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       to=pick(ready(flyers));
     }else if(w.wing&&w.kind==='bolt')to=flyers.length?pick(ready(flyers.some(v=>v.kind==='bombers')?flyers.filter(v=>v.kind==='bombers'):flyers)):pick(ready(sides[1-side].filter(v=>!v.wing&&seen(v))));
     else if(w.kind==='gravity')to=flag.hid?null:flag;
+    // Fighters look for a way in anywhere, and so do their missiles.
+    else if(u.wing&&w.module)to=pick(ready(sides[1-side].filter(v=>!v.wing&&seen(v))));
     // Bombers go for what is big.
     else if(w.wing)to=pick(sides[1-side].filter(v=>v.rank>=3&&seen(v)));
     else if(w.kind==='swarm'){
@@ -235,7 +241,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       const d=far(u,to),base={u,to,kind,t,arm:w};
       const one=(at,dmg,extra)=>{
         const sure=kind==='gravity'||kind==='arc'||kind==='swarm';
-        const miss=!sure&&!to.wing&&rng()<(extra?.to??to).dodge;
+        const miss=!sure&&rng()<(extra?.to??to).dodge;
         const crit=!sure&&rng()<.1;
         const hit={at,by:u,to,kind,plus,dmg:miss?0:dmg*(kind==='gravity'?1:luck[side])*range(.85,1.15)*(crit?2:1),miss,crit,...extra};
         push(hit);
@@ -258,10 +264,10 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   }
   const note=(u,extra)=>{if(log)marks.push({t,u,hp:Math.max(0,u.hp),shield:u.shield,...extra});};
   // What did the work, for the summary: the module, or the ship's own guns.
-  function count(hit,n){
+  function count(hit,n,what){
     if(log)hit.by.dealt+=n;
     if(hit.plus)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
-    const a=hit.event.arm,by=a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
+    const a=hit.event.arm,by=what??a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
@@ -283,6 +289,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       else note(to,{miss:true});
       return;
     }
+    if(to.decoys>0){to.decoys--;hit.event.decoy=true;note(to,{miss:true,decoy:true});return;}
     // Late in the battle everything hits harder, so that it ends.
     // A black hole takes a share of what is left, so it never kills alone.
     let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06);
@@ -298,7 +305,10 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       if(dmg<.5)return;
       if(to.shield)return;
     }else if(kind==='gravity'){to.shield=0;to.back=t+back;}
-    count(hit,Math.min(dmg,to.hp));to.hp-=dmg;e.dealt=dmg;
+    count(hit,Math.min(dmg,to.hp));
+    // What a bunker buster tears off is a share of what the bomb left.
+    if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust;count(hit,more,'busters');dmg+=more;}
+    to.hp-=dmg;e.dealt=dmg;
     if(to.wing){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
       e.downs=to.craft-left;to.craft=left;
@@ -399,9 +409,9 @@ export function wins(a,b,from,to,fates){
   return won;
 }
 export const place=u=>u.row+u.n;
-// When a wing is as good as always shot down in the first seconds: after how
+// When a wing is as good as always shot down in the first part of a battle: after how
 // many, and whether it is their flak or their fighters that do it.
-export const doomed=f=>f&&f.fell>.8*f.n&&f.at/f.fell<10?{after:Math.round(f.at/f.fell),flak:f.flak*2>=f.fell}:null;
+export const doomed=f=>f&&f.fell>.8*f.n&&f.at/f.fell<15?{after:Math.round(f.at/f.fell),flak:f.flak*2>=f.fell}:null;
 // What a change that should have helped did instead, when the chance did not
 // rise. was and now are {units,fates} of the two fleets, them is the enemy.
 export function catches(was,now,them){

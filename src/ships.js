@@ -81,6 +81,7 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
       const model=design(w,f,0,distant,bomber);
       model.pivots=[];model.barrel=maxBarrel;
       if(!distant)for(const u of units){u.model=model;u.engines=model.engines;u.orders=[];u.strikes=[];}
+      if(!distant)for(const u of units)if(u.veils?.length)cloaks.add(u,model.geo);
       batches.push({...batch(f,model,Math.max(1,units.length),null,true),units,distant});
     }
     // The repair ship is as large as an escort but has a hull of its own.

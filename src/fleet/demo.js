@@ -14,7 +14,7 @@ export function demo(kind,level=1){
   // z are places in the scene, the fleet on the left and the enemy on the right.
   function side(s,ships,wings=[]){
     const of=s?loadouts.foe:loadouts.mine;
-    const list=muster({...of,flag:{kind:'flagship',level:1,modules:[]},front:ships.map(([kind,modules=[]])=>({kind,level:1,modules})),back:[],wings:wings.map(kind=>({kind,level:1,modules:[]}))},s).filter(u=>u.row!=='flag');
+    const list=muster({...of,flag:{kind:'flagship',level:1,modules:[]},front:ships.map(([kind,modules=[]])=>({kind,level:1,modules})),back:[],wings:wings.map(w=>[w].flat()).map(([kind,modules=[]])=>({kind,level:1,modules}))},s).filter(u=>u.row!=='flag');
     for(const u of list)if(!u.wing){const [,,x,z=0,hull=1]=ships[u.n];u.x=s?-x:x;u.z=s?-z:z;u.index=9;u.hp=u.hp0=Math.round(u.max*hull);}
     units.push(...list);return list;
   }
@@ -31,7 +31,7 @@ export function demo(kind,level=1){
   for(const h of hits.sort((a,b)=>(a.e?.end??a.t)-(b.e?.end??b.t))){
     if(!h.e){const s=now.get(h.u);const got=Math.min(h.n,h.u.max-s.hp);if(got<=0)continue;s.hp+=got;marks.push({t:h.t,u:h.u,...s,mend:Math.round(got)});continue;}
     const {e}=h,{to}=e,s=now.get(to),t=e.end;let dmg=e.kind==='gravity'?s.hp*n/100:h.dmg;
-    if(e.miss){marks.push({t,u:to,...s,miss:true});continue;}
+    if(e.miss||e.decoy){marks.push({t,u:to,...s,miss:true,decoy:e.decoy});continue;}
     if(to.wing){
       s.hp=Math.max(0,s.hp-dmg);const left=Math.ceil(s.hp/to.each-1e-6);
       e.downs=to.craft-left;to.craft=left;e.dealt=dmg;marks.push({t,u:to,...s,dmg:Math.round(dmg)});continue;
@@ -138,6 +138,28 @@ const scenes={
     a.cloaks=[{from:.3,until:5.2},{from:8.2,until:60}];
     shot(a,b,'driver',5.2,amount('driver')*(1+n/100));
     return {length:10.5};
+  },
+  decoys({n,mod,side,shot,labels}){
+    const list=side(0,[['cruiser',[],-78,20]],[['fighters',mod('decoys')]]),wing=list.find(u=>u.wing),[b]=side(1,[['cruiser',[{kind:'flak',level:1}],78]]);
+    labels.push([wing,'Fighters','with']);
+    // As many are fooled as the number says, and then it hurts.
+    every(1.6,.62,9.4,(t,i)=>shot(b,wing,'flak',t,20,{flight:.5,e:{decoy:i<n}}));
+    every(2.8,.5,9,t=>shot(wing,b,'bolt',t,5));
+    return {from:-1.6,length:11.8};
+  },
+  seekers({n,mod,side,shot,labels}){
+    const list=side(0,[['cruiser',[],-78,20]],[['fighters',mod('seekers')]]),wing=list.find(u=>u.wing),[b]=side(1,[['cruiser',[{kind:'shield',level:1}],78]]);
+    labels.push([wing,'Fighters','with']);
+    every(2.6,.5,9,t=>shot(wing,b,'bolt',t,5));
+    for(const t of [2.9,7.9])shot(wing,b,'missile',t,n,{flight:1.7});
+    return {from:-1.6,length:11.8};
+  },
+  busters({n,mod,side,shot,labels}){
+    const list=side(0,[['cruiser',[],-85,24]],[['bombers',mod('busters')]]),wing=list.find(u=>u.wing),[b]=side(1,[['battleship',[],85]]);
+    labels.push([wing,'Bombers','with']);
+    let hp=b.hp;
+    every(2.4,1.7,8,t=>{const dmg=28+(hp-28)*n/100;hp-=dmg;shot(wing,b,'missile',t,dmg,{flight:1.8});});
+    return {from:-1.6,length:12};
   },
   brain({mod,side}){
     side(0,[['battleship',mod('brain'),0]]);

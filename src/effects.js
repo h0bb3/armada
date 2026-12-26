@@ -168,7 +168,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
     f.center.setXYZ(i,p.x,p.y,p.z);f.props.setXYZW(i,r,kind,age,id);
     f.ink.setXYZ(i,br*c.r,br*c.g,br*c.b);
   }
-  const white=new T.Color(1,.94,.81),gold=new T.Color(1,.39,.066),red=new T.Color(.86,.12,.02);
+  const flareTime=.75,white=new T.Color(1,.94,.81),gold=new T.Color(1,.39,.066),red=new T.Color(.86,.12,.02);
   const ice=new T.Color(.16,.58,1),smoke=new T.Color(.32,.33,.41);
   const start=vec(),end=vec(),a=vec(),b=vec(),v=vec(),trail=vec();
   const flashes=[{power:0,p:vec()},{power:0,p:vec()}];
@@ -1208,10 +1208,12 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       if(t<u.arrive||t>=u.depart)continue;
       const age=t-u.die;
       if(age>=0){detonate(u,age,low);continue;}
-      const dist=camera.position.distanceToSquared(u.pos);
+      const dist=camera.position.distanceToSquared(u.pos),gone=veiled(u,t);
+      if(gone>.6)continue;
       onHull(u,-.447,.02,0,a);
       const c=u.f.color;
-      dot(a,u.length*.276,c,1.54);
+      dot(a,u.length*.276*(1-gone),c,1.54*(1-gone));
+      if(gone>.05)continue;
       if(dist<2200){
         for(const e of u.engines){onHull(u,e.x,e.y,e.z,b);dot(b,.34,c,1.9);}
         // Fighters kick off the side they turn away from.
@@ -1235,6 +1237,15 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
         fly(u,Math.max(u.arrive,t-i*.21/n),b).add(trail);
         line(a,b,.091,c,.55*(1-(i-1)/n),1/(n-i+1));a.copy(b);
       }
+    }
+    // A decoy burns bright, falls behind its craft and takes the shot.
+    if(w.flares)for(const e of w.flares){
+      const q=(t-e.end+flareTime)/flareTime;if(q<0||q>1.5)continue;
+      fly(e.target,e.end-flareTime,a);fly(e.target,e.end,b).sub(e.miss);
+      if(q<1){
+        prev.lerpVectors(a,b,Math.max(0,q-.3));tangent.lerpVectors(a,b,q);
+        line(prev,tangent,.34,gold,2.4,1);dot(tangent,3.1,gold,2.6);dot(tangent,1.25,white,4);
+      }else dot(b,4+16*(q-1),gold,(1.5-q)*5,6);
     }
     // The last drones of a swarm strike 8.1 s after launch, and a field takes
     // another 2.35 s to come apart.

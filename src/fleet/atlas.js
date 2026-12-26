@@ -22,7 +22,7 @@ export const told=list=>list.map(([ok,t])=>(ok===null?flat:ok?good:bad)(t)).join
 const percent=p=>`${Math.round(100*p)}%`,mood=p=>p<.4?'low':p<.65?'mid':'high';
 const hurt=g=>[...R.all(g),...R.posted(g)].map(s=>R.card(g,s.id)).filter(c=>c.hurt).sort((a,b)=>b.hurt*cards[b.kind].cost-a.hurt*cards[a.kind].cost);
 // Cards in the hand that could be put to use in the fleet on the board.
-export const waiting=g=>R.hand(g).filter(c=>cards[c.kind].type==='module'?[g.flag,...R.all(g)].some(s=>R.free(g,s)>0):R.affordable(g,c.kind)&&R.firstSeat(g,c.kind)).length;
+export const waiting=g=>R.hand(g).filter(c=>cards[c.kind].type==='module'?[g.flag,...R.all(g)].some(s=>R.room(g,s,c.kind)):R.affordable(g,c.kind)&&R.firstSeat(g,c.kind)).length;
 // Known chances, so that a second look at the map is not a second wait.
 const known=new Map();
 let last=null; // where the fleets stood when the map was last seen

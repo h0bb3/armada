@@ -6,7 +6,7 @@ import {slow} from './combat.js';
 // of the record, which begins at zero with the first shots.
 const words={rail:['Charging rail gun','Firing rail gun'],ion:['','Firing ion cannon'],torpedo:['Loading torpedoes','Torpedoes away'],flak:['','Firing flak'],
   lance:['Charging lance','Firing lance'],driver:['Charging mass driver','Firing mass driver'],arc:['Charging arc','Firing arc'],swarm:['Preparing drones','Drones away'],
-  prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away']};
+  prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away'],seekers:['Loading missiles','Missiles away']};
 const kinds=['shield','medic','repair','cover','hangar'];
 // A ship in the front covers those behind it. The next one takes over.
 const giver=(l,t)=>l.kind==='cover'?l.wall.find(v=>v.die>t):l.from.die>t?l.from:undefined;

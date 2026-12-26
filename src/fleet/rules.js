@@ -1,4 +1,4 @@
-import {cards,amount,done,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
+import {cards,amount,done,suits,upgradeCost,enemyFleet,wrecked,damaged,usual} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs} from './career.js';
 import {cost} from './way.js';
 import {placed,target,realm,guardOf,income,holds} from './realm.js';
@@ -42,8 +42,14 @@ export function hand(g){
 }
 export const rank=g=>rankOf(g.xp);
 export const flagSlots=g=>station(g)?0:cards.flagship.slots+slotsAt(rank(g));
-export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[card(g,seat.id).kind].slots??0;
+const kindOf=(g,seat)=>seat===g.flag?'flagship':card(g,seat.id).kind;
+export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[kindOf(g,seat)].slots??0;
 export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
+// Not every module goes everywhere, and some are only for wings.
+export const carries=(g,seat,kind)=>sockets(g,seat)>0&&suits(kind,kindOf(g,seat));
+export const room=(g,seat,kind)=>carries(g,seat,kind)&&free(g,seat)>0;
+// Whether there is anything at all to put it on.
+export const useful=(g,kind)=>kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>suits(kind,c.kind));
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
 export function firstSeat(g,kind){
   for(const row of rowsFor(kind)){
@@ -64,7 +70,7 @@ export function lift(g,row,i){g[row][i]=null;}
 export function trade(g,id,row,i){
   const old=g[row][i];place(g,id,row,i);
   if(!old)return [];
-  const brain=m=>card(g,m).kind==='brain',list=[...old.modules].sort((a,b)=>brain(b)-brain(a)).slice(0,cards[card(g,id).kind].slots??0);
+  const brain=m=>card(g,m).kind==='brain',list=old.modules.filter(m=>suits(card(g,m).kind,card(g,id).kind)).sort((a,b)=>brain(b)-brain(a)).slice(0,cards[card(g,id).kind].slots??0);
   g[row][i].modules=old.modules.filter(m=>list.includes(m));
   return [old.id,...old.modules.filter(m=>!list.includes(m))];
 }
@@ -215,6 +221,8 @@ export const cardLevel=n=>1+Math.floor(n/5.5);
 // What you may choose from after winning at step n (from 0). An elite leaves
 // better cards behind. won is how many battles were won before this one. not is
 // what lay there before, when other cards have been paid for.
+// Shown for certain once, when their time comes.
+export const firsts=['brain','cloak','decoys'];
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const ships=n===0&&!not?['cruiser','destroyer','fighters']:
@@ -225,11 +233,13 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing');
   const modules=n===0&&!not?['shield','rail','armour']:n===1&&!not?['ion','torpedo','shield']:n===2&&!not?['repair','engines',wings?'hangar':'flak']:
     boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]].filter(([k])=>cards[k]):[])],3,rng,not):
-    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&(k!=='hangar'||wings)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng,not);
+    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&useful(g,k)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng,not);
   // The battle brain shows itself once there is a fleet that is short of command.
   if(n>=3&&!g.seen?.brain&&!modules.includes('brain'))modules[2]='brain';
   // The cloak comes before the first enemy that has one.
   if(n>=5&&!g.seen?.cloak&&!modules.includes('cloak'))modules[modules[1]==='brain'?0:1]='cloak';
+  // And whoever has a wing gets to see that it carries modules too.
+  if(n>=3&&!not&&wings&&!g.seen?.decoys&&!modules.includes('decoys')&&modules[0]!=='cloak')modules[0]='decoys';
   return {level,at,kind,won,picks:[ships,modules]};
 }
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
@@ -239,7 +249,7 @@ export function mend(g){
   const seen=new Set(),known=id=>{const c=card(g,id);if(!c||!cards[c.kind]||seen.has(id))return null;seen.add(id);return c;};
   g.cards=g.cards.filter(c=>cards[c.kind]);
   for(const c of g.cards)if(c.hurt&&!(cards[c.kind].type==='ship'&&c.hurt>0&&c.hurt<=wrecked&&c.fix>0)){delete c.hurt;delete c.fix;}
-  const modules=(seat,n)=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&known(id)).slice(0,n);};
+  const modules=(seat,n,on='flagship')=>{seat.modules=seat.modules.filter(id=>cards[card(g,id)?.kind]?.type==='module'&&suits(card(g,id).kind,on)&&known(id)).slice(0,n);};
   // Sectors had five battles before there were ways to choose.
   if(!g.steps){const to=n=>n?Math.floor(n/5)*legs+Math.round(n%5*1.5):0;g.battle=to(g.battle);g.best=Math.max(g.battle,to(g.best));g.steps=legs;delete g.tour;}
   // The map was a way of seven steps before there were systems to hold.
@@ -254,7 +264,7 @@ export function mend(g){
   for(const row of ['front','back','wings'])for(let i=0;i<seats[row];i++){
     const s=g[row][i],c=s&&known(s.id),def=c&&cards[c.kind];
     if(!def||def.type==='module'||!rowsFor(c.kind).includes(row)){g[row][i]=null;continue;}
-    modules(s,def.slots??0);
+    modules(s,def.slots??0,c.kind);
   }
   // The step back must be a fleet that the rules allow as well.
   if(g.was||g.redo){

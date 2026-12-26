@@ -41,7 +41,7 @@ if(isMainThread){
     }
     for(const c of shuffle(R.hand(g))){
       if(cards[c.kind].type!=='module')continue;
-      const seats=[g.flag,...R.all(g)].filter(s=>R.free(g,s)>0);
+      const seats=[g.flag,...R.all(g)].filter(s=>R.room(g,s,c.kind));
       if(seats.length)R.fit(g,c.id,pick(seats));
     }
     // A battle brain makes room for one more.
@@ -76,7 +76,7 @@ if(isMainThread){
     g.scrap+=gain+M.income(g);R.wear(g,r.units,gain,won);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;
     if(!won)log.lost++;
     if(won&&!f.plain){
-      g.wins=(g.wins??-1)+1;const w=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of ['brain','cloak'])if(w.picks[1].includes(k))g.seen[k]=true;
+      g.wins=(g.wins??-1)+1;const w=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of R.firsts)if(w.picks[1].includes(k))g.seen[k]=true;
       for(const list of w.picks)R.give(g,pick(list),w.level);
     }
     M.fought(g,won);spend(g);
@@ -127,7 +127,7 @@ if(isMainThread){
     const place=n%legs===legs-1?{kind:'boss',of:0}:{kind:'fight',of:n%legs?1+Math.floor(Math.random()*3):0};
     build(g,enemyFleet(n,undefined,place));const r=fight(R.fleet(g),enemyFleet(n,undefined,place)),gain=R.spoils(n,true,place.kind);
     g.scrap+=gain;R.wear(g,r.units,gain,true);g.xp+=fame(n,true,{left:.5});
-    const w=R.rewards(g,n,{kind:place.kind,won:n});for(const k of ['brain','cloak'])if(w.picks[1].includes(k))g.seen[k]=true;
+    const w=R.rewards(g,n,{kind:place.kind,won:n});for(const k of R.firsts)if(w.picks[1].includes(k))g.seen[k]=true;
     for(const list of w.picks)R.give(g,pick(list),w.level);
     g.battle=g.best=n+1;spend(g);
   }

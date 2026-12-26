@@ -88,7 +88,7 @@ function another(g){
     const seat=typeOf(c)!=='module'&&R.affordable(g,c.kind)&&R.firstSeat(g,c.kind);
     if(seat)R.place(g,c.id,seat.row,seat.i);
   }
-  for(const c of R.hand(g))if(typeOf(c)==='module'){const s=R.all(g).find(s=>R.free(g,s)>0);if(s)R.fit(g,c.id,s);}
+  for(const c of R.hand(g))if(typeOf(c)==='module'){const s=R.all(g).find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
   take(g,was);
 }
 // ---- the map of a game ----------------------------------------------------

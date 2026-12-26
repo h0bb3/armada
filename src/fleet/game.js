@@ -1,4 +1,4 @@
-import {cards,finders,amount,fill,shipStats,done,upgradeCost,refit,refits,wrecked,weak} from './cards.js';
+import {goesOn,cards,finders,amount,fill,shipStats,done,upgradeCost,refit,refits,wrecked,weak} from './cards.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
@@ -116,7 +116,7 @@ const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('s
 const numbers=(hp,shield,hurt)=>`<span class="hp">${hurt?`<i>${Math.round(hp*(1-hurt))}</i>`:hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,hurt=0,id=0}={}){
   const c=cards[kind];
-  return `${vessel(kind,{side,family,light,hurt,id,big,level,cls:`k${c.rank??0}`})}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'?`<span class="wn">${c.name.split(' ')[0]}s</span>`:moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,hurt,id,big,level,cls:`k${c.rank??0}`})}${hurt?`<span class="worn">${icon('wrench')}</span>`:''}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -267,7 +267,7 @@ function aim(kind){
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
     const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'?u.wing&&'shoots it':
-      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
+      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
   }
@@ -473,7 +473,7 @@ function drawFleets(){
   el.innerHTML=Array.from({length:n},(_,f)=>`<button aria-pressed="${f===M.now(g)}" aria-label="Fleet ${f+1}, ${M.crew(g,f).length} ${M.crew(g,f).length===1?'card':'cards'}">${vessel(f?'cruiser':'flagship')}${f+1}</button>`).join('');
   [...el.children].forEach((b,f)=>{b.onclick=()=>{if(busy||finger!==null||f===M.now(g))return;closeSheet();chosen=null;marks=null;M.take(g,f);save();sound('place');lastOdds=null;draw();};});
 }
-const anySocket=()=>[g.flag,...R.all(g)].some(s=>R.free(g,s)>0);
+const anySocket=c=>[g.flag,...R.all(g)].some(s=>R.room(g,s,c.kind));
 let heavens3d=null,under=null; // the living sky, and which one it is
 function drawTop(){
   drawMend();drawUndo();
@@ -663,7 +663,7 @@ function takes(what,row,i){
   const seat=seatAt(row,i);
   if(what.card){
     const c=what.card,def=cards[c.kind];
-    if(def.type==='module')return !!seat&&row!=='wings'&&R.sockets(g,seat)>0;
+    if(def.type==='module')return !!seat&&R.carries(g,seat,c.kind);
     return R.rowsFor(c.kind).includes(row);
   }
   if(row==='flag'||!seatAt(what.seat.row,what.seat.i))return false;
@@ -696,7 +696,8 @@ function apply(what,row,i,from){
 function fitted(c,row,i,had){
   change('',i);
   if(c.kind==='brain'){const less=had-R.used(g);reason=less>0?`Battle brain: ${less} command free`:row==='flag'?'No command to save here':'';mark();}
-  if(c.kind==='cloak'){const u=unitAt({side:0,row,i});reason=u.weld&&!u.arms.length?'Cloak: a repair ship that never fires stays hidden':u.arms.some(slow)?'Cloak: it waits for its big weapon, then strikes':'Cloak: works best with a slow, heavy weapon';mark();}
+  if(c.kind==='cloak'){const u=unitAt({side:0,row,i});reason=u.wing?'Cloak: nobody can aim at the wing while it hides':u.weld&&!u.arms.length?'Cloak: a repair ship that never fires stays hidden':u.arms.some(slow)?'Cloak: it waits for its big weapon, then strikes':'Cloak: works best with a slow, heavy weapon';mark();}
+  if(wingOnly(c.kind)){const d=cards[c.kind];reason=`${d.name}: ${{decoys:`the first ${amount(c.kind,c.level)} shots at it miss`,seekers:`missiles for ${amount(c.kind,c.level)}, past shields`,busters:`each bomb tears off ${amount(c.kind,c.level)}% more hull`}[c.kind]}`;mark();}
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('fitted');
 }
 // When a button moves or a sheet closes, the next tap can land on something else.
@@ -789,10 +790,12 @@ function tapCard(c,b){
   if(held){change();return;}
   hold();
 }
+// Made for wings, and of no use to a ship.
+const wingOnly=kind=>!!cards[kind].on&&cards[kind].on!=='any';
 // Why a card in hand does not go there.
 function wrong(c,row,i){
   const def=cards[c.kind];
-  if(def.type==='module')return 'Modules go on a ship.';
+  if(def.type==='module')return !seatAt(row,i)?`${def.name}: tap ${wingOnly(c.kind)?'a wing':'a ship'} that lights up.`:wingOnly(c.kind)?`${def.name}: ${goesOn(c.kind).toLowerCase()}.`:row==='wings'?`${def.name} is too big for a wing.`:'No slot for modules there.';
   return def.type==='wing'?'Fighters and bombers go in a wing place.':'Ships go in the front or the back.';
 }
 function tapSeat(row,i){
@@ -1014,7 +1017,7 @@ function openShip(row,i){
     list.append(r);
   }
   const spare=R.free(g,seat);
-  if(def.type!=='wing'&&spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
+  if(spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
   el.querySelector('.acts .up').onclick=e=>raise(e.currentTarget,c??g.flag,row,i);
   if(row!=='flag'){
     list.append(make(`<button class="wreckit">${icon('scrapping')}Scrap this ${def.type}</button>`));
@@ -1042,7 +1045,7 @@ function openModule(card,{foe=false,back,reference=false}={}){
   el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
     ${crown(kind,foe?1:level,foe?'Enemy module':'Module',mine,reference)}
-    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}
+    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}<p class="goes">${icon(wingOnly(kind)?'craft':'fly')}${goesOn(kind)}</p>
     ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}${mine?`<div class="acts">${upButton(kind,level)}</div>${mergeButton(card)}`:''}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   if(mine){
@@ -1071,7 +1074,7 @@ function caption(d,box){
     last=t;
     for(;at<marks.length&&marks[at].t<=now;at++){
       const m=marks[at],{u}=m,el=tags.get(u);if(el){bars(el,u,m.hp,m.shield);if(m.dead)el.hidden=true;}
-      const text=m.miss?'dodged':m.soak?`${icon('shield')}${m.soak}`:m.dmg?`−${m.dmg}`:m.mend?`+${m.mend}`:'';
+      const text=m.decoy?'fooled':m.miss?'dodged':m.soak?`${icon('shield')}${m.soak}`:m.dmg?`−${m.dmg}`:m.mend?`+${m.mend}`:'';
       if(!text||now-m.t>.5||!project(u,eye,box))continue;
       const n=pops.get(u)??0;pops.set(u,n+1);
       const pop=make(`<span class="dmg ${m.mend||m.miss?'help':u.side?'onfoe':'onme'} ${m.soak?'soak':''} ${m.dmg>70?'big':''}">${text}</span>`);
@@ -1284,7 +1287,7 @@ function advice(){
   if(chosen){
     const kind=chosen.card?.kind,ship=!kind||cards[kind].type!=='module';
     const s=kind&&ship&&R.affordable(g,kind)&&bestSeat(chosen);
-    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):[...own.querySelectorAll('.can:not(.full)')].find(b=>!b.querySelector('.offer .over')),text:ship?'Tap a place':'Tap a ship',up:true};
+    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):[...own.querySelectorAll('.can:not(.full)')].find(b=>!b.querySelector('.offer .over')),text:ship?'Tap a place':wingOnly(kind)?'Tap a wing':'Tap a ship',up:true};
   }
   const ship=nextShip();
   // The line above the hand says what to do about it.
@@ -1294,8 +1297,8 @@ function advice(){
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
   const by=c=>root.querySelector(`#hand [data-id="${c.id}"]`);
   if(ship)return {at:by(ship),text:!g.battle?'Tap your first ship':needed()?'Tap a ship':'Tap your new ship'};
-  const module=list.filter(c=>cards[c.kind].type==='module').sort((a,b)=>fresh.has(b.id)-fresh.has(a.id))[0];
-  if(module&&anySocket())return {at:by(module),text:'Tap your new module'};
+  const module=list.filter(c=>cards[c.kind].type==='module'&&anySocket(c)).sort((a,b)=>fresh.has(b.id)-fresh.has(a.id))[0];
+  if(module)return {at:by(module),text:'Tap your new module'};
   if(!g.seen.repair&&R.broken(g).some(c=>c.fix<=g.scrap))return {at:$('#mend'),text:'Tap to repair'};
   if(g.battle>=1&&!g.seen.upgrade&&g.scrap>=upgradeCost('flagship',g.flag.level))return {at:own.querySelector('[data-seat=flag]'),text:picked?'Tap it again':'Tap to upgrade'};
   return {at:$('#go'),text:g.battle?'':'Ready. Attack!'};
@@ -1678,11 +1681,12 @@ function tip(e){
   const mine=g.cards.map(c=>c.kind);
   const options=[];
   if(strength(R.fleet(g),e).synergy<8&&R.all(g).length>1)options.push('Put a ship right behind another. It hits 25% harder there.');
+  if(R.fleet(g).wings.some(w=>w&&!w.modules.length))options.push('Your wings can carry a module too. Decoys fool their flak.');
   if(e.wings.length&&!R.fleet(g).wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
   if(has('shield'))options.push('Ion cannons melt shields. Torpedoes go past them.');
   if(has('engines'))options.push('Arcs and drones never miss a dodging ship.');
   if(has('repair'))options.push('One big hit beats a repair crew.');
-  if(R.hand(g).some(c=>cards[c.kind].type==='module')&&anySocket())options.push('You have modules that are not on a ship.');
+  if(R.hand(g).some(c=>cards[c.kind].type==='module'&&anySocket(c)))options.push('You have modules that are not on board.');
   options.push('Upgrade a ship with your scrap, or move a strong ship to the front.');
   return options[Math.min(options.length-1,g.tries%options.length)];
 }
@@ -1738,7 +1742,7 @@ function book(record){
   const {beaten,whole}=log(g,n,record);g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
   g.scrap+=gain+paid;R.settled(g);marks=null;
   const worn=R.wear(g,record.units,gain,won);
-  if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});for(const k of ['brain','cloak'])if(g.gifts.picks[1].includes(k))g.seen[k]=true;}
+  if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.records.wins-1});for(const k of R.firsts)if(g.gifts.picks[1].includes(k))g.seen[k]=true;}
   const boss=kind==='boss',lines=M.fought(g,won);
   save();
   return record.booked={lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
@@ -1877,7 +1881,7 @@ async function gifts(){
   if(other)other.onclick=()=>{
     if(performance.now()<quiet)return;wary();
     const p=R.redrawPrice(g);if(el.querySelector('.taken'))return;if(!R.redraw(g))return refuse(other,`You need ${p-g.scrap} more scrap.`);
-    for(const k of ['brain','cloak'])if(g.gifts.picks.at(-1).includes(k))g.seen[k]=true;
+    for(const k of R.firsts)if(g.gifts.picks.at(-1).includes(k))g.seen[k]=true;
     save();sound('place');gifts();el.querySelector('.redraw').focus({preventScroll:true});
   };
   const three=el.querySelector('.three');
