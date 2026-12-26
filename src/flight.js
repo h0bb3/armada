@@ -46,11 +46,16 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     return best;
   }
   // Hold on to a ship: drag to orbit, wheel or pinch for distance.
-  function focus(u){
+  function focus(u,view){
     if(!u)return false;
-    release();ship=u;arrive=0;start.copy(eye.position).sub(u.pos);turned.copy(eye.quaternion);
-    const l=start.length()||1;
-    angles.set(clamp(-Math.asin(start.y/l),-1.2,1.2),Math.atan2(start.x,start.z),0);
+    release();ship=u;
+    // A cut into a replay has no previous view to glide from.
+    if(view){arrive=1;angles.set(-view.pitch,view.yaw,0);}
+    else{
+      arrive=0;start.copy(eye.position).sub(u.pos);turned.copy(eye.quaternion);
+      const l=start.length()||1;
+      angles.set(clamp(-Math.asin(start.y/l),-1.2,1.2),Math.atan2(start.x,start.z),0);
+    }
     fit=1;vel.setScalar(0);
     say('focus',u);
     return true;

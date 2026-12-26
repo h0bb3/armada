@@ -162,6 +162,7 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 export function fight(a,b,{log=false,rng=Math.random}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
   const events=[],marks=[],queue=[],score=[{},{}],team=[{},{}];
+  if(log)for(const u of units)u.dealt=u.mended=0;
   const helped=(u,kind,n)=>{const o=team[u.side];o[kind]=(o[kind]??0)+n;};
   const cap=u=>u.own+gain(u,'shield');
   const range=(a,b)=>a+(b-a)*rng(),pick=list=>list[Math.floor(rng()*list.length)];
@@ -258,6 +259,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   const note=(u,extra)=>{if(log)marks.push({t,u,hp:Math.max(0,u.hp),shield:u.shield,...extra});};
   // What did the work, for the summary: the module, or the ship's own guns.
   function count(hit,n){
+    if(log)hit.by.dealt+=n;
     if(hit.plus)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
     const a=hit.event.arm,by=a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
   function land(hit){
@@ -311,7 +313,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   function nurse(u){
     if(u.job&&t>=u.job.at){
       const {to}=u.job,n=Math.min(u.job.n,to.max-to.hp);u.job=null;
-      if(alive(to)&&n>0){to.hp+=n;helped(u,'medic',n);note(to,{mend:Math.round(n),weld:true});}
+      if(alive(to)&&n>0){to.hp+=n;if(log)u.mended+=n;helped(u,'medic',n);note(to,{mend:Math.round(n),weld:true});}
     }
     if(u.next===undefined){rng.turn?.(u.id,0);u.next=range(3,4);}
     if(t<u.next-1e-6)return;
@@ -348,6 +350,12 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       for(const u of units)if(alive(u)&&u.hp<u.max){
         const lent=gain(u,'repair'),n=Math.min(u.mend+lent,u.max-u.hp);
         if(!n)continue;
+        // All crews share the hull actually restored, even on the last tick.
+        if(log){
+          const share=n/(u.mend+lent);
+          u.mended+=u.mend*share;
+          if(lent)for(const l of u.in)if(l.kind==='repair'&&linked(l))l.from.mended+=l.n*share;
+        }
         u.hp+=n;if(lent)helped(u,'repair',n*lent/(u.mend+lent));note(u,{mend:Math.round(n)});}
     }
   }

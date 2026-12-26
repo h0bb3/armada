@@ -51,8 +51,8 @@ export function watch(record,u){
     if(under(t))return {text:u.weld?'Ready to weld':'Holding fire'};
     for(const w of light){
       const list=shots.get(w),a=last(list,t),b=next(list,t),each=Math.max(2.5,w.every*1.7);
-      if(a&&t-a.t<each)return {text:w.module?words[w.module][1]:'Firing guns',to:a.to};
-      if(b&&b.t-t<.5)return {text:w.module?words[w.module][1]:'Firing guns',to:b.to};
+      const shot=a&&t-a.t<each?a:b&&b.t-t<.5?b:null;
+      if(shot)return {text:w.module?words[w.module][1]:u.kind==='bombers'?words.torpedo[1]:'Firing guns',to:shot.to};
     }
     return {text:t<0?'Closing in':u.weld?'Ready to weld':'Holding fire'};
   }

@@ -227,7 +227,7 @@ test('what a ship is said to do is what the record says',()=>{
   const waits=new Set(),seen=new Set();
   for(let k=0;k<12;k++){
     const g=player(6+k),r=fight(R.fleet(g),enemyFleet(6+k),{log:true});
-    for(const u of r.units.filter(u=>!u.wing)){
+    for(const u of r.units){
       const see=watch(r,u);
       for(let t=-3;t<r.t+3;t+=.37){
         const s=see(t),{doing:d}=s;assert.ok(d.text,u.kind);seen.add(d.text);
@@ -279,9 +279,46 @@ test('one ship takes the place of another, with the modules it has slots for',()
   // An empty place, and one that has none.
   assert.deepEqual(R.trade(g,better.id,'back',0),[]);assert.deepEqual(g.back[0].modules,[]);assert.equal(R.over(g),2);
 });
-// The cloak: who can see it, when it shows itself, and what it is good for.
 const line=(front,back=[],m=[])=>({family:0,hull:1,flag:{kind:'flagship',level:1,modules:m.map(kind=>({kind,level:1}))},
   ...Object.fromEntries([['front',front],['back',back]].map(([k,l])=>[k,l.map(([kind,...mods])=>({kind,level:1,modules:mods.map(kind=>({kind,level:1}))}))])),wings:[]});
+test('a report credits each gun and repair to its ship without changing the battle used for odds',()=>{
+  const mine=line([['cruiser','repair','ion'],['cruiser','torpedo']],[['medic','rail']],['driver']);
+  mine.wings=[{kind:'fighters',level:1}];
+  const foe=line([['battleship','shield','ion','flak'],['cruiser','rail']],[],['shield']);
+  const r=fight(mine,foe,{rng:dice(0),log:true}),fast=fight(mine,foe,{rng:dice(0)});
+  const outcome=b=>[b.winner,b.t,b.score,b.team,b.units.map(u=>[u.hp,u.shield,u.die])];
+  assert.deepEqual(outcome(r),outcome(fast));
+  assert.ok(fast.units.every(u=>!('dealt' in u)&&!('mended' in u)));
+  const sum=list=>list.reduce((n,x)=>n+x,0),same=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} vs ${b}`);
+  for(const [side,units] of r.sides.entries()){
+    same(sum(units.map(u=>u.dealt)),sum(Object.values(r.score[side])));
+    for(const u of units){
+      assert.equal(u.die,r.marks.find(m=>m.u===u&&m.dead)?.t??Infinity);
+      assert.ok(u.dealt>=0&&u.mended>=0);
+    }
+  }
+  const [flag,a,b,medic,wing]=r.sides[0],score=r.score[0];
+  same(flag.dealt,score.flagship+score.driver);
+  same(a.dealt+b.dealt,score.cruiser+score.ion+score.torpedo);
+  same(medic.dealt,score.rail);same(medic.mended,r.team[0].medic);
+  same(wing.dealt,score.fighters);assert.ok(wing.die<r.t&&flag.die===Infinity);
+  assert.ok(a.mended>r.team[0].repair&&r.team[0].repair>0);
+  assert.equal(b.mended,0,'receiving repairs does not count as doing them');
+});
+test('two repair crews split even the last few points in proportion to their rates',()=>{
+  const mine=line([['cruiser','repair'],['cruiser','repair']]);
+  mine.front[0].hurt=.05;
+  const r=fight(mine,line([],[],['cloak']),{rng:dice(1),log:true}),[,a,b]=r.sides[0];
+  assert.ok(a.hp>0&&b.hp>0);
+  const restored=u=>{
+    let hp=u.hp0,n=0;
+    for(const m of r.marks)if(m.u===u){n+=Math.max(0,m.hp-hp);hp=m.hp;}
+    return n;
+  };
+  const x=restored(a),y=restored(b);
+  assert.ok(x>=17&&Math.abs(a.mended-(2*x+y)/3)<1e-8&&Math.abs(b.mended-(x+2*y)/3)<1e-8);
+});
+// The cloak: who can see it, when it shows itself, and what it is good for.
 test('nobody aims at a cloaked ship until it fires, and it hides again',()=>{
   const mine=line([['battleship','driver','cloak'],['cruiser','armour']]),foe=line([['cruiser'],['cruiser','rail']],[],['lance']);
   let hidden=0,found=0;

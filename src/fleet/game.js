@@ -1361,7 +1361,11 @@ function show(w,record,e){
   ships();
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
   stage3d.onpause=held;stage3d.onfly=flown;stage3d.onsay=following;held(false);flown(false);
-  stage3d.onframe=frame;stage3d.onlost=()=>{const on=live&&!live.done;if(on)live.done=true;leave();renew();$('#result .again')?.remove();if(on)settle(record,e);};
+  stage3d.onframe=frame;stage3d.onlost=()=>{
+    const on=live&&!live.done,reported=live?.done;
+    leave();renew();$('#result .again')?.remove();
+    if(on)settle(record,e);else if(reported)shipReport(record,w.firstShot);
+  };
 }
 // ---- standing still and flying --------------------------------------------
 const touch=matchMedia('(pointer:coarse)').matches;
@@ -1427,10 +1431,10 @@ function readout(){
 // ---- the battle once more --------------------------------------------------
 // From the result back into the same battle: any time, any camera.
 const lasts=w=>w.finale+9;
-function replay(){
+function replay(u,button){
   if(!live||!stage3d)return;
   const hud=$('#hud'),w=live.w,range=$('#reel input');
-  live.replay=true;live.done=false;
+  live.replay=true;live.done=false;live.returnTo=button;
   $('#result').hidden=true;hud.classList.remove('over');hud.classList.add('replay');hud.inert=false;
   $('#skip').hidden=true;$('#done').hidden=$('#reel').hidden=false;
   range.max=lasts(w).toFixed(1);
@@ -1442,7 +1446,17 @@ function replay(){
     b.innerHTML=`<i></i>First tear <span>${clock(tear.t)}</span>`;b.setAttribute('aria-label',`Jump to the first tear, at ${clock(tear.t)}`);
   }
   tune(live.e.boss?'boss':'battle');
-  stage3d.fly(false);stage3d.seek(0);stage3d.hold(false);$('#hold').focus({preventScroll:true});
+  stage3d.fly(false);rewind();live.t=0;
+  if(u){
+    // Stay with the wing as long as possible. A lost ship gets the last
+    // seconds of its fight, a survivor the opening exchange.
+    const ship=u.ship??u.squad.members.reduce((a,b)=>a.die>=b.die?a:b);
+    const at=Number.isFinite(ship.die)?ship.die-5:0;
+    stage3d.seek(Math.max(ship.arrive+.4,w.firstShot-1,at));
+    const side=u.wing?ship.row.side:Math.sign(ship.origin.z);
+    stage3d.pilot.focus(ship,{pitch:.55,yaw:side<0?-2.4:-.74});
+  }else stage3d.seek(0);
+  stage3d.hold(false);$('#hold').focus({preventScroll:true});
 }
 // It stops there, with the camera on the ship that breaks.
 $('#tear').onclick=()=>{
@@ -1473,7 +1487,8 @@ $('#done').onclick=()=>{
   if(!live?.replay)return;
   hush();const w=live.w;
   stage3d.hold(false);stage3d.fly(false);stage3d.seek(w.finale+5);
-  finish();tune('yard');$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;$('#result .next').focus({preventScroll:true});
+  finish();tune('yard');$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;
+  (live.returnTo??$('#result .next')).focus({preventScroll:true});
 };
 // The outcome stays on the bars.
 function finish(){
@@ -1511,12 +1526,12 @@ function ships(){
   });
 }
 const V={x:0,y:0};
-function project(u,eye,box=root){
-  const s=u.wing?(u.squad.members.find(m=>m.die>stage3d.t)??u.squad.members[0]):u.ship;
+function project(u,eye,box=root,s=u.ship){
+  s??=u.squad.members.find(m=>m.die>stage3d.t)??u.squad.members[0];
   const p=s.pos.clone(),wing=u.wing&&box!==root?u.squad.members.filter(m=>m.die>stage3d.t):[];
   // On a card the name is about the whole wing.
   if(wing.length){p.set(0,0,0);for(const m of wing)p.addScaledVector(m.pos,1/wing.length);}
-  p.y+=(u.wing?3:s.length*.2);p.project(eye);
+  p.y+=(wing.length?3:s.length*.2);p.project(eye);
   const W=box.clientWidth,H=box.clientHeight;
   V.x=(p.x*.5+.5)*W;V.y=(-.5*p.y+.5)*H;
   return p.z<1&&V.x>-30&&V.x<W+30&&V.y>60&&V.y<H-40;
@@ -1580,11 +1595,11 @@ function frame(t,w,eye){
     const {ship}=watched,now=performance.now();
     // When it is gone, or not there yet, the camera goes on by itself. The
     // keys that fly let go of the ship too.
-    if(t>ship.die+4.5||t<=ship.arrive)stage3d.fly(false);
+    if(t>ship.die+(ship.rank?4.5:.8)||t<=ship.arrive)stage3d.fly(false);
     else if(!stage3d.pilot.ship)unfollow();
     else if(now>watched.due){watched.due=now+90;readout();}
     // Which one it is, when others lie close.
-    if(watched){const m=watched.mark,on=project(watched.u,eye);m.style.opacity=on?1:0;m.style.transform=`translate(${V.x}px,${V.y-10}px)`;
+    if(watched){const m=watched.mark,on=project(watched.u,eye,root,ship);m.style.opacity=on?1:0;m.style.transform=`translate(${V.x}px,${V.y-10}px)`;
       // The panel never lies over the ship, not on the way there and not close up.
       $('#focus').classList.toggle('away',stage3d.pilot.reaches(watched.panel));}
   }else if(!g.seen.follow&&!live.hinted&&!live.replay&&t>w.firstShot+2.5&&stage3d.mode==='line'){live.hinted=true;toast(`${touch?'Tap':'Click'} a ship to follow it`);}
@@ -1628,7 +1643,31 @@ function together(team){
   return list.length?`<div class="work team"><small>Your synergies added</small><div>${list.map(([k,n])=>`<span class="${k}">${icon(linkIcon[k])}<b>${Math.round(n)}</b>${text[k]}</span>`).join('')}</div></div>`:'';
 }
 const acts=text=>`<div class="ends">${live?`<button class="again">${icon('loader')}Replay</button>`:''}<button class="next">${text}</button></div>`;
-const more=html=>`<details><summary>Battle report</summary>${html}</details>`;
+const more=html=>`<details><summary>Battle report</summary><div class="roster"></div>${html}</details>`;
+// Keep the order of the battle intact (the flagship is always first there).
+// Bind to the actual unit, even when two cards have the same kind and level.
+function shipReport(record,firstShot=0){
+  const el=$('#result .roster');if(!el)return;
+  const value=u=>u.dealt+u.mended,tag=live?'button':'div';
+  el.innerHTML=`<h3>Your fleet${live?'<span>Follow in replay</span>':''}</h3>`;
+  for(const u of [...record.sides[0]].sort((a,b)=>value(b)-value(a))){
+    const row={front:'Front',back:'Back',wing:'Wing'}[u.row],seat=row?` · ${row} ${u.n+1}`:'';
+    const damage=u.arms.length?`<span><b>${Math.round(u.dealt)}</b> damage</span>`:'';
+    const repairs=u.weld||u.mend?`<span class="mended"><b>${Math.round(u.mended)}</b> mended</span>`:'';
+    // The replay clock includes the approach. Show the second on that clock.
+    const lost=Number.isFinite(u.die),at=Math.floor(firstShot+u.die);
+    const item=make(`<${tag} class="shipline">
+      <span class="identity"><b>${nameOf(u)}</b>Level ${u.level}${seat}</span>
+      <span class="contribution">${damage}${repairs}</span>
+      <span class="${lost?'fell':'survived'}">${lost?`Fell at ${at} s`:'Survived'}</span>
+      ${live?icon('play'):''}</${tag}>`);
+    if(live){
+      item.setAttribute('aria-description','Follow in replay');
+      item.onclick=()=>replay(u,item);
+    }
+    el.append(item);
+  }
+}
 // Who came home bent.
 function homecoming({wrecked,damaged,eased}){
   const list=[...wrecked,...damaged],most=4;
@@ -1676,10 +1715,11 @@ function settle(record,e){
     el.innerHTML=`<div class="panel"><h1>Defeat</h1><p>Their flagship had ${left}% hull left.${g.best<3?' You keep every card.':''}</p>${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share}</p>${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Continue')}</div>`;
     el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),onto):onto();
   }
-  if(live)el.querySelector('.again').onclick=replay;
+  shipReport(record,live?.w.firstShot);
+  if(live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;fillRank(el,was,xp);
   // A finger on its way to another button must not take this one.
-  const both=el.querySelectorAll('.ends button');for(const b of both)b.disabled=true;setTimeout(()=>{for(const b of both)b.disabled=false;},650);
+  const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
 }
 // The bar runs to the end when there is a new rank. The next screen shows it.
 function fillRank(el,was,xp){
@@ -1837,8 +1877,9 @@ const toggleHold=()=>{
 };
 $('#hold').onclick=toggleHold;
 $('#fly').onclick=()=>stage3d.fly(!stage3d.free);
-// A click must not leave Space tied to the button. Its icon may be gone by now.
-$('#hud').addEventListener('click',e=>{if(e.detail)document.activeElement?.blur();});
+// Free Space after a click in the HUD, but keep focus if Done just gave
+// it back to the row that opened the replay.
+$('#hud').addEventListener('click',e=>{if(e.detail&&e.currentTarget.contains(document.activeElement))document.activeElement.blur();});
 $('#fast').onclick=()=>{speed=speed===1?2:1;$('#fast').textContent=speed+'×';$('#fast').classList.toggle('on',speed===2);stage3d.rate(speed);pop($('#fast'));};
 function toggleSound(){
   g.sound=!g.sound;save();drawTop();

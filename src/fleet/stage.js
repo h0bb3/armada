@@ -55,7 +55,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
       // They leave from the ship with the hangar, but fight on without it.
       home:u.in.find(l=>l.kind==='hangar')?.from.ship??f.ships[0],base:f.ships[0],hangar:u.in.some(l=>l.kind==='hangar'),side:u.index%2?1:-1,launch:openAt-1.1+u.index*.5,mission:'strike',target:w.fleets[1-u.side].ships[0]};
     for(let k=0;k<cards[u.kind].craft;k++){
-      const craft={id:uid++,f,row,k,wing:(k%2?1:-1)*Math.ceil(k/2),rank:0,pos:vec(),rot:new Quaternion(),vel:vec(),
+      const craft={id:uid++,f,row,k,unit:u,wing:(k%2?1:-1)*Math.ceil(k/2),rank:0,pos:vec(),rot:new Quaternion(),vel:vec(),
         phase:r()*TAU,length:lengths[0]*r.range(.95,1.15)*(bomber?1.38:1),bomber,arrive:row.launch+k*.15,die:Infinity,depart:Infinity};
       row.members.push(craft);f.wings.push(craft);w.fighters.push(craft);
     }

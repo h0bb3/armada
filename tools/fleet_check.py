@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first fair undo app ships replay fly follow swap brain hand shop cloak module ahead journey ways dock sky music]
+   python tools/fleet_check.py [address of the game] [first fair undo app ships replay report fly follow swap brain hand shop cloak module ahead journey atlas dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -337,6 +337,70 @@ def replay(width, height, b, errors):
     assert saved == p.evaluate('JSON.stringify([fleetGame.state.scrap,fleetGame.state.battle,fleetGame.state.gifts])')
     p.locator('.next').click(); p.wait_for_timeout(700); p.locator('#result .card').first.click(); p.wait_for_timeout(700); p.locator('#result .card').first.click(); p.wait_for_selector('#yard:not([hidden])')
     battle(p); assert p.locator('#skip').is_visible() and p.locator('#reel').is_hidden(); p.close()
+
+
+def report(width, height, b, errors):
+    """Every ship has its own row, shot totals and replay, even with two identical cards."""
+    small = width < 900
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small)
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('console', lambda msg: errors.append(msg.text[:300]) if msg.type == 'error' else None)
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    tap = lambda item: item.tap() if small else item.click()
+    rows = p.locator('#result .roster button')
+    saved = 'JSON.stringify([fleetGame.state.scrap,fleetGame.state.xp,fleetGame.state.battle,fleetGame.state.gifts])'
+    for lost in (False, True):
+        if lost:
+            p.evaluate(ADMIRAL.replace('LEVEL', '40'))
+        else:
+            p.evaluate("""()=>{const g=fleetGame.state,add=k=>{const c={id:++g.uid,kind:k,level:2};g.cards.push(c);return c.id},
+              s=(k,...m)=>({id:add(k),modules:m.map(add)});
+              g.extra=12;g.sound=g.music=false;g.flag.level=4;g.front=[null,s('cruiser','shield'),s('cruiser','rail','repair'),null];
+              g.back=[null,s('medic','rail'),null];g.wings=[s('fighters'),null];fleetGame.state=g}""")
+        battle(p)
+        p.evaluate("()=>{fleetGame.skip();fleetGame.skip()}")
+        p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
+        assert p.locator('#result h1').inner_text() == ('Defeat' if lost else 'Victory')
+        before = p.evaluate(saved)
+        tap(p.locator('#result summary'))
+        expected = p.evaluate("""()=>{const {record,w}=fleetGame.live,side=record.sides[0];
+          return side.map((u,i)=>({i,kind:u.kind,score:u.dealt+u.mended,level:u.level,row:u.row,n:u.n,
+            damage:u.arms.length?Math.round(u.dealt):null,mended:u.mend||u.weld?Math.round(u.mended):null,
+            fate:isFinite(u.die)?'Fell at '+Math.floor(w.firstShot+u.die)+' s':'Survived'})).sort((a,b)=>b.score-a.score)}""")
+        assert rows.count() == len(expected) == (10 if lost else 5)
+        assert p.locator('#result .work').first.is_visible()
+        p.locator('.roster').evaluate("e=>e.scrollIntoView({block:'center'})")
+        p.screenshot(path=f'review/fleet-report-{width}-{"lost" if lost else "won"}.png')
+        for i, u in enumerate(expected):
+            item = rows.nth(i); text = item.inner_text()
+            assert f"Level {u['level']}" in text and u['fate'] in text, (u, text)
+            if u['row'] != 'flag': assert f"{u['row'].title()} {u['n']+1}" in text, text
+            for key in ('damage', 'mended'):
+                if u[key] is not None: assert f'{u[key]} {key}' in text, (u, text)
+            assert item.evaluate("e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth"), text
+            if lost and u['kind'] not in ('flagship', 'medic', 'bombers'): continue
+            item.evaluate("e=>e.scrollIntoView({block:'center'})")
+            if not small and u['kind'] == 'medic': item.press('Enter')
+            else: tap(item)
+            a = look(p)
+            assert a['free'] and not a['paused'] and p.locator('#focus').is_visible(), (text, a)
+            assert p.evaluate("""i=>{const s=fleetGame.theatre,v=s.pilot.ship,q=v.pos.clone().project(s.eye);
+              return fleetGame.live.replay&&v.unit===fleetGame.live.record.sides[0][i]&&v.arrive<s.t&&s.t<v.die
+                &&(!isFinite(v.die)||v.die-s.t<=5.01)&&Math.abs(q.x)<.8&&Math.abs(q.y)<.8&&q.z<1}""", u['i']), (u, a)
+            if u['kind'] == 'cruiser' and u['n'] == 2:
+                p.screenshot(path=f'review/fleet-report-{width}-follow.png')
+            tap(p.locator('#done')); p.wait_for_selector('#result details[open]')
+            p.locator('#result .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+            assert item.evaluate("e=>document.activeElement===e"), ('back on the same row', text)
+            assert p.evaluate(saved) == before, 'a replay must not award anything twice'
+        covered = p.evaluate(HIDDEN, '#result .ends button')
+        assert not covered, (width, covered)
+    # Losing the canvas while reading the result leaves the same report without replay actions.
+    p.evaluate('fleetGame.theatre.renderer.forceContextLoss()')
+    p.wait_for_selector('#result .again', state='detached')
+    assert not rows.count() and len(expected) == p.locator('.roster .shipline').count()
+    assert 'Follow in replay' not in p.locator('.roster').inner_text()
+    p.close()
 
 
 def follow(width, height, b, errors):
@@ -848,10 +912,11 @@ def dock(width, height, way, b, errors):
 
 # A map with everything on it: h is home, and around it what the list says. The
 # fleet stands on the first system that is held.
-MAP = """([own,around,raid,i=1,tier=1])=>{const g=fleetGame.state,M=fleetGame.M;delete g.map;g.maps=tier;const m=M.realm(g);delete m.joined;
+MAP = """([own,around,raid,i=1,tier=1,sourceLevel])=>{const g=fleetGame.state,M=fleetGame.M;delete g.map;g.maps=tier;const m=M.realm(g);delete m.joined;
 for(let k=0;k<own;k++){const x=M.open(m).filter(x=>m.cells[x].kind!=='boss')[0],c=m.cells[x];Object.assign(c,{own:true,used:true,taken:true,kind:'fight'});delete c.guard;m.at[0]=x}
 M.open(m).filter(x=>m.cells[x].kind!=='boss').forEach((x,k)=>{const c=m.cells[x],kind=around[k%around.length];c.kind=kind;c.used=false;c.guard=['fight','elite'].includes(kind)?{n:c.n,kind,of:0}:undefined});
 if(raid){const to=M.mine(m).filter(i=>i!==M.home(m)).find(i=>M.near(m,i).some(k=>m.cells[k].guard)),from=M.near(m,to).find(k=>m.cells[k].guard);m.at[0]=M.home(m);m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:.4,hull:.8,plain:true,raid:true}}]}
+if(sourceLevel)m.cells[m.raids[0].from].guard.level=sourceLevel;
 m.calm=99;g.scrap=80;fleetGame.state=g;fleetGame.map()}"""
 
 
@@ -955,7 +1020,10 @@ def atlas(width, height, b, errors):
     to = game('g.map.raids[0].to'); lost = on(f'[data-i="{to}"]'); assert 'Nobody is there' in lost and 'free' in text('#map .next'); shot('raided'); before = text('.chief em'); tap('#map .next'); p.wait_for_timeout(900)
     assert game('g.map.at[0]') == to and text('#map .next') == 'Wait for them' and text('.chief em') == before and game('g.map.raids.length') == 1; tap('#map .next'); p.wait_for_timeout(600); assert 'Raiders attack' in text('.ask b') and text('#map .next') == 'Defend'; seen('#map .both button'); shot('defend')
     p.reload(); p.wait_for_selector('#map:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert text('#map .next') == 'Defend', 'a raid waits for the one who closes the game'
-    tap('.quick'); p.wait_for_selector('#result .next:not([disabled])'); p.wait_for_timeout(700); assert 'is safe' in text('.after') and 'from your systems' in text('#result .gain'); shot('safe'); onward(); assert game(f'g.map.cells[{to}].own') and p.locator('.arrow').count() == 0
+    tap('.quick'); p.wait_for_selector('#result .next:not([disabled])'); p.wait_for_timeout(700); assert 'is safe' in text('.after') and 'from your systems' in text('#result .gain'); shot('safe')
+    tap('#result summary')
+    assert p.locator('.roster .shipline').first.is_visible() and not p.locator('#result .again,.roster button').count()
+    onward(); assert game(f'g.map.cells[{to}].own') and p.locator('.arrow').count() == 0
     # Nobody comes, and it is gone. What the panel says of the boss is what it becomes.
     p.evaluate(JOURNEY, [9, 500, 6]); p.evaluate(MAP, [3, ['fight', 'event'], True]); p.wait_for_timeout(300); to, source = game('[g.map.raids[0].to,g.map.raids[0].from]'); p.evaluate("i=>{const m=fleetGame.state.map;m.at[0]=fleetGame.M.home(m)}", to)
     said = on('.event.open'); assert 'falls. Nobody is there' in said; want = text('.choice').split('→')[1].split('%')[0].strip() if '→' in said else text('.chief em').strip('%')
@@ -966,7 +1034,8 @@ def atlas(width, height, b, errors):
     one, two = game('g.map.raids.map(r=>[r.to,g.map.cells[r.to].name])'); said = on(f'[data-i="{one[0]}"]'); assert text('#map .next') == 'Wait for them' and f'{two[1]} falls. Nobody is there' in said, said; both = on('.event.open'); assert 'fall. Nobody stays there' in both and one[1] in both and two[1] in both, both; shot('two')
     on(f'[data-i="{one[0]}"]'); tap('#map .next'); p.wait_for_timeout(600); tap('.quick'); p.wait_for_selector('#result .next:not([disabled])'); p.wait_for_timeout(700); onward(); assert not game(f'g.map.cells[{two[0]}].own') and game(f'g.map.cells[{one[0]}].own')
     # A battle that is won: the system is ours, the fleet is there and the raid from it is off.
-    p.evaluate(JOURNEY, [9, 500, 9]); p.evaluate(MAP, [3, ['fight'], True]); p.wait_for_timeout(300); source = game('g.map.raids[0].from'); assert 'A win stops the raid' in on(f'[data-i="{source}"]'); tap('#map .next')
+    # Fix the defending fleet's level here. Otherwise it scales with the player and can win.
+    p.evaluate(JOURNEY, [9, 500, 9]); p.evaluate(MAP, [3, ['fight'], True, 1, 1, .4]); p.wait_for_timeout(300); source = game('g.map.raids[0].from'); assert 'A win stops the raid' in on(f'[data-i="{source}"]'); tap('#map .next')
     p.wait_for_function('fleetGame.live', timeout=60000); p.evaluate("fleetGame.live.record&&0"); outcome(); assert 'No raid on' in text('.after') and 'is yours' in text('.after'); shot('won'); onward(); assert game('g.map.at[0]') == source and p.locator('.arrow').count() == 0
     # The largest map scrolls, and two fleets can be told apart and sent on their own.
     p.evaluate(JOURNEY, [37, 5000, 9]); p.evaluate("()=>{const g=fleetGame.state;for(const k of ['cruiser','cruiser','destroyer','battleship','rail'])g.cards.push({id:++g.uid,kind:k,level:8})}"); p.evaluate(MAP, [6, ['fight', 'elite'], True, 5, 5]); p.wait_for_timeout(500); shot('large')
@@ -1160,6 +1229,7 @@ if __name__ == '__main__':
     phone_, desk_ = (390, 844), (1440, 900)
     parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
+                 report=[partial(report, *size) for size in (phone_, desk_)],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
                  shop=[partial(shop, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
