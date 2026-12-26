@@ -76,7 +76,8 @@ export function show(el,g,ui,peek=false){
     if(last?.i===m.i&&!ui.still)setTimeout(go,60);else go();
   }
   // ---- chances --------------------------------------------------------------
-  const key=(f,foe)=>JSON.stringify([M.fleetOf(g,f),foe]);
+  // Too much command is shared, so a change in another fleet counts as well.
+  const key=(f,foe)=>JSON.stringify([M.fleetOf(g,f),foe,R.over(g)]);
   function chance(f,foe,tell){
     const k=key(f,foe);if(known.has(k))return tell(known.get(k));
     ui.chance(foe,p=>{if(known.size>400)known.clear();known.set(k,p);tell(p);},M.fleetOf(g,f));
@@ -119,7 +120,7 @@ export function show(el,g,ui,peek=false){
       html=ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',M.now(g))+flat(`${many?`Fleet ${M.now(g)+1}`:'Your fleet'} is there to meet them`);
       extra='<button class="quick">Just the result</button>';go='Defend';act=()=>ui.fight();
     }else if(m.joined&&sel===null){
-      html=ask1(vessel('flagship'),`Fleet ${m.joined} joins you`,M.crew(g,m.joined-1).length?'One can guard while another attacks. It took ships from your hand, and brings 4 command.':'It brings a flagship and 4 command. Give it ships, and it can guard while another attacks.');
+      html=ask1(vessel('flagship'),`Fleet ${m.joined} joins you`,M.crew(g,m.joined-1).length?'One can guard while another attacks. It took ships from your hand, and brings 4 command.':'One can guard while another attacks. It brings a flagship and 4 command.');
       extra=`<button class="other">See fleet ${m.joined}</button>`;go='OK';act=()=>{delete m.joined;ui.save();panel();};
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;

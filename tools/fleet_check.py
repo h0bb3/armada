@@ -1500,6 +1500,10 @@ def pages(width, height, b, errors):
     p.evaluate("()=>{const g=fleetGame.state,M=fleetGame.M;M.take(g,1);g.front=g.front.map(()=>null);g.back=g.back.map(()=>null);g.wings=[null,null];g.cards=g.cards.filter(c=>[g.posts[0]].some(p=>[...p.front,...p.back,...p.wings].some(s=>s&&(s.id===c.id||s.modules.includes(c.id)))));M.aim(g,M.open(g.map).find(i=>g.map.cells[i].guard));fleetGame.state=g}"); p.wait_for_timeout(300)
     assert p.locator('#go').get_attribute('aria-disabled') == 'false' and p.locator('#go').text_content() == 'Attack'; p.wait_for_function("/%/.test(document.querySelector('.meter b').textContent)", timeout=30000); shot('alone')
     tap('#pages [data-p="0"]'); rest(); assert page() == 0 and game('g.post') == 1 and p.locator('.token').count() == 2 and p.locator('.token.now').text_content() == '2'
+    # Command is shared. What was too much and is taken back in one fleet frees the other on the map as well.
+    told = lambda q: p.wait_for_function("q=>{const l=[...document.querySelectorAll('.hex.open.held .chance')];return l.length&&l.every(e=>q.includes('!')?e.textContent==='!':/^\\d+%$/.test(e.textContent))}", arg=q, timeout=60000)
+    told('%'); p.evaluate("()=>{const {R,M,state:g}=fleetGame;g.held=g.extra??0;g.extra=(g.extra??0)+R.used(g)-R.command(g)-1;fleetGame.state=g;fleetGame.map()}"); told('!'); p.evaluate("()=>{const g=fleetGame.state;g.extra=g.held;delete g.held;fleetGame.state=g;fleetGame.map()}"); told('%')
+    p.evaluate("if(!document.querySelector('.hex.on'))document.querySelector('.hex.open.held').click()")
     tap('#pages [data-p="2"]'); rest(); tap('#go'); p.wait_for_function('!!fleetGame.live', timeout=60000)
     # Raiders at the door: the other pages wait.
     p.evaluate(JOURNEY, [16, 2500, 6]); p.evaluate(TWO); p.evaluate(MAP, [3, ['fight'], True, 2, 2]); p.evaluate("()=>{const g=fleetGame.state,m=g.map;m.at[0]=m.raids[0].to;m.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert p.locator('#map .next').text_content() == 'Defend'
