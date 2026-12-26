@@ -1453,6 +1453,7 @@ def deck(width, height, b, errors):
     # A save from the first version stays as it is, and the new game says where it went.
     p.goto(URL+'v1/'); p.wait_for_function('window.fleetGame', timeout=60000); p.evaluate("()=>{const g=fleetGame.state;g.battle=g.best=9;fleetGame.state=g;const old=localStorage.getItem('armada-fleet-1');localStorage.clear();localStorage.setItem('armada-fleet-1',old)}"); p.goto(URL); p.wait_for_selector('.own .seat'); p.wait_for_timeout(600); shot('hello')
     assert game('g.battle') == 0 and p.evaluate("JSON.parse(localStorage.getItem('armada-fleet-1')).battle") == 9
+    p.wait_for_timeout(500); shot('old'); seen('#sheet .old,#sheet .next'); assert 'gradient' in p.evaluate("getComputedStyle(document.querySelector('#sheet .next')).backgroundImage"), (width, 'Play must look like the way on')
     for _ in range(3):
         if p.locator('#sheet').is_hidden(): break
         p.keyboard.press('Escape'); p.wait_for_timeout(200)

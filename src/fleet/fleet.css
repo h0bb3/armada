@@ -144,7 +144,7 @@ footer{flex:none;padding:2px 12px 10px}
 .x{position:absolute!important;right:8px;top:8px}
 .stats{font-size:16px;color:var(--ink)!important}.stats b{margin:0 3px 0 4px}.stats i{color:var(--good);font-style:normal;margin-right:9px}
 .acts{display:flex;gap:8px;margin:11px 0 5px}
-.acts button,.mod .up{height:44px;border-radius:12px!important;background:#223359!important;padding:0 14px!important;font-weight:700!important}
+.acts button:not(.next),.mod .up{height:44px;border-radius:12px!important;background:#223359!important;padding:0 14px!important;font-weight:700!important}
 .up{display:flex!important;align-items:center;justify-content:center;gap:6px;background:#1f6b49!important}
 .acts .up{flex:1;background:#1f7a52!important}.acts .up.poor{background:#2a3553!important}.up.poor{background:#2a3553!important;color:#a9b6d2!important}.up:disabled{opacity:.6}
 .up b{display:flex;align-items:center;gap:3px}
@@ -276,7 +276,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 #fleet .pinit{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;margin-top:10px;padding:4px 12px;text-align:left;border-radius:12px;background:#16264d}.pinit span{display:flex;flex-direction:column}.pinit small{color:var(--soft);font-size:13px}.pinit .i{font-size:20px;color:var(--gold)}.pinit.on{box-shadow:inset 0 0 0 1.5px var(--gold)}
 #fleet .mod>em{flex:none;display:flex;align-items:center;gap:3px;font-style:normal;font-weight:700;color:var(--gold)}
 #fleet a{color:inherit;text-decoration:none}.menu .line small{display:block;font-size:13px;color:var(--soft);font-weight:400}
-#fleet .acts a.old{flex:1;display:grid;place-items:center;min-height:48px;border-radius:12px;background:#24365f;font-weight:700}
+#fleet .acts .next{flex:1.4;width:auto;margin:0}#fleet .acts a.old{flex:1;display:grid;place-items:center;min-height:54px;border-radius:16px;background:#24365f;font-weight:700}
 .choice .held{display:flex;justify-content:center;gap:4px;margin-top:8px;padding:5px 4px;border-radius:13px;background:#0b1530b8}.choice .held span{position:relative;flex:0 1 58px;min-width:0}.choice .held .vessel{display:block;width:100%;height:44px}.choice .held .lv{position:absolute;right:2px;bottom:0;margin:0}
 .plan .state{font-size:14px!important}.plan .ships{color:#c3d0ea}
 .links{--medic:#a8ffd0}.medic{color:#a8ffd0}.offer .medic{color:#a8ffd0}.panel .boost.medic .i,.work.team span.medic .i,.work.team span.medic b{color:#a8ffd0}
