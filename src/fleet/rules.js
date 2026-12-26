@@ -44,8 +44,8 @@ export function hand(g){
 export const rank=g=>rankOf(g.xp);
 // A ship that leads another fleet has the slots of a flagship, but none of
 // those that come with rank.
-const slotsIn=(g,f)=>cards.flagship.slots+(!g.posts||f===g.flagAt?slotsAt(rank(g)):0);
-const flagshipSlots=g=>slotsIn(g,g.flagAt);
+const flagshipSlots=g=>cards.flagship.slots+slotsAt(rank(g));
+const slotsIn=(g,f)=>!g.posts||f===g.flagAt?flagshipSlots(g):cards.flagship.slots;
 export const flagSlots=g=>slotsIn(g,g.post);
 const kindOf=(g,seat)=>seat===g.flag?'flagship':card(g,seat.id).kind;
 export const sockets=(g,seat)=>seat===g.flag?flagSlots(g):cards[kindOf(g,seat)].slots??0;
@@ -135,8 +135,8 @@ const slot=i=>Number.isInteger(i)&&i>=0&&i<loadoutCount;
 export function saveLoadout(g,i){
   if(!slot(i))return;
   const p=positions(g,g.flag.modules);
-  // A bare leader is different from an order to take the flagship's modules off.
-  if(station(g)&&!p.flag.length)p.flag=null;
+  // What the leader of another fleet carries is no order for the flagship.
+  if(station(g))p.led=true;
   g.loadouts[i]=p;
 }
 export function clearLoadout(g,i){if(slot(i))g.loadouts[i]=null;}
@@ -146,26 +146,31 @@ export function clearLoadout(g,i){if(slot(i))g.loadouts[i]=null;}
 function mendLoadouts(g){
   const saved=g.loadouts;
   g.loadouts=Array.from({length:loadoutCount},(_,i)=>{
-    const p=Array.isArray(saved)&&saved[i];
-    if(!p||p.flag!==null&&!Array.isArray(p.flag)||!Object.keys(seats).every(r=>Array.isArray(p[r])&&p[r].length===seats[r]))return null;
-    return checkedLoadout(g,p,flagshipSlots(g),new Set());
+    let p=Array.isArray(saved)&&saved[i];
+    // Saved before leaders had slots.
+    if(p&&p.flag===null)p={...p,flag:[],led:true};
+    if(!p||!Array.isArray(p.flag)||!Object.keys(seats).every(r=>Array.isArray(p[r])&&p[r].length===seats[r]))return null;
+    const plan=checkedLoadout(g,p,p.led?cards.flagship.slots:flagshipSlots(g),new Set());
+    if(p.led)plan.led=true;
+    return plan;
   });
 }
+// A plan from a fleet with another leader says nothing about the flagship.
+export const keepsFlag=(g,p)=>!!p.led&&!station(g);
 export function loadout(g,i){
   const p=slot(i)&&g.loadouts[i];if(!p)return null;
   const busy=new Set([...postedFlag(g),...posted(g).flatMap(s=>[s.id,...s.modules])]);
-  const plan=checkedLoadout(g,p,flagSlots(g),busy);
-  // Keep the remaining flagship modules unless a ship in the plan needs them.
-  if(plan.flag===null)plan.flag=station(g)?[]:g.flag.modules.filter(id=>!busy.has(id));
+  const keeps=keepsFlag(g,p),plan=checkedLoadout(g,keeps?{...p,flag:[]}:p,flagSlots(g),busy);
+  // The flagship keeps its modules unless a ship in the plan needs them.
+  if(keeps)plan.flag=g.flag.modules.filter(id=>!busy.has(id));
   return plan;
 }
 export function loadoutSize(p){
   const ships=all(p);
-  return {ships:ships.length,modules:ships.reduce((n,s)=>n+(Array.isArray(s.modules)?s.modules.length:0),p.flag?.length??0)};
+  return {ships:ships.length,modules:ships.reduce((n,s)=>n+(Array.isArray(s.modules)?s.modules.length:0),p.flag.length)};
 }
 function checkedLoadout(g,p,slots,seen){
   const plan=checked(g,p,p.flag,slots,seen);
-  if(p.flag===null)plan.flag=null;
   // Keep the original counts after a sale or a merge, without any lost ids.
   const want=loadoutSize(p),have=loadoutSize(plan);
   for(const k of ['ships','modules'])if(Number.isSafeInteger(p.partial?.[k]))want[k]=Math.max(want[k],p.partial[k]);

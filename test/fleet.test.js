@@ -15,7 +15,7 @@ import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd} from '../src/world.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
-import {kinds} from '../src/fleet/workshop.js';
+import {kinds,merges} from '../src/fleet/workshop.js';
 import {strainAt,bending} from '../src/strain.js';
 import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log} from '../src/fleet/career.js';
 
@@ -233,7 +233,9 @@ test('a loadout saved without a flagship keeps the modules it does not need on t
   g.post=g.flagAt=0;g.posts=[null,R.layout(R.fresh())];R.saveLoadout(g,0);
   M.take(g,1);g.back[1]={id:1,modules:[ion]};R.saveLoadout(g,1);R.lift(g,'back',1);
   M.take(g,0);g.flag.modules=[ion,shield];R.mend(g);
-  assert.equal(g.loadouts[1].flag,null);assert.deepEqual(g.loadouts[0].flag,[]);
+  assert.ok(g.loadouts[1].led&&!g.loadouts[0].led);assert.deepEqual(g.loadouts[0].flag,[]);
+  // It was written like this before leaders had slots.
+  const old=structuredClone(g);old.loadouts[1].flag=null;delete old.loadouts[1].led;assert.deepEqual(R.mend(old),g);
   R.remember(g);R.applyLoadout(g,1);
   assert.deepEqual(g.flag.modules,[shield]);assert.deepEqual(g.back[1],{id:1,modules:[ion]});assert.deepEqual(R.hand(g),[]);
   R.undo(g);assert.deepEqual(g.flag.modules,[ion,shield]);
@@ -250,10 +252,22 @@ test('the ship that leads another fleet carries modules, but has no slots from r
   for(const f of [1,0]){M.take(g,f);R.mend(g);const {fleets}=R.layout(g);assert.deepEqual(fleets.map(p=>p.flag),[[shield,armour,flak],[rail,ion]]);assert.deepEqual(R.hand(g).map(c=>c.kind),['destroyer']);}
   // A plan with modules on the leader puts them back. One with a bare leader clears it.
   M.take(g,1);R.saveLoadout(g,0);assert.deepEqual(g.loadouts[0].flag,[rail,ion]);
-  g.flag.modules=[];R.saveLoadout(g,1);assert.equal(g.loadouts[1].flag,null);
+  g.flag.modules=[];R.saveLoadout(g,1);
   R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[rail,ion]);R.applyLoadout(g,1);assert.deepEqual(g.flag.modules,[]);
   // The plan of the flagship keeps to the slots of the leader.
   M.take(g,0);R.saveLoadout(g,2);g.flag.modules=[];M.take(g,1);R.applyLoadout(g,2);assert.deepEqual(g.flag.modules,[shield,armour]);
+  // And the plan of the leader never empties the flagship: with its module still out there, free or gone.
+  g.flag.modules=[rail];g.posts[0].flag=[shield,armour,flak];R.saveLoadout(g,0);M.take(g,0);R.mend(g);
+  assert.deepEqual(R.applyLoadout(g,0),{flag:[shield,armour,flak],front:[null,null,null,null],back:[null,null,null],wings:[null,null]});
+  M.take(g,1);g.flag.modules=[];M.take(g,0);R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
+  R.dismantle(g,R.card(g,rail));R.applyLoadout(g,0);assert.deepEqual(g.flag.modules,[shield,armour,flak]);
+});
+
+test('two of a kind say which fleet they are in',()=>{
+  const g=R.fresh(),mod=()=>R.give(g,'rail',2).id;g.scrap=0;g.flag.modules=[mod()];mod();
+  assert.match(merges(g),/<small>on your flagship<\/small>/);
+  g.post=g.flagAt=0;g.posts=[null,{...R.layout(R.fresh()),flag:[mod()]}];mod();
+  for(const f of [0,1]){M.take(g,f);assert.deepEqual([...merges(g).matchAll(/<small>(.*?)<\/small>/g)].map(m=>m[1]).sort(),['on flagship, fleet 1','on flagship, fleet 2']);}
 });
 
 test('mend bounds loadouts and checks rows, sockets, module types and unique ids within each slot',()=>{

@@ -39,8 +39,18 @@ export function upgrades(g,face){
   }
   return `<div class="panel shop">${head('Upgrade',g,true)}${part(fleet,0)}${hand.some(c=>!done(c.kind,c.level))?`<h3>In your hand</h3>${part(hand,fleet.length)}`:''}</div>`;
 }
+// Where a card is. With several fleets, two alike can be on ships that are alike.
+const place=g=>c=>{
+  const here={...g,flag:g.flag.modules},fleets=g.posts?g.posts.map((p,f)=>f===g.post?here:p):[here];
+  for(const [f,p] of fleets.entries()){
+    const s=[{modules:p.flag},...R.all(p)].find(s=>s.id===c.id||s.modules.includes(c.id)),fleet=`fleet ${f+1}`;if(!s)continue;
+    const ship=s.id?cards[R.card(g,s.id).kind].name.toLowerCase():'flagship';
+    return s.id===c.id?`in ${g.posts?fleet:'your fleet'}`:g.posts?`on ${ship}, ${fleet}`:`on your ${ship}`;
+  }
+  return '';
+};
 export function merges(g){
-  const list=R.pairs(g),free=list.filter(p=>!p.price).length,where=c=>{const s=[g.flag,{modules:R.postedFlag(g)},...R.all(g),...R.posted(g)].find(s=>s.id===c.id||s.modules.includes(c.id));return !s?'':s.id===c.id?'in your fleet':`on your ${!s.id?'flagship':cards[R.card(g,s.id).kind].name.toLowerCase()}`;};
+  const list=R.pairs(g),free=list.filter(p=>!p.price).length,where=place(g);
   return `<div class="panel shop">${head('Merge two alike',g,true)}<p>Two of a kind become one, a level above the better.</p>
     ${list.length?'':'<p class="none">No two alike left.</p>'}<div class="pairs">${list.map(({c,x,price},i)=>`<div class="mod r${cards[c.kind].rarity}"><s>${icon(cards[c.kind].type==='module'?c.kind:cards[c.kind].type==='wing'?'craft':'fly')}</s><div><b>${cards[c.kind].name}${where(c)?`<small>${where(c)}</small>`:''}</b><span class="sum">${lv(c.level)}+${lv(x.level)}→${lv(Math.max(c.level,x.level)+1)}</span></div><button class="up ${price>g.scrap?'poor':''}" data-i="${i}" aria-label="Merge two ${cards[c.kind].name}">${cost(price,g)}</button></div>`).join('')}</div>
     ${free>1?`<div class="pay"><button class="next all">Merge all ${free} free pairs</button></div>`:''}</div>`;
