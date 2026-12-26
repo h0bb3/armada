@@ -262,7 +262,7 @@ def app(width, height, b, errors):
 def codex(width, height, b, errors):
     """Every class is readable, including cards the player has never seen."""
     small = width < 600
-    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page()
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=True, is_mobile=small).new_page()
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     tap = lambda q: p.locator(q).tap() if small else p.locator(q).click()
@@ -319,8 +319,27 @@ def codex(width, height, b, errors):
     p.keyboard.press('Tab'); assert p.locator('.codex .back:focus').count()
     p.keyboard.press('Escape'); assert p.locator('.menu .guide:focus').count()
     p.keyboard.press('Escape'); assert p.locator('#menu:focus').count()
-    tap('#menu'); tap('#sheet .guide'); tap('.codex .x')
+    # In a double tap, another button (or the backdrop) can appear under the finger.
+    def twice(q, x=.5):
+        p.locator('#sheet .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
+        r = p.locator(q).bounding_box()
+        hit = p.touchscreen.tap if small else p.mouse.click
+        point = r['x']+r['width']*x, r['y']+r['height']*.7
+        assert p.locator(q).evaluate('(b,xy)=>b.contains(document.elementFromPoint(...xy))', point), (width, q)
+        hit(*point); p.wait_for_timeout(200); hit(*point)
+    tap('#menu'); twice('#sheet .guide'); assert p.locator('.codex .pages').is_visible()
+    tap('.codex .card[data-kind=cruiser]'); twice('.crown .back', .85)
+    assert p.locator('.codex .card[data-kind=cruiser]:focus').count()
+    twice('.codex .back'); assert p.locator('.menu .guide:focus').count()
+    tap('#sheet .guide'); twice('.codex .x')
     assert p.locator('#sheet').is_hidden() and p.locator('#menu:focus').count()
+    # A tap outside can land on scrap above the panel, or Attack below on a tablet.
+    for q in (['#purse'] if small else ['#purse','#go']):
+        p.wait_for_timeout(700); tap('#menu'); tap('#sheet .guide'); p.wait_for_timeout(300)
+        r = p.locator(q).bounding_box()
+        p.touchscreen.tap(r['x']+r['width']/2, r['y']+r['height']*.25 if small else r['y']+r['height']*.75)
+        p.wait_for_timeout(300)
+        assert p.locator('#sheet').is_hidden() and p.evaluate('!fleetGame.live && !document.querySelector("#yard").inert'), (width, q)
     p.close()
 
 

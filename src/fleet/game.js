@@ -701,19 +701,19 @@ function fitted(c,row,i,had){
 }
 // When a button moves or a sheet closes, the next tap can land on something else.
 let tapped={until:0};
-// A replay frame may delay delivery. Compare when the taps happened.
-const tapTime=e=>live?e.timeStamp:performance.now();
-const once=(e,ms=450)=>{tapped={x:e.clientX,y:e.clientY,until:tapTime(e)+ms};};
+// A 3D frame may delay delivery. Compare when the taps happened.
+const tapTime=(e,down)=>live||down?e.timeStamp:performance.now();
+const once=(e,ms=450,down=false)=>{tapped={x:e.clientX,y:e.clientY,down,until:tapTime(e,down)+ms};};
 function skipRepeat(e){
-  if(tapTime(e)>=tapped.until)return;
+  if(tapTime(e,tapped.down)>=tapped.until)return;
   const point=e.changedTouches?.[0]??e;
   // A different choice (including Enter on another row) ends the double tap.
   if(Math.hypot(point.clientX-tapped.x,point.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
-  else if(live)tapped.until=0;
+  else if(live||tapped.down)tapped.until=0;
 }
 root.addEventListener('click',skipRepeat,true);
-// The camera and the replay slider take the pointer before a click is sent.
-root.addEventListener('pointerdown',e=>{if(live)skipRepeat(e);},true);
+// The camera, replay slider and sheet backdrop act before a click is sent.
+root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
 // Which module makes room for the new one. Nothing changes until one is chosen.
 function askSwap(c,row,i){
   chosen=null;change();
@@ -1201,6 +1201,14 @@ function fuse(b,c,then){
 }
 
 // ---- the codex ------------------------------------------------------------
+function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true});}
+// Keep the board inert through pointerup. Otherwise Chrome can send the
+// touch's click to Attack behind the backdrop. Protect the next view too.
+$('#sheet').addEventListener('click',e=>{
+  const outside=e.target.matches('#sheet.codex');
+  if(e.detail&&(outside||e.target.closest('.menu .guide,.codex .top button,.crown .back')))once(e,650,true);
+  if(outside)closeCodex();
+},true);
 function openCodex(){
   const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture)),pages=panel.querySelector('.pages');
   // Keep the original buttons and their canvases while the theatre is in use.
@@ -1211,7 +1219,7 @@ function openCodex(){
       entry.scrollIntoView({block:'nearest'});
     }
   }
-  panel.querySelector('.x').onclick=()=>{closeSheet();coach();$('#menu').focus({preventScroll:true});};
+  panel.querySelector('.x').onclick=closeCodex;
   panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.guide').focus();};
   for(const entry of panel.querySelectorAll('button[data-kind]'))entry.onclick=()=>{
     const {kind}=entry.dataset,level=levels.get(kind)??1,y=pages.scrollTop,back=()=>show(entry,y);
@@ -1936,7 +1944,7 @@ function toggleSound(){
 // The loudspeaker at the top is everything at once.
 $('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(!busy&&!dragged)openShop();};$('.where').onclick=$('#ways').onclick=()=>openMap();$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
-  if(!$('#sheet').hidden&&!docked&&!e.target.closest('.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
+  if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,.swap,.panel,.ship,#go,#line,#menu,#purse,#command')){closeSheet();coach();}
   if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
   // A tap beside everything puts the picked card down.
   if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more')){chosen=null;change();}
