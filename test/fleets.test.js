@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,Ray} from 'three';
-import {makeWorld,nextSeed,stylePair,stepWorld,vec} from '../src/world.js';
+import {battleInfo,makeWorld,matchupSeed,nextSeed,stylePair,stepWorld,vec} from '../src/world.js';
 import {design} from '../src/hulls.js';
 import {helm,demand,burn,burns,wanted} from '../src/helm.js';
 import {styles} from '../src/styles.js';
@@ -42,6 +42,26 @@ test('new battles draw from all three styles',()=>{
     assert.deepEqual(w.fleets.map(f=>f.family),stylePair(seed).pair);
     assert.notEqual(w.fleets[0].light,w.fleets[1].light);
     for(const f of w.fleets)assert.ok(f.heavy.length&&f.heavy.every(k=>kits[f.family].includes(k)));
+  }
+});
+test('a matchup is encoded in the seed, in either fleet order',()=>{
+  for(const pair of [null,[0,1],[0,2],[1,2]]){
+    for(let i=0;i<32;i++){
+      const seed=matchupSeed(pair);
+      assert.match(seed,/^4-[0-9a-f]{8}$/);
+      if(pair)assert.deepEqual(stylePair(seed).pair.sort(),pair);
+    }
+  }
+});
+test('featured systems show the same fleet order as the battle',()=>{
+  for(const [seed,name,pair] of [
+    ['arcturus','Cygnus IV',[1,0]],['vesper','Sadr Minor',[0,1]],
+    ['kepler','Cetus Belt',[1,0]],['vega','Kepler Pass',[0,1]],
+    ['rhea','Mizar Prime',[1,0]],['4-0005','Nysa Veil',[2,0]]
+  ]){
+    const info=battleInfo(seed);
+    assert.equal(info.name,name);
+    assert.deepEqual(info.pair,pair);
   }
 });
 test('every hull has six gun mounts, engines, a launcher and jets on its plating',()=>{

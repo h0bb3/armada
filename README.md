@@ -18,6 +18,8 @@ Use the link beside the system name to replay the same battle from the start. To
 
 To return to the battle you just left, use the button beside **Next battle**, press **P** or go back in the browser. It opens paused where you left it, ready to share.
 
+Open **Battles** beside **Ships** to pick a featured battle by system and seed. **Fleet matchup** starts a random battle with the two styles you choose, or **Any** for a surprise. To play a particular seed, enter it under **Custom seed** and press **Launch**. **Recent** lists the last three distinct battles in this tab, including the current one. Choosing one replays it from the start.
+
 Open **Ships** to follow any ship in either fleet. Choose an active ship to orbit it, or a lost one to jump back three seconds before it broke apart. A paused battle stays paused. Try **Nadir → Cruiser 02** in [Cygnus IV at 1:46.2](https://h0bb3.github.io/armada/?seed=arcturus&t=106.2) and press **Play**. Drag to orbit, use the wheel or pinch to zoom, and choose **Director** to return.
 
 On a phone, tap a fleet name to switch lists. With a ship focused, use ↑ and ↓ to browse, ← and → to switch fleets, Home and End to jump to either end of the list, and Enter to follow. Escape closes the list without changing the view.
