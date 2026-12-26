@@ -696,10 +696,9 @@ function fitted(c,row,i,had){
   if(c.kind==='cloak'){const u=unitAt({side:0,row,i});reason=u.weld&&!u.arms.length?'Cloak: a repair ship that never fires stays hidden':u.arms.some(slow)?'Cloak: it waits for its big weapon, then strikes':'Cloak: works best with a slow, heavy weapon';mark();}
   own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('fitted');
 }
-// A choice in a sheet closes it, and the second tap of a double tap would
-// land on what lay behind, the attack for one.
+// When a button moves or a sheet closes, the next tap can land on something else.
 let tapped={until:0};
-const once=e=>{tapped={x:e.clientX,y:e.clientY,until:performance.now()+450};};
+const once=(e,ms=450)=>{tapped={x:e.clientX,y:e.clientY,until:performance.now()+ms};};
 root.addEventListener('click',e=>{if(performance.now()<tapped.until&&Math.hypot(e.clientX-tapped.x,e.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}},true);
 // Which module makes room for the new one. Nothing changes until one is chosen.
 function askSwap(c,row,i){
@@ -1121,7 +1120,7 @@ function openShop(view='main',held){
   if(!g.seen.shop){g.seen.shop=true;save();}
   el.className='shop';el.dataset.view=view;wary();
   el.innerHTML=view==='raise'?shop.upgrades(g,cardFace):view==='merge'?shop.merges(g):view==='build'?shop.yard(g,held,cardFace,(kind,l)=>fill(cards[kind].text,kind,l)):shop.main(g);
-  const panel=el.querySelector('.panel'),on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=()=>{if(performance.now()>quiet)f(b);};};
+  const panel=el.querySelector('.panel'),on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{if(performance.now()>quiet)f(b,e);};};
   if(again)panel.style.animation='none';
   // An upgrade can move to another row. Follow the card with the keyboard,
   // but keep the list still under a finger.
@@ -1141,9 +1140,12 @@ function openShop(view='main',held){
   }
   if(view==='raise'){
     const {fleet,hand}=shop.owned(g),list=[...fleet,...hand];
-    on('.buy',b=>{
+    on('.buy',(b,e)=>{
       const c=list[+b.dataset.i],p=R.price(g,c),t=c.flag?g.flag:c;if(g.scrap<p)return short(b,p);
-      g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');const now=paid(b);if(now)pop(now.querySelector('.card'));
+      g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');const now=paid(b);
+      // A second tap half a second later can buy the neighbour. Guard only the spot that changed.
+      if(e.detail&&!now?.contains(document.elementFromPoint(e.clientX,e.clientY)))once(e,700);
+      if(now)pop(now.querySelector('.card'));
       if(refitted(c.kind,t.level))toast(`${cards[c.kind].name} refitted: new plating and lights.`);
     });
   }

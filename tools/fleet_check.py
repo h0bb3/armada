@@ -1008,9 +1008,12 @@ def shop(width, height, b, errors):
     def tap(q):
         e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)()
         p.wait_for_timeout(420)
-    def twice(q):
+    def twice(q, gap=0):
         r = p.locator(q).first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
-        for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y)
+        press = p.touchscreen.tap if small else p.mouse.click
+        press(x, y)
+        if gap: p.wait_for_timeout(gap)
+        press(x, y)
         p.wait_for_timeout(420)
     def shelves(*expected):
         rows = p.locator('.shop .shelf').evaluate_all("""shelves=>shelves.map(s=>[...s.querySelectorAll('.buy')].map(b=>[+b.dataset.i,b.classList.contains('poor')]))""")
@@ -1026,7 +1029,7 @@ def shop(width, height, b, errors):
     shelves(([2, 3], [0, 4]), ([6, 8], [5, 7]))
     p.screenshot(path=f'review/fleet-shop-{width}-sorted.png')
     assert p.locator('.shop .buy').first.get_attribute('aria-label') == 'Upgrade Cruiser to level 4 for 31 scrap'
-    twice('.shop .buy')  # The shield takes the cruiser's place under the finger.
+    twice('.shop .buy', 450)  # The shield takes the cruiser's place, even after the usual 350 ms guard.
     assert own('scrap') == 31 and p.evaluate('fleetGame.state.cards.find(c=>c.kind==="cruiser").level') == 4
     shelves(([3], [0, 2, 4]), ([6, 8], [5, 7]))
     p.get_by_role('button', name='Upgrade Rail gun to level 4 for 31 scrap').press('Enter')
