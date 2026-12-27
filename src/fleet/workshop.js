@@ -46,7 +46,7 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false
 export function heading(g,held,drag=false){
   const n=R.loose(g).length;if(!held)return `Modules<b>${n}</b>${n?'<small>Drag one to a ship</small>':''}`;
   const name=cards[held.kind].name.toLowerCase(),on=R.holder(g,held.id);
-  if(!R.homes(g,held.kind,(g,s,k)=>s.modules!==on?.modules&&R.carries(g,s,k)).length)return `You have no ${on?'other ':''}ship for the ${name}${on&&!drag?'<button class="lay">Take it off</button>':''}`;
+  if(!R.homes(g,held.kind,(g,s,k)=>s.modules!==on?.modules&&R.carries(g,s,k)).length)return `You have no ${on?'other ':''}ship for the ${name}${drag?'':on?'<button class="lay">Take it off</button>':'<button class="lay about">Details</button>'}`;
   return drag?`${on?'Drop here to take it off':`Drop the ${name} on a ship`}`:`Tap a ship for the ${name}${on?'<button class="lay">Take it off</button>':'<button class="lay about">Details</button>'}`;
 }
 export const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(cards[k].type==='module')===(type==='module')).sort((a,b)=>cards[a].rarity-cards[b].rarity);

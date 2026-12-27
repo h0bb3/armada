@@ -1561,6 +1561,8 @@ def haul(width, height, b, errors):
     one = lambda k: game(f"g.cards.find(c=>c.kind==='{k}'&&c.modules?.length).id"); on = lambda i: game(f"({i}?R.card(g,{i}):g.flag).modules.map(m=>R.card(g,m).kind)"); loose = lambda: game('R.loose(g).map(c=>c.kind)')
     lying = lambda k: '#build [data-loose="%s"]' % game(f"R.loose(g).find(c=>c.kind==='{k}').id"); tile = lambda i: f'#build .tile[data-id="{i}"] .card'; slot = lambda i, n=0: f'#build .tile[data-id="{i}"] [data-mod] >> nth={n}'
     big, mid, medic = one('battleship'), one('cruiser'), one('medic'); every = lambda: game("g.cards.map(c=>c.id).sort().join()"); had = every(); shot('store')
+    # Escape stops a drag from the first, before anything has the focus.
+    x, y = at(slot(big)); finger('down', x, y); finger('move', x-12, y+12); finger('move', x-20, y+20); p.wait_for_timeout(60); assert p.locator('.hauling').count() == 1; p.keyboard.press('Escape'); assert p.locator('.hauling').count() == 0; finger('up'); p.wait_for_timeout(350); assert on(big) == ['shield', 'rail'] and p.locator('#build .held,.ghost').count() == 0
     room = p.locator('#build .tray').bounding_box()['height']; assert p.locator('#build [data-loose]').count() == 13 and room < height*.5, room
     # From the store to a ship: it says before it lands what it would do there.
     says = lambda i: lambda: (shot(f'over-{i}'), p.locator(tile(i)+' .gives').inner_text(), p.locator('.tile.over').count())[1:]
@@ -1591,6 +1593,11 @@ def haul(width, height, b, errors):
     p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state,m=g.cards.find(c=>c.kind==='medic'),s=R.seatFor(g,m.id);for(const id of [...m.modules])R.move(g,R.card(g,id),null);const r=R.give(g,'rail',4);R.fit(g,r.id,s);while(R.free(g,s)>0)R.fit(g,R.give(g,'armour',1).id,s);fleetGame.build()}"); p.wait_for_timeout(500)
     p.locator(lying('loader')).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.locator(slot(medic)).evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
     told = carry(lying('loader'), slot(medic, 0), lambda: (shot('promise'), p.locator(tile(medic)+' .gives').inner_text())[1]); assert told == 'No effect' and 'does nothing here' in said(), (width, told, said(), on(medic)); p.locator('#build .undo').click(); p.wait_for_timeout(150)
+    # Which one makes room decides what it says, also for one that has no number, and a ship that is left says what it said.
+    p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state,s=R.seatFor(g,g.cards.find(c=>c.kind==='battleship').id);for(const id of [...s.modules])R.move(g,R.card(g,id),null);for(const k of ['engines','shield'])R.fit(g,R.give(g,k,k==='engines'?9:1).id,s);while(R.free(g,s)>0)R.fit(g,R.give(g,'engines',9).id,s);fleetGame.build()}"); p.wait_for_timeout(500)
+    here = lambda q: p.evaluate("q=>document.querySelector(q)?.textContent??''", q); gives = tile(big)+' .gives'; p.evaluate("document.querySelector('#build .scroll').scrollTop=0")
+    spare = '#build [data-loose="%s"]' % game("R.loose(g).find(c=>c.kind==='engines').id"); p.locator(spare).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.wait_for_timeout(100); x, y = at(spare); finger('down', x, y); finger('move', x, y+12); finger('move', x, y+24); p.wait_for_timeout(60); first = here(gives)
+    X, Y = at(slot(big, 1)); finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); over = here(gives); shot('thrusters'); X, Y = at(tile(0)); finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); left = here(gives); p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(350); assert (first, over, left) == ('', 'No effect', ''), (width, first, over, left)
     # The ships stay where they are when the store gets smaller.
     p.evaluate("document.querySelector('#build .scroll').scrollTop=0;document.querySelector('#build .lying').scrollLeft=0"); p.wait_for_timeout(100); top = p.locator(tile(0)).bounding_box()['y']
     for c in game('R.loose(g).map(c=>c.id)')[:6]: p.evaluate("id=>{const g=fleetGame.state,c=g.cards.find(c=>c.id===id);fleetGame.R.breakUp(g,c)}", c)

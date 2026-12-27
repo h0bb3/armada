@@ -916,6 +916,9 @@ function shelve(c){
 // What it would do on that ship, at best when any one of outs can make room.
 const told=(c,s,outs)=>outs.map(out=>({no:R.idle(g,s,c,false,out),more:R.gain(g,s,c,out)})).sort((a,b)=>!!a.no-!!b.no||b.more.n-a.more.n)[0];
 const gives=({no,more},best=false)=>no||more?.text?`<span class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
+const vows=new WeakMap(),vow=(t,say,best)=>{
+  t.classList.toggle('dull',!!say.no);t.querySelector('.gives')?.remove();const text=gives(say,best);if(text)t.querySelector('.card').append(make(text));
+};
 // Where the module that is held can go, and what it would do there.
 function light(c,drag=false){
   const el=$('#build'),all=[...el.querySelectorAll('.tile')].map(t=>{
@@ -924,10 +927,10 @@ function light(c,drag=false){
   }),most=Math.max(0,...all.map(o=>o.more?.n??0)),uneven=all.some(o=>o.can&&(o.no||o.more.n<most));
   el.classList.toggle('placing',!!c);
   for(const {t,card,can,not,full,no,more} of all){
-    t.classList.toggle('can',can);t.classList.toggle('not',not);t.classList.toggle('dull',!!no);
-    for(const x of t.querySelectorAll('.full,.gives'))x.remove();
+    t.classList.toggle('can',can);t.classList.toggle('not',not);
+    t.querySelector('.full')?.remove();
     if(full)card.append(make('<span class="full">Swap</span>'));
-    if(no||more?.text)card.append(make(gives({no,more},more.n===most&&uneven)));
+    vows.set(t,[{no,more},!!more&&more.n===most&&uneven]);vow(t,...vows.get(t));
     card.dataset.says??=card.getAttribute('aria-label');card.setAttribute('aria-label',card.dataset.says+(can?`${full?'. Swap a module here':'. Fit it here'}${no?`. No effect: ${no}`:more.text?`. ${more.text}`:''}`:''));
     const up=t.querySelector('.raise');if(up)up.disabled=!!c||'max' in up.dataset;
   }
@@ -1095,8 +1098,9 @@ function haul(el,c){
       const away=b=>{const r=b.getBoundingClientRect();return Math.abs(r.left+r.width/2-at.x);},out=taken.sort((a,b)=>away(a)-away(b))[0]??null;
       if(over?.to!==to||over?.out!==out){
         over?.to?.classList.remove('over');over?.out?.classList.remove('out');to?.classList.add('over');out?.classList.add('out');
-        // Which one makes room can change what it does.
-        if(out){const say=told(c,seatOf(+to.dataset.id),[R.card(g,+out.dataset.mod)]),old=to.querySelector('.gives');to.classList.toggle('dull',!!say.no);if(old)old.replaceWith(make(gives(say,old.matches('.best')&&!say.no)));}
+        // Which one makes room can change what it does. Left again, the ship says what it said.
+        if(over?.out&&over.to!==to)vow(over.to,...vows.get(over.to));
+        if(out){const say=told(c,seatOf(+to.dataset.id),[R.card(g,+out.dataset.mod)]);vow(to,say,vows.get(to)[1]&&!say.no);}
       }
       over={to,out,hit};
     };
@@ -1249,8 +1253,8 @@ addEventListener('keydown',e=>{
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
-root.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||page()!==0||!$('#sheet').hidden)return;
+addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.defaultPrevented||page()!==0||!$('#sheet').hidden)return;
   if(root.classList.contains('hauling')){e.preventDefault();letGo?.();}
   else if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
 });
