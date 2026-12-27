@@ -370,7 +370,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
   }
   const winner=over?.winner??(sides[0][0].hp/sides[0][0].max>=sides[1][0].hp/sides[1][0].max?0:1);
-  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds};
+  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.
 // The luck belongs to each shot of each weapon (turn). In one long row of

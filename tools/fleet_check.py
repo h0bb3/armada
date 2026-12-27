@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first deck fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import math
 from capture import launch, sync_playwright
@@ -1671,6 +1671,40 @@ ADMIRAL = """()=>{const g=fleetGame.state;Object.assign(g,{cards:[],uid:0,battle
 FAIR = {}
 
 
+SLOW = """(()=>{const W=Worker;window.Worker=class extends W{constructor(u,o){super(u,o);this.odds=String(u).includes('odds');}
+postMessage(d,...r){if(this.odds)setTimeout(()=>super.postMessage(d,...r),window.lag??0);else super.postMessage(d,...r);}}})()"""
+
+
+def chance(width, height, b, errors):
+    """The number of one enemy never stands there for another, the risk is a tap away, and a lost game says how likely it was."""
+    small = width < 600 or height < 500
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, device_scale_factor=2).new_page()
+    p.on('pageerror', lambda e: errors.append(str(e))); p.add_init_script(SLOW)
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    tap = (lambda q: p.locator(q).first.tap()) if small else (lambda q: p.locator(q).first.click())
+    number = lambda: p.locator('.meter b').text_content()
+
+    def rest(): p.wait_for_function("!document.querySelector('.meter').matches('.counting')", timeout=60000); p.wait_for_timeout(500); return int(number()[:-1])
+    p.evaluate("()=>{const g=fleetGame.state;g.battle=g.best=3;g.xp=300;fleetGame.R.auto(g);fleetGame.state=g;fleetGame.to('fight',1,.5)}"); good = rest(); assert good > 80, good
+    p.evaluate("window.lag=700;fleetGame.to('fight',2,9)"); p.wait_for_timeout(100)
+    assert number() == '…' and not p.locator('#go').get_attribute('data-mood'), ('the chance against another enemy', number())
+    p.screenshot(path=f'review/fleet-chance-{width}-wait.png')
+    # A rough number comes first, near the real one.
+    p.wait_for_function("document.querySelector('.meter b').textContent.startsWith('~')", timeout=30000); rough = int(number()[1:-1]); bad = rest(); assert abs(rough-bad) < 9 and bad < 20, (rough, bad)
+    # The same when a ship is taken off, and with the sheet open.
+    p.evaluate("window.lag=0;fleetGame.to('fight',1,1.2)"); now = rest(); tap('#line'); p.wait_for_selector('#sheet .risk em')
+    assert p.locator('#sheet .risk em').text_content() == f'{100-now}%', (now, p.locator('#sheet .risk').text_content()); p.wait_for_timeout(400); p.screenshot(path=f'review/fleet-chance-{width}-risk.png'); tap('#sheet .x')
+    # Lost. The chance is there also when only the result was asked for.
+    p.evaluate("fleetGame.to('fight',2,30)"); p.wait_for_timeout(100); p.evaluate("fleetGame.map()"); p.wait_for_timeout(600)
+    p.evaluate("(m=>document.querySelector(`#map .hex:not(.on)[data-i=\"${m.cells.findIndex(c=>c.guard?.level===30)}\"]`)?.click())(fleetGame.state.map)"); p.wait_for_timeout(300)
+    p.evaluate("document.querySelector('#map .both .next').click()"); p.wait_for_function('fleetGame.live', timeout=90000); p.wait_for_timeout(500)
+    p.wait_for_function("()=>{if(document.querySelector('#result.over:not([hidden])'))return true;fleetGame.skip();return false}", polling=700, timeout=60000)
+    p.wait_for_function("document.querySelector('.verdict').textContent.startsWith('Your win chance was 1%.')", timeout=30000)
+    p.evaluate("()=>{Object.assign(fleetGame.state.over,{chance:89,luck:[-22,18]});localStorage.setItem('armada-fleet-deck-1',JSON.stringify(fleetGame.state))}"); p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)"); p.reload(); p.wait_for_selector('#result.over .verdict')
+    said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. Your guns did 22% less damage than usual, theirs did 18% more.', said
+    p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-chance-{width}-over.png'); out = p.evaluate(HIDDEN, '#result .ends button'); assert not out, out; p.close()
+
+
 def fair(width, height, b, errors, way='workers'):
     """Better fighters do not cost a chance, the same fleet always shows the same one, and the page says why they did not help."""
     small = width < 600 or height < 500
@@ -1749,7 +1783,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

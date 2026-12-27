@@ -637,6 +637,29 @@ test('the luck of a shot belongs to its weapon, whatever else is on board',()=>{
   const a=enemyFleet(9,4),b=enemyFleet(10,3.7,{kind:'fight',of:2});let n=0;for(let i=0;i<1200;i++)n+=fight(a,b).winner===0;
   const p=odds(a,b,1200);assert.ok(Math.abs(n/1200-p)<.08,`${n/1200} against ${p}`);
 });
+test('the chance that is shown is how often the battle is won, and a defeat is the end',()=>{
+  // The battles that are played have one long row of luck, not dice().
+  const plain=s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+  const n=800,off=[];let lost=0,none=0,high=0;
+  for(const [a,b] of [
+    [enemyFleet(1,1.3,{kind:'fight',of:1}),enemyFleet(2,1.1,{kind:'fight',of:2})],
+    [enemyFleet(9,2.6),enemyFleet(10,1.7,{kind:'fight',of:2})],
+    [enemyFleet(24,3),enemyFleet(17,3,{kind:'fight',of:2})],
+    [admiral(8),enemyFleet(51,9.5,{kind:'elite',of:1})],
+    [enemyFleet(30,3),enemyFleet(34,2.4)]]){
+    const shown=100*odds(a,b,1200);let won=0;
+    for(let i=0;i<n;i++){
+      const r=fight(a,b,{log:i<100,rng:plain(i*7919+13)});if(!r.winner){won++;continue;}
+      assert.ok(R.lost(r),'the flagship falls in every lost battle');assert.ok(r.luck.every(x=>x>=.72&&x<=1.28));
+      lost++;none+=r.sides[1].every(u=>u.hp>0);
+    }
+    const real=100*won/n;off.push(shown-real);if(shown>75&&shown<97)high++;
+    assert.ok(Math.abs(shown-real)<5,`${shown} is shown, ${real} are won`);
+  }
+  assert.ok(Math.abs(off.reduce((x,y)=>x+y)/off.length)<2,`${off}`);
+  // Now and then all of them come through, also when the chance was good.
+  assert.ok(high&&none&&none<lost,`${high} ${none} ${lost}`);
+});
 test('when a better card does not help, the battles say why',()=>{
   const foe=enemyFleet(51,12.2,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
   const c=catches(look(admiral(6),foe),look(admiral(10),foe),them);

@@ -376,7 +376,7 @@ function openWhy(){
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
     <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
     ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from ships that help each other')}
-    ${danger()}<div class="rivals">${rivals()}</div><h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+    <div class="risk">${risk()}</div>${danger()}<div class="rivals">${rivals()}</div><h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
 }
 // What stands against what in this very battle.
@@ -569,7 +569,7 @@ let meterRun=0;
 // The chance, from 1200 battles. The map and the board ask in the same way, so
 // that they never disagree. Up to four workers share the battles. Without them
 // they are fought here, a little at a time, and come out the same.
-const battles=1200,jobs=[];
+const battles=1200,early=200,jobs=[];
 let crew=null;
 function hire(){
   if(crew)return;
@@ -596,11 +596,13 @@ function share(){
 }
 function tally(j,{won,fates}){
   j.won+=won;j.n+=50;
+  if(j.n===early&&j.soon&&j.goes())j.soon(chanceOf(j));
   for(const [k,f] of Object.entries(fates)){const t=j.fates[k]??={};for(const x in f)t[x]=(t[x]??0)+f[x];}
   if(j.n<battles)return;
   const i=jobs.indexOf(j);if(i>=0)jobs.splice(i,1);
-  if(j.goes())j.tell(g.battle===0&&R.all(g).length?.99:Math.max(.01,Math.min(.99,j.won/j.n)),j.fates);
+  if(j.goes())j.tell(chanceOf(j),j.fates);
 }
+const chanceOf=j=>g.battle===0&&R.all(g).length?.99:Math.max(.01,Math.min(.99,j.won/j.n));
 function onDeck(j){
   Object.assign(j,{won:0,n:0,fates:{}});
   requestAnimationFrame(()=>setTimeout(function part(){
@@ -610,8 +612,8 @@ function onDeck(j){
     if(j.n<battles)setTimeout(part,0);
   }));
 }
-function chance(b,goes,tell,a=R.fleet(g)){
-  const j={a,b,goes,tell,next:0,n:0,won:0,fates:{}};hire();
+function chance(b,goes,tell,a=R.fleet(g),soon){
+  const j={a,b,goes,tell,soon,next:0,n:0,won:0,fates:{}};hire();
   if(!crew.length)return onDeck(j);
   jobs.push(j);share();
 }
@@ -627,20 +629,23 @@ function drawOdds(){
     el._run=(el._run??0)+1;el.textContent='–';for(const d of m.querySelectorAll('em'))d.remove();m.classList.remove('counting');
     m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
   }
-  $('.meter').classList.add('counting');
+  // The number of another fleet or another enemy is gone at once: 99% from the
+  // last one stood there while Attack led to a battle with a chance of 1%. The
+  // first battles soon give a rough one.
+  const meter=$('.meter'),b=meter.querySelector('b');let from=lastOdds;meter.classList.add('counting');
+  if(known?.key!==asked()){b._run=(b._run??0)+1;b.textContent='…';meter.style.setProperty('--p',0);delete meter.dataset.mood;delete go.dataset.mood;}
+  const mood=p=>{meter.style.setProperty('--p',p);go.dataset.mood=meter.dataset.mood=p<.35?'bad':p<.65?'even':'good';};
   const now={of:forces.of,key:asked(),raw:forces.raw,units:muster(R.fleet(g),0)};
   chance(R.enemy(g),()=>run===meterRun,(p,fates)=>{
-    const v=Math.round(p*100),m=$('.meter'),el=m.querySelector('b');m.classList.remove('counting');
-    m.style.setProperty('--p',p);m.dataset.mood=p<.35?'bad':p<.65?'even':'good';
+    const v=Math.round(p*100),m=meter,el=b;m.classList.remove('counting');mood(p);
     if(lastOdds!==null&&Math.abs(v-lastOdds)>1){
       const d=make(`<em class="${v>lastOdds?'plus':'minus'}">${v>lastOdds?'+':'−'}${Math.abs(v-lastOdds)}</em>`);
       for(const old of m.querySelectorAll('em'))old.remove();
       m.append(d);setTimeout(()=>d.remove(),1300);pop(m);
     }
-    count(el,lastOdds??v,v,'%');lastOdds=v;
-    $('#go').dataset.mood=m.dataset.mood;
+    count(el,from??v,v,'%');lastOdds=v;
     explain({...now,fates},v);
-  });
+  },undefined,p=>{if(known?.key===now.key)return;from=Math.round(p*100);b.textContent=`~${from}%`;mood(p);});
 }
 // A better card that does not raise the chance looks like a mistake. Say what
 // became of it, from the same battles as the chance.
@@ -650,13 +655,30 @@ const asked=()=>JSON.stringify([R.fleet(g),R.enemy(g)]);
 // while they are fought again for a fleet that has changed.
 const ends=()=>known?.key===asked()?u=>doomed(known.fates[berthOf(u)]):()=>null;
 function drawEnd(){
+  const at=$('#sheet .risk');if(at)at.innerHTML=risk();
   const all=$('#sheet .rivals');if(all)all.innerHTML=rivals();
   const el=$('#sheet .end');if(!el)return;
   const u=unitsOf(0).find(u=>berthOf(u)===el.dataset.of),d=u&&ends()(u);
   el.innerHTML=d?`<p class="rival bad">${icon(d.flak?'flak':'craft')}<span>Their ${d.flak?'flak':'fighters'} shoot${d.flak?'s':''} them down</span><em>in ${d.after} s</em></p>`:'';
 }
+// How often this ends the game. Nothing while there is no battle to fight.
+function risk(){
+  if(!g.battle||M.undecided(g)||needed()||excess())return '';
+  return `<p class="danger">${icon('hit')}<span>Risk of <b>game over</b></span><em>${known?.key===asked()?100-known.v+'%':'…'}</em></p>`;
+}
+// What the chance was when a game ended, and what kind of day the gunners had.
+// The chance may arrive after the battle, when that was only a result.
+let fought=null;
+function verdict(o){
+  const [us,them]=o.luck??[0,0],out=[];
+  if(o.chance)out.push(`Your win chance was ${o.chance}%${o.chance<50?'':`, so ${100-o.chance} in 100 battles like this end${o.chance===99?'s':''} the game`}.`);
+  const bad=us<-7&&`Your guns did ${-us}% less damage than usual`,good=them>7&&`${bad?'theirs':'Their guns'} did ${them}% more${bad?'':' damage than usual'}`;
+  if(bad||good)out.push(`${[bad,good].filter(Boolean).join(', ')}.`);
+  return out.join(' ');
+}
 function explain(now,v){
   const was=known;known={...now,v};drawEnd();
+  if(g.over&&!g.over.chance&&fought===now.key){g.over.chance=v;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);}
   if(was?.of!==now.of||v>was.v||v<2||v>98)return;
   // As the strength is, not as it is written: one level can be less than a point.
   const d=now.raw.map((n,i)=>n/was.raw[i]-1);
@@ -1496,6 +1518,7 @@ async function attack(tap){
   if(excess()){closeSheet();chosen=null;mark();pop($('#command'));refuse($('#go'),tooMany());return;}
   busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
+  fought=asked();
   let record=fight(mine,e,{log:true});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true});
@@ -1868,7 +1891,9 @@ function book(record){
   const {beaten,whole}=log(g,n,record);
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
-    R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));R.settled(g);marks=null;save();
+    R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));
+    g.over.luck=record.luck.map(x=>Math.round(100*x)-100);if(known?.key===fought)g.over.chance=known.v;
+    R.settled(g);marks=null;save();
     return record.booked={over:true,won,n,was,xp:was};
   }
   g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
@@ -1919,7 +1944,7 @@ function gameOver(record,e){
   const el=$('#result'),o=g.over,at=sector(sectorOf(o.n));busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
-  el.innerHTML=`<div class="panel"><small>${at.title}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
+  el.innerHTML=`<div class="panel"><small>${at.title}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=()=>begin();
   if(record)shipReport(record,live?.w.firstShot);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
@@ -1981,7 +2006,7 @@ function chart(peek=false){
     menu(){shut();draw();openMenu();},
     // Into the battle that was chosen, with the pictures or without them.
     fight(){shut();draw();if(R.all(g).length)return attack();ashore=performance.now()+450;coach();},
-    settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...M.target(g)};settle(record,e);},
+    settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     again(){shut();openMap(true);},
     // The chance of a fleet against somebody, as long as the map is open.
