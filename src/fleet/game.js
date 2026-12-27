@@ -82,7 +82,7 @@ root.innerHTML=`
   <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button>
     <button id="redraw" class="tool" aria-pressed="false" hidden>${icon('dice')}<span>Redraw</span></button>
     <button id="pack" class="tool" aria-haspopup="dialog" hidden>${icon('loadouts')}<span></span></button>
-    <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div></section>
+    <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div><span id="told" class="unseen" role="status"></span></section>
   <footer><button id="auto" hidden>Auto</button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
@@ -448,20 +448,31 @@ function roll(on){
   if(on){closeSheet();unpick();chosen=null;reason='';let n=0;for(const s of stacks())for(const c of s)lieAt.set(c.id,n++);}
   drawHand();mark();coach();
 }
-$('#redraw').onclick=()=>{if(!busy&&finger===null&&!turner.turning)roll(!rolling);};
-function reroll(c,b){
+$('#redraw').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,450,true);roll(!rolling);};
+function reroll(c,b,e){
   if(busy||finger!==null)return;
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
-  const r=b.getBoundingClientRect(),spot=lieAt.get(c.id),[id]=R.redrawHand(g,[c.id]);
+  // The second tap of a double tap is not for the ship that lies there then.
+  if(e.detail)once(e,450,true);
+  // One that was on the board comes first in the hand.
+  const r=b.getBoundingClientRect(),spot=lieAt.get(c.id)??Math.min(...lieAt.values())-1,[id]=R.redrawHand(g,[c.id]);
   marks=null;lieAt.set(id,spot);rolled=`<b>${cards[c.kind].name}</b> → <b>${cards[R.card(g,id).kind].name}</b>`;
   const left=$('#hand').scrollLeft,last=!R.redrawable(g).length;
-  // The second tap of a double tap is for the one that has left.
-  if(last){rolling=false;once({clientX:r.left+r.width/2,clientY:r.top+r.height/2,detail:1,timeStamp:performance.now()},450);}
+  if(last)rolling=false;
   change();$('#hand').scrollLeft=left;if(last){reason=rolled;mark();}
   sound('deal');
   // It turns over and flies off, and the other one turns up in its place.
-  const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r);arrive(now);now?.focus({preventScroll:true});
+  const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r);arrive(now);reveal(now);now?.focus({preventScroll:true});
+  $('#told').textContent=`${cards[c.kind].name} swapped for ${cards[R.card(g,id).kind].name}`;
 }
+// All of a card is seen, beside those that lie at the edge.
+const pinned=()=>{const out=$('#hand .out');return out&&getComputedStyle(out).position==='sticky'?out.offsetWidth:0;};
+function reveal(b){
+  const el=$('#hand');if(!b||!el.contains(b)||b.closest('.out'))return;
+  const room=el.clientWidth-pinned()-4,x=b.offsetLeft-el.scrollLeft;
+  if(x<8)el.scrollLeft=b.offsetLeft-12;else if(x+b.offsetWidth>room)el.scrollLeft+=Math.min(x-12,x+b.offsetWidth-room);
+}
+$('#hand').addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))reveal(e.target);});
 function flipOut(b,r,wait=0){
   if(still)return;
   b.className+=' leaving';b.inert=true;Object.assign(b.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});root.append(b);
@@ -507,7 +518,7 @@ function drawHand(){
   for(const s of list){
     const c=top(s),def=cards[c.kind],dear=!!c.modules&&!R.affordable(g,c);
     const b=make(`<button class="card r${def.rarity} t-${def.type} ${dear?'dear':''}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(came),id:c.id,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin})}${rollable(rolling&&may.has(c.id))}</button>`);
-    b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=()=>rolling?reroll(c,b):tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
+    b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=e=>rolling?reroll(c,b,e):tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
   }
   if(!list.length)el.innerHTML='<p>All on the board</p>';
   // What stands on the board lies at the edge, small and with a tick, however the
@@ -515,11 +526,13 @@ function drawHand(){
   const out=make('<div class="out"></div>');
   for(const [row,name] of [['front','Front'],['back','Back'],['wings','Wing']])g[row].forEach((seat,i)=>{
     if(!seat)return;
-    const c=R.card(g,seat.id),b=make(`<button class="placed ${rolling&&!may.has(c.id)?'stays':''}" data-on="${c.id}" aria-label="${cards[c.kind].name}, on the board: ${name.toLowerCase()}">${cardPicture(c.kind,c.level,c.id)}<span class="tick">${icon('check')}</span><b>${cards[c.kind].name}</b><small>${name}</small>${rollable(rolling&&may.has(c.id))}</button>`);
-    b.onclick=()=>{if(busy)return;if(rolling)return reroll(c,b);pick({side:0,row,i});};
+    const c=R.card(g,seat.id),b=make(`<button class="placed ${rolling&&!may.has(c.id)?'stays':''}" data-on="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}${c.id===g.pin?', pinned':''}, on the board: ${name.toLowerCase()} ${i+1}${rolling?may.has(c.id)?'. Swap it for another, free':'. It stays':''}">${cardPicture(c.kind,c.level,c.id)}<span class="tick">${icon('check')}</span><b>${cards[c.kind].name}</b><small>${name}</small>${rollable(rolling&&may.has(c.id))}</button>`);
+    b.onclick=e=>{if(busy)return;if(rolling)return reroll(c,b,e);pick({side:0,row,i});};press(b,()=>openDetails({side:0,row,i}));
     drag(b,{seat:{row,i},listed:true});out.append(b);
   });
   if(out.children.length)el.append(out);
+  // Whatever is scrolled to stops beside them and not behind.
+  el.style.scrollPadding=`0 ${pinned()}px 0 12px`;
 }
 // What the battle is about, in the words of the map.
 const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];return m.aim?.raid?`Raid on ${c.name}`:e.boss?`Boss of ${sector(m.i).title}`:!g.battle||!c?sector(m.i).title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
@@ -771,7 +784,7 @@ function mark(){
   // Everything about the deck waits until the first battle has been won.
   const plans=!!g.battle,looks=!!chosen||!!picked,busyLine=!!reason||!!R.over(g);
   $('#deck').classList.toggle('hasTools',plans);
-  $('#deck').classList.toggle('rolling',rolling);$('#pack').hidden=!plans||looks||rolling;if(rolling)$('#undo').hidden=true;$('#pack span').textContent=R.deck(g).length;$('#pack').setAttribute('aria-label',`Your deck, ${R.deck(g).length} ships`);
+  $('#deck').classList.toggle('rolling',rolling);$('#pack').hidden=!plans||looks||rolling;$('#pack span').textContent=R.deck(g).length;$('#pack').setAttribute('aria-label',`Your deck, ${R.deck(g).length} ships`);
   {const b=$('#redraw');b.hidden=!plans||looks||!R.redrawable(g).length;b.setAttribute('aria-pressed',rolling);b.querySelector('span').textContent=rolling?'Done':'Redraw';b.setAttribute('aria-label',rolling?'Done with other ships':'Redraw: swap ships in your hand for others, free');}
   $('#deck').classList.toggle('says',busyLine);
   $('#auto').hidden=!plans||!nextShip();
@@ -2266,7 +2279,7 @@ async function gifts(turned=false){
     const p=R.redrawPrice(g);if(el.querySelector('.taken'))return;if(!R.redraw(g))return refuse(other,`You need ${p-g.scrap} more scrap.`);
     save();sound('deal');
     // The three turn over one after another, and others come up in their places.
-    [...three.children].forEach((b,i)=>flipOut(b,b.getBoundingClientRect(),i*70));gifts(true);el.querySelector('.redraw').focus({preventScroll:true});
+    [...three.children].map(b=>[b,b.getBoundingClientRect()]).forEach(([b,r],i)=>flipOut(b,r,i*70));gifts(true);el.querySelector('.redraw').focus({preventScroll:true});
   };
   const three=el.querySelector('.three'),deck=el.querySelector('.census');
   deck.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openPack(0,deck);};

@@ -1,7 +1,6 @@
 import {cards,shipStats} from './cards.js';
 import {hullAt,sizeAt} from './career.js';
 import {muster} from './combat.js';
-import {legend} from './pack.js';
 import {icon,star} from './icons.js';
 import {flagSlots,me,rank} from './rules.js';
 import {kinds} from './workshop.js';
@@ -29,7 +28,7 @@ export function catalogue(levels,picture){
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="codex-title">
     <div class="top"><button class="back round" aria-label="Back to menu">${icon('back')}</button><h2 id="codex-title">Codex</h2>
       <span>${icon('check')}${levels.size} of ${ships.length+modules.length} owned</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="pages">${legend()}${group('Ships &amp; wings',ships)}${group('Modules',modules)}</div>
+    <div class="pages">${group('Ships &amp; wings',ships)}${group('Modules',modules)}</div>
   </div>`;
 }
 
