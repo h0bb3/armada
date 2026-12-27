@@ -45,11 +45,11 @@ button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7
 .pill:hover,#xr:hover{background:#213146ba;border-color:#ffffff72}
 #sound{margin-right:5px}
 #sound[aria-pressed=true] svg{color:#8ce4ff}
-footer{padding-top:12vh;padding-bottom:max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,5,14,.32) 31%,#010610c9);flex-wrap:wrap;row-gap:15px;align-items:flex-end}
-#location{text-shadow:0 2px 7px #000;min-width:0}
-.title{gap:8px}
-h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-spacing:.012em;margin:0}
-#share{opacity:.74;min-width:36px;padding:0 6px;height:36px}
+footer{position:relative;padding-top:12vh;padding-bottom:max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,5,14,.32) 31%,#010610c9);flex-wrap:wrap;row-gap:15px;align-items:flex-end}
+#location{flex:1 1 0;text-shadow:0 2px 7px #000;min-width:0}
+.title{gap:8px;min-width:0}
+h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-spacing:.012em;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#share{opacity:.74;min-width:36px;padding:0 6px;height:36px;flex:none}
 #share:hover{opacity:1}
 #share svg{width:18px;height:18px}
 .names{margin-top:9px;gap:13px;font-size:.84375rem;letter-spacing:.11em;text-transform:uppercase;font-weight:500}
@@ -57,6 +57,23 @@ h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-
 .names b{font-weight:400;color:#dce7f1bd;font-size:.8125rem;font-variant-numeric:tabular-nums;letter-spacing:.035em}
 .names svg{width:16px;height:15px;fill:var(--f);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--f) 62%,transparent))}
 .names i{height:13px;width:1px;background:#c8ddf050;transform:rotate(23deg)}
+#loopBar{position:relative;display:flex;align-items:center;gap:4px;margin-left:12px;margin-right:12px;margin-bottom:3px;flex:none}
+#loopBar.active,#loopBar.pending{padding:3px;border-radius:48px;background:var(--glass);border:1px solid #96dcff88;backdrop-filter:blur(16px);margin-bottom:0}
+#loop{height:40px;padding-inline:13px;gap:7px;font-size:.84375rem;font-variant-numeric:tabular-nums;font-kerning:none}
+#loop svg{width:16px;height:16px}
+#loopBar.active #loop,#loopBar.pending #loop{height:34px;padding-inline:11px;border-color:transparent;background:transparent;backdrop-filter:none;color:#a1eaff}
+#loopBar.active #loop{background:#112c40ed;border-color:#96dcffab}
+.loopRange{display:none}
+#loopBar.active .loopText,#loopBar.pending .loopText{display:none}
+#loopBar.active .loopRange,#loopBar.pending .loopRange{display:inline}
+.loopEdit{display:flex;align-items:center;gap:4px}
+.loopReadout{display:none;font-size:.78125rem;font-weight:500;font-variant-numeric:tabular-nums;font-kerning:none;color:#a1eaff;padding:0 4px 0 2px;white-space:nowrap}
+.loopBtn{height:34px;min-width:32px;padding:0 9px;font-size:.78125rem;font-weight:600;color:#d1dfee}
+.loopBtn:hover{background:#b4d7ff26;color:#fff}
+.loopBtn[aria-pressed=true]{color:#a1eaff;background:#112c40cc}
+#loopClear{position:relative;margin-left:6px;padding:0;min-width:32px;width:32px}
+#loopClear::before{content:"";position:absolute;left:-5px;top:6px;bottom:6px;width:1px;background:#c8ddf038;pointer-events:none}
+#loopClear svg{width:14px;height:14px}
 #modes{gap:14px}
 .switch{border-radius:48px;padding:4px;gap:2px}
 .switch button{padding-inline:16px;height:38px;color:#d1d9e3}
@@ -69,14 +86,24 @@ h1{font-size:clamp(1.7rem,2.4vw,2.6rem);font-weight:400;line-height:1.14;letter-
 #speed{flex:0 0 46px;min-width:0;height:32px;padding:0;font-size:.8125rem;font-weight:600}
 input[type=range]{accent-color:#e4f3ff}
 .timeline{flex:1;min-width:40px;position:relative}
-#seek{display:block;width:100%;appearance:none;background:transparent;height:24px;margin:0;border:0}
+#loopTrack{position:absolute;inset:0 4px;pointer-events:none;z-index:0}
+#loopTrack .loopSpan{position:absolute;top:50%;height:4px;transform:translateY(-50%);border-radius:2px;background:linear-gradient(90deg,#62daff,#a8f2ff);box-shadow:0 0 9px #7bdefd99}
+#loopTrack .loopMark{position:absolute;top:50%;width:5px;height:12px;transform:translateY(-50%);border-block:2px solid #9eeeff;box-shadow:0 0 6px #7bdefdaa}
+#loopTrack .markA{border-left:2px solid #9eeeff;border-radius:2px 0 0 2px}
+#loopTrack .markB{border-right:2px solid #9eeeff;border-radius:0 2px 2px 0;transform:translate(-100%,-50%)}
+#loopTrack .loopMark span{position:absolute;top:50%;transform:translateY(-50%);padding:1px 3px;border-radius:3px;background:#040c1ae8;border:1px solid #8ce4ff88;font-size:8px;line-height:1;font-weight:700;color:#b8f3ff;box-shadow:0 1px 3px #000b}
+#loopTrack .markA span{right:calc(100% + 2px)}
+#loopTrack .markB span{left:calc(100% + 2px)}
+#loopTrack .markA.flip span{right:auto;left:4px}
+#loopTrack .markB.flip span{left:auto;right:4px}
+#seek{position:relative;z-index:1;display:block;width:100%;appearance:none;background:transparent;height:24px;margin:0;border:0}
 #seek:focus-visible{outline-offset:-7px}
 #seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,#f3f8ff var(--elapsed,0%),#ebf3ff45 var(--elapsed,0%))}
 #seek::-webkit-slider-thumb{appearance:none;width:8px;height:8px;border-radius:100%;background:#fff;margin-top:-3px}
 #seek::-moz-range-track{height:2px;background:#ebf3ff45}
 #seek::-moz-range-progress{height:2px;background:#f3f8ff}
 #seek::-moz-range-thumb{width:8px;height:8px;border:none;background:#fff}
-#markers{position:absolute;inset:50% 0 auto}
+#markers{position:absolute;inset:50% 0 auto;z-index:2}
 #markers button{position:absolute;bottom:6px;min-width:0;height:18px;border:0;padding:0;touch-action:none}
 #markers button.below{top:6px;bottom:auto}
 #markers button::before,#markers i{translate:var(--shift) 0}
@@ -307,6 +334,19 @@ dialog input{width:53%}
 #stick i{display:block;width:40px;height:40px;background:#fff9;border-radius:50%}
 .rise{right:18px;display:grid;gap:10px}
 .rise button{height:48px;width:48px}
+@media(max-width:1180px) and (min-width:651px){
+  /* Keep #loop fixed-width in flow so activating a loop never wraps the footer or moves #modes. */
+  #loopBar{position:static;margin-left:8px;margin-right:8px;margin-bottom:4px}
+  #loopBar.active,#loopBar.pending{padding:0;border:0;background:transparent;backdrop-filter:none;margin-bottom:4px}
+  #loop{width:40px;min-width:40px;height:40px;padding:0;gap:0}
+  #loop span,#loopBar.active .loopText,#loopBar.pending .loopText,#loopBar.active .loopRange,#loopBar.pending .loopRange{display:none}
+  #loopBar.pending #loop{width:40px;height:40px;padding:0;border:1px solid #96dcff88;background:var(--glass);backdrop-filter:blur(16px);color:#a1eaff}
+  #loopBar.active #loop{width:40px;height:40px;padding:0;border:1px solid #96dcffab;background:#112c40ed;backdrop-filter:blur(16px);color:#a1eaff}
+  .loopEdit{position:absolute;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 97px);right:max(var(--pad),env(safe-area-inset-right));padding:4px 5px 4px 10px;border-radius:48px;background:rgba(5,14,29,.88);border:1px solid #96dcff99;backdrop-filter:blur(16px);box-shadow:0 6px 20px #0008;z-index:4;gap:4px}
+  .loopReadout{display:inline}
+  .loopBtn{height:30px;min-width:30px;padding:0 7px;font-size:.75rem}
+  #loopClear{min-width:30px;width:30px;margin-left:6px}
+}
 @media(max-width:960px){
   .tools{gap:4px}.tools .pill,#xr{padding-inline:10px;gap:6px}
 }
@@ -316,13 +356,34 @@ dialog input{width:53%}
   #next span{display:none}#next{width:48px;padding:0}#modes{gap:9px}
   .switch button{padding-inline:12px}footer{row-gap:11px}
 }
+@media(max-width:740px) and (min-width:651px){
+  #location h1{font-size:1.42rem}
+  .names{font-size:.78rem;gap:9px}
+}
 @media(max-width:650px){
   :root{--pad:18px;--flight-base:calc(205px + env(safe-area-inset-bottom))}
+  body:has(#loopBar.active,#loopBar.pending){--flight-base:calc(222px + env(safe-area-inset-bottom))}
+  body:has(#loopBar.active,#loopBar.pending) #tactical[hidden]~#combatLog[hidden]~#toast:not(.following){bottom:max(34%,calc(224px + env(safe-area-inset-bottom)))}
   header{padding-top:max(env(safe-area-inset-top),16px)}
   .brand{font-size:.77rem;letter-spacing:.25em}.brand svg{width:26px}
   .tools button{height:39px;min-width:36px}#sound{margin-right:1px}
   footer{padding-bottom:max(12px,env(safe-area-inset-bottom));row-gap:13px}
-  #location{width:100%}.names{margin-top:4px;font-size:.75rem}
+  #location{flex:1 1 0;min-width:0;width:auto}.names{margin-top:4px;font-size:.75rem;white-space:nowrap}
+  #location h1{font-size:clamp(1.3rem,5vw,1.7rem)}
+  /* Keep #loop fixed-size beside #location; float #loopEdit cleanly above Row 1 so #one/#two never collide. */
+  #loopBar{position:static;margin:0 0 0 6px;flex:none;align-self:flex-end}
+  #loopBar.active,#loopBar.pending{padding:0;border:0;background:transparent;backdrop-filter:none;margin:0 0 0 6px}
+  #loop,#loopBar.active #loop,#loopBar.pending #loop{height:34px;padding-inline:11px;gap:6px;font-size:.8125rem}
+  #loopBar.active .loopText,#loopBar.pending .loopText{display:inline}
+  #loopBar.active .loopRange,#loopBar.pending .loopRange{display:none}
+  #loopBar.pending #loop{border:1px solid #96dcff88;background:var(--glass);backdrop-filter:blur(16px);color:#a1eaff}
+  #loopBar.active #loop{border:1px solid #96dcffab;background:#112c40ed;backdrop-filter:blur(16px);color:#a1eaff}
+  .loopEdit{position:absolute;right:max(var(--pad),env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 172px);padding:4px 5px 4px 10px;border-radius:48px;background:rgba(5,14,29,.9);border:1px solid #96dcff99;backdrop-filter:blur(16px);box-shadow:0 6px 20px #0008;z-index:4;gap:4px}
+  .loopReadout{display:inline;font-size:.75rem}
+  .loopBtn{height:28px;min-width:28px;padding:0 7px;font-size:.75rem}
+  #loopClear{min-width:28px;width:28px;margin-left:7px}
+  #loopClear::before{left:-5px;top:5px;bottom:5px}
+  #loopClear svg{width:13px;height:13px}
   #modes{width:100%;justify-content:space-between}.switch{flex:1}.switch button{flex:1;padding-inline:6px;gap:7px}
   .scrub{gap:4px}#speed{flex-basis:40px}#toast{bottom:34%}
   .moment{gap:4px}
@@ -331,8 +392,12 @@ dialog input{width:53%}
   #shareTime[hidden]~.legend{display:none}
   #shareTime[hidden]~#duration{display:flex;justify-content:flex-start;gap:4px;color:#b1bed1}
   #duration::before{content:"/"}
-  #hits ol button{font-size:.8125rem;column-gap:8px;height:34px}
-  #guide:has(#pausedInfo:not([hidden])){padding:20px 22px}
+  #hits ol button{font-size:.8125rem;column-gap:8px;height:32px}
+  #guide:has(#pausedInfo:not([hidden])){padding:16px 20px}
+  #guide:has(#pausedInfo:not([hidden])) p{margin-block:8px;font-size:.875rem}
+  #guide:has(#pausedInfo:not([hidden])) #pausedInfo{gap:8px 24px}
+  #guide:has(#pausedInfo:not([hidden])) dl{margin-block:7px;padding-block:5px;font-size:.875rem}
+  #guide:has(#pausedInfo:not([hidden])) dl>div{margin-block:2px}
   #guide dl{margin-block:10px;padding-block:7px}
   dl>div{margin-block:4px}
 }
@@ -350,6 +415,18 @@ dialog input{width:53%}
 }
 @media(max-width:359px){.tools button,#xr{min-width:30px;padding-inline:5px}#openBattles,#ships,#radar,#log,#xr{font-size:.75rem}}
 @media(max-width:360px){
+  .names{gap:5px;font-size:.6875rem;letter-spacing:.06em}
+  .names span{gap:4px}
+  .names svg{width:13px;height:12px}
+  .names b{font-size:.6875rem}
+  #location h1{font-size:1.25rem}
+  #share{min-width:30px;padding:0 4px;height:32px}
+  #loop,#loopBar.active #loop,#loopBar.pending #loop{width:36px;min-width:36px;height:34px;padding:0;gap:0}
+  #loop span,#loopBar.active .loopText,#loopBar.pending .loopText,#loopBar.active .loopRange,#loopBar.pending .loopRange{display:none}
+  .loopEdit{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 166px);padding:3px 4px 3px 8px;gap:3px}
+  .loopReadout{font-size:.72rem}
+  .loopBtn{height:26px;min-width:26px;padding:0 6px;font-size:.72rem}
+  #loopClear{min-width:26px;width:26px;margin-left:6px}
   .scrub{gap:3px}
   #pause{margin-left:-13px;padding:0}
   #speed{flex-basis:36px}
@@ -366,8 +443,26 @@ dialog input{width:53%}
   header{padding-top:8px}footer{padding-bottom:5px;row-gap:4px}
   .scrub{height:36px}
   #markers button{height:16px}
-  #location,#modes{width:auto}.names{margin-top:4px}h1{font-size:1.36rem}
+  #location,#modes{width:auto}#location{flex:1 1 0;min-width:0}.names{margin-top:4px;font-size:.75rem;gap:8px;white-space:nowrap}h1{font-size:1.36rem}
+  #modes{gap:8px}.switch button{padding-inline:11px}#next{padding-inline:12px}
+  #loopBar{position:static;margin:0 8px 2px 6px;flex:none}
+  #loopBar.active,#loopBar.pending{padding:0;border:0;background:transparent;backdrop-filter:none;margin:0 8px 2px 6px}
+  #loop,#loopBar.active #loop,#loopBar.pending #loop{width:36px;min-width:36px;height:34px;padding:0;gap:0}
+  #loop span,#loopBar.active .loopText,#loopBar.pending .loopText,#loopBar.active .loopRange,#loopBar.pending .loopRange{display:none}
+  #loopBar.pending #loop{border:1px solid #96dcff88;background:var(--glass);backdrop-filter:blur(16px);color:#a1eaff}
+  #loopBar.active #loop{border:1px solid #96dcffab;background:#112c40ed;backdrop-filter:blur(16px);color:#a1eaff}
+  .loopEdit{position:absolute;right:max(var(--pad),env(safe-area-inset-right));bottom:calc(max(5px,env(safe-area-inset-bottom)) + 96px);padding:3px 4px 3px 9px;border-radius:48px;background:rgba(5,14,29,.9);border:1px solid #96dcff99;backdrop-filter:blur(16px);box-shadow:0 6px 20px #0008;z-index:4;gap:3px}
+  .loopReadout{display:inline;font-size:.72rem}
+  .loopBtn{height:26px;min-width:26px;padding:0 6px;font-size:.72rem}
+  #loopClear{min-width:26px;width:26px;margin-left:6px}
   #stick,.rise{bottom:95px;transform:scale(.82)}#toast{bottom:35%}
+  body:has(#loopBar.active,#loopBar.pending) .rise{bottom:132px}
+  body:has(#loopBar.active,#loopBar.pending) #tactical[hidden]~#combatLog[hidden]~#toast:not(.following){bottom:max(35%,calc(146px + env(safe-area-inset-bottom)))}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:650px){
+  #location h1{font-size:1.18rem}
+  #location .names{gap:5px;font-size:.68rem}
+  #modes{gap:6px}.switch button{padding-inline:8px;gap:5px;font-size:.78rem}#next{width:42px;height:42px;padding:0}
 }
 #return{position:fixed;top:17%;left:50%;transform:translateX(-50%);background:rgba(6,13,22,.84);z-index:2;cursor:pointer}
 #toast.following{bottom:auto;top:max(11%,calc(76px + env(safe-area-inset-top)))}
@@ -512,12 +607,14 @@ dialog input{width:53%}
 }
 @media(max-height:610px) and (orientation:portrait){
   #tactical:not([hidden])~#touch :is(#stick,.rise){bottom:calc(180px + env(safe-area-inset-bottom));transform:scale(.88)}
+  body:has(#loopBar.active,#loopBar.pending) #tactical:not([hidden])~#touch :is(#stick,.rise){bottom:calc(206px + env(safe-area-inset-bottom))}
   #tactical:not([hidden])~#followCard{padding-block:5px;gap:3px}
   #tactical:not([hidden])~#return{left:var(--pad);top:168px;transform:none;padding-inline:9px;font-size:.81rem}
 }
 @media(max-height:520px) and (orientation:landscape){
   :root{--map-size:clamp(125px,calc(100vw - 426px),min(52vh,230px))}
   #tactical{width:var(--map-size);top:calc(max(8px,env(safe-area-inset-top)) + 48px);right:max(76px,env(safe-area-inset-right));height:min(53vh,calc(100vh - 166px));max-height:228px;border-radius:14px}
+  body:has(#loopBar.active,#loopBar.pending) #tactical{height:min(44vh,calc(100vh - 196px))}
   .radarKey,.radarLabel{height:24px;padding:0 7px}
   .radarKey span{font-size:.625rem;gap:3px;letter-spacing:.04em}
   .radarKey svg{width:11px;height:11px}
@@ -587,6 +684,7 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
 }
 @media(max-width:650px) and ((min-height:521px) or (orientation:portrait)){
   #combatLog{left:max(var(--pad),env(safe-area-inset-left));right:max(var(--pad),env(safe-area-inset-right));width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 178px);max-height:clamp(94px,calc(100dvh - 484px),216px);border-radius:15px}
+  body:has(#loopBar.active,#loopBar.pending) #combatLog{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 216px);max-height:clamp(84px,calc(100dvh - 522px),182px)}
   #followCard:not([hidden])~#combatLog{max-height:clamp(94px,calc(100dvh - 484px),216px)}
   body:has(#touch:not([hidden])) #combatLog{bottom:calc(var(--flight-base) + 114px);max-height:clamp(104px,calc(100dvh - 618px),192px)}
   body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:clamp(104px,calc(100dvh - 618px),192px)}
@@ -637,10 +735,12 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
 }
 @media(max-height:610px) and (orientation:portrait){
   #combatLog{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 172px);max-height:clamp(94px,calc(100dvh - 436px),132px)}
+  body:has(#loopBar.active,#loopBar.pending) #combatLog{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 206px);max-height:clamp(80px,calc(100dvh - 472px),116px)}
   body:has(#intel:not([hidden])) #combatLog{max-height:92px}
 }
 @media(max-height:520px) and (orientation:landscape){
   #combatLog{left:max(var(--pad),env(safe-area-inset-left));right:auto;bottom:calc(max(5px,env(safe-area-inset-bottom)) + 100px);width:min(268px,calc(100vw - 2 * var(--pad)));max-height:min(218px,calc(100dvh - 166px));border-radius:14px}
+  body:has(#loopBar.active,#loopBar.pending) #combatLog{bottom:calc(max(5px,env(safe-area-inset-bottom)) + 136px);max-height:min(176px,calc(100dvh - 202px))}
   .logHead{padding:5px 8px 4px;gap:4px}
   .logTitle{font-size:.64rem;letter-spacing:.07em}
   .logCount{font-size:.64rem;padding:0 5px}
@@ -733,6 +833,15 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
     <div class="title"><h1 id="sector"></h1><button id="share" data-icon="link" aria-label="Copy battle link"></button></div>
     <div class="names"><span id="one"></span><i></i><span id="two"></span></div>
   </div>
+  <div id="loopBar" role="group" aria-label="A–B loop">
+    <button id="loop" class="pill" data-icon="loop" aria-pressed="false" aria-keyshortcuts="Shift+L"><span class="loopText">Loop</span><span class="loopRange" aria-hidden="true"></span></button>
+    <div id="loopEdit" class="loopEdit" hidden>
+      <span class="loopReadout" aria-hidden="true"></span>
+      <button id="loopA" type="button" class="loopBtn" aria-label="Set loop start A" aria-keyshortcuts="A">A</button>
+      <button id="loopB" type="button" class="loopBtn" aria-label="Set loop end B" aria-keyshortcuts="B">B</button>
+      <button id="loopClear" type="button" class="loopBtn" data-icon="close" aria-label="Clear loop"></button>
+    </div>
+  </div>
   <div id="modes">
     <div class="switch">
       <button id="director" data-icon="camera" aria-pressed="true"><span>Director</span></button>
@@ -744,6 +853,11 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
   <div class="scrub">
     <button id="pause" data-icon="pause" aria-label="Pause"></button>
     <div class="timeline">
+      <div id="loopTrack" aria-hidden="true" hidden>
+        <i class="loopSpan"></i>
+        <b class="loopMark markA"><span>A</span></b>
+        <b class="loopMark markB"><span>B</span></b>
+      </div>
       <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
       <div id="markers" role="group" aria-label="Battle events"></div>
       <span id="eventLabel" aria-hidden="true" hidden></span>
@@ -873,7 +987,7 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
 <h2 id="guideTitle">Controls and audio</h2>
-<p id="info">Pick a timeline marker to see a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× to change speed. The title link replays the battle. Pause to share a link or save a PNG.</p>
+<p id="info">Pick a timeline marker for a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× for speed and Loop (A / B, Shift+L) to repeat. Pause to share or save PNG.</p>
 <p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
 <div id="pausedInfo" hidden>
   <table id="remaining">
@@ -889,5 +1003,5 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=dbe02d275365"></script>
+<script type="module" src="./armada.js?v=c7c95f7eb5c3"></script>
 </body></html>

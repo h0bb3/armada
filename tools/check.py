@@ -1936,6 +1936,264 @@ def check_log(browser,url,errors):
             assert not bad,(width,height,'follow',radar_on,bad)
         p.close()
 
+def check_loop(browser,url,errors):
+    """A–B timeline loop: shortcuts, one-click ±4s, wrap with speed/modes/audio, URL sharing, battle switch and layout."""
+    # 1. Desktop: shortcuts (A, B, Shift+L vs L, WASD in free flight), URL sharing, help docs and layout.
+    ctx=browser.new_context(viewport={'width':1440,'height':900},locale='en-GB',
+                            permissions=['clipboard-read','clipboard-write'])
+    p=ctx.new_page()
+    inspect(p,url+'?test&bench&seed=arcturus&t=40.0',errors)
+    assert p.locator('#loop').is_visible() and p.locator('#loop').get_attribute('aria-pressed')=='false'
+    assert p.locator('#loopEdit').is_hidden() and p.locator('#loopTrack').is_hidden()
+    footer0=p.locator('footer').bounding_box()
+    # Pressing A in Director mode marks pending start A without switching to free flight.
+    p.keyboard.press('a')
+    assert stats(p)['mode']!='free'
+    assert p.evaluate('armada.ui.loop')=={'a':40,'b':None,'active':False}
+    assert p.locator('#loopBar').evaluate('e=>e.classList.contains("pending")')
+    assert p.locator('#loopEdit').is_visible() and p.locator('#loopTrack').is_visible()
+    assert p.locator('#loopTrack .markA').is_visible() and p.locator('#loopTrack .markB').is_hidden()
+    assert p.locator('#loopTrack .loopSpan').is_hidden()
+    assert p.locator('footer').bounding_box()==footer0
+    # Scrub to 46.5 and press B -> active [40, 46.5].
+    p.evaluate('armada.frame(46.5)')
+    p.keyboard.press('b')
+    assert p.evaluate('armada.ui.loop')=={'a':40,'b':46.5,'active':True}
+    assert p.locator('#loop').get_attribute('aria-pressed')=='true'
+    assert p.locator('#loopTrack .loopSpan').is_visible() and p.locator('#loopTrack .markB').is_visible()
+    assert p.locator('footer').bounding_box()==footer0
+    # Plain L opens Combat log without disturbing the loop; Shift+L clears the loop without closing Combat log.
+    p.keyboard.press('l')
+    assert p.locator('#combatLog').is_visible() and p.evaluate('armada.ui.loop.active')
+    p.keyboard.press('Shift+L')
+    assert p.locator('#combatLog').is_visible() and not p.evaluate('armada.ui.loop.active')
+    assert p.locator('#loopTrack').is_hidden() and p.locator('#loopEdit').is_hidden()
+    p.keyboard.press('l')
+    assert p.locator('#combatLog').is_hidden()
+    # One-click Loop from off proposes ±4s around current t (40 -> [36, 44]).
+    p.evaluate('armada.frame(40)')
+    p.locator('#loop').click()
+    assert p.evaluate('armada.ui.loop')=={'a':36,'b':44,'active':True}
+    assert p.locator('#loop .loopRange').text_content()=='0:36–0:44'
+    # Clicking × with mouse must not leave focus on #loop (Space must resume playback, not re-enable loop).
+    p.locator('#loopClear').click()
+    assert not p.evaluate('armada.ui.loop.active')
+    assert p.evaluate('document.activeElement!==document.querySelector("#loop")')
+    p.keyboard.press('Space')
+    p.evaluate('armada.frame(40)')
+    assert not stats(p)['paused'] and not p.evaluate('armada.ui.loop.active')
+    p.keyboard.press('Space')
+    p.evaluate('armada.frame(40)')
+    assert stats(p)['paused']
+    # Re-enable loop [36, 44] via one-click Loop.
+    p.locator('#loop').click()
+    assert p.evaluate('armada.ui.loop')=={'a':36,'b':44,'active':True}
+    # Copy link to this moment includes &a=36&b=44; title link stays plain ?seed=arcturus.
+    p.evaluate('armada.frame(38.2)')
+    p.locator('#shareTime').click()
+    p.locator('#toast.show').filter(has_text='0:38.2').wait_for()
+    moment_loop=p.evaluate('navigator.clipboard.readText()')
+    assert moment_loop==url+'?seed=arcturus&t=38.2&a=36&b=44', moment_loop
+    p.locator('#share').click()
+    assert p.evaluate('navigator.clipboard.readText()')==url+'?seed=arcturus'
+    # Pressing A past B starts a fresh pending A rather than flipping old B into A.
+    p.evaluate('armada.frame(60)')
+    p.keyboard.press('a')
+    assert p.evaluate('armada.ui.loop')=={'a':60,'b':None,'active':False}
+    # Setting B earlier than A normalizes cleanly (scrub to 52, click B -> [52, 60]).
+    p.evaluate('armada.frame(52)')
+    p.locator('#loopB').click()
+    assert p.evaluate('armada.ui.loop')=={'a':52,'b':60,'active':True}
+    # Help dialog documents A–B loop shortcuts.
+    p.keyboard.press('?')
+    row=p.locator('#shortcuts>div').filter(has_text='A–B loop').inner_text()
+    assert 'A' in row and 'B' in row and 'Shift+L' in row, row
+    p.keyboard.press('Escape')
+    # Free flight: A still strafes left (WASD intact), while Shift+L and B still work.
+    p.locator('#loopClear').click()
+    assert not p.evaluate('armada.ui.loop.active')
+    p.keyboard.press('c')
+    p.evaluate('armada.frame(32)')
+    assert stats(p)['mode']=='free'
+    p.keyboard.press('a')
+    assert p.evaluate('armada.ui.loop')=={'a':None,'b':None,'active':False}
+    p.keyboard.press('b')
+    assert p.evaluate('armada.ui.loop')=={'a':24,'b':32,'active':True}
+    p.keyboard.press('Shift+L')
+    assert not p.evaluate('armada.ui.loop.active')
+    p.keyboard.press('c')
+    # Open the shared paused moment+loop link in a fresh tab (no test hooks).
+    tab=ctx.new_page()
+    watch(tab,errors)
+    tab.goto(moment_loop,timeout=90000)
+    tab.locator('#splash').wait_for(state='hidden')
+    assert tab.locator('#pause').get_attribute('aria-label')=='Play'
+    assert tab.locator('#clock').text_content()=='0:38.2'
+    assert tab.locator('#loop').get_attribute('aria-pressed')=='true'
+    assert tab.locator('#loop .loopRange').text_content()=='0:36–0:44'
+    assert tab.locator('#loopTrack .loopSpan').is_visible()
+    tab.close()
+    p.close()
+
+    # 2. Real playback wrap: ?seed=arcturus&a=36&b=37.4 opens playing from 36, wraps seamlessly across 1×/2×/0.5×,
+    #    works with Follow ship (including a ship arriving inside the loop!), scrubbing outside clears loop, and Next battle clears URL.
+    p=ctx.new_page()
+    inspect(p,url+'?bench&seed=arcturus&a=36&b=37.4',errors)
+    assert not stats(p)['paused'] and 36<=stats(p)['t']<37.6, stats(p)
+    assert p.evaluate('armada.ui.loop')=={'a':36,'b':37.4,'active':True}
+    # Enable sound and verify clean wraps at 2× speed with zero audio/console errors.
+    p.locator('#sound').click()
+    p.wait_for_function('armada.stats.audio==="running"')
+    p.locator('#speed').click()
+    assert p.locator('#speed').text_content()=='2×'
+    wraps=p.evaluate("""()=>new Promise(resolve=>{
+      let prev=armada.stats.t,count=0,maxT=prev,minT=prev;
+      const start=performance.now();
+      (function tick(){
+        const cur=armada.stats.t;
+        if(cur<prev-.4)count++;
+        maxT=Math.max(maxT,cur);minT=Math.min(minT,cur);
+        prev=cur;
+        if(count>=2||performance.now()-start>6000)resolve({count,minT,maxT,audio:armada.stats.audio});
+        else requestAnimationFrame(tick);
+      })();
+    })""")
+    assert wraps['count']>=2 and wraps['minT']>=35.9 and wraps['maxT']<=37.5 and wraps['audio']=='running', wraps
+    # Follow a ship alive through [36, 37.4] and confirm wrap keeps following it in slow motion (0.5×) and 2×.
+    p.locator('#speed').click()
+    assert p.locator('#speed').text_content()=='0.5×'
+    p.locator('#ships').click()
+    p.locator('#shipList .fleets li:not(.lost) button').first.click()
+    p.locator('#followCard').wait_for(state='visible')
+    ship_id=p.evaluate('armada.ui.pilot.ship?.id')
+    assert ship_id is not None and p.evaluate('armada.ui.loop.active')
+    p.locator('#speed').click();p.locator('#speed').click()
+    assert p.locator('#speed').text_content()=='2×'
+    p.wait_for_timeout(1200)
+    assert p.evaluate('armada.ui.pilot.ship?.id')==ship_id and 36<=stats(p)['t']<37.5
+    p.locator('#sound').click()
+    # Scrubbing outside [a, b) during playback clears the loop cleanly instead of snapping back.
+    bar=p.locator('#seek')
+    box=bar.bounding_box()
+    dest=box['x']+4+(box['width']-8)*.55
+    p.mouse.move(dest,box['y']+box['height']/2);p.mouse.down();p.mouse.up()
+    p.wait_for_function('!armada.ui.loop.active && armada.stats.t>60')
+    # Followed ship whose arrival falls inside [a, b) stays followed across the loop wrap.
+    p.goto(url+'?bench&seed=arcturus&t=10',timeout=90000)
+    p.wait_for_function('window.armada?.stats.mode!==undefined')
+    arr_id=p.evaluate("""()=>{
+      const u=armada.world.ships.find(s=>s.arrive>20&&s.arrive<30&&s.die>40);
+      return u?{id:u.id,arrive:u.arrive}:null;
+    }""")
+    assert arr_id
+    p.evaluate('t=>{const s=document.querySelector("#seek");s.value=t;s.dispatchEvent(new Event("input"));}',round(arr_id['arrive']+.4,1))
+    p.evaluate("""id=>{
+      const u=armada.world.ships.find(s=>s.id===id);
+      armada.ui.pilot.focus(u,true);
+    }""",arr_id['id'])
+    p.locator('#followCard').wait_for(state='visible')
+    p.keyboard.press('Shift+L')
+    p.evaluate('t=>{const s=document.querySelector("#seek");s.value=t;s.dispatchEvent(new Event("input"));}',round(arr_id['arrive']+.6,1))
+    p.keyboard.press('b')
+    # Loop is [arrive-3.6, arrive+0.6] at 2× speed -> wraps below u.arrive within ~0.5s.
+    p.locator('#speed').click()
+    p.keyboard.press('Space')
+    p.wait_for_function('a=>armada.stats.t<a',arg=arr_id['arrive']-1,timeout=6000)
+    assert p.evaluate('armada.ui.pilot.ship?.id')==arr_id['id'] and p.locator('#followCard').is_visible()
+    p.keyboard.press('Space')
+    # Jumping to a timeline marker outside loop clears the loop; Next battle clears loop & URL.
+    p.locator('#markers button').last.click()
+    p.wait_for_function('!armada.ui.loop.active && armada.stats.t>50')
+    p.locator('#loop').click()
+    assert p.evaluate('armada.ui.loop.active')
+    p.locator('#next').click()
+    p.wait_for_function('armada.stats.seed!=="arcturus"')
+    assert not p.evaluate('armada.ui.loop.active')
+    assert p.evaluate('!new URL(location.href).searchParams.has("a") && !new URL(location.href).searchParams.has("b")')
+    p.close()
+    ctx.close()
+
+    # 3. Multi-viewport collision, footer stability, fleet-count clearance & touch target checks
+    #    including long system/fleet names (5-0d38 Andromeda Expanse, 5-03fa Andromeda Terminus) and tenths >1:40.
+    for width,height,touch,seed,at in [
+        (1440,900,False,'5-03fa',107.3),(1024,768,False,'5-03fa',107.3),(820,1180,True,'5-0d38',107.3),
+        (768,1024,True,'5-0d38',107.3),(700,900,False,'5-0d38',107.3),(660,900,False,'5-0d38',107.3),
+        (390,844,True,'5-0d38',107.3),(360,740,True,'5-0d38',107.3),(320,568,True,'5-0d38',107.3),
+        (844,390,True,'5-0d38',107.3),(740,360,True,'5-0d38',107.3),(667,375,True,'5-0d38',107.3),(568,320,True,'5-0d38',107.3)
+    ]:
+        p=browser.new_page(viewport={'width':width,'height':height},has_touch=touch,is_mobile=width<700,locale='en-GB')
+        inspect(p,f'{url}?test&seed={seed}&t={at}',errors)
+        press=lambda loc:loc.tap() if touch else loc.click()
+        foot0=p.locator('footer').bounding_box()
+        modes0=p.locator('#modes').bounding_box()
+        press(p.locator('#loop'))
+        assert p.evaluate('armada.ui.loop.active')
+        # Toast must stay clear of #loopEdit both when active and when pending A.
+        toast_hit=p.evaluate("""()=>{
+          const b=e=>e.getBoundingClientRect(),t=b(document.querySelector('#toast.show')),le=b(document.querySelector('#loopEdit'));
+          return t.width&&t.height&&le.width&&le.height&&t.left<le.right-1&&t.right>le.left+1&&t.top<le.bottom-1&&t.bottom>le.top+1;
+        }""")
+        assert not toast_hit,(width,height,seed,'toast+loopEdit(active)')
+        if width in (1440,390,844,320):
+            p.screenshot(path=f'review/loop-{width}.png')
+        # Also verify pending A toast (e.g. pressing A past B) clears #loopEdit.
+        p.evaluate('armada.frame(115)')
+        press(p.locator('#loopA'))
+        toast_hit_a=p.evaluate("""()=>{
+          const b=e=>e.getBoundingClientRect(),t=b(document.querySelector('#toast.show')),le=b(document.querySelector('#loopEdit'));
+          return t.width&&t.height&&le.width&&le.height&&t.left<le.right-1&&t.right>le.left+1&&t.top<le.bottom-1&&t.bottom>le.top+1;
+        }""")
+        assert not toast_hit_a,(width,height,seed,'toast+loopEdit(pending)')
+        if width in (320,568):
+            p.screenshot(path=f'review/loop-toast-{width}.png')
+        p.evaluate('t=>armada.frame(t)',at)
+        press(p.locator('#loopB'))
+        assert p.evaluate('armada.ui.loop.active')
+        # Footer and #modes must never jump when activating Loop.
+        foot1=p.locator('footer').bounding_box()
+        modes1=p.locator('#modes').bounding_box()
+        assert abs(foot1['height']-foot0['height'])<=2,(width,height,seed,foot0,foot1)
+        assert abs(modes1['x']-modes0['x'])<=2 and abs(modes1['y']-modes0['y'])<=2,(width,height,seed,modes0,modes1)
+        # Open Radar + Combat Log to verify zero overlap anywhere with active Loop bar & floating edit capsule.
+        press(p.locator('#radar'))
+        press(p.locator('#log'))
+        bad=p.evaluate("""()=>{
+          const box=e=>e.getBoundingClientRect(),bad=[];
+          const lb=box(document.querySelector('#loop')),le=box(document.querySelector('#loopEdit'));
+          if(!lb.width||!lb.height||!le.width||!le.height)return ['missing'];
+          if(document.documentElement.scrollWidth>innerWidth)bad.push('overflow');
+          for(const [name,r] of [['loop',lb],['edit',le]]){
+            if(r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1)bad.push(name+':bounds');
+            for(const sel of ['#one','#two','#sector','#modes','.scrub','#tactical','#combatLog','#followCard','#stick','.rise']){
+              const e=document.querySelector(sel);
+              if(!e||e.hidden)continue;
+              const a=box(e);
+              if(a.width&&a.height&&a.left<r.right-1&&a.right>r.left+1&&a.top<r.bottom-1&&a.bottom>r.top+1)
+                bad.push(name+'+'+sel);
+            }
+          }
+          for(const id of ['loopA','loopB','loopClear']){
+            const b=box(document.getElementById(id));
+            if(b.width<24||b.height<24)bad.push(id+':small:'+Math.round(b.width)+'x'+Math.round(b.height));
+          }
+          const track=box(document.querySelector('#loopTrack .loopSpan'));
+          if(!track.width||!track.height)bad.push('span');
+          return bad;
+        }""")
+        assert not bad,(width,height,seed,bad)
+        # Hover/focus a marker and verify #eventLabel never overlaps #loop or #loopEdit.
+        p.locator('#markers button').first.focus()
+        lbl_hit=p.evaluate("""()=>{
+          const b=e=>e.getBoundingClientRect(),l=b(document.querySelector('#eventLabel'));
+          for(const s of ['#loop','#loopEdit']){
+            const r=b(document.querySelector(s));
+            if(l.width&&l.height&&r.width&&r.height&&l.left<r.right-1&&l.right>r.left+1&&l.top<r.bottom-1&&l.bottom>r.top+1)return s;
+          }
+          return '';
+        }""")
+        assert not lbl_hit,(width,height,seed,'eventLabel+'+lbl_hit)
+        p.close()
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
@@ -1944,7 +2202,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_follow_card,check_radar,check_log,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_follow_card,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

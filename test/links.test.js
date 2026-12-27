@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {battleLink,leftAt,readSeed,readTime,shotName} from '../src/links.js';
+import {battleLink,leftAt,readLoop,readSeed,readTime,shotName} from '../src/links.js';
 import {stylePair,timeEnd} from '../src/world.js';
 import {careful} from '../src/traffic.js';
 import {crumbles} from '../src/debris.js';
@@ -86,4 +86,21 @@ test('a saved PNG filename keeps the seed and paused tenth safe across platforms
   assert.equal(shotName('6-0014',151.11,151.12),'armada-6-0014-151.1s.png');
   assert.equal(shotName('3-A + Ö&?#%/🪐',41.5,172),'armada-3-A-41.5s.png');
   assert.equal(shotName('///',7,172),'armada-battle-7.0s.png');
+});
+
+test('a shared moment link includes an active A–B loop and omits incomplete or cleared loops',()=>{
+  const base='https://h0bb3.github.io/armada/?seed=arcturus&a=10&b=20&test#help';
+  const withLoop=new URL(battleLink(base,'arcturus',38.24,151.1,{a:36,b:44}));
+  assert.deepEqual([...withLoop.searchParams],[['seed','arcturus'],['t','38.2'],['a','36'],['b','44']]);
+  assert.deepEqual(readLoop(withLoop.searchParams,151.1),{a:36,b:44});
+
+  const tenths=new URL(battleLink(base,'arcturus',38.2,151.1,{a:36.4,b:44.2}));
+  assert.deepEqual([...tenths.searchParams],[['seed','arcturus'],['t','38.2'],['a','36.4'],['b','44.2']]);
+  assert.deepEqual(readLoop(tenths.searchParams,151.1),{a:36.4,b:44.2});
+
+  const pending=new URL(battleLink(base,'arcturus',38.2,151.1,{a:36,b:null}));
+  assert.deepEqual([...pending.searchParams],[['seed','arcturus'],['t','38.2']]);
+
+  const plain=new URL(battleLink(base,'arcturus'));
+  assert.deepEqual([...plain.searchParams],[['seed','arcturus']]);
 });

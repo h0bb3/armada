@@ -39,6 +39,15 @@
     <div class="title"><h1 id="sector"></h1><button id="share" data-icon="link" aria-label="Copy battle link"></button></div>
     <div class="names"><span id="one"></span><i></i><span id="two"></span></div>
   </div>
+  <div id="loopBar" role="group" aria-label="A–B loop">
+    <button id="loop" class="pill" data-icon="loop" aria-pressed="false" aria-keyshortcuts="Shift+L"><span class="loopText">Loop</span><span class="loopRange" aria-hidden="true"></span></button>
+    <div id="loopEdit" class="loopEdit" hidden>
+      <span class="loopReadout" aria-hidden="true"></span>
+      <button id="loopA" type="button" class="loopBtn" aria-label="Set loop start A" aria-keyshortcuts="A">A</button>
+      <button id="loopB" type="button" class="loopBtn" aria-label="Set loop end B" aria-keyshortcuts="B">B</button>
+      <button id="loopClear" type="button" class="loopBtn" data-icon="close" aria-label="Clear loop"></button>
+    </div>
+  </div>
   <div id="modes">
     <div class="switch">
       <button id="director" data-icon="camera" aria-pressed="true"><span>Director</span></button>
@@ -50,6 +59,11 @@
   <div class="scrub">
     <button id="pause" data-icon="pause" aria-label="Pause"></button>
     <div class="timeline">
+      <div id="loopTrack" aria-hidden="true" hidden>
+        <i class="loopSpan"></i>
+        <b class="loopMark markA"><span>A</span></b>
+        <b class="loopMark markB"><span>B</span></b>
+      </div>
       <input id="seek" type="range" min="0" max="172" step="0.1" value="0" aria-label="Battle time">
       <div id="markers" role="group" aria-label="Battle events"></div>
       <span id="eventLabel" aria-hidden="true" hidden></span>
@@ -179,7 +193,7 @@
 <dialog id="guide" aria-labelledby="guideTitle">
 <button id="close" aria-label="Close" data-icon="close"></button>
 <h2 id="guideTitle">Controls and audio</h2>
-<p id="info">Pick a timeline marker to see a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× to change speed. The title link replays the battle. Pause to share a link or save a PNG.</p>
+<p id="info">Pick a timeline marker for a <i class="hit"></i> system hit, <i class="well"></i> black hole or <i class="loss"></i> ship loss. Use 1× for speed and Loop (A / B, Shift+L) to repeat. Pause to share or save PNG.</p>
 <p id="hitHint" hidden>Pause in Director mode, then reopen this guide to jump to the <strong>next hit</strong> on a ship’s systems.</p>
 <div id="pausedInfo" hidden>
   <table id="remaining">

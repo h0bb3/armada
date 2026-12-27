@@ -10,6 +10,8 @@ A self-playing, real-time fleet battle in WebGL 2. Two carriers and 48 escorts e
 
 Tap **1×** beside the clock to speed up to **2×**. Tap again for **0.5×** and once more to return to normal. You can change speed while paused or playing, in Director or Free flight. The next battle keeps your choice. Shared links open at normal speed.
 
+Choose **Loop** (or press **Shift+L**) to repeat an **A–B** highlight around the current moment (`±4 s`), or press **A** (in Director or Follow) and **B** to mark custom endpoints on the timeline. Use the **A**, **B** and **×** buttons beside the badge to fine-tune or clear the loop on touch or desktop. Looping works with **0.5× / 1× / 2×**, Director, Free flight and Follow ship, and active loops travel with **Copy link to this moment** (`?seed=arcturus&a=36&b=44` starts playing from `a`).
+
 The timeline marks system hits with blue diamonds, black holes with violet rings and ship losses with amber triangles. A ring below the line marks a ship lost to a core collapse. Hover or tab to a marker to see its time and name. Click, tap or press Enter to jump there in Director mode. Selecting a loss keeps the camera on that ship as it breaks apart. A playing battle keeps running, and a paused one stays paused.
 
 With a marker in focus, use the left and right arrows to browse events, Enter to jump and Space to play or pause. Drag along the line to scrub freely and return to the usual camera sequence.

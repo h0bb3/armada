@@ -1,5 +1,6 @@
 import {clamp,vec,finale,smoothstep} from './world.js';
 import {battleLink,linkTenths,shotName} from './links.js';
+import {clampLoop,normalizeLoop,quantizeLoop,suggestLoop,DEFAULT_LOOP_SPAN,MIN_LOOP_SPAN} from './loop.js';
 import {battleMarkers,placeMarkers,zones} from './timeline.js';
 import {insignia} from './insignia.js';
 import {roster,shipLabel,followCard} from './roster.js';
@@ -28,6 +29,7 @@ const paths={
   hit:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01',
   link:'M10 13.8a4.8 4.8 0 0 0 6.7 0l3.5-3.5a4.6 4.6 0 0 0-6.5-6.5l-2 2 M14 10.2a4.8 4.8 0 0 0-6.7 0l-3.5 3.5a4.6 4.6 0 0 0 6.5 6.5l2-2',
   photo:'M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  loop:'M17 2l4 4-4 4 M3 11v-1a4 4 0 0 1 4-4h14 M7 22l-4-4 4-4 M21 13v1a4 4 0 0 1-4 4H3',
   pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7'
 };
 function icon(id,name,label){
@@ -41,8 +43,11 @@ function icon(id,name,label){
 }
 const minutes=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const clockText=tenths=>minutes(Math.floor(tenths/10))+'.'+tenths%10;
+const loopClock=sec=>{const tenths=Math.round(sec*10);return tenths%10?clockText(tenths):minutes(tenths/10);};
 export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack,seek,toggle,capture}){
   const guide=$('guide'),nextHit=$('nextHit'),hitHint=$('hitHint'),hits=$('hits'),shareTime=$('shareTime'),savePng=$('savePng'),slider=$('seek'),play=$('pause');
+  const loopBar=$('loopBar'),loopBtn=$('loop'),loopRangeEl=loopBtn.querySelector('.loopRange'),loopEdit=$('loopEdit'),loopReadout=loopEdit.querySelector('.loopReadout'),loopABtn=$('loopA'),loopBBtn=$('loopB'),loopClearBtn=$('loopClear');
+  const loopTrack=$('loopTrack'),loopSpan=loopTrack.querySelector('.loopSpan'),markA=loopTrack.querySelector('.markA'),markB=loopTrack.querySelector('.markB');
   const ships=$('roster'),formatTime=time=>clockText(linkTenths(time,w.end));
   const list=roster(ships,follow,formatTime,{pick,step});
   const map=radar($('tactical'),u=>{if(!scrub&&!xr.session)follow(u);});
@@ -70,6 +75,97 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   let scrub=false,before=false,timer,showEnd=false;
   let marks=[],selected,startedFrom,returnFocus;
   let radarOn=false,logOn=false;
+  let loopA=null,loopB=null;
+  const activeLoop=()=>loopA!==null&&loopB!==null?{a:loopA,b:loopB}:null;
+  function syncLoop(){
+    const hasA=loopA!==null,hasB=loopB!==null,active=hasA&&hasB;
+    loopBar.classList.toggle('active',active);
+    loopBar.classList.toggle('pending',hasA&&!hasB);
+    loopEdit.hidden=!hasA&&!hasB;
+    const text=active?loopClock(loopA)+'–'+loopClock(loopB):hasA?'A '+loopClock(loopA)+'…':'';
+    const label=active?`Loop ${formatTime(loopA)} to ${formatTime(loopB)} (click or Shift+L to clear)`:
+      hasA?`Loop start ${formatTime(loopA)}, set B to finish`:'Loop highlight (Shift+L)';
+    loopRangeEl.textContent=text;
+    loopReadout.textContent=text;
+    loopBtn.setAttribute('aria-pressed',String(active));
+    loopBtn.setAttribute('aria-label',label);
+    loopBtn.title=label;
+    loopABtn.setAttribute('aria-pressed',String(hasA&&!hasB));
+    const aLabel='Set loop start A'+(hasA?' ('+formatTime(loopA)+')':'');
+    const bLabel='Set loop end B'+(hasB?' ('+formatTime(loopB)+')':'');
+    loopABtn.setAttribute('aria-label',aLabel);loopABtn.title=aLabel;
+    loopBBtn.setAttribute('aria-label',bLabel);loopBBtn.title=bLabel;
+    loopTrack.hidden=!w||(!hasA&&!hasB);
+    if(!loopTrack.hidden){
+      const aPct=100*loopA/w.end;
+      markA.hidden=false;markA.style.left=aPct+'%';
+      markA.classList.toggle('flip',aPct<5);
+      if(hasB){
+        const bPct=100*loopB/w.end;
+        markB.hidden=false;markB.style.left=bPct+'%';
+        markB.classList.toggle('flip',bPct>95);
+        loopSpan.hidden=false;loopSpan.style.left=aPct+'%';loopSpan.style.width=(bPct-aPct)+'%';
+      }else{
+        markB.hidden=true;loopSpan.hidden=true;
+      }
+    }
+  }
+  function clearLoop(announce=false,fromKey=false){
+    if(loopA===null&&loopB===null)return false;
+    const hadFocus=loopEdit.contains(document.activeElement);
+    loopA=loopB=null;
+    syncLoop();
+    if(fromKey&&hadFocus)loopBtn.focus();
+    else if(hadFocus)document.activeElement.blur();
+    if(announce)toast('Loop off',1400);
+    return true;
+  }
+  function setLoopRange(range,announce=false){
+    const valid=range?clampLoop(range,w.end):null;
+    if(!valid){clearLoop(false);return;}
+    loopA=valid.a;loopB=valid.b;
+    syncLoop();
+    if(announce)toast('Loop '+loopClock(loopA)+'–'+loopClock(loopB),1800);
+  }
+  function markLoopA(announce=true){
+    if(!w||xr.session)return;
+    wake();
+    const q=quantizeLoop(t,w.end);
+    if(loopB!==null&&q<=loopB-MIN_LOOP_SPAN+1e-9){
+      setLoopRange(normalizeLoop(q,loopB,w.end),announce);
+    }else{
+      loopA=q;loopB=null;
+      syncLoop();
+      if(announce)toast('Loop start A · '+formatTime(loopA)+(touch?' · Tap B for end':' · Press B for end'),2200);
+    }
+  }
+  function markLoopB(announce=true){
+    if(!w||xr.session)return;
+    wake();
+    if(loopA!==null){
+      const q=quantizeLoop(t,w.end);
+      if(loopB===null&&Math.abs(q-loopA)<MIN_LOOP_SPAN-1e-9){
+        setLoopRange(normalizeLoop(loopA,Math.min(w.end,loopA+DEFAULT_LOOP_SPAN),w.end),announce);
+      }else{
+        setLoopRange(normalizeLoop(loopA,t,w.end),announce);
+      }
+    }else{
+      const b=quantizeLoop(t,w.end);
+      const range=b>=MIN_LOOP_SPAN?normalizeLoop(Math.max(0,b-DEFAULT_LOOP_SPAN),b,w.end):suggestLoop(t,w.end,DEFAULT_LOOP_SPAN);
+      setLoopRange(range,announce);
+    }
+  }
+  function toggleLoop(announce=true,fromKey=false){
+    if(!w||xr.session)return;
+    wake();
+    if(loopA!==null&&loopB!==null)clearLoop(announce,fromKey);
+    else if(loopA!==null)markLoopB(announce);
+    else setLoopRange(suggestLoop(t,w.end,DEFAULT_LOOP_SPAN),announce);
+  }
+  loopBtn.onclick=e=>toggleLoop(true,!e.detail);
+  loopABtn.onclick=()=>markLoopA(true);
+  loopBBtn.onclick=()=>markLoopB(true);
+  loopClearBtn.onclick=e=>clearLoop(true,!e.detail);
   function syncFollow(){
     const visible=!xr.session&&last!==-Infinity;
     shipCard.update(pilot.ship,t,free&&visible);
@@ -118,14 +214,14 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     ['Boost','Drag past the rim'],
     ['Climb / dive','Right buttons'],
     ['Follow a ship','Double-tap it'],
-    ['Closer / further','Pinch'],['Radar (R)','Tap a ship to follow'],['Combat log (L)','Tap an event to jump or follow']
+    ['Closer / further','Pinch'],['Radar (R)','Tap a ship to follow'],['Combat log (L)','Tap an event to jump or follow'],['A–B loop','Loop · Tap A / B to set range']
   ]:[
     ['Look','Drag, either button'],['Fly','W A S D'],
     ['Down / up','Q / E'],['Boost','Shift'],
     ['Closer / further','Wheel'],['Flying speed','Wheel while dragging'],
     ['Follow a ship','F or double-click'],['Director / free flight','C'],
     ['Return to battle','G'],['Pause','Space'],
-    ['Sound','M'],['Radar','R · Click a ship to follow'],['Combat log','L · Jump to event or follow'],['Next battle','N'],['Previous battle','P'],['Hide controls','H'],
+    ['Sound','M'],['Radar','R · Click a ship to follow'],['Combat log','L · Jump to event or follow'],['A–B loop','A / B · Shift+L to toggle'],['Next battle','N'],['Previous battle','P'],['Hide controls','H'],
     ['Gamepad','Sticks, triggers, A follows, Y switches']
   ];
   for(const [a,b] of shortcuts){
@@ -158,6 +254,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   function jumpTo(mark,keepFocus=false){
     if(scrub||xr.session)return;
     change(false);
+    if(loopA!==null&&loopB!==null&&(mark.time<loopA||mark.time>=loopB))clearLoop(false);
     selected=mark;t=mark.time;
     seek(t);
     $('toast').classList.remove('show');
@@ -210,7 +307,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // Survivors are also listed during the opening and the final jump.
     // Land where the chosen hull is visible and preserve pause/play.
     const at=u.die<=t?Math.max(0,u.die-3):t<u.arrive?u.arrive:t>=u.depart?u.depart-3:t;
-    if(at!==t){t=at;seek(t);}
+    if(at!==t){
+      if(loopA!==null&&loopB!==null&&(at<loopA||at>=loopB))clearLoop(false);
+      t=at;seek(t);
+    }
     pilot.focus(u,true);
     if(focusPlay)play.focus();
     syncFollow();
@@ -221,7 +321,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   function pick(time,mark){
     ships.close();
     if(mark){jumpTo(mark);return;}
-    if(time!==t){selected=null;t=time;seek(t);}
+    if(time!==t){
+      if(loopA!==null&&loopB!==null&&(time<loopA||time>=loopB))clearLoop(false);
+      selected=null;t=time;seek(t);
+    }
     play.focus();
   }
   nextHit.onclick=()=>{
@@ -243,9 +346,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   document.addEventListener('fullscreenchange',()=>icon('full',document.fullscreenElement?'reduce':'full',
     document.fullscreenElement?'Exit fullscreen':'Fullscreen'));
   async function copyLink(time){
-    const url=battleLink(location.href,w.seed,time,w.end);
+    const range=time==null?null:activeLoop();
+    const url=battleLink(location.href,w.seed,time,w.end,range);
     const clock=$('clock').textContent;
-    const message=time==null?'Battle link copied':'Link to '+clock+' copied';
+    const message=time==null?'Battle link copied':
+      range?`Link to ${clock} (loop ${loopClock(range.a)}–${loopClock(range.b)}) copied`:'Link to '+clock+' copied';
     try{await navigator.clipboard.writeText(url);toast(message);}
     catch{window.prompt('Copy this link',url);}
   }
@@ -297,7 +402,12 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   function startScrub(){labelMarker(null);scrub=true;before=paused;toggle(true);}
   slider.onpointerdown=startScrub;
   slider.oninput=()=>{labelMarker(null);selected=null;t=slider.valueAsNumber;fill(t);seek(t);};
-  const endScrub=()=>{if(scrub){scrub=false;toggle(before);}};
+  const endScrub=()=>{
+    if(!scrub)return;
+    scrub=false;
+    if(!before&&loopA!==null&&loopB!==null&&(t<loopA||t>=loopB))clearLoop(true,false);
+    toggle(before);
+  };
   window.addEventListener('pointerup',endScrub);window.addEventListener('pointercancel',endScrub);
   const markers=$('markers'),label=$('eventLabel');
   const playsFrom=button=>button===play||markers.contains(button);
@@ -308,12 +418,17 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(!button)return;
     label.textContent=button.getAttribute('aria-label');
     const rail=slider.getBoundingClientRect(),width=label.offsetWidth;
-    const title=$('location').getBoundingClientRect(),modes=$('modes').getBoundingClientRect();
+    const title=$('location').getBoundingClientRect(),modes=$('modes').getBoundingClientRect(),loopBox=loopBar.getBoundingClientRect();
+    const editBox=!loopEdit.hidden?loopEdit.getBoundingClientRect():null;
+    const sameRow=loopBox.width&&Math.abs(loopBox.bottom-modes.bottom)<24;
+    const floatingEdit=editBox&&editBox.width&&editBox.bottom<modes.top+2;
+    const rightEdge=sameRow?Math.min(modes.left,loopBox.left):modes.left;
+    const topEdge=Math.min(title.top,loopBox.width?loopBox.top:title.top,floatingEdit?editBox.top:title.top);
     const x=rail.left+button.offsetLeft+button.offsetWidth/2-width/2;
     // Fit between the two panels, or above them on a narrow screen.
-    const room=modes.left-title.right>=width+24;
-    label.style.left=(room?clamp(x,title.right+12,modes.left-width-12):clamp(x,12,innerWidth-width-12))-rail.left+'px';
-    label.style.bottom=room?'':rail.bottom-title.top+10+'px';
+    const room=!floatingEdit&&rightEdge-title.right>=width+24;
+    label.style.left=(room?clamp(x,title.right+12,rightEdge-width-12):clamp(x,12,innerWidth-width-12))-rail.left+'px';
+    label.style.bottom=room?'':rail.bottom-topEdge+10+'px';
   }
   function layoutMarkers(){
     const places=placeMarkers(marks,w.end,markers.getBoundingClientRect().width);
@@ -323,6 +438,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       b.style.setProperty('--shift',x-left-size/2+'px');
       b.style.setProperty('--tilt',Math.atan((at-x)/10)*(marks[i].loss?-1:1)+'rad');
     }
+    if(w)syncLoop();
     if(!label.hidden)labelMarker(markers.querySelector(':focus-visible,:hover'));
   }
   new ResizeObserver(layoutMarkers).observe(markers);
@@ -434,7 +550,13 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(e.code==='Space')e.preventDefault();
     if(!e.repeat){
       if(e.code==='KeyR'){toggleRadar();return;}
-      if(e.code==='KeyL'){toggleLog();return;}
+      if(e.code==='KeyL'){
+        if(e.shiftKey)toggleLoop(true,true);
+        else toggleLog();
+        return;
+      }
+      if(e.code==='KeyA'&&(!free||pilot.ship)&&!e.shiftKey){markLoopA(true);return;}
+      if(e.code==='KeyB'&&!e.shiftKey){markLoopB(true);return;}
       wake();
       if(e.code==='KeyC')change(!free);
       if(e.code==='KeyG')regroup();
@@ -445,6 +567,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       if(e.code==='Escape'){if(pilot.ship){pilot.leave();syncFollow();}else change(false);}
       if(e.key==='?'){explain();return;}
     }
+    if(e.code==='KeyA'&&(!free||pilot.ship)&&!e.shiftKey)return;
     pilot.key(e);
   });
   window.addEventListener('keyup',pilot.up);
@@ -475,7 +598,8 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     pilot.time(t);if(!inDialog())pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
     if(battles.open)return false;
-    pilot.fly(dt,scrub);
+    const holdFollow=scrub||(loopA!==null&&loopB!==null&&pilot.ship&&t>=loopA&&t<pilot.ship.arrive&&pilot.ship.arrive<loopB);
+    pilot.fly(dt,holdFollow);
     if(pilot.ship){home.hidden=true;return false;}
     bearing.copy(center).sub(eye.position).applyQuaternion(homeRotation.copy(eye.quaternion).invert());
     home.hidden=eye.position.length()<405&&(eye.position.length()<155||bearing.z<-.21*bearing.length());
@@ -636,16 +760,19 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       }
     }
   }
-  function battle(world,at=null,past=false){
+  function battle(world,at=null,past=false,initialLoop=null){
     if(!past&&document.activeElement===previous)$('next').focus();
     previous.hidden=!past;
     // What it says about a paused battle is about the one that is gone.
     if(!$('pausedInfo').hidden)guide.close();
     if(ships.open)ships.close();
     picker.visit(world.seed);
-    w=world;t=at??0;slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
+    w=world;
+    const validLoop=initialLoop?clampLoop(initialLoop,w.end):null;
+    loopA=validLoop?validLoop.a:null;loopB=validLoop?validLoop.b:null;
+    t=at??(validLoop?validLoop.a:0);slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');
     $('duration').textContent=minutes(Math.floor(w.end));
-    listMarkers();
+    listMarkers();syncLoop();
     // A shared tenth can be just before the jump that produced it. Remember
     // only that destination, leaving playback and manual seeks at full precision.
     const sameMoment=m=>linkTenths(m.time,w.end)/10===at;
@@ -670,5 +797,5 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     wake();updateTime();
     icon('pause',paused?'play':'pause',paused?'Play':'Pause');
   }
-  return {battle,track,pause,update,pilot,voyage:xr,get radar(){return map.frame;},get log(){return feed.state;},get speed(){return speed;},get loss(){return selected?.loss;}};
+  return {battle,track,pause,update,pilot,voyage:xr,get radar(){return map.frame;},get log(){return feed.state;},get loop(){return {a:loopA,b:loopB,active:loopA!==null&&loopB!==null};},get scrubbing(){return scrub;},get speed(){return speed;},get loss(){return selected?.loss;}};
 }

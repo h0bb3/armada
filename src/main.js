@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {makeWorld,stepWorld,nextSeed,smoothstep,clamp} from './world.js';
 import {createSky,noiseMap} from './sky.js';
-import {readSeed,readTime,leftAt,keepMoment,keptMoment} from './links.js';
+import {readSeed,readTime,readLoop,leftAt,keepMoment,keptMoment} from './links.js';
+import {clampLoop,formatLoopSec,stepLoop} from './loop.js';
 import {metalAtlas} from './armour.js';
 import {plating,mirror} from './realism.js';
 import {viewBounds} from './instances.js';
@@ -96,7 +97,7 @@ async function start(){
     plan=planAhead(seed);
   }
   function back(){if(place){backing=true;history.back();}}
-  function next(seed=plan?.seed??nextSeed(real),at=null,returning=false){
+  function next(seed=plan?.seed??nextSeed(real),at=null,returning=false,loopRange=null){
     const data=plan?.seed===seed?plan.data:null;
     plan?.cancel?.();
     plan=null;
@@ -113,17 +114,34 @@ async function start(){
     const url=new URL(location.href);
     if(w&&!returning){
       url.searchParams.set('seed',w.seed);url.searchParams.set('t',leftAt(t,w.end));
+      url.searchParams.delete('a');url.searchParams.delete('b');
       history.replaceState({place},'',url);
       keepMoment(place,w.seed,leftAt(t,w.end));
     }
     url.searchParams.set('seed',seed);
     if(at===null)url.searchParams.delete('t');
     else url.searchParams.set('t',at);
+    if(loopRange){
+      url.searchParams.set('a',formatLoopSec(loopRange.a));
+      url.searchParams.set('b',formatLoopSec(loopRange.b));
+    }else{
+      url.searchParams.delete('a');url.searchParams.delete('b');
+    }
     if(w&&!returning)history.pushState({place:++place},'',url);
     else history.replaceState({place},'',url);
     sky?.dispose();ships?.dispose();fx?.dispose();
     mark?.('dispose');
     w=data?unpack(data):makeWorld(seed);mark?.('world');
+    const activeLoop=clampLoop(loopRange,w.end);
+    if(loopRange&&(!activeLoop||activeLoop.a!==loopRange.a||activeLoop.b!==loopRange.b)){
+      if(activeLoop){
+        url.searchParams.set('a',formatLoopSec(activeLoop.a));
+        url.searchParams.set('b',formatLoopSec(activeLoop.b));
+      }else{
+        url.searchParams.delete('a');url.searchParams.delete('b');
+      }
+      history.replaceState({place},'',url);
+    }
     sky=createSky(scene,renderer,w,noise,small,real?mirror:null);mark?.('sky');
     ships=armada(scene,w,renderer,noise,atlas,bounds,plates);mark?.('ships');
     fx=effects(scene,w,noise,small,bounds,real);mark?.('effects');
@@ -131,9 +149,10 @@ async function start(){
     prepareFire(w,0);mark?.('fire');
     dir=director(w);t=0;mark?.('director');
     audio.battle(w);mark?.('audio');
-    ui.battle(w,at,place>0);
+    ui.battle(w,at,place>0,activeLoop);
     // A link past the end opens on the last view before the fade.
     if(at!==null)seek(at<w.end?at:w.end-2.2);
+    else if(activeLoop)seek(activeLoop.a);
     prev=0;warmup=4;timing=frames=0;toggle(at!==null);
     mark?.('ui');
   }
@@ -163,14 +182,23 @@ async function start(){
     const dt=Math.min(.25,elapsed);
     adapt(elapsed);
     const old=t,speed=ui.speed;
+    let wrapped=false;
     if(!paused){
       if(resumeUntil>now&&audio.status()==='suspended')prev=0;
-      else {resumeUntil=0;t+=dt*speed*dir.speed(t);}
+      else {
+        resumeUntil=0;
+        const nextT=t+dt*speed*dir.speed(t);
+        if(!xr){
+          const stepped=stepLoop(nextT,ui.loop,ui.scrubbing);
+          t=stepped.t;wrapped=stepped.wrapped;
+        }else t=nextT;
+      }
     }
+    if(wrapped)audio.seek(t);
     if(t>=w.end)next();
     // Let the finale play out while a worker plans the next encounter.
-    // Don't start speculative work on a paused link or a jump to the end.
-    if(!manual&&!paused&&!plan&&t>=w.end-12&&t<w.end-4)prepare(nextSeed(real));
+    // Don't start speculative work on a paused link, active loop or jump to the end.
+    if(!manual&&!paused&&!plan&&!ui.loop.active&&t>=w.end-12&&t<w.end-4)prepare(nextSeed(real));
     stepWorld(w,t);
     prepareFire(w,t);
     mode=pin&&!xr?(pin(eye,t,w),'pin'):ui.track(dt,xr,t)?dir.update(eye,t,ui.loss):xr?'xr':'free';
@@ -185,7 +213,7 @@ async function start(){
     const viewer=xr?listener:eye;
     const flashes=fx.update(t,viewer,fullHeight,low,xr);
     ships.update(t,xr,flashes,viewer,fullHeight,low);
-    if(!paused)audio.update(old,t,viewer,dt,mode,low,speed);
+    if(!paused)audio.update(wrapped?t:old,t,viewer,dt,mode,low,speed);
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }
@@ -220,13 +248,13 @@ async function start(){
     const params=new URLSearchParams(location.search),seed=readSeed(params);
     keepMoment(place,w.seed,leftAt(t,w.end));
     place=state.place;
-    next(seed,keptMoment(place,seed)??readTime(params),true);
+    next(seed,keptMoment(place,seed)??readTime(params),true,readLoop(params));
   });
   document.addEventListener('visibilitychange',()=>{prev=0;audio.pause(document.hidden||paused);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('Graphics context lost. Reconnecting…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   renderer.xr.addEventListener('sessionend',resize);
-  resize();next(readSeed(query)||nextSeed(real),readTime(query));
+  resize();next(readSeed(query)||nextSeed(real),readTime(query),false,readLoop(query));
   if(manual||bench){
     window.armada={stats,metrics,gpu,
       frame(time){if(!manual)return;seek(time);prev=0;draw(performance.now());},

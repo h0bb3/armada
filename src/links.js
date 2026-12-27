@@ -1,4 +1,7 @@
 import {timeEnd} from './world.js';
+import {clampLoop,formatLoopSec,readLoop} from './loop.js';
+
+export {readLoop};
 
 // URLSearchParams replaces unpaired surrogates. Keep the 64 UTF-16 unit
 // limit, but never start a world with a seed its own link cannot represent.
@@ -31,12 +34,17 @@ export function keptMoment(place,seed){
   try{return readTime(new URLSearchParams({t:sessionStorage.getItem(momentKey(place,seed))}));}catch{return null;}
 }
 
-export function battleLink(href,seed,time,end){
+export function battleLink(href,seed,time,end,loop){
   const url=new URL(href),look=url.searchParams.get('look');
   url.search='';url.hash='';
   url.searchParams.set('seed',seed);
   if(time!=null)url.searchParams.set('t',(linkTenths(time,end)/10).toFixed(1));
   else if(look==='classic')url.searchParams.set('look',look);
+  const range=loop&&loop.a!=null&&loop.b!=null?clampLoop(loop,end??timeEnd):null;
+  if(range){
+    url.searchParams.set('a',formatLoopSec(range.a));
+    url.searchParams.set('b',formatLoopSec(range.b));
+  }
   return url.href;
 }
 
