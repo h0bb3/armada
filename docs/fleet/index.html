@@ -266,11 +266,12 @@ footer{display:flex;gap:9px}#go{flex:1}
 .aboard .r2,.with .r2{border-color:#a689f5;color:#dccfff}.aboard .r3,.with .r3{border-color:var(--gold);color:var(--gold)}
 .card .new.lent{background:#a9b6d2;color:#0b1530}.card .pinned{position:absolute;left:4px;top:30px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#2b1a02;font-size:14px}
 #hand .card.can{border-color:#fff!important;box-shadow:0 0 0 2px #86c6f4}
-.withs{position:relative;display:block;height:48px;padding:2px 4px 0;background:#101b38}.with{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}.with:nth-last-child(n+3),.with:nth-last-child(n+3)~.with{font-size:11px;line-height:15px;gap:3px}.with:nth-last-child(n+3) s,.with:nth-last-child(n+3)~.with s{width:14px;height:14px;font-size:10px}
-.card.big:has(.withs){height:264px}.card.big:has(.withs) .pic{bottom:155px}
+.withs{position:relative;display:block;height:62px;padding:2px 4px 0;background:#101b38}.with{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:22px;white-space:nowrap;overflow:hidden}.with s{width:19px;height:19px;font-size:13px;flex:none}.with:nth-last-child(n+3),.with:nth-last-child(n+3)~.with{font-size:11px;line-height:15px;gap:3px}.with:nth-last-child(n+3) s,.with:nth-last-child(n+3)~.with s{width:14px;height:14px;font-size:10px}
+.card.big:has(.withs){height:278px}.card.big:has(.withs) .pic{bottom:169px}.withs small{display:block;padding-left:3px;font-size:11.5px;line-height:14px;color:var(--soft)}
+.gifts .later{margin:3px 0 0!important;font-size:14px;color:var(--soft)}
 .with:only-child{margin-top:0}
 .other{display:flex;flex-wrap:wrap;justify-content:center;gap:0 9px;grid-column:1}
-#fleet .pass{display:inline-flex;align-items:center;gap:8px;min-height:46px;margin:12px 0 0;padding:0 17px;border-radius:14px;background:#24365f;font-size:16px;font-weight:700}.pass b{display:flex;align-items:center;gap:3px;color:var(--gold)}#fleet .other .redraw{margin:12px 0 0}
+#fleet .pass{display:inline-flex;align-items:center;gap:8px;min-height:46px;margin:12px 0 0;padding:0 17px;border-radius:14px;background:#24365f;font-size:16px;font-weight:700}#fleet .pass{flex-direction:column;justify-content:center;gap:0!important;line-height:1.2}.pass span{display:flex;align-items:center;gap:8px}.pass small{display:block;margin:0;font-size:12px;line-height:15px;font-weight:400;color:#c3d0ea}.pass span,.pass b{line-height:20px}.pass b{display:flex;align-items:center;gap:3px;color:var(--gold)}#fleet .other .redraw{margin:12px 0 0}
 /* The whole deck, a new draw and the ships that fell. */
 #sheet.pack{z-index:31;pointer-events:auto;background:#020617a6}
 .pack .panel{display:flex;flex-direction:column;max-width:560px;max-height:calc(100% - max(24px,env(safe-area-inset-top)));padding:0 0 calc(12px + env(safe-area-inset-bottom));overflow:hidden;background:#0d1935}
@@ -280,7 +281,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 .pack h3{display:flex;align-items:baseline;gap:8px;margin:15px 0 0;font-size:16px;color:#dbe6fb}.pack h3 b{color:var(--me)}.pack .pages p{margin:2px 0 0;font-size:14px;color:var(--soft)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin-top:8px}.tiles .card{width:100%;touch-action:pan-y!important}.tiles .name{font-size:12px;letter-spacing:-.1px;padding-inline:5px}#yard:not([hidden])~#result.losses{background:#02050fd9}@media(max-height:660px) and (orientation:portrait){.gifts .ahead{margin-top:10px;padding-top:8px}#fleet .gifts .ahead button{min-height:82px}.gifts .panel{padding-block:6px!important}}
 #fleet .deals small .i{width:1em;height:1em;color:var(--gold)}.losses .next .i{color:inherit}.losses .panel{max-width:460px;display:flex;flex-direction:column;overflow:hidden!important}.losses .panel>*{flex:none}.losses .fallen{flex:0 1 auto!important;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}#result.losses .ends{position:static}.where-on{font-size:12px;line-height:14px;min-height:14px;color:#a9b6d2;max-width:96px}
-@media(orientation:landscape) and (max-height:500px){.losses .panel{max-width:760px}.losses .fallen{grid-template-columns:1fr 1fr}.losses .panel>p{margin:2px 0!important}.gifts .ahead{grid-area:1/2/3/3!important;align-self:start;margin-top:14px!important}.gifts .other{grid-area:2/2/4/3;align-self:end;padding-left:14px}#fleet .gifts .other button{margin-top:6px;min-height:44px}.card.big:has(.withs){height:246px}.card.big:has(.withs) .pic{bottom:155px}}
+@media(orientation:landscape) and (max-height:500px){.losses .panel{max-width:760px}.losses .fallen{grid-template-columns:1fr 1fr}.losses .panel>p{margin:2px 0!important}.gifts .ahead{grid-area:1/2/3/3!important;align-self:start;margin-top:14px!important}.gifts .other{grid-area:2/2/4/3;align-self:end;padding-left:14px}#fleet .gifts .other button{margin-top:6px;min-height:44px}.card.big:has(.withs){height:252px}.card.big:has(.withs) .pic{bottom:169px}}
 @media(max-width:400px){#fleet .other button{font-size:14.5px;padding:0 11px;gap:6px}.other .redraw em{display:none}}.losses .gain{margin:8px 0}
 .fallen{display:grid;gap:8px;text-align:left}.fallen>div{display:grid;grid-template-columns:96px 1fr;grid-template-rows:1fr 1fr;gap:6px 10px;padding:8px;border-radius:14px;background:#13234a}.fallen .card{grid-row:1/3;display:flex}
 #fleet .fallen button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;font-weight:700;font-size:16px;background:#24365f}.fallen button b{display:flex;align-items:center;gap:3px}#fleet .fallen .rebuild{background:#1f7a52}#fleet .fallen .rebuild.poor{background:#2a3553;color:#a9b6d2}
@@ -729,10 +730,19 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .shuffling small{animation:in .3s .45s backwards;position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));text-align:center;color:#a9b6d2;font-size:14px}.shuffling.lands small{opacity:0}
 .flyer{position:absolute;left:0;top:0;width:88px;height:122px;transform-style:preserve-3d;will-change:transform}.flyer>*{position:absolute!important;inset:0;width:100%!important;height:100%!important;backface-visibility:hidden;-webkit-backface-visibility:hidden}.flyer .name{font-size:12px!important;letter-spacing:-.2px;padding-inline:6px!important}
 .flyer .back{transform:rotateY(180deg);border-radius:11px;background:var(--back) center/100% 100%;box-shadow:0 0 0 1px #050a1c,0 2px 7px #0009}
+/* Where the prizes are short of room the picture of the ship gives way. */
+@media(max-height:760px) and (orientation:portrait){.gifts .card.big:has(.withs){height:254px}.gifts .panel:has(.pass) .cmdline{display:none}.gifts .later{margin-top:8px!important}.gifts .ahead{margin-top:12px;padding-top:8px}}
+@media(max-height:660px) and (orientation:portrait){.gifts .card.big:has(.withs){height:240px}#fleet .gifts .census{margin-top:6px}#fleet .gifts .other button{margin-top:7px}}
+@media(max-width:380px){.gifts .later{font-size:12.5px}.gifts .with{font-size:11.5px;gap:3px;letter-spacing:-.1px}}
+@media(orientation:landscape) and (max-height:500px){.gifts .card.big:has(.withs){height:244px}.gifts .card.big:has(.withs) .text{height:49px}.gifts .card.big:has(.withs) .pic{bottom:151px}.gifts .later{grid-column:1}}
+@media(orientation:landscape) and (max-height:380px){.gifts .card.big:has(.withs){height:232px}.gifts .later{margin-top:1px!important}}
+@media(orientation:landscape) and (max-height:340px){.gifts .card.big:has(.withs){height:214px}.gifts .later{margin-top:1px!important}}
+@media(orientation:landscape) and (max-height:380px) and (max-width:700px){.gifts .ahead{padding-left:11px}.gifts .later{font-size:12px}#fleet .gifts .redraw em{display:none}}
+@media(orientation:landscape) and (max-height:330px){.gifts .card.big:has(.withs){height:202px}#fleet .gifts .census{margin-top:3px}#fleet .gifts .ahead button{flex-basis:38px}.gifts .card.big:has(.withs) .text{height:57px;font-size:11px;letter-spacing:-.1px}.gifts .card.big:has(.withs) .pic{bottom:159px}.gifts .card.big .name{font-size:13.5px}#fleet .gifts .other button{font-size:14px;padding-inline:10px;white-space:nowrap}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=f824567d76"></script>
+<script type="module" src="./fleet.js?v=455dcfb5f1"></script>
 </body>
 </html>

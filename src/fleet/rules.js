@@ -364,6 +364,10 @@ export function offer(g,kind,n,level,rng=Math.random,lucky=0){
   }
   return {kind,level,mods};
 }
+// Every third win brings a module to pick as well, and so do elites and bosses.
+// How many wins it is until the next one that does by itself.
+const extra=n=>n%3===1;
+export function moduleIn(g){let k=0;while(!extra((g.run?.wins??0)+k))k++;return k+1;}
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const kinds=n===0&&!not?['cruiser','destroyer','bombers']:
@@ -373,7 +377,7 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   // What is common comes better equipped.
   const ships=kinds.map(k=>offer(g,k,n,level,rng,(cards[k].rarity===1?.25:0)+(elite||boss?.2:0)));
   if(n===0&&!not){ships[0].mods=['armour'];ships[1].mods=['rail'];ships[2].mods=[];}
-  if(!(boss||elite||n%3===1))return {level,at,kind,won,picks:[ships]};
+  if(!(boss||elite||extra(n)))return {level,at,kind,won,picks:[ships]};
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing'),rare=n>=4;
   const modules=n===1?['shield','ion','torpedo']:
     boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]]:[])],3,rng):

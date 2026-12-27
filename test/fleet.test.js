@@ -77,6 +77,12 @@ test('a battle offers three different ships, and now and then a module as well',
   const g=player(5);g.gifts=R.rewards(g,4);const had=g.scrap,n=g.cards.length;assert.ok(R.pass(g)>0);assert.ok(g.scrap>had);assert.equal(g.cards.length,n,'to take none is a choice');
   assert.ok(foes.every(f=>f.fights.length===4&&f.elites.length===2&&f.boss));
 });
+test('the wait for the next module pick is what the rewards say',()=>{
+  // As game.js counts: the wins include the one that is just being paid for.
+  for(let wins=1;wins<12;wins++){const g=R.fresh();g.run.wins=wins;const k=R.moduleIn(g);
+    for(let i=1;i<=k;i++)assert.equal(R.rewards(g,9,{kind:'fight',won:wins+i-1}).picks.length,i===k?2:1,`${wins} wins, ${i} of ${k}`);
+    for(const kind of ['elite','boss'])assert.equal(R.rewards(g,9,{kind,won:wins}).picks.length,2);}
+});
 test('a broken save is mended',()=>{
   const g=player(5);sound(g);
   const ship=()=>g.hand.filter(id=>cards[R.card(g,id).kind].type==='ship');while(ship().length<2)R.deal(g);

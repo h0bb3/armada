@@ -25,7 +25,7 @@ export const cards={
     text:'{n}% more hull.',
     gives:'More hull',tip:'Gives most on a big ship in the front.'},
   engines:{type:'module',on:'any',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
-    text:'Dodges {n}% of shots. On the flagship, a black hole takes {n}% less too. Arcs and drones still hit.',
+    text:'Dodges {n}% of shots, not arcs or drones. Flagship: {n}% off black holes.',
     gives:'Dodge',tip:'Good on the ship that takes the hits. Bring it to the flagship when they have a black hole.'},
   loader:{type:'module',on:'any',name:'Autoloader',rarity:2,tag:'+{n}% fire rate',n:40,
     text:'Every weapon on the ship fires {n}% faster.',
