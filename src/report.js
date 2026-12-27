@@ -1,15 +1,15 @@
 import {clamp} from './world.js';
-import {placeMarkers} from './timeline.js';
-import {activeAt,battleStats} from './stats.js';
+import {placeMarkers,zones} from './timeline.js';
+import {activeAt,battleRecords,battleStats,battleSummary,honours,lossCauses,shipLabel,tally} from './stats.js';
 import {emblem,insignia} from './insignia.js';
 
 const left=26,right=22,top=24,below=36;
 
 // The Battle stats tab: how many are left through the whole battle, and the
 // same numbers per class. A chosen moment goes back through `jump`.
-export function report(panel,format,{pick,step}){
+export function report(panel,format,{pick,step,follow,link}){
   const chart=panel.querySelector('.chart'),keys=panel.querySelector('.keys'),at=panel.querySelector('.at');
-  const table=panel.querySelector('table'),metrics=[...panel.querySelectorAll('[data-metric]')];
+  const table=panel.querySelector('#classes'),metrics=[...panel.querySelectorAll('[data-metric]')];
   let data,metric='ships',t=0,hover=null,plot,places=[],active=[],drawn='';
   const x=time=>left+4+(plot.w-8)*time/data.end;
   const y=n=>top+plot.h*(1-n/plot.max);
@@ -84,12 +84,77 @@ export function report(panel,format,{pick,step}){
     totals.innerHTML=[['Systems lost','systems'],['Black holes nearby','wells'],['Result','won']].map(([name,key])=>
       `<tr><th scope="row">${name}</th>`+data.fleets.map(f=>
         `<td colspan="2">${key==='won'?(f.won?'Victorious':'Defeated'):f[key]}</td>`).join('')+'</tr>').join('');
+    weapons.tHead.innerHTML=head.innerHTML.replaceAll('Active','Ships').replaceAll('Lost by end','Systems');
+    // The rows of the whole battle, so that none appear during playback.
+    weapons.tBodies[0].innerHTML=lossCauses(records,data.fleets.map(f=>f.f)).filter(c=>c.fleets.some(f=>f.ships||f.systems))
+      .map(c=>`<tr data-cause="${c.key}"><th scope="row">${c.name}</th>${'<td></td>'.repeat(4)}</tr>`).join('');
     const cells=[...classes.querySelectorAll('.active')];
     active=cells.map((cell,i)=>({cell,row:data.fleets[i%2].classes[i>>1]}));
   }
   function count(){
     for(const {cell,row} of active)write(cell,activeAt(row,t)+' / '+row.total);
   }
+  // Top ships and what took the losses, up to now or in the whole battle.
+  const board=panel.querySelector('.honours'),podium=board.querySelector('ol'),weapons=board.querySelector('table');
+  const scopes=[...board.querySelectorAll('[data-scope]')],copy=board.querySelector('#copySummary');
+  const receipt=board.querySelector('.copied'),plain=board.querySelector('textarea');
+  let w,marks,records=[],scope='end',ranked='',rows=[],timer;
+  const until=time=>{let n=records.findIndex(r=>r.time>time);return n<0?records.length:n;};
+  const feat=r=>r.kind==='system'?zones[r.event.system].replace(' generator','s'):shipLabel(r.target);
+  function podiumRow({ship,best,...score},limit){
+    const li=document.createElement('li'),name=ship.f.name+' '+shipLabel(ship),lost=ship.die<=limit;
+    const state=lost?'Lost '+format(ship.die):scope==='end'?'Survived':'Active';
+    // The timeline's own jump when it marks this moment, else watch the target.
+    const mark=marks.find(m=>best.kind==='loss'?m.loss===best.target:best.kind==='system'&&m.hit===best.event);
+    const at=mark?.time??best.time-1;
+    const deed={loss:'Sank ',system:'Knocked out ',hit:'Hit '}[best.kind]+
+      (best.kind==='system'?feat(best)+' on '+shipLabel(best.target):feat(best));
+    li.style.setProperty('--f',ship.f.light);
+    li.classList.toggle('lost',lost);
+    li.innerHTML='<button class="who">'+emblem(ship.f)+'<span>'+name+'</span><small>'+tally(score)+
+      '<span class="status">'+state+'</span></small></button>'+
+      '<button class="deed"><time>'+format(at)+'</time><small>'+{loss:'Sank ',system:'',hit:'Hit '}[best.kind]+feat(best)+(best.kind==='system'?' out':'')+'</small></button>';
+    const [who,jump]=li.children;
+    who.setAttribute('aria-label',[(ship.die<=t?'Replay ':'Follow ')+name,tally(score),state].join(' · '));
+    who.onclick=()=>follow(ship);
+    jump.title=deed;jump.setAttribute('aria-label',format(at)+' · '+deed);
+    jump.onclick=()=>pick(at,mark,best.target);
+    return li;
+  }
+  function rank(){
+    const limit=scope==='end'?data.end:t,n=until(limit),key=[scope,n,until(t)].join();
+    if(key===ranked)return;
+    ranked=key;
+    const seen=records.slice(0,n),top=honours(seen).slice(0,5);
+    // An event can reorder the list under the keyboard. Stay on the ship.
+    const at=rows.findIndex(r=>r.li.contains(document.activeElement));
+    const held=at<0?null:{ship:rows[at].ship,button:[...rows[at].li.children].indexOf(document.activeElement)};
+    rows=top.map(row=>({ship:row.ship,li:podiumRow(row,limit)}));
+    podium.replaceChildren(...rows.map(r=>r.li));
+    if(held)(rows.find(r=>r.ship===held.ship)??rows[Math.min(at,rows.length-1)])?.li.children[held.button].focus();
+    board.querySelector('.none').hidden=!!top.length;
+    const cells=lossCauses(seen,data.fleets.map(f=>f.f));
+    for(const tr of weapons.tBodies[0].rows)
+      cells.find(c=>c.key===tr.dataset.cause).fleets.flatMap(f=>[f.ships,f.systems]).forEach((v,i)=>write(tr.cells[i+1],String(v)));
+  }
+  function setScope(name){
+    scope=name;
+    for(const b of scopes)b.setAttribute('aria-pressed',String(b.dataset.scope===name));
+    rank();
+  }
+  for(const b of scopes)b.onclick=()=>setScope(b.dataset.scope);
+  function told(text){
+    clearTimeout(timer);
+    write(copy.firstElementChild,text?'Copied':'Copy summary');write(receipt,text);
+  }
+  copy.onclick=async()=>{
+    const text=battleSummary(w,records,link());
+    try{
+      await navigator.clipboard.writeText(text);
+      plain.hidden=true;told('Battle summary copied');timer=setTimeout(()=>told(''),2000);
+    }catch{plain.value=text;plain.hidden=false;plain.focus();plain.select();}
+  };
+
   function choose(name){
     metric=name;
     for(const b of metrics)b.setAttribute('aria-pressed',String(b.dataset.metric===name));
@@ -140,15 +205,18 @@ export function report(panel,format,{pick,step}){
   };
   new ResizeObserver(draw).observe(chart);
   return {
-    open(w,time,marks){
+    open(world,time,list){
+      w=world;marks=list;records=battleRecords(w);
       data=battleStats(w,marks);t=time;hover=null;held=null;
       chart.setAttribute('aria-valuemax',data.end);
       fill();count();choose('ships');
+      ranked='';plain.hidden=true;told('');setScope('end');
     },
     update(time){
       if(!data)return;
-      t=time;count();show();
+      t=time;count();show();rank();
     },
-    clear(){data=plot=null;hover=null;held=null;active=[];chart.replaceChildren();}
+    clear(){data=plot=null;hover=null;held=null;active=[];chart.replaceChildren();
+      w=marks=null;records=[];rows=[];podium.replaceChildren();}
   };
 }

@@ -788,7 +788,7 @@ def check_ships(browser,url,errors):
         p.evaluate("armada.next('kepler')")
         assert dialog.is_hidden() and p.evaluate('!armada.ui.pilot.ship')
         press(ships)
-        assert p.locator('#roster li').count()==p.evaluate('armada.world.ships.length')
+        assert p.locator('#shipList li').count()==p.evaluate('armada.world.ships.length')
         p.close()
 
 def check_stats(browser,url,errors):
@@ -823,7 +823,7 @@ def check_stats(browser,url,errors):
         assert chart.bounding_box()['height']>=130
         p.locator('#stats tbody tr').last.scroll_into_view_if_needed()
         assert p.locator('#stats tbody tr').last.is_visible()
-        rows=p.locator('#stats tbody').first.locator('tr').evaluate_all('rs=>rs.map(r=>[...r.cells].map(c=>c.textContent))')
+        rows=p.locator('#classes tbody').first.locator('tr').evaluate_all('rs=>rs.map(r=>[...r.cells].map(c=>c.textContent))')
         expected=p.evaluate("""()=>{
           const {t}=armada.stats,w=armada.world,names=['Flagship','Battleships','Cruisers','Destroyers','Fighter squadrons','Bomber squadrons'];
           return names.map((name,i)=>[name,...w.fleets.flatMap(f=>{
@@ -945,6 +945,78 @@ def check_stats_fit(browser,url,errors):
             if seed=='kepler':p.screenshot(path=f'review/fit-{width}.png')
             p.locator('#closeShips').tap()
     p.close()
+
+honour_views=(('arcturus',1440,900,'sv-SE'),('5-0001',390,844,'en-GB'),('5-0013',844,390,'en-GB'),('vesper',320,568,'sv-SE'))
+def check_honours(browser,url,errors,views=honour_views):
+    """Top ships follow and jump, the scope matches the clock and the summary is copied."""
+    for seed,width,height,locale in views:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+f'?bench&seed={seed}&t=66.3',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        dialog,rows=p.locator('#roster'),p.locator('.honours li')
+        def open_stats():
+            press(p.locator('#ships'));press(p.locator('#statsTab'))
+            rows.first.scroll_into_view_if_needed()
+        def lost(t):
+            return p.evaluate("t=>armada.world.fleets.map(f=>f.ships.filter(u=>u.die<=(t??armada.world.end)).length)",t)
+        def table():
+            return p.locator('#weapons tbody tr').evaluate_all('rs=>rs.map(r=>[...r.cells].slice(1).map(c=>+c.textContent))')
+        open_stats()
+        full=table()
+        assert rows.count()==5 and [sum(r[0] for r in full),sum(r[2] for r in full)]==lost(None)
+        p.screenshot(path=f'review/honours-{width}.png')
+        fits="""()=>[...document.querySelectorAll('#roster,#stats,.honours,.honours *')].filter(e=>e.clientWidth&&!e.matches('.copied')&&e.scrollWidth>e.clientWidth+1).map(e=>(e.id||e.className||e.tagName)+' '+e.scrollWidth+'>'+e.clientWidth)"""
+        assert p.evaluate(fits)==[], (width,p.evaluate(fits))
+        for b in rows.locator('button').all():assert b.bounding_box()['height']>=44
+        press(p.get_by_role('button',name='So far',exact=True))
+        now=table()
+        assert len(now)==len(full) and [sum(r[0] for r in now),sum(r[2] for r in now)]==lost(66.3)
+        p.locator('#weapons').scroll_into_view_if_needed()
+        p.screenshot(path=f'review/honours-now-{width}.png')
+        press(p.get_by_role('button',name='Full battle',exact=True))
+        # The exact text on the clipboard, with a link that opens this battle.
+        p.evaluate("""()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>{window.copied=s;}}})}""")
+        copy=p.locator('#copySummary')
+        press(copy)
+        p.wait_for_function("document.querySelector('#copySummary').textContent==='Copied'")
+        text=p.evaluate('copied').split('\n')
+        assert text[0].startswith('Armada · ') and 'victorious' in text[1] and text[-1].endswith('/?seed='+seed) and len(text)==8, text
+        p.wait_for_function("document.querySelector('#copySummary').textContent==='Copy summary'")
+        p.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('blocked')}}")
+        press(copy)
+        assert dialog.locator('textarea').input_value().split('\n')==text
+        # Every time leads to a second before the deed, with its target in view.
+        for i in range(5):
+            deed=rows.nth(i).locator('.deed')
+            label=deed.get_attribute('aria-label')
+            press(deed)
+            p.wait_for_function('l=>!document.querySelector("#roster").open&&l.startsWith(document.querySelector("#clock").textContent)',arg=label)
+            assert stats(p)['paused'] and p.locator('#pause').evaluate('b=>document.activeElement===b')
+            if stats(p)['mode']=='free':
+                assert p.evaluate("""l=>{const a=armada,u=a.ui.pilot.ship,v=u.pos.clone().project(a.eye);
+                  return Math.abs(v.x)<.5&&Math.abs(v.y)<.5&&v.z<1&&(l.endsWith('Flagship')?u.rank===4:u.rank<4)}""",label), (seed,label)
+            open_stats()
+        name=rows.first.locator('.who span').first.text_content()
+        press(rows.first.locator('.who'))
+        p.wait_for_function('n=>armada.ui.pilot.ship&&n.startsWith(armada.ui.pilot.ship.f.name)',arg=name)
+        assert dialog.is_hidden() and name in p.locator('#toast').text_content().replace(' · ',' ',1)
+        # The list keeps up with playback without taking the keyboard away.
+        press(p.locator('#director'))
+        p.locator('#seek').evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}",0)
+        open_empty=lambda:(press(p.locator('#ships')),press(p.locator('#statsTab')),press(p.get_by_role('button',name='So far',exact=True)))
+        open_empty()
+        assert rows.count()==0 and p.locator('.honours .none').is_visible()
+        p.keyboard.press('Escape')
+        p.locator('#seek').evaluate("(s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))}",60)
+        press(p.locator('#pause'));open_empty()
+        rows.first.locator('.who').focus()
+        before=p.evaluate("document.querySelector('.honours ol').textContent")
+        p.wait_for_function("b=>document.querySelector('.honours ol').textContent!==b",arg=before,timeout=20000)
+        assert p.evaluate("document.activeElement.matches('.honours .who')")
+        p.evaluate("armada.next('kepler')")
+        assert dialog.is_hidden()
+        p.close()
 
 def check_next_hit(browser,url,errors):
     for width,height,locale in [(390,844,'sv-SE'),(1440,900,'en-GB')]:
@@ -2202,7 +2274,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_follow_card,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_follow_card,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

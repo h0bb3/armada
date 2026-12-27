@@ -2,16 +2,11 @@ import {classes} from './world.js';
 import {zones} from './timeline.js';
 import {insignia} from './insignia.js';
 import {report} from './report.js';
+import {shipLabel} from './stats.js';
 import {shieldState} from './shields.js';
 import {integrity} from './tactics.js';
 
-// Ships have no personal names. Keep the same number within the class
-// throughout a battle, including ships that have already been lost.
-export function shipLabel(u){
-  if(u.rank===4)return 'Flagship';
-  const n=u.f.ships.filter(s=>s.rank===u.rank).indexOf(u)+1;
-  return classes[u.rank]+' '+String(n).padStart(2,'0');
-}
+export {shipLabel};
 
 export const fleetShips=f=>[...f.ships].sort((a,b)=>b.rank-a.rank);
 
@@ -99,8 +94,8 @@ export function followCard(el,{step,director,format}){
   return {update};
 }
 
-export function roster(dialog,follow,format,moment){
-  const tabs=[...dialog.querySelectorAll('[role=tab]')],stats=report(dialog.querySelector('#stats'),format,moment);
+export function roster(dialog,follow,format,moves){
+  const tabs=[...dialog.querySelectorAll('[role=tab]')],stats=report(dialog.querySelector('#stats'),format,{...moves,follow});
   const clock=dialog.querySelector('time'),switcher=dialog.querySelector('.fleetSwitch'),panels=dialog.querySelector('.fleets');
   let fleets=[];
   // The dialog takes its name from the chosen tab.

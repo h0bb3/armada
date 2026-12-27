@@ -49,7 +49,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const loopBar=$('loopBar'),loopBtn=$('loop'),loopRangeEl=loopBtn.querySelector('.loopRange'),loopEdit=$('loopEdit'),loopReadout=loopEdit.querySelector('.loopReadout'),loopABtn=$('loopA'),loopBBtn=$('loopB'),loopClearBtn=$('loopClear');
   const loopTrack=$('loopTrack'),loopSpan=loopTrack.querySelector('.loopSpan'),markA=loopTrack.querySelector('.markA'),markB=loopTrack.querySelector('.markB');
   const ships=$('roster'),formatTime=time=>clockText(linkTenths(time,w.end));
-  const list=roster(ships,follow,formatTime,{pick,step});
+  const list=roster(ships,follow,formatTime,{pick,step,link:()=>battleLink(location.href,w.seed)});
   const map=radar($('tactical'),u=>{if(!scrub&&!xr.session)follow(u);});
   const feed=combatLog($('combatLog'),{
     jump:(m,keep)=>jumpTo(m,keep),
@@ -306,7 +306,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     selected=null;
     // Survivors are also listed during the opening and the final jump.
     // Land where the chosen hull is visible and preserve pause/play.
-    const at=u.die<=t?Math.max(0,u.die-3):t<u.arrive?u.arrive:t>=u.depart?u.depart-3:t;
+    watch(u,u.die<=t?Math.max(0,u.die-3):t<u.arrive?u.arrive:t>=u.depart?u.depart-3:t,focusPlay);
+  }
+  function watch(u,at,focusPlay=true){
     if(at!==t){
       if(loopA!==null&&loopB!==null&&(at<loopA||at>=loopB))clearLoop(false);
       t=at;seek(t);
@@ -318,9 +320,12 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   // Battle stats. The arrow keys move through the curve with it open. A
   // click shows the moment, or takes the timeline's own jump to an event.
   function step(time){selected=null;t=time;seek(t);list.update(t,free?pilot.ship:null);}
-  function pick(time,mark){
+  // The director may be elsewhere at a moment without a marker. Then `ship`
+  // is the one to follow through it.
+  function pick(time,mark,ship){
     ships.close();
     if(mark){jumpTo(mark);return;}
+    if(ship){selected=null;watch(ship,time);return;}
     if(time!==t){
       if(loopA!==null&&loopB!==null&&(time<loopA||time>=loopB))clearLoop(false);
       selected=null;t=time;seek(t);

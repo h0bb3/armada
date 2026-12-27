@@ -187,7 +187,22 @@
       <div class="chart" role="slider" tabindex="0" aria-label="Moment in the battle" aria-valuemin="0"></div>
       <div class="chartLegend"><span><i class="well"></i>Black hole</span><span><i class="loss"></i>Flagship lost</span></div>
     </div>
-    <table><thead></thead><tbody></tbody><tbody></tbody></table>
+    <section class="honours" aria-labelledby="honoursTitle">
+      <div class="head">
+        <h3 id="honoursTitle">Top ships</h3>
+        <div class="metric" role="group" aria-label="Count">
+          <button data-scope="now">So far</button><button data-scope="end">Full battle</button>
+        </div>
+      </div>
+      <p>The last heavy hit before a ship is lost gets the credit.</p>
+      <p class="none" hidden>No heavy hits yet.</p>
+      <ol></ol>
+      <table id="weapons"><caption>Losses by weapon</caption><thead></thead><tbody></tbody></table>
+      <button id="copySummary" class="pill"><span>Copy summary</span></button>
+      <span class="copied" role="status"></span>
+      <textarea readonly rows="8" aria-label="Battle summary" hidden></textarea>
+    </section>
+    <table id="classes"><thead></thead><tbody></tbody><tbody></tbody></table>
   </div>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
