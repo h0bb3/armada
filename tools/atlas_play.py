@@ -19,10 +19,12 @@ with sync_playwright() as pw:
         for _ in range(12):
             if p.locator('#map').is_visible() or p.locator('#result.over').is_visible(): return
             if p.locator('#build').is_visible():
-                # A new module goes on the first ship that has room for it.
-                shot('deck'); tap('#build [data-loose]'); p.wait_for_timeout(300)
-                if p.locator('#build .tile.can:not(:has(.full)) .card').count(): tap('#build .tile.can:not(:has(.full)) .card'); p.wait_for_timeout(500)
-                tap('#build .next'); p.wait_for_timeout(700); return
+                # The refit: a loose module goes on the first ship that has room for it, and then the deck is shuffled.
+                shot('deck')
+                if p.locator('#build [data-loose]').count():
+                    tap('#build [data-loose]'); p.wait_for_timeout(300)
+                    if p.locator('#build .tile.can:not(:has(.full)) .card').count(): tap('#build .tile.can:not(:has(.full)) .card'); p.wait_for_timeout(500)
+                p.wait_for_timeout(450); tap('#build .next'); p.wait_for_timeout(1400); return
             if p.locator('#result .three button.card').count(): tap('#result .three button.card'); p.wait_for_timeout(650); continue
             for q in ['#result .all:not(.poor)','#result .rebuild:not(.poor)','#result .leave','#result .shelf button.card','#result .deals button:not([disabled])', '#result .next:not([disabled])']:
                 if p.locator(q).count(): tap(q); break

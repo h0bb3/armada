@@ -486,18 +486,15 @@ const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];return m.aim?.raid?`Raid
 // ---- the pages ------------------------------------------------------------
 // Three pages side by side: the deck is built on the first, the map says where
 // to go, and the hand is played on the last. Before the first battle there is
-// nowhere else to go.
-const pages=()=>g.battle&&!g.over?3:0,names=['Deck','Map','Battle'];
+// nowhere else to go, and while the deck is open that is the only page.
+const pages=()=>g.battle&&!g.over&&!R.open(g)?3:0,names=['Deck','Map','Battle'];
 let at=2;const page=()=>at;
 // Raiders wait for nobody, and so there is no way back to the map.
 const raided=()=>!!g.map?.aim?.raid;
 function drawPages(){
   const el=$('#pages'),n=pages(),on=page();el.hidden=!n;root.classList.toggle('paged',!!n);if(!n)return;
-  if(el.children.length!==n)el.replaceChildren(...names.map((name,p)=>{const b=make(`<button data-p="${p}"><i></i><span>${name}</span><em hidden></em></button>`);b.onclick=()=>turn(p);return b;}));
+  if(el.children.length!==n)el.replaceChildren(...names.map((name,p)=>{const b=make(`<button data-p="${p}"><i></i><span>${name}</span></button>`);b.onclick=()=>turn(p);return b;}));
   [...el.children].forEach((b,p)=>{if(p===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');b.classList.toggle('locked',p===1&&raided());});
-  // Modules that wait for a ship.
-  const wait=R.unfitted(g).length,mark=el.firstChild.lastChild;mark.hidden=!wait;mark.textContent=wait;
-  if(wait)el.firstChild.setAttribute('aria-label',`Deck, ${wait} ${wait>1?'modules':'module'} to fit`);else el.firstChild.removeAttribute('aria-label');
 }
 function turn(to,then){
   turner.finish();
@@ -783,18 +780,17 @@ function drawBuild(){
   if(fitting&&!R.loose(g).includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden)lie=[];
-  $('#pages .hint')?.classList.remove('hint');
-  el.hidden=false;el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   rolls();{const l=el.querySelector('.lying');if(l)l.scrollLeft=x;}
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
-  on('.next',(b,e)=>{if(e.detail)once(e,700,true);turn(raided()?2:1);});
-  on('.menu',()=>{shut();draw();openMenu();});
+  on('.next',(b,e)=>{if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
+  on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
-  on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
+  on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return openModule(c,{back:drawBuild});fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
   for(const b of el.querySelectorAll('[data-loose]'))press(b,()=>openModule(R.card(g,+b.dataset.loose),{back:drawBuild}));
   on('.tile .card',(b,e)=>{
     const id=+b.dataset.id;if(fitting)return fitOn(id,e);
@@ -818,23 +814,45 @@ function rebuiltAt(id){
   const y=tileOf(id).getBoundingClientRect().top;rebuilt();
   $('#build .scroll').scrollTop+=tileOf(id).getBoundingClientRect().top-y;
 }
-// After a battle, when there is a module to put on a ship.
+// After a battle the deck is open, until it is shuffled.
+function overhaul(){g.seen.refit=(g.seen.refit??0)+1;home();openBuild();save();}
+// The cards go together, and a hand of them comes back.
+let dealt=0;
+async function shuffle(){
+  const el=$('#build'),all=[...el.querySelectorAll('.tile .card')].slice(1),mid=el.querySelector('footer .next').getBoundingClientRect();
+  fitting=null;R.deal(g);marks=null;kept();save();sound('place');
+  if(!still){
+    el.inert=true;const view=el.querySelector('.scroll').getBoundingClientRect();
+    all.map(c=>[c,c.getBoundingClientRect()]).filter(([,r])=>r.bottom>view.top&&r.top<view.bottom).forEach(([c,r],i)=>c.animate([{},{transform:`translate(${mid.left+mid.width/2-r.left-r.width/2}px,${mid.top-r.top-r.height/2}px) rotate(${i%2?14:-14}deg) scale(.45)`,opacity:.2}],{duration:300,delay:i*14,easing:'cubic-bezier(.5,0,.8,.4)',fill:'both'}));
+    await wait(420);el.inert=false;
+    // Something else may have happened to the game meanwhile.
+    if(el.hidden||at!==0)return;
+  }
+  dealt=performance.now()+900;sound('fit');home();begins(true);
+}
 function openBuild(){at=0;busy=true;$('#yard').inert=true;$('#coach').hidden=true;drawBuild();drawPages();const s=$('#build .scroll');s.inert=true;setTimeout(()=>{s.inert=false;},400);}
 const seatOf=id=>id?R.seatFor(g,id):g.flag;
 function fitOn(id,e){
   const c=fitting,s=seatOf(id),b=tileOf(id);
   if(!R.carries(g,s,c.kind))return refuse(b,wingOnly(c.kind)?`${cards[c.kind].name}: ${goesOn(c.kind).toLowerCase()}.`:id&&cards[R.card(g,id).kind].type==='wing'?`${cards[c.kind].name} is too big for a wing.`:'No slot for modules there.');
   if(R.free(g,s)<=0)return askSwap(c,id);
-  const had=R.used(g);R.remember(g);g.was.fit=true;marks=null;R.fit(g,c.id,s);fresh.delete(c.id);fitting=null;sound('fit');if(e?.detail)once(e,650,true);rebuiltAt(id);fitted(c,id,had);
+  tried();R.fit(g,c.id,s);fresh.delete(c.id);fitting=null;sound('fit');if(e?.detail)once(e,650,true);rebuiltAt(id);fitted(c,id);
+}
+// The next change of a module can be taken back.
+function tried(){R.remember(g);g.was.fit=true;marks=null;}
+// It comes off its ship and is on its way to another, or stays loose.
+function takeOut(m,id){
+  tried();R.unfit(g,seatOf(id),m.id);fitting=m;closeSheet();sound('place');rebuiltAt(id);
+  $(`#build [data-loose="${m.id}"]`)?.scrollIntoView({block:'nearest',inline:'center'});tileOf(id)?.focus({preventScroll:true});
 }
 // A module is on its ship. What that means, where it is not plain.
-function fitted(c,id,had,and=''){
+function fitted(c,id,and=''){
   const b=tileOf(id);b?.classList.add('fitted');b?.focus({preventScroll:true});
-  const name=cards[c.kind].name,less=had-R.used(g),kind=id?R.card(g,id).kind:'flagship',on=cards[kind];
-  const says={brain:!id?'It saves no command on the flagship':less>0?`${less} command free in this hand`:`The ${on.name.toLowerCase()} costs less command`,
+  const name=cards[c.kind].name,saves=id?R.fullCost(g,{id})-R.costOf(g,R.seatFor(g,id)):0,kind=id?R.card(g,id).kind:'flagship',on=cards[kind];
+  const says={brain:id?`the ${on.name.toLowerCase()} takes ${saves} less command`:'it saves no command on the flagship',
     cloak:on.type==='wing'?'nobody can aim at the wing while it hides':kind==='medic'?'a repair ship that never fires stays hidden':'works best with a slow, heavy weapon',
     decoys:`the first ${amount('decoys',c.level)} shots at it miss`,seekers:`missiles for ${amount('seekers',c.level)}, past shields`,busters:`each bomb tears off ${amount('busters',c.level)}% more hull`}[c.kind];
-  toast(and||(says?`${name}: ${says}.`:`${name} is on the ${on.name.toLowerCase()}, and stays there.`));
+  toast(and||(says?`${name}: ${says}.`:`${name} is on the ${on.name.toLowerCase()}.`));
 }
 // Which module makes room for the new one. Nothing changes until one is chosen.
 function askSwap(c,id){
@@ -843,21 +861,18 @@ function askSwap(c,id){
   const seat=seatOf(id),name=id?cards[R.card(g,id).kind].name.toLowerCase():'flagship',el=$('#sheet');
   el.className='swap';
   el.innerHTML=`<div class="panel" role="dialog" aria-label="Swap a module"><button class="x round" aria-label="Close">${icon('close')}</button>
-    <h2>${cards[c.kind].name}${levelMark(c.level)}</h2><p>The ${name} is full. One of these is scrapped to make room.</p><div class="outs"></div><button class="cancel">Cancel</button></div>`;
+    <h2>${cards[c.kind].name}${levelMark(c.level)}</h2><p>The ${name} is full. Tap the one that makes room.</p><div class="outs"></div><button class="cancel">Cancel</button></div>`;
   // It comes up under the finger that asked for it.
   const ready=performance.now()+400,cancel=()=>{if(performance.now()>ready){closeSheet();tileOf(id)?.focus({preventScroll:true});}};
   el.onclick=e=>{if(e.target===el&&el.className==='swap')cancel();};
   el.querySelector('.x').onclick=el.querySelector('.cancel').onclick=cancel;
   for(const m of seat.modules.map(id=>R.card(g,id))){
-    // What is scrapped does not come back, so it must not leave a hand that may not fight.
-    const n=copy();R.swap(n,id?R.seatFor(n,id):n.flag,m.id,c.id);
-    const much=R.over(n),needs=much>0&&much>R.over(g);
-    const b=make(`<button class="mod r${cards[m.kind].rarity}" ${needs?'disabled':''}><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${needs?`Without it your ships take ${much} command too much.`:fill(cards[m.kind].text,m.kind,m.level)}</span></div><em>${scrap}+${R.partsOf(m)}</em></button>`);
+    const b=make(`<button class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}</span></div></button>`);
     b.onclick=e=>{
       if(performance.now()<ready)return;
-      once(e);const had=R.used(g);
-      fresh.delete(c.id);fitting=null;marks=null;const got=R.swap(g,seat,m.id,c.id);closeSheet();sound('fit');rebuiltAt(id);
-      fitted(c,id,had,`${cards[m.kind].name} scrapped. +${got} scrap.`);
+      // The one that came off goes to the next ship, if there is one for it.
+      once(e);tried();fresh.delete(c.id);R.swap(g,seat,m.id,c.id);fitting=m;closeSheet();sound('fit');rebuiltAt(id);
+      fitted(c,id,`${cards[m.kind].name} is off. Tap a ship for it, or leave it.`);
     };
     press(b,()=>openModule(m,{back:()=>askSwap(c,id)}));el.querySelector('.outs').append(b);
   }
@@ -1142,7 +1157,7 @@ function alone(id){
 // row is where it stands, or hand or deck with the number of the card. back is
 // where it was opened from. Only on the page of the deck can it be changed.
 function openShip(row,i,back){
-  const edit=page()===0;
+  const edit=page()===0&&R.open(g);
   const card=row==='hand'||row==='deck',seat=card?R.seatFor(g,i):seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
   const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=edit&&shipStats(kind,level+1),hull=row==='flag'?R.grown(g).hull:1;
   const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
@@ -1156,19 +1171,14 @@ function openShip(row,i,back){
   const list=el.querySelector('.fitted-list');
   boosts(list,u);
   for(const m of mods){
-    const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${edit?better(m):''}</span></div>${edit?upButton(m.kind,m.level):''}</div>`);
+    const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${edit?better(m):''}</span></div>${edit?`<div class="does2">${upButton(m.kind,m.level)}<button class="unfit" aria-label="Take off the ${cards[m.kind].name.toLowerCase()}">Take off</button></div>`:''}</div>`);
     press(r,()=>openModule(m,{back:here}));
-    if(edit)r.querySelector('.up').onclick=e=>{if(!tooSoon(e))raise(e.currentTarget,m,here);};
+    if(edit){r.querySelector('.up').onclick=e=>{if(!tooSoon(e))raise(e.currentTarget,m,here);};r.querySelector('.unfit').onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);takeOut(m,c?.id??0);};}
     list.append(r);
   }
   const spare=c?.lent?0:R.free(g,seat);
   if(spare)list.append(make(`<p class="spare">${spare} free ${spare>1?'slots':'slot'} for modules</p>`));
   {const up=el.querySelector('.acts .up');if(up)up.onclick=e=>{if(!tooSoon(e))raise(e.currentTarget,c??g.flag,here);};}
-  // Whatever else can be done with it is done where the deck is built.
-  if(!edit&&pages()&&!c?.lent){
-    const id=c?.id??0,b=make(`<button class="toDeck">${icon('loadouts')}Upgrade it in your deck</button>`);list.append(b);
-    b.onclick=e=>{if(e.detail)once(e,700,true);closeSheet();turn(0,()=>{const t=tileOf(id);t?.scrollIntoView({block:'center'});openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});});};
-  }
   if(!c)return;
   if(edit){
     if(R.canPin(g)){
@@ -1188,7 +1198,7 @@ function openShip(row,i,back){
 // Held still, a module opens a card that says what it does and shows it doing
 // it. back is where it was opened from.
 function openModule(card,{foe=false,back,reference=false}={}){
-  const {kind,level=1}=card,mine=!foe&&page()===0&&card.id&&g.cards.includes(card);
+  const {kind,level=1}=card,mine=!foe&&page()===0&&R.open(g)&&card.id&&g.cards.includes(card),idle=mine&&R.loose(g).includes(card);
   const c=cards[kind],el=$('#sheet'),say=text=>foe?text.replace('the enemy flagship','your flagship').replace(/\bYour\b/,'Their'):text;
   // What is saved is a plain number, and only what a player can reach has steps:
   // the enemy's strength lies between them.
@@ -1202,10 +1212,15 @@ function openModule(card,{foe=false,back,reference=false}={}){
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
     ${crown(kind,foe?1:level,foe?'Enemy module':'Module',mine,reference)}
     <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}<p class="goes">${icon(wingOnly(kind)?'craft':'fly')}${goesOn(kind)}</p>
-    ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}${mine?`<div class="acts">${upButton(kind,level)}</div>`:''}</div>`;
+    ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}${mine?`<div class="acts">${upButton(kind,level)}${idle?`<button class="melt">Scrap it ${scrap}+${R.partsOf(card)}</button>`:''}</div>`:''}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   if(mine){
-    const here=()=>openModule(card,{back}),up=el.querySelector('.acts .up');
+    const here=()=>openModule(card,{back}),up=el.querySelector('.acts .up'),melt=el.querySelector('.melt');
+    // Gone for good, so it asks once.
+    if(melt)melt.onclick=e=>{
+      if(tooSoon(e))return;
+      if(!melt.classList.contains('sure')){wary();melt.classList.add('sure');melt.textContent='Tap again to scrap it';return;}
+      if(e.detail)once(e,650,true);const got=R.breakUp(g,card);fitting=null;sound('power');closeSheet();rebuilt();$('#build .menu').focus({preventScroll:true});toast(`${c.name} scrapped. +${got} scrap.`);};
     up.onclick=e=>{if(tooSoon(e))return;const p=R.price(g,card);if(g.scrap<p){pop(purse());return refuse(up,`You need ${p-g.scrap} more scrap. Every battle pays some.`);}
       wary();R.upgrade(g,card);g.seen.upgrade=true;sound('power');save();here();pop($('#sheet h2'));};
   }
@@ -1354,7 +1369,7 @@ function openMenu(){
   const m=M.realm(g),fights=g.records.fights??0,wins=g.records.wins??0;
   el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(m.i).title}</h2>
     ${rankLine(g.xp)}
-    <button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>
+    ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
@@ -1364,12 +1379,12 @@ function openMenu(){
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
-  el.querySelector('.chart').onclick=()=>{closeSheet();openMap();};
+  const from=()=>$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
   el.querySelector('.guide').onclick=openCodex;
   el.querySelector('.log').onclick=openRecords;
   if(installer)el.querySelector('.get').onclick=install;
   el.querySelector('.again').onclick=askAgain;
-  el.querySelector('.x').onclick=()=>{closeSheet();coach();$('#menu').focus({preventScroll:true});};opened();opener=$('#menu');
+  el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
 function askAgain(){
   const el=$('#sheet');
@@ -1393,15 +1408,10 @@ function advice(){
   const ship=nextShip();
   // The line above the hand says what to do about it.
   if(R.over(g))return null;
-  // A bubble at the names of the pages would lie on Attack. The number there says enough.
-  const build=$('#purse');
-  if(!needed()&&R.unfitted(g).some(c=>fresh.has(c.id)))return {at:$('#pages [data-p="0"]'),text:''};
-  if(!g.seen.shop&&g.battle>4&&!needed()&&R.starPrice(g)<=g.scrap)return {at:build,text:'Spend your scrap'};
   if(g.battle>3&&!needed())return null;
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
   const by=c=>root.querySelector(`#hand [data-id="${c.id}"]`);
   if(ship)return {at:by(ship),text:!g.battle&&needed()?'Tap your first ship':'Tap a ship'};
-  if(g.battle>=1&&!g.seen.upgrade&&g.scrap>=upgradeCost('flagship',g.flag.level))return {at:build,text:'Upgrade your ships here'};
   return {at:$('#go'),text:g.battle?'':'Ready. Attack!'};
 }
 // The free place that gives a new ship the most boosts.
@@ -1419,7 +1429,7 @@ function coach(){
   const a=advice(),el=$('#coach');
   // One thing is said at a time. The toast calls back when it is done.
   if($('#toast').classList.contains('on')){el.hidden=true;return;}
-  for(const x of root.querySelectorAll('.hint'))x.classList.remove('hint');
+  for(const x of root.querySelectorAll('.hint:not(.raise)'))x.classList.remove('hint');
   // While you look at another ship there is nothing else to tap.
   if(!a?.at||picked&&!a.at.classList.contains('looked')){el.hidden=true;return;}
   a.at.classList.add('hint');
@@ -1430,11 +1440,8 @@ function coach(){
   if(inHand)inHand.scrollTo({left:Math.max(0,a.at.offsetLeft-inHand.clientWidth/2+a.at.offsetWidth/2)});
   const r=a.at.getBoundingClientRect(),w=root.clientWidth;
   el.textContent=a.text;
-  // This one lies on Attack, and must not let a tap through to it.
-  const names=!!a.at.closest('#pages');el.classList.toggle('acts',names);el.onclick=names?e=>{once(e,700);a.at.click();}:null;
-  const half=el.offsetWidth/2+8,mid=r.left+r.width/2,off=w/2+half-2;
-  // The middle of Attack stays free.
-  const x=Math.max(half,Math.min(w-half,!names||w>700?mid:mid<w/2?Math.min(mid,w-off):Math.max(mid,off)));
+  const half=el.offsetWidth/2+8,mid=r.left+r.width/2;
+  const x=Math.max(half,Math.min(w-half,mid));
   // Under what lies at the top of the screen, else above.
   const under=r.top<60;el.classList.toggle('under',under);
   el.style.left=x+'px';el.style.top=(under?r.bottom+10:r.top-8)+'px';
@@ -1923,17 +1930,15 @@ function promote(from,to,then){
 // when there is a way to choose.
 let ashore=0;
 const unseen=()=>M.undecided(g)||!!g.map?.aim?.raid;
-// After a battle: the ships that fell, then the prize, and then the next hand.
+// After a battle: the ships that fell, then the prize, then the refit, and from
+// there the next hand and the map.
 const onto=()=>{
   if(R.down(g).length)return losses();
   if(g.gifts)return gifts();
-  if(g.spent){R.deal(g);marks=null;save();}
-  home();
-  // A new module goes on a ship before it is decided where to go.
-  begins(true);
+  if(R.open(g)){if(g.battle)return overhaul();R.deal(g);marks=null;save();}
+  home();begins(true);
 };
 function begins(arrive){
-  if(pages()&&(arrive||M.undecided(g))&&!raided()&&R.unfitted(g).some(c=>fresh.has(c.id)))return openBuild();
   if(unseen())openMap(arrive);
 }
 function openMap(arrive=false){
@@ -1951,7 +1956,7 @@ let atlasNow=null,eyed=null;
 function chart(peek=false){
   const el=$('#map');busy=true;$('#coach').hidden=true;$('#yard').inert=true;el.hidden=false;if(!peek)at=1;
   let run=0;
-  atlasNow=atlas.show(el,g,{eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
+  atlasNow=atlas.show(el,g,{dealt,eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
     // What the button does next may be to send the fleet away.
     guard(e){if(e.detail)once(e,700,true);},
     // Attack comes to lie where the button was. After a stroke it answers at once.
@@ -2079,7 +2084,7 @@ function welcome(){
   const got=R.salvage(g,Date.now());
   // In the middle of something the scrap just arrives.
   if(busy||g.gifts||g.spent){
-    if(got>=3){g.scrap+=got;save();drawTop();toast(`Your systems paid ${got} scrap while you were away.`);}
+    if(got>=3){g.scrap+=got;save();drawTop();if(!$('#build').hidden&&$('#sheet').hidden)drawBuild();toast(`Your systems paid ${got} scrap while you were away.`);}
     if(!busy){busy=true;$('#yard').hidden=false;draw();onto();}
     return;
   }

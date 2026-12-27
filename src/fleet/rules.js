@@ -7,13 +7,15 @@ import {placed,target,realm,guardOf,income} from './realm.js';
 // balance test can play the whole campaign in Node.
 //
 // The ships are a deck. Every battle deals a hand from it, and what is played
-// from the hand costs command. A module that has been fitted belongs to its
-// ship and comes with it. The flagship is no card: it is in every battle, and
+// from the hand costs command. A module comes with the ship it is on. Between two
+// battles the deck is open: modules move freely and scrap is spent. Then all of
+// it is shuffled, a hand is dealt, and the deck is locked until that is fought. The flagship is no card: it is in every battle, and
 // what it carries always counts.
 //   cards  every ship, wing and module there is. A ship has its own modules
 //   hand   the ships that are dealt for the next battle, on the board or not
 //   pile   what is still to be drawn, the next one first
-//   rest   what has been out. It is shuffled when the pile is empty
+//   rest   what was sent back from this hand
+//   spent  the hand has been fought and the next is not dealt: the deck is open
 export const seats={front:4,back:3,wings:2};
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
 export const starter=['cruiser','destroyer','fighters','destroyer','cruiser','destroyer','destroyer','fighters','destroyer','cruiser'];
@@ -23,7 +25,7 @@ export function fresh(){
   const g={v:1,battle:0,best:0,xp:0,records:{},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[]};
   for(const kind of [...starter].reverse())give(g,kind);
-  deal(g);return g;
+  fill(g);delete g.fresh;return g;
 }
 // The flagship is lost, and with it the game. What is kept is what was done, how
 // the game is set, and which hints have been read.
@@ -40,10 +42,10 @@ export function anew(g){
   return {...fresh(),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music};
 }
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
-// A new ship is the next one to be drawn. It brings the modules it was offered with.
+// A new ship is in the next hand, however the deck is shuffled. It brings the modules it was offered with.
 export function give(g,kind,level=1,mods=[]){
   const c={id:++g.uid,kind,level};g.cards.push(c);
-  if(isShip(c)){c.modules=mods.map(m=>give(g,m,level).id);g.pile.unshift(c.id);}
+  if(isShip(c)){c.modules=mods.map(m=>give(g,m,level).id);g.pile.unshift(c.id);(g.fresh??=[]).push(c.id);}
   return c;
 }
 // ---- the deck --------------------------------------------------------------
@@ -52,7 +54,7 @@ export const handSize=g=>5+Math.min(1,g.maps??0);
 export const deck=g=>g.cards.filter(c=>isShip(c)&&!c.lent&&!c.down);
 // Modules that sit nowhere yet.
 export function loose(g){const on=new Set([...g.flag.modules,...g.cards.flatMap(c=>c.modules??[])]);return g.cards.filter(c=>!isShip(c)&&!on.has(c.id));}
-const forget=(g,id)=>{for(const k of ['hand','pile','rest'])g[k]=g[k].filter(x=>x!==id);};
+const forget=(g,id)=>{for(const k of ['hand','pile','rest','fresh'])if(g[k])g[k]=g[k].filter(x=>x!==id);};
 function next(g){
   if(!g.pile.length){g.pile=shuffled(g.rest);g.rest=[];}
   return g.pile.shift();
@@ -64,12 +66,15 @@ export function fill(g){
   while(g.hand.length<n&&g.pile.length+g.rest.length)g.hand.push(next(g));
   while(g.hand.length<n){const c={id:++g.uid,kind:'destroyer',level:cardLevel(g.best),modules:[],lent:true};g.cards.push(c);g.hand.push(c.id);}
 }
+// All of the deck is shuffled, and nothing in it changes until the hand is fought.
+export const open=g=>!!g.spent;
 export function deal(g){
   clearBoard(g);
   for(const c of g.cards.filter(c=>c.lent)){forget(g,c.id);g.cards.splice(g.cards.indexOf(c),1);}
-  g.rest.push(...g.hand);g.hand=[];delete g.redrawn;delete g.spent;
+  const all=shuffled([...g.hand,...g.pile,...g.rest]),first=id=>!!g.fresh?.includes(id);
+  g.pile=[...all.filter(first),...all.filter(id=>!first(id))];g.hand=[];g.rest=[];delete g.redrawn;delete g.spent;delete g.fresh;
   // The one that is pinned is always there.
-  if(g.pin&&(g.pile.includes(g.pin)||g.rest.includes(g.pin))){forget(g,g.pin);g.hand.push(g.pin);}
+  if(g.pin&&g.pile.includes(g.pin)){forget(g,g.pin);g.hand.push(g.pin);}
   fill(g);settled(g);
 }
 export const clearBoard=g=>{for(const row of Object.keys(seats))g[row]=Array(seats[row]).fill(null);};
@@ -177,12 +182,12 @@ export function lift(g,row,i){g[row][i]=null;}
 export function exchange(g,a,b){[g[a.row][a.i],g[b.row][b.i]]=[g[b.row][b.i],g[a.row][a.i]];}
 // One ship for another in the same place. The other goes back to the hand.
 export function trade(g,id,row,i){const old=g[row][i];place(g,id,row,i);return old?[old.id]:[];}
-// A module is there to stay. To make room for another one it is scrapped.
+// Modules move freely while the deck is open: off a ship, and one for another.
+export function unfit(g,seat,id){seat.modules.splice(seat.modules.indexOf(id),1);}
+export function swap(g,seat,out,id){seat.modules.splice(seat.modules.indexOf(out),1,id);}
+// One that nobody needs is worth a little.
 export const partsOf=c=>Math.round(cost(c.kind,c.level)*.3);
-export function swap(g,seat,out,id){
-  const c=card(g,out),got=partsOf(c);
-  seat.modules.splice(seat.modules.indexOf(out),1,id);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);return got;
-}
+export function breakUp(g,c){const got=partsOf(c);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);return got;}
 // Gone for good. What it carried is loose again.
 export function scrapped(g,c){
   takeOff(g,c.id);forget(g,c.id);if(g.pin===c.id)delete g.pin;
@@ -353,6 +358,7 @@ export function mend(g){
   for(const k of ['hand','pile','rest'])g[k]=(Array.isArray(g[k])?g[k]:[]).filter(id=>{const c=card(g,id);if(!c||!isShip(c)||c.down||at.has(id))return false;at.add(id);return true;});
   for(const c of g.cards)if(isShip(c)&&!c.down&&!at.has(c.id))g.rest.push(c.id);
   if(g.pin&&!card(g,g.pin))delete g.pin;
+  if(g.fresh)g.fresh=Array.isArray(g.fresh)?g.fresh.filter(id=>at.has(id)):undefined;
   const on=new Set();
   for(const r of Object.keys(seats))g[r]=Array.from({length:seats[r]},(_,i)=>{
     const id=g[r]?.[i]?.id;if(!g.hand.includes(id)||on.has(id)||!rowsFor(card(g,id).kind).includes(r))return null;

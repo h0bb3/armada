@@ -6,7 +6,7 @@ import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fight,odds,wins,muster,strength,linked,near,dice,matchups,doomed,catches,place} from '../src/fleet/combat.js';
-import {cards,done,amount,foes,enemyFleet} from '../src/fleet/cards.js';
+import {cards,done,amount,foes,enemyFleet,upgradeCost} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
@@ -85,13 +85,17 @@ test('a broken save is mended',()=>{
   R.mend(g);sound(g);assert.equal(g.pin,undefined);assert.equal(R.all(g).filter(s=>s.id===a).length,1);assert.ok(!R.all(g).some(s=>s.id===away));
   fight(R.fleet(g),R.enemy(g));
 });
-test('a deck is dealt until all of it has been out, and then again',()=>{
-  const g=player(6);g.maps=0;const n=R.deck(g).length;assert.ok(n>10);
-
-  // From a fresh shuffle nobody comes twice before everybody has come.
-  g.rest.push(...g.hand,...g.pile);g.hand=[];g.pile=[];R.fill(g);const seen=[...g.hand];
-  while(g.pile.length>=5){R.deal(g);for(const id of g.hand){assert.ok(!seen.includes(id));seen.push(id);}sound(g);}
+test('all of the deck is shuffled for every hand, and a new ship is in the next one',()=>{
+  const g=player(6);g.maps=0;const n=R.deck(g).length,seen=new Map();assert.ok(n>10);
+  for(let k=0;k<400;k++){R.deal(g);assert.equal(g.hand.length,5);assert.equal(g.pile.length,n-5);assert.ok(!g.rest.length);for(const id of g.hand)seen.set(id,(seen.get(id)??0)+1);}
+  // Everybody comes about as often: five in n, give or take.
+  assert.equal(seen.size,n);for(const [,k] of seen)assert.ok(Math.abs(k-2000/n)<75,`${k} of ${2000/n}`);
+  for(let k=0;k<20;k++){const c=R.give(g,'destroyer');R.deal(g);assert.ok(g.hand.includes(c.id));}
   g.maps=1;R.deal(g);assert.equal(g.hand.length,6,'the first boss gives room for one more');sound(g);
+});
+test('the deck is open from the end of a battle until it is shuffled',()=>{
+  const g=player(4);R.deal(g);R.auto(g);assert.ok(!R.open(g));
+  R.fallen(g,[]);assert.ok(R.open(g));R.mend(g);assert.ok(R.open(g),'also when the page is loaded again');R.deal(g);assert.ok(!R.open(g));sound(g);
 });
 test('a hand may be changed once, for others that were not in it',()=>{
   const g=player(6);R.deal(g);const ids=g.hand.slice(0,3),had=[...g.hand];R.auto(g);
@@ -296,10 +300,14 @@ test('a repair ship with a weapon says so, and no one welds a wreck',()=>{
   }
   assert.ok(shots>20&&cut>3,`${shots} ${cut}`);
 });
-test('one module takes the place of another, and the old one becomes scrap',()=>{
+test('modules move between ships, make room for each other and can be scrapped',()=>{
   const g=R.fresh();g.best=g.battle=6;const ship=put(g,'cruiser','front',1,1,['brain','armour']),[brain,armour]=ship.modules,rail=R.give(g,'rail'),n=g.cards.length;
-  R.remember(g);const got=R.swap(g,g.front[1],armour,rail.id);assert.ok(got>0&&g.scrap===got);
-  assert.deepEqual(ship.modules,[brain,rail.id]);assert.equal(g.cards.length,n-1);assert.equal(R.undo(g),false,'no way back to what is gone');sound(g);
+  R.remember(g);R.swap(g,g.front[1],armour,rail.id);assert.deepEqual(ship.modules,[brain,rail.id]);assert.equal(g.cards.length,n);assert.equal(g.scrap,0);
+  assert.deepEqual(R.loose(g).map(c=>c.id),[armour]);sound(g);assert.ok(R.undo(g));assert.deepEqual(ship.modules,[brain,armour]);R.settled(g);
+  R.unfit(g,g.front[1],armour);R.fit(g,armour,g.flag);assert.deepEqual(ship.modules,[brain]);assert.ok(g.flag.modules.includes(armour));sound(g);
+  const got=R.breakUp(g,rail);assert.ok(got>0&&g.scrap===got);assert.equal(g.cards.length,n-1);sound(g);
+  // Up a level and then to the scrapyard is never a way to earn.
+  for(const kind in cards)if(cards[kind].type==='module')for(let level=1;level<12;level++){const u=upgradeCost(kind,level);assert.ok(u>R.partsOf({kind,level:level+1})-R.partsOf({kind,level}),kind);}
 });
 test('one ship takes the place of another, and each keeps its own modules',()=>{
   const g=R.fresh();g.best=g.battle=6;const a=put(g,'battleship','front',1,1,['rail','armour']),b=put(g,'destroyer','back',0,3,['ion']);R.lift(g,'back',0);

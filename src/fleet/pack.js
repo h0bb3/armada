@@ -11,11 +11,10 @@ const best=(a,b)=>cards[b.kind].cost*b.level-cards[a.kind].cost*a.level||a.kind.
 const tile=(g,c,face)=>`<button class="${shape(c)}" data-id="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}${c.id===g.pin?', pinned':''}">${face(c)}</button>`;
 
 export function overview(g,face){
-  // What is still to come is known, but not in which order.
   const at=ids=>ids.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(best);
   const part=(title,note,list)=>list.length?`<h3>${title}<b>${list.length}</b></h3>${note?`<p>${note}</p>`:''}<div class="tiles">${list.map(c=>tile(g,c,face)).join('')}</div>`:'';
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="deck-title"><div class="top"><h2 id="deck-title">Your deck</h2><span>${R.deck(g).length} ships</span>${close}</div>
-    <div class="pages">${part('In your hand','',at(g.hand))}${part('Still to come','These are dealt before the others return.',at(g.pile))}${part('Resting','They return when the rest have been out.',at(g.rest))}</div></div>`;
+    <div class="pages">${part('In your hand','',at(g.hand))}${part('Not in this hand','All of them are shuffled again after the battle.',at([...g.pile,...g.rest]))}</div></div>`;
 }
 export function swapping(g,face,out){
   const n=out.size,most=R.spare(g);

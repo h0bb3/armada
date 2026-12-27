@@ -43,8 +43,9 @@ if(isMainThread){
       if(free.length){const s=wild?pick(free):R.firstSeat(g,c.kind);R.place(g,id,s.row,s.i);}}
   };
   // Loose modules go on what is there to stay: the flagship first, then the best.
-  const equip=g=>{for(const c of R.loose(g)){
-    const seats=[...(R.room(g,g.flag,c.kind)?[g.flag]:[]),...R.deck(g).filter(x=>g.hand.includes(x.id)).map(x=>R.seatFor(g,x.id)).filter(s=>R.room(g,s,c.kind)).sort((a,b)=>worthOf(g,R.card(g,b.id))-worthOf(g,R.card(g,a.id)))];
+  // Modules move freely in a refit, and who plays well puts them on the best ships.
+  const equip=g=>{if(smart)for(const c of R.deck(g))c.modules=[];for(const c of R.loose(g).sort((a,b)=>b.level-a.level)){
+    const seats=[...(R.room(g,g.flag,c.kind)?[g.flag]:[]),...R.deck(g).map(x=>R.seatFor(g,x.id)).filter(s=>R.room(g,s,c.kind)).sort((a,b)=>worthOf(g,R.card(g,b.id))-worthOf(g,R.card(g,a.id)))];
     if(seats.length)R.fit(g,c.id,smart?seats[0]:pick(seats));}};
   const worthOf=(g,c)=>cards[c.kind].cost*(1+.3*(c.level-1))+.6*c.modules.length+(c.kind==='medic'?.5:0);
   const snap=g=>Object.fromEntries(['front','back','wings'].map(r=>[r,g[r].map(s=>s&&s.id)])),put=(g,x)=>{for(const r in x)g[r]=x[r].map(id=>id&&R.seatFor(g,id));};
@@ -92,7 +93,7 @@ if(isMainThread){
       if(w.picks[1])R.give(g,pick(w.picks[1]),w.level);
       g.gifts=null;
     }
-    M.fought(g,won);R.deal(g);log.lent+=g.hand.filter(id=>R.card(g,id).lent).length;spend(g);
+    M.fought(g,won);spend(g);R.deal(g);log.lent+=g.hand.filter(id=>R.card(g,id).lent).length;
     return won;
   }
   function sector(g){
@@ -118,7 +119,7 @@ if(isMainThread){
             if(s.kind==='trade')s.stock.forEach((x,k)=>Math.random()<.5&&(!x.mods||wants(g,x))&&W.buy(g,k));
             if(s.kind==='event')W.choose(g,pick([0,1]));
             delete m.stop;}
-          spend(g);continue;
+          continue;
         }
       }
       const c=m.cells[to],kind=seen.has(to)||c.guard.plain?null:c.kind==='fight'?c.n%legs<3?'early':'late':c.kind;seen.add(to);
@@ -135,7 +136,7 @@ if(isMainThread){
     const {gone}=R.fallen(g,r.units);for(const c of gone)R.rebuild(g,c);R.salvaged(g);
     const w=R.rewards(g,n,{kind:place.kind,won:n});for(const k of R.firsts)if(w.picks[1]?.includes(k))g.seen[k]=true;
     const o=pick(w.picks[0]);R.give(g,o.kind,o.level,o.mods);if(w.picks[1])R.give(g,pick(w.picks[1]),w.level);
-    g.battle=g.best=n+1;g.maps=sectorOf(n+1);R.deal(g);spend(g);
+    g.battle=g.best=n+1;g.maps=sectorOf(n+1);spend(g);R.deal(g);
   }
   if(style==='tune'){
     // All the players go at the same pace. At each step the enemy becomes as

@@ -4,22 +4,31 @@ Utkast 26 december 2026 (t1274). Tobias tyckte att det var tråkig administratio
 
 ## Loopen
 
-1. **Handen.** Du har alltid en hand med fem skepp ur leken (sex efter första bossen). Den delas ut direkt efter förra slaget, så du vet vad du har innan du väljer mål.
+1. **Handen.** Du har alltid en hand med fem skepp ur leken (sex efter första bossen). Den delas ut före kartan, så du vet vad du har innan du väljer mål.
 2. **Kartan.** Vinstchansen på varje system räknas på just den handen. En svag hand passar en patrull eller ett varv, en stark hand en elit eller bossen.
 3. **Brädet.** Skeppen spelas från handen och kostar command. Allt får sällan plats, så varje hand är ett val. `Auto` lägger ut ett rimligt förslag. `Redraw` byter valfria kort en gång per hand.
 4. **Slaget.** Flaggskeppet är alltid med och är inget kort. Faller det är spelet slut (Tobias 26 december 2026) och man börjar om med en ny lek. Rekorden finns kvar.
 5. **Förlusterna.** Ett skepp som faller är borta, om du inte bygger upp det på en gång för scrap. Det som inte byggs upp lämnar scrap och alla sina moduler. Resten lagas gratis.
 6. **Belöningen.** Välj ett av tre skepp till leken, eller hoppa över och få lite scrap. Det nya skeppet kommer i nästa hand.
+7. **Refit.** Leken är öppen: flytta moduler mellan skeppen och använd scrap. `Shuffle and deal` blandar hela leken, delar ut nästa hand och låser leken tills det slaget är över.
+
+## Refit
+
+Tobias 27 december 2026: ”ett editera deckläge där man kan redigera sin lek … byta moduler mellan skeppen … så är det så att säga ett steg innan varje omgång … Det är även i detta läget man kan använda sina scraps. När däcket är blandat är det så att säga låst till nästa omgång.”
+
+Valet blir vad leken ska vara bra på i snitt, innan du vet vilka fem du får. Hade det gått att flytta moduler efter utdelningen hade alla moduler alltid hamnat på handens skepp, och leken hade inte spelat någon roll.
+
+- `Take off` på skeppets sida lossar en modul, och nästa tryck sätter den på ett annat skepp. På ett fullt skepp väljer du vilken som ger plats, och den kan gå vidare direkt.
+- En modul som ingen behöver kan skrotas för 30 % av sitt värde.
+- Platser på kartan fungerar som förut mitt i en omgång. Det du köper hos handlaren monteras vid nästa Refit.
 
 ## Tre sidor
 
 Tobias 26 december 2026: ”det ska vara en separat sida för att bygga sitt deck, en annan sida för att spela sitt deck - dvs placera och spela de kort man får.”
 
-- **Deck.** Här görs allt som varar: montera moduler, uppgradera, köpa command, nåla fast och pensionera. Hela leken syns, med handen först.
+- **Deck.** Hela leken, med handen först. Den är låst tills slaget är över. I Refit är samma sida öppen, och då är den den enda.
 - **Map.** Här väljs målet.
-- **Battle.** Här finns bara handen och brädet: placera, byta plats, dra om och anfalla. Detaljvyn visar vad ett skepp gör och har en knapp som öppnar det på Deck.
-
-Efter ett slag med en ny modul kommer Deck först, annars kartan.
+- **Battle.** Här finns bara handen och brädet: placera, byta plats, dra om och anfalla. Detaljvyn visar vad ett skepp gör.
 
 ## Game over
 
@@ -30,8 +39,8 @@ När en förlust kostar allt måste oddsen vara schyssta. Fiendens styrka sänkt
 ## Leken
 
 - Startlek, tio skepp: 5 jagare, 3 kryssare, 2 jaktgrupper.
-- **Draghög och vilande skepp.** De som har varit ute vilar tills högen är slut, sedan blandas allt om. Därför går det att spara på sig: ligger slagskeppet kvar i högen kommer det snart. Sidan Deck visar handen, högen och de vilande.
-- **Modulen hör till skeppet.** En modul som monterats sitter kvar och följer med varje gång skeppet dras. Den som byter ut en skrotar den gamla. Då finns inget att flytta runt mellan slagen. Flaggskeppets moduler är med i varje slag.
+- **Allt blandas varje gång.** Varje skepp har samma chans att komma i varje hand, hälften med tio skepp i leken. Ett nytt skepp är alltid med i nästa hand.
+- **Moduler.** De följer med sitt skepp när det dras och flyttas fritt i Refit. Flaggskeppets moduler är med i varje slag.
 - **Nya skepp kommer utrustade.** Många av de tre skeppen har redan en modul ombord. Lösa moduler kommer från var tredje seger, eliter, bossar, handlaren och förstörda skepp.
 - **Pensionera.** Att ta bort ett skepp kostar ungefär ett slags inkomst och blir dyrare varje gång. Inget scrap tillbaka, men modulerna blir kvar. Det går bara så länge leken är större än två fulla händer (tio skepp, tolv efter första bossen). Med sju skepp fick den som bytte smart samma fem favoriter i 78 % av slagen, med tio i 13 %. Ett varv gör det gratis i stället för att förbättra ett kort.
 - **Nåla fast.** Från rangen Commander kan ett skepp alltid vara med i handen. Det ersätter loadouts. Risken är att det också är med i varje slag.
@@ -61,11 +70,14 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 
 `tools/campaign.mjs` spelar tills flaggskeppet faller. Andel av de spel som nådde sektorn och klarade den, med fiendens styrka 75 %:
 
-| | Sektor 1 | Sektor 2 | Sektor 3 |
-|---|---|---|---|
-| Väger risken och spelar på siffran (16 spel) | 94 % | 93 % | 93 % |
-| Väljer högsta chansen men lägger på måfå (56 spel) | 57 % | 3 % | |
-| Struntar i chansen och lägger på måfå (16 spel) | 6 % | | |
+| | Sektor 1 | Sektor 2 |
+|---|---|---|
+| Väljer mål och bygger om klokt (16 spel) | 100 % | 88 % |
+| Som ovan med så liten lek som möjligt (16 spel) | 94 % | 93 % |
+| Väljer högsta chansen men lägger på måfå (96 spel) | 44 % | |
+| Struntar i chansen och lägger på måfå (96 spel) | 17 % | |
+
+Mätt med tio skepp från start och Refit. Utan Refit var de två sista 50 och 18 %, alltså samma inom felmarginalen.
 
 Med den gamla styrkan klarade den första spelstilen 54 %, 35 % och 0 %. Inget slag slutade med förlust medan flaggskeppet levde.
 
