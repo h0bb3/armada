@@ -22,16 +22,18 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false
   const at=c=>{const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),loose=R.loose(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
   const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules};
+  // What each ship carries lies under it, one place for each, to be taken and moved.
+  const bay=(c,seat,name)=>`<div class="bay">${seat.modules.map(id=>R.card(g,id)).map(m=>{const no=R.idle(g,seat,m);return `<button class="slot r${cards[m.kind].rarity} ${m===held?'held':''} ${no?'dull':''}" data-mod="${m.id}" aria-pressed="${m===held}" aria-label="${cards[m.kind].name}${m.level>1?`, level ${m.level}`:''}, on the ${name.toLowerCase()}${no?`. No effect: ${no}`:''}">${icon(m.kind)}${m.level>1?`<i>${m.level}</i>`:''}</button>`;}).join('')}${'<span class="slot empty"></span>'.repeat(Math.max(0,R.free(g,seat)))}</div>`;
+  const moot=seat=>{const m=seat.modules.map(id=>R.card(g,id)).find(m=>R.idle(g,seat,m));return m?`<span class="moot">${cards[m.kind].name}: no effect</span>`:'';};
   const tile=c=>{
     const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name;
-    const can=held&&R.carries(g,seat,held.kind),full=can&&R.free(g,seat)<=0;
-    return `<div class="tile ${held?can?'can':'not':''}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}${can?full?'. Swap a module here':'. Fit it here':''}">${face(c,R.sockets(g,seat))}${full?'<span class="full">Swap</span>':''}</button>
-      ${open?`<button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity||held?'disabled':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
+    return `<div class="tile" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}">${face(c,open?null:R.sockets(g,seat))}${open?moot(seat):''}</button>
+      ${open?`${bay(c,seat,name)}<button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
   };
   const p=R.starPrice(g),n=R.command(g);
   // One glows while there is a free place for it. Where all are taken it can still be swapped in.
-  const room=c=>R.homes(g,c.kind).length>0,goes=c=>R.homes(g,c.kind,R.carries).length>0,fits=loose.some(goes);
-  const tray=loose.length?`<section class="tray"><h3>${held?goes(held)?`Tap a ship for the ${cards[held.kind].name.toLowerCase()}`:`You have no ship for the ${cards[held.kind].name.toLowerCase()}`:!open?'Modules to fit after the battle':fits?'Tap a module, then a ship':'Modules without a ship'}</h3><div class="lying">${loose.map(c=>`<button class="card ${shape(c)} ${c===held?'held':''} ${open&&!held&&room(c)?'lead':''}" data-loose="${c.id}" aria-pressed="${c===held}">${face(c)}</button>`).join('')}</div></section>`:'';
+  const room=c=>R.homes(g,c.kind).length>0;
+  const tray=open||loose.length?`<section class="tray"><h3>${open?heading(g,held):'Modules to fit after the battle'}</h3><div class="lying">${loose.map(c=>`<button class="card ${shape(c)} ${c===held?'held':''} ${open&&!held&&room(c)?'lead':''}" data-loose="${c.id}" aria-pressed="${c===held}">${face(c)}</button>`).join('')||'<p>Drag a module here to take it off its ship</p>'}</div></section>`:'';
   return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command</b></p></div>
       ${undo?`<button class="undo round" aria-label="Undo the last module" title="Undo the last module">${icon('undo')}</button>`:''}<button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Move modules between your ships and spend your scrap. Then the deck is shuffled and locked.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${tray}
@@ -39,5 +41,12 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false
       ${others.length?`<h3>Not in this hand<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}`}
       ${open&&p<Infinity?`<div class="deals"><button class="star">${star}<span><b>One more command</b><small>${n} → ${n+1}. Play more of each hand, for good</small></span><b class="due ${p>g.scrap?'poor':''}">${scrap}${p}</b></button></div>`:''}</div>
     <footer><button class="next">${open?`${icon('loader')}Shuffle and deal`:raided?'Meet the raiders':'To the map'}</button></footer>`;
+}
+// What the store says: how many there are, or where the one that is held can go.
+export function heading(g,held,drag=false){
+  const n=R.loose(g).length;if(!held)return `Modules<b>${n}</b>${n?'<small>Drag one to a ship</small>':''}`;
+  const name=cards[held.kind].name.toLowerCase(),on=R.holder(g,held.id);
+  if(!R.homes(g,held.kind,(g,s,k)=>s.modules!==on?.modules&&R.carries(g,s,k)).length)return `You have no ${on?'other ':''}ship for the ${name}${on&&!drag?'<button class="lay">Take it off</button>':''}`;
+  return drag?`${on?'Drop here to take it off':`Drop the ${name} on a ship`}`:`Tap a ship for the ${name}${on?'<button class="lay">Take it off</button>':''}`;
 }
 export const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(cards[k].type==='module')===(type==='module')).sort((a,b)=>cards[a].rarity-cards[b].rarity);

@@ -474,7 +474,7 @@ function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,len
   return `${cardPicture(kind,level,id)}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less?'less':''}">${star}${Math.max(0,c.cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
-    ${!big&&s&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
+    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs">${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
 // The card that lies on top of a pile, and the one a card is under.
@@ -806,7 +806,7 @@ root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},tru
 // ---- building the deck ----------------------------------------------------
 // The module that is on its way to a ship, and whether the last one can still be
 // taken back.
-let fitting=null,lie=[];
+let fitting=null,lie=[],deep=1;
 const buildFace=(c,slots=0)=>cardFace(c.kind,c.level,{id:c.id,slots,isNew:fresh.has(c.id),mods:modsOf(c),pinned:!!c.id&&c.id===g.pin});
 const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
 // A row of modules that is wider than the screen follows the finger. Any other
@@ -816,12 +816,15 @@ function rolls(){const l=$('#build .lying');l?.classList.toggle('rolls',l.scroll
 let stale=false;
 function drawBuild(){
   const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0,row=el.querySelector('.lying'),x=row?.scrollLeft??0,down=row?.scrollTop??0;stale=false;
-  if(fitting&&!R.loose(g).includes(fitting))fitting=null;
+  if(fitting&&!g.cards.includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
-  if(el.hidden)lie=[];
+  if(el.hidden){lie=[];deep=1;}
   el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
+  // Two rows for many, and not fewer again while the page is open.
+  {const l=el.querySelector('.lying');deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);}
+  if(R.open(g))light(fitting);
   rolls();{const l=el.querySelector('.lying');if(l){
     l.scrollLeft=x;l.scrollTop=down;
     // The one that is held is always in sight.
@@ -835,7 +838,15 @@ function drawBuild(){
   on('.undo',()=>{hush();R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build [data-loose="${id}"]`)??$('#build .menu')).focus({preventScroll:true});}});
   on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
-  for(const b of el.querySelectorAll('[data-loose]'))press(b,()=>look(+b.dataset.loose));
+  for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);press(b,()=>look(id));if(R.open(g))haul(b,R.card(g,id));}
+  on('.lay',()=>shelve(fitting));
+  // One on a ship is taken up by a tap as well. With another in hand they trade places.
+  on('[data-mod]',(b,e)=>{
+    const m=R.card(g,+b.dataset.mod),id=+b.closest('.tile').dataset.id;
+    if(fitting&&fitting!==m&&!seatOf(id).modules.includes(fitting.id))return R.carries(g,seatOf(id),fitting.kind)?mount(fitting,id,R.free(g,seatOf(id))>0?null:m,{e}):fitOn(id,e);
+    fitting=fitting===m?null:m;sound('place');drawBuild();$(`#build [data-mod="${m.id}"]`).focus({preventScroll:true});
+  });
+  on('.slot.empty',(b,e)=>{const id=+b.closest('.tile').dataset.id;if(fitting)fitOn(id,e);});
   on('.tile .card',(b,e)=>{
     const id=+b.dataset.id;if(fitting)return fitOn(id,e);
     if(e.detail)once(e,650,true);openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});
@@ -879,10 +890,45 @@ let since=0;
 function openBuild(){at=0;busy=true;since=performance.now();$('#yard').inert=true;$('#coach').hidden=true;drawBuild();drawPages();const s=$('#build .scroll');s.inert=true;setTimeout(()=>{s.inert=false;},400);}
 const seatOf=id=>id?R.seatFor(g,id):g.flag;
 function fitOn(id,e){
-  const c=fitting,s=seatOf(id),b=tileOf(id);
-  if(!R.carries(g,s,c.kind))return refuse(b,wingOnly(c.kind)?`${cards[c.kind].name}: ${goesOn(c.kind).toLowerCase()}.`:id&&cards[R.card(g,id).kind].type==='wing'?`${cards[c.kind].name} is too big for a wing.`:'No slot for modules there.');
-  if(R.free(g,s)<=0)return askSwap(c,id);
-  tried();R.fit(g,c.id,s);fresh.delete(c.id);fitting=null;sound('fit');if(e?.detail)once(e,650,true);rebuiltAt(id);fitted(c,id);
+  const c=fitting,s=seatOf(id);
+  if(s.modules.includes(c.id)){fitting=null;drawBuild();tileOf(id).focus({preventScroll:true});return;}
+  if(!R.carries(g,s,c.kind))return refuse(tileOf(id),unfit(c,id));
+  // With one place there is nothing to ask about.
+  if(R.free(g,s)<=0&&R.sockets(g,s)>1)return askSwap(c,id);
+  mount(c,id,R.free(g,s)<=0?R.card(g,s.modules[0]):null,{e});
+}
+const unfit=(c,id)=>wingOnly(c.kind)?`${cards[c.kind].name}: ${goesOn(c.kind).toLowerCase()}.`:id&&cards[R.card(g,id).kind].type==='wing'?`${cards[c.kind].name} is too big for a wing.`:'No slot for modules there.';
+// It goes on that ship, from the store or from another ship. out makes room: it
+// goes where the first one was, or else it is loose, and in hand after a tap.
+function mount(c,id,out=null,{e,drop=false}={}){
+  tried();R.move(g,c,seatOf(id),out);fresh.delete(c.id);
+  const off=out&&!R.holder(g,out.id);fitting=off&&!drop?out:null;
+  sound('fit');if(e?.detail)once(e,650,true);rebuiltAt(id);
+  fitted(c,id,!out?'':!off?`${cards[c.kind].name} and ${cards[out.kind].name.toLowerCase()} changed places.`:drop?`${cards[out.kind].name} is among your modules.`:`${cards[out.kind].name} is off. Tap a ship for it, or leave it.`);
+}
+// Off its ship and into the store.
+function shelve(c){
+  const seat=R.holder(g,c.id);if(!seat)return;
+  tried();R.move(g,c,null);fitting=null;sound('place');rebuilt();
+  $(`#build [data-loose="${c.id}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
+  toast(`${cards[c.kind].name} is off.`);
+}
+// Where the module that is held can go, and what it would do there.
+function light(c,drag=false){
+  const el=$('#build'),all=[...el.querySelectorAll('.tile')].map(t=>{
+    const id=+t.dataset.id,s=seatOf(id),here=!!c&&s.modules.includes(c.id),can=!!c&&!here&&R.carries(g,s,c.kind);
+    return {t,card:t.querySelector('.card'),can,not:!!c&&!here&&!can,full:can&&R.free(g,s)<=0,no:can?R.idle(g,s,c):'',more:can?R.gain(g,s,c):null};
+  }),most=Math.max(0,...all.map(o=>o.more?.n??0)),uneven=all.some(o=>o.can&&(o.no||o.more.n<most));
+  el.classList.toggle('placing',!!c);
+  for(const {t,card,can,not,full,no,more} of all){
+    t.classList.toggle('can',can);t.classList.toggle('not',not);t.classList.toggle('dull',!!no);
+    for(const x of t.querySelectorAll('.full,.gives'))x.remove();
+    if(full)card.append(make('<span class="full">Swap</span>'));
+    if(no||more?.text)card.append(make(`<span class="gives ${no?'none':more.n===most&&uneven?'best':''}">${no?'No effect':more.text}</span>`));
+    card.dataset.says??=card.getAttribute('aria-label');card.setAttribute('aria-label',card.dataset.says+(can?`${full?'. Swap a module here':'. Fit it here'}${no?`. No effect: ${no}`:more.text?`. ${more.text}`:''}`:''));
+    const up=t.querySelector('.raise');if(up)up.disabled=!!c||'max' in up.dataset;
+  }
+  const h=el.querySelector('.tray h3');if(h&&drag)h.innerHTML=shop.heading(g,c,true);
 }
 // The next change of a module can be taken back.
 function tried(){R.remember(g);g.was.fit=true;marks=null;}
@@ -895,7 +941,8 @@ function takeOut(m,id){
 function fitted(c,id,and=''){
   const b=tileOf(id);b?.classList.add('fitted');b?.focus({preventScroll:true});
   const name=cards[c.kind].name,saves=id?R.fullCost(g,{id})-R.costOf(g,R.seatFor(g,id)):0,kind=id?R.card(g,id).kind:'flagship',on=cards[kind];
-  const says={brain:id?`the ${on.name.toLowerCase()} takes ${saves} less command`:'it saves no command on the flagship',
+  const no=R.idle(g,seatOf(id),c);if(no)return toast(`${name} does nothing here. ${no}.`);
+  const says={brain:`the ${on.name.toLowerCase()} takes ${saves} less command`,
     cloak:on.type==='wing'?'nobody can aim at the wing while it hides':kind==='medic'?'a repair ship that never fires stays hidden':'works best with a slow, heavy weapon',
     decoys:`the first ${amount('decoys',c.level)} shots at it miss`,seekers:`missiles for ${amount('seekers',c.level)}, past shields`,busters:`each bomb tears off ${amount('busters',c.level)}% more hull`}[c.kind];
   toast(and||(says?`${name}: ${says}.`:`${name} is on the ${on.name.toLowerCase()}.`));
@@ -917,8 +964,7 @@ function askSwap(c,id){
     b.onclick=e=>{
       if(performance.now()<ready)return;
       // The one that came off goes to the next ship, if there is one for it.
-      once(e);tried();fresh.delete(c.id);R.swap(g,seat,m.id,c.id);fitting=m;closeSheet();sound('fit');rebuiltAt(id);
-      fitted(c,id,`${cards[m.kind].name} is off. Tap a ship for it, or leave it.`);
+      once(e);closeSheet();mount(c,id,m);
     };
     press(b,()=>openModule(m,{back:()=>askSwap(c,id)}));el.querySelector('.outs').append(b);
   }
@@ -1031,6 +1077,65 @@ function press(el,open,loose=false){
   });
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
+}
+// A module goes by hand: from the store to a ship, back, or from ship to ship.
+// Dropped anywhere else it is where it was.
+function haul(el,c){
+  el.addEventListener('pointerdown',e=>{
+    if(e.button||finger!==null||!e.isPrimary)return;
+    const id=finger=e.pointerId,x=e.clientX,y=e.clientY,touch=e.pointerType!=='mouse',list=$('#build .scroll'),tray=$('#build .tray'),lying='loose' in el.dataset;
+    let ghost=null,over=null,at=null,frame=0,edge=0;dragged=false;
+    // The picture floats above the finger, and where the picture is it lands.
+    const spot=()=>{
+      const find=y=>document.elementFromPoint(at.x,y)?.closest('#build .tile,#build .tray'),hit=touch&&find(at.y-34)||find(at.y);
+      const to=hit===tray?lying?null:tray:hit?.classList.contains('can')?hit:null,taken=to&&to!==tray&&to.querySelector('.full')?[...to.querySelectorAll('[data-mod]')]:[];
+      const away=b=>{const r=b.getBoundingClientRect();return Math.abs(r.left+r.width/2-at.x);},out=taken.sort((a,b)=>away(a)-away(b))[0]??null;
+      if(over?.to!==to||over?.out!==out){
+        over?.to?.classList.remove('over');over?.out?.classList.remove('out');to?.classList.add('over');out?.classList.add('out');
+      }
+      over={to,out,hit};
+    };
+    // Near the edge the ships below or above come into sight.
+    const roll=()=>{
+      frame=requestAnimationFrame(roll);
+      const low=list.getBoundingClientRect().bottom-64-at.y,high=at.y-tray.getBoundingClientRect().bottom,v=low<0?Math.min(13,2-low/6):high>0&&high<46?-Math.min(11,2+(46-high)/5):0;
+      if(!v){edge=0;return;}
+      if((edge||=performance.now())+160<performance.now()){list.scrollTop+=v;spot();}
+    };
+    const move=e=>{
+      if(e.pointerId!==id)return;
+      const dx=e.clientX-x,dy=e.clientY-y;
+      if(!ghost){
+        if(Math.hypot(dx,dy)<(touch?10:5))return;
+        if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return stop();
+        // Along a long store is a scroll, out of it is a module on its way.
+        if(lying&&touch&&el.closest('.rolls')&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
+        dragged=true;fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
+        try{root.setPointerCapture(id);}catch{}
+        light(c,true);el.classList.add('gone');root.classList.add('hauling');
+        ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);frame=requestAnimationFrame(roll);
+      }
+      e.preventDefault();at={x:e.clientX,y:e.clientY};
+      ghost.style.transform=`translate(${at.x}px,${at.y-(touch?34:0)}px)`;spot();
+    };
+    const stop=e=>{
+      if(e&&e.pointerId!==id)return;
+      finger=letGo=null;cancelAnimationFrame(frame);
+      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
+      if(!ghost)return;
+      setTimeout(()=>{dragged=false;},0);
+      if(e?.type==='pointerup'){at={x:e.clientX,y:e.clientY};spot();}else over=null;
+      over?.to?.classList.remove('over');over?.out?.classList.remove('out');root.classList.remove('hauling');el.classList.remove('gone');
+      const {to,out,hit}=over??{};
+      if(to){ghost.remove();return to===tray?shelve(c):mount(c,+to.dataset.id,out?R.card(g,+out.dataset.mod):null,{drop:true});}
+      // Nothing takes it there, so it goes back to where it was.
+      const r=el.getBoundingClientRect(),now=ghost.style.transform,home=ghost;
+      if(still)home.remove();else home.animate([{transform:now},{transform:`translate(${r.left+r.width/2}px,${r.top+r.height/2}px) scale(.7)`}],{duration:180,easing:'ease-out'}).onfinish=()=>home.remove();
+      drawBuild();
+      const no=hit?.matches('.tile')&&!hit.contains(el)&&+hit.dataset.id;if(typeof no==='number')refuse(tileOf(no),unfit(c,no));
+    };
+    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+  });
 }
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
 const beside=edge=>berths.getBoundingClientRect().right<=edge+1;
@@ -1223,7 +1328,7 @@ function openShip(row,i,back){
   const list=el.querySelector('.fitted-list');
   boosts(list,u);
   for(const m of mods){
-    const r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${edit?better(m):''}</span></div>${edit?`<div class="does2">${upButton(m.kind,m.level)}<button class="unfit" aria-label="Take off the ${cards[m.kind].name.toLowerCase()}">Take off</button></div>`:''}</div>`);
+    const no=c?.lent?'':R.idle(g,seat,m,!edit&&!card),r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}${edit?better(m):''}</span>${no?`<em class="nothing">No effect. ${no}.</em>`:''}</div>${edit?`<div class="does2">${upButton(m.kind,m.level)}<button class="unfit" aria-label="Take off the ${cards[m.kind].name.toLowerCase()}">Take off</button></div>`:''}</div>`);
     press(r,()=>openModule(m,{back:here}));
     if(edit){r.querySelector('.up').onclick=e=>{if(!tooSoon(e))raise(e.currentTarget,m,here);};r.querySelector('.unfit').onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);takeOut(m,c?.id??0);};}
     list.append(r);
@@ -1370,6 +1475,7 @@ function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true}
 // touch's click to Attack behind the backdrop. Protect the next view too.
 $('#sheet').addEventListener('click',e=>{
   const outside=e.target.matches('#sheet.codex,#sheet.records,#sheet.pack');
+  if(e.detail&&e.target.matches('#sheet.swap'))once(e,650,true);
   // Two crosses after one another are meant, when they are not a double tap.
   if(e.detail&&e.target.closest('.x'))once(e,350,true);
   else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.codex .top button,.records .top button,.crown .back')))once(e,650,true);

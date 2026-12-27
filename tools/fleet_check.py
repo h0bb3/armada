@@ -985,8 +985,8 @@ def wings(width, height, b, errors):
     tap(card('seekers')); tap(fighters); assert on(0) == ['seekers'], on(0)
     tap(card('busters')); tap(bombers); tap(card('cloak')); tap(bombers); assert on(1) == ['busters', 'cloak'], on(1)
     p.wait_for_timeout(500); p.screenshot(path=f'review/fleet-wings-{width}-on.png')
-    # A full wing offers a swap, and the page of the wing has room for all of it.
-    tap(card('decoys')); tap(fighters); p.wait_for_timeout(450); assert p.locator('#sheet.swap .mod').count() == 1; p.screenshot(path=f'review/fleet-wings-{width}-swap.png'); tap('.swap .cancel'); assert on(0) == ['seekers'], on(0); tap(card('decoys'))
+    # With one place there is nothing to ask: they change places. The page of the wing has room for all of it.
+    tap(card('decoys')); tap(fighters); assert on(0) == ['decoys'] and p.locator('#sheet').is_hidden() and p.locator('#build .lying .held').inner_text().strip().endswith('Seekers'), on(0); tap('#build .undo'); assert on(0) == ['seekers'], on(0)
     tap(bombers); p.wait_for_selector('#sheet .view.gone3d', state='attached', timeout=30000); assert p.locator('#sheet .mod').count() == 2; p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-wings-{width}-page.png'); tap('#sheet .x'); board(p)
     # The battle has what they carry.
     p.evaluate('fleetGame.attack()'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.world&&fleetGame.theatre.t>.2', timeout=90000)
@@ -1539,6 +1539,64 @@ def shop(width, height, b, errors):
     assert not p.evaluate(HIDDEN, '.redraw,.pass'); n, s = game('g.cards.length'), own('scrap'); tap('.pass'); p.wait_for_timeout(400); assert game('g.cards.length') == n and own('scrap') > s, 'none of them is a choice too'; p.close()
 
 
+def haul(width, height, b, errors):
+    """Modules go by hand between the store and the ships, many in a row, and nothing is asked. What does nothing says so."""
+    small = min(width, height) < 700
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.set_default_timeout(15000); p.on('pageerror', lambda e: errors.append(str(e)))
+    game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); shot = lambda n: p.screenshot(path=f'review/fleet-haul-{width}-{n}.png'); said = lambda: p.locator('#toast').inner_text()
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:900,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',3,['shield','rail']);R.give(g,'cruiser',2,['ion','armour']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',2);for(const k of ['brain','armour','loader','hangar','torpedo','flak','cloak','engines','lance','swarm','repair','driver','arc'])R.give(g,k,k==='flak'?2:1);R.deal(g);g.spent=true;fleetGame.state=g;fleetGame.build()}"""); p.wait_for_timeout(700)
+    cdp = p.context.new_cdp_session(p) if small else None
+    def finger(kind, x=0, y=0):
+        if small: cdp.send('Input.dispatchTouchEvent', {'type': {'down': 'touchStart', 'move': 'touchMove', 'up': 'touchEnd', 'gone': 'touchCancel'}[kind], 'touchPoints': [] if kind in ('up', 'gone') else [{'x': x, 'y': y, 'id': 1}]})
+        elif kind == 'move': p.mouse.move(x, y)
+        elif kind == 'down': p.mouse.move(x, y); p.mouse.down()
+        else: p.mouse.up()
+    def at(q): r = p.locator(q).first.bounding_box(); return r['x']+r['width']/2, r['y']+r['height']/2
+    def carry(a, to, look=None, end='up'):
+        """The picture is above the finger, so the finger goes a little lower."""
+        x, y = at(a); X, Y = at(to) if isinstance(to, str) else to; Y += 34 if small else 0; finger('down', x, y)
+        for i in range(1, 7): finger('move', x if i < 3 else x+(X-x)*(i-2)/4, y+(Y-y)*i/6); p.wait_for_timeout(16)
+        p.wait_for_timeout(60); out = look() if look else None; finger(end); p.wait_for_timeout(120); return out
+    one = lambda k: game(f"g.cards.find(c=>c.kind==='{k}'&&c.modules?.length).id"); on = lambda i: game(f"({i}?R.card(g,{i}):g.flag).modules.map(m=>R.card(g,m).kind)"); loose = lambda: game('R.loose(g).map(c=>c.kind)')
+    lying = lambda k: '#build [data-loose="%s"]' % game(f"R.loose(g).find(c=>c.kind==='{k}').id"); tile = lambda i: f'#build .tile[data-id="{i}"] .card'; slot = lambda i, n=0: f'#build .tile[data-id="{i}"] [data-mod] >> nth={n}'
+    big, mid, medic = one('battleship'), one('cruiser'), one('medic'); every = lambda: game("g.cards.map(c=>c.id).sort().join()"); had = every(); shot('store')
+    room = p.locator('#build .tray').bounding_box()['height']; assert p.locator('#build [data-loose]').count() == 13 and room < height*.5, room
+    # From the store to a ship: it says before it lands what it would do there.
+    says = lambda i: lambda: (shot(f'over-{i}'), p.locator(tile(i)+' .gives').inner_text(), p.locator('.tile.over').count())[1:]
+    assert carry(lying('brain'), tile(0), says(0)) == ('No effect', 1) and on(0) == ['brain'] and 'does nothing here. The flagship takes no command' in said(), (width, on(0), said())
+    assert 'Battle brain: no effect' in p.locator(tile(0)).inner_text() and p.locator('.tile[data-id="0"] .slot.dull').count() == 1; shot('dull')
+    # From one ship to another, where it does something. Then one that takes the place of the nearest.
+    assert carry(slot(0), tile(big), says(big)) == ('−2 command', 1) and on(0) == [] and on(big) == ['shield', 'rail', 'brain'], (width, on(big))
+    n = len(loose()); carry(lying('armour'), slot(big, 1), lambda: shot('swap')); assert on(big) == ['shield', 'armour', 'brain'] and len(loose()) == n and 'rail' in loose() and p.locator('#sheet').is_hidden() and p.locator('#build .held').count() == 0, (width, on(big), said())
+    # Back to the store, and one that is dropped beside everything or let go by the system stays where it was.
+    carry(slot(big, 0), '#build .tray h3', lambda: shot('off')); assert on(big) == ['armour', 'brain'] and 'shield' in loose(), (width, on(big))
+    was = game('JSON.stringify([g.flag,g.cards])'); carry(slot(big, 0), at('#build .plan h2')); assert game('JSON.stringify([g.flag,g.cards])') == was and p.locator('.ghost').count() <= 1; p.wait_for_timeout(300); assert p.locator('.ghost').count() == 0 and p.locator('.hauling,.placing,.gone').count() == 0
+    if small: carry(slot(big, 0), tile(0), end='gone'); assert game('JSON.stringify([g.flag,g.cards])') == was
+    # Two ships that are full change modules at once.
+    if p.locator(slot(mid)).bounding_box()['y'] < height-120:
+        carry(lying('shield'), tile(big)); carry(slot(big, 0), slot(mid, 0), lambda: shot('both')); assert on(big)[0] == 'ion' and on(mid)[0] == 'armour' and 'changed places' in said(), (width, on(big), on(mid), said()); p.locator('#build .undo').click(); p.wait_for_timeout(100); assert on(big)[0] == 'armour' and on(mid)[0] == 'ion'
+    # Many in a row, with nothing in between.
+    p.evaluate("fleetGame.build()"); p.wait_for_timeout(500); quick = 0
+    for k in ('torpedo', 'flak', 'cloak')[:game('R.free(g,g.flag)')]: p.locator(lying(k)).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); carry(lying(k), tile(0)); quick += 1
+    assert len(on(0)) == quick >= 2 and p.locator('#sheet').is_hidden(), (width, on(0)); shot('many')
+    # A ship below the edge comes into sight while the module is held there.
+    p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); p.wait_for_timeout(100); q = p.locator('#build .lying').bounding_box(); x, y = at(slot(0)); finger('down', x, y); low = p.evaluate("document.querySelector('#build .scroll').getBoundingClientRect().bottom")-14
+    for i in range(1, 6): finger('move', x, y+(low-y)*i/5); p.wait_for_timeout(16)
+    p.wait_for_timeout(900); far = p.evaluate("(e=>[e.scrollTop,e.scrollHeight-e.clientHeight])(document.querySelector('#build .scroll'))"); finger('move', *at('#build .plan h2')); p.wait_for_timeout(40); finger('up'); p.wait_for_timeout(300); assert far[0] > min(60, far[1]-2), (width, far)
+    # A tap does the same: a module on a ship is taken up, and goes to another or off.
+    p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); press = lambda q: ((p.tap if small else p.click)(q), p.wait_for_timeout(420)); first = on(0)[0]
+    press(slot(0)); assert p.locator('.slot.held').count() == 1 and p.locator('#build .lay').is_visible(); press('#build .lay'); assert first in loose() and first not in on(0) and p.locator('.held').count() == 0, (width, on(0))
+    # A store that is wider than the screen still follows the finger, and moves nothing.
+    if small:
+        p.evaluate("document.querySelector('#build .lying').scrollLeft=0"); x, y = at('#build .lying'); was = game('JSON.stringify([g.flag,g.cards])'); finger('down', x+100, y)
+        for i in range(1, 9): finger('move', x+100-22*i, y); p.wait_for_timeout(16)
+        finger('up'); p.wait_for_timeout(500); assert p.evaluate("document.querySelector('#build .lying').scrollLeft") > 60 and game('JSON.stringify([g.flag,g.cards])') == was
+    # What a ship carries in vain is told in its sheet too. Nothing was lost on the way, also after a reload.
+    p.locator(tile(medic)).evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(100); press(tile(medic)); assert 'No effect. The repair ship has nothing to fire' in p.locator('#sheet .nothing').inner_text(); shot('sheet'); p.keyboard.press('Escape'); p.wait_for_timeout(300)
+    assert every() == had; now = game('JSON.stringify([g.flag.modules,g.cards])'); p.reload(); p.wait_for_selector('#build:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('JSON.stringify([g.flag.modules,g.cards])') == now
+    # Dealt, the chance to win counts what the modules do now.
+    p.wait_for_timeout(700); press('#build .next'); p.wait_for_timeout(900); assert game('!g.spent'); p.close()
 def refit(width, height, b, errors, calm=False):
     """Between two battles modules move and scrap is spent. Then the deck is shuffled, and locked until the hand has been fought."""
     small = min(width, height) < 700
@@ -1809,7 +1867,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

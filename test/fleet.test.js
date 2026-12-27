@@ -6,7 +6,7 @@ import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fight,odds,wins,muster,strength,linked,near,dice,matchups,doomed,catches,place} from '../src/fleet/combat.js';
-import {cards,done,amount,foes,enemyFleet,upgradeCost} from '../src/fleet/cards.js';
+import {cards,done,amount,foes,enemyFleet,upgradeCost,suits} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
@@ -764,4 +764,51 @@ test('a module goes on any ship of the deck, in the hand or not',()=>{
   const rest=R.deck(g).find(c=>!g.hand.includes(c.id)&&R.room(g,R.seatFor(g,c.id),'armour'));
   if(rest){R.fit(g,a.id,R.seatFor(g,rest.id));assert.ok(rest.modules.includes(a.id));}
   sound(g);
+});
+
+test('a module goes from the store to a ship, to another and back, and none is ever lost',()=>{
+  const g=R.fresh();for(const k of ['shield','rail','hangar','armour','cloak','flak'])R.give(g,k,1);
+  const a=R.give(g,'cruiser',1,['ion','repair']),b=R.give(g,'battleship',1,['lance']),w=R.give(g,'fighters',1,['seekers']);R.deal(g);
+  const seat=c=>R.seatFor(g,c.id),kind=c=>c.modules.map(id=>R.card(g,id).kind).join(),of=k=>g.cards.find(c=>c.kind===k),all=()=>g.cards.map(c=>c.id).sort().join();const had=all();
+  assert(R.move(g,of('shield'),seat(b)));assert.equal(kind(b),'lance,shield');assert.equal(R.holder(g,of('shield').id).id,b.id);
+  // Two that change places keep the place in the row.
+  assert(R.move(g,of('ion'),seat(b),of('lance')));assert.equal(kind(a),'lance,repair');assert.equal(kind(b),'ion,shield');
+  // What does not suit where the first came from is loose.
+  assert(R.move(g,of('armour'),seat(w),of('seekers')));assert(R.loose(g).includes(of('seekers')));
+  assert(R.move(g,of('armour'),seat(a),of('repair')));assert.equal(kind(w),'','a repair crew is too big for a wing');assert(R.loose(g).includes(of('repair')));
+  assert(R.move(g,of('armour'),null));assert(R.loose(g).includes(of('armour')));
+  // Not where it cannot be, not where it is, and not on a full ship when nothing makes room.
+  const now=JSON.stringify(g);assert(!R.move(g,of('rail'),seat(w)));assert(!R.move(g,of('ion'),seat(b)));R.move(g,of('rail'),seat(a));const full=JSON.stringify(g);assert(!R.move(g,of('flak'),seat(a)));assert.equal(JSON.stringify(g),full);assert.notEqual(now,full);
+  // Any number of random moves later every module is in one place only.
+  const places=[g.flag,...R.deck(g).map(seat)];
+  for(let n=0;n<4000;n++){
+    const mods=g.cards.filter(c=>cards[c.kind].type==='module'),c=mods[Math.floor(Math.random()*mods.length)],s=Math.random()<.25?null:places[Math.floor(Math.random()*places.length)],on=s?.modules??[];
+    R.move(g,c,s,s&&R.free(g,s)<=0?R.card(g,on[Math.floor(Math.random()*on.length)]):null);
+    const on2=places.flatMap(s=>s.modules);assert.equal(new Set(on2).size,on2.length);for(const s of places)assert(R.free(g,s)>=0&&s.modules.every(id=>R.carries(g,s,R.card(g,id).kind)));
+  }
+  assert.equal(all(),had);
+});
+test('a module is said to do nothing exactly where it does nothing',()=>{
+  const enemy=enemyFleet(12,2.4,{kind:'elite',of:1}),told=[];
+  // The same battles, with it and without it: behind a front that holds and behind
+  // one that falls, in a deck with wings and in one without.
+  for(const wings of [false,true])for(const host of ['flagship','destroyer','cruiser','battleship','medic','fighters','bombers'])for(const kind of kinds('module')){
+    const row=cards[host].type==='wing'?'wings':'back';if(row==='wings'&&!wings||!(host==='flagship'?suits(kind,'flagship'):suits(kind,host)))continue;
+    let does=false,no;
+    for(const strong of [true,false]){
+      const g=R.fresh();g.cards=[];g.hand=[];g.pile=[];g.rest=[];g.flag.modules=[];g.flag.level=5;for(const r of ['front','back','wings'])g[r].fill(null);
+      const put=(k,row,i,level=2)=>{const c=R.give(g,k,level);g[row][i]=R.seatFor(g,c.id);return g[row][i];};
+      if(strong)for(const i of [0,1,2])put('battleship','front',i,6);else put('destroyer','front',3,1);
+      if(wings)put('bombers','wings',1);
+      const seat=host==='flagship'?g.flag:put(host,row,0),play=n=>{const r=fight(R.fleet(g),enemy,{rng:dice(n)});return [r.winner,r.t,...r.units.map(u=>u.hp),R.used(g)].join();},seeds=[...Array(30).keys()];
+      const m=R.give(g,kind,2),before=R.idle(g,seat,m,true),was=seeds.map(play);R.fit(g,m.id,seat);does||=seeds.some(n=>play(n)!==was[n]);
+      no=R.idle(g,seat,m,true);assert.equal(no,before,'the same is said before and after');assert.equal(R.idle(g,seat,m),no&&(kind==='hangar'?'No wings in your deck':no));
+      if(does)break;
+    }
+    assert.equal(!no,does,`${kind} on ${host}, ${wings?'with':'without'} wings`);if(no)told.push(kind+' on '+host);
+  }
+  assert.deepEqual([...new Set(told)].sort(),['brain on flagship','hangar on battleship','hangar on cruiser','hangar on destroyer','hangar on flagship','hangar on medic','loader on medic'],told.join(', '));
+  // A second one can be too much where the first was not.
+  const g=R.fresh(),c=R.give(g,'cruiser',1),s=R.seatFor(g,c.id),a=R.give(g,'brain',1),b=R.give(g,'brain',1);R.fit(g,a.id,s);
+  assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/takes no command as it is/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);
 });

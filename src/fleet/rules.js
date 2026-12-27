@@ -1,4 +1,4 @@
-import {cards,amount,done,suits,upgradeCost,enemyFleet,usual,grow} from './cards.js';
+import {cards,amount,done,suits,upgradeCost,enemyFleet,usual,grow,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
 import {cost} from './way.js';
 import {placed,target,realm,guardOf,income} from './realm.js';
@@ -185,6 +185,38 @@ export function trade(g,id,row,i){const old=g[row][i];place(g,id,row,i);return o
 // Modules move freely while the deck is open: off a ship, and one for another.
 export function unfit(g,seat,id){seat.modules.splice(seat.modules.indexOf(id),1);}
 export function swap(g,seat,out,id){seat.modules.splice(seat.modules.indexOf(out),1,id);}
+// The ship that carries it, if one does.
+export const holder=(g,id)=>[g.flag,...deck(g).map(c=>seatFor(g,c.id))].find(s=>s.modules.includes(id))??null;
+// It goes to a ship from wherever it is, or with no ship back among the loose
+// ones. out makes room for it, and takes its old place when it suits there.
+export function move(g,c,seat,out=null){
+  const from=holder(g,c.id);
+  if(seat&&(from?.modules===seat.modules||!carries(g,seat,c.kind)||(out?!seat.modules.includes(out.id):free(g,seat)<=0)))return false;
+  if(from)from.modules.splice(from.modules.indexOf(c.id),1,...(out&&carries(g,from,out.kind)?[out.id]:[]));
+  if(seat&&out)swap(g,seat,out.id,c.id);else if(seat)fit(g,c.id,seat);
+  return true;
+}
+// Why a module does nothing on that ship, or '' when it does something. On the
+// board it is about this battle, otherwise about the deck.
+export function idle(g,seat,c,board=false){
+  const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)),before=i<0?on:on.slice(0,i);
+  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
+  if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
+  if(c.kind==='loader')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
+  if(c.kind==='engines')return before.reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)>=70?'It cannot dodge more than it does':'';
+  return '';
+}
+// What it gives there, for those that give more on one ship than on another.
+export function gain(g,seat,c){
+  const kind=kindOf(g,seat),level=seat===g.flag?g.flag.level:card(g,seat.id).level,s=shipStats(kind,level),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)),n=amount(c.kind,c.level);
+  if(c.kind==='brain'){
+    const left=Math.max(0,(seat===g.flag?0:cards[kind].cost)-(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0)),less=Math.min(n,left);
+    return {n:less,text:`−${less} command`};
+  }
+  if(c.kind==='armour'){const more=Math.round(s.hp*n/100);return {n:more,text:`+${more} hull`};}
+  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*n/100);return {n:more,text:`+${more} damage/s`};}
+  return {n:0,text:''};
+}
 // One that nobody needs is worth a little.
 export const partsOf=c=>Math.round(cost(c.kind,c.level)*.3);
 export function breakUp(g,c){const got=partsOf(c);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);return got;}
