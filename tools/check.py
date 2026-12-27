@@ -1685,6 +1685,257 @@ def check_radar(browser,url,errors):
         assert panel.is_hidden()
         p.close()
 
+def check_log(browser,url,errors):
+    """Toggle the live combat log, filter events, jump/follow and verify zero HUD collisions."""
+    for width,height in [(1440,900),(390,844),(844,390),(320,568)]:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),has_touch=touch,is_mobile=touch,
+                           device_scale_factor=2 if touch else 1,locale='sv-SE' if touch else 'en-GB')
+        inspect(p,url+'?bench&seed=5-0001&t=70',errors)
+        panel=p.locator('#combatLog')
+        toggle=p.get_by_role('button',name='Log',exact=True)
+        press=lambda el:el.tap() if touch else el.click()
+        card=p.locator('#followCard')
+        assert panel.is_hidden() and toggle.get_attribute('aria-pressed')=='false'
+        # Shortcut listed in help and ignored while a dialog is open.
+        press(p.locator('#help'))
+        assert 'L' in p.locator('#shortcuts>div').filter(has_text='Combat log').inner_text()
+        p.keyboard.press('l')
+        assert panel.is_hidden()
+        p.keyboard.press('Escape')
+        press(toggle)
+        panel.wait_for(state='visible')
+        assert toggle.get_attribute('aria-pressed')=='true'
+
+        def layout(check_radar_too=False):
+            bad=p.evaluate("""(checkRadar)=>{
+              const box=e=>e.getBoundingClientRect(),el=document.querySelector('#combatLog'),b=box(el),bad=[];
+              if(!b.width||!b.height)return bad;
+              if(b.left<0||b.top<0||b.right>innerWidth+1||b.bottom>innerHeight+1||el.scrollWidth>el.clientWidth+1)bad.push('log-bounds');
+              const sel='.brand,.tools button,#tactical,#followCard,#stick,.rise,#modes,#location,#markers button,.scrub,#toast.show,#return:not([hidden])';
+              for(const e of document.querySelectorAll(sel)){
+                const a=box(e);
+                if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push(e.id||e.className||e.tagName);
+              }
+              for(const e of document.querySelectorAll('#victory.show strong,#victory.show span')){
+                const r=document.createRange();r.selectNodeContents(e);const a=r.getBoundingClientRect();
+                if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push('victory-'+e.tagName);
+              }
+              const callout=document.querySelector('#intel:not([hidden]) #callout rect');
+              if(callout){
+                const a=box(callout);
+                if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push('intel-callout');
+              }
+              if(checkRadar){
+                const map=box(document.querySelector('#tactical'));
+                if(map.width&&map.left<b.right&&map.right>b.left&&map.top<b.bottom&&map.bottom>b.top)bad.push('radar-overlap');
+              }
+              return bad;
+            }""",check_radar_too)
+            assert not bad,(width,height,bad)
+
+        def seek(t):
+            p.locator('#seek').evaluate('(s,t)=>{s.value=t;s.dispatchEvent(new Event("input"));}',t)
+            p.wait_for_function('t=>armada.stats.t===t',arg=t)
+
+        # At t=70 in 5-0001: 5 events have actually occurred (loss 40.1, hit 41.1, hit 62.7, core 65.8, torp 66.9).
+        p.wait_for_function('armada.ui.log.count===5')
+        assert panel.locator('.logList li:not([hidden])').count()==5
+        assert panel.locator('.logList li:not([hidden])').first.evaluate('li=>li.classList.contains("latest")')
+        assert 'Gravity torpedo' in panel.locator('.logList li.latest').inner_text()
+        layout()
+
+        # Never report a flagship loss before it actually happens (5-0001 flagship dies at 145.38, marker at 144.4).
+        seek(144.8)
+        assert 'Flagship lost' not in panel.locator('.logList li.latest').inner_text()
+        seek(145.5)
+        assert 'Flagship lost' in panel.locator('.logList li.latest').inner_text()
+
+        # Victory banner must stay completely clear of the combat log.
+        fin=p.evaluate('armada.world.finale + 5')
+        seek(round(fin,1))
+        p.locator('#victory.show').wait_for(state='visible')
+        layout()
+        seek(70)
+
+        # Filter pills: Losses, Wells, Hits, All.
+        press(panel.locator('.logFilters button[data-filter="loss"]'))
+        p.wait_for_function('armada.ui.log.filter==="loss" && armada.ui.log.count===2')
+        press(panel.locator('.logFilters button[data-filter="well"]'))
+        p.wait_for_function('armada.ui.log.filter==="well" && armada.ui.log.count===2')
+        press(panel.locator('.logFilters button[data-filter="hit"]'))
+        p.wait_for_function('armada.ui.log.filter==="hit" && armada.ui.log.count===2')
+        press(panel.locator('.logFilters button[data-filter="all"]'))
+        p.wait_for_function('armada.ui.log.filter==="all" && armada.ui.log.count===5')
+
+        # Scrubbing backward to t=0 clears visible entries and shows empty state; scrubbing to 70 restores them.
+        seek(0)
+        p.wait_for_function('armada.ui.log.count===0')
+        assert panel.locator('.logEmpty').is_visible()
+        seek(70)
+        p.wait_for_function('armada.ui.log.count===5')
+        assert panel.locator('.logEmpty').is_hidden()
+
+        # Open Radar simultaneously and check zero collisions!
+        press(p.get_by_role('button',name='Radar',exact=True))
+        p.locator('#tactical').wait_for(state='visible')
+        layout(True)
+        p.wait_for_timeout(180)
+        p.screenshot(path=f'review/log-radar-{width}.png')
+
+        # Click a hit row -> jumps to the hit moment (at - 1) in Director, stays visible and marks current row.
+        hit_row=panel.locator('.logList li[data-kind="hit"]:not([hidden]) .logJump').first
+        press(hit_row)
+        p.wait_for_function('Math.abs(armada.stats.t-61.7)<0.2')
+        assert stats(p)['paused'] and stats(p)['mode']!='free'
+        assert hit_row.is_visible() and hit_row.get_attribute('aria-current')=='true'
+        layout(True)
+        seek(70)
+
+        # Keyboard Enter on follow button of a lost ship rewinds to die-3 and must not drop focus onto BODY.
+        if not touch:
+            lost_follow=panel.locator('.logList li[data-kind="loss"]:not([hidden]) .logFollow').first
+            lost_follow.focus()
+            p.keyboard.press('Enter')
+            card.wait_for(state='visible')
+            p.wait_for_function('armada.stats.mode==="free"')
+            assert p.evaluate('document.activeElement!==document.body && document.activeElement.tagName==="BUTTON"')
+            press(p.locator('#followDirector'))
+            seek(70)
+
+        # Click the follow button on a row -> locks follow camera and opens Follow Card without colliding!
+        follow_btn=panel.locator('.logList li:not([hidden]) .logFollow').first
+        press(follow_btn)
+        card.wait_for(state='visible')
+        p.wait_for_function('armada.stats.mode==="free"')
+        layout(True)
+        p.wait_for_timeout(180)
+        p.screenshot(path=f'review/log-follow-{width}.png')
+
+        # On 320x568 portrait, followCard + touch stick fill the height so return to Director before testing H/L restore.
+        if width==320:
+            press(p.locator('#followDirector'))
+            panel.wait_for(state='visible')
+            layout(True)
+
+        # H hides log with HUD; H restores it; L after H also restores it.
+        p.keyboard.press('h')
+        assert panel.is_hidden() and card.is_hidden() and p.locator('#tactical').is_hidden()
+        p.keyboard.press('h')
+        panel.wait_for(state='visible')
+        assert p.locator('#tactical').is_visible() and (width==320 or card.is_visible())
+        p.keyboard.press('h')
+        p.keyboard.press('l')
+        panel.wait_for(state='visible')
+        assert toggle.get_attribute('aria-pressed')=='true'
+
+        # Persists across battle switches and rebuilds rows for the new battle.
+        p.evaluate('armada.next("arcturus", 77)')
+        p.wait_for_function('armada.stats.seed==="arcturus" && armada.ui.log.count===4')
+        assert panel.is_visible() and 'Nadir' in panel.locator('.logList li.latest').inner_text()
+
+        # On 844x390 landscape, verify Meanwhile (#intel.aside) stays clear of the log (with & without Radar).
+        if width==844:
+            p.evaluate('armada.next("kepler", 91.9)')
+            p.wait_for_function('armada.stats.seed==="kepler"')
+            p.locator('#intel.aside #callout').wait_for(state='visible')
+            layout(True)
+            press(p.get_by_role('button',name='Radar',exact=True))
+            p.locator('#tactical').wait_for(state='hidden')
+            p.evaluate('armada.seek?.(91.9)');p.wait_for_timeout(120)
+            layout(False)
+
+        # Toggle off cleanly.
+        press(toggle)
+        assert panel.is_hidden() and toggle.get_attribute('aria-pressed')=='false'
+        p.close()
+
+    # Touch tablets, compact portrait phones (320x568..360x780), and short landscape phones (844x340..568x320):
+    # verify touch stick, victory banner, Return to battle, free-flight toast, and follow card stay clear of #combatLog.
+    for width,height in [(768,1024),(1024,768),(844,390),(844,340),(740,360),(568,320),(320,568),(360,640),(375,667),(360,740),(360,780)]:
+        p=browser.new_page(viewport=dict(width=width,height=height),has_touch=True,is_mobile=True,
+                           device_scale_factor=2,locale='sv-SE')
+        inspect(p,url+'?bench&seed=5-0001&t=100',errors)
+        p.locator('#log').tap()
+        p.locator('#combatLog').wait_for(state='visible')
+        # Check Victory banner clear of log and radar on tablet & short landscape sizes.
+        fin=p.evaluate('armada.world.finale + 5')
+        p.locator('#seek').evaluate('(s,t)=>{s.value=t;s.dispatchEvent(new Event("input"));}',round(fin,1))
+        p.locator('#victory.show').wait_for(state='visible')
+        for radar_on in (False,True):
+            if radar_on:
+                p.locator('#radar').tap()
+                p.locator('#tactical').wait_for(state='visible')
+            bad=p.evaluate("""()=>{
+              const box=e=>e.getBoundingClientRect(),bad=[];
+              const panels=['#combatLog','#tactical'].map(s=>document.querySelector(s)).filter(Boolean).map(e=>[e.id,box(e)]).filter(([,r])=>r.width&&r.height);
+              for(const e of document.querySelectorAll('#victory.show strong,#victory.show span')){
+                const rg=document.createRange();rg.selectNodeContents(e);const a=rg.getBoundingClientRect();
+                if(!a.width||!a.height)continue;
+                if(a.left<0||a.right>innerWidth+1)bad.push('victory-clip');
+                for(const [id,b] of panels)if(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push('victory+'+id);
+              }
+              return bad;
+            }""")
+            assert not bad,(width,height,'victory',radar_on,bad)
+        p.locator('#radar').tap()
+        p.locator('#tactical').wait_for(state='hidden')
+        p.locator('#seek').evaluate('(s,t)=>{s.value=t;s.dispatchEvent(new Event("input"));}',100)
+        p.wait_for_function('armada.stats.t===100')
+        # Enter free flight far from the battle while the toast is showing, with & without Radar.
+        for radar_on in (False,True):
+            if radar_on:
+                p.locator('#radar').tap()
+                p.locator('#tactical').wait_for(state='visible')
+            p.locator('#free').tap()
+            p.locator('#stick').wait_for(state='visible')
+            p.evaluate('armada.eye.position.set(0,0,700)')
+            p.locator('#return').wait_for(state='visible')
+            p.wait_for_timeout(80)
+            bad=p.evaluate("""()=>{
+              const box=e=>e.getBoundingClientRect(),bad=[];
+              const pairs=[];
+              const log=document.querySelector('#combatLog'),lb=box(log);
+              if(lb.width&&lb.height){
+                if(lb.left<0||lb.top<0||lb.right>innerWidth+1||lb.bottom>innerHeight+1)bad.push('bounds');
+                for(const e of document.querySelectorAll('#stick,.rise,#tactical,#followCard,#return:not([hidden]),#toast.show,#location,#modes,.scrub')){
+                  const a=box(e);
+                  if(a.width&&a.height&&a.left<lb.right&&a.right>lb.left&&a.top<lb.bottom&&a.bottom>lb.top)bad.push('log+'+(e.id||e.className));
+                }
+              }
+              const ret=document.querySelector('#return:not([hidden])'),toast=document.querySelector('#toast.show');
+              if(ret&&toast){
+                const a=box(ret),b=box(toast);
+                if(a.width&&b.width&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push('return+toast');
+              }
+              const map=document.querySelector('#tactical'),mb=box(map);
+              if(mb.width&&mb.height&&toast){
+                const b=box(toast);
+                if(b.width&&b.left<mb.right&&b.right>mb.left&&b.top<mb.bottom&&b.bottom>mb.top)bad.push('radar+toast');
+              }
+              return bad;
+            }""")
+            assert not bad,(width,height,'free',radar_on,bad)
+            p.locator('#director').tap()
+        # Follow a ship and confirm followCard is never covered by #combatLog (with & without Radar).
+        p.locator('#combatLog li:not([hidden]) .logFollow').first.tap()
+        p.locator('#followCard').wait_for(state='visible')
+        for radar_on in (True,False):
+            if not radar_on:
+                p.locator('#radar').tap()
+                p.locator('#tactical').wait_for(state='hidden')
+            bad=p.evaluate("""()=>{
+              const box=e=>e.getBoundingClientRect(),el=document.querySelector('#combatLog'),b=box(el),bad=[];
+              if(!b.width||!b.height)return bad;
+              for(const e of document.querySelectorAll('#stick,.rise,#tactical,#followCard,#location,#modes,.scrub')){
+                const a=box(e);
+                if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push(e.id||e.className);
+              }
+              return bad;
+            }""")
+            assert not bad,(width,height,'follow',radar_on,bad)
+        p.close()
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
@@ -1693,7 +1944,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_follow_card,check_radar,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_follow_card,check_radar,check_log,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

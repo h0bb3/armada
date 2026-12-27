@@ -4,6 +4,7 @@ import {battleMarkers,placeMarkers,zones} from './timeline.js';
 import {insignia} from './insignia.js';
 import {roster,shipLabel,followCard} from './roster.js';
 import {radar} from './radar.js';
+import {combatLog} from './log.js';
 import {battlePicker} from './battles.js';
 import {flight} from './flight.js';
 import {voyage} from './voyage.js';
@@ -17,6 +18,7 @@ const paths={
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 0 1 6 0c0 2-3 2.4-3 4.5 M12 17v.1',
   ships:'M12 2 8 11l4-2 4 2z M5 11 1 21l4-2 4 2z M19 11l-4 10 4-2 4 2z',
   radar:'M22 12a10 10 0 1 1-10-10 M18 12a6 6 0 1 1-6-6 M12 12l8-8 M8 16h.1',
+  log:'M4 6h.01M9 6h11M4 12h.01M9 12h11M4 18h.01M9 18h11',
   battles:'M3 3l4 1 12 12-3 3L4 7z M14 20l6-6m-2 4 3 3 M14 8l3-4 4-1-1 4-4 3 M8 14l-3 3m5-1-3 3m-3-5 6 6m-4-2-3 3',
   close:'M6 6l12 12M6 18 18 6',
   camera:'M4 6h10q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2z M16 10l6-3v10l-6-3',
@@ -44,6 +46,18 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const ships=$('roster'),formatTime=time=>clockText(linkTenths(time,w.end));
   const list=roster(ships,follow,formatTime,{pick,step});
   const map=radar($('tactical'),u=>{if(!scrub&&!xr.session)follow(u);});
+  const feed=combatLog($('combatLog'),{
+    jump:(m,keep)=>jumpTo(m,keep),
+    follow:(u,fromKey)=>{
+      if(scrub||xr.session)return;
+      follow(u,false);
+      feed.update(t,selected,free?pilot.ship:null);
+      if(fromKey&&(!document.activeElement||document.activeElement===document.body||document.activeElement.closest('[hidden]'))){
+        (cardEl.hidden?play:$('followDirector')).focus();
+      }
+    },
+    format:formatTime
+  });
   const cardEl=$('followCard');
   const shipCard=followCard(cardEl,{
     step:u=>follow(u,false),
@@ -55,18 +69,19 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   let free=false,paused=false,t=0,w,last=performance.now();
   let scrub=false,before=false,timer,showEnd=false;
   let marks=[],selected,startedFrom,returnFocus;
-  let radarOn=false;
+  let radarOn=false,logOn=false;
   function syncFollow(){
     const visible=!xr.session&&last!==-Infinity;
     shipCard.update(pilot.ship,t,free&&visible);
     map.show(radarOn&&visible);
+    feed.show(logOn&&visible);
   }
   const wake=()=>{last=performance.now();document.body.classList.remove('idle');if(w)syncFollow();};
   function hideControls(){
     // Park button focus on the player. A range still needs its native arrow
     // keys after a mouse drag, otherwise they switch to free flight.
     const active=document.activeElement;
-    if(active.matches('#hud button,#followCard button')){
+    if(active.matches('#hud button,#followCard button,#combatLog button')){
       canvas.focus({preventScroll:true});
       returnFocus=active;
     }
@@ -103,14 +118,14 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     ['Boost','Drag past the rim'],
     ['Climb / dive','Right buttons'],
     ['Follow a ship','Double-tap it'],
-    ['Closer / further','Pinch'],['Radar (R)','Tap a ship to follow']
+    ['Closer / further','Pinch'],['Radar (R)','Tap a ship to follow'],['Combat log (L)','Tap an event to jump or follow']
   ]:[
     ['Look','Drag, either button'],['Fly','W A S D'],
     ['Down / up','Q / E'],['Boost','Shift'],
     ['Closer / further','Wheel'],['Flying speed','Wheel while dragging'],
     ['Follow a ship','F or double-click'],['Director / free flight','C'],
     ['Return to battle','G'],['Pause','Space'],
-    ['Sound','M'],['Radar','R · Click a ship to follow'],['Next battle','N'],['Previous battle','P'],['Hide controls','H'],
+    ['Sound','M'],['Radar','R · Click a ship to follow'],['Combat log','L · Jump to event or follow'],['Next battle','N'],['Previous battle','P'],['Hide controls','H'],
     ['Gamepad','Sticks, triggers, A follows, Y switches']
   ];
   for(const [a,b] of shortcuts){
@@ -170,6 +185,13 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     wake();
   }
   $('radar').onclick=toggleRadar;
+  function toggleLog(){
+    // L restores the combat log if H hid it, even when it was already enabled.
+    logOn=!logOn||last===-Infinity;
+    $('log').setAttribute('aria-pressed',String(logOn));
+    wake();
+  }
+  $('log').onclick=toggleLog;
   $('close').onclick=()=>guide.close();
   $('openBattles').onclick=()=>{
     if(scrub||xr.session)return;
@@ -388,7 +410,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     }
     if(e.metaKey||e.altKey||e.ctrlKey)return;
     if(e.code==='KeyH'&&!e.repeat){
-      if(last===-Infinity||(!radarOn&&document.body.classList.contains('idle'))){wake();returnFocus?.focus();}
+      if(last===-Infinity||(!radarOn&&!logOn&&document.body.classList.contains('idle'))){wake();returnFocus?.focus();}
       else {hideControls();last=-Infinity;syncFollow();}
       return;
     }
@@ -412,6 +434,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(e.code==='Space')e.preventDefault();
     if(!e.repeat){
       if(e.code==='KeyR'){toggleRadar();return;}
+      if(e.code==='KeyL'){toggleLog();return;}
       wake();
       if(e.code==='KeyC')change(!free);
       if(e.code==='KeyG')regroup();
@@ -504,9 +527,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     point.project(eye);
     const x=(point.x+1)*innerWidth/2,y=(1-point.y)*innerHeight/2;
     const panel=map.frame&&$('tactical').getBoundingClientRect();
-    const covered=panel&&x>=panel.left&&x<=panel.right&&y>=panel.top&&y<=panel.bottom;
+    const logEl=$('combatLog'),logBox=!logEl.hidden&&logEl.getBoundingClientRect();
+    const inside=(box,px,py)=>!!(box&&box.width&&box.height&&px>=box.left&&px<=box.right&&py>=box.top&&py<=box.bottom);
+    const covered=inside(panel,x,y)||inside(logBox,x,y);
     const outside=Math.abs(point.z)>1||x<10||x>innerWidth-10||y<30||y>innerHeight-35;
-    if(outside&&!chosen){intel.toggleAttribute('hidden',true);return;}
+    if((outside||covered)&&!chosen){intel.toggleAttribute('hidden',true);return;}
     const aside=!!chosen&&(mode!=='system'||outside||covered);
     intel.classList.toggle('aside',aside);
     intel.toggleAttribute('hidden',false);
@@ -517,17 +542,45 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
       unit.textContent=title;action.textContent=caption;
       back.setAttribute('width',Math.ceil(Math.max(unit.getComputedTextLength(),action.getComputedTextLength()))+14);
     }
-    if(!aside){
+    const boxWidth=back.width.baseVal.value;
+    card.style.transform='';
+    if(aside){
+      if(logBox&&logBox.width&&logBox.height){
+        const r=back.getBoundingClientRect();
+        if(r.width&&r.left<logBox.right+8&&r.right>logBox.left-8&&r.top<logBox.bottom+8&&r.bottom>logBox.top-8){
+          const rightOf=logBox.right+15,topAt=Math.max(66,logBox.top+14);
+          const limit=panel&&panel.width?panel.left-boxWidth+1:innerWidth-boxWidth-5;
+          if(rightOf<=limit)card.style.transform=`translate(${rightOf}px,${topAt}px)`;
+          else if(logBox.right<innerWidth*.6&&panel&&panel.width){
+            const left=clamp(rightOf,12,innerWidth-boxWidth-5);
+            card.style.transform=`translate(${left}px,${Math.min(innerHeight-42,panel.bottom+18)}px)`;
+          }else{
+            const above=Math.max(panel&&panel.width?panel.bottom+18:66,logBox.top-30);
+            const left=clamp(logBox.left+7,12,innerWidth-boxWidth-5);
+            card.style.transform=`translate(${left}px,${above}px)`;
+          }
+        }
+      }
+    }else{
       pin.setAttribute('cx',x);pin.setAttribute('cy',y);
       let left=clamp(x-innerWidth*.235,20,innerWidth-196);
       let top=clamp(y-Math.min(155,innerHeight*.22),Math.min(88,innerHeight*.21),innerHeight-115);
       if(panel){
         // The label's background starts at (-7, -14). Keep an 8px gap
         // from the map, moving just the label and its end of the leader.
-        const beside=panel.left-back.width.baseVal.value-1,below=panel.bottom+22;
+        const beside=panel.left-boxWidth-1,below=panel.bottom+22;
         if(left>beside&&top<below){
           if(beside<9||below+50<y)top=below;
           else left=beside;
+        }
+      }
+      if(logBox&&logBox.width&&logBox.height){
+        const hitLog=left-7<logBox.right+8&&left-7+boxWidth>logBox.left-8&&top-14<logBox.bottom+8&&top+24>logBox.top-8;
+        if(hitLog){
+          const above=logBox.top-32,rightOf=logBox.right+15;
+          if(above>=Math.min(88,innerHeight*.21)&&(!panel||left<=panel.left-boxWidth-1||above>=panel.bottom+22))top=above;
+          else if(rightOf+boxWidth-7<=innerWidth-12&&(!panel||rightOf<=panel.left-boxWidth-1||top>=panel.bottom+22))left=rightOf;
+          else top=Math.max(Math.min(88,innerHeight*.21),above);
         }
       }
       const dx=left+84-x,dy=top+26-y,len=Math.hypot(dx,dy)||1;
@@ -541,9 +594,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(ships.open)list.update(t,free?pilot.ship:null);
     syncFollow();
     map.update(w,t,fields,eye,pilot.ship);
+    feed.update(t,selected,free?pilot.ship:null);
     annotate(mode,escort);
     if(!stopped&&!inDialog()&&now-last>6300&&!(free&&touch)&&!scrub&&!document.body.classList.contains('idle')&&
-       (startedFrom||!document.querySelector('#hud :focus-visible,#followCard :focus-visible')))hideControls();
+       (startedFrom||!document.querySelector('#hud :focus-visible,#followCard :focus-visible,#combatLog :focus-visible')))hideControls();
     if(!scrub){
       slider.value=String(t);fill(t);
     }
@@ -596,6 +650,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // only that destination, leaving playback and manual seeks at full precision.
     const sameMoment=m=>linkTenths(m.time,w.end)/10===at;
     selected=at===null?null:marks.find(m=>m.hit&&sameMoment(m))??marks.find(sameMoment);
+    feed.battle(w,marks,t);
     $('toast').textContent='';victory.classList.remove('show');home.hidden=true;
     $('sector').textContent=w.name;
     document.title=w.name+' · Armada';
@@ -615,5 +670,5 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     wake();updateTime();
     icon('pause',paused?'play':'pause',paused?'Play':'Pause');
   }
-  return {battle,track,pause,update,pilot,voyage:xr,get radar(){return map.frame;},get speed(){return speed;},get loss(){return selected?.loss;}};
+  return {battle,track,pause,update,pilot,voyage:xr,get radar(){return map.frame;},get log(){return feed.state;},get speed(){return speed;},get loss(){return selected?.loss;}};
 }

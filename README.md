@@ -24,6 +24,8 @@ Open **Ships** to follow any ship in either fleet. Choose an active ship to orbi
 
 Choose **Radar** or press **R** for a tactical map. Each grid square spans one kilometre. The white dot and cone show your camera and its view. Crosses mark wrecks and pulsing rings mark active black holes. Hover for a ship's name or slide a finger between ships to preview them. Click or lift your finger to follow the highlighted ship. White brackets mark the ship you're following. Try [two black holes in Hesperus IX](https://h0bb3.github.io/armada/?seed=5-0001&t=67).
 
+Choose **Log** or press **L** for a live combat log. Major system hits, gravity torpedoes, core collapses and lost capital ships roll in as they happen, with timestamps, fleet emblems and filters for **All**, **Losses**, **Wells** and **Hits**. Click or press Enter on any entry to jump to that moment in Director mode, or use its target icon to follow the ship immediately. The log stays synced when scrubbing forward or backward, hides with **H** and in VR, and stays off saved PNGs.
+
 **Ships → Battle stats** charts how many ships or squadrons each fleet has left from start to finish, with black holes and lost flagships marked. Click or drag on the chart to go to that moment, or use the arrow keys to step through the battle with the chart open. The table below compares every class: what is active now and what is lost by the end.
 
 On a phone, tap a fleet name to switch lists. With a ship focused, use ↑ and ↓ to browse, ← and → to switch fleets, Home and End to jump to either end of the list, and Enter to follow. Escape closes the list without changing the view.
@@ -50,6 +52,7 @@ Click the sound button or press M to hear the battle. Fighter engines flare on l
 | C | Switch between director and free flight |
 | G | Return to the battle in free flight |
 | R | Toggle the tactical map |
+| L | Toggle the combat log |
 | Space | Pause or resume |
 | M | Sound on or off |
 | H | Hide or reveal the controls |

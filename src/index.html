@@ -28,6 +28,7 @@
     <button id="openBattles" class="pill" data-icon="battles" aria-haspopup="dialog" aria-controls="battles"><span>Battles</span></button>
     <button id="ships" class="pill" data-icon="ships" aria-haspopup="dialog" aria-controls="roster"><span>Ships</span></button>
     <button id="radar" class="pill" data-icon="radar" aria-pressed="false" aria-controls="tactical" aria-keyshortcuts="R"><span>Radar</span></button>
+    <button id="log" class="pill" data-icon="log" aria-pressed="false" aria-controls="combatLog" aria-keyshortcuts="L"><span>Log</span></button>
     <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
     <button id="help" data-icon="help" aria-label="Controls and audio"></button>
     <button id="full" data-icon="full" aria-label="Fullscreen"></button>
@@ -94,6 +95,21 @@
     <button id="followPrev" class="pill" data-icon="prevShip"><span>Prev</span></button>
     <button id="followNext" class="pill" data-icon="nextShip"><span>Next</span></button>
     <button id="followDirector" class="pill" data-icon="camera"><span>Director</span></button>
+  </div>
+</section>
+<section id="combatLog" aria-label="Combat log" hidden>
+  <div class="logHead">
+    <span class="logTitle">Combat log<b class="logCount">0</b></span>
+    <div class="logFilters" role="group" aria-label="Filter combat log">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="loss" aria-pressed="false">Losses</button>
+      <button type="button" data-filter="well" aria-pressed="false">Wells</button>
+      <button type="button" data-filter="hit" aria-pressed="false">Hits</button>
+    </div>
+  </div>
+  <div class="logFeed">
+    <ol class="logList" aria-label="Battle events"></ol>
+    <p class="logEmpty">Awaiting major events…</p>
   </div>
 </section>
 <aside id="victory" role="status"><span></span><strong></strong></aside>

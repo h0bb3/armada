@@ -82,7 +82,7 @@ input[type=range]{accent-color:#e4f3ff}
 #markers button:focus-visible i{scale:1.28}
 @media(hover:hover){#markers button:hover i{scale:1.28}}
 @media(hover:none){#markers button:hover{background:none}}
-#eventLabel{position:absolute;bottom:calc(100% + 17px);padding:6px 11px;background:#06101eef;border:1px solid var(--edge);border-radius:9px;font-size:.8125rem;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 8px #0005}
+#eventLabel{position:absolute;bottom:calc(100% + 17px);padding:6px 11px;background:#06101eef;border:1px solid var(--edge);border-radius:9px;font-size:.8125rem;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 8px #0005;z-index:4}
 time,#duration{font-variant-numeric:tabular-nums;font-kerning:none;font-size:.8125rem;color:#d1dbeb}
 time{flex:0 0 5.1ch;text-align:right}
 /* Reserve the same space during playback as for the paused actions. */
@@ -322,19 +322,24 @@ dialog input{width:53%}
   #shareTime[hidden]~.legend{display:none}
   #shareTime[hidden]~#duration{display:flex;justify-content:flex-start;gap:4px;color:#b1bed1}
   #duration::before{content:"/"}
-  #hits ol button{font-size:.8125rem;column-gap:8px}
-  #guide dl{margin-block:14px;padding-block:9px}
-  dl>div{margin-block:5px}
+  #hits ol button{font-size:.8125rem;column-gap:8px;height:34px}
+  #guide:has(#pausedInfo:not([hidden])){padding:20px 22px}
+  #guide dl{margin-block:10px;padding-block:7px}
+  dl>div{margin-block:4px}
 }
-@media(max-width:570px){#ships,#openBattles,#radar,#xr{font-size:.8125rem;gap:5px}}
+@media(max-width:570px){#ships,#openBattles,#radar,#log,#xr{font-size:.8125rem;gap:5px}}
 @media(max-width:530px){header .brand{font-size:0;gap:0}}
 @media(max-width:456px){
-  #openBattles svg,#ships svg{display:none}
-  #radar,#ships,#openBattles{padding-inline:7px}
+  #openBattles svg,#ships svg,#radar svg,#log svg{display:none}
+  #radar,#ships,#openBattles,#log{padding-inline:7px}
 }
-@media(max-width:400px){header:has(#xr:not([hidden])) #radar svg{display:none}}
-@media(max-width:359px){#radar svg{display:none}.tools button,#xr{min-width:32px;padding-inline:5px}}
-@media(max-width:389px){header:has(#xr:not([hidden])){padding-inline:14px}}
+@media(max-width:430px){
+  header:has(#xr:not([hidden])){padding-inline:12px}
+  header:has(#xr:not([hidden])) .brand svg{width:22px}
+  header:has(#xr:not([hidden])) .tools button,header:has(#xr:not([hidden])) #xr{min-width:30px;padding-inline:5px}
+  header:has(#xr:not([hidden])) :is(#openBattles,#ships,#radar,#log,#xr){font-size:.75rem}
+}
+@media(max-width:359px){.tools button,#xr{min-width:30px;padding-inline:5px}#openBattles,#ships,#radar,#log,#xr{font-size:.75rem}}
 @media(max-width:360px){
   .scrub{gap:3px}
   #pause{margin-left:-13px;padding:0}
@@ -447,8 +452,8 @@ dialog input{width:53%}
 #victory span{font-size:.77rem;letter-spacing:.35em;color:#dce1ea;margin-bottom:8px}
 @media(max-width:650px){#victory{bottom:33%}#victory strong{letter-spacing:.13em;text-indent:.13em}}
 
-/* Keep the map and follow card visible when the playback controls fade. */
-#radar[aria-pressed=true]{color:#a1eaff;background:#112c40ed;border-color:#96dcffab}
+/* Keep the map, follow card and combat log visible when the playback controls fade. */
+#radar[aria-pressed=true],#log[aria-pressed=true]{color:#a1eaff;background:#112c40ed;border-color:#96dcffab}
 #tactical{container-type:inline-size;position:fixed;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(24px,env(safe-area-inset-top)) + 54px);width:clamp(228px,21vw,320px);aspect-ratio:1.08;display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:18px;background:#050e1dd9;box-shadow:0 6px 24px #0006;overflow:hidden;z-index:2}
 .radarKey,.radarLabel{display:flex;align-items:center;justify-content:space-between;flex:none;height:32px;padding:0 12px;border-bottom:1px solid #d5e7ff21;background:#9bd2ff09;white-space:nowrap}
 .radarKey span{display:flex;align-items:center;gap:5px;text-transform:uppercase;font-size:.7rem;letter-spacing:.1em;font-weight:600}
@@ -492,6 +497,10 @@ dialog input{width:53%}
   /* The longer "Meanwhile" title needs the full width below the map. */
   body:has(#tactical:not([hidden])) #intel.aside #callout{transform:translate(calc(max(var(--pad),env(safe-area-inset-left)) + 7px),calc(max(16px,env(safe-area-inset-top)) + 285px))}
 }
+@media(max-width:650px) and (max-height:740px) and (orientation:portrait){
+  /* Keep >=60px between the radar and log so Director's "Meanwhile" callout stays clear. */
+  body:has(#intel:not([hidden])) #tactical:not([hidden])~#combatLog{max-height:max(82px,calc(100dvh - 532px))}
+}
 @media(max-height:610px) and (orientation:portrait){
   #tactical:not([hidden])~#touch :is(#stick,.rise){bottom:calc(180px + env(safe-area-inset-bottom));transform:scale(.88)}
   #tactical:not([hidden])~#followCard{padding-block:5px;gap:3px}
@@ -515,4 +524,171 @@ dialog input{width:53%}
 }
 @media(max-height:385px) and (orientation:landscape),(max-height:410px) and (orientation:landscape) and (max-width:780px){
   body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard{left:120px;width:min(372px,calc(100vw - 206px - var(--map-size)))}
+}
+
+/* Live combat log */
+#combatLog{position:fixed;left:max(var(--pad),env(safe-area-inset-left));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 138px);width:min(324px,calc(100vw - 2 * var(--pad)));max-height:min(336px,calc(100dvh - 286px));display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:18px;background:rgba(5,14,29,.78);backdrop-filter:blur(16px);box-shadow:0 6px 24px #0006;overflow:hidden;font-variant-numeric:tabular-nums;pointer-events:auto;z-index:2}
+#followCard:not([hidden])~#combatLog{max-height:min(316px,calc(100dvh - 462px))}
+body:has(#touch:not([hidden])) #combatLog{bottom:calc(var(--flight-base) + 116px);max-height:min(310px,calc(100dvh - var(--flight-base) - 210px))}
+body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:min(280px,calc(100dvh - var(--flight-base) - 418px))}
+.logHead{display:flex;flex-direction:column;gap:7px;padding:9px 11px 8px;border-bottom:1px solid #d5e7ff21;background:#9bd2ff09;flex:none}
+.logTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;text-transform:uppercase;letter-spacing:.11em;font-size:.7rem;font-weight:600;color:#c9dcf0}
+.logCount{font-weight:600;font-size:.72rem;letter-spacing:.02em;padding:1px 7px;border-radius:99px;background:#d5e7ff18;color:#e6f2ff}
+.logFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:2px;border-radius:50px;border:1px solid var(--edge);background:#04091675}
+.logFilters button{height:26px;min-width:0;padding:0 6px;font-size:.75rem;color:#c7d4e4;border:0}
+.logFilters button[aria-pressed=true]{background:#eef5fb;color:#091322}
+.logFeed{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#b4d7ff50 transparent}
+.logList{list-style:none;margin:0;padding:4px 0}
+.logList li{display:flex;align-items:center;gap:4px;padding:2px 6px 2px 4px;border-bottom:1px solid #d5e7ff12}
+.logList li:last-child{border-bottom:0}
+.logList li.latest{background:linear-gradient(90deg,color-mix(in srgb,var(--f,#89e0ff) 17%,transparent),transparent 88%);box-shadow:inset 2px 0 0 var(--f,#89e0ff)}
+.logJump{flex:1;min-width:0;height:auto;min-height:38px;padding:4px 6px;border:0;border-radius:10px;justify-content:flex-start;align-items:center;text-align:left;gap:7px;white-space:normal}
+.logJump:focus-visible,.logFollow:focus-visible,.logFilters button:focus-visible{outline-offset:-2px}
+.logJump[aria-current=true]{background:#b4d7ff21}
+.logMark{width:12px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.logGlyph{display:inline-block;flex:none;background:currentColor;box-shadow:0 0 4px #010817}
+.logGlyph.hit{width:7px;height:7px;transform:rotate(45deg);border-radius:1px}
+.logGlyph.well{width:10px;height:10px;background:#080b1b;border:2px solid;border-radius:50%}
+.logGlyph.loss{width:9px;height:8px;clip-path:polygon(0 0,100% 0,50% 100%)}
+.logTime{flex:none;font-size:.75rem;color:#b8c9de;font-variant-numeric:tabular-nums;font-kerning:none;min-width:4.4ch;text-align:left}
+.logBody{display:flex;flex-direction:column;min-width:0;flex:1;gap:1px}
+.logShip{display:flex;align-items:center;gap:4px;font-size:.78125rem;color:#eef5ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logShip svg{width:12px;height:12px;fill:var(--f);stroke:none;flex:none}
+.logShip b{font-weight:600;color:var(--f)}
+.logText{font-size:.74rem;color:#b9cae0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logFollow{flex:none;width:30px;min-width:30px;height:30px;padding:0;border-radius:9px;color:#bdd1e6}
+.logFollow:hover{background:color-mix(in srgb,var(--f,#8ce4ff) 22%,transparent);color:#fff}
+.logFollow[aria-pressed=true]{color:#a1eaff;background:#112c40ed;border-color:#96dcffab}
+.logFollow svg{width:15px;height:15px}
+.logEmpty{margin:0;padding:16px 12px;text-align:center;font-size:.8rem;color:#9eb2ca}
+@media(min-width:651px){
+  /* Keep the victory banner clear to the right of the combat log at every desktop/tablet width. */
+  #combatLog:not([hidden])~#victory{left:calc(max(var(--pad),env(safe-area-inset-left)) + 336px);right:max(var(--pad),env(safe-area-inset-right))}
+  body:has(#touch:not([hidden])) #combatLog:not([hidden])~#victory{right:76px}
+  #combatLog:not([hidden])~#victory strong{font-size:clamp(1.2rem,2.5vw,2.8rem);letter-spacing:.16em;text-indent:.16em}
+}
+@media(min-width:651px) and (max-width:1180px){
+  #tactical:not([hidden])~#combatLog:not([hidden])~#toast:not(.following){left:max(var(--pad),env(safe-area-inset-left));transform:translateY(-10px);max-width:calc(100vw - clamp(228px,21vw,320px) - 2 * var(--pad) - 16px)}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#toast:not(.following).show{transform:none}
+}
+@media(max-width:1180px){
+  #combatLog:not([hidden])~#toast:not(.following){bottom:auto;top:calc(max(24px,env(safe-area-inset-top)) + 54px);transform:translate(-50%,-10px)}
+  #combatLog:not([hidden])~#toast:not(.following).show{transform:translate(-50%,0)}
+  #followCard:not([hidden])~#combatLog:not([hidden])~#toast.following{display:none}
+}
+@media(max-width:650px) and ((min-height:521px) or (orientation:portrait)){
+  #combatLog{left:max(var(--pad),env(safe-area-inset-left));right:max(var(--pad),env(safe-area-inset-right));width:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 178px);max-height:clamp(94px,calc(100dvh - 484px),216px);border-radius:15px}
+  #followCard:not([hidden])~#combatLog{max-height:clamp(94px,calc(100dvh - 484px),216px)}
+  body:has(#touch:not([hidden])) #combatLog{bottom:calc(var(--flight-base) + 114px);max-height:clamp(104px,calc(100dvh - 618px),192px)}
+  body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:clamp(104px,calc(100dvh - 618px),192px)}
+  body:has(#victory.show):has(#touch:not([hidden])) #combatLog{max-height:142px}
+  #combatLog:not([hidden])~#victory{bottom:auto;top:39%}
+  body:has(#touch:not([hidden])) #combatLog:not([hidden])~#victory{top:35%}
+  .logHead{padding:7px 9px 6px;gap:5px}
+  .logFilters button{height:25px;font-size:.72rem}
+  .logJump{min-height:35px;padding:3px 5px;gap:6px}
+  .logShip{font-size:.75rem}
+  .logText,.logTime{font-size:.71rem}
+  .logFollow{width:28px;min-width:28px;height:28px}
+  #tactical[hidden]~#combatLog:not([hidden])~#toast:not(.following){top:calc(max(16px,env(safe-area-inset-top)) + 48px);bottom:auto}
+  #tactical[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast:not(.following){top:calc(17% + 50px)}
+  body:has(#eventLabel:not([hidden])) #hud{z-index:3}
+  #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#toast.following{top:calc(max(16px,env(safe-area-inset-top)) + 48px);bottom:auto}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#return{left:var(--pad);top:calc(max(16px,env(safe-area-inset-top)) + 48px);transform:none;padding-inline:9px;font-size:.81rem}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast{top:calc(max(16px,env(safe-area-inset-top)) + 98px)}
+}
+@media(max-width:650px) and (max-height:799px) and (orientation:portrait){
+  /* Yield the log during the brief victory banner on shorter portrait phones so the banner never collides. */
+  body:has(#victory.show) #combatLog{display:none}
+  #tactical[hidden]~#combatLog:not([hidden])~#victory,
+  body:has(#touch:not([hidden])) #tactical[hidden]~#combatLog:not([hidden])~#victory{bottom:auto;top:22%}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#victory,
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#combatLog:not([hidden])~#victory{bottom:auto;top:41%}
+}
+@media(max-width:650px) and (max-height:715px) and (orientation:portrait){
+  body:has(#touch:not([hidden])) #tactical[hidden]~#followCard[hidden]~#combatLog{bottom:calc(var(--flight-base) + 114px);max-height:min(192px,calc(100dvh - var(--flight-base) - 186px))}
+  body:has(#touch:not([hidden])~#toast.show) #tactical[hidden]~#followCard[hidden]~#combatLog{max-height:min(140px,calc(100dvh - var(--flight-base) - 244px))}
+  body:has(#return:not([hidden])) #tactical[hidden]~#followCard[hidden]~#combatLog{max-height:min(142px,calc(100dvh - var(--flight-base) - 224px))}
+  body:has(#return:not([hidden])~#touch:not([hidden])~#toast.show) #tactical[hidden]~#followCard[hidden]~#combatLog{display:none}
+  #tactical[hidden]~#combatLog:not([hidden])~#return{top:calc(max(16px,env(safe-area-inset-top)) + 44px);height:34px;padding-inline:11px;font-size:.81rem}
+  body:has(#touch:not([hidden])) #tactical[hidden]~#combatLog:not([hidden])~#toast{top:calc(max(16px,env(safe-area-inset-top)) + 44px);bottom:auto;padding:6px 10px;font-size:.75rem}
+  body:has(#touch:not([hidden])) #tactical[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast{top:calc(max(16px,env(safe-area-inset-top)) + 84px)}
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard[hidden]~#combatLog{top:calc(max(16px,env(safe-area-inset-top)) + 48px);bottom:auto;right:calc(var(--pad) + var(--map-size) + 8px);max-height:clamp(154px,50vh - 106px,215px)}
+  body:has(#return:not([hidden])) #tactical:not([hidden])~#followCard[hidden]~#combatLog{max-height:96px}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#return{left:var(--pad);top:168px;transform:none;padding-inline:9px;font-size:.81rem}
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#toast{top:calc(max(16px,env(safe-area-inset-top)) + clamp(154px,50vh - 106px,215px) + 56px);left:var(--pad);right:var(--pad);width:auto;max-width:none;bottom:auto;padding:5px 8px;font-size:.72rem;transform:none}
+  body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{display:none}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#victory,
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#combatLog:not([hidden])~#victory{bottom:auto;top:16%;left:var(--pad);right:calc(var(--pad) + var(--map-size) + 8px)}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#victory strong{font-size:1rem;letter-spacing:.08em;text-indent:.08em}
+}
+@media(max-width:650px) and (max-height:740px) and (orientation:portrait){
+  /* Keep >=60px between the radar and log so Director's "Meanwhile" callout stays clear. */
+  body:has(#intel:not([hidden])) #tactical:not([hidden])~#combatLog{max-height:max(82px,calc(100dvh - 532px))}
+}
+@media(max-height:610px) and (orientation:portrait){
+  #combatLog{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 172px);max-height:clamp(94px,calc(100dvh - 436px),132px)}
+  body:has(#intel:not([hidden])) #combatLog{max-height:92px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  #combatLog{left:max(var(--pad),env(safe-area-inset-left));right:auto;bottom:calc(max(5px,env(safe-area-inset-bottom)) + 100px);width:min(268px,calc(100vw - 2 * var(--pad)));max-height:min(218px,calc(100dvh - 166px));border-radius:14px}
+  .logHead{padding:5px 8px 4px;gap:4px}
+  .logTitle{font-size:.64rem;letter-spacing:.07em}
+  .logCount{font-size:.64rem;padding:0 5px}
+  .logFilters button{height:22px;padding:0 4px;font-size:.67rem}
+  .logJump{min-height:32px;padding:2px 5px;gap:5px}
+  .logShip{font-size:.72rem}
+  .logText,.logTime{font-size:.67rem}
+  .logFollow{width:26px;min-width:26px;height:26px}
+  #tactical:not([hidden])~#combatLog{width:min(268px,calc(100vw - var(--map-size) - var(--pad) - 92px))}
+  body:has(#touch:not([hidden])) #combatLog{left:120px;bottom:calc(max(5px,env(safe-area-inset-bottom)) + 100px);width:min(264px,calc(100vw - 200px));max-height:min(218px,calc(100dvh - 166px))}
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#combatLog{width:min(264px,calc(100vw - var(--map-size) - 208px))}
+  #tactical[hidden]~#followCard:not([hidden])~#combatLog{left:auto;right:max(var(--pad),env(safe-area-inset-right));width:min(284px,calc(100vw - 420px - 2 * var(--pad)));max-height:min(218px,calc(100dvh - 166px))}
+  body:has(#touch:not([hidden])) #tactical[hidden]~#followCard:not([hidden])~#combatLog{left:auto;right:max(76px,env(safe-area-inset-right));width:min(264px,calc(100vw - 578px));max-height:min(218px,calc(100dvh - 166px))}
+  #tactical:not([hidden])~#followCard:not([hidden])~#combatLog{max-height:max(82px,calc(100dvh - 294px))}
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard:not([hidden])~#combatLog{max-height:max(82px,calc(100dvh - 294px))}
+  /* Keep Victory, Return to battle and free-flight hints clear of the combat log and radar. */
+  #tactical[hidden]~#combatLog:not([hidden])~#victory{bottom:auto;top:30%;left:312px;right:max(var(--pad),env(safe-area-inset-right))}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#victory{bottom:auto;top:30%;left:294px;right:calc(var(--map-size) + 84px)}
+  body:has(#touch:not([hidden])) #tactical[hidden]~#combatLog:not([hidden])~#victory{left:392px;right:76px}
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#combatLog:not([hidden])~#victory{left:392px;right:calc(var(--map-size) + 84px)}
+  #combatLog:not([hidden])~#victory strong{font-size:clamp(1.05rem,2.3vw,1.6rem);letter-spacing:.12em;text-indent:.12em}
+  #tactical[hidden]~#combatLog:not([hidden])~#return{left:auto;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 44px);transform:none;height:36px}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#return{left:calc(100vw - var(--map-size) - 84px);top:calc(max(8px,env(safe-area-inset-top)) + 44px);transform:translateX(-100%);height:36px;padding-inline:10px;font-size:.8125rem}
+  #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#toast{left:auto;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 44px);bottom:auto;max-width:calc(100vw - 320px - 2 * var(--pad));transform:none;padding:7px 11px;font-size:.78rem}
+  body:has(#touch:not([hidden])) #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#toast{right:76px;max-width:calc(100vw - 472px)}
+  #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast{top:calc(max(8px,env(safe-area-inset-top)) + 86px)}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#toast{left:392px;right:calc(var(--map-size) + 84px);top:calc(max(8px,env(safe-area-inset-top)) + 44px);bottom:auto;width:auto;max-width:none;transform:none;padding:6px 8px;font-size:.72rem}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast{top:calc(max(8px,env(safe-area-inset-top)) + 86px)}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:780px){
+  body:has(#return:not([hidden])) #combatLog{max-height:max(84px,calc(100dvh - 196px))}
+  body:has(#toast.show) #combatLog{max-height:max(84px,calc(100dvh - 202px))}
+  body:has(#victory.show):has(#touch:not([hidden])) #combatLog{display:none}
+  body:has(#touch:not([hidden])) #tactical[hidden]~#combatLog:not([hidden])~#victory{left:116px;right:76px;top:17%}
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#combatLog:not([hidden])~#victory{left:var(--pad);right:calc(var(--map-size) + 84px);top:17%}
+  #combatLog:not([hidden])~#return{top:calc(max(8px,env(safe-area-inset-top)) + 42px);height:32px;padding-inline:9px;font-size:.76rem}
+  #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#toast,
+  body:has(#touch:not([hidden])) #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#toast{left:var(--pad);right:auto;top:calc(max(8px,env(safe-area-inset-top)) + 42px);bottom:auto;max-width:calc(100vw - 196px);padding:5px 9px;font-size:.72rem;transform:none}
+  #tactical[hidden]~#followCard[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast{top:calc(max(8px,env(safe-area-inset-top)) + 42px)}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#toast{left:var(--pad);right:auto;top:calc(max(8px,env(safe-area-inset-top)) + 42px);max-width:calc(100vw - var(--map-size) - 102px);padding:5px 8px;font-size:.7rem}
+  #tactical:not([hidden])~#followCard[hidden]~#combatLog:not([hidden])~#return:not([hidden])~#toast{top:calc(max(8px,env(safe-area-inset-top)) + 80px)}
+  body:has(#toast.show) #tactical:not([hidden])~#combatLog{max-height:max(84px,calc(100dvh - 234px))}
+}
+@media(max-height:345px) and (orientation:landscape) and (max-width:780px){
+  body:has(#toast.show) #combatLog{display:none}
+}
+@media(max-height:385px) and (orientation:landscape){
+  #tactical:not([hidden])~#followCard:not([hidden])~#combatLog,
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard:not([hidden])~#combatLog{display:none}
+}
+@media(max-height:520px) and (orientation:landscape) and (max-width:740px){
+  #followCard:not([hidden])~#combatLog,
+  body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{display:none}
+  body:has(#victory.show) #tactical:not([hidden])~#combatLog{display:none}
+  #tactical:not([hidden])~#combatLog:not([hidden])~#victory{left:var(--pad);right:calc(var(--map-size) + 84px)}
+}
+@media(max-height:410px) and (orientation:landscape) and (max-width:780px){
+  #tactical:not([hidden])~#followCard:not([hidden])~#combatLog,
+  body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard:not([hidden])~#combatLog{display:none}
 }

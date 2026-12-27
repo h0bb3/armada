@@ -10,15 +10,15 @@ export function battleMarkers(w){
     if(field.t>=w.end)continue;
     const u=field.source;
     if(!field.weapon)cores.add(u);
-    marks.push({kind:'well',time:field.t-1,loss:field.weapon?null:u,
+    marks.push({kind:'well',time:field.t-1,at:field.t,loss:field.weapon?null:u,ship:u,weapon:!!field.weapon,
       label:field.weapon?'Gravity torpedo':'Core collapse · '+classes[u.rank]+' lost'});
   }
   for(const u of w.ships){
     if(u.rank>=3&&u.die<w.end&&!cores.has(u))
-      marks.push({kind:'loss',time:u.die-1,loss:u,label:classes[u.rank]+' lost · '+u.f.name});
+      marks.push({kind:'loss',time:u.die-1,at:u.die,loss:u,ship:u,label:classes[u.rank]+' lost · '+u.f.name});
   }
   for(const h of w.highlights){
-    if(h.hit)marks.push({kind:'hit',time:h.end-1,hit:h,label:zones[h.system]+' · '+h.target.f.name});
+    if(h.hit)marks.push({kind:'hit',time:h.end-1,at:h.end,hit:h,ship:h.target,label:zones[h.system]+' · '+h.target.f.name});
   }
   return marks.sort((a,b)=>a.time-b.time);
 }

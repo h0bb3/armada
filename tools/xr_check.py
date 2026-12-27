@@ -64,9 +64,11 @@ def main():
         p.wait_for_function('window.armada?.stats.mode==="dawn"')
         p.keyboard.press('r')
         p.locator('#tactical').wait_for(state='visible')
+        p.keyboard.press('l')
+        p.locator('#combatLog').wait_for(state='visible')
         p.locator('#xr').click()
         p.wait_for_function('armada.stats.mode==="xr"',timeout=10000)
-        assert p.locator('#tactical').is_hidden()
+        assert p.locator('#tactical').is_hidden() and p.locator('#combatLog').is_hidden()
         frames=p.evaluate('armada.renderer.xr.getCamera().cameras.map(c=>c.matrixWorld.elements)')
         assert len(frames)==2 and frames[0]!=frames[1]
         p.evaluate('''()=>{const pose=()=>{const e=armada.renderer.xr.getCamera().matrixWorld.elements;return {p:[e[12],e[13],e[14]],f:[-e[8],-e[9],-e[10]]}};
@@ -122,7 +124,7 @@ def main():
         p.evaluate("session.dispatchEvent(new Event('select'))");p.wait_for_timeout(80)
         p.evaluate('session.end()')
         p.wait_for_function('!["xr","free"].includes(armada.stats.mode)')
-        assert p.locator('#tactical').is_visible()
+        assert p.locator('#tactical').is_visible() and p.locator('#combatLog').is_visible()
         p.evaluate("document.querySelector('#xr').click()")
         p.wait_for_function('armada.stats.mode==="xr"&&probe().current>=0&&probe().veil===0',timeout=15000)
         assert look()['guided'] and p.evaluate(aim)>.9
