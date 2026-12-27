@@ -188,6 +188,8 @@ function lend(b,u){
   if(n)el.innerHTML=`${u.max}<b>+${u.shield}</b>`;
 }
 const linksOf=units=>units.flatMap(u=>u.in);
+// Ships by name. Two of a kind are said to be two.
+const listed=units=>{const n=new Map();for(const u of new Set(units))n.set(nameOf(u),(n.get(nameOf(u))??0)+1);return [...n].map(([name,k])=>k>1?`${name} ×${k}`:name).join(', ');};
 // Drawn only while they answer something: what a change gave, what a place
 // would give, whom the ship you look at helps. Otherwise the board is clean.
 function drawLinks(zone,units=[],bright=new Set()){
@@ -245,7 +247,7 @@ let reason='',before=new Set(),glowing;
 function sentence(list){
   if(!list.length)return '';
   const kind=['medic','shield','repair','hangar','cover'].find(k=>list.some(l=>l.kind===k)),of=list.filter(l=>l.kind===kind);
-  if(kind==='cover')return of[0].to.weld?`Cover: the repair ship mends ${of[0].n}% more`:`Cover: +${of[0].n}% damage for the ship behind`;
+  if(kind==='cover')return of[0].to.weld?`Cover: the repair ship mends ${total(of[0].to,'cover')}% more`:`Cover: +${total(of[0].to,'cover')}% damage for the ship behind`;
   if(kind==='medic')return of.length>1?`Repair ship: mends the worst hurt of ${of.length}`:'The repair ship looks after it';
   const to=new Set(of.map(l=>l.to)),from=new Set(of.map(l=>l.from)),one=[...to][0],sum=of.filter(l=>l.to===one).reduce((n,l)=>n+l.n,0);
   if(kind==='hangar')return `Hangar: +${sum}% damage for your wings`;
@@ -363,9 +365,10 @@ function openWhy(){
   const el=$('#sheet'),a=strength(R.fleet(g),R.enemy(g)),b=strength(R.enemy(g),R.fleet(g)),units=muster(R.fleet(g),0),e=R.enemy(g);
   const list=linksOf(units),said=new Set(),lines=[];
   for(const l of list){
-    const key=l.kind==='cover'?linkKey(l):l.kind+place(l.from);if(said.has(key))continue;said.add(key);
-    const of=list.filter(x=>x.kind===l.kind&&x.from===l.from),to=of.map(x=>nameOf(x.to)).join(', ');
-    lines.push(`<p class="boost ${l.kind}">${icon(linkIcon[l.kind])}<span><b>${nameOf(l.from)}</b> → ${l.kind==='cover'?nameOf(l.to):to}</span><em>${linkGain(l)}</em></p>`);
+    // Cover adds up on the ship behind, the others are told by who gives them.
+    const add=l.kind==='cover',key=l.kind+place(add?l.to:l.from);if(said.has(key))continue;said.add(key);
+    const of=list.filter(x=>x.kind===l.kind&&(add?x.to===l.to:x.from===l.from));
+    lines.push(`<p class="boost ${l.kind}">${icon(linkIcon[l.kind])}<span><b>${listed(of.map(x=>x.from))}</b> → ${listed(of.map(x=>x.to))}</span><em>${linkGain(add?{...l,n:total(l.to,'cover')}:l)}</em></p>`);
   }
   // A big fleet has more links than anyone reads.
   if(new Set(lines).size>5)lines.splice(0,Infinity,...kinds.filter(k=>list.some(l=>l.kind===k)).map(kind=>{
@@ -1320,7 +1323,7 @@ const purse=()=>$('#sheet .purse')??$('#build .purse')??$('#purse');
 function boosts(list,u){
   const add=(kind,text,gain)=>list.before(make(`<p class="boost ${kind}">${icon(linkIcon[kind])}<span>${text}</span><em>${gain}</em></p>`));
   for(const kind of kinds){
-    const got=u.in.filter(l=>l.kind===kind),given=u.out.filter(l=>l.kind===kind),names=(l,k)=>[...new Set(l.map(x=>nameOf(x[k])))].join(', ');
+    const got=u.in.filter(l=>l.kind===kind),given=u.out.filter(l=>l.kind===kind),names=(l,k)=>listed(l.map(x=>x[k]));
     if(got.length)add(kind,`${kind==='cover'?'Behind':'From'} <b>${names(got,'from')}</b>`,linkGain({kind,to:u,n:total(u,kind)}));
     // Cover is damage for one ship and mending for another.
     for(const gain of new Set(given.map(linkGain))){

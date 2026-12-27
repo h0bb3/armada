@@ -39,7 +39,7 @@ export function show(el,g,ui,peek=false){
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
   el.innerHTML=`<header class="plan"><div><h2>${s.title}</h2><p class="chief">${icon('boss')}<b>${s.boss}</b><span class="bar"><i></i></span><em></em><small>strength</small></p><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
-    <footer><div class="choice" aria-live="polite"></div><div class="both"></div></footer>`;
+    <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
   const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!(m.at===r.to&&to===null));
   const strength=(more,less)=>percent(M.might(m,more,less));
@@ -88,7 +88,7 @@ export function show(el,g,ui,peek=false){
     if(!pending)next();marks();
   }
   // What the numbers were worked out with.
-  const basis=()=>R.all(g).length?'With your board as it stands':'With this hand, set up by Auto';
+  const basis=()=>R.all(g).length?'with your board as it stands':'with this hand, set up by Auto';
   // The same number in the panel.
   function marks(){
     for(const b of choice.querySelectorAll('[data-chance]')){
@@ -100,7 +100,7 @@ export function show(el,g,ui,peek=false){
   }
   // ---- what a tap would lead to ---------------------------------------------
   const face=f=>{const e=R.met(f);return vessel('flagship',{side:1,family:e.family,light:e.light});};
-  const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text||odds!==null?`<span>${text||basis()}</span>`:''}</div></div>`;
+  const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text?`<span>${text}</span>`:''}</div></div>`;
   // Why a system falls: the fleet leaves it, or was not there.
   const gone=l=>!l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${m.at===l[0].to?' when you leave it':'. Nobody is there'}`);
   // What there is to fight with next, so that a place can be chosen for it.
@@ -119,7 +119,7 @@ export function show(el,g,ui,peek=false){
         :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Each system you hold makes the boss weaker. If your flagship falls, the game is over.')
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
         :ask1(icon('fly'),'Where to?','Tap a system next to yours.');
-      html+=held()+(!news.length&&cells.querySelector('.hex.open .chance')?`<p class="basis">${icon('hit')}<span><b>%</b> Win chance ${basis().toLowerCase()}</span></p>`:'');
+      html+=held();
     }else{
       const c=at(sel),t=places[c.kind],pays=`+${M.pay(c)} scrap a battle`;
       if(c.own){
@@ -159,6 +159,8 @@ export function show(el,g,ui,peek=false){
     if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());
     // Off to the cards, against the one that was looked at.
     on('.fleet',()=>ui.leave());
+    // Always there, so that the map keeps its size when something is tapped.
+    const note=el.querySelector('.basis');note.hidden=!pending&&!cells.querySelector('.hex.open .chance');note.innerHTML=`${icon('hit')}<span><b>%</b> Win chance ${basis()}</span>`;
     top();marks();
     // What was tapped may be gone. The keys still belong to the map.
     if(!el.contains(document.activeElement))(cells.querySelector('.hex.on')??el).focus({preventScroll:true});

@@ -75,14 +75,11 @@ function link(units){
     // A medic looks after the ships beside it, one at a time.
     if(u.weld)for(const v of units)if(near(u,v))join('medic',u,v,Math.round(u.weld/u.per));
     if(u.gives.hangar)for(const v of units)if(v.wing)join('hangar',u,v,u.gives.hangar);
-    // One ship is cover enough. The other one takes over if it falls.
-    if(u.row==='back'){
-      const wall=units.filter(v=>v.row==='front'&&near(u,v)).sort((a,b)=>b.hp-a.hp);
-      if(wall.length)join('cover',wall[0],u,cover).wall=wall;
-    }
+    // Every ship in front of it covers it, for as long as that one lives.
+    if(u.row==='back')for(const v of units)if(v.row==='front'&&near(u,v))join('cover',v,u,cover);
   }
 }
-export const linked=l=>l.kind==='cover'?l.wall.some(v=>v.hp>0):l.from.hp>0;
+export const linked=l=>l.from.hp>0;
 const gain=(u,kind)=>{let n=0;for(const l of u.in)if(l.kind===kind&&linked(l))n+=l.n;return n;};
 // Lightning jumps to any ship. Drones look behind the front line.
 export const spots=(kind,u,fleet)=>!!u.cloak&&!u.wing&&(kind==='arc'||kind==='swarm'&&u.row===(fleet.some(v=>v.row==='back')?'back':'flag'));
@@ -271,10 +268,10 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
-    // Drones that start after the cover has gone do not have its help.
+    // Drones that start after some of the cover has gone do not have its help.
     if(hit.plus&&hit.event.pack){
-      const l=hit.by.in.find(l=>l.kind==='cover');
-      if(l&&hit.event.t>Math.max(...l.wall.map(v=>v.die))){hit.dmg*=1-hit.plus;hit.plus=0;}
+      const l=hit.by.in.filter(l=>l.kind==='cover'),k=1+l.reduce((n,l)=>n+(hit.event.t>l.from.die?0:l.n),0)/100;
+      if(l.length&&k*(1-hit.plus)<1-1e-9){hit.dmg*=k*(1-hit.plus);hit.plus=1-1/k;}
     }
     // What was still to be launched went down with the ship.
     if(hit.by.die<hit.event.t){hit.event.late=true;return;}

@@ -114,7 +114,10 @@ def desk(b, errors):
     c = look(p); assert not c['paused'], 'skip goes on'
     p.wait_for_function("!document.querySelector('#result').hidden", timeout=40000)
     p.wait_for_timeout(800); assert p.evaluate("document.querySelector('#hud').inert"); a = look(p); p.keyboard.down('w'); p.wait_for_timeout(300); p.keyboard.up('w'); assert far(a['p'], look(p)['p']) < 5
-    p.locator('.next').click(); p.locator('#result .card').first.click(); p.wait_for_timeout(700); p.locator('#result .card').first.click()
+    p.locator('.next').click(); p.locator('#result .card').first.click(); p.wait_for_timeout(700)
+    # The first battle gives a ship and no module.
+    if p.locator('#result .card').first.is_visible(): p.locator('#result .card').first.click(); p.wait_for_timeout(700)
+    if p.locator('#build').is_visible(): p.locator('#build .next').click()
     p.wait_for_selector('#yard:not([hidden])'); ashore(p); battle(p); a = look(p)
     assert not a['free'] and not a['paused'], 'a new battle starts by itself'
 
@@ -1700,7 +1703,7 @@ def chance(width, height, b, errors):
     assert p.locator('#sheet .risk em').text_content() == f'{100-now}%', (now, p.locator('#sheet .risk').text_content()); p.wait_for_timeout(400); p.screenshot(path=f'review/fleet-chance-{width}-risk.png'); tap('#sheet .x')
     # Lost. The chance is there also when only the result was asked for.
     p.evaluate("fleetGame.to('fight',2,30)"); p.wait_for_timeout(100); p.evaluate("fleetGame.map()"); p.wait_for_timeout(600)
-    assert 'With your board as it stands' in p.locator('#map .choice').inner_text(); p.locator('#map').press('Escape'); p.wait_for_timeout(200)
+    tall = "document.querySelector('#map .field').offsetHeight"; h = p.evaluate(tall); p.locator('#map').press('Escape'); p.wait_for_timeout(200); assert p.evaluate(tall) == h, (width, h, p.evaluate(tall))
     assert p.locator('.chief small').inner_text() == 'strength' and p.locator('.basis').inner_text().strip() == '% Win chance with your board as it stands'; out = p.evaluate(HIDDEN, '#map .basis,#map .both button,#map .chief small'); assert not out, out; p.screenshot(path=f'review/fleet-chance-{width}-map.png')
     p.evaluate("(m=>document.querySelector(`#map .hex:not(.on)[data-i=\"${m.cells.findIndex(c=>c.guard?.level===30)}\"]`)?.click())(fleetGame.state.map)"); p.wait_for_timeout(300)
     p.evaluate("document.querySelector('#map .both .next').click()"); p.wait_for_function('fleetGame.live', timeout=90000); p.wait_for_timeout(500)

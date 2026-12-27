@@ -149,9 +149,14 @@ test('ships help their neighbours, and only as long as they live',()=>{
   assert.equal(kinds(a,'back',0),'cover,repair,shield');
   assert.equal(kinds(a,'back',1),'cover,repair,shield');
   assert.equal(kinds(a,'back',2),'cover','the shield two places away does not reach');
+  // Tobias had two cruisers in front of the ship in the middle, and only one covered it.
+  const two=muster(fleet([null,ship('cruiser',1),ship('cruiser',2)],[null,ship('destroyer',1)]),0),mid=two.find(u=>u.row==='back');
+  assert.deepEqual(mid.in.map(l=>[l.kind,l.from.n,l.n]),[['cover',1,25],['cover',2,25]]);
+  const enemy=enemyFleet(3,1.3,{kind:'fight',of:3}),side=slot=>fleet([null,ship('cruiser',1),ship('cruiser',2)],[null,null,null].map((_,i)=>i===slot?ship('destroyer',i):null));
+  assert.ok(strength(side(1),enemy).fire>strength(side(0),enemy).fire,'behind both is better than behind one');
   assert.equal(kinds(a,'front',3),'');
   const l=a.find(u=>u.row==='back'&&u.n===0).in.find(l=>l.kind==='cover');
-  assert.ok(linked(l));for(const v of l.wall)v.hp=0;assert.ok(!linked(l));
+  assert.ok(linked(l));l.from.hp=0;assert.ok(!linked(l));
   assert.equal(muster(fleet([],[ship('cruiser',1,'hangar')],[ship('fighters',0)]),0).find(u=>u.wing).in[0].kind,'hangar');
   // The same two ships, side by side and one behind the other.
   const foe=enemyFleet(3,1.3,{kind:'fight',of:3}),wall=enemyFleet(16,1.3,{kind:'fight',of:2});
@@ -283,7 +288,7 @@ test('what a ship is said to do is what the record says',()=>{
         if(d.wait&&d.to&&!u.weld){assert.ok(r.events.some(e=>e.u===u&&e.to===d.to&&Math.abs(e.t-t-d.wait)<1e-6));waits.add(d.text);}
         const shield=s.boosts.find(b=>b.kind==='shield'),got=u.in.filter(l=>l.kind==='shield'&&l.from.die>t).reduce((n,l)=>n+l.n,0);
         if(got)assert.equal(shield.n,got);
-        assert.equal(!!s.boosts.find(b=>b.kind==='cover'&&b.on&&b.n),u.in.some(l=>l.kind==='cover'&&l.wall.some(v=>v.die>t)));
+        assert.equal(!!s.boosts.find(b=>b.kind==='cover'&&b.on&&b.n),u.in.some(l=>l.kind==='cover'&&l.from.die>t));
       }
     }
   }
@@ -661,7 +666,7 @@ test('the chance that is shown is how often the battle is won, and a defeat is t
   assert.ok(high&&none&&none<lost,`${high} ${none} ${lost}`);
 });
 test('when a better card does not help, the battles say why',()=>{
-  const foe=enemyFleet(51,12.2,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
+  const foe=enemyFleet(51,13,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
   const c=catches(look(admiral(6),foe),look(admiral(10),foe),them);
   assert.equal(c.kind,'flak');assert.equal(c.u.kind,'fighters');assert.ok(c.after>=10&&c.after<=15,`${c.after} s`);
   // More armour on the cruiser, and the lance turns to the battleship beside it.
