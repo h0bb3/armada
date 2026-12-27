@@ -68,4 +68,7 @@ test('a deal that costs hull is never free, and what came before or is only lent
   const h=R.fresh(),a=put(h,'cruiser','front',1),lent=put(h,'destroyer','front',2);lent.lent=true;
   const l=muster(R.fleet(h),0);l.find(u=>u.spec.id===a.id).hp*=1-16/340;l.find(u=>u.spec.id===lent.id).hp*=.5;R.fallen(h,l);assert.ok(!a.hurt,'less than 5% is nothing');assert.ok(!lent.hurt,'a reserve goes back');
   a.down=true;for(const k of ['hand','pile','rest'])h[k]=h[k].filter(id=>id!==a.id);h.scrap=99;assert.ok(R.rebuild(h,a));assert.equal(a.hurt,R.rebuilt);
+  // A rest mends all of the last fifth and no more, and a module gives a damaged ship its share.
+  a.hurt=.25;h.spent=false;h.front=h.front.map(s=>s?.id===a.id?null:s);h.hand=h.hand.filter(id=>id!==a.id);if(![...h.pile,...h.rest].includes(a.id))h.rest.push(a.id);R.fallen(h,muster(R.fleet(h),0));assert.equal(a.hurt,.05);
+  const m=R.give(h,'armour',1),whole=R.give(h,'cruiser',1),gain=c=>R.gain(h,c,m).n;a.hurt=.5;assert.ok(Math.abs(gain(a)*2-gain(whole))<=1);assert.equal(R.gain(h,a,m).text,`+${gain(a)} hull`);
 });

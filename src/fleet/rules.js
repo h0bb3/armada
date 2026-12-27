@@ -149,7 +149,7 @@ export function retire(g,c,free=false){
 // itself, so nobody is ever stuck without scrap.
 //   scratch  less than this is painted over     rests  what a battle at rest mends
 export const worst=.75,scratch=.05,rests=.2;
-const wounded=n=>n<scratch?0:Math.round(100*Math.min(worst,n))/100;
+const wounded=n=>n+1e-9<scratch?0:Math.round(100*Math.min(worst,n))/100;
 const wound=(c,n)=>{n=wounded(n);if(n)c.hurt=n;else delete c.hurt;};
 export const isHurt=c=>c.hurt>0;
 // The flagship first, then the ships of the deck, the worst of them first.
@@ -302,10 +302,10 @@ export function gain(g,seat,c,out=null){
     return {n:less,text:`−${less} command`};
   }
   if(c.kind==='armour'){
-    const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=hull(plate+n)-hull(plate);
-    return {n:more,text:`+${Math.round(more*(1-hurt))} hull`};}
+    const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=Math.round((hull(plate+n)-hull(plate))*(1-hurt));
+    return {n:more,text:`+${more} hull`};}
   if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
-  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*gunsBy(g.doctrines,kind)*n/100);return {n:more,text:`+${Math.round(more*weak(hurt))} damage/s`};}
+  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*gunsBy(g.doctrines,kind)*weak(hurt)*n/100);return {n:more,text:`+${more} damage/s`};}
   return {n:0,text:''};
 }
 // One that nobody needs is worth a little.

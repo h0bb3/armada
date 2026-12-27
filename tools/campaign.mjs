@@ -70,8 +70,8 @@ if(isMainThread){
     for(const c of R.hurts(g).sort((a,b)=>smart?(b===g.flag)-(a===g.flag)||worthOf(g,b.kind?b:{...b,kind:'cruiser',modules:[]})*b.hurt-worthOf(g,a.kind?a:{...a,kind:'cruiser',modules:[]})*a.hurt:Math.random()-.5)){
       if(smart&&c!==g.flag&&c.hurt<.25)continue;const p=R.repairPrice(g,c);if(R.repair(g,c)){log.mended++;log.mendCost+=p;}}};
   const spend=(g,log)=>{
-    if(log){log.hurt+=mean([g.flag,...R.deck(g).filter(c=>cards[c.kind].type==='ship')].map(c=>c.hurt??0));log.flagHurt+=g.flag.hurt??0;mend(g,log);}
-    equip(g);
+    if(log){log.hurt+=mean([g.flag,...R.deck(g).filter(c=>cards[c.kind].type==='ship')].map(c=>c.hurt??0));log.flagHurt+=g.flag.hurt??0;}
+    mend(g,log??{mended:0,mendCost:0});equip(g);
     if(style==='thin')for(let k=0;k<2&&R.canRetire(g)&&R.deck(g).length>R.handSize(g)+1&&R.retirePrice(g)<=g.scrap;k++)R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0]);
     if(style==='smart'&&R.deck(g).length>R.handSize(g)+4&&R.retirePrice(g)<=g.scrap*.6)R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0]);
     if(R.canPin(g)&&smart&&!g.pin){const c=R.deck(g).sort((a,b)=>worthOf(g,b)-worthOf(g,a))[0];if(c&&style!=='nopin')g.pin=c.id;}
@@ -133,7 +133,11 @@ if(isMainThread){
             if(s.kind==='dock')W.dock(g,rules.mend!==false&&R.repairSum(g)>W.queuePay(g)*.7);
             if(s.kind==='wreck')while(W.rooms[s.room]&&!s.trap&&(smart?s.room<2||(g.flag.hurt??0)<.2:Math.random()<.7))W.search(g);
             if(s.kind==='trade')s.stock.forEach((x,k)=>Math.random()<.5&&(!x.mods||wants(g,x))&&W.buy(g,k));
-            if(s.kind==='event')W.choose(g,rules.mend===false&&W.events[s.event].title==='Floating workshop'?1:pick([0,1]));
+            if(s.kind==='event'){
+              // Whoever never mends gets no help from others with it either.
+              const had=new Map([g.flag,...g.cards].map(c=>[c,c.hurt??0]));
+              W.choose(g,pick([0,1].filter(k=>!(W.events[s.event].options[k].can?.(g)===false))));
+              if(rules.mend===false)for(const c of [g.flag,...g.cards])if((had.get(c)??0)>(c.hurt??0))c.hurt=had.get(c);}
             if(rules.wear===false)R.mendAll(g);
             delete m.stop;}
           continue;

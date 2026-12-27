@@ -765,6 +765,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #fleet .plate b{flex:none;display:block;height:13px;min-height:0;font-size:11px;line-height:13px}
 @media(max-height:500px){.wreck .three{margin:6px 0}.wreck .three .card.big{height:80px;min-height:0}.visit.wreck .panel:has(.three) h1+p{display:none}.wreck .three .card.big :is(.text,.withs,.tag){display:none}.visit.wreck .rooms{margin-top:6px}.visit.wreck .rooms li{padding:5px 3px}.visit.wreck h1{font-size:24px}.visit.wreck .panel>.big{display:none}.visit.wreck .deals{margin-top:8px}.dock .shelf .card{height:84px}}
 #build.open .tile .card:has(.pinned) .plate{left:30px}#build.open .tile .card:has(.new) .plate{left:44px}
-#fleet .hex.elite.held.open{display:grid;grid-template-columns:auto auto;place-content:center;place-items:center;gap:2px 5px}.hex.elite.held.open .chance{grid-column:1/3}
 .threat .weakto{flex-wrap:wrap}
 #fleet .choice .held:has(>span:nth-child(9)) .plate b{display:none}
+#fleet .hex.held.open:has(>.i){display:grid;grid-template-columns:auto auto;place-content:center;place-items:center;gap:2px 5px}.hex.held.open:has(>.i) .chance{grid-column:1/3}.hex.held.open:has(>.i)>.i{width:20px;height:20px}.hex.held.open:has(>.i) .type .i{width:22px;height:22px}

@@ -40,7 +40,7 @@ export const doctrines={
   hunters:{name:'Head hunters',icon:'elite',good:'Elites give two ship picks',bad:'One battle in three becomes an elite'},
   guns:{name:'All power to guns',icon:'hit',good:'Your weapons deal 20% more, except black holes',bad:'Your ships have 15% less hull'},
   strike:{name:'First strike',icon:'loader',good:'Your fleet fires 30% faster for the first 15\u00a0s',bad:'It fires 10% slower after that'},
-  yards:{name:'Salvage crews',icon:'wrench',good:'Ships that fall come back for free, at half hull',bad:'Upgrades cost 15% more'},
+  yards:{name:'Salvage crews',icon:'wrench',good:'What falls comes back for free, ships at half hull',bad:'Upgrades cost 15% more'},
   full:{name:'All hands',icon:'loadouts',good:'Two more ships in every hand',bad:'No Redraw'},
   light:{name:'Light fleet',icon:'fly',good:'Destroyers get 30% more hull and damage, except black holes',bad:'Battleships cost 1 more command'}
 };

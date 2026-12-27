@@ -2141,6 +2141,26 @@ def wear(width, height, b, errors):
             p.evaluate(setup); game('(g.spent=true,g.view="cards")'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900); left = game('g.scrap'); x, y, w, h = at('.mend[data-id="0"]'); p.wait_for_timeout(80); press(x-11, y+h/2); p.wait_for_timeout(500); assert game('g.scrap') == left and game('g.flag.hurt') > 0, 'a tap beside the button'
             if p.locator('#sheet .x').count() and p.locator('#sheet .x').first.is_visible(): tap('#sheet .x', 600)
     p.evaluate(setup); game('(g.spent=true,g.view="cards")'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900)
+    # What is paid or cannot be taken back wants a finger on the button, and a price that has just moved waits.
+    beside = lambda q, dx=8: (lambda r: press(r[0]+r[2]+dx if dx > 0 else r[0]+dx, r[1]+r[3]/2))(at(q))
+    p.evaluate(setup); game('(g.spent=true,g.view="list",g.scrap=100)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900)
+    second = game("g.cards.find(c=>c.kind==='battleship').id"); at(f'.mend[data-id="{second}"]'); p.wait_for_timeout(80); spots = [p.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}", f'.mend[data-id="{i}"]') for i in (0, second)]
+    had, cost = game('[g.scrap,R.repairPrice(g,g.flag)+R.repairPrice(g,g.cards.find(c=>c.kind==="battleship"))]'); level = game(f'R.card(g,{second}).level'); press(*spots[0]); p.wait_for_timeout(120); press(*spots[1]); p.wait_for_timeout(500)
+    assert game(f'[g.scrap,R.card(g,{second}).level,!!R.card(g,{second}).hurt]') == [had-cost, level, False], ('one ship and then the next', game('g.scrap'), had, cost)
+    if small: had = game('g.scrap'); beside('#build button.star'); p.wait_for_timeout(300); assert game('g.scrap') == had, 'beside one more command'
+    p.evaluate(setup); game('(g.spent=true,g.view="cards",g.scrap=100)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900); tap('.tile[data-id="0"] .card', 900); had = game('g.scrap')
+    if small: beside('#sheet .fix'); p.wait_for_timeout(300); assert game('g.scrap') == had, 'beside Repair'; beside('#sheet .acts .up'); p.wait_for_timeout(300); assert game('g.scrap') == had, 'beside Upgrade'
+    cost = game('R.repairPrice(g,g.flag)'); x, y, w, h = at('#sheet .fix'); p.wait_for_timeout(80); press(x+w/2, y+h/2); p.wait_for_timeout(450); press(x+w/2, y+h/2); p.wait_for_timeout(500); assert game('[g.scrap,g.flag.level]') == [had-cost, 1], ('a slow double tap', had, cost, game('g.scrap')); tap('#sheet .x', 600)
+    p.evaluate(setup); game("(g.spent=true,g.scrap=100,(c=>{c.down=true;c.hurt=.5;for(const k of ['hand','pile','rest'])g[k]=g[k].filter(i=>i!==c.id)})(g.cards.find(c=>c.kind==='battleship')))"); p.evaluate("fleetGame.state=fleetGame.state"); p.reload(); p.wait_for_function('window.fleetGame', timeout=60000)
+    p.wait_for_selector('#result.losses .leave:not([disabled])', timeout=20000); shot('losses')
+    if small:
+        for q in ('.leave', '.rebuild'): beside('#result.losses '+q); p.wait_for_timeout(300); assert game('R.down(g).length') == 1 and game('g.scrap') == 100, q
+    tap('#result.losses .rebuild', 700); assert game('R.down(g).length') == 0 and game('g.scrap') < 100
+    p.evaluate(setup); p.evaluate("()=>{const g=fleetGame.state;g.scrap=300;fleetGame.R.give(g,'shield',1);fleetGame.state=g;fleetGame.to('trade')}"); p.wait_for_selector('.buy:not([disabled])'); p.wait_for_timeout(600); shot('trade')
+    if small:
+        for q in ('.buy', '.sell'): beside(q, -8); p.wait_for_timeout(300); assert game('g.scrap') == 300, q
+    tap('.buy', 700); assert game('g.scrap') < 300; tap('.visit .next', 900)
+    p.evaluate(setup); game('(g.spent=true,g.view="cards")'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900)
     # One is mended for its price, and what it costs is taken.
     sid = game("g.cards.find(c=>c.kind==='battleship').id"); price = game(f'R.repairPrice(g,R.card(g,{sid}))'); had = game('g.scrap'); tap(f'.mend[data-id="{sid}"]')
     assert game(f'!R.card(g,{sid}).hurt') and game('g.scrap') == had-price and p.locator('#build .mend').count() == 3, (had, price, game('g.scrap'))
@@ -2154,7 +2174,7 @@ def wear(width, height, b, errors):
     assert p.evaluate("()=>{const c=fleetGame.M.realm(fleetGame.state).cells;return document.querySelectorAll('.hex .type').length===c.filter(c=>c.guard&&!c.own).length}"); assert '69%' in p.locator('#map .state').inner_text(); assert p.locator('.choice .held .plate').count() >= 1 or small and height < 700
     assert not cut('#map .state')
     # Skull, type and chance are whole in the smallest system, and so is every word.
-    p.evaluate("()=>{const {R,M}=fleetGame,g=fleetGame.state,m=M.realm(g);for(const i of M.open(m))if(m.cells[i].guard){m.cells[i].kind='elite';Object.assign(m.cells[i].guard,{kind:'elite',of:m.cells[i].guard.of%2});}fleetGame.state=g;fleetGame.map()}"); p.wait_for_function("[...document.querySelectorAll('.hex.elite.open .chance')].every(e=>e.textContent!=='…')", timeout=60000); shot('elite')
+    p.evaluate("()=>{const {R,M}=fleetGame,g=fleetGame.state,m=M.realm(g);let k=0;for(const i of M.open(m))if(m.cells[i].guard){if(k++%2){m.cells[i].kind='dock';m.cells[i].used=true;}else{m.cells[i].kind='elite';Object.assign(m.cells[i].guard,{kind:'elite',of:m.cells[i].guard.of%2});}}fleetGame.state=g;fleetGame.map()}"); p.wait_for_function("[...document.querySelectorAll('.hex.open .chance')].every(e=>e.textContent!=='…')", timeout=60000); shot('elite')
     out = p.evaluate("()=>[...document.querySelectorAll('.hex.open')].flatMap(h=>{const a=h.getBoundingClientRect();return [...h.querySelectorAll('.i,b')].map(e=>[e.className?.baseVal??e.className,e.textContent,e.getBoundingClientRect()]).filter(([c,t,b])=>b.top<a.top+a.height*.08||b.bottom>a.bottom-a.height*.08||b.left<a.left||b.right>a.right).map(([c,t])=>h.dataset.i+' '+t)})"); assert not out, (width, out)
     p.evaluate(setup); p.evaluate("()=>{fleetGame.M.realm(fleetGame.state);fleetGame.map()}"); p.wait_for_selector('.hex'); p.wait_for_timeout(900)
     for q in ('.hex.boss', '.hex.elite', '.hex.open.held'):
