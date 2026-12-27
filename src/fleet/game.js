@@ -626,30 +626,33 @@ function drawOdds(){
   if(wait){
     // No battle, no chance of winning it.
     const m=$('.meter'),el=m.querySelector('b');
-    el._run=(el._run??0)+1;el.textContent='–';for(const d of m.querySelectorAll('em'))d.remove();m.classList.remove('counting');
+    el.textContent='–';for(const d of m.querySelectorAll('em'))d.remove();m.classList.remove('counting');
     m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
   }
   // The number of another fleet or another enemy is gone at once: 99% from the
   // last one stood there while Attack led to a battle with a chance of 1%. The
-  // first battles soon give a rough one.
-  const meter=$('.meter'),b=meter.querySelector('b');let from=lastOdds;meter.classList.add('counting');
-  if(known?.key!==asked()){b._run=(b._run??0)+1;b.textContent='…';meter.style.setProperty('--p',0);delete meter.dataset.mood;delete go.dataset.mood;}
+  // first battles soon give a rough one, and a step back shows its own at once.
+  const meter=$('.meter'),b=meter.querySelector('b');
   const mood=p=>{meter.style.setProperty('--p',p);go.dataset.mood=meter.dataset.mood=p<.35?'bad':p<.65?'even':'good';};
   const now={of:forces.of,key:asked(),raw:forces.raw,units:muster(R.fleet(g),0)};
-  chance(R.enemy(g),()=>run===meterRun,(p,fates)=>{
-    const v=Math.round(p*100),m=meter,el=b;m.classList.remove('counting');mood(p);
-    if(lastOdds!==null&&Math.abs(v-lastOdds)>1){
-      const d=make(`<em class="${v>lastOdds?'plus':'minus'}">${v>lastOdds?'+':'−'}${Math.abs(v-lastOdds)}</em>`);
-      for(const old of m.querySelectorAll('em'))old.remove();
-      m.append(d);setTimeout(()=>d.remove(),1300);pop(m);
+  const done=(p,fates)=>{
+    const v=Math.round(p*100),was=lastOdds;meter.classList.remove('counting');mood(p);b.textContent=`${v}%`;lastOdds=v;
+    if(was!==null&&Math.abs(v-was)>1){
+      const d=make(`<em class="${v>was?'plus':'minus'}">${v>was?'+':'−'}${Math.abs(v-was)}</em>`);
+      meter.append(d);setTimeout(()=>d.remove(),1300);pop(meter);
     }
-    count(el,from??v,v,'%');lastOdds=v;
-    explain({...now,fates},v);
-  },undefined,p=>{if(known?.key===now.key)return;from=Math.round(p*100);b.textContent=`~${from}%`;mood(p);});
+    if(counted.size>60)counted.delete(counted.keys().next().value);
+    counted.set(now.key,[p,fates]);explain({...now,fates},v);
+  };
+  for(const d of meter.querySelectorAll('em'))d.remove();
+  if(counted.has(now.key))return done(...counted.get(now.key));
+  meter.classList.add('counting');b.textContent='…';meter.style.setProperty('--p',0);delete meter.dataset.mood;delete go.dataset.mood;
+  chance(R.enemy(g),()=>run===meterRun,done,undefined,p=>{b.textContent=`~${Math.round(p*100)}%`;mood(p);});
 }
 // A better card that does not raise the chance looks like a mistake. Say what
 // became of it, from the same battles as the chance.
 let known=null;
+const counted=new Map();
 const asked=()=>JSON.stringify([R.fleet(g),R.enemy(g)]);
 // How soon your wings are shot down, from the same battles. Nothing is said
 // while they are fought again for a fleet that has changed.
@@ -678,7 +681,7 @@ function verdict(o){
 }
 function explain(now,v){
   const was=known;known={...now,v};drawEnd();
-  if(g.over&&!g.over.chance&&fought===now.key){g.over.chance=v;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);}
+  if(g.over&&g.over.asked===now.key){g.over.chance=v;delete g.over.asked;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);}
   if(was?.of!==now.of||v>was.v||v<2||v>98)return;
   // As the strength is, not as it is written: one level can be less than a point.
   const d=now.raw.map((n,i)=>n/was.raw[i]-1);
@@ -1892,7 +1895,7 @@ function book(record){
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
     R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));
-    g.over.luck=record.luck.map(x=>Math.round(100*x)-100);if(known?.key===fought)g.over.chance=known.v;
+    g.over.luck=record.luck.map(x=>Math.round(100*x)-100);if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;
     R.settled(g);marks=null;save();
     return record.booked={over:true,won,n,was,xp:was};
   }

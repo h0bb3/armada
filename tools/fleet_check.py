@@ -1691,15 +1691,26 @@ def chance(width, height, b, errors):
     p.screenshot(path=f'review/fleet-chance-{width}-wait.png')
     # A rough number comes first, near the real one.
     p.wait_for_function("document.querySelector('.meter b').textContent.startsWith('~')", timeout=30000); rough = int(number()[1:-1]); bad = rest(); assert abs(rough-bad) < 9 and bad < 20, (rough, bad)
-    # The same when a ship is taken off, and with the sheet open.
+    # The number of the fleet before last does not come back with Undo either, also when only that one was ready.
+    p.evaluate("()=>{const {R}=fleetGame,g=R.fresh();g.battle=g.best=3;g.xp=300;g.front[1]=R.seatFor(g,g.hand[0]);fleetGame.state=g;fleetGame.to('fight',1,1.05)}"); one = rest(); assert one < 40, one
+    p.evaluate("window.lag=500"); tap('#auto'); p.wait_for_function("document.querySelector('.meter b').textContent.startsWith('~')", timeout=30000); assert int(number()[1:-1]) > one+30
+    tap('#undo'); p.wait_for_timeout(60); assert number() == f'{one}%' and p.locator('.meter').get_attribute('data-mood') == ('bad' if one < 35 else 'even') and not p.locator('.meter em.plus').count(), (one, number())
+    # The same with the sheet open.
     p.evaluate("window.lag=0;fleetGame.to('fight',1,1.2)"); now = rest(); tap('#line'); p.wait_for_selector('#sheet .risk em')
     assert p.locator('#sheet .risk em').text_content() == f'{100-now}%', (now, p.locator('#sheet .risk').text_content()); p.wait_for_timeout(400); p.screenshot(path=f'review/fleet-chance-{width}-risk.png'); tap('#sheet .x')
     # Lost. The chance is there also when only the result was asked for.
     p.evaluate("fleetGame.to('fight',2,30)"); p.wait_for_timeout(100); p.evaluate("fleetGame.map()"); p.wait_for_timeout(600)
+    assert 'With your board as it stands' in p.locator('#map .choice').inner_text(); p.locator('#map').press('Escape'); p.wait_for_timeout(200)
+    assert p.locator('.chief small').inner_text() == 'strength' and p.locator('.basis').inner_text().strip() == '% Win chance with your board as it stands'; out = p.evaluate(HIDDEN, '#map .basis,#map .both button,#map .chief small'); assert not out, out; p.screenshot(path=f'review/fleet-chance-{width}-map.png')
     p.evaluate("(m=>document.querySelector(`#map .hex:not(.on)[data-i=\"${m.cells.findIndex(c=>c.guard?.level===30)}\"]`)?.click())(fleetGame.state.map)"); p.wait_for_timeout(300)
     p.evaluate("document.querySelector('#map .both .next').click()"); p.wait_for_function('fleetGame.live', timeout=90000); p.wait_for_timeout(500)
     p.wait_for_function("()=>{if(document.querySelector('#result.over:not([hidden])'))return true;fleetGame.skip();return false}", polling=700, timeout=60000)
     p.wait_for_function("document.querySelector('.verdict').textContent.startsWith('Your win chance was 1%.')", timeout=30000)
+    # A raid, only the result, and the page is closed before the chance is there.
+    p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)")
+    p.evaluate(JOURNEY, [9, 500, 1]); p.evaluate(MAP, [3, ['fight'], True]); p.evaluate("()=>{const g=fleetGame.state,m=g.map;m.at=m.raids[0].to;m.due=true;m.raids[0].foe.level=30;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500)
+    p.evaluate("window.lag=1500;document.querySelector('#map .quick').click()"); p.wait_for_selector('#result.over .verdict', state='attached', timeout=20000); assert not p.evaluate('fleetGame.state.over.chance'); p.reload()
+    p.wait_for_function("document.querySelector('#result.over .verdict')?.textContent.startsWith('Your win chance was 1%.')", timeout=30000); assert p.evaluate("(o=>o.chance===1&&!('asked' in o))(fleetGame.state.over)")
     p.evaluate("()=>{Object.assign(fleetGame.state.over,{chance:89,luck:[-22,18]});localStorage.setItem('armada-fleet-deck-1',JSON.stringify(fleetGame.state))}"); p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)"); p.reload(); p.wait_for_selector('#result.over .verdict')
     said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. Your guns did 22% less damage than usual, theirs did 18% more.', said
     p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-chance-{width}-over.png'); out = p.evaluate(HIDDEN, '#result .ends button'); assert not out, out; p.close()
