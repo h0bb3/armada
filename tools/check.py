@@ -1014,6 +1014,34 @@ def check_honours(browser,url,errors,views=honour_views):
         before=p.evaluate("document.querySelector('.honours ol').textContent")
         p.wait_for_function("b=>document.querySelector('.honours ol').textContent!==b",arg=before,timeout=20000)
         assert p.evaluate("document.activeElement.matches('.honours .who')")
+        p.keyboard.press('Escape')
+        if p.evaluate('!armada.stats.paused'):press(p.locator('#pause'))
+        # A hit between press and release must neither eat the click nor move
+        # another ship under the finger.
+        go="(t=>{const s=document.querySelector('#seek');s.value=t;s.dispatchEvent(new Event('input'))})"
+        p.evaluate(go+'(20)');open_empty()
+        order="[...document.querySelectorAll('.honours .who>span')].map(e=>e.textContent)"
+        swap=None
+        for i in range(40,300):
+            p.evaluate(go+f'({i/2})');p.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+            now=p.evaluate(order)
+            if swap and now[0]!=swap[1]:break
+            if now:swap=(i/2,now[0])
+        assert now[0]!=swap[1]
+        p.evaluate(go+f'({swap[0]})')
+        p.wait_for_function('n=>'+order+'[0]===n',arg=swap[1])
+        who=rows.first.locator('.who');who.scroll_into_view_if_needed();b=who.bounding_box()
+        x,y=b['x']+60,b['y']+b['height']/2
+        if touch:
+            cdp=p.context.new_cdp_session(p)
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+        else:p.mouse.move(x,y);p.mouse.down()
+        p.evaluate(go+f'({swap[0]+.5})');p.wait_for_timeout(120)
+        assert p.evaluate(order)[0]==swap[1]
+        if touch:cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        else:p.mouse.up()
+        p.wait_for_function("!document.querySelector('#roster').open&&armada.ui.pilot.ship")
+        assert swap[1] in p.locator('#toast').text_content().replace(' · ',' ',1)
         p.evaluate("armada.next('kepler')")
         assert dialog.is_hidden()
         p.close()

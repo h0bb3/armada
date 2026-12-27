@@ -101,44 +101,73 @@ export function report(panel,format,{pick,step,follow,link}){
   let w,marks,records=[],scope='end',ranked='',rows=[],timer;
   const until=time=>{let n=records.findIndex(r=>r.time>time);return n<0?records.length:n;};
   const feat=r=>r.kind==='system'?zones[r.event.system].replace(' generator','s'):shipLabel(r.target);
-  function podiumRow({ship,best,...score},limit){
-    const li=document.createElement('li'),name=ship.f.name+' '+shipLabel(ship),lost=ship.die<=limit;
+  function podiumRow(ship){
+    const li=document.createElement('li'),who=document.createElement('button'),jump=document.createElement('button');
+    li.style.setProperty('--f',ship.f.light);
+    who.className='who';jump.className='deed';
+    who.onclick=()=>follow(ship);
+    li.append(who,jump);
+    return {ship,li,who,jump};
+  }
+  function fillRow({ship,li,who,jump},{best,...score},limit){
+    const name=ship.f.name+' '+shipLabel(ship),lost=ship.die<=limit;
     const state=lost?'Lost '+format(ship.die):scope==='end'?'Survived':'Active';
     // The timeline's own jump when it marks this moment, else watch the target.
     const mark=marks.find(m=>best.kind==='loss'?m.loss===best.target:best.kind==='system'&&m.hit===best.event);
     const at=mark?.time??best.time-1;
     const deed={loss:'Sank ',system:'Knocked out ',hit:'Hit '}[best.kind]+
       (best.kind==='system'?feat(best)+' on '+shipLabel(best.target):feat(best));
-    li.style.setProperty('--f',ship.f.light);
     li.classList.toggle('lost',lost);
-    li.innerHTML='<button class="who">'+emblem(ship.f)+'<span>'+name+'</span><small>'+tally(score)+
-      '<span class="status">'+state+'</span></small></button>'+
-      '<button class="deed"><time>'+format(at)+'</time><small>'+{loss:'Sank ',system:'',hit:'Hit '}[best.kind]+feat(best)+(best.kind==='system'?' out':'')+'</small></button>';
-    const [who,jump]=li.children;
-    who.setAttribute('aria-label',[(ship.die<=t?'Replay ':'Follow ')+name,tally(score),state].join(' · '));
-    who.onclick=()=>follow(ship);
+    who.innerHTML=emblem(ship.f)+'<span>'+name+'</span><small>'+tally(score)+'<span class="status">'+state+'</span></small>';
+    who.dataset.label=[name,tally(score),state].join(' · ');
+    jump.innerHTML='<time>'+format(at)+'</time><small>'+{loss:'Sank ',system:'',hit:'Hit '}[best.kind]+feat(best)+(best.kind==='system'?' out':'')+'</small>';
     jump.title=deed;jump.setAttribute('aria-label',format(at)+' · '+deed);
     jump.onclick=()=>pick(at,mark,best.target);
-    return li;
   }
+  // A new hit can reorder the list between press and release. Hold it still
+  // until the click, which comes a little after the finger has left.
+  let pressed=false,release;
+  podium.addEventListener('pointerdown',()=>{clearTimeout(release);pressed=true;});
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{
+    if(!pressed)return;
+    clearTimeout(release);
+    release=setTimeout(()=>{pressed=false;if(data)rank();},400);
+  });
   function rank(){
-    const limit=scope==='end'?data.end:t,n=until(limit),key=[scope,n,until(t)].join();
-    if(key===ranked)return;
-    ranked=key;
-    const seen=records.slice(0,n),top=honours(seen).slice(0,5);
-    // An event can reorder the list under the keyboard. Stay on the ship.
-    const at=rows.findIndex(r=>r.li.contains(document.activeElement));
-    const held=at<0?null:{ship:rows[at].ship,button:[...rows[at].li.children].indexOf(document.activeElement)};
-    rows=top.map(row=>({ship:row.ship,li:podiumRow(row,limit)}));
-    podium.replaceChildren(...rows.map(r=>r.li));
-    if(held)(rows.find(r=>r.ship===held.ship)??rows[Math.min(at,rows.length-1)])?.li.children[held.button].focus();
+    if(pressed)return;
+    const limit=scope==='end'?data.end:t,n=until(limit),key=scope+n;
+    if(key!==ranked){
+      ranked=key;
+      arrange(records.slice(0,n),limit);
+    }
+    for(const {ship,who} of rows){
+      const label=(ship.die<=t?'Replay ':'Follow ')+who.dataset.label;
+      if(who.getAttribute('aria-label')!==label)who.setAttribute('aria-label',label);
+    }
+  }
+  function arrange(seen,limit){
+    const top=honours(seen).slice(0,5),before=rows,active=document.activeElement;
+    rows=top.map(({ship,...row})=>{
+      const line=before.find(r=>r.ship===ship)??podiumRow(ship);
+      fillRow(line,row,limit);
+      return line;
+    });
+    if(rows.length!==before.length||rows.some((r,i)=>r!==before[i])){
+      // Moving a button drops its focus. Stay on the ship, or on its place.
+      const at=before.findIndex(r=>r.li.contains(active)),jump=active===before[at]?.jump;
+      podium.replaceChildren(...rows.map(r=>r.li));
+      if(at>=0){
+        const line=rows.includes(before[at])?before[at]:rows[Math.min(at,rows.length-1)];
+        (jump?line?.jump:line?.who)?.focus();
+      }
+    }
     board.querySelector('.none').hidden=!!top.length;
     const cells=lossCauses(seen,data.fleets.map(f=>f.f));
     for(const tr of weapons.tBodies[0].rows)
       cells.find(c=>c.key===tr.dataset.cause).fleets.flatMap(f=>[f.ships,f.systems]).forEach((v,i)=>write(tr.cells[i+1],String(v)));
   }
   function setScope(name){
-    scope=name;
+    scope=name;pressed=false;
     for(const b of scopes)b.setAttribute('aria-pressed',String(b.dataset.scope===name));
     rank();
   }
@@ -210,7 +239,7 @@ export function report(panel,format,{pick,step,follow,link}){
       data=battleStats(w,marks);t=time;hover=null;held=null;
       chart.setAttribute('aria-valuemax',data.end);
       fill();count();choose('ships');
-      ranked='';plain.hidden=true;told('');setScope('end');
+      clearTimeout(release);pressed=false;ranked='';plain.hidden=true;told('');setScope('end');
     },
     update(time){
       if(!data)return;
