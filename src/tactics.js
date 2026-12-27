@@ -206,10 +206,10 @@ function maneuver(u,t,p){
   p.z+=loss*lane*39*Math.sin(u.phase);
   p.x+=loss*lane*29*Math.cos(u.phase);
   let bank=0;
-  for(const {end,side,evasion} of m.dodges){
+  for(const {end,side,evasion,hold=0} of m.dodges){
     const dt=t-end;
-    if(dt< -3.8||dt>6)continue;
-    const dodge=smoothstep(dt,-3.8,0)*(1-smoothstep(dt,0,6));
+    if(dt< -3.8||dt>6+hold)continue;
+    const dodge=smoothstep(dt,-3.8,0)*(1-smoothstep(dt,hold,hold+6));
     p.addScaledVector(evasion,dodge);bank+=side*.31*dodge;
   }
   const yaw=small?wing*(.59*close-.38*flank)+loss*.54*Math.sin(u.phase):

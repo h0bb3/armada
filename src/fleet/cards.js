@@ -25,8 +25,8 @@ export const cards={
     text:'{n}% more hull.',
     gives:'More hull',tip:'Gives most on a big ship in the front.'},
   engines:{type:'module',on:'any',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
-    text:'Dodges {n}% of shots. Arcs, drones and black holes still hit.',
-    gives:'Dodge',tip:'Good on the ship that takes the hits.'},
+    text:'Dodges {n}% of shots. On the flagship, a black hole takes {n}% less too. Arcs and drones still hit.',
+    gives:'Dodge',tip:'Good on the ship that takes the hits. Bring it to the flagship when they have a black hole.'},
   loader:{type:'module',on:'any',name:'Autoloader',rarity:2,tag:'+{n}% fire rate',n:40,
     text:'Every weapon on the ship fires {n}% faster.',
     gives:'Fire rate',tip:'Gives most on a ship with several weapons.'},
@@ -72,7 +72,7 @@ export const cards={
     gives:'Damage',tip:'Bring it when they have shields.'},
   gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'{n}% of hull, once',n:45,max:75,once:true,
     text:'Once per battle: swallows {n}% of what is left of the enemy flagship.',
-    gives:'Of the hull',tip:'Goes through shields. It never kills on its own.',fact:true},
+    gives:'Of the hull',tip:'Goes through shields, and never kills on its own. It is slow: thrusters on the flagship get partly clear.',fact:true},
 
   // Made for fighters and bombers.
   decoys:{type:'module',on:'wing',name:'Decoys',rarity:1,tag:'fools {n} shots',n:12,
@@ -117,7 +117,7 @@ export const looks=4,gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<wrecked?2:3;
 export const dents={destroyer:5,cruiser:8,battleship:3,medic:2,flagship:3};
 export const wrecked=.5,damaged=.25,weak=hurt=>1-(hurt??0)/2;
 export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
-export const fill=(text,kind,level)=>text.replace('{n}',cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
+export const fill=(text,kind,level)=>text.replaceAll('{n}',cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
 export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);
   return {hp:Math.round(c.hp*k*(c.craft??1)),dmg:c.dmg*k,dps:Math.round(c.dmg*k/c.every),mend:Math.round((c.weld??0)*k/(c.per??1))};

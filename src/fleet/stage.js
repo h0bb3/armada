@@ -3,6 +3,7 @@ import {vec,random,TAU,course,onHull,fragments,planFlights,setupFailures,settleT
 import {heavy} from '../arsenal.js';
 import {aftermath} from '../aftermath.js';
 import {breach} from '../breach.js';
+import {fieldDuration} from '../gravity.js';
 import {cards,dents,gradeOf,looks,refit} from './cards.js';
 import {rows,spot} from './combat.js';
 import {bending} from '../strain.js';
@@ -116,9 +117,17 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   // Black holes tear a piece out of the flagship.
   for(const e of events){
     if(e.kind!=='gravity')continue;
-    const u=e.target,split=u.die<Infinity&&u.die>e.end+9;
-    const center=split?vec(r.range(.17,.23),0,0):vec(r.range(-.02,.2),r.range(0,.03),(r()<.5?1:-1)*r.range(.1,.13)),size=split?.21:.19;
+    const u=e.target,split=!u.unit.dodge&&u.die<Infinity&&u.die>e.end+9;
+    const center=split?vec(r.range(.17,.23),0,0):vec(r.range(-.02,.2),r.range(0,.03),(r()<.5?1:-1)*r.range(.1,.13)),size=split?.21:.19*(1-.45*u.unit.dodge);
     course(u,e.end);
+    // Thrusters pull it away as the hole comes, so that less of it is caught, and
+    // it stays away until the hole has closed. The next hole finds it as it lies.
+    const slip=u.breach||u.die<=e.end+1.2?0:u.unit.dodge;
+    if(slip){
+      const out=Math.sign(onHull(u,0,0,center.z).z-u.pos.z);
+      u.maneuver.dodges.push({end:e.end,side:-Math.sign(center.z),evasion:vec(0,-6,-out*30).multiplyScalar(slip/.7),hold:fieldDuration});
+      course(u,e.end);
+    }
     if(u.die>e.end+1.2&&!u.breach)u.breach=breach(u,e.end,true,{split,center,radius:size});
     const p=onHull(u,center.x,center.y,center.z);
     const radius=Math.min(140,size*u.length*.66/.164);

@@ -231,6 +231,7 @@ export function gain(g,seat,c,out=null){
   if(c.kind==='armour'){
     const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)),more=hull(plate+n)-hull(plate);
     return {n:more,text:`+${more} hull`};}
+  if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:`+${more}% dodge`};}
   if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*n/100);return {n:more,text:`+${more} damage/s`};}
   return {n:0,text:''};
 }

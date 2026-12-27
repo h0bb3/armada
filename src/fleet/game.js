@@ -278,7 +278,7 @@ function aim(kind){
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
     const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'?u.wing&&'shoots it':
-      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&'target':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
+      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&(u.dodge?`${Math.round(u.dodge*100)}% less`:'target'):kind==='engines'?u.arms.some(w=>w.kind==='gravity')&&'black hole':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
   }
@@ -300,7 +300,7 @@ function warning(){
 // Who to send against it.
 const nemesis={fighters:[['flak','Flak'],['gun','Battleships']],bombers:[['craft','Fighters ×2'],['flak','Flak']],battleship:[['bomber','Bombers']],flagship:[['bomber','Bombers'],['gravity','Black hole']],medic:[['swarm','Drones']]};
 function weakness(u){
-  const list=[...nemesis[u.kind]??[]];if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);for(const [kind,text] of [['swarm','Drones find it'],['arc','Arc finds it']])if(spots(kind,u,unitsOf(1)))list.unshift([kind,text]);
+  const list=(nemesis[u.kind]??[]).map(([p,t])=>[p,p==='gravity'&&u.dodge?`${t} ${Math.round(u.dodge*100)}% less`:t]);if(u.arms.some(w=>w.kind==='gravity'))list.unshift(['engines','Thrusters on your flagship']);if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);for(const [kind,text] of [['swarm','Drones find it'],['arc','Arc finds it']])if(spots(kind,u,unitsOf(1)))list.unshift([kind,text]);
   return list.length?`<p class="weak"><span>Good against it</span>${list.slice(0,4).map(([p,t])=>`<i>${icon(p)}${t}</i>`).join('')}</p>`:'';
 }
 // ---- the ship that is picked ----------------------------------------------
@@ -2115,6 +2115,7 @@ function tip(e){
   if(e.wings.length&&!R.fleet(g).wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
   if(has('shield'))options.push('Ion cannons melt shields. Torpedoes go past them.');
   if(has('engines'))options.push('Arcs and drones never miss a dodging ship.');
+  if(has('gravity')&&!muster(R.fleet(g),0)[0].dodge)options.push('Their black hole goes for your flagship. Thrusters there make it take less.');
   if(has('repair'))options.push('One big hit beats a repair crew.');
   if(R.unfitted(g).length)options.push('You have modules that are not on a ship.');
   options.push('Upgrade a ship with your scrap, or wait for a better hand and take an easier system first.');

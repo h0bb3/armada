@@ -6,13 +6,13 @@ import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fight,odds,wins,muster,strength,linked,near,dice,matchups,doomed,catches,place} from '../src/fleet/combat.js';
-import {cards,done,amount,foes,enemyFleet,upgradeCost,suits} from '../src/fleet/cards.js';
+import {cards,done,amount,fill,foes,enemyFleet,upgradeCost,suits} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
-import {timeEnd} from '../src/world.js';
+import {timeEnd,course,onHull} from '../src/world.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {kinds} from '../src/fleet/workshop.js';
@@ -465,6 +465,7 @@ test('every module has a scene that shows what it does',()=>{
   for(const [kind,c] of Object.entries(cards)){
     if(c.type!=='module')continue;
     assert.ok(c.gives&&c.tip,`${kind} says what its number is and when to bring it`);
+    assert.doesNotMatch(fill(c.text,kind,3)+fill(c.tag,kind,3),/[{}]/,`${kind}: every number is filled in`);
     for(const level of [1,5,14]){
       const d=demo(kind,level),w=stage(d.record,'5-dock'),until=d.from+d.length;
       assert.ok(d.units.some(u=>!u.side&&u.spec.modules.some(m=>m.kind===kind&&m.level===level)),`${kind} is on a ship`);
@@ -669,6 +670,36 @@ test('the chance that is shown is how often the battle is won, and a defeat is t
   assert.ok(Math.abs(off.reduce((x,y)=>x+y)/off.length)<2,`${off}`);
   // Now and then all of them come through, also when the chance was good.
   assert.ok(high&&none&&none<lost,`${high} ${none} ${lost}`);
+});
+test('thrusters pull the flagship partly clear of a black hole, and change nothing else about it',()=>{
+  const side=(family,flag=[],arm=[])=>({family,hull:1,name:'',light:'#fff',flag:{kind:'flagship',level:4,modules:flag},front:[{kind:'battleship',level:4,modules:arm}],back:[],wings:[]});
+  const hole=[{kind:'gravity',level:1}],jets=level=>({kind:'engines',level});
+  const swallowed=(flag,n)=>{const r=fight(side(0,flag),side(1,[],hole),{rng:dice(n),log:true}),e=r.events.find(e=>e.kind==='gravity'&&e.to.row==='flag'&&e.dealt);if(!e)return null;
+    const before=r.marks.filter(m=>m.u===e.to&&m.t<e.end&&(m.dmg||m.mend)).at(-1)?.hp??e.to.hp0;return e.dealt/before;};
+  for(const [flag,want] of [[[],.45],[[jets(1)],.45*.75],[[jets(9)],.45*.4],[[jets(9),jets(9)],.45*.3]]){
+    const got=[...Array(12).keys()].map(n=>swallowed(flag,n)).filter(x=>x!==null);assert.ok(got.length>5);
+    for(const x of got)assert.ok(Math.abs(x-want)<1e-9,`${x} is not ${want}`);
+  }
+  // It says so on both sides, and only when there is a hole and a flagship that dodges.
+  const said=(a,b)=>matchups(a,b).filter(m=>m.pic==='engines').map(m=>[m.good,m.text,m.note]);
+  assert.deepEqual(said(side(0,[jets(1)]),side(1,[],hole)),[[true,'Your thrusters pull your flagship clear of their black hole','takes 25% less']]);
+  assert.deepEqual(said(side(0,[],hole),side(1,[jets(1)])),[[false,'Their thrusters pull their flagship clear of your black hole','takes 25% less']]);
+  assert.deepEqual(said(side(0,[jets(1)]),side(1)),[]);assert.deepEqual(said(side(0),side(1,[],hole)),[]);
+  assert.ok(strength(side(1,[],hole),side(0,[jets(1)])).fire<strength(side(1,[],hole),side(0)).fire,'the bars know it');
+  // What a second one adds stops at the most a ship can dodge.
+  const g=R.fresh(),one=R.give(g,'engines',9),two=R.give(g,'engines',9);
+  assert.equal(R.gain(g,g.flag,one).text,'+60% dodge');R.fit(g,one.id,g.flag);assert.equal(R.gain(g,g.flag,two).text,'+10% dodge');
+  // The hole is still seen, and it takes a smaller bite of a ship that pulls away.
+  const film=flag=>{for(let n=0;n<12;n++){const r=fight(side(0,flag),side(1,[],hole),{rng:dice(n),log:true}),w=stage(r),f=w.wells.find(f=>f.weapon);if(f&&f.source.breach)return f;}},still=film([]),away=film([jets(9)]);
+  // It moves away from the hole on either side of the battle and stays there, also when a second one opens.
+  for(const mine of [0,1])for(const count of [1,2])for(let n=0;n<10;n++){
+    const fleets=[side(0,mine?[jets(9),jets(9)]:[],mine?[]:Array(count).fill(hole[0])),side(1,mine?[]:[jets(9),jets(9)],mine?Array(count).fill(hole[0]):[])];
+    const w=stage(fight(...fleets,{rng:dice(n),log:true}),'5-dock'),f=w.wells.find(f=>f.weapon&&f.source.breach?.time===f.t);if(!f)continue;const u=f.source;
+    assert.equal(u.maneuver.dodges.length,1);
+    course(u,f.t);const {evasion}=u.maneuver.dodges[0],to=f.p.z-u.pos.z;assert.ok(to*evasion.z<0,'away from it');
+    for(const dt of [0,1,2,3,4]){if(u.die<f.t+dt)break;course(u,f.t+dt);const c=u.breach.center,d=onHull(u,c.x,c.y,c.z).distanceTo(f.p);assert.ok(d<u.breach.radius*u.length,`${d} after ${dt} s`);}
+  }
+  assert.ok(away.radius<still.radius*.85);assert.ok(away.source.maneuver.dodges.length>still.source.maneuver.dodges.length);assert.ok(Number.isFinite(away.p.x+away.p.y+away.p.z));
 });
 test('when a better card does not help, the battles say why',()=>{
   const foe=enemyFleet(51,13,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};

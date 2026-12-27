@@ -109,6 +109,8 @@ export function matchups(mine,theirs){
     }
     const fooled=us.filter(u=>u.decoys).sort((x,y)=>y.decoys-x.decoys);
     if(fooled.length&&(arms(them,'flak')||has(them,'battleship')||has(them,'fighters')))say('decoys',`decoys fool the first shots at ${good?'your':'their'} ${fooled[0].kind}`,`${fooled[0].decoys} shots`,3);
+    // us[0] is the flagship, the only one a black hole goes for.
+    if(us[0].dodge&&arms(them,'gravity'))say('engines',`thrusters pull ${good?'your':'their'} flagship clear of ${they} black hole`,`takes ${Math.round(us[0].dodge*100)}% less`,4);
     // A repair ship without a weapon hides well but strikes nobody.
     const sly=us.filter(u=>u.cloak&&u.arms.some(w=>!w.light)&&!finders.some(kind=>spots(kind,u,us)&&them.some(v=>v.arms.some(w=>w.kind===kind))));
     if(sly.length)say('cloak',`cloaked ${sly.every(u=>u.wing)?'wing':'ship'} strikes from hiding, and nothing finds it`,`+${Math.round(100*Math.max(...sly.map(u=>u.cloak)))}% ambush`,4);
@@ -140,7 +142,7 @@ export function strength(fleet,foe){
     // What is left of a wing under their flak and their fighters.
     const lives=kind=>{const hp=o.wing[kind];return hp/(hp+downed*(to.flak+to.hunters*(kind==='bombers'?hunt:1))||1);};
     for(const u of o.units)for(const w of u.arms){
-      const k=1+gain(u,u.wing?'hangar':'cover')/100,sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg:w.dmg*k*sly*u.quick/w.every;
+      const k=1+gain(u,u.wing?'hangar':'cover')/100,sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg*(1-to.units[0].dodge):w.dmg*k*sly*u.quick/w.every;
       n+=each*(u.wing?(u.kind==='bombers'?1.6*(1+u.bust*22):w.module?1.3:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(w.kind==='gun'&&o.ion?3:melt[w.kind]??0)*s));
     }
     return n;
@@ -255,7 +257,9 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
         const pool=sides[1-side].filter(v=>!v.wing&&alive(v)&&v!==to).sort((a,b)=>Math.hypot(a.x-to.x,a.z-to.z)-Math.hypot(b.x-to.x,b.z-to.z));
         chain.push(...pool.slice(0,3));
         chain.forEach((v,hop)=>{from=one(t+hop*.105+.05,dmg,{to:v,e:{t:t+hop*.105,hop,from,until:t+.72}});});
-      }else if(kind==='gravity')one(t+3,to.hp*dmg/100,{share:dmg/100});
+      // It is slow and seen from afar. Thrusters never get a ship all the way out
+      // of it, but as much less is swallowed as they dodge of other shots.
+      }else if(kind==='gravity'){const share=dmg/100*(1-to.dodge);one(t+3,to.hp*share,{share});}
       else one(t+flight[kind](d),dmg);
     }
   }
