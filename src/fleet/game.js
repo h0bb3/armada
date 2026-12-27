@@ -798,8 +798,9 @@ function drawBuild(){
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
-  on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return openModule(c,{back:drawBuild});fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
-  for(const b of el.querySelectorAll('[data-loose]'))press(b,()=>openModule(R.card(g,+b.dataset.loose),{back:drawBuild}));
+  const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build [data-loose="${id}"]`)??$('#build .menu')).focus({preventScroll:true});}});
+  on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
+  for(const b of el.querySelectorAll('[data-loose]'))press(b,()=>look(+b.dataset.loose));
   on('.tile .card',(b,e)=>{
     const id=+b.dataset.id;if(fitting)return fitOn(id,e);
     if(e.detail)once(e,650,true);openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});
@@ -1112,6 +1113,8 @@ function closeSheet(){
     const id=opener?.closest?.('#build .tile')&&opener.dataset.id;drawBuild();
     if(id)opener=tileOf(id);else if(opener&&!opener.isConnected)opener=$('#build .menu');
   }
+  // The keyboard goes on from somewhere, also when what opened the sheet is gone.
+  if(at===0&&document.activeElement===document.body)$('#build .menu')?.focus({preventScroll:true});
 }
 // Everything about one ship fills the screen, with the ship itself to turn
 // around. The picture is there at once, the ship when the engine has built it.

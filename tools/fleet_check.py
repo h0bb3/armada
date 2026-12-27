@@ -1592,7 +1592,7 @@ def refit(width, height, b, errors, calm=False):
     if game("!R.deck(g).some(c=>c.kind==='bombers')"): b_ = game("R.loose(g).find(c=>c.kind==='busters').id"); assert p.locator(f'#build [data-loose="{b_}"].lead').count() == 0 and p.locator('#build .lead').count(); tap(f'#build [data-loose="{b_}"]'); assert 'no ship for the siege bombs' in p.locator('.tray h3').inner_text(), p.locator('.tray h3').inner_text(); tap(f'#build [data-loose="{b_}"]')
     # A key that is held down says it once.
     if not small:
-        r = p.locator('#build [data-loose]').first.bounding_box(); p.mouse.move(r['x']+30, r['y']+30); p.mouse.down(); p.wait_for_timeout(800); p.mouse.up(); p.wait_for_selector('#sheet .melt'); p.wait_for_timeout(700); n_ = game('g.cards.length'); p.locator('.melt').focus(); p.keyboard.down('Enter')
+        r = p.locator('#build [data-loose]').first.bounding_box(); p.mouse.move(r['x']+30, r['y']+30); p.mouse.down(); p.wait_for_timeout(800); p.mouse.up(); p.wait_for_selector('#sheet .melt'); p.wait_for_timeout(700); p.keyboard.press('Escape'); p.wait_for_timeout(200); assert p.evaluate("!!document.activeElement.closest('#build')"), 'the keyboard goes on'; p.mouse.down(); p.wait_for_timeout(800); p.mouse.up(); p.wait_for_selector('#sheet .melt'); p.wait_for_timeout(700); n_ = game('g.cards.length'); p.locator('.melt').focus(); p.keyboard.down('Enter')
         for _ in range(12): p.wait_for_timeout(100); p.keyboard.down('Enter')
         p.keyboard.up('Enter'); assert game('g.cards.length') == n_ and p.locator('.melt.sure').count() == 1; tap('#sheet .x')
     # The second tap of a double tap on Continue does not shuffle.
