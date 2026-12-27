@@ -1498,6 +1498,158 @@ def check_follow_card(browser,url,errors):
             assert card.is_hidden()
         p.close()
 
+def check_radar(browser,url,errors):
+    """Select the actual plotted symbols, including on high-DPI touch screens."""
+    for width,height in [(1440,900),(390,844),(844,390)]:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),has_touch=touch,is_mobile=touch,
+                           device_scale_factor=2 if touch else 1,locale='sv-SE' if touch else 'en-GB')
+        inspect(p,url+'?bench&seed=5-0001&t=67',errors)
+        panel=p.locator('#tactical')
+        toggle=p.get_by_role('button',name='Radar',exact=True)
+        press=lambda el:el.tap() if touch else el.click()
+        card=p.locator('#followCard')
+        assert panel.is_hidden() and toggle.get_attribute('aria-pressed')=='false'
+        press(p.locator('#help'))
+        assert 'R' in p.locator('#shortcuts>div').filter(has_text='Radar').inner_text().replace('Radar','')
+        p.keyboard.press('r')
+        assert panel.is_hidden()
+        p.keyboard.press('Escape')
+        press(toggle)
+        p.wait_for_function('armada.ui.radar?.holes.length===2')
+        assert panel.is_visible() and toggle.get_attribute('aria-pressed')=='true'
+
+        def layout():
+            bad=p.evaluate("""()=>{
+              const box=e=>e.getBoundingClientRect(),map=document.querySelector('#tactical'),b=box(map),bad=[];
+              if(b.left<0||b.top<0||b.right>innerWidth||b.bottom>innerHeight||map.scrollWidth>map.clientWidth+1)bad.push('map');
+              for(const e of document.querySelectorAll('.brand,.tools button,#followCard,#stick,.rise,#modes,#location,#markers button,.scrub,#toast.show')){
+                const a=box(e);
+                if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push(e.id||e.className);
+              }
+              const c=map.querySelector('canvas'),m=armada.ui.radar;
+              if(Math.abs(c.width-box(c).width*devicePixelRatio)>1||Math.abs(c.height-box(c).height*devicePixelRatio)>1)bad.push('resolution');
+              for(const p of [m.camera,...m.holes,...m.contacts.filter(c=>!c.lost)]){
+                if(!(p.x>=0&&p.x<=m.width&&p.y>=0&&p.y<=m.height))bad.push('bounds');
+              }
+              return bad;
+            }""")
+            assert not bad,(width,height,bad)
+
+        def seek(t):
+            p.locator('#seek').evaluate('(s,t)=>{s.value=t;s.dispatchEvent(new Event("input"));}',t)
+            p.wait_for_function('t=>armada.stats.t===t',arg=t)
+
+        def point(side=None,rank=4,index=0):
+            return p.evaluate("""([side,rank,index])=>{
+              const m=armada.ui.radar,c=side===null?m.holes[0]:
+                m.contacts.filter(c=>c.u.f.side===side&&c.u.rank===rank)[index];
+              const b=document.querySelector('#tactical canvas').getBoundingClientRect();
+              return [b.left+c.x,b.top+c.y];
+            }""",[side,rank,index])
+        def select(side):
+            x,y=point(side)
+            if touch:p.touchscreen.tap(x,y)
+            else:
+                p.mouse.move(x,y)
+                assert p.locator('.radarLabel').inner_text()==('Aquila' if side else 'Hyperion')+' · Flagship · Carrier'
+                p.mouse.click(x,y)
+                p.mouse.move(1,1)
+            p.wait_for_function('side=>armada.ui.radar.followed===armada.world.fleets[side].ships[0]',arg=side)
+            assert card.is_visible() and card.locator('.followName').inner_text()=='Flagship'
+            assert stats(p)['mode']=='free'
+
+        layout()
+        # Tapping a black hole must not pick a neighbouring ship.
+        (p.touchscreen.tap if touch else p.mouse.click)(*point())
+        assert not card.is_visible() and stats(p)['mode']!='free'
+        # Compare exact locations, then sample the actual symbols. Reading the
+        # canvas can switch Chrome to software rasterisation and change edges.
+        def plot():
+            return panel.locator('canvas').evaluate("""c=>{
+              const {contacts,camera,holes,ox,oy,scale}=armada.ui.radar;
+              const {width:w,height:h}=c,data=c.getContext('2d').getImageData(0,0,w,h).data;
+              function painted({x,y},colour){
+                const rgb=colour.slice(1).match(/../g).map(s=>parseInt(s,16));
+                const a=Math.round(x*devicePixelRatio),b=Math.round(y*devicePixelRatio);
+                for(let j=b-4;j<=b+4;j++)for(let i=a-4;i<=a+4;i++){
+                  const p=4*(j*w+i);
+                  if(data[p+3]>200&&rgb.every((v,k)=>Math.abs(data[p+k]-v)<24))return true;
+                }
+                return false;
+              }
+              for(const p of contacts)if(!p.lost&&!painted(p,p.u.f.light))throw Error('Missing ship '+p.u.id);
+              for(const p of holes)if(!painted({x:p.x+5,y:p.y},'#d1adff'))throw Error('Missing black hole');
+              if(!painted(camera,'#ffffff'))throw Error('Missing camera');
+              return [ox,oy,scale,camera,holes,contacts.map(p=>[p.u.id,p.x,p.y,p.angle,p.lost])];
+            }""")
+        before=plot()
+        seek(16)
+        assert not p.evaluate('armada.ui.radar.holes.length') and plot()!=before
+        seek(105)
+        assert p.evaluate('armada.ui.radar.contacts.some(c=>c.lost)')
+        seek(67)
+        assert plot()==before
+        select(0)
+        assert stats(p)['paused'] and stats(p)['t']==67
+        layout()
+        p.wait_for_timeout(240)
+        p.screenshot(path=f'review/radar-{width}.png')
+        p.keyboard.press('h')
+        assert panel.is_hidden() and card.is_hidden()
+        p.keyboard.press('h')
+        p.wait_for_function('armada.ui.radar?.followed')
+        assert panel.is_visible() and card.is_visible()
+        p.keyboard.press('r')
+        assert panel.is_hidden() and card.is_visible()
+        p.keyboard.press('r')
+        p.wait_for_function('armada.ui.radar?.followed')
+        # A ship falling and coming back when rewound must change its target status.
+        loss=p.evaluate('Math.ceil(armada.world.kills[0].die*10)/10')
+        for t,lost in [(loss,True),(loss-.2,False)]:
+            seek(round(t,1))
+            assert p.evaluate('armada.ui.radar.contacts.find(c=>c.u===armada.world.kills[0]).lost')==lost
+        seek(67)
+        press(p.locator('#pause'))
+        p.wait_for_function('armada.stats.t>67')
+        select(1)
+        assert not stats(p)['paused']
+        layout()
+        if not touch:
+            p.locator('#space').focus()
+            p.wait_for_function('document.body.classList.contains("idle")',timeout=12000)
+            assert panel.is_visible() and card.is_visible()
+            p.keyboard.press('h')
+            assert panel.is_hidden()
+            p.keyboard.press('h')
+        p.evaluate('armada.next("arcturus",33.7)')
+        p.wait_for_function('armada.stats.seed==="arcturus"')
+        assert p.evaluate('armada.ui.radar.contacts.every(c=>armada.world.ships.includes(c.u))')
+        assert not card.is_visible() and panel.locator('.radarKey span').all_text_contents()==['Pavo','Nadir']
+        if touch:
+            # Preview a different class under the finger before lifting it.
+            cdp=p.context.new_cdp_session(p)
+            a,b=point(0),point(1,2,1)
+            for i in range(7):
+                x,y=[v+(w-v)*i/6 for v,w in zip(a,b)]
+                cdp.send('Input.dispatchTouchEvent',dict(type='touchMove' if i else 'touchStart',
+                    touchPoints=[dict(x=x,y=y,id=1)]))
+            # Chrome can deliver the final pointermove on the next animation frame.
+            p.wait_for_function('document.querySelector(".radarLabel:not([hidden])")?.textContent==="Nadir · Cruiser 02"')
+            cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+            p.wait_for_function('armada.ui.radar.followed===armada.world.fleets[1].ships.filter(u=>u.rank===2)[1]')
+            assert card.locator('.followName').inner_text()=='Cruiser 02'
+            seek(36.4)
+            assert card.locator('.followStatus').inner_text().startswith('Lost')
+            seek(33.7)
+            assert card.locator('.followStatus').inner_text()=='Active'
+            seek(43)
+            assert card.is_hidden() and p.locator('#toast.show').is_visible()
+            layout()
+        press(toggle)
+        assert panel.is_hidden()
+        p.close()
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
@@ -1506,7 +1658,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_follow_card,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_follow_card,check_radar,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

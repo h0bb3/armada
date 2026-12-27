@@ -59,6 +59,7 @@ async function start(){
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
   function seek(value){t=clamp(value,0,w.end-.01);audio.seek(t);}
+  const activeWells=()=>w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration);
   function paint(low){
     stepWorld(w,t);
     prepareFire(w,t);
@@ -67,8 +68,7 @@ async function start(){
     sky.update(t,false);
     const flashes=fx.update(t,eye,fullHeight,low,false);
     ships.update(t,false,flashes,eye,fullHeight,low);
-    post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),
-      w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
+    post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),activeWells(),flashes,t,fx.shockwave);
   }
   function capture(){
     if(!w||renderer.xr.isPresenting)return Promise.resolve(null);
@@ -189,9 +189,9 @@ async function start(){
     if(timer&&pending.length<20){
       const q=gl.createQuery();gl.beginQuery(timer.TIME_ELAPSED_EXT,q);pending.push(q);
     }
+    const fields=xr?[]:activeWells();
     if(xr)renderer.render(scene,eye);
-    else post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),
-      w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration),flashes,t,fx.shockwave);
+    else post.render(scene,eye,w.sun,1-smoothstep(t,w.end-2.2,w.end),fields,flashes,t,fx.shockwave);
     if(timer){
       if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))gl.endQuery(timer.TIME_ELAPSED_EXT);
       while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){
@@ -200,7 +200,7 @@ async function start(){
         gl.deleteQuery(q);
       }
     }
-    ui.update(t,paused,now,mode,mode==='escort'?dir.subject(t):null);
+    ui.update(t,paused,now,mode,mode==='escort'?dir.subject(t):null,fields);
     if(first){
       $('splash').style.opacity=0;
       setTimeout(()=>$('splash').hidden=true,550);

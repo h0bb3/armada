@@ -27,6 +27,7 @@
     <button id="xr" hidden>VR</button>
     <button id="openBattles" class="pill" data-icon="battles" aria-haspopup="dialog" aria-controls="battles"><span>Battles</span></button>
     <button id="ships" class="pill" data-icon="ships" aria-haspopup="dialog" aria-controls="roster"><span>Ships</span></button>
+    <button id="radar" class="pill" data-icon="radar" aria-pressed="false" aria-controls="tactical" aria-keyshortcuts="R"><span>Radar</span></button>
     <button id="sound" class="pill" data-icon="mute" aria-pressed="false"><span>Sound off</span></button>
     <button id="help" data-icon="help" aria-label="Controls and audio"></button>
     <button id="full" data-icon="full" aria-label="Fullscreen"></button>
@@ -63,6 +64,11 @@
   </div>
 </footer>
 </div>
+<section id="tactical" aria-label="Tactical map" hidden>
+  <div class="radarKey"><span></span><span></span></div>
+  <div class="radarLabel" hidden></div>
+  <canvas aria-label="Select a ship to follow it. Ships offers the same choices by keyboard."></canvas>
+</section>
 <section id="followCard" aria-label="Followed ship" hidden>
   <div class="followHead">
     <span class="followFleet"></span>

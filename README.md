@@ -22,6 +22,8 @@ Open **Battles** beside **Ships** to pick a featured battle by system and seed. 
 
 Open **Ships** to follow any ship in either fleet. Choose an active ship to orbit it, or a lost one to jump back three seconds before it broke apart. A paused battle stays paused. Try **Nadir → Cruiser 02** in [Cygnus IV at 1:46.2](https://h0bb3.github.io/armada/?seed=arcturus&t=106.2) and press **Play**. Drag to orbit, use the wheel or pinch to zoom, and choose **Director** to return. While following a ship, a compact live card shows its fleet, class, shield state and systems as you play or scrub, with **Prev**, **Next** and **Director** buttons to step through the fleet without reopening the list.
 
+Choose **Radar** or press **R** for a tactical map. Each grid square spans one kilometre. The white dot and cone show your camera and its view. Crosses mark wrecks and pulsing rings mark active black holes. Hover for a ship's name or slide a finger between ships to preview them. Click or lift your finger to follow the highlighted ship. White brackets mark the ship you're following. Try [two black holes in Hesperus IX](https://h0bb3.github.io/armada/?seed=5-0001&t=67).
+
 **Ships → Battle stats** charts how many ships or squadrons each fleet has left from start to finish, with black holes and lost flagships marked. Click or drag on the chart to go to that moment, or use the arrow keys to step through the battle with the chart open. The table below compares every class: what is active now and what is lost by the end.
 
 On a phone, tap a fleet name to switch lists. With a ship focused, use ↑ and ↓ to browse, ← and → to switch fleets, Home and End to jump to either end of the list, and Enter to follow. Escape closes the list without changing the view.
@@ -47,6 +49,7 @@ Click the sound button or press M to hear the battle. Fighter engines flare on l
 | F or double-click a ship | Follow it: drag to orbit, wheel to zoom, Esc to let go |
 | C | Switch between director and free flight |
 | G | Return to the battle in free flight |
+| R | Toggle the tactical map |
 | Space | Pause or resume |
 | M | Sound on or off |
 | H | Hide or reveal the controls |
