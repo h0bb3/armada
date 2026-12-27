@@ -422,13 +422,14 @@ function cover(from){opened();opener=from;$('#yard').inert=$('#pages').inert=tru
 // The yard lies under the other two pages, and under what comes after a battle.
 const under=()=>page()<2||!$('#result').hidden;
 function uncover(from){closeSheet();coach();from.focus({preventScroll:true});}
-function openPack(y=0){
+// from is the button that opened it: on the board, or beside the prizes.
+function openPack(y=0,from=$('#pack')){
   const el=$('#sheet');closeSheet();unpick();if(chosen){chosen=null;change();}
   el.className='pack';el.innerHTML=pack.overview(g,deckFace);
   const pages=el.querySelector('.pages');
-  el.querySelector('.x').onclick=()=>uncover($('#pack'));
-  for(const b of el.querySelectorAll('.tiles .card'))b.onclick=e=>{if(e.detail)once(e,650,true);const y=pages.scrollTop;openShip('deck',+b.dataset.id,()=>openPack(y));};
-  cover($('#pack'));pages.scrollTop=y;
+  el.querySelector('.x').onclick=()=>uncover(from);
+  for(const b of el.querySelectorAll('.tiles .card'))b.onclick=e=>{if(e.detail)once(e,650,true);const y=pages.scrollTop;openShip('deck',+b.dataset.id,()=>openPack(y,from));};
+  cover(from);pages.scrollTop=y;
 }
 $('#pack').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,650,true);openPack();};
 // A part of the hand goes back for others, once.
@@ -2089,7 +2090,7 @@ async function gifts(){
   const el=$('#result'),{picks,level}=g.gifts;R.suited(g);for(const k of R.firsts)if(picks[0].includes(k))g.seen[k]=true;save();
   const list=picks[0],ships=typeof list[0]==='object';busy=true;
   el.className='gifts';$('#yard').inert=true;
-  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">It joins your ${R.deck(g).length} ships and comes in your next hand</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}<div class="other">${ships?`<button class="pass">Take none<b>${scrap}+${R.passPay(g)}</b></button>`:''}${ships&&g.battle>2?`<button class="redraw ${R.redrawPrice(g)>g.scrap?'poor':''}">${icon('dice')}Other cards<b>${scrap}${R.redrawPrice(g)}</b><em>of ${g.scrap}</em></button>`:''}</div>${ahead()}</div>`;
+  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?'<p class="cmdline">It comes in your next hand</p>':g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}${pack.census(g)}<div class="other">${ships?`<button class="pass">Take none<b>${scrap}+${R.passPay(g)}</b></button>`:''}${ships&&g.battle>2?`<button class="redraw ${R.redrawPrice(g)>g.scrap?'poor':''}">${icon('dice')}Other cards<b>${scrap}${R.redrawPrice(g)}</b><em>of ${g.scrap}</em></button>`:''}</div>${ahead()}</div>`;
   const next=()=>{picks.shift();if(!picks.length)g.gifts=null;save();};
   const pass=el.querySelector('.pass');
   if(pass){pass.disabled=true;setTimeout(()=>{pass.disabled=false;},450);pass.onclick=e=>{if(el.querySelector('.taken'))return;if(e.detail)once(e,650,true);R.pass(g);sound('power');next();onto();};}
@@ -2099,7 +2100,8 @@ async function gifts(){
     const p=R.redrawPrice(g);if(el.querySelector('.taken'))return;if(!R.redraw(g))return refuse(other,`You need ${p-g.scrap} more scrap.`);
     save();sound('place');gifts();el.querySelector('.redraw').focus({preventScroll:true});
   };
-  const three=el.querySelector('.three');
+  const three=el.querySelector('.three'),deck=el.querySelector('.census');
+  deck.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openPack(0,deck);};
   for(const b of el.querySelectorAll('.ahead .who button')){b.onclick=()=>lookAhead(b);press(b,()=>lookAhead(b));}
   el.hidden=false;
   for(const x of list){

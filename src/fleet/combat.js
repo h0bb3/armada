@@ -270,7 +270,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     to.pending-=hit.dmg;
     // Drones that start after some of the cover has gone do not have its help.
     if(hit.plus&&hit.event.pack){
-      const l=hit.by.in.filter(l=>l.kind==='cover'),k=1+l.reduce((n,l)=>n+(hit.event.t>l.from.die?0:l.n),0)/100;
+      const l=hit.by.in.filter(l=>l.kind==='cover'),k=1+l.reduce((n,l)=>n+(hit.event.t>=l.from.die?0:l.n),0)/100;
       if(l.length&&k*(1-hit.plus)<1-1e-9){hit.dmg*=k*(1-hit.plus);hit.plus=1-1/k;}
     }
     // What was still to be launched went down with the ship.
