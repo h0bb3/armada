@@ -602,8 +602,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build h3{display:flex;align-items:baseline;gap:8px;margin:14px 0 0;font-size:16px;color:#dbe6fb}#build h3 b{color:var(--me)}
 #build .tiles{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px 9px}#build .tile{display:grid;gap:5px;min-width:0}#build .card{width:100%;touch-action:pan-y!important}
 #fleet #build .raise{height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:3px;font-weight:700;font-size:15px;color:#ffe0a0;background:#1c3158;border:1px solid #86c6f455}#fleet #build .raise .i:first-child{color:var(--good)}#fleet #build .raise.poor{color:#a9b6d2;background:#111d3a;border-color:#ffffff14}#fleet #build .raise.poor .i{color:inherit}#fleet #build .raise:disabled{opacity:.5}
-#build .tile.can .card{border-color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 20px #86c6f4;animation:beckon 1.2s infinite alternate}#build .tile.not{opacity:.38}#build .tile:is(.can,.not) .raise{opacity:.3;pointer-events:none}
-#build .card .full{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);padding:3px 10px;border-radius:9px;background:#ffd27a;color:#1b1204;font-weight:800;font-size:13px}
+
+
 #build .scroll:has(.tray){scroll-padding-top:190px}
 #build .tray{position:sticky;top:0;z-index:4;margin:6px -14px 0;padding:2px 14px 12px;background:#0d1935;border-block:1px solid #86c6f433}#build .tray h3{margin-top:8px}#build .lying{display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,1),62px);grid-auto-columns:80px;gap:7px;overflow-x:auto;padding:8px 2px 2px;touch-action:pan-y;scrollbar-width:none;min-height:0;justify-content:flex-start}#build .tray .card{width:80px;height:62px}#build .tray .card .name{font-size:12px;padding:2px 6px 4px;letter-spacing:-.2px}#build .open .lying,#build.open .lying .card{touch-action:none!important}#build.open .lying.rolls,#build.open .lying.rolls .card{touch-action:pan-x!important}@media(min-width:800px) and (min-height:600px){#build .lying{grid-auto-flow:row;grid-template:none/repeat(auto-fill,84px);grid-auto-rows:62px;max-height:222px;overflow-y:auto}#build .tray .card{width:84px}}#build .lying .lead{animation:hint 1.1s infinite alternate}#build .tray .held{box-shadow:0 0 0 2px #fff,0 0 18px #86c6f4;transform:none}
 #build .deals{margin-top:18px}#build .deals .star{width:100%}#build .deals .star>.i{color:var(--me)}#build .deals span{flex:1;min-width:0;text-align:left}#build .due{display:flex;align-items:center;gap:4px;font-size:18px;color:var(--gold);white-space:nowrap}#build .due.poor{color:#a9b6d2}
@@ -612,7 +612,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .aboard .empty{background:#0408178c;border:1.5px dashed #a9d8fa8c}
 #pages .locked{opacity:.35}
 .over .so-far{color:#c3d0ea}
-@keyframes beckon{to{box-shadow:0 0 0 2px #fff,0 0 8px #86c6f4}}@media(prefers-reduced-motion:reduce){#build .tile.can .card{animation:none}}
+
 @media(orientation:landscape) and (max-height:500px){#build:not([hidden]){display:grid;grid-template:auto 1fr/1fr 190px;grid-template-areas:"s h" "s f"}#build .scroll{grid-area:s;height:100%}#fleet #build .plan{grid-area:h;flex-wrap:wrap}#build footer{grid-area:f;align-self:end;padding-bottom:12px}#build .tray .card{height:62px}#build .lying{--rows:1!important}#build:not([hidden])~#pages{right:190px}#build.open footer .next{font-size:17px}#build.open footer .next .i{display:none}#build .plan .state b{white-space:nowrap}}
 
 /* What the deck has already, while a new ship is picked. */
@@ -623,16 +623,14 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-height:660px) and (orientation:portrait){.gifts .panel:has(.pass) .cmdline{display:none}}
 
 /* ---- the refit: modules go by hand between the store and the ships ---- */
-#build.open .card{height:96px}#build.open .tray .card{height:62px}#build .tile[data-id="0"]{grid-column:span 2}
+#build.open .tray .card{height:62px}#build .tile[data-id="0"]{grid-column:span 2}
 .bay{display:flex;gap:4px}#fleet .slot{position:relative;flex:1 1 0;min-width:0;max-width:64px;height:44px;padding:0;display:grid;place-items:center;border-radius:11px;background:#0b1530;border:1.5px solid #8fb3e6;color:#dcebff;font-size:22px;touch-action:none!important;cursor:grab}
 #fleet .slot.r2{border-color:#a689f5;color:#dccfff}#fleet .slot.r3{border-color:var(--gold);color:var(--gold)}#fleet .slot.empty{background:#04081766;border:1.5px dashed #a9d8fa59;cursor:default;touch-action:pan-y!important}
 .slot i{position:absolute;right:3px;top:1px;font:700 11px/14px inherit;font-size:11px;line-height:14px;font-style:normal;font-weight:700;color:var(--gold)}
 #fleet .slot.held{border-color:#fff;box-shadow:0 0 0 2px #fff,0 0 16px #86c6f4}#fleet .slot.dull{border-color:#66738f;color:#8995ad;background:repeating-linear-gradient(135deg,#0b1530 0 5px,#1a2440 5px 7px)}
 #fleet .slot.out{border-color:#ffd27a;box-shadow:0 0 0 2px #ffd27a;scale:.86;opacity:.75}
-.moot,.gives{position:absolute;left:4px;bottom:27px;z-index:2;max-width:calc(100% - 8px);padding:2px 6px;border-radius:8px;background:#040817d9;font-size:12px;line-height:1.2;font-weight:700;color:#c3cde0}.moot{font-weight:400}.gives{color:#a5f0c0}.gives.best{background:#1f6b45;color:#fff}.gives.none{color:#c3cde0}
-#build.placing .moot{display:none}#build .tile.can.dull .card{border-color:#6d86b3!important;box-shadow:none;animation:none;opacity:.6}
-#build .tile.over .card{animation:none;transform:scale(1.04);box-shadow:0 0 0 3px #fff,0 0 26px #86c6f4!important}#build .tile.over.dull .card{box-shadow:0 0 0 3px #8995ad!important;opacity:1}
-#build .card .full{top:30%}#build .tray h3{align-items:center;min-height:30px;margin-top:4px}#build .tray h3 small{margin-left:auto;font-weight:400;font-size:13px;color:#a9b6d2}
+#build.placing .moot{display:none}
+#build .tray h3{align-items:center;min-height:30px;margin-top:4px}#build .tray h3 small{margin-left:auto;font-weight:400;font-size:13px;color:#a9b6d2}
 #fleet #build .lay{margin-left:auto;height:30px;padding:0 12px;border-radius:10px;background:#24365f;font-size:13px;font-weight:700;position:relative}#fleet #build .lay::after{content:"";position:absolute;inset:-7px -4px}
 #build .lying p{grid-row:1/-1;grid-column:1/-1;width:max-content;max-width:100%;margin:0;align-self:center;color:#a9b6d2;font-size:14px}
 .hauling #build .tray{transition:background .15s}#build .tray.over{background:#1c3a68;box-shadow:inset 0 0 0 2px #fff}
@@ -668,3 +666,24 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-width:480px){#fleet .out:has(>:nth-child(7)) .placed{width:53px;padding:0 1px 1px 2px}.out:has(>:nth-child(7)) .placed b{font-size:10px;line-height:10.5px;letter-spacing:-.3px;white-space:normal}.out:has(>:nth-child(7)) .roll{font-size:0;padding:0 3px;gap:0}#hand .out:has(>:nth-child(9)){position:relative;right:0}}
 /* The battle brain moves the cost to the right, so that corner is free. */
 #hand .card:has(.cost.less) .roll{left:3px;right:auto;top:4px;transform:none;padding:0 4px 0 3px}
+
+/* ---- Refit: a ship is one panel. What it is, what it carries and what the
+   next level costs lie side by side in it, in columns down the page. ---- */
+#build.open .tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:9px}
+#build.open .tile{--frame:#6d86b3;position:relative;grid-column:auto!important;--high:74px;grid-template-columns:104px minmax(0,1fr) 72px;align-items:center;gap:0 8px;height:var(--high);padding:0 7px 0 0;border-radius:14px;background:#101b38;box-shadow:inset 0 0 0 1.5px var(--frame);cursor:pointer}
+#build.open .tile.r2{--frame:#a689f5}#build.open .tile.r3{--frame:var(--gold)}#build.open .tile.r0{--frame:#86c6f4}
+#build.open .tile .card{width:104px;height:var(--high);background:none!important;border:0!important;border-radius:14px 0 0 14px!important}
+#build.open .tile .pic{inset:3px 0 20px 2px;background:radial-gradient(closest-side,#2a4785,#2a478500)}#build.open .tile .pic .vessel{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:translateX(5px) scale(1.42)}#build.open .tile[data-id="0"] .pic .vessel{transform:scale(1.42)}#build.open .tile .pic{overflow:hidden}#build.open .tile .name{background:none;padding:0 0 5px 9px;font-size:13px;letter-spacing:-.1px}
+#build.open .tile .card :is(.new,.pinned){top:auto;bottom:21px;left:6px;line-height:16px;height:16px}#build.open .tile .card .pinned{width:20px;height:20px}#build.open .tile .card:has(.pinned) .new{left:31px}
+#build.open .carries{min-width:0}#build.open .bay{gap:5px}#fleet #build.open .slot{flex:0 1 44px;height:44px;border-width:1.5px}
+#fleet #build.open .slot.empty{border:0;background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff14}
+#fleet #build.open .raise{position:relative;justify-self:end;height:38px;min-width:58px;padding:0 9px 0 6px;border-radius:19px;font-size:15px;background:#1c315880;border-color:#86c6f43d}#build.open .raise::after{content:'';position:absolute;inset:-18px -7px -18px -9px}#fleet #build.open .raise.poor{background:none;border-color:transparent}
+.moot{display:block;margin-top:2px;font-size:12px;line-height:13px;color:#a9b6d2;white-space:nowrap}#fleet #build.open .bay:has(+.moot) .slot{height:40px}
+/* A module is on its way: the price gives its place to what the ship would get. */
+#build.placing .raise{visibility:hidden}#build.placing .tile{transition:opacity .15s}#build .tile.not{opacity:.38}
+#build.open .tile :is(.gives,.full){grid-area:1/3;justify-self:end;text-align:right;font-size:13px;line-height:15px;font-weight:700;color:#a5f0c0}#build.open .tile .gives.best{padding:2px 7px;margin-right:-3px;white-space:nowrap;font-size:12.5px;letter-spacing:-.2px;border-radius:9px;background:#1f6b45;color:#fff}#build.open .tile .gives.none{color:#a9b6d2}
+#build.open .tile .full{align-self:start;margin-top:10px;padding:0 8px;border-radius:9px;line-height:19px;background:#ffd27a;color:#1b1204;font-size:12px}#build.open .tile:has(.full) .gives{align-self:end;margin-bottom:9px}
+#build.open .tile.can{box-shadow:inset 0 0 0 2px #fff,0 0 14px #86c6f466;background:#152650}#build.open .tile.can.dull{box-shadow:inset 0 0 0 1.5px #6d86b3;background:#101b38}
+#fleet #build.open .tile.can .slot.empty{background:#86c6f42b;box-shadow:inset 0 0 0 1.5px #86c6f4a0}#fleet #build.open .tile.can.dull .slot.empty{box-shadow:none}
+#build.open .tile.over{background:#1f3c70;box-shadow:inset 0 0 0 3px #fff,0 0 24px #86c6f4}#build.open .tile.over.dull{background:#1a2440;box-shadow:inset 0 0 0 3px #8995ad}
+@media(orientation:landscape) and (max-height:500px){#build.open .tile{--high:62px}#build.open .tile .name{padding-bottom:2px}#build.open .tile .card :is(.new,.pinned){bottom:19px;height:15px;line-height:15px}#build.open .tile .card .pinned{height:18px;width:18px}#build.open .tile .full{margin-top:5px}#build.open .tile:has(.full) .gives{margin-bottom:6px}#build.open .tiles{gap:7px}#fleet #build.open .bay:has(+.moot) .slot{height:36px}}

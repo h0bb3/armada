@@ -901,6 +901,8 @@ function drawBuild(){
     const id=+b.dataset.id;if(fitting)return fitOn(id,e);
     if(e.detail)once(e,650,true);openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});
   });
+  // Beside its card and its places the row is still that ship.
+  if(R.open(g))for(const t of el.querySelectorAll('.tile'))t.onclick=e=>{if(!e.target.closest('button,.slot'))t.querySelector('.card').onclick(e);};
   // One more tap on the same price is one more level, but not at once.
   on('.tile .raise',(b,e,it)=>{
     const id=+b.dataset.id,c=id?R.card(g,id):{kind:'flagship',level:g.flag.level},t=id?c:g.flag,p=R.price(g,t);
@@ -968,7 +970,7 @@ const told=(c,s,outs)=>outs.map(out=>({no:R.idle(g,s,c,false,out),more:R.gain(g,
 const gives=({no,more},best=false)=>no||more?.text?`<span class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
 const vows=new WeakMap(),vow=(t,say,best)=>{
   const card=t.querySelector('.card'),name=card.dataset.says??=card.getAttribute('aria-label');
-  t.classList.toggle('dull',!!say.no);t.querySelector('.gives')?.remove();const text=gives(say,best);if(text)card.append(make(text));
+  t.classList.toggle('dull',!!say.no);t.querySelector('.gives')?.remove();const text=gives(say,best);if(text)t.append(make(text));
   card.setAttribute('aria-label',name+(t.matches('.can')?`${t.querySelector('.full')?'. Swap a module here':'. Fit it here'}${say.no?`. No effect: ${say.no}`:say.more?.text?`. ${say.more.text}`:''}`:''));
 };
 // Where the module that is held can go, and what it would do there.
@@ -981,7 +983,7 @@ function light(c,drag=false){
   for(const {t,card,can,not,full,no,more} of all){
     t.classList.toggle('can',can);t.classList.toggle('not',not);
     t.querySelector('.full')?.remove();
-    if(full)card.append(make('<span class="full">Swap</span>'));
+    if(full)t.append(make('<span class="full">Swap</span>'));
     vows.set(t,[{no,more},!!more&&more.n===most&&uneven]);vow(t,...vows.get(t));
     const up=t.querySelector('.raise');if(up)up.disabled=!!c||'max' in up.dataset;
   }

@@ -27,8 +27,8 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false
   const moot=seat=>{const m=seat.modules.map(id=>R.card(g,id)).find(m=>R.idle(g,seat,m));return m?`<span class="moot">${cards[m.kind].name}: no effect</span>`:'';};
   const tile=c=>{
     const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name;
-    return `<div class="tile" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}">${face(c,open?null:R.sockets(g,seat))}${open?moot(seat):''}</button>
-      ${open?`${bay(c,seat,name)}<button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
+    return `<div class="tile r${c.id?cards[c.kind].rarity:0}" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}">${face(c,open?null:R.sockets(g,seat))}</button>
+      ${open?`<div class="carries">${bay(c,seat,name)}${moot(seat)}</div><button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
   };
   const p=R.starPrice(g),n=R.command(g);
   // One glows while there is a free place for it. Where all are taken it can still be swapped in.
