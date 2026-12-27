@@ -192,9 +192,12 @@ const linksOf=units=>units.flatMap(u=>u.in);
 const listed=units=>{const n=new Map();for(const u of new Set(units))n.set(nameOf(u),(n.get(nameOf(u))??0)+1);return [...n].map(([name,k])=>k>1?`${name} ×${k}`:name).join(', ');};
 // Drawn only while they answer something: what a change gave, what a place
 // would give, whom the ship you look at helps. Otherwise the board is clean.
-function drawLinks(zone,units=[],bright=new Set()){
+// What a ship gets is told in one number, so all of its cover is drawn with it.
+const whole=(list,units)=>{const to=new Set(list.filter(l=>l.kind==='cover').map(l=>l.to));return linksOf(units).filter(l=>list.includes(l)||l.kind==='cover'&&to.has(l.to));};
+// told is a place that says for itself what it gets.
+function drawLinks(zone,units=[],bright=new Set(),told=null){
   zone.querySelector('.links')?.remove();zone.classList.remove('linked');
-  const list=linksOf(units).filter(l=>bright.has(linkKey(l)));
+  const list=whole(linksOf(units).filter(l=>bright.has(linkKey(l))),units);
   if(!list.length)return;
   const z=zone.getBoundingClientRect(),box=make('<div class="links"><svg></svg></div>'),spots=new Map();
   if(!z.width)return;
@@ -212,7 +215,7 @@ function drawLinks(zone,units=[],bright=new Set()){
   }
   // What each ship gets, on the ship that gets it, below its command and level.
   for(const u of units){
-    const got=kinds.filter(k=>list.some(l=>l.to===u&&l.kind===k)),at=got.length&&mid(u);if(!at)continue;
+    const got=kinds.filter(k=>list.some(l=>l.to===u&&l.kind===k)),at=got.length&&place(u)!==told&&mid(u);if(!at)continue;
     box.append(make(`<span style="left:${at.x}px;top:${at.top+(zone===own?22:0)}px">${got.map(kind=>{const n=total(u,kind);return `<i class="${kind}">${icon(linkIcon[kind])}${kind==='repair'||kind==='medic'?n+'/s':linkGain({kind,to:u,n}).split(' ')[0]}</i>`;}).join('')}</span>`));
   }
   box.firstElementChild.innerHTML=lines;zone.append(box);zone.classList.add('linked');
@@ -322,7 +325,7 @@ function showPick(){
   own.classList.toggle('picking',picked?.side===0);foes.classList.toggle('picking',picked?.side===1);
   if(!picked)return;
   const units=unitsOf(picked.side),u=unitAt(picked,units);if(!u){picked=null;return showPick();}
-  const list=linksOf(units).filter(l=>l.from===u||l.to===u);
+  const list=whole(linksOf(units).filter(l=>l.from===u||l.to===u),units);
   drawLinks(zoneOf(picked),units,new Set(list.map(linkKey)));
   for(const l of list)for(const v of [l.from,l.to])buttonOf({side:picked.side,row:v.wing?'wings':v.row,i:v.row==='flag'?0:v.n})?.classList.add('tied');
   buttonOf(picked).classList.add('looked');
@@ -339,7 +342,7 @@ function preview(b){
   if(!chosen||!b?.classList.contains('can')||b.classList.contains('full')){if(chosen&&previewing)plainLinks();return;}
   previewing=true;
   const units=suppose(chosen,b.dataset.seat,+b.dataset.i);
-  drawLinks(own,units,new Set(linksOf(units).map(linkKey).filter(k=>!before.has(k))));
+  drawLinks(own,units,new Set(linksOf(units).map(linkKey).filter(k=>!before.has(k))),b.dataset.seat+b.dataset.i);
 }
 // The three things behind the win chance. All of them are a tap away. Here
 // only what the last change did to them shows, for a moment.
@@ -373,7 +376,7 @@ function openWhy(){
   // A big fleet has more links than anyone reads.
   if(new Set(lines).size>5)lines.splice(0,Infinity,...kinds.filter(k=>list.some(l=>l.kind===k)).map(kind=>{
     const of=list.filter(l=>l.kind===kind),from=new Set(of.map(l=>l.from)).size,to=new Set(of.map(l=>l.to)).size;
-    return `<p class="boost ${kind}">${icon(linkIcon[kind])}<span><b>${linkName[kind]}</b> from ${from} to ${to} ${kind==='hangar'?'wing':'ship'}${to>1?'s':''}</span><em>${kind==='cover'||kind==='hangar'||kind==='medic'?linkGain({kind,n:Math.max(...[...new Set(of.map(l=>l.to))].map(u=>total(u,kind)))}):`+${of.reduce((n,l)=>n+l.n,0)}${kind==='shield'?' shield':' hull/s'} in all`}</em></p>`;
+    return `<p class="boost ${kind}">${icon(linkIcon[kind])}<span><b>${linkName[kind]}</b> from ${from} to ${to} ${kind==='hangar'?'wing':'ship'}${to>1?'s':''}</span><em>${kind==='cover'||kind==='hangar'||kind==='medic'?(all=>linkGain({kind,n:[...new Set([Math.min(...all),Math.max(...all)])].join('–')}))([...new Set(of.map(l=>l.to))].map(u=>total(u,kind))):`+${of.reduce((n,l)=>n+l.n,0)}${kind==='shield'?' shield':' hull/s'} in all`}</em></p>`;
   }));
   const row=(name,x,y,text)=>`<div class="force"><b>${name}</b><span class="you">${x}</span><span class="them">${y}</span><small>${text}</small></div>`;
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
