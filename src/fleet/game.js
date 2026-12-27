@@ -26,7 +26,7 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const key='armada-fleet-deck-1',before1='armada-fleet-1';
 let g=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit)R.settled(m);return m;}}catch{}
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit&&!R.open(m))R.settled(m);return m;}}catch{}
   return R.fresh();
 }
 // The fleet is played in one window at a time. The others stand still until
@@ -764,6 +764,8 @@ function skipRepeat(e){
   else if(live||tapped.down)tapped.until=0;
 }
 root.addEventListener('click',skipRepeat,true);
+// A key that is held down presses a button once.
+root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
 // The camera, replay slider and sheet backdrop act before a click is sent.
 root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
 // ---- building the deck ----------------------------------------------------
@@ -775,21 +777,27 @@ const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
 // A row of modules that is wider than the screen follows the finger. Any other
 // one leaves the stroke to the page.
 function rolls(){const l=$('#build .lying');l?.classList.toggle('rolls',l.scrollWidth>l.clientWidth+2);}
+// Something was paid while a sheet lay over the page. It is drawn again below it.
+let stale=false;
 function drawBuild(){
-  const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0,x=el.querySelector('.lying')?.scrollLeft??0;
+  const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0,row=el.querySelector('.lying'),x=row?.scrollLeft??0,down=row?.scrollTop??0;stale=false;
   if(fitting&&!R.loose(g).includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden)lie=[];
   el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
-  rolls();{const l=el.querySelector('.lying');if(l)l.scrollLeft=x;}
+  rolls();{const l=el.querySelector('.lying');if(l){
+    l.scrollLeft=x;l.scrollTop=down;
+    // The one that is held is always in sight.
+    const h=l.querySelector('.held');if(h){const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();if(b.left<a.left||b.right>a.right)l.scrollLeft+=b.left-a.left-(a.width-b.width)/2;if(b.top<a.top||b.bottom>a.bottom+2)l.scrollTop+=b.top-a.top-8;}
+  }}
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
-  on('.next',(b,e)=>{if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
+  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
-  on('.undo',()=>{R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
+  on('.undo',()=>{hush();R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return openModule(c,{back:drawBuild});fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
   for(const b of el.querySelectorAll('[data-loose]'))press(b,()=>openModule(R.card(g,+b.dataset.loose),{back:drawBuild}));
   on('.tile .card',(b,e)=>{
@@ -830,7 +838,9 @@ async function shuffle(){
   }
   dealt=performance.now()+900;sound('fit');home();begins(true);
 }
-function openBuild(){at=0;busy=true;$('#yard').inert=true;$('#coach').hidden=true;drawBuild();drawPages();const s=$('#build .scroll');s.inert=true;setTimeout(()=>{s.inert=false;},400);}
+// Shuffle comes to lie where Continue was, and a double tap there is no answer.
+let since=0;
+function openBuild(){at=0;busy=true;since=performance.now();$('#yard').inert=true;$('#coach').hidden=true;drawBuild();drawPages();const s=$('#build .scroll');s.inert=true;setTimeout(()=>{s.inert=false;},400);}
 const seatOf=id=>id?R.seatFor(g,id):g.flag;
 function fitOn(id,e){
   const c=fitting,s=seatOf(id),b=tileOf(id);
@@ -1088,7 +1098,7 @@ addEventListener('keydown',e=>{
   }
   if(e.key!=='Tab'&&e.key!=='Escape')return;
   if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x').click();return;}
-  if(e.key==='Escape'){e.preventDefault();const back=opener;unpick();closeSheet();coach();if(back?.isConnected)back.focus({preventScroll:true});return;}
+  if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"]')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
@@ -1098,6 +1108,10 @@ function closeSheet(){
   if(el.matches('.codex,.records,.pack'))$('#yard').inert=under();
   $('#pages').inert=false;
   el.hidden=true;el.innerHTML='';el.className='';own.querySelector('.over')?.classList.remove('over');
+  if(stale&&at===0&&!$('#build').hidden){
+    const id=opener?.closest?.('#build .tile')&&opener.dataset.id;drawBuild();
+    if(id)opener=tileOf(id);else if(opener&&!opener.isConnected)opener=$('#build .menu');
+  }
 }
 // Everything about one ship fills the screen, with the ship itself to turn
 // around. The picture is there at once, the ship when the engine has built it.
@@ -1222,7 +1236,7 @@ function openModule(card,{foe=false,back,reference=false}={}){
       if(!melt.classList.contains('sure')){wary();melt.classList.add('sure');melt.textContent='Tap again to scrap it';return;}
       if(e.detail)once(e,650,true);const got=R.breakUp(g,card);fitting=null;sound('power');closeSheet();rebuilt();$('#build .menu').focus({preventScroll:true});toast(`${c.name} scrapped. +${got} scrap.`);};
     up.onclick=e=>{if(tooSoon(e))return;const p=R.price(g,card);if(g.scrap<p){pop(purse());return refuse(up,`You need ${p-g.scrap} more scrap. Every battle pays some.`);}
-      wary();R.upgrade(g,card);g.seen.upgrade=true;sound('power');save();here();pop($('#sheet h2'));};
+      wary();stale=true;R.upgrade(g,card);g.seen.upgrade=true;sound('power');save();here();pop($('#sheet h2'));};
   }
   picked=null;showPick();mark();opened();$('#yard').inert=true;
   dock('module '+kind+level,th=>th.explain(kind,level),(th,d)=>{th.onframe=caption(d,$('#sheet .over3d'));});
@@ -1292,7 +1306,7 @@ function raise(button,c,back){
   if(done(kind,c.level))return;
   const cost=upgradeCost(kind,c.level);
   if(g.scrap<cost){pop(purse());return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
-  wary();g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');save();back();
+  wary();stale=true;g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');save();back();
   pop($('#sheet h2'));
   if(refitted(kind,c.level))toast('Refitted: new plating and lights.');
 }
@@ -2084,7 +2098,7 @@ function welcome(){
   const got=R.salvage(g,Date.now());
   // In the middle of something the scrap just arrives.
   if(busy||g.gifts||g.spent){
-    if(got>=3){g.scrap+=got;save();drawTop();if(!$('#build').hidden&&$('#sheet').hidden)drawBuild();toast(`Your systems paid ${got} scrap while you were away.`);}
+    if(got>=3){g.scrap+=got;save();drawTop();if(!$('#build').hidden){if($('#sheet').hidden)drawBuild();else stale=true;}toast(`Your systems paid ${got} scrap while you were away.`);}
     if(!busy){busy=true;$('#yard').hidden=false;draw();onto();}
     return;
   }

@@ -1577,6 +1577,26 @@ def refit(width, height, b, errors, calm=False):
     else: p.mouse.move(r['x']+30, r['y']+30); p.mouse.down(); p.wait_for_timeout(800); p.mouse.up()
     p.wait_for_selector('#sheet .melt'); p.wait_for_timeout(500); shot('module'); tap('#sheet .melt'); assert game('g.scrap') == paid and 'again' in p.locator('.melt').inner_text(); p.wait_for_timeout(700); tap('#sheet .melt'); p.wait_for_timeout(300)
     assert game('g.scrap') == paid+gain and game(f'R.card(g,{n})===undefined') and p.locator('#sheet').is_hidden() and p.locator('#build').is_visible(), (game('g.scrap'), paid, gain)
+    # What Codex found on 27 December 2026. Something bought in the question about a full ship shows behind it.
+    p.evaluate("()=>{const {R,state:g}=fleetGame;g.scrap=500;for(let k=0;k<14;k++)R.give(g,k%2?'ion':'rail',1);R.give(g,'busters',1);for(const c of [...R.loose(g)].filter(c=>c.kind==='flak'))R.breakUp(g,c);fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(700)
+    purse = lambda: int(p.locator('#build .purse').inner_text()); ion = game("R.loose(g).filter(c=>c.kind==='ion').at(-1).id"); tap(f'#build [data-loose="{ion}"]')
+    tap(ship(mid)); p.wait_for_timeout(450); r = p.locator('.swap .mod').last.bounding_box()
+    if small: cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': r['x']+90, 'y': r['y']+20}]}); p.wait_for_timeout(900); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    else: p.mouse.move(r['x']+90, r['y']+20); p.mouse.down(); p.wait_for_timeout(900); p.mouse.up()
+    p.wait_for_selector('#sheet.module .acts .up'); p.wait_for_timeout(500); tap('#sheet .acts .up'); assert game('g.scrap') < 500; p.wait_for_timeout(500); tap('#sheet .x'); p.wait_for_timeout(500); tap('.swap .cancel'); p.wait_for_timeout(300); assert purse() == game('g.scrap'), (purse(), game('g.scrap'))
+    # The one that came off is in sight in a long row, and what was said of it goes with an undo.
+    p.evaluate("e=>{const l=document.querySelector('#build .lying');l.scrollLeft=9999;l.scrollTop=9999}"); tap(ship(mid)); p.wait_for_timeout(450); tap('.swap .mod'); p.wait_for_timeout(700)
+    assert p.evaluate("()=>{const a=document.querySelector('#build .lying').getBoundingClientRect(),b=document.querySelector('#build .lying .held').getBoundingClientRect();return b.left>=a.left-1&&b.right<=a.right+1&&b.top>=a.top-1&&b.top<a.bottom}"), width
+    p.reload(); p.wait_for_selector('#build .undo'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500); tap('#build [data-loose]'); tap(ship(0)); p.wait_for_timeout(500); assert p.locator('#toast.on').count(); tap('#build .undo'); assert p.locator('#toast.on').count() == 0
+    # Only what has a place glows, and one without any ship says so.
+    if game("!R.deck(g).some(c=>c.kind==='bombers')"): b_ = game("R.loose(g).find(c=>c.kind==='busters').id"); assert p.locator(f'#build [data-loose="{b_}"].lead').count() == 0 and p.locator('#build .lead').count(); tap(f'#build [data-loose="{b_}"]'); assert 'no ship for the siege bombs' in p.locator('.tray h3').inner_text(), p.locator('.tray h3').inner_text(); tap(f'#build [data-loose="{b_}"]')
+    # A key that is held down says it once.
+    if not small:
+        r = p.locator('#build [data-loose]').first.bounding_box(); p.mouse.move(r['x']+30, r['y']+30); p.mouse.down(); p.wait_for_timeout(800); p.mouse.up(); p.wait_for_selector('#sheet .melt'); p.wait_for_timeout(700); n_ = game('g.cards.length'); p.locator('.melt').focus(); p.keyboard.down('Enter')
+        for _ in range(12): p.wait_for_timeout(100); p.keyboard.down('Enter')
+        p.keyboard.up('Enter'); assert game('g.cards.length') == n_ and p.locator('.melt.sure').count() == 1; tap('#sheet .x')
+    # The second tap of a double tap on Continue does not shuffle.
+    p.evaluate("()=>{const g=fleetGame.state;fleetGame.build()}"); r = p.locator('#build .next').bounding_box(); (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); p.wait_for_timeout(300); assert game('!!g.spent'); p.wait_for_timeout(500)
     # What is won or paid is spent here, and only here.
     p.evaluate('fleetGame.state.scrap=300;fleetGame.build()'); p.wait_for_timeout(500); lv = game('g.flag.level'); tap('#build .raise[data-id="0"]'); assert game('g.flag.level') == lv+1
     new = game('[...(g.fresh??[])]'); n = game('R.deck(g).length'); p.wait_for_timeout(400); r = p.locator('#build .next').bounding_box(); [(p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2) for _ in range(2)]
