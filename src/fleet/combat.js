@@ -26,7 +26,7 @@ export function muster(fleet,side){
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)),
       shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
       cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
-      guard:row==='front'&&has(laws,'ranks')?.8:1,chill:0,chilled:0,arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
+      guard:row==='front'&&has(laws,'ranks')?.8:1,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
     u.weld=(c.weld??0)*grow(spec.level??1)*weak(u.hurt);u.per=c.per;u.job=null;
@@ -70,7 +70,7 @@ function unite(units,fleet){
       u.max=Math.round(u.max*(1+carrier));u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.each=u.max/u.craft;
       for(const w of u.arms)w.dmg*=1+carrier;
     }
-    if(u.kind==='destroyer')u.quick+=on('pack');
+    if(u.kind==='destroyer')u.quick*=1+on('pack');
     if(crew&&!u.wing)u.mend+=Math.round(u.max*crew*10)/10;
     if(siege)for(const w of u.arms)if(combos.siege.of.includes(w.module)||w.wing&&u.kind==='bombers')w.siege=siege;
   }
@@ -286,6 +286,16 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       else one(t+flight[kind](d),dmg);
     }
   }
+  // How fast a ship loads just now: slower while there is ion in its wiring, and
+  // as First strike says. A load that lasts past a change goes on at the new pace.
+  // u.ice is every hit of ion and how slow the ship has been since: a cloaked
+  // gun has loaded for a while when it fires, at the pace of that time.
+  const icy=(u,s)=>{const i=u.ice.findLastIndex(x=>x.t<=s),x=u.ice[i];return {chill:x&&s<x.t+thaw?x.chill:0,until:Math.min(u.ice[i+1]?.t??Infinity,x&&s<x.t+thaw?x.t+thaw:Infinity)};};
+  const pace=(u,s)=>(u.ice.length?1-icy(u,s).chill:1)*(has(laws[u.side],'strike')?s<15?1.3:.9:1);
+  const turns=(u,s)=>Math.min(u.ice.length?icy(u,s).until:Infinity,s<15&&has(laws[u.side],'strike')?15:Infinity);
+  // From s: how much is loaded by the time e, and when n is loaded.
+  const loaded=(u,s,e)=>{let n=0;while(s<e){const to=Math.min(e,turns(u,s));n+=(to-s)*pace(u,s);s=to;}return n;};
+  const loadedAt=(u,s,n)=>{if(!(n<Infinity))return Infinity;for(;;){const to=turns(u,s),k=pace(u,s);if(n<=(to-s)*k)return s+n/k;n-=(to-s)*k;s=to;}};
   const note=(u,extra)=>{if(log)marks.push({t,u,hp:Math.max(0,u.hp),shield:u.shield,...extra});};
   // What did the work, for the summary: the module, or the ship's own guns.
   function count(hit,n,what){
@@ -318,7 +328,11 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     // A black hole takes a share of what is left, so it never kills alone.
     let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06)*to.guard;
     // Ion in the wiring: it fires slower for a while, and more with every hit.
-    if(hit.by.slows&&(kind==='ion'||kind==='arc')){to.chill=Math.min(most,(t<to.chilled?to.chill:0)+hit.by.slows);to.chilled=t+thaw;}
+    if(hit.by.slows&&(kind==='ion'||kind==='arc')){
+      const left=to.arms.map(w=>w.next>t&&w.next<Infinity?loaded(to,t,w.next):0);
+      to.ice.push({t,chill:Math.min(most,icy(to,t).chill+hit.by.slows)});
+      to.arms.forEach((w,i)=>{if(left[i])w.next=loadedAt(to,t,left[i]);});
+    }
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'){
       const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k),all=cap(to);
@@ -333,7 +347,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }else if(kind==='gravity'){to.shield=0;to.back=t+back;}
     count(hit,Math.min(dmg,to.hp));
     // What a siege bomb tears off is a share of what the bomb left.
-    if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust;count(hit,more,'busters');dmg+=more;}
+    if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}
     to.hp-=dmg;e.dealt=dmg;
     if(to.wing){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
@@ -375,7 +389,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       for(const w of u.arms)if(t>=w.next-1e-6&&!(u.hid&&holds(u,w))){
         rng.turn?.(w.id,w.shots+1);
         let wait=shoot(u,w);
-        if(wait!==.5){if(t<u.chilled)wait/=1-u.chill;if(has(laws[u.side],'strike'))wait/=t<15?1.4:.9;}
+        // A cloaked gun has loaded since it was last ready, not since it fired.
+        if(wait!==.5){const from=u.cloak?w.next:t;wait=loadedAt(u,from,wait)-from;}
         // With nothing in sight to aim at it gives up hiding, or two cloaked
         // fleets would wait for each other for ever.
         if(u.hid&&wait===.5&&t-u.hid.from>4)reveal(u);
@@ -384,7 +399,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     if(t>=mend+1-1e-6){
       mend++;
-      for(const u of units)if(u.regen&&alive(u)&&u.shield>0)u.shield=Math.min(cap(u),u.shield+u.regen*cap(u));
+      for(const u of units)if(u.regen&&alive(u)&&u.shield>0&&u.shield<cap(u)){u.shield=Math.min(cap(u),u.shield+u.regen*cap(u));note(u,{});}
       for(const u of units)if(alive(u)&&u.hp<u.max){
         const lent=gain(u,'repair'),n=Math.min(u.mend+lent,u.max-u.hp);
         if(!n)continue;

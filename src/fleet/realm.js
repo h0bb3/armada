@@ -63,12 +63,13 @@ export function makeMap(i,tier=0){
   m.at=home;
   return m;
 }
-// The doctrine Head hunters: every third battle that is left is an elite. Not the
-// one the fleet is on its way to.
+// The doctrine Head hunters: one in three of the battles that are left becomes an
+// elite. Not the one the fleet is on its way to, nor the first battle of all, nor
+// a system that was lost: it has paid what it had.
 export function hunt(m){
   let of=0;
-  m.cells.filter((c,i)=>c.kind==='fight'&&c.guard&&!c.own&&m.aim?.to!==i).forEach((c,k)=>{
-    if(k%3!==1)return;
+  m.cells.filter((c,i)=>c.kind==='fight'&&c.guard&&!c.guard.plain&&c.guard.n&&!c.own&&m.aim?.to!==i).forEach((c,k)=>{
+    if(k%3!==2)return;
     c.kind='elite';const {place}=c.guard;c.guard={n:c.n,kind:'elite',of:of++%2,place};
   });
 }

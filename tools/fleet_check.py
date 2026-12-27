@@ -1721,6 +1721,8 @@ def haul(width, height, view, b, errors):
         r = p.locator(q).first.bounding_box(); return r['x']+r['width']/2, r['y']+r['height']/2
     def carry(a, to, look=None, end='up'):
         """The picture is above the finger, so the finger goes a little lower."""
+        # The row of synergies is out of the way, so that no ship lies at the edge where the list rolls by itself.
+        if isinstance(to, str): p.evaluate("()=>{const l=document.querySelector('#build .scroll');if(l.scrollTop<54)l.scrollTop=54}"); p.wait_for_timeout(60)
         x, y = at(a); X, Y = at(to) if isinstance(to, str) else to; Y += 34 if small else 0; finger('down', x, y)
         for i in range(1, 7): finger('move', x if i < 3 else x+(X-x)*(i-2)/4, y+(Y-y)*i/6); p.wait_for_timeout(16)
         p.wait_for_timeout(60); out = look() if look else None; finger(end); p.wait_for_timeout(120); return out
@@ -1750,7 +1752,10 @@ def haul(width, height, view, b, errors):
     press(lying('flak')); press('#build .lay.about'); assert p.locator('#sheet.module').is_visible(); p.keyboard.press('Escape'); p.wait_for_timeout(300); p.keyboard.press('Escape'); assert p.locator('#build .held').count() == 0
     # A double tap beside the question about which one goes closes it, and does not reach the button behind.
     if len(on(big)) < 3: carry(lying('shield'), tile(big))
-    press(lying('flak')); x, y = at('#build .lay'); was = state(); press(tile(big)); assert p.locator('#sheet.swap').is_visible() and p.locator('#sheet .mod').count() == 3
+    press(lying('flak')); x, y = at('#build .lay'); was = state(); press(tile(big))
+    # In landscape the question lies over that one, and the row above it is beside.
+    if p.evaluate("([x,y])=>!!document.elementFromPoint(x,y).closest('#sheet .panel')", [x, y]): p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); x, y = at('#build .builds'); assert p.evaluate("([x,y])=>document.elementFromPoint(x,y).id", [x, y]) == 'sheet'
+    assert p.locator('#sheet.swap').is_visible() and p.locator('#sheet .mod').count() == 3
     for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(90)
     p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and state() == was, width; p.keyboard.press('Escape'); assert p.locator('#build .held').count() == 0
     carry(slot(big, 1), '#build .tray h3'); press(slot(big, 0)); press('#build .undo'); assert on(big)[1] == 'brain' and p.locator('#build .held').count() == 0
@@ -1763,7 +1768,7 @@ def haul(width, height, view, b, errors):
     p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state,s=R.seatFor(g,g.cards.find(c=>c.kind==='battleship').id);for(const id of [...s.modules])R.move(g,R.card(g,id),null);for(const k of ['engines','shield'])R.fit(g,R.give(g,k,k==='engines'?9:1).id,s);while(R.free(g,s)>0)R.fit(g,R.give(g,'engines',9).id,s);fleetGame.build()}"); p.wait_for_timeout(500)
     here = lambda q: p.evaluate("q=>document.querySelector(q)?.textContent??''", q); gives = f'#build .tile[data-id="{big}"] .gives'; p.evaluate("document.querySelector('#build .scroll').scrollTop=0")
     spare = '#build [data-loose="%s"]' % game("R.loose(g).find(c=>c.kind==='engines').id"); p.locator(spare).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.wait_for_timeout(100); x, y = at(spare); finger('down', x, y); finger('move', x, y+12); finger('move', x, y+24); p.wait_for_timeout(60); first = here(gives)
-    X, Y = at(slot(big, 1)); finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); over = here(gives); shot('thrusters'); X, Y = at('#build .tray h3'); Y -= 34 if small else 0; finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); left = here(gives); p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(350); assert (first, over, left) == ('+10% dodge', 'No effect', '+10% dodge'), (width, first, over, left)
+    X, Y = at(slot(big, 1)); finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); over = here(gives); shot('thrusters'); X, Y = at('#build .tray h3'); Y -= 34 if small else 0; finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); left = here(gives); p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(350); assert (first, over, left) == ('+10% dodge', 'Wolf pack', '+10% dodge'), (width, first, over, left)
     # The ships stay where they are when the store gets smaller.
     p.evaluate("document.querySelector('#build .scroll').scrollTop=0;document.querySelector('#build .lying').scrollLeft=0"); p.wait_for_timeout(100); top = p.locator(tile(0)).bounding_box()['y']
     for c in game('R.loose(g).map(c=>c.id)')[:6]: p.evaluate("id=>{const g=fleetGame.state,c=g.cards.find(c=>c.id===id);fleetGame.R.breakUp(g,c)}", c)
@@ -2073,7 +2078,7 @@ def combos(width, height, b, errors):
     tap('.gifts .three .card'); p.wait_for_timeout(500); shot('module'); assert p.locator('.gifts .three .card').first.locator('.gains').count() == 0 and '3→4' in p.locator('.gifts .three .card').nth(1).inner_text()
     p.wait_for_timeout(400); tap('.gifts .three .card >> nth=1')
     # In the refit: the row above the modules, the marks on the cards, and the page behind it.
-    p.wait_for_selector('#build .builds'); p.wait_for_timeout(500); shot('refit'); row = p.locator('#build .builds'); assert 'Carrier command' in row.inner_text() and 'Ion storm' in row.inner_text(), row.inner_text()
+    p.wait_for_selector('#build .builds'); p.wait_for_timeout(500); shot('refit'); row = p.locator('#build .builds'); assert 'Doctrine Carrier command' in row.get_attribute('aria-label') and 'Ion storm, 4 cards' in row.get_attribute('aria-label') and row.locator('.law').count() == 1 and row.bounding_box()['height'] == 44, (row.get_attribute('aria-label'), row.bounding_box()); assert not cut('#build .builds .all')
     assert p.locator('#build .tile .marks .combo.on').count() > 3; seen('#build .builds')
     clash = p.evaluate("""()=>[...document.querySelectorAll('#build .tile .card')].flatMap(c=>{const m=c.querySelector('.marks')?.getBoundingClientRect();return m?[...c.querySelectorAll('.cost,.lv,.name,.new,.pinned,.aboard')].filter(e=>e.offsetWidth).filter(e=>{const r=e.getBoundingClientRect();return r.left<m.right-1&&r.right>m.left+1&&r.top<m.bottom-1&&r.bottom>m.top+1}).map(e=>e.className):[]})"""); assert not clash, (width, 'marks lie on', clash)
     tap('#build .builds'); shot('sheet'); assert p.locator('#sheet.combos .sets section').count() == 6 and 'Wings have 30% less hull' in p.locator('#sheet').inner_text(); seen('#sheet .x')
@@ -2090,10 +2095,10 @@ def combos(width, height, b, errors):
     assert not cut('#why') and 'Ion storm 2 of 3' in p.locator('#line').get_attribute('aria-label')
     tap('#line'); shot('why'); text = p.locator('#sheet').inner_text(); assert 'Your doctrines' in text and 'Ion storm' in text and 'hits slow guns' in text; tap('#sheet .x')
     # From the menu as well, and back to it.
-    tap('#menu'); seen('#sheet .combine'); tap('#sheet .combine'); assert p.locator('#sheet.combos').count(); tap('#sheet .x'); assert p.locator('#sheet .combine').is_visible(); tap('#sheet .x')
+    tap('#menu'); seen('#sheet .combine'); tap('#sheet .combine'); assert p.locator('#sheet.combos').count(); tap('#sheet .x'); assert p.locator('#sheet .combine').is_visible(); tap('#sheet .x'); assert not p.locator('#yard').evaluate('e=>e.inert') and not p.locator('#pages').evaluate('e=>e.inert')
     # The ship that is looked at says what it is a part of.
     p.evaluate("document.querySelector('.own .seat[data-seat=front][data-i=\"1\"]').click()"); p.wait_for_timeout(200); p.evaluate("document.querySelector('.own .seat[data-seat=front][data-i=\"1\"]').click()"); p.wait_for_timeout(500)
-    shot('part'); assert 'Part of Ion storm' in p.locator('#sheet').inner_text().replace('\n', ' '); tap('#sheet .x')
+    shot('part'); assert 'Part of Ion storm' in p.locator('#sheet').inner_text().replace('\n', ' ') and 'of 3 on the board' in p.locator('#sheet').inner_text(); tap('#sheet .x')
     # In the battle only what holds is seen, under the bar of the flagship.
     p.wait_for_function('window.fleetGame.theatre', timeout=60000); p.evaluate('fleetGame.attack()'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000)
     p.wait_for_timeout(600); shot('battle'); assert p.locator('#hud .laws .law').count() == 2 and p.locator('#hud .laws .combo').count() == 2; cx.close()

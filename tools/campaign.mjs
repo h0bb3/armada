@@ -38,7 +38,8 @@ if(isMainThread){
     console.log(`    played ${(sum('played')/sum('fights')).toFixed(1)}  fallen a win ${(sum('fellWon')/won).toFixed(2)} a loss ${(sum('fellLost')/Math.max(1,sum('lost'))).toFixed(2)}  rebuilt ${m('rebuilt')} passed ${m('passed')} retired ${m('retired')} reserves ${m('lent')}  deck ${m('deck')} (thinnest ${Math.min(...at.map(x=>x.thin))}, mean ${m('thin')})  level ${m('level')} flag ${m('flag')} modules ${m('mods')}  scrap ${m('scrap')} income ${m('income')} command ${m('command')} might ${m('might')}`);
   }
 }else{
-  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),__=rules.mercy&&(mercy.of=rules.mercy),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=o=>[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
+  const isWing=k=>k==='fighters'||k==='bombers';
+  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),__=rules.mercy&&(mercy.of=rules.mercy),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=(o,g)=>isWing(o.kind)&&g.cards.filter(c=>isWing(c.kind)&&!c.down).length>=4?0:[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
   const spots={front:[1,2,0,3],back:[1,0,2],wings:[0,1]};
   // The cards of the hand in some order, on places nobody thought about.
   const fill=(g,wild)=>{
@@ -92,12 +93,12 @@ if(isMainThread){
     if(rules.rebuild!==false)for(const c of [...gone].sort((a,b)=>worthOf(g,b)-worthOf(g,a))){const thin=worthOf(g,c)<mean(R.deck(g).map(c=>worthOf(g,c)))*(style==='thin'?1:.75)&&R.deck(g).length>R.handSize(g);if((!smart||!thin)&&R.rebuildPrice(g,c)<=g.scrap*(smart?.8:1)&&R.rebuild(g,c))log.rebuilt++;}
     R.salvaged(g);
     if(won&&!f.plain){
-      g.wins=(g.wins??-1)+1;const w=g.gifts=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of R.firsts)if(w.picks[1]?.includes(k))g.seen[k]=true;
-      if(w.doctrines&&!doctrine)R.adopt(g,pick(w.doctrines));
+      g.wins=(g.wins??-1)+1;const w=g.gifts=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of R.firsts)if(w.picks.at(-1)?.includes(k))g.seen[k]=true;
+      if(w.doctrines&&!doctrine){R.adopt(g,pick(w.doctrines));if(w.kind==='elite')g.taught=true;}
       if(w.picks.length>2){const o=pick(w.picks.splice(0,1)[0]);R.give(g,o.kind,o.level,o.mods);}
-      const liked=prefer&&[...w.picks[0]].sort((a,b)=>suits(b)-suits(a))[0],o=liked&&suits(liked)?liked:smart?[...w.picks[0]].sort((a,b)=>worthOf(g,{...b,modules:b.mods})-worthOf(g,{...a,modules:a.mods}))[0]:pick(w.picks[0]);
-      if(liked&&suits(liked)||wants(g,o))R.give(g,o.kind,o.level,o.mods);else{R.pass(g);log.passed++;}
-      if(w.picks[1]){const l=prefer?w.picks[1].filter(suits):[];R.give(g,pick(l.length?l:w.picks[1]),w.level);}
+      const liked=prefer&&[...w.picks[0]].sort((a,b)=>suits(b,g)-suits(a,g))[0],o=liked&&suits(liked,g)?liked:smart?[...w.picks[0]].sort((a,b)=>worthOf(g,{...b,modules:b.mods})-worthOf(g,{...a,modules:a.mods}))[0]:pick(w.picks[0]);
+      if(liked&&suits(liked,g)||wants(g,o))R.give(g,o.kind,o.level,o.mods);else{R.pass(g);log.passed++;}
+      if(w.picks[1]){const l=prefer?w.picks[1].filter(o=>suits(o,g)):[];R.give(g,pick(l.length?l:w.picks[1]),w.level);}
       g.gifts=null;
     }
     M.fought(g,won);spend(g);R.deal(g);log.lent+=g.hand.filter(id=>R.card(g,id).lent).length;
@@ -168,7 +169,7 @@ if(isMainThread){
     }
     parentPort.postMessage({climb:[...climb],elite});
   }else{
-    for(let p=0;p<players;p++){const g=R.fresh();g.maps=tier;if(doctrine&&doctrine!=='none')g.doctrines=[doctrine];while(sectorOf(g.battle)<last&&sector(g));}
+    for(let p=0;p<players;p++){const g=R.fresh();g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(sectorOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

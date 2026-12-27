@@ -53,7 +53,7 @@ test('a doctrine changes the ships it speaks of and no other',()=>{
   near(ratio('light','destroyer',gun),1.3);near(ratio('light','destroyer',u=>u.max),1.3);near(ratio('light','cruiser',gun),1);
   for(const k in doctrines)for(const x of [doctrines[k].good,doctrines[k].bad])assert.ok(x.length<60,x);
   const early=l=>{let n=0;for(let i=0;i<30;i++)n+=fight(fleet({more:{doctrines:l}}),foe(),{log:true,rng:dice(i)}).events.filter(e=>!e.u.side&&e.t<14).length;return n;};
-  assert.ok(early(['strike'])>early([])*1.25);
+  assert.ok(early(['strike'])>early([])*1.18);
 });
 test('what a doctrine does to the deck: command, hand, scrap and the ships that fall',()=>{
   const g=R.fresh();g.battle=g.best=9;const wing=R.give(g,'bombers',2),big=R.give(g,'battleship',2);R.deal(g);
@@ -69,23 +69,54 @@ test('a doctrine is offered after the first elite and every boss, one of three, 
   g.gifts=R.rewards(g,6,{kind:'elite',won:4});assert.equal(new Set(g.gifts.doctrines).size,3);
   const [k]=g.gifts.doctrines;R.adopt(g,k);assert.deepEqual(g.doctrines,[k]);assert.ok(!g.gifts.doctrines);
   assert.ok(!('doctrines' in R.rewards(g,6,{kind:'elite',won:4})));
+  // No is an answer too, and one that a boss gave does not use up the elite's.
+  const no=R.fresh();no.gifts=R.rewards(no,6,{kind:'elite',won:4});R.adopt(no,null);assert.deepEqual(no.doctrines,[]);assert.ok(!('doctrines' in R.rewards(no,6,{kind:'elite',won:4})));
+  const early=R.fresh();R.adopt(early,'full');assert.equal(early.hand.length,7,'also a hand that is dealt');assert.ok(R.rewards(early,6,{kind:'elite',won:4}).doctrines);
   while(R.rewards(g,6,{kind:'boss',won:4}).doctrines){const l=R.rewards(g,6,{kind:'boss',won:4}).doctrines;assert.ok(l.length&&l.every(k=>!g.doctrines.includes(k)));R.adopt(g,l[0]);}
   assert.deepEqual([...g.doctrines].sort(),Object.keys(doctrines).sort());
   // What is saved is mended.
   const s=JSON.parse(JSON.stringify(g));s.doctrines=['wings','wings','nonsense','constructor'];s.gifts={...R.rewards(R.fresh(),6,{kind:'boss',won:4}),doctrines:['wings','guns',7]};R.mend(s);
-  assert.deepEqual(s.doctrines,['wings']);assert.deepEqual(s.gifts.doctrines,['guns']);delete s.doctrines;R.mend(s);assert.deepEqual(s.doctrines,[]);
+  assert.deepEqual(s.doctrines,['wings']);assert.deepEqual(s.gifts.doctrines,['guns']);s.gifts.doctrines=[['guns'],'guns','guns','ranks','light','full'];R.mend(s);assert.deepEqual(s.gifts.doctrines,['guns','ranks','light']);delete s.doctrines;R.mend(s);assert.deepEqual(s.doctrines,[]);
   assert.deepEqual(R.anew(g).doctrines,[],'a new game begins without any');
 });
 test('head hunters: every third battle is an elite, and an elite gives two ships',()=>{
   for(let t=0;t<30;t++){
     const g=R.fresh();g.battle=g.best=8;g.maps=1+t%5;const m=M.realm(g),fights=m.cells.filter(c=>c.kind==='fight'),was=m.cells.filter(c=>c.kind==='elite').length,places=m.cells.map(c=>c.guard?.place);
     const to=m.cells.findIndex(c=>c.kind==='fight');M.aim(g,to);R.adopt(g,'hunters');
-    assert.equal(m.cells.filter(c=>c.kind==='elite').length-was,Math.floor((fights.length-1+1)/3));assert.equal(m.cells[to].kind,'fight','not the one the fleet is on its way to');
+    assert.equal(m.cells.filter(c=>c.kind==='elite').length-was,Math.floor((fights.length-1)/3));assert.equal(m.cells[to].kind,'fight','not the one the fleet is on its way to');
     assert.deepEqual(m.cells.map(c=>c.guard?.place),places);for(const c of m.cells)if(c.kind==='elite')assert.ok(R.met({...c.guard,level:2}).kind==='elite');
   }
   const g=R.fresh();g.battle=g.best=8;R.adopt(g,'hunters');assert.ok(M.realm(g).cells.filter(c=>c.kind==='elite').length>1,'on the next map as well');
   const {picks}=R.rewards(g,8,{kind:'elite',won:5});assert.equal(picks.length,3);assert.ok(picks[0].every(o=>o.mods)&&picks[1].every(o=>o.mods)&&typeof picks[2][0]==='string');
   assert.equal(R.rewards(g,8,{kind:'boss',won:5}).picks.length,2);
+  // Chosen for the very elite that was beaten, it counts for that one.
+  const h=R.fresh();h.battle=h.best=8;h.gifts=R.rewards(h,8,{kind:'elite',won:5});R.adopt(h,'hunters');assert.equal(h.gifts.picks.length,3);assert.ok(h.gifts.picks[1].every(o=>o.kind));
+  // A system that was lost in a raid has paid already.
+  const start=R.fresh();R.adopt(start,'hunters');const s=M.realm(start);assert.equal(s.cells[s.aim.to].kind,'fight','the first battle stays the first battle');
+  const f=R.fresh();f.battle=f.best=8;const m=M.realm(f);for(const c of m.cells)if(c.guard)c.guard.plain=true;const was=JSON.stringify(m.cells);M.hunt(m);assert.equal(JSON.stringify(m.cells),was);
+});
+test('a load that lasts past the end of First strike goes on at the new pace',()=>{
+  // A mass driver loads for 8.5 s: each load must hold just that much, at the pace of the moment.
+  const every=8.5,shots=(laws,seed)=>fight(fleet({flag:['driver'],more:{doctrines:laws,combos:false}}),foe(4),{log:true,rng:dice(seed)}).events.filter(e=>!e.u.side&&e.arm.module==='driver'&&e.u.kind==='flagship').map(e=>e.t);
+  for(let i=0;i<20;i++){const l=shots(['strike'],i),plain=shots([],i),load=plain.length>2?Math.min(...plain.slice(1).map((t,k)=>t-plain[k])):every;
+    for(let k=1;k<l.length;k++){const a=l[k-1],b=l[k],done=Math.max(0,Math.min(b,15)-a)*1.3+Math.max(0,b-Math.max(a,15))*.9;assert.ok(done>load*.9-.3,`${a} ${b} ${done} ${load}`);}}
+});
+test('ion slows a load that is under way, for five seconds after the last hit',()=>{
+  const them={family:1,flag:{kind:'flagship',level:9,modules:[{kind:'driver',level:1}]},front:[],back:[],wings:[]};let slowed=0;
+  for(let i=0;i<30;i++){
+    const run=on=>fight(fleet({flag:['ion','ion'],front:[ship('cruiser','ion')],more:{combos:on}}),them,{log:true,rng:dice(i)}),guns=r=>r.events.filter(e=>e.u.side&&e.arm.module==='driver').map(e=>e.t);
+    const r=run(true),l=guns(r),plain=guns(run(false)),load=plain.slice(1).map((t,k)=>t-plain[k]);if(l.length<2||!load.length)continue;
+    const hits=r.events.filter(e=>!e.u.side&&e.arm.kind==='ion'&&!e.miss&&!e.decoy&&!e.late).map(e=>e.end).sort((a,b)=>a-b);
+    // How much is loaded from a to b, in small steps.
+    const work=(a,b)=>{let n=0,chill=0,last=-9,k=0;for(let t=0;t<b;t+=.01){while(k<hits.length&&hits[k]<=t){chill=Math.min(.5,(hits[k]<last+5?chill:0)+combos.ion.gives[1]);last=hits[k++];}if(t>=a)n+=.01*(t<last+5?1-chill:1);}return n;};
+    const w=work(l[0],l[1]);assert.ok(w>Math.min(...load)-.4&&w<Math.max(...load)+.4,`${i}: ${w} against ${load}`);if(l[1]-l[0]>w+.5)slowed++;
+  }
+  assert.ok(slowed>5);
+});
+test('a shield that recharges is in the record of the battle, and command is sold only for ships there is room for',()=>{
+  const r=fight(fleet({flag:['shield'],front:[ship('cruiser','shield')]}),foe(3),{log:true,rng:dice(1)});let up=0,last={};
+  for(const m of r.marks){if(m.u.side)continue;if(last[m.u.id]>0&&m.shield>last[m.u.id]+1e-9)up++;last[m.u.id]=m.shield;}assert.ok(up>0);
+  const g=R.fresh();g.maps=1;R.adopt(g,'full');assert.equal(R.fullBoard(g),30);R.adopt(g,'wings');assert.equal(R.fullBoard(g),28);
 });
 test('the screens count the same cards as the battle',()=>{
   const g=R.fresh();g.battle=g.best=9;for(const [k,m] of [['cruiser',['ion','ion']],['cruiser',['shield']]])R.give(g,k,2,m);g.flag.modules.push(R.give(g,'ion',2).id);R.deal(g);R.auto(g);

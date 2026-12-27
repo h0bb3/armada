@@ -143,7 +143,7 @@ export function show(el,g,ui,peek=false){
         html=f?ask1(face(f),c.kind==='boss'?s.boss:`${R.met(f).name} at ${c.name}`,'',0)
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(c.kind==='boss')html+=good('Win here and the sector is yours');
-        else html+=good(`${!f||f.plain?'':c.kind==='elite'?'A better ship and a module, ':'A new ship, '}${pays}`)+(after===strength()?'':(M.might(m,[sel],lost.map(r=>r.to))<M.might(m)?good:bad)(`${s.boss}: strength ${strength()} → ${after}`));
+        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}`)+(after===strength()?'':(M.might(m,[sel],lost.map(r=>r.to))<M.might(m)?good:bad)(`${s.boss}: strength ${strength()} → ${after}`));
         if(stops)html+=good(`${f?'A win stops':'Stops'} the raid on ${at(stops.to).name}`);
         html+=gone(lost);
         go=f?ready?'Attack':'Play my hand':'Fly there <small>one turn</small>';

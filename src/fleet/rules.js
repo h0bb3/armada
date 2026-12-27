@@ -1,7 +1,7 @@
 import {cards,amount,done,suits,upgradeCost,enemyFleet,usual,grow,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
 import {cost} from './way.js';
-import {doctrines,has,dearer,freed,hullBy,count} from './combos.js';
+import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
 import {placed,hunt,target,realm,guardOf,income} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
@@ -63,15 +63,26 @@ function next(g){
 // ---- doctrines (combos.js) ------------------------------------------------
 export const holds=(g,k)=>has(g.doctrines,k);
 // Three to choose from after the first elite and after every boss, while there
-// are any left.
+// are any left. g.taught: the first elite has had its say, whatever was chosen.
 export function teach(g,kind,rng=Math.random){
-  if(kind!=='boss'&&(kind!=='elite'||g.doctrines?.length))return null;
+  if(kind!=='boss'&&(kind!=='elite'||g.taught))return null;
   const l=draw(Object.keys(doctrines).filter(k=>!holds(g,k)).map(k=>[k,1]),3,rng);return l.length?l:null;
 }
-export function adopt(g,k){(g.doctrines??=[]).push(k);if(g.gifts)delete g.gifts.doctrines;if(k==='hunters'&&g.map)hunt(g.map);}
+// k is null for none of them. It counts from now: for the elite that was just
+// beaten, for a hand that is already dealt and for the bosses to come.
+export function adopt(g,k){
+  const at=g.gifts;if(at){delete at.doctrines;if(at.kind==='elite')g.taught=true;}
+  if(!k)return;
+  (g.doctrines??=[]).push(k);
+  if(k==='hunters'){if(at?.kind==='elite')at.picks.splice(1,0,second(g,at));if(g.map)hunt(g.map);}
+  // The page may have been opened again before the choice, and drawn the next map.
+  if(at?.kind==='boss'&&!g.map?.aim)delete g.map;
+  if(k==='full'&&!g.spent)fill(g);
+}
 // How many cards of each synergy there are in the deck, and in the battle.
 const kindsOn=(g,list)=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>card(g,id).kind)]);
-export const built=g=>count([...kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...deck(g)])]);
+// The deck counts every module, also one that lies in the store.
+export const built=g=>count(g.cards.filter(c=>!c.lent&&!c.down).map(c=>c.kind));
 export const fielded=g=>count(kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...all(g).map(s=>card(g,s.id))]));
 // Up to a full hand. When the whole deck is in it, reserves fill the places:
 // they fight one battle and are never a part of the deck.
@@ -142,7 +153,7 @@ export function fallen(g,units){
   let saved=null;
   if(gone.length&&mine.some(u=>u.kind==='medic'&&u.hp>0))saved=gone.reduce((a,b)=>rebuildPrice(g,b)>rebuildPrice(g,a)?b:a);
   // With salvage crews all of them come home.
-  if(holds(g,'yards')){g.spent=true;return {gone:[],saved,all:gone};}
+  if(holds(g,'yards')){g.spent=true;return {gone:[],saved:null,all:gone};}
   for(const c of gone)if(c!==saved){c.down=true;forget(g,c.id);takeOff(g,c.id);}
   // The hand has fought. The next one is dealt when all is settled.
   g.spent=true;
@@ -235,6 +246,12 @@ export function idle(g,seat,c,board=false,out=null){
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
   if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   if(c.kind==='loader')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
+  // Thrusters count for the Wolf pack, whatever ship they are on. How many
+  // destroyers will be on the board the deck cannot tell.
+  if(c.kind==='engines'){
+    const n=fielded(g).pack;
+    if(board?all(g).some(s=>card(g,s.id).kind==='destroyer')&&power('pack',n)>power('pack',n-1):deck(g).some(c=>c.kind==='destroyer'))return '';
+  }
   if(c.kind==='engines')return before.reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)>=70?'It cannot dodge more than it does':'';
   return '';
 }
@@ -246,10 +263,10 @@ export function gain(g,seat,c,out=null){
     return {n:less,text:`−${less} command`};
   }
   if(c.kind==='armour'){
-    const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:hullBy(g.doctrines,kind))),more=hull(plate+n)-hull(plate);
+    const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=hull(plate+n)-hull(plate);
     return {n:more,text:`+${more} hull`};}
-  if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:`+${more}% dodge`};}
-  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*n/100);return {n:more,text:`+${more} damage/s`};}
+  if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
+  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*gunsBy(g.doctrines,kind)*n/100);return {n:more,text:`+${more} damage/s`};}
   return {n:0,text:''};
 }
 // One that nobody needs is worth a little.
@@ -312,7 +329,7 @@ export function undo(g){
   return true;
 }
 export function settled(g){delete g.was;delete g.redo;}
-export function price(g,{kind='flagship',level}){return done(kind,level)?Infinity:Math.round(upgradeCost(kind,level)*(holds(g,'yards')?1.15:1));}
+export function price(g,{kind='flagship',level}){return done(kind,level)?Infinity:Math.round(upgradeCost(kind,level)*(holds(g,'yards')?115:100)/100);}
 export function upgrade(g,c){
   const cost=price(g,c);
   if(g.scrap<cost)return false;
@@ -324,7 +341,10 @@ export const grown=g=>({hull:hullAt(rank(g)),big:sizeAt(rank(g))});
 // What scrap is for besides upgrades and rebuilt ships.
 // One more command, dearer every time. With the largest ship for every card in the hand
 // there is nothing more to command.
-export const fullBoard=g=>handSize(g)*costIn(g,'battleship');
+export const fullBoard=g=>{
+  const n=handSize(g),ships=Math.min(n,seats.front+seats.back);
+  return ships*costIn(g,'battleship')+Math.min(n-ships,seats.wings)*Math.max(costIn(g,'fighters'),costIn(g,'bombers'));
+};
 export const starPrice=g=>command(g)>=fullBoard(g)?Infinity:Math.round(80*1.35**(g.bought??0)/5)*5;
 export function buyStar(g){
   const p=starPrice(g);if(g.scrap<p)return false;
@@ -385,6 +405,8 @@ export function offer(g,kind,n,level,rng=Math.random,lucky=0){
 // How many wins it is until the next one that does by itself.
 const extra=n=>n%3===1;
 export function moduleIn(g){let k=0;while(!extra((g.run?.wins??0)+k))k++;return k+1;}
+// Head hunters: the other ship an elite gives.
+const second=(g,{won,level,picks:[l]},rng=Math.random)=>draw(['destroyer','cruiser','fighters','bombers','medic','battleship'].map(k=>[k,l.some(o=>o.kind===k)?.2:2]),3,rng).map(k=>offer(g,k,won,level,rng,.2));
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const kinds=n===0&&!not?['cruiser','destroyer','bombers']:
@@ -395,7 +417,7 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   const ships=kinds.map(k=>offer(g,k,n,level,rng,(cards[k].rarity===1?.25:0)+(elite||boss?.2:0)));
   if(n===0&&!not){ships[0].mods=['armour'];ships[1].mods=['rail'];ships[2].mods=[];}
   const first=[ships],taught=teach(g,kind,rng),more=taught?{doctrines:taught}:{};
-  if(elite&&holds(g,'hunters')){const l=draw(['destroyer','cruiser','fighters','bombers','medic','battleship'].map(k=>[k,kinds.includes(k)?.2:2]),3,rng);first.push(l.map(k=>offer(g,k,n,level,rng,.2)));}
+  if(elite&&holds(g,'hunters'))first.push(second(g,{won:n,level,picks:first},rng));
   if(!(boss||elite||extra(n)))return {level,at,kind,won,picks:first};
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing'),rare=n>=4;
   const modules=n===1?['shield','ion','torpedo']:
@@ -424,8 +446,11 @@ export function mend(g){
   g.records??={};g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});
-  g.doctrines=[...new Set(Array.isArray(g.doctrines)?g.doctrines:[])].filter(k=>Object.hasOwn(doctrines,k));
-  if(g.gifts?.doctrines){const l=(Array.isArray(g.gifts.doctrines)?g.gifts.doctrines:[]).filter(k=>Object.hasOwn(doctrines,k)&&!holds(g,k));if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}
+  const laws=l=>[...new Set(Array.isArray(l)?l:[])].filter(k=>typeof k==='string'&&Object.hasOwn(doctrines,k));
+  g.doctrines=laws(g.doctrines);
+  for(const c of [g.flag,...g.cards])if(!(c.level>=1))c.level=1;
+  if(g.taught&&g.gifts?.kind==='elite')delete g.gifts.doctrines;
+  if(g.gifts?.doctrines){const l=laws(g.gifts.doctrines).filter(k=>!holds(g,k)).slice(0,3);if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}
   g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');
   for(const c of g.cards)if(isShip(c))c.modules=fits(c.modules,cards[c.kind].slots??0,c.kind);
   // Every ship is in one of the three, or down.

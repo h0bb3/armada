@@ -6,10 +6,10 @@
 // `gives` at the same place. Only the player's fleet has them: the enemies are
 // weighed as they are (tools/foes.mjs).
 export const combos={
-  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers'],at:[3,5],gives:[.12,.28],
+  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers'],at:[3,5],gives:[.15,.32],
     say:n=>`Wings have ${pc(n)} more hull and damage`,brief:n=>`wings +${pc(n)}`},
   ion:{name:'Ion storm',icon:'ion',hue:'#7fd4ff',of:['ion','arc'],at:[2,3],gives:[.12,.22],
-    say:n=>`Each ion or arc hit slows a ship's guns by ${pc(n)}, up to ${pc(most)}`,brief:n=>`hits slow guns ${pc(n)}`},
+    say:n=>`Ion and arc hits slow a ship's guns by ${pc(n)} each, up to ${pc(most)}, for ${thaw} s after the last`,brief:n=>`hits slow guns ${pc(n)}`},
   wall:{name:'Shield wall',icon:'shield',hue:'#86a8ff',of:['shield'],at:[2,4],gives:[.08,.2],
     say:n=>`Shields that hold recharge ${pc(n)} every second`,brief:n=>`shields +${pc(n)}/s`},
   siege:{name:'Siege line',icon:'bomber',hue:'#ff9a5c',of:['bombers','torpedo','driver','busters'],at:[3,5],gives:[.3,.7],
@@ -37,9 +37,9 @@ export const aboard=fleet=>[fleet.flag,...fleet.front,...fleet.back,...fleet.win
 export const doctrines={
   wings:{name:'Carrier command',icon:'craft',good:'Wings cost no command',bad:'Wings have 30% less hull'},
   ranks:{name:'Close ranks',icon:'cover',good:'Your front row takes 20% less damage',bad:'Your back row deals 20% less'},
-  hunters:{name:'Head hunters',icon:'elite',good:'Elites give two ship picks',bad:'Every third battle is an elite'},
-  guns:{name:'All power to guns',icon:'hit',good:'All your weapons deal 20% more damage',bad:'Your ships have 15% less hull'},
-  strike:{name:'First strike',icon:'loader',good:'Your fleet fires 40% faster for the first 15\u00a0s',bad:'It fires 10% slower after that'},
+  hunters:{name:'Head hunters',icon:'elite',good:'Elites give two ship picks',bad:'One battle in three becomes an elite'},
+  guns:{name:'All power to guns',icon:'hit',good:'Your weapons deal 20% more, except black holes',bad:'Your ships have 15% less hull'},
+  strike:{name:'First strike',icon:'loader',good:'Your fleet fires 30% faster for the first 15\u00a0s',bad:'It fires 10% slower after that'},
   yards:{name:'Salvage crews',icon:'wrench',good:'Ships that fall are rebuilt for free',bad:'Upgrades cost 15% more'},
   full:{name:'All hands',icon:'loadouts',good:'Two more ships in every hand',bad:'No Redraw'},
   light:{name:'Light fleet',icon:'fly',good:'Destroyers have 30% more hull and damage',bad:'Battleships cost 1 more command'}
