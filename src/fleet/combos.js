@@ -36,13 +36,13 @@ export const aboard=fleet=>[fleet.flag,...fleet.front,...fleet.back,...fleet.win
 // of three is chosen after the first elite and after every boss.
 export const doctrines={
   wings:{name:'Carrier command',icon:'craft',good:'Wings cost no command',bad:'Wings have 30% less hull'},
-  ranks:{name:'Close ranks',icon:'cover',good:'Your front row takes 20% less damage',bad:'Your back row deals 20% less'},
+  ranks:{name:'Close ranks',icon:'cover',good:'Your front row takes 20% less damage',bad:'Your back row deals 20% less, except black holes'},
   hunters:{name:'Head hunters',icon:'elite',good:'Elites give two ship picks',bad:'One battle in three becomes an elite'},
   guns:{name:'All power to guns',icon:'hit',good:'Your weapons deal 20% more, except black holes',bad:'Your ships have 15% less hull'},
   strike:{name:'First strike',icon:'loader',good:'Your fleet fires 30% faster for the first 15\u00a0s',bad:'It fires 10% slower after that'},
   yards:{name:'Salvage crews',icon:'wrench',good:'Ships that fall are rebuilt for free',bad:'Upgrades cost 15% more'},
   full:{name:'All hands',icon:'loadouts',good:'Two more ships in every hand',bad:'No Redraw'},
-  light:{name:'Light fleet',icon:'fly',good:'Destroyers have 30% more hull and damage',bad:'Battleships cost 1 more command'}
+  light:{name:'Light fleet',icon:'fly',good:'Destroyers get 30% more hull and damage, except black holes',bad:'Battleships cost 1 more command'}
 };
 export const has=(list,k)=>!!list?.includes(k);
 // What the doctrines make of a ship's hull and its guns.
