@@ -13,3 +13,6 @@ export function vessel(kind,{side=0,family=0,light=lights[family],hurt=0,view='t
   const wing=kind==='fighters'||kind==='bombers',[w,h]=view==='card'?[92,80]:wing?[96,72]:[100,100];
   return `<canvas class="vessel ${cls}" width="${w}" height="${h}" data-kind="${kind}" data-side="${side}" data-family="${family}" data-light="${light}" data-hurt="${gradeOf(hurt)}" data-nr="${(id||0)%looks}" data-refit="${wing?0:refit(level)}" data-view="${view}"${big===1?'':` data-big="${big}" style="--big:${big}"`} aria-hidden="true"></canvas>`;
 }
+// How much hull is left, on a card or under a ship. Nothing while it is whole.
+export const hullLeft=c=>Math.round(100*(1-(c?.hurt??0)));
+export const plate=c=>{const n=hullLeft(c);return n<100?`<span class="plate" data-mood="${n<45?'low':n<75?'mid':'high'}" style="--p:${n}%"><i></i><b>${n}%</b></span>`:'';};

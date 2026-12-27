@@ -4,8 +4,10 @@ import * as R from './rules.js';
 // The places without a battle: a shipyard, a trader and what happens out there.
 // The map (realm.js) says when the fleet arrives at one. No pictures here.
 //   yard   makes one card better, or lets a ship leave the deck for nothing
+//   dock   mends every ship for nothing, or pays for the place in the queue
 //   trade  buys and sells cards
-//   event  a gamble
+//   wreck  three rooms, each with more to find and more to lose
+//   event  a gamble, or a trade where the fleet pays with its hull
 const rand=l=>l[Math.floor(Math.random()*l.length)];
 const shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 // What a new card costs, and what one brings here. The shipbreaker pays less.
@@ -26,7 +28,8 @@ const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(type==='module'?
 // What the place holds. It is settled when the fleet arrives and stays that way.
 export function arrive(g){
   const s=g.map.stop,{kind}=s,n=g.battle;
-  if(s.stock||s.event!==undefined)return s;
+  if(s.stock||s.event!==undefined||s.room!==undefined)return s;
+  if(kind==='wreck'){s.room=0;s.found=[];}
   if(kind==='trade')s.stock=[...roll(kinds('ship'),2).map(kind=>R.offer(g,kind,n,levelAt(n),undefined,.3)),...roll(kinds('module').filter(k=>R.useful(g,k)),3).map(kind=>({kind,level:levelAt(n)}))];
   if(kind==='event'){
     const had=g.seen.events??=[],left=events.map((_,i)=>i).filter(i=>!had.includes(i)&&(events[i].when?.(g)??true));
@@ -51,8 +54,32 @@ const lose=g=>{
 };
 const name=c=>cards[c.kind].name.toLowerCase();
 const lostText=c=>c?`You lost a ${name(c)}.${c.modules.length?' Its modules drifted free.':''}`:'Nothing worse than scratches.';
+const hull=n=>`−${Math.round(100*n)}% hull`;
+// No ship ever goes below a quarter of its hull, so a flagship that is there
+// already would pay nothing. It has to have what the deal costs.
+const bears=(g,n)=>(g.flag.hurt??0)+n<=R.worst+.001,tired='Your flagship is too damaged for this. Repair it first';
+const rest=(g,n)=>{for(const c of R.hurts(g))R.batter(g,-n,[c]);};
 const find=(g,type,up=0,rare=0)=>R.give(g,rand(kinds(type).filter(k=>cards[k].rarity>=rare&&R.useful(g,k))),levelAt(g.battle)+up);
 const pay=g=>R.spoils(g.battle,true);
+// ---- the repair dock ------------------------------------------------------
+export const queuePay=g=>Math.round(pay(g)*.6);
+export function dock(g,mend){if(mend)R.mendAll(g);else g.scrap+=queuePay(g);}
+// ---- the wreck ------------------------------------------------------------
+// Room by room. What was found is kept, whatever the next one holds. The odds and
+// the prize are said before the door is opened. A trap costs every ship hull and
+// ends the search.
+export const trapped=.2;
+export const rooms=[
+  {name:'The cargo bay',good:g=>`${Math.round(pay(g)*.7)} scrap`,odds:.9,find:g=>({scrap:Math.round(pay(g)*.7)})},
+  {name:'The armoury',good:()=>'a module',odds:.75,find:g=>({card:find(g,'module')})},
+  {name:'The reactor deck',good:()=>'a rare module',odds:.55,find:g=>({card:find(g,'module',1,3)})}
+];
+export function search(g,rng=Math.random){
+  const s=g.map.stop,r=rooms[s.room];if(!r||s.trap)return null;
+  if(rng()>=r.odds){R.batter(g,trapped);s.trap=true;return {won:false};}
+  const {scrap=0,card}=r.find(g);g.scrap+=scrap;s.room++;
+  const got={scrap,card:card?{id:card.id,kind:card.kind,level:card.level}:null};s.found.push(got);return {won:true,...got};
+}
 // A gamble says its odds. Each choice has what it may bring (good) and what it
 // may cost (bad), and says what came of it.
 export const events=[
@@ -80,7 +107,23 @@ export const events=[
     {label:'Sell the find',sure:g=>`+${Math.round(pay(g)*.6)} scrap`,win:g=>({scrap:Math.round(pay(g)*.6),say:'Somebody else’s problem now.'})}]},
   {title:'Deserters',text:'A lone crew wants to change sides. They bring their ship, if you pay their debts.',when:g=>g.scrap>=15,options:[
     {label:'Pay',sure:g=>`${Math.min(g.scrap,Math.round(pay(g)*.6))} scrap for a ship`,win:g=>({scrap:-Math.min(g.scrap,Math.round(pay(g)*.6)),card:find(g,'ship',1),say:'They fight like people with nothing to lose.'})},
-    {label:'Take the ship',odds:.45,good:'a ship for nothing',bad:'you lose a ship',win:g=>({card:find(g,'ship',1),say:'They saw your guns and agreed.'}),lose:g=>{const c=lose(g);return {say:'They shoot first and run. '+lostText(c)};}}]}
+    {label:'Take the ship',odds:.45,good:'a ship for nothing',bad:'you lose a ship',win:g=>({card:find(g,'ship',1),say:'They saw your guns and agreed.'}),lose:g=>{const c=lose(g);return {say:'They shoot first and run. '+lostText(c)};}}]},
+  // Here the fleet pays with its hull, and nothing is left to chance.
+  {title:'Pirate bargain',text:'“Our crate, your convoy. Bring it through the picket line and keep what is inside.”',options:[
+    {label:'Run the line',sure:g=>bears(g,.2)?`+1 rare module, but ${hull(.2)} on all ships`:tired,can:g=>bears(g,.2),win:g=>{R.batter(g,.2);return {card:find(g,'module',0,3),say:'Every ship took a few hits. The crate did not.'};}},
+    {label:'Sell the route',sure:g=>`+${Math.round(pay(g)*.5)} scrap`,win:g=>({scrap:Math.round(pay(g)*.5),say:'The patrol pays well for a name and a place.'})}]},
+  {title:'Solar storm',text:'A dead convoy drifts inside the storm. Its holds are full, and so is the sky.',options:[
+    {label:'Fly in',sure:g=>bears(g,.15)?`+${Math.round(pay(g)*1.5)} scrap, but ${hull(.15)} on all ships`:tired,can:g=>bears(g,.15),win:g=>{R.batter(g,.15);return {scrap:Math.round(pay(g)*1.5),say:'Paint is gone, plates are bent, and the holds are full.'};}},
+    {label:'Wait behind a moon',sure:()=>'All ships mend 20% of their hull',win:g=>{rest(g,.2);return {say:'Two quiet days, and every welder is busy.'};}}]},
+  {title:'Test pilots',text:'“We want your best ship and no questions. It comes back faster, or at least louder.”',when:g=>twice(g).some(c=>cards[c.kind].type==='ship'),options:[
+    {label:'Hand over a ship',sure:()=>'One ship two levels up, but it comes back with half its hull',win:g=>{const c=rand(twice(g).filter(c=>cards[c.kind].type==='ship'));c.level+=2;delete c.hurt;R.batter(g,.5,[c]);return {card:c,say:'It works. It also smokes.'};}},
+    {label:'Buy their notes',sure:()=>'+60 to your rank',win:()=>({xp:60,say:'Most of it is about what not to do.'})}]},
+  {title:'Floating workshop',text:'An old barge full of tools. She takes parts, not money.',when:g=>R.loose(g).length>0&&R.hurts(g).length>0,options:[
+    {label:'Trade a loose module',sure:()=>'Every ship is mended, for one of your loose modules',can:g=>R.loose(g).length>0,win:g=>{const c=R.loose(g).sort((a,b)=>cost(a.kind,a.level)-cost(b.kind,b.level))[0];g.cards.splice(g.cards.indexOf(c),1);R.mendAll(g);R.settled(g);return {say:`Your ${name(c)} is on her wall now, and not a plate is bent.`};}},
+    {label:'Fly on',sure:g=>`+${Math.round(pay(g)*.2)} scrap`,win:g=>({scrap:Math.round(pay(g)*.2),say:'She waves with a wrench.'})}]},
+  {title:'Last stand',text:'A small station holds out against raiders. They ask for one day of your guns.',options:[
+    {label:'Stand with them',sure:g=>bears(g,.25)?`A ship joins you, but ${hull(.25)} on your flagship`:tired,can:g=>bears(g,.25),win:g=>{R.batter(g,.25,[g.flag]);return {card:find(g,'ship',1),say:'They fly your colours now.'};}},
+    {label:'Take the families out',sure:()=>'+40 to your rank',win:()=>({xp:40,say:'The station is gone in the morning. They are not.'})}]}
 ];
 export function choose(g,i,rng=Math.random){
   const s=g.map.stop,o=events[s.event].options[i];
@@ -88,5 +131,5 @@ export function choose(g,i,rng=Math.random){
   const won=!o.odds||rng()<o.odds,out=(won?o.win:o.lose)(g);
   if(out.scrap)g.scrap=Math.max(0,g.scrap+out.scrap);
   if(out.xp)g.xp+=out.xp;
-  return s.done={won,sure:!o.odds,say:out.say,scrap:out.scrap,xp:out.xp,card:out.card?{id:out.card.id,kind:out.card.kind,level:out.card.level}:null};
+  return s.done={won,sure:!o.odds,say:out.say,scrap:out.scrap,xp:out.xp,card:out.card?{id:out.card.id,kind:out.card.kind,level:out.card.level,...(out.card.hurt?{hurt:out.card.hurt}:{})}:null};
 }

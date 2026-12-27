@@ -8,7 +8,7 @@ Utkast 26 december 2026 (t1274). Tobias tyckte att det var tråkig administratio
 2. **Kartan.** Vinstchansen på varje system räknas på just den handen. En svag hand passar en patrull eller ett varv, en stark hand en elit eller bossen.
 3. **Brädet.** Skeppen spelas från handen och kostar command. Allt får sällan plats, så varje hand är ett val. `Auto` lägger ut ett rimligt förslag. `Redraw` byter valfria kort en gång per hand.
 4. **Slaget.** Flaggskeppet är alltid med och är inget kort. Faller det är spelet slut (Tobias 26 december 2026) och man börjar om med en ny lek. Rekorden finns kvar.
-5. **Förlusterna.** Ett skepp som faller är borta, om du inte bygger upp det på en gång för scrap. Det som inte byggs upp lämnar scrap och alla sina moduler. Resten lagas gratis.
+5. **Förlusterna.** Ett skepp som faller är borta, om du inte bygger upp det på en gång för scrap. Det som inte byggs upp lämnar scrap och alla sina moduler. De andra behåller sina skador (t1388): laga för scrap i Refit eller gratis i en docka, eller låt skeppet stå över ett slag och få tillbaka 20 %.
 6. **Belöningen.** Välj ett av tre skepp till leken, eller hoppa över och få lite scrap. Det nya skeppet kommer i nästa hand.
 7. **Refit.** Leken är öppen: flytta moduler mellan skeppen och använd scrap. `Shuffle and deal` blandar hela leken, delar ut nästa hand och låser leken tills det slaget är över.
 
@@ -61,6 +61,11 @@ Reparationsskeppet räddar ett fallet skepp gratis om det självt klarar sig.
 | Skepp | jagare 1, kryssare 2, slagskepp 4, reparationsskepp 2, jaktgrupp 1, bombgrupp 2 |
 | Bygga upp | 30 % av vad skeppet kostar hos handlaren: jagare 5, kryssare 5, slagskepp 8 på nivå 1 |
 | Håller man ett varv | halva priset för att bygga upp |
+| Laga | 50 % av skeppets pris för ett helt skrov, i proportion till skadan. Hälften medan man håller en docka |
+| Uppbyggt skepp | halva skrovet kvar |
+| Stå över ett slag | +20 procentenheter skrov |
+| Repair dock | lagar allt gratis, eller 60 % av ett slags inkomst |
+| Wreck | 90 % scrap, 75 % modul, 55 % sällsynt modul; fälla: −20 % skrov på alla |
 | Låta gå | 5 scrap och halva uppgraderingen tillbaka, modulerna kvar |
 | Hoppa över belöning | 40 % av vad slaget gav |
 | Pensionera | 80 % av ett slags inkomst, +35 procentenheter per gång |

@@ -1,6 +1,7 @@
 import {cards} from './cards.js';
 import {icon,scrap,star} from './icons.js';
 import {chips} from './builds.js';
+import {plate,hullLeft} from './vessels.js';
 import * as R from './rules.js';
 
 // The deck: every ship there is and what it carries. After a battle it is open
@@ -13,7 +14,7 @@ const best=(a,b)=>cards[b.kind].cost*b.level-cards[a.kind].cost*a.level||a.kind.
 // Everything there is, the flagship first and each ship before what it carries:
 // those of this hand, then the others of the deck. Loose modules come last.
 export function owned(g){
-  const at=id=>R.card(g,id),flag={kind:'flagship',level:g.flag.level,flag:true};
+  const at=id=>R.card(g,id),flag={kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,flag:true};
   return {fleet:[flag,...g.flag.modules.map(at),...[...g.hand,...g.pile,...g.rest].map(at).filter(c=>!c.lent).flatMap(c=>[c,...c.modules.map(at)])],hand:R.loose(g)};
 }
 // held is the module that is on its way to a ship. raided: they are already here.
@@ -23,14 +24,14 @@ export function owned(g){
 export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='cards',tell=false,lead=false,isNew=()=>false}={}){
   const own=R.lies(g),at=c=>{if(!lie.length)return own(c.id);const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),loose=R.loose(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
-  const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules},laid=list=>[flag,...list].sort((a,b)=>at(a)-at(b)||!!a.id-!!b.id||order(a,b));
+  const flag={id:0,kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,modules:g.flag.modules},laid=list=>[flag,...list].sort((a,b)=>at(a)-at(b)||!!a.id-!!b.id||order(a,b));
   // What each ship carries lies under it, one place for each, to be taken and moved.
   const bay=(c,seat,name)=>`<div class="bay">${seat.modules.map(id=>R.card(g,id)).map(m=>{const no=R.idle(g,seat,m);return `<button class="slot r${cards[m.kind].rarity} ${m===held?'held':''} ${no?'dull':''}" data-mod="${m.id}" aria-pressed="${m===held}" aria-label="${cards[m.kind].name}${m.level>1?`, level ${m.level}`:''}, on the ${name.toLowerCase()}${no?`. No effect: ${no}`:''}">${icon(m.kind)}${m.level>1?`<i>${m.level}</i>`:''}</button>`;}).join('')}${'<span class="slot empty"></span>'.repeat(Math.max(0,R.free(g,seat)))}</div>`;
   const moot=seat=>{const m=seat.modules.map(id=>R.card(g,id)).find(m=>R.idle(g,seat,m));return m?`<span class="moot">${cards[m.kind].name}: no effect</span>`:'';};
   const tile=c=>{
-    const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name;
-    return `<div class="tile r${c.id?cards[c.kind].rarity:0}" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}${isNew(c)?', new':''}${open?`, ${R.free(g,seat)>0?`${R.free(g,seat)} free ${R.free(g,seat)>1?'slots':'slot'}`:'no free slot'}`:''}">${face(c,open?null:R.sockets(g,seat))}</button>
-      ${open?`<div class="carries">${bay(c,seat,name)}${moot(seat)}</div><button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
+    const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name,fix=open?R.repairPrice(g,c.id?c:g.flag):0;
+    return `<div class="tile r${c.id?cards[c.kind].rarity:0} ${fix?'hurt':''}" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}${isNew(c)?', new':''}${c.hurt?`, ${hullLeft(c)}% hull`:''}${open?`, ${R.free(g,seat)>0?`${R.free(g,seat)} free ${R.free(g,seat)>1?'slots':'slot'}`:'no free slot'}`:''}">${face(c,open?null:R.sockets(g,seat))}</button>
+      ${open?`<div class="carries">${bay(c,seat,name)}${moot(seat)}</div><button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>${fix?`<button class="mend ${fix>g.scrap?'poor':''}" data-id="${c.id}" aria-label="Repair ${name}, ${hullLeft(c)}% hull, for ${fix} scrap">${icon('wrench')}${fix}</button>`:''}`:''}</div>`;
   };
   const p=R.starPrice(g),n=R.command(g);
   // One glows while there is a free place for it. Where all are taken it can still be swapped in.
@@ -39,10 +40,16 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='card
   return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command</b></p></div>
       ${undo?`<button class="undo round" aria-label="Undo the last module" title="Undo the last module">${icon('undo')}</button>`:''}<button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Move modules between your ships and spend your scrap. Then the deck is shuffled and locked.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${chips(g)}${tray}
+      ${open&&R.hurts(g).length?damage(g):''}
       ${open?`<div class="views"><p><span class="coarse">Hold a ship to move it</span><span class="fine">Drag a ship to move it</span></p><div role="group" aria-label="View">${[['cards','Cards'],['list','List']].map(([v,t])=>`<button data-view="${v}" aria-pressed="${v===view}">${t}</button>`).join('')}</div></div><div class="tiles as-${view}">${laid(others).map(tile).join('')}</div>`:`<h3>Flagship and this hand</h3><div class="tiles">${laid(hand).map(tile).join('')}</div>
       ${others.length?`<h3>Not in this hand<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}`}
       ${open&&p<Infinity?`<div class="deals"><button class="star">${star}<span><b>One more command</b><small>${n} → ${n+1}. Play more of each hand, for good</small></span><b class="due ${p>g.scrap?'poor':''}">${scrap}${p}</b></button></div>`:''}</div>
     <footer><button class="next">${open?`${icon('loader')}Shuffle and deal`:raided?'Meet the raiders':'To the map'}</button></footer>`;
+}
+// What the last battles left. Whoever is not in the next one mends by itself.
+function damage(g){
+  const n=R.hurts(g).length,p=R.repairSum(g),flag=R.isHurt(g.flag);
+  return `<div class="damage"><p><b>${n===1?flag?'Your flagship is damaged':'One ship is damaged':`${n} ships are damaged`}</b><small>${flag&&n>1?`Flagship ${hullLeft(g.flag)}%. `:''}Ships left out of a battle mend ${Math.round(100*R.rests)}%</small></p><button class="mendall ${p>g.scrap?'poor':''}" aria-label="Repair all of them for ${p} scrap">${icon('wrench')}Repair all<b>${scrap}${p}</b></button></div>`;
 }
 // What the store says: how many there are, or where the one that is held can go.
 export function heading(g,held,drag=false){

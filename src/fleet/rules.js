@@ -1,4 +1,4 @@
-import {cards,amount,done,suits,upgradeCost,enemyFleet,usual,grow,shipStats} from './cards.js';
+import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
 import {cost} from './way.js';
 import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
@@ -97,7 +97,7 @@ export function deal(g){
   clearBoard(g);
   for(const c of g.cards.filter(c=>c.lent)){forget(g,c.id);g.cards.splice(g.cards.indexOf(c),1);}
   const all=shuffled([...g.hand,...g.pile,...g.rest]),first=id=>!!g.fresh?.includes(id);
-  g.pile=[...all.filter(first),...all.filter(id=>!first(id))];g.hand=[];g.rest=[];delete g.redrawn;delete g.spent;delete g.fresh;
+  g.pile=[...all.filter(first),...all.filter(id=>!first(id))];g.hand=[];g.rest=[];delete g.redrawn;delete g.spent;delete g.docked;delete g.fresh;
   // The one that is pinned is always there.
   if(g.pin&&g.pile.includes(g.pin)){forget(g,g.pin);g.hand.push(g.pin);}
   fill(g);settled(g);
@@ -141,6 +141,40 @@ export function retire(g,c,free=false){
   const p=free?0:retirePrice(g);if(g.scrap<p||!canRetire(g)||c.lent)return false;
   g.scrap-=p;if(!free)g.retired=(g.retired??0)+1;scrapped(g,c);fill(g);return true;
 }
+// ---- what a battle leaves behind -------------------------------------------
+// A ship keeps the damage it came home with: hurt is the share of its hull that
+// is gone. It then has weaker guns as well (weak in cards.js). The flagship is no
+// exception, but wings are, since they take new craft on board. The crews always
+// get a ship to a quarter of its hull, and a ship that sits out a battle mends by
+// itself, so nobody is ever stuck without scrap.
+//   scratch  less than this is painted over     rests  what a battle at rest mends
+export const worst=.75,scratch=.05,rests=.2;
+const wounded=n=>n<scratch?0:Math.round(100*Math.min(worst,n))/100;
+const wound=(c,n)=>{n=wounded(n);if(n)c.hurt=n;else delete c.hurt;};
+export const isHurt=c=>c.hurt>0;
+// The flagship first, then the ships of the deck, the worst of them first.
+export const hurts=g=>[g.flag,...deck(g).sort((a,b)=>(b.hurt??0)-(a.hurt??0))].filter(isHurt);
+// A ship that fell comes back with half its hull (rebuilt), so that it is never
+// cheaper to lose one than to mend it.
+export const mending={rate:.5,flag:28},rebuilt=.5;
+const wholePrice=c=>c.kind?cost(c.kind,c.level):steeper(mending.flag,1.45,c.level);
+export const holdsDock=g=>!!g.map?.cells?.some(x=>x.kind==='dock'&&x.own);
+export const cheaper=g=>holdsDock(g)||g.spent&&!!g.docked;
+export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1))):0;
+export const repairSum=g=>hurts(g).reduce((n,c)=>n+repairPrice(g,c),0);
+export function repair(g,c){const p=repairPrice(g,c);if(!p||g.scrap<p)return false;g.scrap-=p;delete c.hurt;return true;}
+export function mendAll(g){for(const c of [g.flag,...g.cards])delete c.hurt;}
+// Every ship of the deck loses this share of a whole hull, as when a storm hits.
+export function batter(g,share,list=[g.flag,...deck(g)]){for(const c of list)if(c===g.flag||cards[c.kind].type==='ship')wound(c,(c.hurt??0)+share);}
+function wear(g,units){
+  const out=new Set();
+  for(const u of units){
+    if(u.side||u.wing||u.hp<=0)continue;
+    const c=u.row==='flag'?g.flag:card(g,u.spec.id);if(!c||c.lent)continue;
+    out.add(c);wound(c,1-u.hp/u.max);
+  }
+  for(const c of deck(g))if(!out.has(c)&&isHurt(c)&&!units.some(u=>!u.side&&u.spec.id===c.id))wound(c,c.hurt-rests);
+}
 // ---- after a battle --------------------------------------------------------
 // A ship that fell is lost, unless it is rebuilt there and then. What is not
 // rebuilt leaves scrap and its modules. A repair ship that is still there saves
@@ -148,9 +182,10 @@ export function retire(g,c,free=false){
 const yard=g=>!!g.map?.cells?.some(x=>x.kind==='yard'&&x.own);
 export function fallen(g,units){
   // The map may be gone when the price is asked for, as after a boss.
-  g.half=yard(g);
+  g.half=yard(g);g.docked=holdsDock(g);wear(g,units);
   const mine=units.filter(u=>!u.side&&u.spec.id),gone=mine.filter(u=>u.hp<=0).map(u=>card(g,u.spec.id)).filter(c=>c&&!c.lent);
   let saved=null;
+  for(const c of gone){delete c.hurt;if(cards[c.kind].type==='ship')wound(c,rebuilt);}
   if(gone.length&&mine.some(u=>u.kind==='medic'&&u.hp>0))saved=gone.reduce((a,b)=>rebuildPrice(g,b)>rebuildPrice(g,a)?b:a);
   // With salvage crews all of them come home.
   if(holds(g,'yards')){g.spent=true;return {gone:[],saved:null,all:gone};}
@@ -164,7 +199,10 @@ export const down=g=>g.cards.filter(c=>c.down);
 export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)));
 export function rebuild(g,c){
   const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
-  g.scrap-=p;delete c.down;g.rest.push(c.id);return true;
+  g.scrap-=p;delete c.down;g.rest.push(c.id);
+  // One that fell before damage was kept has none yet.
+  if(cards[c.kind].type==='ship'&&!isHurt(c))wound(c,rebuilt);
+  return true;
 }
 // Always a little, and a part of what its level cost.
 export const hulk=5;
@@ -257,16 +295,17 @@ export function idle(g,seat,c,board=false,out=null){
 }
 // What it gives there, for those that give more on one ship than on another.
 export function gain(g,seat,c,out=null){
-  const kind=kindOf(g,seat),level=seat===g.flag?g.flag.level:card(g,seat.id).level,s=shipStats(kind,level),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),n=amount(c.kind,c.level);
+  // A damaged ship gets less of it until it is mended.
+  const kind=kindOf(g,seat),{level,hurt=0}=seat===g.flag?g.flag:card(g,seat.id),s=shipStats(kind,level),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),n=amount(c.kind,c.level);
   if(c.kind==='brain'){
     const left=Math.max(0,(seat===g.flag?0:costIn(g,kind))-(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0)),less=Math.min(n,left);
     return {n:less,text:`−${less} command`};
   }
   if(c.kind==='armour'){
     const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=hull(plate+n)-hull(plate);
-    return {n:more,text:`+${more} hull`};}
+    return {n:more,text:`+${Math.round(more*(1-hurt))} hull`};}
   if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
-  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*gunsBy(g.doctrines,kind)*n/100);return {n:more,text:`+${more} damage/s`};}
+  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*gunsBy(g.doctrines,kind)*n/100);return {n:more,text:`+${Math.round(more*weak(hurt))} damage/s`};}
   return {n:0,text:''};
 }
 // One that nobody needs is worth a little.
@@ -283,8 +322,8 @@ export function scrapped(g,c){
 // in front and the others behind them. The map counts its chances with it, and
 // it is what Auto does. Where the ships stand can always be done better.
 const strong=(g,c)=>{const mods=c.modules.map(id=>card(g,id));
-  return ({destroyer:1,cruiser:2.1,battleship:4.5,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0));};
-const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'?amount('shield',m.level):0),0);
+  return ({destroyer:1,cruiser:2.1,battleship:4.5,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0))*(1-.7*(c.hurt??0));};
+const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*(1-(c.hurt??0))*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'?amount('shield',m.level):0),0);
 export function suggest(g,ids=g.hand){
   const list=ids.map(id=>card(g,id)).filter(Boolean),most=command(g),wing=c=>cards[c.kind].type==='wing';
   let best=[],top=-1;
@@ -359,8 +398,8 @@ export function redraw(g,rng=Math.random){
 }
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
-  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:0,id:seat.id,modules:mods(seat),slot};
-  return {...me,...grown(g),combos:true,doctrines:g.doctrines??[],flag:{kind:'flagship',level:g.flag.level,modules:mods(g.flag)},
+  const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
+  return {...me,...grown(g),combos:true,doctrines:g.doctrines??[],flag:{kind:'flagship',level:g.flag.level,hurt:g.flag.hurt??0,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
 // How often a fleet may win before the enemy is made stronger (settle in
@@ -444,6 +483,7 @@ export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
   g.records??={};g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
+  for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});
   const laws=l=>[...new Set(Array.isArray(l)?l:[])].filter(k=>typeof k==='string'&&Object.hasOwn(doctrines,k));

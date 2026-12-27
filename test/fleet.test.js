@@ -179,14 +179,16 @@ test('ships help their neighbours, and only as long as they live',()=>{
   assert.ok(adds(wall)>adds(foe)*2,`${adds(wall)} ${adds(foe)}`);
 });
 
-test('a ship that falls is rebuilt there and then or gone, and the others are as new',()=>{
+test('a ship that falls is rebuilt there and then or gone, and the others keep their damage',()=>{
   const g=R.fresh();g.best=6;g.hand=[];g.cards=[];g.pile=[];g.rest=[];
   const a=put(g,'cruiser','front',1,3,['rail']),b=put(g,'battleship','front',2),c=put(g,'destroyer','back',1);R.fill(g);sound(g);
   let l=muster(R.fleet(g),0);const by=k=>l.find(u=>u.kind===k);by('cruiser').hp=0;by('destroyer').hp=0;by('battleship').hp*=.1;
   const out=R.fallen(g,l);assert.deepEqual(out.gone,[a,c]);assert.equal(out.saved,null);assert.deepEqual(R.down(g),[a,c]);assert.ok(!R.deck(g).includes(a));assert.ok(!g.hand.includes(a.id));sound(g);
   const p=R.rebuildPrice(g,a);assert.ok(p<W.cost('cruiser',3)/2);g.scrap=p-1;assert.ok(!R.rebuild(g,a));g.scrap=p;assert.ok(R.rebuild(g,a));assert.equal(g.scrap,0);assert.equal(a.modules.length,1);assert.equal(a.level,3);
   assert.equal(R.salvaged(g),5);assert.ok(!g.cards.includes(c));assert.equal(R.down(g).length,0);sound(g);
-  R.deal(g);assert.ok(g.hand.includes(a.id)&&g.hand.includes(b.id));assert.equal(R.fleet({...g,...R.suggest(g)}).front.find(Boolean).hurt,0);
+  R.deal(g);assert.ok(g.hand.includes(a.id)&&g.hand.includes(b.id));for(const s of R.fleet({...g,...R.suggest(g)}).front.filter(Boolean))assert.equal(s.hurt??0,R.card(g,s.id).hurt??0);
+  // It is patched up: half its hull. Who came home with a tenth has a quarter.
+  assert.equal(a.hurt,R.rebuilt);assert.equal(b.hurt,R.worst);
   // Reserves fill the hand of a deck this small. They carry nothing and are not lost.
   const lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent);assert.equal(lent.length,3);
   R.clearBoard(g);R.place(g,lent[0].id,'front',0);assert.ok(!R.room(g,g.front[0],'rail'));l=muster(R.fleet(g),0);for(const u of l)u.hp=0;
@@ -550,8 +552,8 @@ test('the records summary and sheet read career stats without changing the save'
 test('every gamble keeps its word',()=>{
   W.events.forEach((e,event)=>e.options.forEach((o,i)=>{
     for(const rng of [()=>0,()=>.999]){
-      const g=player(5);g.scrap=60;M.realm(g).stop={kind:'event',event};
-            const d=W.choose(g,i,rng);assert.ok(d&&d.say&&!/undefined|NaN/.test(JSON.stringify(d)),e.title);
+      const g=player(5);g.scrap=60;g.flag.hurt=.3;if(!R.loose(g).length)R.give(g,'armour',1);M.realm(g).stop={kind:'event',event};
+      const d=W.choose(g,i,rng);assert.ok(d&&d.say&&!/undefined|NaN/.test(JSON.stringify(d)),e.title);
       assert.ok(o.odds?o.good&&o.bad:o.sure(g),e.title);sound(g);R.deal(g);sound(g);
     }
   }));

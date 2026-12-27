@@ -9,21 +9,22 @@ import * as R from './rules.js';
 // pictures here, so that whole campaigns can be played in Node.
 //   H home, never lost     B the boss: take it and the sector is won
 //   f a battle: a ship and a module      e an elite: better cards, and it counts
-//   for three                            y shipyard, t trader, ? unknown: nobody
+//   for three                            y shipyard, d repair dock, t trader, w wreck,
+//   ? unknown: nobody
 //   guards them until the enemy takes them back
 //   s the battle that waits first        . nothing, so the way goes around
 // Every second row is moved half a system to the right. Nothing crosses, and
 // what touches is next to each other. The maps grow with the sectors won here.
 export const layouts=[
-  {raids:0,rows:['.B.','fe','?fy','sf','.H.']},
-  {raids:1,rows:['.B.','ef','t.f','ff','?fy','Hs']},
-  {raids:1,rows:['.eB.','f.f','tf.?','.ff','?fy.','sH.']},
-  {raids:1,rows:['.fB.','e.f','ft.f','f.?','f.fy','fs.','.H?.']},
-  {raids:2,rows:['fBf.','e.f','f.tf','f?f','yf.f','.ff','?sH.']},
-  {raids:2,rows:['.eB.','f.f','ft.f','.fe','?f.f','f.f','fyf?','.sf','.H..']}
+  {raids:0,rows:['.B.','fe','?fd','sfy','wH.']},
+  {raids:1,rows:['.B.','efw','t.f','fdf','?fy','Hs']},
+  {raids:1,rows:['.eB.','fwf','tf.d','.ff','?fyf','sH.']},
+  {raids:1,rows:['.fB.','efe','ft.f','fd?','f.fy','fsw','.H?.']},
+  {raids:2,rows:['fBf.','ewf','f.tf','f?fd','yf.f','.ffw','?sH.']},
+  {raids:2,rows:['.eB.','fwf','ftdf','.fe','?f.f','fwf','fyf?','.sf','.Hd.']}
 ];
-export const kinds={H:'home',B:'boss',f:'fight',s:'fight',e:'elite',y:'yard',t:'trade','?':'event'};
-export const isStop=c=>c.kind==='yard'||c.kind==='trade'||c.kind==='event';
+export const kinds={H:'home',B:'boss',f:'fight',s:'fight',e:'elite',y:'yard',d:'dock',t:'trade',w:'wreck','?':'event'};
+export const isStop=c=>['yard','dock','trade','wreck','event'].includes(c.kind);
 const names=['Mira','Tarn','Rook','Halo','Orin','Vesta','Kolm','Nadir','Pell','Dune','Ivo','Skarn','Lumen','Oxide','Brim','Cass','Fenn','Garnet','Hollow','Juno','Kestrel','Lodestar','Marrow','Quill','Ridge','Sable','Thorn','Umber','Wick','Yarrow'];
 const rand=l=>l[Math.floor(Math.random()*l.length)],shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 export const near=(m,i)=>{

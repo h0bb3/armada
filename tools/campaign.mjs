@@ -35,11 +35,11 @@ if(isMainThread){
     const of=k=>at.flatMap(x=>x.first[k]??[]),m=k=>mean(at.map(x=>x[k])).toFixed(1);
     const sum=k=>at.reduce((n,x)=>n+x[k],0),won=sum('fights')-sum('lost');
     console.log(`${i+1} runs left ${at.length}/${all.filter(x=>!x.i).length} withdrew ${at.reduce((n,x)=>n+(x.fled??0),0)} done ${pc(at.map(x=>+x.done))}  first try: early ${pc(of('early'))} late ${pc(of('late'))} elite ${pc(of('elite'))} raid ${pc(of('raid'))} boss ${pc(of('boss'))}  boss tries ${m('tries')} (max ${Math.max(...at.map(x=>x.tries))})  battles ${m('fights')} lost ${m('lost')} fell ${m('fell')} held ${m('held')}/${m('size')}`);
-    console.log(`    played ${(sum('played')/sum('fights')).toFixed(1)}  fallen a win ${(sum('fellWon')/won).toFixed(2)} a loss ${(sum('fellLost')/Math.max(1,sum('lost'))).toFixed(2)}  rebuilt ${m('rebuilt')} passed ${m('passed')} retired ${m('retired')} reserves ${m('lent')}  deck ${m('deck')} (thinnest ${Math.min(...at.map(x=>x.thin))}, mean ${m('thin')})  level ${m('level')} flag ${m('flag')} modules ${m('mods')}  scrap ${m('scrap')} income ${m('income')} command ${m('command')} might ${m('might')}`);
+    console.log(`    played ${(sum('played')/sum('fights')).toFixed(1)}  fallen a win ${(sum('fellWon')/won).toFixed(2)} a loss ${(sum('fellLost')/Math.max(1,sum('lost'))).toFixed(2)}  rebuilt ${m('rebuilt')} mended ${m('mended')} for ${m('mendCost')}, hurt after a battle ${(100*sum('hurt')/sum('fights')).toFixed(0)}% flag ${(100*sum('flagHurt')/sum('fights')).toFixed(0)}% passed ${m('passed')} retired ${m('retired')} reserves ${m('lent')}  deck ${m('deck')} (thinnest ${Math.min(...at.map(x=>x.thin))}, mean ${m('thin')})  level ${m('level')} flag ${m('flag')} modules ${m('mods')}  scrap ${m('scrap')} income ${m('income')} command ${m('command')} might ${m('might')}`);
   }
 }else{
   const isWing=k=>k==='fighters'||k==='bombers';
-  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),__=rules.mercy&&(mercy.of=rules.mercy),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=(o,g)=>isWing(o.kind)&&g.cards.filter(c=>isWing(c.kind)&&!c.down).length>=4?0:[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
+  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),___=Object.assign(R.mending,rules.mending??{}),__=rules.mercy&&(mercy.of=rules.mercy),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=(o,g)=>isWing(o.kind)&&g.cards.filter(c=>isWing(c.kind)&&!c.down).length>=4?0:[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
   const spots={front:[1,2,0,3],back:[1,0,2],wings:[0,1]};
   // The cards of the hand in some order, on places nobody thought about.
   const fill=(g,wild)=>{
@@ -64,7 +64,13 @@ if(isMainThread){
   // What a thinner, a hoarder and a player in between do with a ship they are shown.
   const wants=(g,o)=>{const c={kind:o.kind,level:o.level,modules:o.mods},mine=R.deck(g).map(c=>worthOf(g,c)),n=mine.length,size=R.handSize(g);
     if(!smart||style==='fat')return true;const at=worthOf(g,c),avg=mean(mine);return n<size+2||at>=avg*(style==='thin'?1.25:.8)||n<size+4&&at>=avg*.6;};
-  const spend=g=>{
+  // Who plays well mends the flagship and what is badly hurt before anything else.
+  // The others mend whatever they come to.
+  const mend=(g,log)=>{if(rules.wear===false)return R.mendAll(g);if(rules.mend===false)return;
+    for(const c of R.hurts(g).sort((a,b)=>smart?(b===g.flag)-(a===g.flag)||worthOf(g,b.kind?b:{...b,kind:'cruiser',modules:[]})*b.hurt-worthOf(g,a.kind?a:{...a,kind:'cruiser',modules:[]})*a.hurt:Math.random()-.5)){
+      if(smart&&c!==g.flag&&c.hurt<.25)continue;const p=R.repairPrice(g,c);if(R.repair(g,c)){log.mended++;log.mendCost+=p;}}};
+  const spend=(g,log)=>{
+    if(log){log.hurt+=mean([g.flag,...R.deck(g).filter(c=>cards[c.kind].type==='ship')].map(c=>c.hurt??0));log.flagHurt+=g.flag.hurt??0;mend(g,log);}
     equip(g);
     if(style==='thin')for(let k=0;k<2&&R.canRetire(g)&&R.deck(g).length>R.handSize(g)+1&&R.retirePrice(g)<=g.scrap;k++)R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0]);
     if(style==='smart'&&R.deck(g).length>R.handSize(g)+4&&R.retirePrice(g)<=g.scrap*.6)R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0]);
@@ -101,11 +107,11 @@ if(isMainThread){
       if(w.picks[1]){const l=prefer?w.picks[1].filter(o=>suits(o,g)):[];R.give(g,pick(l.length?l:w.picks[1]),w.level);}
       g.gifts=null;
     }
-    M.fought(g,won);spend(g);R.deal(g);log.lent+=g.hand.filter(id=>R.card(g,id).lent).length;
+    M.fought(g,won);spend(g,log);R.deal(g);log.lent+=g.hand.filter(id=>R.card(g,id).lent).length;
     return won;
   }
   function sector(g){
-    const m=M.realm(g),i=m.i,seen=new Set(),log={i,plan:m.plan,size:m.cells.length,first:{},turns:0,fights:0,lost:0,raids:0,fell:0,tries:0,done:false,played:0,fellWon:0,fellLost:0,rebuilt:0,passed:0,lent:0,thin:99};
+    const m=M.realm(g),i=m.i,seen=new Set(),log={i,plan:m.plan,size:m.cells.length,first:{},turns:0,fights:0,lost:0,raids:0,fell:0,tries:0,done:false,played:0,fellWon:0,fellLost:0,rebuilt:0,mended:0,mendCost:0,hurt:0,flagHurt:0,passed:0,lent:0,thin:99};
     while(log.turns<90){
       if(M.enemyTurn(g)){log.raids++;battle(g,log,'raid');if(log.over&&rules.over!==false)break;continue;}
       log.fell+=(m.fell??[]).length;m.fell=[];
@@ -124,8 +130,11 @@ if(isMainThread){
         else{
           if(M.land(g,to)){const s=W.arrive(g);
             if(s.kind==='yard'){if(style==='thin'&&R.canRetire(g))R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0],true);else{const c=pick(W.better(g));if(c)c.level++;}}
+            if(s.kind==='dock')W.dock(g,rules.mend!==false&&R.repairSum(g)>W.queuePay(g)*.7);
+            if(s.kind==='wreck')while(W.rooms[s.room]&&!s.trap&&(smart?s.room<2||(g.flag.hurt??0)<.2:Math.random()<.7))W.search(g);
             if(s.kind==='trade')s.stock.forEach((x,k)=>Math.random()<.5&&(!x.mods||wants(g,x))&&W.buy(g,k));
-            if(s.kind==='event')W.choose(g,pick([0,1]));
+            if(s.kind==='event')W.choose(g,rules.mend===false&&W.events[s.event].title==='Floating workshop'?1:pick([0,1]));
+            if(rules.wear===false)R.mendAll(g);
             delete m.stop;}
           continue;
         }
