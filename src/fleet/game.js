@@ -869,13 +869,14 @@ function drawBuild(){
   if(fitting&&!g.cards.includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=0;}
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
   {const l=el.querySelector('.lying');if(broad!==innerWidth){broad=innerWidth;tall=0;}deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);if(l){l.style.minHeight=tall+'px';tall=Math.max(tall,l.offsetHeight);}}
   if(R.open(g))light(fitting);
   rolls();{const l=el.querySelector('.lying');if(l){
+    l.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))e.target.scrollIntoView({block:'nearest',inline:'nearest'});});
     l.scrollLeft=x;l.scrollTop=down;
     // The one that is held is always in sight.
     const h=l.querySelector('.held');if(h){const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();if(b.left<a.left||b.right>a.right)l.scrollLeft+=b.left-a.left-(a.width-b.width)/2;if(b.top<a.top||b.bottom>a.bottom+2)l.scrollTop+=b.top-a.top-8;}
@@ -886,7 +887,7 @@ function drawBuild(){
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
-  const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build [data-loose="${id}"]`)??$('#build .menu')).focus({preventScroll:true});}});
+  const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)??$('#build .menu')).focus({preventScroll:true});}});
   on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
   for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);press(b,()=>look(id));if(R.open(g))haul(b,R.card(g,id));}
   on('.lay',b=>b.classList.contains('about')?look(fitting.id):shelve(fitting));
@@ -904,7 +905,12 @@ function drawBuild(){
   // Beside its card and its places the row is still that ship.
   if(R.open(g))for(const t of el.querySelectorAll('.tile'))t.onclick=e=>{if(!e.target.closest('button,.slot'))t.querySelector('.card').onclick(e);};
   // One more tap on the same price is one more level, but not at once.
+  // A browser moves a touch that lands beside a button onto it. A price is only
+  // paid by a finger that was on it. Beside it is the ship, and outside the panel
+  // nothing.
+  for(const b of el.querySelectorAll('.tile .raise'))b.onpointerdown=e=>{const r=b.getBoundingClientRect(),t=b.closest('.tile').getBoundingClientRect(),x=e.clientX,y=e.clientY;b.beside=x<t.left||x>t.right||y<t.top||y>t.bottom?'out':x<r.left-2||x>r.right+7||y<r.top-6||y>r.bottom+6?'ship':'';};
   on('.tile .raise',(b,e,it)=>{
+    if(e.detail&&b.beside){if(b.beside==='ship')b.closest('.tile').querySelector('.card').onclick(e);return;}
     const id=+b.dataset.id,c=id?R.card(g,id):{kind:'flagship',level:g.flag.level},t=id?c:g.flag,p=R.price(g,t);
     if(g.scrap<p)return short(b,p);
     wary(it);g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');rebuilt();
@@ -967,7 +973,7 @@ function shelve(c){
 }
 // What it would do on that ship, at best when any one of outs can make room.
 const told=(c,s,outs)=>outs.map(out=>({no:R.idle(g,s,c,false,out),more:R.gain(g,s,c,out)})).sort((a,b)=>!!a.no-!!b.no||b.more.n-a.more.n)[0];
-const gives=({no,more},best=false)=>no||more?.text?`<span class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
+const gives=({no,more},best=false)=>no||more?.text?`<span aria-hidden="true" class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
 const vows=new WeakMap(),vow=(t,say,best)=>{
   const card=t.querySelector('.card'),name=card.dataset.says??=card.getAttribute('aria-label');
   t.classList.toggle('dull',!!say.no);t.querySelector('.gives')?.remove();const text=gives(say,best);if(text)t.append(make(text));
@@ -983,7 +989,7 @@ function light(c,drag=false){
   for(const {t,card,can,not,full,no,more} of all){
     t.classList.toggle('can',can);t.classList.toggle('not',not);
     t.querySelector('.full')?.remove();
-    if(full)t.append(make('<span class="full">Swap</span>'));
+    if(full)t.append(make('<span class="full" aria-hidden="true">Swap</span>'));
     vows.set(t,[{no,more},!!more&&more.n===most&&uneven]);vow(t,...vows.get(t));
     const up=t.querySelector('.raise');if(up)up.disabled=!!c||'max' in up.dataset;
   }
@@ -2379,6 +2385,8 @@ addEventListener('keydown',e=>{
 });
 let wide=innerWidth;
 addEventListener('resize',()=>{
+  // The store was as deep as its two rows upright.
+  tall=0;$('#build .lying')?.style.removeProperty('min-height');
   // The screen was turned: what lay under the finger is somewhere else now.
   if(wide!==innerWidth){wide=innerWidth;letGo?.();}
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});

@@ -18,7 +18,7 @@ export function owned(g){
 // held is the module that is on its way to a ship. raided: they are already here.
 // tell: what a refit is has not been said often enough yet. lead: the first upgrade.
 // lie is the order the ships lie in already.
-export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false,lead=false}={}){
+export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false,lead=false,isNew=()=>false}={}){
   const at=c=>{const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),loose=R.loose(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
   const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules};
@@ -27,7 +27,7 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false
   const moot=seat=>{const m=seat.modules.map(id=>R.card(g,id)).find(m=>R.idle(g,seat,m));return m?`<span class="moot">${cards[m.kind].name}: no effect</span>`:'';};
   const tile=c=>{
     const p=R.price(g,c.id?c:g.flag),seat=c.id?R.seatFor(g,c.id):g.flag,name=cards[c.kind].name;
-    return `<div class="tile r${c.id?cards[c.kind].rarity:0}" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}">${face(c,open?null:R.sockets(g,seat))}</button>
+    return `<div class="tile r${c.id?cards[c.kind].rarity:0}" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}${c.id&&c.id===g.pin?', pinned':''}${isNew(c)?', new':''}${open?`, ${R.free(g,seat)>0?`${R.free(g,seat)} free ${R.free(g,seat)>1?'slots':'slot'}`:'no free slot'}`:''}">${face(c,open?null:R.sockets(g,seat))}</button>
       ${open?`<div class="carries">${bay(c,seat,name)}${moot(seat)}</div><button class="raise ${p>g.scrap?'poor':''} ${lead&&!held&&!c.id&&p<=g.scrap?'hint':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
   };
   const p=R.starPrice(g),n=R.command(g);
