@@ -1654,6 +1654,9 @@ def lay(width, height, b, errors, calm=False):
       return out}"""
     assert not p.evaluate(bad), (width, p.evaluate(bad))
     tap('#build [data-loose]'); shot('held'); assert p.locator('#build .tile.can .gives').count() > 4 and not p.evaluate(bad), (width, p.evaluate(bad)); tap('#build .held[data-loose]')
+    # The flagship is the largest of them, on a card as wide as two, and a ship dropped on either half of it stays on that side.
+    wide = p.evaluate("[...document.querySelectorAll('#build .tiles .tile')].map(t=>[t.dataset.id==='0',t.offsetWidth,t.querySelector('.pic').clientWidth,t.querySelector('.pic').clientHeight])"); flag = [x for x in wide if x[0]][0]; rest = [x for x in wide if not x[0]]
+    assert flag[1] > 2*rest[0][1] and flag[2] > 2*max(x[2] for x in rest)-12 and flag[3] >= max(x[3] for x in rest), (width, flag, rest[0])
     # The price is on the card, and the card opens the ship.
     lv = game('g.flag.level'); tap('#build .raise[data-id="0"]'); assert game('g.flag.level') == lv+1; tap('#build .tile:has-text("Battleship") .card'); assert 'Battleship' in p.locator('#sheet h2').inner_text(); tap('#sheet .x', 600)
     cdp = p.context.new_cdp_session(p) if small else None
@@ -1672,6 +1675,12 @@ def lay(width, height, b, errors, calm=False):
     for view in ('cards', 'list'):
         tap(f'[data-view={view}]'); assert p.locator(f'.tiles.as-{view}').count() == 1 and game('g.view') in (view, None)
         p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); p.wait_for_timeout(120)
+        if view == 'cards':
+            for half, k in ((.25, 3), (.75, 0)):
+                was = ids(); r = p.locator('#build .tiles .tile[data-id="0"]').bounding_box(); x, y = spot(k); X, Y = r['x']+r['width']*half, r['y']+30; finger('down', x, y); p.wait_for_timeout(420 if small else 20)
+                for i in range(1, 8): finger('move', x+(X-x)*i/7, y+(Y-y)*i/7); p.wait_for_timeout(24)
+                for i in range(6): finger('move', X+i%2, Y); p.wait_for_timeout(24)
+                seen_ = ids(); finger('move', X, Y); p.wait_for_timeout(40); assert ids() == seen_, 'it settles'; finger('up'); p.wait_for_timeout(300); assert sorted(ids()) == sorted(was) and ids() != was, (width, half, was, ids())
         was = ids(); carry(0, 1); now = ids(); assert now == [was[1], was[0]]+was[2:] and game('g.order') == now and not sheet() and p.locator('.aloft,.vacant,.hauling').count() == 0, (width, view, was, now)
         # Escape puts it back, and so does nothing else than a drop.
         carry(1, 0, 'stay'); shot('lift-'+view); assert p.locator('.aloft').count() == 1 and ids() == was; p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(300); assert (ids() == now, p.locator('.aloft').count(), sheet(), game('g.order') == now) == (True, 0, False, True), (width, view, ids(), now, sheet())

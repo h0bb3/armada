@@ -1235,7 +1235,10 @@ function arrange(el){
   el.querySelector('.card').addEventListener('keydown',e=>{
     if(!e.altKey||!e.key.startsWith('Arrow'))return;
     e.preventDefault();e.stopPropagation();
-    const all=[...el.parentElement.children],i=all.indexOf(el),line=all.filter(t=>t.offsetTop===all[0].offsetTop).length,to=all[i+{ArrowLeft:-1,ArrowRight:1,ArrowUp:-line,ArrowDown:line}[e.key]];
+    const all=[...el.parentElement.children],i=all.indexOf(el),far=t=>Math.abs(t.offsetLeft+t.offsetWidth/2-el.offsetLeft-el.offsetWidth/2);
+    // Up and down go to the one that lies nearest in the next row.
+    const row=l=>l.filter(t=>t.offsetTop===l[0]?.offsetTop).sort((a,b)=>far(a)-far(b))[0];
+    const to={ArrowLeft:()=>all[i-1],ArrowRight:()=>all[i+1],ArrowUp:()=>row(all.slice(0,i).reverse().filter(t=>t.offsetTop<el.offsetTop)),ArrowDown:()=>row(all.slice(i).filter(t=>t.offsetTop>el.offsetTop))}[e.key]();
     if(!to)return;
     glide(()=>all.indexOf(to)>i?to.after(el):to.before(el));lieSo(laid());sound('place');e.target.focus();$('#told').textContent=`Place ${laid().indexOf(id)+1} of ${all.length}`;
   });
@@ -1257,7 +1260,10 @@ function arrange(el){
       ghost.style.transform=`translate(${at.x+ghost.home[0]}px,${at.y+ghost.home[1]}px)`;
       const b=tiles.getBoundingClientRect(),px=at.x-b.left,py=at.y-b.top,all=[...tiles.children];
       const to=all.find(t=>px>=t.offsetLeft-5&&px<t.offsetLeft+t.offsetWidth+5&&py>=t.offsetTop-5&&py<t.offsetTop+t.offsetHeight+5)??(py>tiles.scrollHeight||py>all.at(-1).offsetTop&&px>all.at(-1).offsetLeft?all.at(-1):null);
-      if(to&&to!==el)glide(()=>all.indexOf(to)>all.indexOf(el)?to.after(el):to.before(el),el);
+      if(!to||to===el)return;
+      // The flagship is as wide as two. Which half of it is meant says which side.
+      const past=to.offsetWidth>el.offsetWidth*1.5?px>to.offsetLeft+to.offsetWidth/2:all.indexOf(to)>all.indexOf(el);
+      if((past?to.nextElementSibling:to.previousElementSibling)!==el)glide(()=>past?to.after(el):to.before(el),el);
     };
     const roll=()=>{
       frame=requestAnimationFrame(roll);
