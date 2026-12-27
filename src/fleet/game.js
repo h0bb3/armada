@@ -1453,7 +1453,7 @@ function dock(looks,show,ready=()=>{}){
     th.onframe=th.onpause=th.onfly=th.onsay=null;th.onlost=()=>{renew();closeSheet();};
     const shown=await show(th);
     if(shown&&docked===mine){ready(th,shown);c.classList.add('ready');$('#sheet .view')?.classList.add('gone3d');}
-  }).catch(console.error);
+  }).catch(e=>{console.error(e);if(docked===mine)$('#sheet .view')?.classList.add('flat');});
 }
 // A canvas that has lost its context is of no use to the next battle.
 function renew(){stage3d=loading=null;const c=$('#space'),n=c.cloneNode();n.className='';n.hidden=true;c.replaceWith(n);}

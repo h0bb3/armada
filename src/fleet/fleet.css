@@ -389,7 +389,8 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--soft);font-size:14px;
 .docked #yard{visibility:hidden}.docked #coach{display:none}
 #sheet.full{background:none}
 .view{position:absolute;inset:0 0 53%;z-index:-1;background:var(--sky) center/cover #040817;display:grid;place-items:center;transition:opacity .35s}.view.gone3d,.view.old{opacity:0}
-.view .vessel{height:72%;margin-top:9%;max-width:92%}
+/* The ship fades in as the engine shows it. The picture from above is only for when there is no engine. */
+.view .vessel{height:72%;margin-top:9%;max-width:92%}.view:not(.flat) .vessel{display:none}
 .crown{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 10px 0 16px;text-shadow:0 1px 5px #000}
 .crown>div:first-child{margin-right:auto}.crown small{display:block;font-size:14px;font-weight:700;color:var(--light)}.crown h2{margin:0;font-size:26px;line-height:1.15}.crown .purse{height:42px}
 .crown .x{position:static!important;pointer-events:auto;width:44px;height:44px;background:#0b1530c9!important;color:#fff!important}
