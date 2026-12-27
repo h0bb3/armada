@@ -697,7 +697,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(orientation:landscape) and (max-height:500px){#build.open .tile{--high:62px}#build.open .tile .name{padding-bottom:2px}#build.open .tile .card :is(.new,.pinned){bottom:19px;height:15px;line-height:15px}#build.open .tile .card .pinned{height:18px;width:18px}#build.open .tile .full{margin-top:5px}#build.open .tile:has(.full) .gives{margin-bottom:6px}#build.open .tiles{gap:7px}#fleet #build.open .as-list .bay:has(+.moot) .slot{height:36px}}
 /* Four places on a narrow phone. */
 @media(max-width:380px){#build.open .tile{grid-template-columns:92px minmax(0,1fr) minmax(72px,auto);gap:0 6px}#build.open .tile .card{width:92px}}
-@media(max-width:480px){#build.open .tile:has(.slot:nth-child(4)){grid-template-columns:76px minmax(0,1fr) auto;gap:0 5px}#build.open .tile:has(.slot:nth-child(4)) .card{width:76px}#build.open .bay:has(>:nth-child(4)){gap:3px}}
+@media(max-width:480px){#build.open :not(.as-cards)>.tile:has(.slot:nth-child(4)){grid-template-columns:76px minmax(0,1fr) auto;gap:0 5px}#build.open :not(.as-cards)>.tile:has(.slot:nth-child(4)) .card{width:76px}#build.open .bay:has(>:nth-child(4)){gap:3px}}
 /* With room for it the whole deck is seen at once. */
 @media(min-width:1200px) and (min-height:600px){#build.open .scroll,#fleet #build.open .plan{max-width:1240px}}
 /* A ship made cheaper has its price where it always is, so the level keeps its corner. */
@@ -719,7 +719,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build.open .as-cards .tile .pic{inset:14px 0 19px}#build.open .as-cards .tile .pic .vessel{transform:scale(1.18)!important}#build.open .as-cards .tile .name{padding:0 0 1px 7px;font-size:12px;white-space:nowrap}
 #build.open .as-cards .tile .card :is(.new,.pinned){bottom:19px;left:5px}
 #build.open .as-cards .carries{flex:none}#build.open .as-cards .bay{display:flex;gap:3px;height:30px}#fleet #build.open .as-cards .slot{flex:1 1 0;min-width:0;max-width:34px;width:auto;height:30px;border-radius:8px;font-size:18px}#fleet #build.open .as-cards .slot i{top:-1px;right:1px;font-size:10px}
-#build.open .as-cards .bay:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;height:52px}#fleet #build.open .as-cards .bay:has(>:nth-child(4)) .slot{max-width:none;height:24.5px;font-size:16px}
+/* The flagship's card is as wide as two: the ship is the largest of them all, and its four places lie in one row. */
+#build.open .as-cards .tile[data-id="0"]{grid-column:span 2!important}#build.open .as-cards .tile[data-id="0"] .pic{inset:3px 0 17px}#build.open .as-cards .tile[data-id="0"] .pic .vessel{transform:scale(1.55)!important}#build.open .as-cards .tile[data-id="0"] .name{font-size:14px}#fleet #build.open .as-cards .tile[data-id="0"] .slot{max-width:42px}
 #build.open .as-cards .moot{display:none}#build.open .as-cards :is(.gives,.full){pointer-events:none}#fleet .as-cards .slot::after{content:'';position:absolute;inset:-4px -2px -2px}
 #fleet #build.open .as-cards .bay:has(>:nth-child(3):last-child) .slot{align-items:end;padding-bottom:3px;font-size:17px}#fleet #build.open .as-cards .bay:has(>:nth-child(3):last-child) .slot i{right:2px}
 #fleet #build.open .as-cards .raise{flex:none;justify-self:auto;width:100%;min-width:0;height:34px;padding:0 3px;border-radius:9px;font-size:14px;gap:2px}#build.open .as-cards .raise::after{inset:-2px -5px -5px}
@@ -743,6 +744,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=de5f7a9f81"></script>
+<script type="module" src="./fleet.js?v=ba734ba5dd"></script>
 </body>
 </html>
