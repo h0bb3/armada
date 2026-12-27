@@ -2,6 +2,7 @@ import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,g
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
 import {cost} from './way.js';
 import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
+import {admirals,admiralOf,faces,hard,levels} from './admirals.js';
 import {placed,hunt,target,realm,guardOf,income} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
@@ -19,13 +20,18 @@ import {placed,hunt,target,realm,guardOf,income} from './realm.js';
 //   spent  the hand has been fought and the next is not dealt: the deck is open
 export const seats={front:4,back:3,wings:2};
 export const me={family:0,light:'#86c6f4',name:'Your fleet'};
-export const starter=['cruiser','destroyer','fighters','destroyer','cruiser','destroyer','destroyer','fighters','destroyer','cruiser'];
+export const starter=admirals.home.deck;
 const isShip=c=>cards[c.kind].type!=='module';
 const shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
-export function fresh(){
-  const g={v:1,battle:0,best:0,xp:0,records:{},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
+// who leads it (admirals.js) and at which danger. Without either it is the fleet
+// that everybody begins with.
+export function fresh({admiral='home',danger=0}={}){
+  const g={v:1,battle:0,best:0,xp:0,records:{beat:{}},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[],doctrines:[]};
-  for(const kind of [...starter].reverse())give(g,kind);
+  const {deck,flag,rule}=admirals[admiral];
+  if(admiral!=='home')g.admiral=admiral;if(danger)g.danger=danger;
+  for(const x of [...deck].reverse()){const [kind,...mods]=x.split('+');give(g,kind,1,mods);}
+  g.flag.modules=flag.map(kind=>give(g,kind).id);if(rule)g.doctrines.push(rule);
   fill(g);delete g.fresh;return g;
 }
 // The flagship is lost, and with it the game. What is kept is what was done, how
@@ -36,11 +42,11 @@ export function end(g,n,by,left){
   rec.games=(rec.games??0)+1;rec.far=Math.max(was??0,g.best);
   return g.over={n,by,left,best:g.best,maps:g.maps??0,wins:run.wins??0,kills:run.kills??0,deck:deck(g).length,xp:g.xp,record:was!==undefined&&g.best>was,was};
 }
-export function anew(g){
+export function anew(g,who={admiral:admiralOf(g),danger:g.danger??0}){
   const seen={...g.seen};for(const k of firsts)delete seen[k];
   // One that is given up counts for the records as well.
   if(!g.over&&g.battle)end(g,g.battle);
-  return {...fresh(),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
+  return {...fresh(who),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
 }
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // A new ship is in the next hand, however the deck is shuffled. It brings the modules it was offered with.
@@ -66,7 +72,7 @@ export const holds=(g,k)=>has(g.doctrines,k);
 // are any left. g.taught: the first elite has had its say, whatever was chosen.
 export function teach(g,kind,rng=Math.random){
   if(kind!=='boss'&&(kind!=='elite'||g.taught))return null;
-  const l=draw(Object.keys(doctrines).filter(k=>!holds(g,k)).map(k=>[k,1]),3,rng);return l.length?l:null;
+  const l=draw(Object.keys(doctrines).filter(k=>!doctrines[k].own&&!holds(g,k)).map(k=>[k,1]),3,rng);return l.length?l:null;
 }
 // k is null for none of them. It counts from now: for the elite that was just
 // beaten, for a hand that is already dealt and for the bosses to come.
@@ -160,20 +166,22 @@ export const mending={rate:.5,flag:28},rebuilt=.5;
 const wholePrice=c=>c.kind?cost(c.kind,c.level):steeper(mending.flag,1.45,c.level);
 export const holdsDock=g=>!!g.map?.cells?.some(x=>x.kind==='dock'&&x.own);
 export const cheaper=g=>holdsDock(g)||g.spent&&!!g.docked;
-export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1))):0;
+export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1)*(faces(g,'dear')?hard.dear:1))):0;
 export const repairSum=g=>hurts(g).reduce((n,c)=>n+repairPrice(g,c),0);
 export function repair(g,c){const p=repairPrice(g,c);if(!p||g.scrap<p)return false;g.scrap-=p;delete c.hurt;return true;}
 export function mendAll(g){for(const c of [g.flag,...g.cards])delete c.hurt;}
 // Every ship of the deck loses this share of a whole hull, as when a storm hits.
 export function batter(g,share,list=[g.flag,...deck(g)]){for(const c of list)if(c===g.flag||cards[c.kind].type==='ship')wound(c,(c.hurt??0)+share);}
+// What one battle at rest gives back.
+export const restsIn=g=>faces(g,'wear')?0:rests;
 function wear(g,units){
-  const out=new Set();
+  const out=new Set(),more=faces(g,'wear')?hard.wear:0;
   for(const u of units){
     if(u.side||u.wing||u.hp<=0)continue;
     const c=u.row==='flag'?g.flag:card(g,u.spec.id);if(!c||c.lent)continue;
-    out.add(c);wound(c,1-u.hp/u.max);
+    out.add(c);wound(c,1-u.hp/u.max+more);
   }
-  for(const c of deck(g))if(!out.has(c)&&isHurt(c)&&!units.some(u=>!u.side&&u.spec.id===c.id))wound(c,c.hurt-rests);
+  for(const c of deck(g))if(!out.has(c)&&isHurt(c)&&!units.some(u=>!u.side&&u.spec.id===c.id))wound(c,c.hurt-restsIn(g));
 }
 // ---- after a battle --------------------------------------------------------
 // A ship that fell is lost, unless it is rebuilt there and then. What is not
@@ -183,7 +191,8 @@ const yard=g=>!!g.map?.cells?.some(x=>x.kind==='yard'&&x.own);
 export function fallen(g,units){
   // The map may be gone when the price is asked for, as after a boss.
   g.half=yard(g);g.docked=holdsDock(g);wear(g,units);
-  const mine=units.filter(u=>!u.side&&u.spec.id),gone=mine.filter(u=>u.hp<=0).map(u=>card(g,u.spec.id)).filter(c=>c&&!c.lent);
+  // A carrier admiral has new craft for every wing that fell.
+  const back=c=>holds(g,'deck')&&cards[c.kind].type==='wing',mine=units.filter(u=>!u.side&&u.spec.id),gone=mine.filter(u=>u.hp<=0).map(u=>card(g,u.spec.id)).filter(c=>c&&!c.lent&&!back(c));
   let saved=null;
   for(const c of gone){delete c.hurt;if(cards[c.kind].type==='ship')wound(c,rebuilt);}
   if(gone.length&&mine.some(u=>u.kind==='medic'&&u.hp>0))saved=gone.reduce((a,b)=>rebuildPrice(g,b)>rebuildPrice(g,a)?b:a);
@@ -196,7 +205,7 @@ export function fallen(g,units){
 }
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
-export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)));
+export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)));
 export function rebuild(g,c){
   const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
   g.scrap-=p;delete c.down;g.rest.push(c.id);
@@ -445,7 +454,9 @@ export function offer(g,kind,n,level,rng=Math.random,lucky=0){
 const extra=n=>n%3===1;
 export function moduleIn(g){let k=0;while(!extra((g.run?.wins??0)+k))k++;return k+1;}
 // Head hunters: the other ship an elite gives.
-const second=(g,{won,level,picks:[l]},rng=Math.random)=>draw(['destroyer','cruiser','fighters','bombers','medic','battleship'].map(k=>[k,l.some(o=>o.kind===k)?.2:2]),3,rng).map(k=>offer(g,k,won,level,rng,.2));
+const second=(g,{won,level,picks:[l]},rng=Math.random)=>draw(['destroyer','cruiser','fighters','bombers','medic','battleship'].map(k=>[k,l.some(o=>o.kind===k)?.2:2]),faces(g,'few')?2:3,rng).map(k=>offer(g,k,won,level,rng,.2));
+// One less to choose from. What is there for certain stays.
+const fewer=(l,medic)=>{const i=l.findLastIndex(x=>!firsts.includes(x)&&!(medic&&x.kind==='medic'));l.splice(i<0?l.length-1:i,1);};
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const kinds=n===0&&!not?['cruiser','destroyer','bombers']:
@@ -455,6 +466,7 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   // What is common comes better equipped.
   const ships=kinds.map(k=>offer(g,k,n,level,rng,(cards[k].rarity===1?.25:0)+(elite||boss?.2:0)));
   if(n===0&&!not){ships[0].mods=['armour'];ships[1].mods=['rail'];ships[2].mods=[];}
+  if(faces(g,'few'))fewer(ships,n===1);
   const first=[ships],taught=teach(g,kind,rng),more=taught?{doctrines:taught}:{};
   if(elite&&holds(g,'hunters'))first.push(second(g,{won:n,level,picks:first},rng));
   if(!(boss||elite||extra(n)))return {level,at,kind,won,picks:first};
@@ -465,6 +477,7 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   // Each of these shows itself once: command is short, the first enemy that has
   // one comes, and whoever has a wing gets to see that it carries modules too.
   for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){const i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i>=0)modules[i]=k;}
+  if(faces(g,'few'))fewer(modules);
   return {level,at,kind,won,picks:[...first,modules],...more};
 }
 // The prize was settled before the ships that fell. A module nobody can carry any
@@ -482,12 +495,16 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
-  g.records??={};g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
+  g.records??={};if(!Object.hasOwn(admirals,g.admiral)||g.admiral==='home')delete g.admiral;g.danger=Math.min(levels,Math.max(0,Math.floor(+g.danger||0)));if(!g.danger)delete g.danger;
+  // A boss that fell before there were levels counts as well.
+  if(!('beat' in g.records)&&Math.max(g.records.far??0,g.best??0)>=legs)g.records.beat={home:0};
+  if('beat' in g.records)g.records.beat=Object.fromEntries(Object.entries(g.records.beat??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0).map(([k,n])=>[k,Math.min(levels,n)]));
+  g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
   for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});
-  const laws=l=>[...new Set(Array.isArray(l)?l:[])].filter(k=>typeof k==='string'&&Object.hasOwn(doctrines,k));
-  g.doctrines=laws(g.doctrines);
+  const laws=l=>[...new Set(Array.isArray(l)?l:[])].filter(k=>typeof k==='string'&&Object.hasOwn(doctrines,k)&&(!doctrines[k].own||k===rule)),{rule}=admirals[admiralOf(g)];
+  g.doctrines=laws(rule?[rule,...(Array.isArray(g.doctrines)?g.doctrines:[])]:g.doctrines);
   for(const c of [g.flag,...g.cards])if(!(c.level>=1))c.level=1;
   if(g.taught&&g.gifts?.kind==='elite')delete g.gifts.doctrines;
   if(g.gifts?.doctrines){const l=laws(g.gifts.doctrines).filter(k=>!holds(g,k)).slice(0,3);if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}

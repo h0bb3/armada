@@ -73,7 +73,7 @@ test('a doctrine is offered after the first elite and every boss, one of three, 
   const no=R.fresh();no.gifts=R.rewards(no,6,{kind:'elite',won:4});R.adopt(no,null);assert.deepEqual(no.doctrines,[]);assert.ok(!('doctrines' in R.rewards(no,6,{kind:'elite',won:4})));
   const early=R.fresh();R.adopt(early,'full');assert.equal(early.hand.length,7,'also a hand that is dealt');assert.ok(R.rewards(early,6,{kind:'elite',won:4}).doctrines);
   while(R.rewards(g,6,{kind:'boss',won:4}).doctrines){const l=R.rewards(g,6,{kind:'boss',won:4}).doctrines;assert.ok(l.length&&l.every(k=>!g.doctrines.includes(k)));R.adopt(g,l[0]);}
-  assert.deepEqual([...g.doctrines].sort(),Object.keys(doctrines).sort());
+  assert.deepEqual([...g.doctrines].sort(),Object.keys(doctrines).filter(k=>!doctrines[k].own).sort());
   // What is saved is mended.
   const s=JSON.parse(JSON.stringify(g));s.doctrines=['wings','wings','nonsense','constructor'];s.gifts={...R.rewards(R.fresh(),6,{kind:'boss',won:4}),doctrines:['wings','guns',7]};R.mend(s);
   assert.deepEqual(s.doctrines,['wings']);assert.deepEqual(s.gifts.doctrines,['guns']);s.gifts.doctrines=[['guns'],'guns','guns','ranks','light','full'];R.mend(s);assert.deepEqual(s.gifts.doctrines,['guns','ranks','light']);delete s.doctrines;R.mend(s);assert.deepEqual(s.doctrines,[]);

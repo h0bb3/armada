@@ -1,0 +1,47 @@
+import {admirals,dangers,levels,free,openTo,beatenAt,admiralOf,dangerOf} from './admirals.js';
+import {cards} from './cards.js';
+import {icon} from './icons.js';
+import {vessel} from './vessels.js';
+import {creed} from './builds.js';
+
+// Where a game begins: who leads the fleet, and at which danger. And what was
+// chosen, for as long as the game lasts. Only pictures here; admirals.js has the
+// rules and game.js the buttons.
+const skull=icon('hit');
+export const levelName=n=>`Danger ${n}`;
+export const chip=g=>dangerOf(g)?`<button class="peril" aria-label="${levelName(dangerOf(g))}. What it means">${skull}${levelName(dangerOf(g))}</button>`:'';
+// What opens somebody or something that is still locked.
+const needs=n=>n?`Beat a sector boss on Danger ${n}`:'Beat a sector boss';
+// All five, so that it is seen what the next level brings. n is the level.
+export const perils=n=>`<ul class="perils">${dangers.map((d,i)=>`<li class="${i<n?'on':''}"><b>${i+1}</b>${icon(d.icon)}<span><b>${d.name}</b><small>${d.text}</small></span>${i<n?'':'<em class="sr">Not on this level</em>'}</li>`).join('')}</ul>`;
+// The ships to begin with, one picture for each kind and how many there are.
+const first=k=>{
+  const {deck,flag}=admirals[k],kinds=new Map();for(const x of deck){const [kind]=x.split('+');kinds.set(kind,(kinds.get(kind)??0)+1);}
+  const mods=[...deck.flatMap(x=>x.split('+').slice(1)),...flag];
+  return `<div class="first" aria-label="Ships to begin with">${[...kinds].sort((a,b)=>cards[b[0]].cost-cards[a[0]].cost).map(([kind,n])=>`<span>${vessel(kind)}<b>${n}</b><small>${cards[kind].name.replace(' wing','s')}</small></span>`).join('')}</div>
+    ${mods.length?`<p class="with">${[...new Set(mods)].map(m=>`<span>${icon(m)}${cards[m].name}${mods.filter(x=>x===m).length>1?` ×${mods.filter(x=>x===m).length}`:''}</span>`).join('')}</p>`:''}`;
+};
+const rule=k=>admirals[k].rule?creed(admirals[k].rule):`<div class="law-card plainly"><s>${icon('home')}</s><span><b>No special rule</b><span>Nothing is dearer and nothing is cheaper</span></span></div>`;
+// All of them lie in one place, so that nothing below moves when another is chosen.
+export function choose(rec,{admiral,danger},losing){
+  const top=openTo(rec),ok=free(rec,admiral),open=danger<=top;
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div class="top"><h2 id="setup-title">New game</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages" tabindex="0">
+    <div><div class="who" role="group" aria-label="Admiral">${Object.entries(admirals).map(([k,x])=>{const can=free(rec,k),best=beatenAt(rec,k);
+      return `<button data-who="${k}" aria-pressed="${k===admiral}" class="${can?'':'locked'}" aria-label="${x.name}, ${x.title}${can?best>=0?`. Has beaten a boss on ${levelName(best)}`:'':'. Locked'}">${vessel(x.ship,{view:'card'})}<b>${x.name}</b>${can?best>=0?`<small>${icon('boss')}${best}</small>`:'<small>New</small>':`<small>${icon('lock')}</small>`}</button>`;}).join('')}</div>
+    <div class="each">${Object.entries(admirals).map(([k,a])=>`<div class="chosen" ${k===admiral?'':'inert'}><p class="role"><b>${a.title}</b> ${a.text}</p>${free(rec,k)?'':`<p class="need">${icon('lock')}${needs(a.after)} to unlock</p>`}${rule(k)}${first(k)}</div>`).join('')}</div></div>
+    <div><div class="rungs" role="group" aria-label="Danger"><span>Danger</span>${Array.from({length:levels+1},(_,n)=>`<button data-level="${n}" aria-pressed="${n===danger}" class="${n<=top?'':'locked'}" aria-label="${levelName(n)}${n<=top?'':', locked'}">${n<=top?n:icon('lock')}</button>`).join('')}</div>
+    ${open?`<p class="need free">${danger===top&&top<levels?`Beat a sector boss here to open ${levelName(top+1)}`:danger?danger>1?`With the first ${danger} dangers`:'With the first danger':'Without any of the dangers'}</p>`:`<p class="need">${icon('lock')}${needs(danger-1)} to unlock</p>`}
+    ${perils(danger)}</div></div>
+    <div class="go">${losing?'<p>The fleet you have now is lost. Your records stay.</p>':''}<div class="acts"><button class="keep">${losing?'Keep my fleet':'Back'}</button><button class="next over" ${ok&&open?'':'disabled'}>Start</button></div></div></div>`;
+}
+// The one who leads this fleet, and what the level means.
+export function orders(g){
+  const k=admiralOf(g),a=admirals[k],n=dangerOf(g);
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="orders-title"><div class="top"><h2 id="orders-title">${a.name}</h2><span>${a.title}</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages" tabindex="0">${a.rule?rule(k):`<p>${a.text}</p>`}<h3>${levelName(n)}</h3><p>${n?'What makes this war harder':'No dangers. Beat a boss to open Danger 1 for a new game'}</p>${perils(n)}</div></div>`;
+}
+// What the boss that just fell has opened.
+export const opened=o=>!o||o.level===null&&!o.admirals.length?'':`<div class="unlocked">${o.level===null?'':`<p>${icon('hit')}<span><b>${levelName(o.level)} is open</b><small>${dangers[o.level-1].name}: ${dangers[o.level-1].text}</small></span></p>`}${o.admirals.map(k=>`<p>${icon('trophy')}<span><b>${admirals[k].name} joins you</b><small>${admirals[k].title}</small></span></p>`).join('')}<small class="when">For your next new game</small></div>`;
+// In Records: how far each of them has come.
+export const honours=rec=>`<ol class="honours">${Object.entries(admirals).map(([k,a])=>{const n=beatenAt(rec,k);return `<li class="${free(rec,k)?'':'locked'}">${vessel(a.ship)}<span><b>${a.name}</b><small>${a.title}</small></span><em>${n>=0?levelName(n):free(rec,k)?'—':icon('lock')}</em></li>`;}).join('')}</ol>`;

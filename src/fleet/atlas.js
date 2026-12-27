@@ -5,6 +5,7 @@ import {vessel,plate,hullLeft} from './vessels.js';
 import {threatOf,nameOf} from './threat.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
+import {chip} from './commission.js';
 
 // The map of a sector on the screen. What touches is next to each other, so there
 // are no lines. A tap on a system tells what it would lead to, and the button does
@@ -40,7 +41,7 @@ export function show(el,g,ui,peek=false){
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
-  el.innerHTML=`<header class="plan"><div><h2>${s.title}</h2><p class="chief">${icon('boss')}<b>${s.boss}</b><span class="bar"><i></i></span><em></em><small>strength</small></p><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
+  el.innerHTML=`<header class="plan"><div><h2>${s.title}${chip(g)}</h2><p class="chief">${icon('boss')}<b>${s.boss}</b><span class="bar"><i></i></span><em></em><small>strength</small></p><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
@@ -177,7 +178,7 @@ export function show(el,g,ui,peek=false){
     bar.querySelector('i').style.width=percent(p);bar.querySelector('em').textContent=percent(p);
     el.querySelector('.state').innerHTML=`<b>${scrap}${g.scrap}</b><b class="good">+${M.income(g)} a battle</b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>${R.isHurt(g.flag)?`<b class="hull" data-mood="${hullLeft(g.flag)<45?'low':'mid'}" title="Flagship hull">${icon('heart')}${hullLeft(g.flag)}%</b>`:''}`;
   }
-  el.tabIndex=-1;el.querySelector('.menu').onclick=()=>ui.menu();
+  el.tabIndex=-1;el.querySelector('.menu').onclick=()=>ui.menu();{const b=el.querySelector('.peril');if(b)b.onclick=()=>ui.orders(b);}
   el.onkeydown=e=>{if(e.key==='Escape'&&!pending){e.preventDefault();if(sel===null)ui.leave();else{sel=null;panel();}}};
   tiles();panel();
   // A large map begins where the fleet is, or where the arrow points.

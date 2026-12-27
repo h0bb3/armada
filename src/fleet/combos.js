@@ -34,6 +34,8 @@ export const aboard=fleet=>[fleet.flag,...fleet.front,...fleet.back,...fleet.win
 
 // A doctrine changes a rule for the rest of the game, for better and worse. One
 // of three is chosen after the first elite and after every boss.
+// How long nobody shoots at a stealth admiral.
+export const silence=3;
 export const doctrines={
   wings:{name:'Carrier command',icon:'craft',good:'Wings cost no command',bad:'Wings have 30% less hull'},
   ranks:{name:'Close ranks',icon:'cover',good:'Your front row takes 20% less damage',bad:'Your back row deals 20% less, except black holes'},
@@ -42,11 +44,17 @@ export const doctrines={
   strike:{name:'First strike',icon:'loader',good:'Your fleet fires 30% faster for the first 15\u00a0s',bad:'It fires 10% slower after that'},
   yards:{name:'Salvage crews',icon:'wrench',good:'What falls comes back for free, ships at half hull',bad:'Upgrades cost 15% more'},
   full:{name:'All hands',icon:'loadouts',good:'Two more ships in every hand',bad:'No Redraw'},
-  light:{name:'Light fleet',icon:'fly',good:'Destroyers get 30% more hull and damage, except black holes',bad:'Battleships cost 1 more command'}
+  light:{name:'Light fleet',icon:'fly',good:'Destroyers get 30% more hull and damage, except black holes',bad:'Battleships cost 1 more command'},
+  // These belong to an admiral (admirals.js) and are never offered.
+  deck:{own:true,name:'Flight deck',icon:'hangar',good:'Wings deal 15% more, and come back for free when they fall',bad:'Battleships cost 1 more command'},
+  iron:{own:true,name:'Iron wall',icon:'armour',good:'Battleships cost 1 less command',bad:'Wings cost 1 more command'},
+  shadow:{own:true,name:'Silent running',icon:'cloak',good:`The enemy holds its fire for the first ${silence}\u00a0s`,bad:'Your ships have 10% less hull'}
 };
+
+const winged=kind=>kind==='fighters'||kind==='bombers';
 export const has=(list,k)=>!!list?.includes(k);
 // What the doctrines make of a ship's hull and its guns.
-export const hullBy=(list,kind)=>(has(list,'wings')&&(kind==='fighters'||kind==='bombers')?.7:1)*(has(list,'light')&&kind==='destroyer'?1.3:1)*(has(list,'guns')?.85:1);
-export const gunsBy=(list,kind)=>(has(list,'guns')?1.2:1)*(has(list,'light')&&kind==='destroyer'?1.3:1);
-export const dearer=(list,kind)=>kind==='battleship'&&has(list,'light')?1:0;
+export const hullBy=(list,kind)=>(has(list,'wings')&&(kind==='fighters'||kind==='bombers')?.7:1)*(has(list,'light')&&kind==='destroyer'?1.3:1)*(has(list,'guns')?.85:1)*(has(list,'shadow')&&!winged(kind)?.9:1);
+export const gunsBy=(list,kind)=>(has(list,'guns')?1.2:1)*(has(list,'deck')&&winged(kind)?1.15:1)*(has(list,'light')&&kind==='destroyer'?1.3:1);
+export const dearer=(list,kind)=>kind==='battleship'?has(list,'light')+has(list,'deck')-has(list,'iron'):winged(kind)?+has(list,'iron'):0;
 export const freed=(list,kind)=>has(list,'wings')&&(kind==='fighters'||kind==='bombers');

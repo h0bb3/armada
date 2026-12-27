@@ -8,7 +8,7 @@
 // every bit of scrap into the flagship, nopin never pins. Several threads play
 // at the same time. PREFER=ion takes what belongs to that synergy (combos.js)
 // when it can, DOCTRINE=wings begins with that doctrine and takes no other
-// (none: never one). RULES='{"rebuild":false}' plays without rebuilding.
+// (none: never one). ADMIRAL=iron and DANGER=3 are chosen as when a game begins (admirals.js). RULES='{"rebuild":false}' plays without rebuilding.
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {fight,odds} from '../src/fleet/combat.js';
 import {cards,climb,foes,levelOf,enemyFleet,mercy} from '../src/fleet/cards.js';
@@ -182,7 +182,7 @@ if(isMainThread){
     }
     parentPort.postMessage({climb:[...climb],elite});
   }else{
-    for(let p=0;p<players;p++){const g=R.fresh();g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(sectorOf(g.battle)<last&&sector(g));}
+    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0)});g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(sectorOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

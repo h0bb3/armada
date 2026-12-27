@@ -1,5 +1,5 @@
 import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders} from './cards.js';
-import {combos,most,thaw,count,power,aboard,has,hullBy,gunsBy} from './combos.js';
+import {combos,most,thaw,count,power,aboard,has,silence,hullBy,gunsBy} from './combos.js';
 
 // The battle itself. It knows nothing about pictures: it decides who fires at
 // whom, when it lands and what it costs. The stage then flies exactly these
@@ -194,7 +194,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   if(rng.turn)name(units);
   for(const u of units)for(const w of u.arms){
     w.shots=0;rng.turn?.(w.id,0);
-    w.next=(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble:0);
+    w.next=(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble:0)+(has(laws[1-u.side],'shadow')?silence:0);
   }
   // A good or a bad day for each gun crew. It keeps the odds from being all or nothing.
   const luck=(rng.days??[rng(),rng()]).map(x=>.72+.56*x);

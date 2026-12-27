@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first combos deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -1151,7 +1151,7 @@ def journey(width, height, b, errors):
     # The flagship is lost: that is the end, also when the page is opened again, and only the records go on.
     assert text('#result h1') == 'Game over' and 'Your flagship is lost' in text('#result p') and '8battles won' in text('.tour'), text('#result'); seen('#result .ends button')
     p.reload(); p.wait_for_function('window.fleetGame', timeout=60000); p.wait_for_selector('#result.over'); p.wait_for_timeout(900); assert text('#result h1') == 'Game over' and p.locator('#pages').is_hidden(); shot('over'); seen('#result .ends button')
-    tap('#result .next'); p.wait_for_selector('#result', state='hidden'); p.wait_for_timeout(300)
+    tap('#result .next'); p.wait_for_selector('#sheet.setup .over:not([disabled])'); p.wait_for_timeout(700); tap('#sheet .over'); p.wait_for_selector('#result', state='hidden'); p.wait_for_timeout(300)
     assert p.evaluate("(g=>[g.battle,g.xp,g.scrap,g.records.games,g.records.far,fleetGame.R.deck(g).length,!!g.over])(fleetGame.state)") == [0, 0, 0, 1, 8, 10, False] and p.locator('#go').is_visible(); seen('#hand .card >> nth=0' if 0 else '#menu'); shot('anew')
     p.close()
 
@@ -2199,6 +2199,66 @@ def wear(width, height, b, errors):
     p.evaluate("()=>{Math.random=was}"); tap('.visit .next', 700); assert p.locator('#result').is_hidden(); cx.close()
 
 
+def admirals(width, height, b, errors):
+    """A boss opens the next danger. Who leads the next fleet and at which danger is chosen before it begins, and can be read all the time."""
+    small = min(width, height) < 700
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e)))
+    shot = lambda name: p.screenshot(path=f'review/fleet-admirals-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, ms=420): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    def seen(q):
+        for _ in range(20):
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(100)
+        assert not out, (width, 'outside or covered', out)
+    cut = lambda q: p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)", q)
+    ready = lambda: (p.wait_for_selector('#sheet.setup .over'), p.wait_for_timeout(750))
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # A new player begins at once, with the plain fleet, and nothing is said of dangers.
+    assert p.locator('#sheet').is_hidden() and game('g.admiral===undefined&&g.danger===undefined') and p.locator('#go').is_visible()
+    # The first boss opens Danger 1 and an admiral, and the page after the battle says so.
+    p.evaluate(JOURNEY, [6, 300, 9]); p.wait_for_timeout(400); assert p.evaluate("fleetGame.M.target(fleetGame.state).kind") == 'boss'
+    for _ in range(4):
+        p.evaluate("()=>{const g=fleetGame.state;for(const c of [g.flag,...g.cards])c.level=30;fleetGame.state=g;fleetGame.to('boss',0,.2)}"); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(1200)
+        if p.locator('.unlocked').count(): break
+    assert 'Danger 1 is open' in text('.unlocked') and 'Korr joins you' in text('.unlocked') and 'Nyx' not in text('.unlocked'); shot('unlocked'); seen('#result .ends button'); assert not cut('.unlocked span,.unlocked b')
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('g.records.beat.home') == 0, 'it is saved'
+    # The next game is chosen: those who are locked say what it takes, and do not start.
+    p.evaluate("()=>{const g=fleetGame.R.anew(fleetGame.state);fleetGame.state=g}"); p.wait_for_timeout(300); before = game('JSON.stringify(g.cards)')
+    tap('#menu'); tap('#sheet .again', 0); ready(); shot('new'); seen('#sheet .go button'); assert text('.chosen:not([inert]) .role').startswith('Home fleet') and p.locator('.who .locked').count() == 1 and p.locator('.rungs .locked').count() == 4
+    top = lambda: p.evaluate("document.querySelector('.setup .rungs').getBoundingClientRect().top+document.querySelector('.setup .pages').scrollTop"); at = top()
+    for who, rule in (('deck', 'Flight deck'), ('iron', 'Iron wall'), ('shadow', 'Silent running'), ('home', 'No special rule')):
+        tap(f'[data-who={who}]', 250); assert rule in text('.chosen:not([inert]) .law-card'), who; assert p.locator(f'[data-who={who}]').get_attribute('aria-pressed') == 'true'; assert not cut('.setup .chosen *,.setup .who b,.setup .who small'), cut('.setup .chosen *,.setup .who b,.setup .who small')
+        assert abs(top()-at) < 1, (width, who, 'the danger stays where it is', top()-at); assert p.locator('#sheet .over').is_disabled() == (who == 'shadow'); assert ('Beat a sector boss on Danger 1' in text('.chosen:not([inert])')) == (who == 'shadow')
+        assert p.evaluate("[...document.querySelectorAll('.chosen:not([inert]) .first b')].reduce((n,e)=>n+ +e.textContent,0)") == 10
+    for n in range(6):
+        tap(f'[data-level="{n}"]', 200); assert p.locator('.perils .on').count() == n and p.locator('#sheet .over').is_disabled() == (n > 1), n
+    shot('locked'); assert 'Beat a sector boss on Danger 4' in text('.setup .rungs~.need'); assert not cut('.perils small,.perils b')
+    # Nothing has happened yet, and the way back keeps the fleet, also with a double tap.
+    tap('#sheet .keep', 100); p.wait_for_timeout(700); assert game('JSON.stringify(g.cards)') == before and p.locator('#sheet').is_hidden() and p.evaluate("!document.querySelector('#yard').inert")
+    tap('#menu'); p.locator('#sheet .again').scroll_into_view_if_needed(); p.wait_for_timeout(200); r = p.locator('#sheet .again').bounding_box(); x, y = r['x']+r['width']*.7, r['y']+r['height']/2
+    for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(120)
+    ready(); assert p.locator('#sheet.setup').count() and game('JSON.stringify(g.cards)') == before, 'the second tap starts nothing'
+    p.keyboard.press('Escape'); assert p.locator('#sheet').is_hidden()
+    # Korr on Danger 1. The map and the menu go on telling it.
+    tap('#menu'); tap('#sheet .again', 0); ready(); tap('[data-who=iron]'); tap('[data-level="1"]'); tap('#sheet .over', 900)
+    assert p.locator('#sheet').is_hidden() and game("[g.admiral,g.danger,g.battle,g.doctrines.join(),g.records.beat.home].join()") == 'iron,1,0,iron,0' and p.locator('#go').is_visible(); shot('korr')
+    assert p.evaluate("(({state:g,R})=>R.hand(g).filter(c=>c.kind==='battleship').every(c=>R.priceOf(g,c)===3))(fleetGame)")
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game("[g.admiral,g.danger].join()") == 'iron,1'
+    p.evaluate("()=>{const g=fleetGame.state;g.battle=g.best=3;g.danger=5;g.seen.map=2;delete g.map;fleetGame.state=g;fleetGame.map()}"); p.wait_for_function("!document.querySelector('#map').inert"); p.wait_for_timeout(500); shot('map'); assert text('#map .peril').strip() == 'Danger 5'; seen('#map .peril,#map .menu,#map h2')
+    assert p.evaluate("(()=>{const a=document.querySelector('.peril').getBoundingClientRect(),m=document.querySelector('#map .menu').getBoundingClientRect();return a.right<=m.left||a.top>=m.bottom})()")
+    tap('#map .peril'); shot('orders'); assert 'Korr' in text('#sheet h2') and p.locator('#sheet .perils .on').count() == 5 and 'Iron wall' in text('#sheet .law-card'); tap('#sheet .x'); assert p.locator('#map').is_visible() and p.evaluate("!document.querySelector('#pages').inert")
+    tap('#map .menu'); assert 'Admiral Korr' in text('#sheet .helm') and 'Danger 5' in text('#sheet .helm'); tap('#sheet .helm'); assert p.locator('#sheet.orders').count(); tap('#sheet .x', 600); assert p.locator('#sheet .helm').is_visible(); tap('#sheet .log'); assert p.locator('.honours li').count() == 4 and 'Danger 0' in text('.honours li') and p.locator('.honours .locked').count() == 1; p.locator('.honours').scroll_into_view_if_needed(); p.wait_for_timeout(300); shot('records'); assert not cut('.honours *')
+    tap('#sheet .x')
+    # A lost game leads to the same page, and back to what it said.
+    p.evaluate("()=>{const g=fleetGame.state;fleetGame.R.end(g,5,'Nobody',50);fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('#result.over'); p.wait_for_timeout(900); assert 'Danger 5' in text('#result small')
+    tap('#result .next', 0); ready(); assert p.locator('#sheet .go p').count() == 0 and p.locator('[data-who=iron]').get_attribute('aria-pressed') == 'true' and p.locator('#sheet .over').is_disabled(); shot('after')
+    tap('#sheet .keep', 700); assert p.locator('#result.over').is_visible() and game('!!g.over'); tap('#result .next', 0); ready(); tap('[data-level="0"]'); tap('[data-who=deck]'); tap('#sheet .over', 900)
+    assert game("[g.admiral,g.danger??0,!!g.over,g.battle].join()") == 'deck,0,false,0' and p.locator('#go').is_visible() and p.locator('#result').is_hidden() and p.evaluate("!document.querySelector('#yard').inert"); shot('wren')
+    # And the first battle can be fought.
+    battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Victory'; cx.close()
+
+
 class Browser:
     """A browser whose pages know the deck."""
     def __init__(self, b): self.b = b
@@ -2216,7 +2276,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

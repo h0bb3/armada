@@ -15,6 +15,8 @@ import * as shop from './workshop.js';
 import * as guide from './codex.js';
 import * as pack from './pack.js';
 import * as builds from './builds.js';
+import * as helm from './commission.js';
+import {admirals,admiralOf,dangerOf,bossFell} from './admirals.js';
 import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,gunsBy} from './combos.js';
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
@@ -1543,7 +1545,7 @@ function openShip(row,i,back){
   const move=row==='hand'?'<button class="move">Place</button>':card||row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`;
   details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hurt?`${Math.round((card?hullOf(kind,level,mods,hull):u.max)*(1-hurt))}<small> of ${card?hullOf(kind,level,mods,hull):u.max}</small>`:card?hullOf(kind,level,mods,hull):u.max}</b>${next?`<i>→ ${Math.round(hullOf(kind,level+1,mods,hull)*(1-hurt))}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
-    ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` It mends ${Math.round(100*R.rests)}% in every battle it sits out.`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
+    ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
     ${edit||move?`<div class="acts">${edit?upButton(kind,level):''}${move}</div>`:''}
     ${edit&&cards[kind].type==='ship'&&refits.some(l=>l>level&&l<=level+3)?`<p class="soon">${icon('up')}New plating and lights at level ${refits.find(l=>l>level)}</p>`:''}
     ${u.wing&&!card?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units,undefined,back);drawEnd();
@@ -1705,7 +1707,7 @@ $('#sheet').addEventListener('click',e=>{
   if(e.detail&&e.target.matches('#sheet.swap'))once(e,650,true);
   // Two crosses after one another are meant, when they are not a double tap.
   if(e.detail&&e.target.closest('.x'))once(e,350,true);
-  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
+  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.menu .helm,.menu .again,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
   if(outside)e.target.querySelector('.x').click();
 },true);
 function openCodex(){
@@ -1757,6 +1759,7 @@ function openMenu(){
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
     <button class="line combine">${icon('link')}<span><b>Synergies</b></span><em>${g.doctrines.length?`${g.doctrines.length} doctrine${g.doctrines.length>1?'s':''}`:'What goes together'}</em></button>
+    <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${helm.levelName(dangerOf(g))}</em></button>
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
@@ -1768,21 +1771,38 @@ function openMenu(){
   const from=()=>$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
   el.querySelector('.guide').onclick=openCodex;
   el.querySelector('.log').onclick=openRecords;
+  el.querySelector('.helm').onclick=()=>openOrders(from(),openMenu);
   el.querySelector('.combine').onclick=()=>openCombos(from(),openMenu);
   if(installer)el.querySelector('.get').onclick=install;
-  el.querySelector('.again').onclick=askAgain;
+  el.querySelector('.again').onclick=()=>askAgain(from());
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
-function askAgain(){
-  const el=$('#sheet');
-  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Start a new game?</h2>
-    <p>You begin again in The Shallows with a new deck. These ships, their modules, your rank and the scrap are gone for good. Your records stay.</p>
-    <div class="acts"><button class="keep">Keep my fleet</button><button class="over">Start over</button></div></div>`;
-  el.querySelector('.x').onclick=el.querySelector('.keep').onclick=()=>{closeSheet();coach();};
+// Who leads the next fleet, and at which danger. A fleet that still flies is lost
+// with it, and that is said here.
+function askAgain(from){
+  const el=$('#sheet'),pick={admiral:admiralOf(g),danger:dangerOf(g)},losing=!g.over;
+  closeSheet();el.className='pack setup';
+  const draw=(focus,y=0)=>{
+    const wide=el.querySelector('.who')?.scrollLeft??0;
+    el.innerHTML=helm.choose(g.records,pick,losing);
+    el.querySelector('.pages').scrollTop=y;el.querySelector('.who').scrollLeft=wide;
+    const set=(key,v)=>()=>{const at=el.querySelector('.pages').scrollTop;pick[key]=v;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-${key==='admiral'?'who':'level'}="${v}"]`:null,at);};
+    for(const b of el.querySelectorAll('[data-who]'))b.onclick=set('admiral',b.dataset.who);
+    for(const b of el.querySelectorAll('[data-level]'))b.onclick=set('danger',+b.dataset.level);
+    const back=()=>{closeSheet();if(losing)coach();else $('#yard').inert=true;from?.isConnected&&from.focus({preventScroll:true});};
+    el.querySelector('.x').onclick=el.querySelector('.keep').onclick=back;
+    el.querySelector('.over').onclick=e=>{if(e.detail)once(e,650,true);begin(pick);};
+    if(focus)el.querySelector(focus)?.focus({preventScroll:true});
+  };
+  draw();cover(from);
   // It comes up under the finger that asked for it.
-  const over=el.querySelector('.over');over.disabled=true;setTimeout(()=>{over.disabled=false;},650);
-  over.onclick=begin;
-  opened();
+  const over=el.querySelector('.over');if(!over.disabled){over.disabled=true;setTimeout(()=>{over.disabled=false;},650);}
+}
+// What was chosen, while the game goes on.
+function openOrders(from,back){
+  const el=$('#sheet');closeSheet();el.className='pack orders';el.innerHTML=helm.orders(g);
+  el.querySelector('.x').onclick=()=>{if(!back)return uncover(from?.isConnected?from:$('#menu'));closeSheet();back();};
+  cover(from);
 }
 
 // ---- one hint at a time ---------------------------------------------------
@@ -2251,9 +2271,9 @@ function book(record){
   g.scrap+=gain+paid;R.settled(g);marks=null;
   const worn=R.fallen(g,record.units);worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
   if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
-  const boss=kind==='boss',lines=M.fought(g,won);
+  const boss=kind==='boss',opened=boss&&won?bossFell(g):null,lines=M.fought(g,won);
   save();
-  return record.booked={lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
+  return record.booked={opened,lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
 }
 // The battle's own end, once: a few bars for how it went, and then the calm.
 function ending(record,wait=0){
@@ -2268,14 +2288,14 @@ function settle(record,e){
     finish();
   }
   stage3d?.pilot.clear();
-  const {over,lines,paid,boss:all,won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
+  const {over,opened,lines,paid,boss:all,won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
   if(over)return gameOver(record,e);
   const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   const after=lines.length&&n?`<div class="after">${atlas.told(lines)}</div>`:'',share=paid?` <span>+${paid} from your systems</span>`:'';
   if(won){
     const at=sector(sectorOf(n));
     el.className=all?'won cleared':'won';el.style.setProperty('--hue',at.hue);
-    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.title} cleared</h1>`:'<h1>Victory</h1>'}${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share} ${promoted?`<span>${star}+1 command</span>`:''}</p>${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Continue')}</div>`;
+    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.title} cleared</h1>`:'<h1>Victory</h1>'}${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share} ${promoted?`<span>${star}+1 command</span>`:''}</p>${helm.opened(opened)}${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Continue')}</div>`;
     const then=onto;
     el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),then):then();
   }else{
@@ -2295,16 +2315,16 @@ function gameOver(record,e){
   const el=$('#result'),o=g.over,at=sector(sectorOf(o.n));busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
-  el.innerHTML=`<div class="panel"><small>${at.title}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
-  const next=el.querySelector('.next');next.onclick=()=>begin();
+  el.innerHTML=`<div class="panel"><small>${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
+  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);makeRoom();askAgain(next);};
   if(record)shipReport(record,live?.w.firstShot);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;
   const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
 }
 // A new fleet from the first battle on. The records stay.
-function begin(){
-  g=R.anew(g);g.seen.install=true;
+function begin(who){
+  g=R.anew(g,who);g.seen.install=true;
   fresh.clear();recent.clear();marks=chosen=fitting=null;save();closeSheet();home();
 }
 // The bar runs to the end when there is a new rank. The next screen shows it.
@@ -2355,6 +2375,7 @@ function chart(peek=false){
     // Attack comes to lie where the button was. After a stroke it answers at once.
     leave(){turn(2,()=>{ashore=performance.now()+450;$('.where').focus({preventScroll:true});});},
     menu(){shut();draw();openMenu();},
+    orders:b=>openOrders(b),
     // Into the battle that was chosen, with the pictures or without them.
     fight(){shut();draw();if(R.all(g).length)return attack();ashore=performance.now()+450;coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...M.target(g)};settle(record,e);},

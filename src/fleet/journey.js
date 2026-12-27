@@ -1,6 +1,7 @@
 import {ranks,rankOf,progress,sizeAt,tougher,summary,sector,sectorOf,legs} from './career.js';
 import {icon,star} from './icons.js';
 import {vessel} from './vessels.js';
+import {honours} from './commission.js';
 
 // How the journey looks: the rank, the records and what a sector was like. Only
 // pictures here; game.js says when they show. The map is in atlas.js.
@@ -78,6 +79,10 @@ export function recordsSheet(g,cards){
       <section class="rec-block">
         <h3>Lifetime records</h3>
         <dl class="stat-grid">${stats.map(([k,v,sub])=>`<div data-stat="${k.toLowerCase().replace(/\s+/g,'-')}"><dt>${k}</dt><dd><b${v===dash?' class="dash"':''}>${v}</b>${sub?`<small>${sub}</small>`:''}</dd></div>`).join('')}</dl>
+      </section>
+      <section class="rec-block">
+        <h3>Highest danger beaten</h3>
+        ${honours(g.records)}
       </section>
       <section class="rec-block" style="--hue:${s.sector.hue}">
         <div class="sec-head"><h3>Current sector</h3><span class="sec-name">${s.sector.title}</span></div>

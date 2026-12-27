@@ -2,6 +2,7 @@ import {cards,enemyFleet} from './cards.js';
 import {odds} from './combat.js';
 import {legs,sector,sectorOf} from './career.js';
 import * as R from './rules.js';
+import {faces,hard} from './admirals.js';
 
 // The map of a sector: systems that touch each other, a home and a boss. An
 // attack ends the turn, and then the enemy does what its arrow says. Moving
@@ -106,6 +107,7 @@ const level=(f,k)=>Math.max(.05,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // them they are stronger.
 export function settle(g,i){
   const f=g.map.cells[i].guard;if(!f||f.level)return f;
+  if(f.kind!=='fight'&&faces(g,'holes'))f.hole=true;
   const base=enemyFleet(f.n,undefined,f).flag.level,them=f.n>1?R.hands(g,6):[];
   const easy=l=>{const e=enemyFleet(f.n,l,f);return them.reduce((n,t)=>n+odds(t,e,16),0)/them.length>R.reachAt(f.kind,f.n);};
   let a=base,b=base;
@@ -114,6 +116,7 @@ export function settle(g,i){
     for(let k=0;k<4;k++){const m=(a+b)/2;if(easy(m))a=m;else b=m;}
   }
   f.level=Math.round(b*100)/100;
+  if(f.kind==='elite'&&faces(g,'elites'))f.level=level(f.level,hard.elite);
   return f;
 }
 export function guardOf(g,i){
