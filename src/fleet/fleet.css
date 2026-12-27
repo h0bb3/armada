@@ -265,10 +265,6 @@ footer{display:flex;gap:9px}#go{flex:1}
 .pack .pages{min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px 8px}
 .pack h3{display:flex;align-items:baseline;gap:8px;margin:15px 0 0;font-size:16px;color:#dbe6fb}.pack h3 b{color:var(--me)}.pack .pages p{margin:2px 0 0;font-size:14px;color:var(--soft)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin-top:8px}.tiles .card{width:100%;touch-action:pan-y!important}.tiles .name{font-size:12px;letter-spacing:-.1px;padding-inline:5px}#yard:not([hidden])~#result.losses{background:#02050fd9}@media(max-height:660px) and (orientation:portrait){.gifts .ahead{margin-top:10px;padding-top:8px}#fleet .gifts .ahead button{min-height:82px}.gifts .panel{padding-block:6px!important}}
-.redrawing .panel{padding:16px 14px calc(14px + env(safe-area-inset-bottom));overflow-y:auto}.redrawing p{margin:6px 44px 6px 0;color:#c3d0ea}
-.redrawing .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.redrawing .card:disabled{opacity:.45}.redrawing .card.out{border-color:#fff!important}.redrawing .card.out>:not(.back){opacity:.3}
-.redrawing .back{position:absolute;inset:0;display:grid;place-items:center;font-size:42px;color:#fff}
-.redrawing .ends{margin-top:14px}#fleet .redrawing .next:disabled{background:#24365f!important;color:#a9b6d2!important;box-shadow:none!important;opacity:1}
 #fleet .deals small .i{width:1em;height:1em;color:var(--gold)}.losses .next .i{color:inherit}.losses .panel{max-width:460px;display:flex;flex-direction:column;overflow:hidden!important}.losses .panel>*{flex:none}.losses .fallen{flex:0 1 auto!important;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}#result.losses .ends{position:static}.where-on{font-size:12px;line-height:14px;min-height:14px;color:#a9b6d2;max-width:96px}
 @media(orientation:landscape) and (max-height:500px){.losses .panel{max-width:760px}.losses .fallen{grid-template-columns:1fr 1fr}.losses .panel>p{margin:2px 0!important}.gifts .ahead{grid-area:1/2/3/3!important;align-self:start;margin-top:14px!important}.gifts .other{grid-area:2/2/4/3;align-self:end;padding-left:14px}#fleet .gifts .other button{margin-top:6px;min-height:44px}.card.big:has(.withs){height:246px}.card.big:has(.withs) .pic{bottom:155px}}
 @media(max-width:400px){#fleet .other button{font-size:14.5px;padding:0 11px;gap:6px}.other .redraw em{display:none}}.losses .gain{margin:8px 0}
@@ -572,7 +568,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #fleet #pages .hint{border-radius:12px;clip-path:inset(-20px -20px 0)}#pages.locked button:not([aria-current]){opacity:.35}
 @media(hover:hover){#fleet #pages button:hover{color:#fff}}
 .paged #yard,.paged #map{padding-bottom:calc(34px + env(safe-area-inset-bottom))}.paged #yard footer,#fleet.paged #map footer{padding-bottom:3px}.paged #toast{bottom:252px}
-#board,#deck,#yard header,#yard footer,#hand:not(:has(.card)),#fleet #board button,#fleet #yard :is(header,footer,.bar) button{touch-action:none}#map{touch-action:pan-y}
+#board,#deck,#yard header,#yard footer,#hand:not(:has(.card,.placed)),#fleet #board button,#fleet #yard :is(header,footer,.bar) button{touch-action:none}#map{touch-action:pan-y}
 #berths{flex:62;min-height:0;display:flex;flex-direction:column;position:relative}#berths .zone.own{flex:1}
 .sliding #berths{overflow-x:clip}.sliding #yard{transition:none}.sliding #map{animation:none}
 /* The shade of the yard is as wide as the screen, so it stays where it is while the yard moves. */
@@ -645,3 +641,23 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build .tile[data-id="0"] .vessel{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#build .lying{align-content:start}#build .lying:has(p){display:flex;align-items:center}#build .lying p{width:auto}#build .lying:has(p){min-height:72px}.mod .nothing{display:block;margin-top:3px;font-style:normal;font-size:13px;color:#ffd27a}
 /* One that lies there glows. When there are many, or one is on its way, they do not all. */
 #build .lying:has(>:nth-child(4)) .lead,#build.placing .lying .lead{animation:none}
+
+/* ---- other ships for the hand, and those that are out ---- */
+#hand .out{position:sticky;right:-12px;z-index:2;flex:none;display:grid;grid-template-rows:repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:5px;height:112px;margin:0 -12px 0 auto;padding:0 12px 0 9px;background:linear-gradient(90deg,#070d1d00,#070d1d 9px);border-radius:12px}
+#hand .placed{position:relative;width:74px;min-height:0;border-radius:10px;background:#0c1630;border:1.5px dashed #6fe3a480;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;padding:0 4px 2px;color:#dbe6fb;touch-action:pan-x}
+#hand .placed:only-child{grid-row:1/3}
+.placed .pic{inset:0 0 12px;opacity:.5;filter:saturate(.35)}.placed b{position:relative;font-size:11px;line-height:13px;letter-spacing:-.15px;white-space:nowrap;text-shadow:0 0 4px #000,0 1px 3px #000}.placed small{display:none;position:relative;font-size:11px;line-height:13px;color:var(--good);font-weight:700}.placed:only-child small{display:block}.placed:only-child .pic{bottom:28px}
+.tick{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--good);color:#04200f;font-size:15px}.placed .tick{right:auto;left:3px;top:3px;width:18px;height:18px;font-size:13px}
+.pack .card.on>:not(.tick){opacity:.6}.pack .card.on .tick{top:auto;right:auto;left:4px;bottom:31px}@media(orientation:landscape) and (max-height:500px){#hand p:not(:last-child){display:none}}
+#hand p:not(:last-child){margin:auto 6px;text-align:center;line-height:1.25}
+.roll{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;height:28px;padding:0 9px 0 6px;border-radius:14px;background:var(--gold);color:#2b1a02;font-size:13px;font-weight:800;box-shadow:0 2px 10px #000a}.roll .i{font-size:18px}.placed .roll{padding:0 7px 0 4px;font-size:12px}
+.rolling .card:not(.stays),.rolling .placed:not(.stays){border:1.5px solid var(--gold)!important}.rolling .stays:not(:has(.new)){opacity:.5}.card .new{animation:none;text-transform:uppercase;letter-spacing:.4px;line-height:18px;padding:0 7px}
+#fleet #redraw[aria-pressed=true]{background:var(--gold);color:#2b1a02}#redraw[aria-pressed=true] .i{display:none}
+.leaving{position:fixed!important;z-index:45;margin:0!important;pointer-events:none;backface-visibility:visible;box-shadow:0 10px 30px #000a}.leaving .roll{display:none}
+.turned{animation:turned 1.5s var(--wait,0ms) backwards}@keyframes turned{0%{box-shadow:0 0 0 0 #6fe3a400}18%{box-shadow:0 0 0 3px #6fe3a4,0 0 26px #6fe3a4}100%{box-shadow:0 0 0 0 #6fe3a400}}
+.card.big>.new{left:auto;right:6px;top:34px;font-size:12.5px;line-height:19px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 13px;margin:10px 2px 0!important;font-size:13px!important;color:#c3d0ea!important}.legend b{color:var(--ink)}.legend span{display:flex;align-items:center;gap:5px}.legend i,.frame i{width:14px;height:14px;border-radius:4px;border:2px solid #6d86b3}
+.legend .r2 i,.frame.r2 i{border-color:#a689f5}.legend .r3 i,.frame.r3 i{border-color:var(--gold)}
+#fleet .crown .frame{display:inline-flex;align-items:center;gap:6px;height:28px;margin-top:5px;padding:0 11px 0 8px;border-radius:14px;background:#0b1530c9;font-size:13px;font-weight:700;color:#cfdcf4;position:relative;pointer-events:auto}.crown .frame::after{content:'';position:absolute;inset:-8px -6px}.crown .frame.r2{color:#dccfff}.crown .frame.r3{color:var(--gold)}
+@media(max-height:690px){#hand .out{height:98px}}
+@media(max-width:480px){#deck.says .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}#deck.rolling.says #redraw span{display:inline}}

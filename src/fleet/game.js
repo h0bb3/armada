@@ -80,7 +80,7 @@ root.innerHTML=`
     <div id="berths"><div class="zone own">${rows}</div></div>
   </section>
   <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button>
-    <button id="redraw" class="tool" aria-label="Redraw" aria-haspopup="dialog" hidden>${icon('dice')}<span>Redraw</span></button>
+    <button id="redraw" class="tool" aria-pressed="false" hidden>${icon('dice')}<span>Redraw</span></button>
     <button id="pack" class="tool" aria-haspopup="dialog" hidden>${icon('loadouts')}<span></span></button>
     <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div></section>
   <footer><button id="auto" hidden>Auto</button><button id="go">Attack</button></footer>
@@ -404,7 +404,7 @@ function drawUndo(){
   b.hidden=!g.was;if(!g.was)return;
   b.innerHTML=icon(g.redo?'redo':'undo');b.setAttribute('aria-label',name);b.title=name;
 }
-function remember(){R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
+function remember(){lieAt.clear();R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
 $('#more').onclick=()=>{if(!busy&&chosen?.card)openCard(chosen.card);};
 $('#undo').onclick=()=>{
   if(busy||finger!==null||!g.was)return;
@@ -436,27 +436,47 @@ function openPack(y=0,from=$('#pack')){
   cover(from);pages.scrollTop=y;
 }
 $('#pack').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,650,true);openPack();};
-// A part of the hand goes back for others, once.
-$('#redraw').onclick=e=>{
-  if(busy||finger!==null||turner.turning)return;
-  if(e.detail)once(e,650,true);
-  const el=$('#sheet'),out=new Set();closeSheet();unpick();if(chosen){chosen=null;change();}
-  (function show(focus){
-    el.className='pack redrawing';el.innerHTML=pack.swapping(g,deckFace,out);
-    el.querySelector('.x').onclick=()=>uncover($('#redraw'));
-    for(const b of el.querySelectorAll('.tiles .card'))b.onclick=()=>{const id=+b.dataset.id;if(!out.delete(id))out.add(id);el.querySelector('.panel').style.animation='none';show(id);};
-    el.querySelector('.next').onclick=e=>{
-      if(e.detail)once(e,650,true);
-      const got=R.redrawHand(g,[...out]);marks=null;recent=new Set(got);closeSheet();sound('place');$('#hand').scrollLeft=0;change();$('#pack').focus({preventScroll:true});
-    };
-    cover($('#redraw'));if(focus){el.querySelector('.panel').style.animation='none';el.querySelector(`[data-id="${focus}"]`).focus({preventScroll:true});}
-  })();
-};
+// ---- other ships for the hand ----------------------------------------------
+// While it is on (rolling), a tap on a ship sends it back and another one comes
+// in its place, there and then.
+let rolling=false,rolled='';
+// Where the ships lie, so that the others stay where they are meanwhile.
+const lieAt=new Map();
+function roll(on){
+  if(on===rolling)return;
+  rolling=on;rolled='';lieAt.clear();
+  if(on){closeSheet();unpick();chosen=null;reason='';let n=0;for(const s of stacks())for(const c of s)lieAt.set(c.id,n++);}
+  drawHand();mark();coach();
+}
+$('#redraw').onclick=()=>{if(!busy&&finger===null&&!turner.turning)roll(!rolling);};
+function reroll(c,b){
+  if(busy||finger!==null)return;
+  if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
+  const r=b.getBoundingClientRect(),spot=lieAt.get(c.id),[id]=R.redrawHand(g,[c.id]);
+  marks=null;lieAt.set(id,spot);rolled=`<b>${cards[c.kind].name}</b> → <b>${cards[R.card(g,id).kind].name}</b>`;
+  const left=$('#hand').scrollLeft,last=!R.redrawable(g).length;
+  // The second tap of a double tap is for the one that has left.
+  if(last){rolling=false;once({clientX:r.left+r.width/2,clientY:r.top+r.height/2,detail:1,timeStamp:performance.now()},450);}
+  change();$('#hand').scrollLeft=left;if(last){reason=rolled;mark();}
+  sound('deal');
+  // It turns over and flies off, and the other one turns up in its place.
+  const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r);arrive(now);now?.focus({preventScroll:true});
+}
+function flipOut(b,r,wait=0){
+  if(still)return;
+  b.className+=' leaving';b.inert=true;Object.assign(b.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});root.append(b);
+  b.animate([{transform:'perspective(700px)'},{transform:'perspective(700px) translateY(-46px) rotateY(80deg) scale(.96)',opacity:.9,offset:.55},{transform:'perspective(700px) translate(40px,-120px) rotateY(150deg) scale(.6)',opacity:0}],{duration:360,delay:wait,easing:'ease-in',fill:'both'}).onfinish=()=>b.remove();
+}
+function arrive(b,wait=0){
+  if(!b)return;
+  b.classList.add('turned');b.style.setProperty('--wait',wait+200+'ms');
+  if(!still)b.animate([{transform:'perspective(700px) rotateY(-95deg) scale(.92)',opacity:0},{transform:'perspective(700px) rotateY(-80deg) scale(.94)',opacity:1,offset:.12},{transform:'perspective(700px) rotateY(12deg) scale(1.03)',offset:.75},{transform:'none'}],{duration:400,delay:wait+170,easing:'ease-out',fill:'backwards'});
+}
 // The button goes away when the hand is out, and Attack comes to lie there.
 $('#auto').onclick=e=>{
   if(e.detail)once(e,650,true);
   if(busy||finger!==null)return;
-  unpick();chosen=null;remember();R.auto(g);sound('place');change();
+  roll(false);unpick();chosen=null;remember();R.auto(g);sound('place');change();
   reason='Played for you. Move the ships as you like';mark();glow();
 };
 function stacks(){
@@ -464,7 +484,8 @@ function stacks(){
   for(const c of R.hand(g)){const k=stackKey(c);if(!out.has(k))out.set(k,[]);out.get(k).push(c);}
   const order=c=>(fresh.has(c.id)||recent.has(c.id)?-100:0)+(cards[c.kind].type==='module'?10:0)-(cards[c.kind].rank??0);
   const idle=s=>s[0].modules&&!R.affordable(g,s[0])?200:0;
-  return [...out.values()].sort((a,b)=>idle(a)-idle(b)||Math.min(...a.map(order))-Math.min(...b.map(order)));
+  const spot=s=>Math.min(...s.map(c=>lieAt.get(c.id)??99));
+  return [...out.values()].sort((a,b)=>lieAt.size?spot(a)-spot(b):idle(a)-idle(b)||Math.min(...a.map(order))-Math.min(...b.map(order)));
 }
 function cardPicture(kind,level,id=0){
   return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level})}</span>`;
@@ -477,17 +498,28 @@ function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,len
     ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs">${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
+const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
 // The card that lies on top of a pile, and the one a card is under.
-const top=s=>s.find(c=>fresh.has(c.id))??s[0];
+const top=s=>rolling&&s.find(c=>R.redrawable(g).includes(c.id))||(s.find(c=>fresh.has(c.id))??s[0]);
 const onTop=c=>top(stacks().find(s=>s.includes(c))??[c]);
 function drawHand(){
-  const list=stacks(),el=$('#hand');el.innerHTML='';
+  const list=stacks(),el=$('#hand'),may=new Set(R.redrawable(g)),came=c=>fresh.has(c.id)||Array.isArray(g.redrawn)&&g.redrawn.includes(c.id);el.innerHTML='';
   for(const s of list){
     const c=top(s),def=cards[c.kind],dear=!!c.modules&&!R.affordable(g,c);
-    const b=make(`<button class="card r${def.rarity} t-${def.type} ${dear?'dear':''}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(c=>fresh.has(c.id)),id:c.id,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin})}</button>`);
-    b.onclick=()=>tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
+    const b=make(`<button class="card r${def.rarity} t-${def.type} ${dear?'dear':''}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(came),id:c.id,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin})}${rollable(rolling&&may.has(c.id))}</button>`);
+    b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=()=>rolling?reroll(c,b):tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
   }
-  if(!list.length)el.innerHTML=`<p>The whole hand is on the board.</p>`;
+  if(!list.length)el.innerHTML='<p>All on the board</p>';
+  // What stands on the board lies at the edge, small and with a tick, however the
+  // rest is scrolled. It can be looked at and moved from here too.
+  const out=make('<div class="out"></div>');
+  for(const [row,name] of [['front','Front'],['back','Back'],['wings','Wing']])g[row].forEach((seat,i)=>{
+    if(!seat)return;
+    const c=R.card(g,seat.id),b=make(`<button class="placed ${rolling&&!may.has(c.id)?'stays':''}" data-on="${c.id}" aria-label="${cards[c.kind].name}, on the board: ${name.toLowerCase()}">${cardPicture(c.kind,c.level,c.id)}<span class="tick">${icon('check')}</span><b>${cards[c.kind].name}</b><small>${name}</small>${rollable(rolling&&may.has(c.id))}</button>`);
+    b.onclick=()=>{if(busy)return;if(rolling)return reroll(c,b);pick({side:0,row,i});};
+    drag(b,{seat:{row,i},listed:true});out.append(b);
+  });
+  if(out.children.length)el.append(out);
 }
 // What the battle is about, in the words of the map.
 const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];return m.aim?.raid?`Raid on ${c.name}`:e.boss?`Boss of ${sector(m.i).title}`:!g.battle||!c?sector(m.i).title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
@@ -728,6 +760,7 @@ function about(c){
 function mark(){
   // What is held may be gone.
   if(chosen?.card&&!g.cards.includes(chosen.card))chosen=null;
+  if(rolling&&(chosen||picked||busy||page()!==2||!R.redrawable(g).length))roll(false);
   if(chosen||previewing)plainLinks();
   if(chosen)aim(chosen.card?.kind??R.card(g,seatAt(chosen.seat.row,chosen.seat.i).id).kind);else if(!reason)aim();
   // The card you hold says what it does.
@@ -738,11 +771,14 @@ function mark(){
   // Everything about the deck waits until the first battle has been won.
   const plans=!!g.battle,looks=!!chosen||!!picked,busyLine=!!reason||!!R.over(g);
   $('#deck').classList.toggle('hasTools',plans);
-  $('#pack').hidden=!plans||looks;$('#pack span').textContent=R.deck(g).length;$('#pack').setAttribute('aria-label',`Your deck, ${R.deck(g).length} ships`);
-  $('#redraw').hidden=!plans||looks||busyLine||g.redrawn||!R.spare(g);
+  $('#deck').classList.toggle('rolling',rolling);$('#pack').hidden=!plans||looks||rolling;if(rolling)$('#undo').hidden=true;$('#pack span').textContent=R.deck(g).length;$('#pack').setAttribute('aria-label',`Your deck, ${R.deck(g).length} ships`);
+  {const b=$('#redraw');b.hidden=!plans||looks||!R.redrawable(g).length;b.setAttribute('aria-pressed',rolling);b.querySelector('span').textContent=rolling?'Done':'Redraw';b.setAttribute('aria-label',rolling?'Done with other ships':'Redraw: swap ships in your hand for others, free');}
+  $('#deck').classList.toggle('says',busyLine);
   $('#auto').hidden=!plans||!nextShip();
   $('#title').textContent=c?g.battle?about(c):'Tap a place. The front takes the hits.':R.over(g)?tooMany():reason||(needed()||M.undecided(g)?'':warning());
   if(picked)$('#title').innerHTML=aboutPick();
+  else if(rolling)$('#title').innerHTML=rolled||'Tap a ship to swap it. Free, once each';
+  else if(rolled&&reason===rolled)$('#title').innerHTML=rolled;
   {const over=!!R.over(g);$('#title').classList.toggle('told',!chosen&&!over&&!!reason);$('#title').classList.toggle('warned',!chosen&&!picked&&(over||!reason&&!needed()&&!!warning()));}
   own.classList.toggle('choosing',!!chosen);
   for(const b of own.querySelectorAll('.seat')){
@@ -917,7 +953,9 @@ function shelve(c){
 const told=(c,s,outs)=>outs.map(out=>({no:R.idle(g,s,c,false,out),more:R.gain(g,s,c,out)})).sort((a,b)=>!!a.no-!!b.no||b.more.n-a.more.n)[0];
 const gives=({no,more},best=false)=>no||more?.text?`<span class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
 const vows=new WeakMap(),vow=(t,say,best)=>{
-  t.classList.toggle('dull',!!say.no);t.querySelector('.gives')?.remove();const text=gives(say,best);if(text)t.querySelector('.card').append(make(text));
+  const card=t.querySelector('.card'),name=card.dataset.says??=card.getAttribute('aria-label');
+  t.classList.toggle('dull',!!say.no);t.querySelector('.gives')?.remove();const text=gives(say,best);if(text)card.append(make(text));
+  card.setAttribute('aria-label',name+(t.matches('.can')?`${t.querySelector('.full')?'. Swap a module here':'. Fit it here'}${say.no?`. No effect: ${say.no}`:say.more?.text?`. ${say.more.text}`:''}`:''));
 };
 // Where the module that is held can go, and what it would do there.
 function light(c,drag=false){
@@ -931,7 +969,6 @@ function light(c,drag=false){
     t.querySelector('.full')?.remove();
     if(full)card.append(make('<span class="full">Swap</span>'));
     vows.set(t,[{no,more},!!more&&more.n===most&&uneven]);vow(t,...vows.get(t));
-    card.dataset.says??=card.getAttribute('aria-label');card.setAttribute('aria-label',card.dataset.says+(can?`${full?'. Swap a module here':'. Fit it here'}${no?`. No effect: ${no}`:more.text?`. ${more.text}`:''}`:''));
     const up=t.querySelector('.raise');if(up)up.disabled=!!c||'max' in up.dataset;
   }
   const h=el.querySelector('.tray h3');if(h&&drag)h.innerHTML=shop.heading(g,c,true);
@@ -1168,9 +1205,9 @@ function drag(el,what){
         if(Math.hypot(dx,dy)<(loose?6:12))return;
         if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
         // Sideways turns the page. A ship that is held first goes anywhere.
-        if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(dx)>=Math.abs(dy)*1.2)return stop();
+        if(what.seat&&!what.listed&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(dx)>=Math.abs(dy)*1.2)return stop();
         // Along the hand is a scroll, out of it is a card on its way.
-        if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
+        if((what.card||what.listed)&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
           const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
           if(!beside(edge))return stop();
           // On a phone on its side the ships are beside the hand, so the card
@@ -1211,7 +1248,7 @@ function drag(el,what){
       const up=e?.type==='pointerup';if(up&&!over){at={x:e.clientX,y:e.clientY};look();}
       const hit=up&&document.elementFromPoint(e.clientX,e.clientY);
       if(up&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
-      else if(w.seat&&hit&&hit.closest('#deck'))takeOff(w.seat);
+      else if(w.seat&&!w.listed&&hit&&hit.closest('#deck'))takeOff(w.seat);
       else{
         const no=w.card&&hit&&hit.closest('.own .seat');change();
         // Say why, as after a tap. A card that just falls back looks like a fault.
@@ -1254,6 +1291,7 @@ addEventListener('keydown',e=>{
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
 addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&rolling&&!e.defaultPrevented){e.preventDefault();roll(false);$('#redraw').focus({preventScroll:true});return;}
   if(e.key!=='Escape'||e.defaultPrevented||page()!==0||!$('#sheet').hidden)return;
   if(root.classList.contains('hauling')){e.preventDefault();letGo?.();}
   else if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
@@ -1281,7 +1319,7 @@ function undock(){
   if(!busy||under())stage3d?.stop();
 }
 function crown(kind,level,label,pay,reference){
-  return `<div class="crown"><div><small>${reference?`${guide.rarity(kind)} · Level ${level}`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2></div>
+  return `<div class="crown"><div><small>${reference?`Level ${level}`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2>${kind==='flagship'?'':`<button class="frame r${cards[kind].rarity}" aria-label="${guide.rarity(kind)}. What the frame means"><i></i>${guide.rarity(kind)}</button>`}</div>
     ${pay&&!reference?`<div class="purse">${scrap}<b>${g.scrap}</b></div>`:''}
     ${reference?`<button class="x back" aria-label="Back to Codex">${icon('back')}Codex</button>`:`<button class="x round" aria-label="Close">${icon('close')}</button>`}</div>`;
 }
@@ -1489,6 +1527,7 @@ function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true}
 // Keep the board inert through pointerup. Otherwise Chrome can send the
 // touch's click to Attack behind the backdrop. Protect the next view too.
 $('#sheet').addEventListener('click',e=>{
+  if(e.target.closest('.crown .frame'))return toast('The frame tells how rare a card is: blue common, purple uncommon, gold rare.');
   const outside=e.target.matches('#sheet.codex,#sheet.records,#sheet.pack');
   if(e.detail&&e.target.matches('#sheet.swap'))once(e,650,true);
   // Two crosses after one another are meant, when they are not a double tap.
@@ -1599,7 +1638,7 @@ function bestSeat(what){
 }
 let calm=0,later;
 function coach(){
-  const a=advice(),el=$('#coach');
+  const a=rolling?null:advice(),el=$('#coach');
   // One thing is said at a time. The toast calls back when it is done.
   if($('#toast').classList.contains('on')){el.hidden=true;return;}
   for(const x of root.querySelectorAll('.hint:not(.raise)'))x.classList.remove('hint');
@@ -2213,7 +2252,7 @@ function losses(){
   const every=el.querySelector('.all');
   if(every)every.onclick=e=>{if(e.detail)once(e,650,true);const l=R.down(g),sum=l.reduce((n,c)=>n+R.rebuildPrice(g,c),0);if(sum>g.scrap)return refuse(every,`You need ${sum-g.scrap} more scrap. Let one go first.`);for(const c of l)R.rebuild(g,c);sound('power');save();onto();};
 }
-async function gifts(){
+async function gifts(turned=false){
   const el=$('#result'),{picks,level}=g.gifts;R.suited(g);for(const k of R.firsts)if(picks[0].includes(k))g.seen[k]=true;save();
   const list=picks[0],ships=typeof list[0]==='object';busy=true;
   el.className='gifts';$('#yard').inert=true;
@@ -2225,7 +2264,9 @@ async function gifts(){
   if(other)other.onclick=e=>{
     if(tooSoon(e))return;wary();
     const p=R.redrawPrice(g);if(el.querySelector('.taken'))return;if(!R.redraw(g))return refuse(other,`You need ${p-g.scrap} more scrap.`);
-    save();sound('place');gifts();el.querySelector('.redraw').focus({preventScroll:true});
+    save();sound('deal');
+    // The three turn over one after another, and others come up in their places.
+    [...three.children].forEach((b,i)=>flipOut(b,b.getBoundingClientRect(),i*70));gifts(true);el.querySelector('.redraw').focus({preventScroll:true});
   };
   const three=el.querySelector('.three'),deck=el.querySelector('.census');
   deck.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openPack(0,deck);};
@@ -2246,6 +2287,7 @@ async function gifts(){
     };
     if(cards[kind].type==='module')press(b,()=>{if(!three.classList.contains('taken'))openModule({kind,level});});
     three.append(b);
+    if(turned){b.append(make('<span class="new">new</span>'));arrive(b,(three.children.length-1)*70);}
   }
 }
 function home(){
@@ -2300,14 +2342,15 @@ root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.records,#sheet.pack,.swap,.panel,.ship,#go,#line,#menu,#purse,#command,#build')){closeSheet();coach();}
   // Putting a card down can reveal the tools under this very finger.
   if((picked||chosen)&&e.target.closest('#deck.hasTools .bar')&&!e.target.closest('button'))once(e,450,true);
-  if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
+  if(picked&&!e.target.closest('.ship,.placed,#sheet')){unpick();coach();}
+  if(rolling&&!e.target.closest('#deck'))roll(false);
   // A tap beside everything puts the picked card down.
   // Not one that turns the page: it goes along.
   dropped=null;if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more,#pages')){dropped=chosen;chosen=null;change();}
 });
 let dropped=null;
 const turner=pager(root,{still,busy:()=>finger!==null||!!lifted,
-  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input,.lying.rolls')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand .card')),
+  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input,.lying.rolls')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand :is(.card,.placed)')),
   leaf(dir,to){const s=leaf(dir,to);if(s&&dropped&&!chosen&&at===2){chosen=dropped;mark();}return s;}});
 // While the map glides its buttons pass under the finger. The second tap of a
 // double tap on "Fleet" hit Attack that way.

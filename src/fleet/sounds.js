@@ -9,6 +9,8 @@ export const hand={
   place:[['ram0',.42,.62,620,0,.75],['rcs',.2,.7,1500,.02,.34,.03]],
   // A module locks to the plating.
   fit:[['railstrike',.36,.55,1000,0,.34],['embed',.2,.6,1300,.07,.22]],
+  // A card is turned: one leaves, another lands.
+  deal:[['rcs',.26,1.5,2600,0,.2,.03],['embed',.2,1.15,1700,.17,.16],['railstrike',.14,.9,1200,.17,.2]],
   // Power comes back: repairs, upgrades, collected scrap.
   power:[['reboot',.95,.7,1100,0,1.1,.06]],
   // The fleet gathers speed and is gone.

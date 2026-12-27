@@ -1539,6 +1539,44 @@ def shop(width, height, b, errors):
     assert not p.evaluate(HIDDEN, '.redraw,.pass'); n, s = game('g.cards.length'), own('scrap'); tap('.pass'); p.wait_for_timeout(400); assert game('g.cards.length') == n and own('scrap') > s, 'none of them is a choice too'; p.close()
 
 
+def roll(width, height, b, errors):
+    """A ship in the hand is swapped with one tap, and it shows. What is out has a tick, and a frame says what it means."""
+    small = min(width, height) < 700
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.set_default_timeout(15000); p.on('pageerror', lambda e: errors.append(str(e)))
+    game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); shot = lambda n: p.screenshot(path=f'review/fleet-roll-{width}-{n}.png'); title = lambda: p.locator('#title').inner_text(); on = lambda: 'rolling' in p.locator('#deck').get_attribute('class')
+    tap = lambda q, ms=450: ((p.locator(q).first.tap if small else p.locator(q).first.click)(), p.wait_for_timeout(ms))
+    start = """n=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:4,best:4,xp:500,scrap:60,extra:20});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',2,['shield','torpedo']);R.give(g,'medic',2,['cloak']);R.give(g,'bombers',2);R.deal(g);if(n)g.pin=g.hand[0];fleetGame.state=g;fleetGame.to('fight',1,.2)}"""
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(start, 0); p.wait_for_timeout(700); had = game('[...g.hand]')
+    # What it costs is told before the first tap. Then one tap for each ship, and nothing to confirm.
+    assert 'free' in p.locator('#redraw').get_attribute('aria-label'); tap('#redraw'); assert on() and p.locator('#hand .roll').count() == 5 and set(p.locator('#hand .roll').all_inner_texts()) == {'Free'} and 'Free' in title() and p.locator('#sheet').is_hidden() and p.locator('#coach').is_hidden(), (width, title()); shot('on')
+    lie = lambda: p.locator('#hand .card').evaluate_all('l=>l.map(e=>+e.dataset.id)'); was = lie(); old = was[1]; box = p.locator(f'#hand [data-id="{old}"]').bounding_box(); tap(f'#hand [data-id="{old}"]', 60)
+    assert p.locator('.leaving').count() == 1 and p.locator('.turned').count() == 1, 'the one that goes is seen leaving'; p.wait_for_timeout(700); shot('one')
+    new = game('g.redrawn[0]'); now = lie(); assert p.locator('.leaving').count() == 0 and old not in now and now.index(new) == 1 and [x for x in now if x != new] == [x for x in was if x != old], (width, was, now)
+    card = p.locator(f'#hand [data-id="{new}"]'); assert card.locator('.new').inner_text().lower() == 'new' and card.evaluate('e=>+getComputedStyle(e).opacity') == 1 and '→' in title() and abs(card.bounding_box()['x']-box['x']) < 2, (width, title())
+    # It came just now, so it stays.
+    tap(f'#hand [data-id="{new}"]'); assert game('g.redrawn.length') == 1 and new in game('g.hand') and 'goes back once' in p.locator('#toast').inner_text()
+    p.keyboard.press('Escape'); p.wait_for_timeout(100); assert not on() and p.locator('#hand .roll').count() == 0 and p.locator('#redraw').is_visible() and p.locator(f'#hand [data-id="{new}"] .new').count() == 1
+    # One that is placed keeps a small card with a tick, in sight however the hand lies. A tap shows it on the board, the next one opens it.
+    first = lie()[0]; tap(f'#hand [data-id="{first}"]'); tap('.own .seat.can'); out = f'#hand [data-on="{first}"]'; p.wait_for_timeout(300)
+    inside = lambda q: p.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.width>=44&&r.height>=44&&!!document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest(q)}", q)
+    for x in (0, 9999): p.evaluate("x=>document.querySelector('#hand').scrollLeft=x", x); p.wait_for_timeout(80); assert inside(out), (width, x)
+    assert p.locator(out+' .tick').count() == 1 and 'on the board' in p.locator(out).get_attribute('aria-label') and first not in lie(); shot('placed')
+    tap(out); assert p.locator('.own .seat.looked').count() == 1; tap(out, 700); assert p.locator('#sheet').is_visible(); tap('#sheet .frame', 250); assert 'how rare' in p.locator('#toast').inner_text(); shot('frame'); p.keyboard.press('Escape'); p.wait_for_timeout(400)
+    tap('#pack'); assert p.locator('.pack .card.on .tick').count() == 1 and 'Uncommon' in p.locator('.pack .legend').inner_text(); shot('deck'); tap('.pack .x', 750)
+    # The one on the board can go back too, and its place is free again. The last one ends it, and a double tap does not pick up what came.
+    p.evaluate("document.querySelector('#hand').scrollLeft=0"); tap('#redraw'); tap(out); assert game('R.all(g).length') == 0 and first not in game('g.hand') and p.locator('.placed').count() == 0
+    for _ in range(3):
+        left = game('R.redrawable(g)'); q = p.locator(f'#hand [data-id="{left[0]}"]'); q.scroll_into_view_if_needed(); r = q.bounding_box(); x, y = max(r['x'], 0)+20, r['y']+r['height']/2
+        for _ in range(1+(len(left) == 1)): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(110)
+        p.wait_for_timeout(400)
+    assert game('R.redrawable(g).length') == 0 and not on() and p.locator('#redraw').is_hidden() and p.locator('.held').count() == 0 and '→' in title() and not set(had) & set(game('g.hand')), (width, title()); shot('all')
+    # All of them out: every one has its tick, and nothing is wider than the screen.
+    tap('#auto', 700); shot('out'); assert p.locator('#hand .placed').count() == game('R.all(g).length') >= 4 and all(inside(f'#hand [data-on="{i}"]') for i in game('R.all(g).map(s=>s.id)')), width
+    # The pinned one stays, and taking ships by another way ends it.
+    p.evaluate(start, 1); p.wait_for_timeout(500); pin = game('g.pin'); tap('#redraw'); assert p.locator('#hand .roll').count() == 4; tap(f'#hand [data-id="{pin}"]'); assert pin in game('g.hand') and 'pinned' in p.locator('#toast').inner_text(); tap('.own .seat[data-seat=flag]'); assert not on()
+    # The prizes turn over as well, and say what they cost before and after.
+    p.evaluate("()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:900,scrap:500});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2};R.deal(g);g.spent=true;g.gifts={...R.rewards(g,8,{kind:'fight',won:true}),at:8,kind:'fight',won:true};localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g));fleetGame.state=g}"); p.reload(); p.wait_for_selector('#result.gifts .card'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500)
+    cost = game('R.redrawPrice(g)'); assert str(cost) in p.locator('.redraw').inner_text(); tap('.redraw', 60); assert p.locator('.leaving').count() == 3; p.wait_for_timeout(900); shot('prizes'); assert p.locator('.three .new').count() == 3 and p.locator('.leaving').count() == 0 and game('g.scrap') == 500-cost and str(2*cost) in p.locator('.redraw').inner_text(); p.close()
 def haul(width, height, b, errors):
     """Modules go by hand between the store and the ships, many in a row, and nothing is asked. What does nothing says so."""
     small = min(width, height) < 700
@@ -1718,11 +1756,10 @@ def deck(width, height, b, errors):
     assert game('[g.hand.length,R.deck(g).length]') == [5, 10] and p.locator('#pack,#redraw,#auto').evaluate_all('l=>l.every(e=>!e.offsetWidth)')
     p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:4,best:4,xp:500,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2};R.give(g,'battleship',2,['shield','torpedo']);R.give(g,'medic',2,['cloak']);R.give(g,'bombers',2);R.deal(g);fleetGame.state=g;fleetGame.to('fight',1,.2)}"""); p.wait_for_timeout(500)
     seen('#redraw,#pack,#auto,#go'); shot('hand'); had = game('[...g.hand]')
-    # Some of the hand goes back, once.
-    tap('#redraw'); assert p.locator('#sheet.redrawing .next').is_disabled(); seen('.redrawing .tiles .card,.redrawing .next'); ids = had[1], had[3]
-    for i in ids: tap(f'.redrawing [data-id="{i}"]')
-    tap(f'.redrawing [data-id="{ids[0]}"]'); tap(f'.redrawing [data-id="{ids[0]}"]'); assert p.locator('.redrawing .next').inner_text() == 'Redraw 2'; shot('redraw'); tap('.redrawing .next')
-    now = game('[...g.hand]'); assert len(now) == 5 and not set(ids) & set(now) and set(had)-set(ids) <= set(now) and p.locator('#redraw').is_hidden() and p.locator('#sheet').is_hidden(), (had, now)
+    # Some of the hand goes back, each once and in its place.
+    ids = had[1], had[3]; tap('#redraw')
+    for i in ids: tap(f'#hand [data-id="{i}"]')
+    now = game('[...g.hand]'); assert len(now) == 5 and not set(ids) & set(now) and [a for a, b in zip(had, now) if a != b] == list(ids), (had, now); tap('#redraw'); shot('redraw')
     # The whole deck is one tap away, and each ship opens from there and goes back there.
     tap('#pack'); assert p.locator('.pack .tiles .card').count() == 13 and [int(x) for x in p.locator('.pack h3 b').all_text_contents()] == [5, 8]; shot('all'); seen('.pack .x')
     out = p.evaluate("[...document.querySelectorAll('.pack .card .name')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)"); assert not out, (width, out)
@@ -1894,7 +1931,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

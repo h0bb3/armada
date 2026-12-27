@@ -100,7 +100,10 @@ test('the deck is open from the end of a battle until it is shuffled',()=>{
 test('a hand may be changed once, for others that were not in it',()=>{
   const g=player(6);R.deal(g);const ids=g.hand.slice(0,3),had=[...g.hand];R.auto(g);
   const got=R.redrawHand(g,ids);assert.equal(got.length,3);assert.ok(got.every(id=>!had.includes(id)));assert.equal(g.hand.length,had.length);assert.ok(ids.every(id=>g.rest.includes(id)));sound(g);
-  assert.deepEqual(R.redrawHand(g,[g.hand[0]]),[],'once');R.deal(g);
+  // Each comes where the other one was and stays. Those that were dealt may still go, one at a time.
+  assert.ok(got.every((id,i)=>g.hand.indexOf(id)===had.indexOf(ids[i])));assert.deepEqual(R.redrawHand(g,[got[0]]),[],'once');
+  {const left=R.redrawable(g);assert.deepEqual(left,had.filter(id=>!ids.includes(id)));for(const id of left)assert.equal(R.redrawHand(g,[id]).length,1);assert.deepEqual(R.redrawable(g),[]);sound(g);}
+  R.deal(g);assert.equal(R.redrawable(g).length,g.hand.length,'a new hand');
   // Never more than there are others, and the one that is pinned stays.
   const h=R.fresh();assert.equal(R.deck(h).length,R.smallest(h));for(const id of h.pile.slice(0,3))R.scrapped(h,R.card(h,id));assert.equal(R.spare(h),2);assert.equal(R.redrawHand(h,h.hand.slice()).length,2);sound(h);
   g.xp=1e5;R.pin(g,R.card(g,g.hand[0]));assert.deepEqual(R.redrawHand(g,[g.pin]),[]);assert.ok(!g.redrawn);

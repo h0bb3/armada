@@ -78,14 +78,16 @@ export function deal(g){
   fill(g);settled(g);
 }
 export const clearBoard=g=>{for(const row of Object.keys(seats))g[row]=Array(seats[row]).fill(null);};
-// Once for every hand some of it may go back for others.
+// Every ship that was dealt may go back for another, once. The other one takes
+// its place in the hand and stays (g.redrawn).
 export const spare=g=>g.pile.length+g.rest.length;
+export const redrawable=g=>g.redrawn===true||!spare(g)?[]:g.hand.filter(id=>id!==g.pin&&!card(g,id).lent&&!g.redrawn?.includes(id));
 export function redrawHand(g,ids){
-  ids=ids.filter(id=>g.hand.includes(id)&&id!==g.pin&&!card(g,id).lent).slice(0,spare(g));
-  if(g.redrawn||!ids.length)return [];
-  for(const id of ids){takeOff(g,id);g.hand=g.hand.filter(x=>x!==id);}
+  const may=redrawable(g);ids=ids.filter(id=>may.includes(id)).slice(0,spare(g));
+  if(!ids.length)return [];
   const got=ids.map(()=>next(g));
-  g.hand.push(...got);g.rest.push(...ids);g.redrawn=true;settled(g);
+  ids.forEach((id,i)=>{takeOff(g,id);g.hand[g.hand.indexOf(id)]=got[i];});
+  g.rest.push(...ids);g.redrawn=[...g.redrawn??[],...got];settled(g);
   return got;
 }
 const takeOff=(g,id)=>{for(const row of Object.keys(seats))g[row]=g[row].map(s=>s?.id===id?null:s);};
