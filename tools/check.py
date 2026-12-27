@@ -28,8 +28,17 @@ def audio_contexts(p):
     cdp.send('WebAudio.enable')
     return audio
 
+def check_label_clear(p):
+    box=p.locator('#callout').bounding_box()
+    radar=p.locator('#tactical').bounding_box()
+    assert box and radar and (box['x']+box['width']<=radar['x'] or
+                              box['y']>=radar['y']+radar['height']), (box,radar)
+    pin=p.locator('#intel circle').bounding_box()
+    if pin:
+        assert box['y']+box['height']<pin['y'], (box,pin)
+
 def check_director(browser,url,errors):
-    for width,height,locale,seed in [(390,844,'sv-SE','vesper'),(1280,720,'en-GB','arcturus')]:
+    for width,height,locale,seed in [(390,844,'sv-SE','vesper'),(1280,720,'en-GB','arcturus'),(320,568,'en-GB','kepler')]:
         p=browser.new_page(viewport={'width':width,'height':height},locale=locale,is_mobile=width<600)
         inspect(p,url+'?test&seed='+seed,errors)
         # Query actual event-driven highlight raids for this seed (avoiding gravity/kill overrides).
@@ -49,6 +58,12 @@ def check_director(browser,url,errors):
             label=p.locator('#action').bounding_box()
             assert label and label['x']>=0 and label['x']+label['width']<width
             assert label['y']>50 and label['y']+label['height']<height-90
+            pin=p.locator('#intel circle').bounding_box()
+            p.keyboard.press('r')
+            p.evaluate('t=>armada.frame(t)',t)
+            check_label_clear(p)
+            assert p.locator('#intel circle').bounding_box()==pin
+            p.keyboard.press('r')
         t_check=info['cmd'] or info['times'][0]
         p.evaluate('t=>armada.frame(t)',t_check)
         if info['cmd']:
@@ -1124,6 +1139,13 @@ def check_hit_note(browser,url,errors):
         p.goto(url+'?test&seed=kepler&t=91.9')
         p.wait_for_function('window.armada?.stats.paused')
         note()
+        p.keyboard.press('r')
+        frame(91.9)
+        note()
+        check_label_clear(p)
+        p.keyboard.press('r')
+        frame(91.9)
+        note()
         p.locator('#seek').press('ArrowRight')
         frame(92)
         assert p.locator('#intel').is_hidden()
@@ -1500,7 +1522,7 @@ def check_follow_card(browser,url,errors):
 
 def check_radar(browser,url,errors):
     """Select the actual plotted symbols, including on high-DPI touch screens."""
-    for width,height in [(1440,900),(390,844),(844,390)]:
+    for width,height in [(1440,900),(390,844),(844,390),(320,568)]:
         touch=width<1000
         p=browser.new_page(viewport=dict(width=width,height=height),has_touch=touch,is_mobile=touch,
                            device_scale_factor=2 if touch else 1,locale='sv-SE' if touch else 'en-GB')
@@ -1522,10 +1544,13 @@ def check_radar(browser,url,errors):
         def layout():
             bad=p.evaluate("""()=>{
               const box=e=>e.getBoundingClientRect(),map=document.querySelector('#tactical'),b=box(map),bad=[];
+              const card=box(document.querySelector('#followCard'));
               if(b.left<0||b.top<0||b.right>innerWidth||b.bottom>innerHeight||map.scrollWidth>map.clientWidth+1)bad.push('map');
               for(const e of document.querySelectorAll('.brand,.tools button,#followCard,#stick,.rise,#modes,#location,#markers button,.scrub,#toast.show')){
                 const a=box(e);
                 if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)bad.push(e.id||e.className);
+                if(e.matches('#stick,.rise')&&a.width&&a.left<card.right&&a.right>card.left&&a.top<card.bottom&&a.bottom>card.top)
+                  bad.push('followCard + '+(e.id||e.className));
               }
               const c=map.querySelector('canvas'),m=armada.ui.radar;
               if(Math.abs(c.width-box(c).width*devicePixelRatio)>1||Math.abs(c.height-box(c).height*devicePixelRatio)>1)bad.push('resolution');
@@ -1600,6 +1625,10 @@ def check_radar(browser,url,errors):
         p.keyboard.press('h')
         p.wait_for_function('armada.ui.radar?.followed')
         assert panel.is_visible() and card.is_visible()
+        p.keyboard.press('h')
+        p.keyboard.press('r')
+        p.wait_for_function('armada.ui.radar?.followed')
+        assert panel.is_visible() and toggle.get_attribute('aria-pressed')=='true'
         p.keyboard.press('r')
         assert panel.is_hidden() and card.is_visible()
         p.keyboard.press('r')

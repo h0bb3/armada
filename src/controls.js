@@ -163,11 +163,13 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     guide.showModal();
   }
   $('help').onclick=explain;
-  $('radar').onclick=()=>{
-    radarOn=!radarOn;
+  function toggleRadar(){
+    // R restores the map if H hid it, even when it was already enabled.
+    radarOn=!radarOn||last===-Infinity;
     $('radar').setAttribute('aria-pressed',String(radarOn));
-    syncFollow();
-  };
+    wake();
+  }
+  $('radar').onclick=toggleRadar;
   $('close').onclick=()=>guide.close();
   $('openBattles').onclick=()=>{
     if(scrub||xr.session)return;
@@ -409,11 +411,11 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(e.code==='Space'&&document.activeElement?.matches('button:focus-visible'))return;
     if(e.code==='Space')e.preventDefault();
     if(!e.repeat){
+      if(e.code==='KeyR'){toggleRadar();return;}
       wake();
       if(e.code==='KeyC')change(!free);
       if(e.code==='KeyG')regroup();
       if(e.code==='KeyM')audioToggle();
-      if(e.code==='KeyR')$('radar').click();
       if(e.code==='Space')toggle();
       if(e.code==='KeyN')next();
       if(e.code==='KeyP')goBack();
@@ -501,25 +503,36 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(t<from||t>to){intel.toggleAttribute('hidden',true);return;}
     point.project(eye);
     const x=(point.x+1)*innerWidth/2,y=(1-point.y)*innerHeight/2;
+    const panel=map.frame&&$('tactical').getBoundingClientRect();
+    const covered=panel&&x>=panel.left&&x<=panel.right&&y>=panel.top&&y<=panel.bottom;
     const outside=Math.abs(point.z)>1||x<10||x>innerWidth-10||y<30||y>innerHeight-35;
     if(outside&&!chosen){intel.toggleAttribute('hidden',true);return;}
-    const aside=!!chosen&&(mode!=='system'||outside);
+    const aside=!!chosen&&(mode!=='system'||outside||covered);
     intel.classList.toggle('aside',aside);
     intel.toggleAttribute('hidden',false);
     intel.style.opacity=.93*smoothstep(t,from,from+.4)*(1-smoothstep(t,to-.66,to));
     intel.style.setProperty('--ink',u.f.light);
-    if(!aside){
-      pin.setAttribute('cx',x);pin.setAttribute('cy',y);
-      const left=clamp(x-innerWidth*.235,20,innerWidth-196);
-      const top=clamp(y-Math.min(155,innerHeight*.22),Math.min(88,innerHeight*.21),innerHeight-115);
-      const dx=left+84-x,dy=top+26-y,len=Math.hypot(dx,dy)||1;
-      $('leader').setAttribute('d',`M${x+dx*10/len} ${y+dy*10/len} L${left+84} ${top+26} h-84`);
-      card.setAttribute('transform',`translate(${left} ${top})`);
-    }
     const title=(aside?'Meanwhile  ·  ':'')+u.f.name+'   /   '+(u===pilot?'Wing '+(u.row.index+1):ranks[u.rank]);
     if(unit.textContent!==title||action.textContent!==caption){
       unit.textContent=title;action.textContent=caption;
       back.setAttribute('width',Math.ceil(Math.max(unit.getComputedTextLength(),action.getComputedTextLength()))+14);
+    }
+    if(!aside){
+      pin.setAttribute('cx',x);pin.setAttribute('cy',y);
+      let left=clamp(x-innerWidth*.235,20,innerWidth-196);
+      let top=clamp(y-Math.min(155,innerHeight*.22),Math.min(88,innerHeight*.21),innerHeight-115);
+      if(panel){
+        // The label's background starts at (-7, -14). Keep an 8px gap
+        // from the map, moving just the label and its end of the leader.
+        const beside=panel.left-back.width.baseVal.value-1,below=panel.bottom+22;
+        if(left>beside&&top<below){
+          if(beside<9||below+50<y)top=below;
+          else left=beside;
+        }
+      }
+      const dx=left+84-x,dy=top+26-y,len=Math.hypot(dx,dy)||1;
+      $('leader').setAttribute('d',`M${x+dx*10/len} ${y+dy*10/len} L${left+84} ${top+26} h-84`);
+      card.setAttribute('transform',`translate(${left} ${top})`);
     }
   }
   function update(time,stopped,now,mode,escort,fields){

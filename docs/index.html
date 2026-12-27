@@ -496,6 +496,15 @@ dialog input{width:53%}
   #tactical:not([hidden])~#followCard .followActions{gap:4px}
   #tactical:not([hidden])~#followCard .followActions button{padding-inline:7px;font-size:.75rem}
 }
+@media(max-width:530px) and ((min-height:521px) or (orientation:portrait)){
+  /* The longer "Meanwhile" title needs the full width below the map. */
+  body:has(#tactical:not([hidden])) #intel.aside #callout{transform:translate(calc(max(var(--pad),env(safe-area-inset-left)) + 7px),calc(max(16px,env(safe-area-inset-top)) + 285px))}
+}
+@media(max-height:610px) and (orientation:portrait){
+  #tactical:not([hidden])~#touch :is(#stick,.rise){bottom:calc(180px + env(safe-area-inset-bottom));transform:scale(.88)}
+  #tactical:not([hidden])~#followCard{padding-block:5px;gap:3px}
+  #tactical:not([hidden])~#return{left:var(--pad);top:168px;transform:none;padding-inline:9px;font-size:.81rem}
+}
 @media(max-height:520px) and (orientation:landscape){
   :root{--map-size:clamp(125px,calc(100vw - 426px),min(52vh,230px))}
   #tactical{width:var(--map-size);top:calc(max(8px,env(safe-area-inset-top)) + 48px);right:max(76px,env(safe-area-inset-right));height:min(53vh,calc(100vh - 166px));max-height:228px;border-radius:14px}
@@ -687,5 +696,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=454fa606257d"></script>
+<script type="module" src="./armada.js?v=50245b8051e2"></script>
 </body></html>
