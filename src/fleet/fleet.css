@@ -236,7 +236,7 @@ footer{flex:none;padding:2px 12px 10px}
 @media(max-height:690px){.seat.full .offer{justify-content:flex-end}.seat.full .hp{visibility:hidden}.own.linked .mods{opacity:0}.own .links{z-index:auto}.own .links>svg{z-index:3}.own .links span{z-index:5}.offer{gap:1px}.offer i{line-height:16px;padding:0 5px}}
 .meter b,.meter i{transition:opacity .15s,clip-path .45s}.meter.counting b{opacity:.45}.meter.counting i{opacity:.4}
 footer{display:flex;gap:9px}#go{flex:1}
-#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}@media(max-width:420px){#deck .bar:has(#undo:not([hidden])) #redraw span{display:none}#deck .bar:has(#undo:not([hidden])):has(#redraw:not([hidden])) :is(#pack span,#command em){display:none}}
+#undo{flex:none;width:40px;height:34px;position:relative}#undo:after{content:'';position:absolute;inset:-5px -3px}@media(max-width:420px){#deck:not(.rolling) .bar:has(#undo:not([hidden])) #redraw span{display:none}#deck .bar:has(#undo:not([hidden])):has(#redraw:not([hidden])) :is(#pack span,#command em){display:none}}
 /* The deck and a new draw, in the same bar as Undo. Leave room for advice on the phone. */
 #fleet .tool{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:5px;min-width:40px;height:32px;padding:0 9px;color:#dcebff;font-weight:700;font-size:14px;border-radius:10px;background:#1b2f57}
 #fleet .tool[hidden]{display:none}
@@ -651,7 +651,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .pack .card.on>:not(.tick){opacity:.6}.pack .card.on .tick{top:auto;right:auto;left:4px;bottom:31px}@media(orientation:landscape) and (max-height:500px){#hand p:not(:last-child){display:none}}
 #hand .card .new{top:29px}#hand .card:has(.pinned) .new{left:30px}.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #hand p:not(:last-child){margin:auto 6px;text-align:center;line-height:1.25}
-.roll{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;height:28px;padding:0 9px 0 6px;border-radius:14px;background:#fff;color:#0b1733;font-size:13px;font-weight:800;box-shadow:0 2px 10px #000a}.roll .i{font-size:18px}.placed .roll{left:auto;right:3px;top:3px;transform:none;gap:2px;height:19px;padding:0 5px 0 2px;font-size:10.5px}.placed .roll .i{font-size:14px}
+.roll{position:absolute;right:4px;top:30px;display:flex;align-items:center;gap:3px;height:21px;padding:0 7px 0 4px;border-radius:11px;background:#fff;color:#0b1733;font-size:12px;font-weight:800;box-shadow:0 2px 10px #000a}.roll .i{font-size:15px}.card:has(.new) .roll{font-size:0;padding:0 4px;gap:0}.placed .roll{right:3px;top:3px;gap:2px;height:19px;padding:0 5px 0 2px;font-size:10.5px}.placed .roll .i{font-size:14px}
 .rolling .card:not(.stays),#fleet .rolling .placed:not(.stays){box-shadow:0 0 0 1.5px #ffffffb0,0 0 13px #86c6f480}.rolling #undo{display:none}.rolling .stays:not(:has(.new)){opacity:.5}.card .new{animation:none;text-transform:uppercase;letter-spacing:.4px;line-height:18px;padding:0 7px}
 #fleet #redraw[aria-pressed=true]{background:#fff;color:#0b1733}#redraw[aria-pressed=true] .i{display:none}
 .leaving{position:fixed!important;z-index:45;margin:0!important;pointer-events:none;backface-visibility:visible;box-shadow:0 10px 30px #000a}.leaving .roll{display:none}
@@ -660,9 +660,11 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 13px;margin:10px 2px 0!important;font-size:13px!important;color:#c3d0ea!important}.legend b{color:var(--ink)}.legend span{display:flex;align-items:center;gap:5px}.legend i,.frame i{width:14px;height:14px;border-radius:4px;border:2px solid #6d86b3}
 .legend .r2 i,.frame.r2 i{border-color:#a689f5}.legend .r3 i,.frame.r3 i{border-color:var(--gold)}
 #fleet .crown .frame{display:inline-flex;align-items:center;gap:6px;height:28px;margin-top:5px;padding:0 11px 0 8px;border-radius:14px;background:#0b1530c9;font-size:13px;font-weight:700;color:#cfdcf4;position:relative;pointer-events:auto}.crown .frame::after{content:'';position:absolute;inset:-8px -6px}.crown .frame.r2{color:#dccfff}.crown .frame.r3{color:var(--gold)}
-@media(max-height:690px){#hand .out{height:98px}}
+@media(max-height:690px){#hand .out{height:98px}#hand .card .roll{font-size:0;gap:0;padding:0 3px;right:auto;left:calc(50% + 2px);top:3px;transform:translateX(-50%)}}
 @media(max-width:480px){#deck.says .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}#deck.rolling.says #redraw span{display:inline}}
 /* Many that are out: narrower, and when they would leave no room for the cards
    that are left they lie after them and not over them. */
 @media(max-width:380px),(orientation:landscape) and (max-height:500px){#fleet .out:has(>:nth-child(5)) .placed{width:53px;padding:0 1px 1px 2px}.out:has(>:nth-child(5)) .placed b{font-size:10px;line-height:10.5px;letter-spacing:-.3px;white-space:normal}.out:has(>:nth-child(5)) .roll{font-size:0;padding:0 3px;gap:0}#hand .out:has(>:nth-child(7)){position:relative;right:0}}
 @media(max-width:480px){#fleet .out:has(>:nth-child(7)) .placed{width:53px;padding:0 1px 1px 2px}.out:has(>:nth-child(7)) .placed b{font-size:10px;line-height:10.5px;letter-spacing:-.3px;white-space:normal}.out:has(>:nth-child(7)) .roll{font-size:0;padding:0 3px;gap:0}#hand .out:has(>:nth-child(9)){position:relative;right:0}}
+/* The battle brain moves the cost to the right, so that corner is free. */
+#hand .card:has(.cost.less) .roll{left:3px;right:auto;top:4px;transform:none;padding:0 4px 0 3px}

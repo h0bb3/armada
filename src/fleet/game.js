@@ -463,14 +463,14 @@ function reroll(c,b,e){
   sound('deal');
   // It turns over and flies off, and the other one turns up in its place.
   const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r);arrive(now);reveal(now);now?.focus({preventScroll:true});
-  $('#told').textContent=`${cards[c.kind].name} swapped for ${cards[R.card(g,id).kind].name}`;
+  $('#told').textContent=`${cards[c.kind].name}, level ${c.level}, swapped for ${cards[R.card(g,id).kind].name}, level ${R.card(g,id).level}`;
 }
 // All of a card is seen, beside those that lie at the edge.
 const pinned=()=>{const out=$('#hand .out');return out&&getComputedStyle(out).position==='sticky'?out.offsetWidth:0;};
 function reveal(b){
-  const el=$('#hand');if(!b||!el.contains(b)||b.closest('.out'))return;
-  const room=el.clientWidth-pinned()-4,x=b.offsetLeft-el.scrollLeft;
-  if(x<8)el.scrollLeft=b.offsetLeft-12;else if(x+b.offsetWidth>room)el.scrollLeft+=Math.min(x-12,x+b.offsetWidth-room);
+  const el=$('#hand');if(!b||!el.contains(b)||b.closest('.out')&&pinned())return;
+  const room=el.clientWidth-pinned()-4,x=b.getBoundingClientRect().left-el.getBoundingClientRect().left;
+  if(x<8)el.scrollLeft+=x-12;else if(x+b.offsetWidth>room)el.scrollLeft+=Math.min(x-12,x+b.offsetWidth-room);
 }
 $('#hand').addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))reveal(e.target);});
 function flipOut(b,r,wait=0){
@@ -518,6 +518,7 @@ function drawHand(){
   for(const s of list){
     const c=top(s),def=cards[c.kind],dear=!!c.modules&&!R.affordable(g,c);
     const b=make(`<button class="card r${def.rarity} t-${def.type} ${dear?'dear':''}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(came),id:c.id,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin})}${rollable(rolling&&may.has(c.id))}</button>`);
+    if(rolling||c.id===g.pin)b.setAttribute('aria-label',[cards[c.kind].name,`level ${c.level}`,...modsOf(c).map(m=>cards[m.kind??m].name),...c.id===g.pin?['pinned']:[]].join(', ')+(rolling?may.has(c.id)?'. Swap it for another, free':'. It stays':''));
     b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=e=>rolling?reroll(c,b,e):tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
   }
   if(!list.length)el.innerHTML='<p>All on the board</p>';
