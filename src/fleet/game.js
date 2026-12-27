@@ -545,11 +545,11 @@ function cardPicture(kind,level,id=0,hurt=0){
   return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level,hurt})}</span>`;
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false,hand=false,hurt=0,own=false}={}){
-  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
+  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),whole=!s?0:own?hullOf(kind,level,mods,hullBy(g.doctrines,kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
   return `${cardPicture(kind,level,id,hurt)}${plate({hurt})}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
-    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(s.hp*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*gunsBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
+    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*gunsBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'Comes with':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
 const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
@@ -883,14 +883,15 @@ root.addEventListener('click',skipRepeat,true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
 // The camera, replay slider and sheet backdrop act before a click is sent.
-// A browser moves a touch that lands beside a button onto it. What costs scrap or
-// cannot be taken back is only done by a finger that was on it. The prices in the
-// rows of Refit have their own rule, since beside them is the ship.
-const dear='#build button.star,#sheet :is(.up,.fix),#result.losses button,.visit button';
+// A browser moves a touch that lands beside a button onto it. Where something is
+// paid, chosen or given away the finger has to be on it. A list of the buttons
+// that matter was never complete, so there it is all of them but the cross. The
+// prices in the rows of Refit have their own rule, since beside them is the ship.
+const dear='#result button,.visit button,#sheet button:not(.x,.frame),#build button.star,button.next,button.quick,#go';
 let missed=null;
 root.addEventListener('pointerdown',e=>{
   missed=null;const b=e.target.closest?.(dear);if(!b)return;
-  const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-4||x>r.right+4||y<r.top-4||y>r.bottom+4)missed=b;
+  const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-1||x>r.right+1||y<r.top-1||y>r.bottom+1)missed=b;
 },true);
 root.addEventListener('click',e=>{if(e.detail&&missed?.contains(e.target)){e.stopImmediatePropagation();e.preventDefault();}},true);
 root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
@@ -914,7 +915,7 @@ function drawBuild(){
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
-  {const l=el.querySelector('.lying');if(broad!==innerWidth){broad=innerWidth;tall=notice=0;}deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);if(l){l.style.minHeight=tall+'px';tall=Math.max(tall,l.offsetHeight);}}
+  {const l=el.querySelector('.lying');if(broad!==innerWidth){broad=innerWidth;tall=notice=0;}deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);if(l){l.style.minHeight=tall?tall+'px':'';tall=Math.max(tall,l.offsetHeight);}}
   // Its words get fewer as ships are mended, but the rows below stay where they are.
   {const d=el.querySelector('.damage');if(d){d.style.minHeight=notice+'px';notice=Math.max(notice,d.offsetHeight);}}
   if(R.open(g))light(fitting);
@@ -951,7 +952,7 @@ function drawBuild(){
   // A browser moves a touch that lands beside a button onto it. A price is only
   // paid by a finger that was on it. Beside it is the ship, and outside the panel
   // nothing.
-  for(const b of el.querySelectorAll('.tile .raise,.tile .mend,.mendall'))b.onpointerdown=e=>{const r=b.getBoundingClientRect(),t=b.closest('.tile,.damage').getBoundingClientRect(),x=e.clientX,y=e.clientY;b.beside=x<t.left||x>t.right||y<t.top||y>t.bottom?'out':x<r.left-2||x>r.right+7||y<r.top-6||y>r.bottom+6?'ship':'';};
+  for(const b of el.querySelectorAll('.tile .raise,.tile .mend,.mendall'))b.onpointerdown=e=>{const r=b.getBoundingClientRect(),t=b.closest('.tile,.damage').getBoundingClientRect(),x=e.clientX,y=e.clientY,far=b.matches('.raise')?1:0;b.beside=x<t.left||x>t.right||y<t.top||y>t.bottom?'out':x<r.left-1-far||x>r.right+1+6*far||y<r.top-1-5*far||y>r.bottom+1+5*far?'ship':'';};
   on('.tile .raise',(b,e,it)=>{
     if(e.detail&&b.beside){if(b.beside==='ship')b.closest('.tile').querySelector('.card').onclick(e);return;}
     const id=+b.dataset.id,c=id?R.card(g,id):{kind:'flagship',level:g.flag.level},t=id?c:g.flag,p=R.price(g,t);
@@ -1295,7 +1296,7 @@ function arrange(el){
     glide(()=>all.indexOf(to)>i?to.after(el):to.before(el));lieSo(laid());sound('place');e.target.focus();$('#told').textContent=`Place ${laid().indexOf(id)+1} of ${all.length}`;
   });
   el.addEventListener('pointerdown',e=>{
-    if(e.button||finger!==null||!e.isPrimary||fitting||!$('#sheet').hidden||e.target.closest('[data-mod],.raise'))return;
+    if(e.button||finger!==null||!e.isPrimary||fitting||!$('#sheet').hidden||e.target.closest('[data-mod],.raise,.mend'))return;
     const pid=finger=e.pointerId,touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY,list=$('#build .scroll'),tiles=el.parentElement,before=laid();
     let ghost=null,at={x,y},frame=0,edge=0,due=performance.now()+320,timer=0;dragged=false;
     const lift=()=>{
@@ -2567,7 +2568,9 @@ addEventListener('keydown',e=>{
 let wide=innerWidth;
 addEventListener('resize',()=>{
   // The store was as deep as its two rows upright.
-  tall=0;$('#build .lying')?.style.removeProperty('min-height');
+  tall=0;broad=innerWidth;{const l=$('#build .lying');if(l){l.style.minHeight='';tall=l.offsetHeight;}}
+  // The words above the ships break in other places now.
+  {const d=$('#build .damage');notice=0;if(d){d.style.removeProperty('min-height');notice=d.offsetHeight;}}
   // The screen was turned: what lay under the finger is somewhere else now.
   if(wide!==innerWidth){wide=innerWidth;letGo?.();}
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});

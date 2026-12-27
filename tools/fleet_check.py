@@ -925,9 +925,9 @@ def swap(width, height, b, errors):
     fit(p, tap, 'flak', p.evaluate('fleetGame.state.front[0].id')); assert p.locator('#sheet').is_hidden() and mods('front', 0) == ['flak']; board(p)
     # One ship for another in one move. Each keeps its own modules.
     p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.best=10;delete g.was;g.flag.modules=[];
-      g.front=[null,{id:add('battleship',3),modules:[add('rail'),add('armour')]},{id:add('battleship',2),modules:[]},null];g.back=[null,{id:add('cruiser'),modules:[]},null];g.wings=[null,null];add('battleship',6);add('destroyer',4);add('fighters');fleetGame.state=g;fleetGame.sail()}"""); p.wait_for_timeout(100)
+      g.front=[null,{id:add('battleship',3),modules:[add('rail'),add('armour')]},{id:add('battleship',2),modules:[]},null];g.back=[null,{id:add('cruiser'),modules:[]},null];g.wings=[null,null];add('battleship',6);add('destroyer',4);add('fighters');fleetGame.state=g;fleetGame.sail()}"""); p.wait_for_timeout(600)
     level = lambda k='battleship', i=1: p.evaluate("([k,i])=>{const g=fleetGame.state,c=g.cards.find(c=>c.id===g.front[i]?.id);return [c.kind,c.level]}", ['', i]); hand = lambda n: f'#hand [data-id="{p.evaluate("([k,l])=>fleetGame.state.cards.find(c=>c.kind===k&&c.level===l).id", n)}"]'
-    six, three = hand(['battleship', 6]), hand(['battleship', 3]); assert used() == 10; drag(six, ship); assert level() == ['battleship', 6] and mods() == [] and used() == 10 and p.locator(three+' .aboard s').count() == 2; assert 'back in your hand' in p.locator('#title').text_content(), p.locator('#title').text_content()
+    six, three = hand(['battleship', 6]), hand(['battleship', 3]); assert used() == 10; drag(six, ship); now = (level(), mods(), used(), p.locator(three+' .aboard s').count()); assert now == (['battleship', 6], [], 10, 2), now; assert 'back in your hand' in p.locator('#title').text_content(), p.locator('#title').text_content()
     p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-swap-{width}-traded.png'); tap('#undo'); assert level() == ['battleship', 3] and mods() == ['rail', 'armour']
     # By tapping, too. A place says what would be too much there.
     tap(six); assert p.locator(ship+' .offer .over').count() == 0 and '4 too much' in p.locator('.own [data-seat=back][data-i="0"] .offer').text_content(); p.wait_for_timeout(100); p.screenshot(path=f'review/fleet-swap-{width}-places.png'); tap(ship); assert level() == ['battleship', 6]; tap('#undo')
@@ -1264,7 +1264,8 @@ def atlas(width, height, b, errors):
     def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
     def on(q):
         """A tap on a system. The panel under it must not move the map."""
-        e = p.locator(f'#map .hex{q}').first; e.scroll_into_view_if_needed(); was = e.bounding_box(); e.tap() if small else e.click(); p.wait_for_timeout(350); now = p.locator('#map .hex.on').first.bounding_box()
+        # Playwright scrolls the map itself when it is still inert, which no finger does.
+        p.wait_for_function("!document.querySelector('#map').inert"); e = p.locator(f'#map .hex{q}').first; e.scroll_into_view_if_needed(); was = e.bounding_box(); e.tap() if small else e.click(); p.wait_for_timeout(350); now = p.locator('#map .hex.on').first.bounding_box()
         assert abs(was['y']-now['y']) < 2 and abs(was['width']-now['width']) < 1, (width, q, was, now); seen('#map .both button,#map .menu,#map .choice p'); return text('.choice')
     def panel():
         p.wait_for_selector('#result.visit'); p.wait_for_timeout(450); p.locator('#result .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))')
@@ -2147,6 +2148,7 @@ def wear(width, height, b, errors):
     second = game("g.cards.find(c=>c.kind==='battleship').id"); at(f'.mend[data-id="{second}"]'); p.wait_for_timeout(80); spots = [p.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}", f'.mend[data-id="{i}"]') for i in (0, second)]
     had, cost = game('[g.scrap,R.repairPrice(g,g.flag)+R.repairPrice(g,g.cards.find(c=>c.kind==="battleship"))]'); level = game(f'R.card(g,{second}).level'); press(*spots[0]); p.wait_for_timeout(120); press(*spots[1]); p.wait_for_timeout(500)
     assert game(f'[g.scrap,R.card(g,{second}).level,!!R.card(g,{second}).hurt]') == [had-cost, level, False], ('one ship and then the next', game('g.scrap'), had, cost)
+    if small: beside('#build footer .next'); p.wait_for_timeout(500); assert game('g.spent') and p.locator('#build').is_visible(), 'beside Shuffle'
     if small: had = game('g.scrap'); beside('#build button.star'); p.wait_for_timeout(300); assert game('g.scrap') == had, 'beside one more command'
     p.evaluate(setup); game('(g.spent=true,g.view="cards",g.scrap=100)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900); tap('.tile[data-id="0"] .card', 900); had = game('g.scrap')
     if small: beside('#sheet .fix'); p.wait_for_timeout(300); assert game('g.scrap') == had, 'beside Repair'; beside('#sheet .acts .up'); p.wait_for_timeout(300); assert game('g.scrap') == had, 'beside Upgrade'
@@ -2161,6 +2163,10 @@ def wear(width, height, b, errors):
         for q in ('.buy', '.sell'): beside(q, -8); p.wait_for_timeout(300); assert game('g.scrap') == 300, q
     tap('.buy', 700); assert game('g.scrap') < 300; tap('.visit .next', 900)
     p.evaluate(setup); game('(g.spent=true,g.view="cards")'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900)
+    if small and height > width:
+        # Turned, the notice breaks its lines anew and nothing below it jumps at the next repair.
+        p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(400); game('(g.view="list")'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(500); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(500)
+        top = lambda: p.evaluate("()=>document.querySelector('#build .tile[data-id=\"0\"]').getBoundingClientRect().top+document.querySelector('#build .scroll').scrollTop"); was = top(); tap('.mend[data-id="0"]'); assert abs(top()-was) < 3, (was, top()); p.evaluate(setup); game('(g.spent=true,g.view="cards")'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(900)
     # One is mended for its price, and what it costs is taken.
     sid = game("g.cards.find(c=>c.kind==='battleship').id"); price = game(f'R.repairPrice(g,R.card(g,{sid}))'); had = game('g.scrap'); tap(f'.mend[data-id="{sid}"]')
     assert game(f'!R.card(g,{sid}).hurt') and game('g.scrap') == had-price and p.locator('#build .mend').count() == 3, (had, price, game('g.scrap'))

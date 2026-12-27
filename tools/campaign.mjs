@@ -136,7 +136,7 @@ if(isMainThread){
             if(s.kind==='event'){
               // Whoever never mends gets no help from others with it either.
               const had=new Map([g.flag,...g.cards].map(c=>[c,c.hurt??0]));
-              W.choose(g,pick([0,1].filter(k=>!(W.events[s.event].options[k].can?.(g)===false))));
+              W.choose(g,pick([0,1].filter(k=>!(W.events[s.event].options[k].can?.(g)===false)&&!(rules.mend===false&&k===0&&W.events[s.event].title==='Floating workshop'))));
               if(rules.mend===false)for(const c of [g.flag,...g.cards])if((had.get(c)??0)>(c.hurt??0))c.hurt=had.get(c);}
             if(rules.wear===false)R.mendAll(g);
             delete m.stop;}
