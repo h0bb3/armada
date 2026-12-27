@@ -436,7 +436,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     pilot.time(t);if(!inDialog())pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
     if(battles.open)return false;
-    pilot.fly(dt);
+    pilot.fly(dt,scrub);
     if(pilot.ship){home.hidden=true;return false;}
     bearing.copy(center).sub(eye.position).applyQuaternion(homeRotation.copy(eye.quaternion).invert());
     home.hidden=eye.position.length()<405&&(eye.position.length()<155||bearing.z<-.21*bearing.length());

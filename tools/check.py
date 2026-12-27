@@ -1421,9 +1421,36 @@ def check_follow_card(browser,url,errors):
         seek_to(round(loss_t+0.4,1))
         assert 'Lost ' in card.locator('.followStatus').text_content()
         assert card.evaluate('el=>el.classList.contains("lost")')
+        assert card.locator('.shieldVal').text_content()=='—'
+        assert card.locator('.followActions svg').evaluate_all('ss=>ss.every(s=>getComputedStyle(s).opacity==="1")')
+        if width==844:
+            # Short landscape viewports with browser chrome must keep stick, rise, footer and toast clear.
+            for lw,lh in [(844,340),(740,360),(568,320)]:
+                p.set_viewport_size(dict(width=lw,height=lh))
+                p.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+                assert_layout()
+                p.screenshot(path=out/f'follow-card-{lw}x{lh}.png')
+            p.set_viewport_size(dict(width=width,height=height))
+            p.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
         seek_to(106.2)
         assert card.locator('.followStatus').text_content()=='Active'
         assert not card.evaluate('el=>el.classList.contains("lost")')
+
+        # Dragging past die+6 and back in one continuous scrub keeps the followed ship.
+        if width==1440:
+            bar=p.locator('#seek')
+            end=p.evaluate('armada.world.end')
+            box=bar.bounding_box()
+            y=box['y']+box['height']/2
+            at_x=lambda sec:box['x']+4+(box['width']-8)*sec/end
+            p.mouse.move(at_x(106.2),y);p.mouse.down()
+            p.mouse.move(at_x(min(end-0.5,loss_t+8)),y,steps=6)
+            p.wait_for_function('t=>armada.stats.t>t',arg=loss_t+6)
+            assert card.is_visible()
+            p.mouse.move(at_x(106.2),y,steps=6);p.mouse.up()
+            p.wait_for_function('Math.abs(armada.stats.t-106.2)<1.5')
+            assert card.is_visible() and p.evaluate('armada.ui.pilot.ship===armada.world.fleets[1].ships[0]')
+            seek_to(106.2)
 
         # Next ship: Nadir Battleship 01 died at ~76.0 -> lands at die-3 and keeps paused.
         b1_die=p.evaluate('armada.world.fleets[1].ships[1].die')

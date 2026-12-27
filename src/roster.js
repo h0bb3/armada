@@ -70,10 +70,12 @@ export function followCard(el,{step,director,format}){
       lastShield=sh.state;lastPct=sh.percent;
       const text=sh.state==='active'?sh.percent+'%':
         sh.state==='rebooting'?'Reboot '+sh.percent+'%':
-        sh.state==='offline'?'Offline':'Down';
+        sh.state==='offline'?'Offline':
+        sh.state==='lost'?'—':'Down';
       const aria=sh.state==='active'?sh.percent+'%':
         sh.state==='rebooting'?'Rebooting '+sh.percent+'%':
-        sh.state==='offline'?'Offline':'Down';
+        sh.state==='offline'?'Offline':
+        sh.state==='lost'?'Lost':'Down';
       write(shieldVal,text);
       bar.dataset.state=sh.state;
       shieldVal.dataset.state=sh.state;

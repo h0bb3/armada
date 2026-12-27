@@ -160,7 +160,7 @@ dialog input{width:53%}
 .status{display:flex;align-items:center;gap:7px;white-space:nowrap;margin-left:auto;font-size:.8125rem;color:#c1d3e2}
 .status::before{content:"";width:6px;height:6px;border-radius:50%;background:#83dfbd}
 .fleets .lost{color:#aab8ca}
-.lost svg{opacity:.52}
+.fleets .lost svg{opacity:.52}
 .lost .status{color:#ffb36b}
 .lost .status::before{width:9px;height:8px;border-radius:0;background:currentColor;clip-path:polygon(0 0,100% 0,50% 100%)}
 @media(max-width:759px){
@@ -363,16 +363,17 @@ dialog input{width:53%}
 #toast.following{bottom:auto;top:max(11%,calc(76px + env(safe-area-inset-top)))}
 #return i{display:block;color:#a7d6ef;font-size:1.32rem;font-style:normal;line-height:1}
 #followCard{position:fixed;top:calc(max(24px,env(safe-area-inset-top)) + 54px);left:max(var(--pad),env(safe-area-inset-left));width:min(298px,calc(100vw - 2 * var(--pad)));padding:12px 14px 11px;border-radius:18px;background:var(--glass);border:1px solid color-mix(in srgb,var(--f,#ddeeff) 32%,var(--edge));backdrop-filter:blur(16px);box-shadow:0 6px 24px #0006;display:flex;flex-direction:column;gap:9px;font-variant-numeric:tabular-nums;pointer-events:auto;z-index:2}
-.followHead,.followFleet,.followTitle,.followActions{display:flex;align-items:center}
+.followHead,.followFleet,.followActions{display:flex;align-items:center}
 .followHead{justify-content:space-between;gap:10px}
 .followFleet{gap:6px;color:var(--f);text-transform:uppercase;letter-spacing:.11em;font-size:.75rem;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .followFleet svg{width:14px;height:14px;fill:var(--f);flex:none}
 .followStatus{font-size:.78125rem;font-kerning:none}
-.followTitle{gap:8px;min-width:0}
-.followHull{width:26px;height:14px;fill:var(--f);flex:none}
+.followTitle{display:flex;align-items:baseline;gap:8px;min-width:0}
+.followHull{width:26px;height:14px;fill:var(--f);flex:none;align-self:center}
 .followName{font-size:.96875rem;font-weight:600;color:#f5f8ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .followClass{margin-left:auto;font-size:.75rem;color:#a9bad0;white-space:nowrap}
-#followCard.lost .followName{color:#aab8ca}
+#followCard.lost{background:rgba(5,11,22,.82)}
+#followCard.lost .followName{color:#d2dfee}
 #followCard.lost .followHull{opacity:.52}
 .followShield{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;font-size:.78125rem}
 .followLabel{color:#becde0}
@@ -385,10 +386,10 @@ dialog input{width:53%}
 .shieldVal[data-state=rebooting]{color:#8ce4ff}
 .shieldVal[data-state=down]{color:#ffb36b}
 .shieldVal[data-state=offline]{color:#ff9c6e}
-.shieldVal[data-state=lost]{color:#96a9c1}
+.shieldVal[data-state=lost]{color:#c8d6e6}
 .followSystems{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 7px}
-.followSystems li{display:flex;align-items:center;gap:6px;padding:3px 7px;border-radius:8px;background:#d5e7ff0d;border:1px solid #d5e7ff14;font-size:.75rem;color:#dce7f5;min-width:0}
-.followSystems i{width:6px;height:6px;border-radius:50%;flex:none;background:#83dfbd}
+.followSystems li{display:flex;align-items:baseline;gap:6px;padding:3px 7px;border-radius:8px;background:#d5e7ff0d;border:1px solid #d5e7ff14;font-size:.75rem;color:#dce7f5;min-width:0}
+.followSystems i{width:6px;height:6px;border-radius:50%;flex:none;align-self:center;background:#83dfbd}
 .followSystems span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .followSystems b{margin-left:auto;font-weight:600;font-size:.71875rem;white-space:nowrap}
 .followSystems b:empty{display:none}
@@ -398,8 +399,8 @@ dialog input{width:53%}
 .followSystems [data-state=down]{border-color:#ff9c6e4a;background:#ff9c6e18;color:#ffb997}
 .followSystems [data-state=down] i{background:transparent;border:1.5px solid #ff8c69}
 .followSystems [data-state=down] b{color:#ff9c6e}
-.followSystems [data-state=lost]{opacity:.56;background:transparent;border-color:#d5e7ff12;color:#96a9c1}
-.followSystems [data-state=lost] i{background:#8b9cb2}
+.followSystems [data-state=lost]{background:#0a142666;border-color:#d5e7ff22;color:#bfcee0}
+.followSystems [data-state=lost] i{background:#9eb2ca}
 .followActions{gap:6px;padding-top:2px}
 .followActions button{height:32px;min-width:0;padding:0 10px;gap:5px;font-size:.8125rem}
 .followActions button:disabled{opacity:.42;cursor:default}
@@ -412,11 +413,11 @@ dialog input{width:53%}
 }
 @media(max-width:650px){
   #followCard{top:calc(max(16px,env(safe-area-inset-top)) + 48px);left:max(var(--pad),env(safe-area-inset-left));right:max(var(--pad),env(safe-area-inset-right));width:auto;max-width:356px;padding:10px 12px;gap:7px;border-radius:16px}
-  #followCard:not([hidden])~#toast.following{left:50%;right:auto;top:auto;bottom:max(34%,calc(var(--flight-base) + 124px));max-width:95vw;transform:translate(-50%,12px)}
+  #followCard:not([hidden])~#toast.following{left:50%;right:auto;top:auto;bottom:max(34%,calc(var(--flight-base) + 130px));max-width:95vw;transform:translate(-50%,12px)}
   #followCard:not([hidden])~#toast.following.show{transform:translate(-50%,0)}
 }
 @media(max-height:520px) and (orientation:landscape){
-  #followCard{top:calc(max(8px,env(safe-area-inset-top)) + 48px);left:max(var(--pad),env(safe-area-inset-left));right:auto;width:min(374px,calc(100vw - 2 * var(--pad)));max-width:none;padding:6px 10px;gap:4px;border-radius:14px}
+  #followCard{top:calc(max(8px,env(safe-area-inset-top)) + 48px);left:max(var(--pad),env(safe-area-inset-left));right:auto;width:min(392px,calc(100vw - 2 * var(--pad)));max-width:none;padding:6px 10px;gap:4px;border-radius:14px}
   .followHead{gap:8px}
   .followFleet{font-size:.7rem}
   .followStatus{font-size:.72rem}
@@ -425,13 +426,23 @@ dialog input{width:53%}
   .followClass{font-size:.7rem}
   .followShield{font-size:.72rem;gap:6px}
   .followSystems{display:flex;gap:4px}
-  .followSystems li{flex:1 0 auto;padding:2px 5px;gap:4px;font-size:.6875rem;border-radius:6px}
-  .followSystems b{font-size:.65rem}
+  .followSystems li{flex:1 0 auto;padding:2px 5px;gap:4px;font-size:.67rem;border-radius:6px}
+  .followSystems b{font-size:.64rem}
   .followActions{gap:5px;padding-top:1px}
   .followActions button{height:28px;padding:0 9px;font-size:.75rem}
   .followActions svg{width:14px;height:14px}
-  #followCard:not([hidden])~#toast.following{left:auto;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 48px);bottom:auto;max-width:calc(100vw - 396px - 2 * var(--pad));transform:translateY(8px);padding:8px 13px;font-size:.8125rem}
+  #followCard:not([hidden])~#toast.following{left:auto;right:max(var(--pad),env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 48px);bottom:auto;max-width:calc(100vw - 414px - 2 * var(--pad));transform:translateY(8px);padding:8px 13px;font-size:.8125rem}
   #followCard:not([hidden])~#toast.following.show{transform:none}
+}
+@media(max-height:385px) and (orientation:landscape){
+  /* Clear the scaled touch stick (left edge..113px) and altitude buttons (right 66px) on short browser viewports. */
+  body:has(#touch:not([hidden])) #followCard{top:calc(max(8px,env(safe-area-inset-top)) + 44px);left:120px;width:min(372px,calc(100vw - 192px));padding:5px 9px;gap:3px}
+  body:has(#touch:not([hidden])) .followSystems{gap:3px}
+  body:has(#touch:not([hidden])) .followSystems li{padding:2px 4px;gap:3px;font-size:.64rem}
+  body:has(#touch:not([hidden])) .followSystems b{font-size:.62rem}
+  body:has(#touch:not([hidden])) .followActions button{height:26px;padding:0 8px;font-size:.72rem}
+  body:has(#touch:not([hidden])) #followCard:not([hidden])~#toast.following{left:120px;right:auto;top:auto;bottom:98px;max-width:calc(100vw - 192px);padding:5px 11px;font-size:.75rem;transform:translateY(6px)}
+  body:has(#touch:not([hidden])) #followCard:not([hidden])~#toast.following.show{transform:none}
 }
 #victory{position:fixed;inset:auto 0 25%;text-align:center;pointer-events:none;color:#f5f8ff;text-shadow:0 2px 9px #040812,0 0 35px #061124;opacity:0;transform:translateY(12px);transition:opacity 1.15s,transform 1.8s}
 #victory.show{opacity:1;transform:none}
@@ -511,9 +522,9 @@ dialog input{width:53%}
     <span class="shieldVal"></span>
   </div>
   <ul class="followSystems" aria-label="Ship systems">
-    <li data-sys="shield"><i aria-hidden="true"></i><span>Shields</span><b></b></li>
-    <li data-sys="guns"><i aria-hidden="true"></i><span>Battery</span><b></b></li>
-    <li data-sys="drive"><i aria-hidden="true"></i><span>Drive</span><b></b></li>
+    <li data-sys="shield"><i aria-hidden="true"></i><span>Generator</span><b></b></li>
+    <li data-sys="guns"><i aria-hidden="true"></i><span>Gunnery</span><b></b></li>
+    <li data-sys="drive"><i aria-hidden="true"></i><span>Propulsion</span><b></b></li>
     <li data-sys="command"><i aria-hidden="true"></i><span>Command</span><b></b></li>
   </ul>
   <div class="followActions">
@@ -605,5 +616,5 @@ dialog input{width:53%}
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=73c414d9e8c6"></script>
+<script type="module" src="./armada.js?v=d89131bd6a64"></script>
 </body></html>

@@ -201,8 +201,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     else{if(hit(12))faster(1.4);if(hit(13))faster(1/1.4);}
   }
   const aim=new T.Quaternion();
-  function fly(dt){
-    if(ship&&!live(ship)){
+  function fly(dt,hold=false){
+    if(ship&&!hold&&!live(ship)){
       if(now>=ship.die+6)say('released');
       leave();
     }
