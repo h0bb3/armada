@@ -1597,7 +1597,9 @@ def roll(width, height, b, errors):
     tap(out); assert p.locator('.own .seat.looked').count() == 1; tap(out, 700); assert p.locator('#sheet').is_visible(); tap('#sheet .frame', 250); assert 'how rare' in p.locator('#toast').inner_text(); shot('frame'); p.keyboard.press('Escape'); p.wait_for_timeout(400)
     tap('#pack'); assert p.locator('.pack .card.on .tick').count() == 1 and 'Uncommon' in p.locator('.pack .legend').inner_text(); shot('deck'); tap('.pack .x', 750)
     # The one on the board can go back too, and its place is free again. The last one ends it, and a double tap does not pick up what came.
-    p.evaluate("document.querySelector('#hand').scrollLeft=0"); tap('#redraw'); assert p.locator(out+' .roll').inner_text().strip() == 'Free' and '. Swap it for another, free' in p.locator(out).get_attribute('aria-label'); shot('board'); tap(out); assert game('R.all(g).length') == 0 and first not in game('g.hand') and on() and p.locator('.own .roll').count() == 0
+    p.evaluate("document.querySelector('#hand').scrollLeft=0"); tap('#redraw'); assert p.locator(out+' .roll').inner_text().strip() == 'Free' and '. Swap it for another, free' in p.locator(out).get_attribute('aria-label'); shot('board'); at = game("['front','back'].flatMap(r=>g[r].map((s,i)=>s&&[r,i])).find(Boolean)"); tap(out, 900); came = game('g.redrawn.at(-1)'); stands = game(f"g['{at[0]}'][{at[1]}]?.id") == came; assert stands == game(f"R.rowsFor(R.card(g,{came}).kind).includes('{at[0]}')") and first not in game('g.hand') and on()
+    # The one that comes stands where the other stood and is marked there. A wing cannot, and lies in the hand.
+    q = p.locator(f'.own .seat[data-card="{came}"] .new' if stands else f'#hand [data-id="{came}"] .new'); assert q.count() == 1 and (stands or 'in your hand' in title()) and p.locator('.own .roll').count() == 0, (width, title())
     for _ in range(3):
         left = game('R.redrawable(g)'); q = p.locator(f'#hand [data-id="{left[0]}"]'); q.scroll_into_view_if_needed(); r = q.bounding_box(); x, y = max(r['x'], 0)+20, r['y']+r['height']/2
         for _ in range(1+(len(left) == 1)): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(110)
@@ -1610,9 +1612,9 @@ def roll(width, height, b, errors):
     assert p.locator('.own .roll').evaluate_all("l=>l.every(e=>{e.style.pointerEvents='auto';const r=e.getBoundingClientRect(),ok=[.1,.5,.9].every(k=>document.elementFromPoint(r.left+r.width*k,r.top+r.height/2)?.closest('.roll')===e);e.style.pointerEvents='';return ok})"), (width, 'something covers Free')
     n = game('R.all(g).length'); r = p.locator('.own .seat.frees').first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']-6
     for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(90)
-    p.wait_for_timeout(700); assert game('g.redrawn.length') == 1 and game('R.all(g).length') == n-1, (width, game('g.redrawn'))
+    p.wait_for_timeout(700); new = game('g.redrawn[0]'); stands = game(f'R.all(g).some(s=>s.id==={new})'); assert game('g.redrawn.length') == 1 and game('R.all(g).length') == n-(not stands), (width, game('g.redrawn'))
     # What came in is in sight, and the name is read out.
-    r = p.locator(f'#hand [data-id="{game("g.redrawn[0]")}"]').bounding_box(); edge = width; assert r['x'] >= 0 and r['x']+r['width'] <= edge+12, (width, r, edge); assert ', swapped for ' in p.locator('#told').text_content(); shot('two')
+    r = p.locator(f'.own .seat[data-card="{new}"]' if stands else f'#hand [data-id="{new}"]').bounding_box(); edge = width; assert r['x'] >= 0 and r['x']+r['width'] <= edge+12, (width, r, edge); assert ', swapped for ' in p.locator('#told').text_content(); shot('two')
     b_ = p.locator('.own .seat.frees').first; assert 'free' in b_.get_attribute('aria-label'); r = b_.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
     if small: c = p.context.new_cdp_session(p); c.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]}); p.wait_for_timeout(750); c.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     else: p.mouse.move(x, y); p.mouse.down(); p.wait_for_timeout(750); p.mouse.up()

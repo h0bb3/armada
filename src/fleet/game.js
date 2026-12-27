@@ -314,6 +314,7 @@ function pick(at){
   if(busy)return;
   hush();
   if(sameSeat(at,picked))return openDetails(at);
+  if(swapped.size){swapped.clear();frees();}
   closeSheet();if(chosen){chosen=null;change();}
   clearTimeout(glowing);$('#why').replaceChildren();reason='';previewing=false;
   picked=at;aim();showPick();mark();coach();
@@ -404,7 +405,7 @@ function drawUndo(){
   b.hidden=!g.was;if(!g.was)return;
   b.innerHTML=icon(g.redo?'redo':'undo');b.setAttribute('aria-label',name);b.title=name;
 }
-function remember(){lieAt.clear();R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
+function remember(){lieAt.clear();swapped.clear();R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
 $('#more').onclick=()=>{if(!busy&&chosen?.card)openCard(chosen.card);};
 $('#undo').onclick=()=>{
   if(busy||finger!==null||!g.was)return;
@@ -442,6 +443,8 @@ $('#pack').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail
 let rolling=false,rolled='';
 // Where the ships lie, so that the others stay where they are meanwhile.
 const lieAt=new Map();
+// Those that came to the board that way are marked until something else is done.
+const swapped=new Set();
 function roll(on){
   if(on===rolling)return;
   rolling=on;rolled='';lieAt.clear();
@@ -452,8 +455,9 @@ function roll(on){
 function frees(){
   const may=new Set(R.redrawable(g));
   for(const b of own.querySelectorAll('.seat[data-card]')){
-    const free=rolling&&may.has(+b.dataset.card),name=b.getAttribute('aria-label').split('. ')[0];
-    b.classList.toggle('frees',free);b.classList.toggle('stays',rolling&&!free);b.querySelector('.roll')?.remove();
+    const free=rolling&&may.has(+b.dataset.card),isNew=swapped.has(+b.dataset.card),name=b.getAttribute('aria-label').split('. ')[0].replace(/, new$/,'')+(isNew?', new':'');
+    b.classList.toggle('frees',free);b.classList.toggle('stays',rolling&&!free);for(const x of b.querySelectorAll('.roll,.new'))x.remove();
+    if(isNew)b.append(make('<span class="new">new</span>'));
     if(free)b.append(make(rollable(true)));
     b.setAttribute('aria-label',name+(rolling?free?'. Swap it for another, free':'. It stays':''));
   }
@@ -464,15 +468,16 @@ function reroll(c,b,e){
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
   // The second tap of a double tap is not for the ship that lies there then.
   if(e.detail)once(e,450,true);
-  // One that was on the board comes first in the hand.
-  const r=b.getBoundingClientRect(),spot=lieAt.get(c.id)??Math.min(...lieAt.values())-1,[id]=R.redrawHand(g,[c.id]);
-  marks=null;lieAt.set(id,spot);rolled=`<b>${cards[c.kind].name}</b> → <b>${cards[R.card(g,id).kind].name}</b>`;
+  // One that cannot stand where the other stood comes first in the hand.
+  const r=b.getBoundingClientRect(),spot=lieAt.get(c.id)??Math.min(...lieAt.values())-1,[id]=R.redrawHand(g,[c.id]),stands=R.all(g).some(s=>s.id===id);
+  if(stands)swapped.add(id);
+  marks=null;lieAt.set(id,spot);rolled=`<b>${cards[c.kind].name}</b> → <b>${cards[R.card(g,id).kind].name}</b>${b.dataset.seat&&!stands?', in your hand':''}`;
   const left=$('#hand').scrollLeft,last=!R.redrawable(g).length;
   if(last)rolling=false;
-  change();if(rolling)plainLinks();$('#hand').scrollLeft=left;if(last){reason=rolled;mark();}
+  change();plainLinks();$('#hand').scrollLeft=left;if(last){reason=rolled;mark();}
   sound('deal');
   // It turns over and flies off, and the other one turns up in its place.
-  const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r,0,b.dataset.seat?own.querySelector(`[data-row=${b.dataset.seat==='wings'?'flag':b.dataset.seat}]`):root);arrive(now);reveal(now);now?.focus({preventScroll:true});
+  const now=stands?own.querySelector(`[data-card="${id}"]`):$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r,0,b.dataset.seat?own.querySelector(`[data-row=${b.dataset.seat==='wings'?'flag':b.dataset.seat}]`):root);arrive(now);reveal(now);now?.focus({preventScroll:true});
   $('#told').textContent=`${cards[c.kind].name}, level ${c.level}, swapped for ${cards[R.card(g,id).kind].name}, level ${R.card(g,id).level}`;
 }
 // All of a card is seen.

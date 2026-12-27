@@ -100,6 +100,8 @@ test('the deck is open from the end of a battle until it is shuffled',()=>{
 test('a hand may be changed once, for others that were not in it',()=>{
   const g=player(6);R.deal(g);const ids=g.hand.slice(0,3),had=[...g.hand];R.auto(g);
   const got=R.redrawHand(g,ids);assert.equal(got.length,3);assert.ok(got.every(id=>!had.includes(id)));assert.equal(g.hand.length,had.length);assert.ok(ids.every(id=>g.rest.includes(id)));sound(g);
+  // One that stood on the board gives its place to the one that comes, if that one can stand there.
+  for(let n=0,stood=0;n<60;n++){const q=player(6);R.deal(q);R.auto(q);for(const id of R.redrawable(q)){const at=['front','back','wings'].map(r=>[r,q[r].findIndex(s=>s?.id===id)]).find(([,i])=>i>=0);if(!at)continue;const [now]=R.redrawHand(q,[id]),fits=R.rowsFor(R.card(q,now).kind).includes(at[0]);assert.equal(q[at[0]][at[1]]?.id,fits?now:undefined);stood+=fits;sound(q);}if(n===59)assert.ok(stood>20);}
   // Each comes where the other one was and stays. Those that were dealt may still go, one at a time.
   assert.ok(got.every((id,i)=>g.hand.indexOf(id)===had.indexOf(ids[i])));assert.deepEqual(R.redrawHand(g,[got[0]]),[],'once');
   {const left=R.redrawable(g);assert.deepEqual(left,had.filter(id=>!ids.includes(id)));for(const id of left)assert.equal(R.redrawHand(g,[id]).length,1);assert.deepEqual(R.redrawable(g),[]);sound(g);}
