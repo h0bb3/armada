@@ -1,4 +1,5 @@
 import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders} from './cards.js';
+import {combos,most,thaw,count,power,aboard,has,hullBy,gunsBy} from './combos.js';
 
 // The battle itself. It knows nothing about pictures: it decides who fires at
 // whom, when it lands and what it costs. The stage then flies exactly these
@@ -17,15 +18,15 @@ const back=9;
 export const slow=w=>!!w.module&&(w.once||w.every>2.2);
 
 export function muster(fleet,side){
-  const units=[];
+  const units=[],laws=fleet.doctrines;
   const add=(spec,row,index,n=0)=>{
     const c=cards[spec.kind],s=shipStats(spec.kind,spec.level),mods=spec.modules??[];
     const sum=kind=>mods.filter(m=>m.kind===kind).reduce((n,m)=>n+amount(kind,m.level),0);
     const u={side,row,index,n,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
-      hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)),
+      hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)),
       shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
       cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
-      arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
+      guard:row==='front'&&has(laws,'ranks')?.8:1,chill:0,chilled:0,arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
     u.weld=(c.weld??0)*grow(spec.level??1)*weak(u.hurt);u.per=c.per;u.job=null;
@@ -45,6 +46,9 @@ export function muster(fleet,side){
       for(const m of mods)if(cards[m.kind].weapon)
         u.arms.push({kind:cards[m.kind].weapon,dmg:amount(m.kind,m.level)*k,every:cards[m.kind].every??0,once:cards[m.kind].once,module:m.kind});
     }
+    const k=gunsBy(laws,spec.kind)*(row==='back'&&has(laws,'ranks')?.8:1);
+    // A black hole takes its share of a ship, whoever fires it.
+    if(k!==1)for(const w of u.arms)if(w.kind!=='gravity')w.dmg*=k;
     units.push(u);
   };
   add(fleet.flag,'flag',0);
@@ -52,8 +56,24 @@ export function muster(fleet,side){
   fleet.back.forEach((s,i)=>s&&add(s,'back',s.slot??spread(fleet.back.length,3,i),i));
   fleet.wings.forEach((s,i)=>s&&add(s,'wing',i,i));
   if(!fleet.alone)link(units);
+  if(fleet.combos&&!fleet.alone)unite(units,fleet);
   for(const u of units)u.shieldMax=u.shield;
   return units;
+}
+// What the cards give together (combos.js). It is settled when the battle
+// begins and lasts for all of it, whoever falls.
+function unite(units,fleet){
+  const n=count(aboard(fleet)),on=k=>power(k,n[k]),carrier=on('carrier'),siege=on('siege'),crew=on('crew');
+  for(const u of units){
+    u.slows=on('ion');u.regen=on('wall');
+    if(u.wing&&carrier){
+      u.max=Math.round(u.max*(1+carrier));u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.each=u.max/u.craft;
+      for(const w of u.arms)w.dmg*=1+carrier;
+    }
+    if(u.kind==='destroyer')u.quick+=on('pack');
+    if(crew&&!u.wing)u.mend+=Math.round(u.max*crew*10)/10;
+    if(siege)for(const w of u.arms)if(combos.siege.of.includes(w.module)||w.wing&&u.kind==='bombers')w.siege=siege;
+  }
 }
 // The ships of the back row stand in the gaps of the front row, and the
 // flagship behind all three of them.
@@ -131,8 +151,8 @@ export function strength(fleet,foe){
     for(const u of units){
       for(const w of u.arms)if(w.kind==='flak')o.flak+=w.dmg*(1+gain(u,'cover')/100)*u.quick/w.every;else if(u.kind==='fighters')o.hunters+=w.dmg/w.every;
       if(u.wing){o.wing[u.kind]+=u.hp/(1-u.dodge)*(u.cloak?1.6:1)+u.decoys*6*grow(u.level);continue;}
-      const k=1/(1-u.dodge)*(u.cloak?1.1:1);
-      o.hull+=u.hp*stand[u.row]*k;o.shield+=u.shield*k*.85;o.mend+=(u.mend+gain(u,'repair'))*k;
+      const k=1/(1-u.dodge)*(u.cloak?1.1:1)/u.guard;
+      o.hull+=u.hp*stand[u.row]*k;o.shield+=u.shield*k*(.85+8*(u.regen??0));o.mend+=(u.mend+gain(u,'repair'))*k;
       if(u.out.some(l=>l.kind==='medic'))o.weld+=u.weld/u.per*(1+gain(u,'cover')/100);
     }
     return o;
@@ -141,11 +161,13 @@ export function strength(fleet,foe){
     const s=to.shield/(to.shield+to.hull),wings=to.wing.fighters+to.wing.bombers;let n=0;
     // What is left of a wing under their flak and their fighters.
     const lives=kind=>{const hp=o.wing[kind];return hp/(hp+downed*(to.flak+to.hunters*(kind==='bombers'?hunt:1))||1);};
+    // Guns that are slowed by ion, and the big ships that a siege is for.
+    const hits=to.units.reduce((n,u)=>n+(u.slows?u.arms.filter(w=>w.kind==='ion'||w.kind==='arc').reduce((n,w)=>n+u.slows*thaw*u.quick/w.every,0):0),0),slowed=1-Math.min(most,hits/4);
     for(const u of o.units)for(const w of u.arms){
-      const k=1+gain(u,u.wing?'hangar':'cover')/100,sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg*(1-to.units[0].dodge):w.dmg*k*sly*u.quick/w.every;
+      const k=(1+(w.siege??0)*.5)*(1+gain(u,u.wing?'hangar':'cover')/100),sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg*(1-to.units[0].dodge):w.dmg*k*sly*u.quick/w.every;
       n+=each*(u.wing?(u.kind==='bombers'?1.6*(1+u.bust*22):w.module?1.3:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(w.kind==='gun'&&o.ion?3:melt[w.kind]??0)*s));
     }
-    return n;
+    return n*slowed;
   };
   const them=look(foe);
   const sum=f=>{
@@ -163,6 +185,7 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 
 export function fight(a,b,{log=false,rng=Math.random}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
+  const laws=[a.doctrines,b.doctrines];
   const events=[],marks=[],queue=[],score=[{},{}],team=[{},{}];
   if(log)for(const u of units)u.dealt=u.mended=0;
   const helped=(u,kind,n)=>{const o=team[u.side];o[kind]=(o[kind]??0)+n;};
@@ -224,7 +247,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     if(!to||!alive(to))return .5;
     if(u.hid)reveal(u);
-    launch(kind,to,w.dmg*(1+boost)*(w.kind!=='gravity'&&t<=u.ambush?1+u.cloak:1)*(w.kind==='bolt'&&to.kind==='bombers'?hunt:1));
+    launch(kind,to,w.dmg*(1+boost)*(w.kind!=='gravity'&&t<=u.ambush?1+u.cloak:1)*(w.kind==='bolt'&&to.kind==='bombers'?hunt:1)*(w.siege&&to.rank>=3?1+w.siege:1));
     return w.every/u.quick*range(.88,1.12);
 
     function guns(){
@@ -293,7 +316,9 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(to.decoys>0){to.decoys--;hit.event.decoy=true;note(to,{miss:true,decoy:true});return;}
     // Late in the battle everything hits harder, so that it ends.
     // A black hole takes a share of what is left, so it never kills alone.
-    let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06);
+    let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06)*to.guard;
+    // Ion in the wiring: it fires slower for a while, and more with every hit.
+    if(hit.by.slows&&(kind==='ion'||kind==='arc')){to.chill=Math.min(most,(t<to.chilled?to.chill:0)+hit.by.slows);to.chilled=t+thaw;}
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'){
       const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k),all=cap(to);
@@ -349,7 +374,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       if(u.weld)nurse(u);
       for(const w of u.arms)if(t>=w.next-1e-6&&!(u.hid&&holds(u,w))){
         rng.turn?.(w.id,w.shots+1);
-        const wait=shoot(u,w);
+        let wait=shoot(u,w);
+        if(wait!==.5){if(t<u.chilled)wait/=1-u.chill;if(has(laws[u.side],'strike'))wait/=t<15?1.4:.9;}
         // With nothing in sight to aim at it gives up hiding, or two cloaked
         // fleets would wait for each other for ever.
         if(u.hid&&wait===.5&&t-u.hid.from>4)reveal(u);
@@ -358,6 +384,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     if(t>=mend+1-1e-6){
       mend++;
+      for(const u of units)if(u.regen&&alive(u)&&u.shield>0)u.shield=Math.min(cap(u),u.shield+u.regen*cap(u));
       for(const u of units)if(alive(u)&&u.hp<u.max){
         const lent=gain(u,'repair'),n=Math.min(u.mend+lent,u.max-u.hp);
         if(!n)continue;

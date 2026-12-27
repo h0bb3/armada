@@ -1,4 +1,4 @@
-import {goesOn,cards,finders,amount,fill,shipStats,done,upgradeCost,refit,refits} from './cards.js';
+import {goesOn,cards,finders,amount,fill,shipStats,done,refit,refits} from './cards.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
@@ -14,6 +14,8 @@ import * as stops from './stops.js';
 import * as shop from './workshop.js';
 import * as guide from './codex.js';
 import * as pack from './pack.js';
+import * as builds from './builds.js';
+import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,gunsBy} from './combos.js';
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 
@@ -94,7 +96,7 @@ root.innerHTML=`
 <div id="toast" role="status"></div>
 <canvas id="space" hidden></canvas>
 <div id="hud" hidden>
-  <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div>
+  <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em><div class="laws"></div></div>
     <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
   <div id="tags"></div><div id="news"></div>
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
@@ -123,11 +125,13 @@ function hullOf(kind,level,mods,hull=1){
   const plate=mods.filter(m=>m.kind==='armour').reduce((n,m)=>n+amount('armour',m.level),0);
   return Math.round(shipStats(kind,level).hp*(1+plate/100)*hull);
 }
+// What a ship of mine is worth under the doctrines.
+const mine=(kind,level)=>{const s=shipStats(kind,level);return {...s,hp:Math.round(s.hp*hullBy(g.doctrines,kind)),dps:Math.round(s.dps*gunsBy(g.doctrines,kind))};};
 const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('shield',m.level),0);
 const numbers=(hp,shield)=>`<span class="hp">${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,id=0}={}){
   const c=cards[kind];
-  return `${vessel(kind,{side,family,light,id,big,level,cls:`k${c.rank??0}`})}${numbers(hullOf(kind,level,mods,hull),shieldOf(mods))}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,id,big,level,cls:`k${c.rank??0}`})}${numbers(hullOf(kind,level,mods,side?hull:hull*hullBy(g.doctrines,kind)),shieldOf(mods))}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -178,15 +182,15 @@ function drawOwn(){
 const place=u=>(u.wing?'wings':u.row)+u.n;
 const nameOf=u=>cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
-const linkIcon={shield:'shield',medic:'wrench',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
+const linkIcon={shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
 // Everything of one kind that a ship gets.
 const total=(u,kind)=>u.in.filter(l=>l.kind===kind).reduce((n,l)=>n+l.n,0);
 const linkGain=l=>l.kind==='cover'?`+${l.n}% ${l.to?.weld?'mending':'damage'}`:l.kind==='medic'?`mends ${l.n}/s`:l.kind==='hangar'?`+${l.n}% damage`:l.kind==='shield'?`+${l.n} shield`:`+${l.n} hull/s`;
 // The shield a ship borrows shows in its numbers.
 function lend(b,u){
-  const n=u.shield-u.own,el=b.querySelector('.hp');
-  if(n)el.innerHTML=`${u.max}<b>+${u.shield}</b>`;
+  const el=b.querySelector('.hp');
+  if(el)el.innerHTML=`${u.max}${u.shield?`<b>+${u.shield}</b>`:''}`;
 }
 const linksOf=units=>units.flatMap(u=>u.in);
 // Ships by name. Two of a kind are said to be two.
@@ -240,6 +244,7 @@ function offer(what,row,i){
   if(!u)return out;
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
   for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n}`:`helps ${n}`]);}
+  if(what.card){const was=R.fielded(g),now=R.fielded(supposed(what,row,i));for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k]))out.unshift(['combo',combos[k].name]);}
   const covers=u.out.filter(l=>l.kind==='cover');
   if(covers.length)out.push(['cover',`covers ${covers.length}`]);
   if(!out.length&&row==='front')out.push(['','Takes hits']);
@@ -247,7 +252,7 @@ function offer(what,row,i){
   return out.slice(0,3);
 }
 // What the last change did, in a sentence.
-let reason='',before=new Set(),glowing;
+let reason='',before=new Set(),glowing,stood={};
 function sentence(list){
   if(!list.length)return '';
   const kind=['medic','shield','repair','hangar','cover'].find(k=>list.some(l=>l.kind===k)),of=list.filter(l=>l.kind===kind);
@@ -264,12 +269,13 @@ function newLinks(row,i){
   before=new Set(list.map(linkKey));
   clearTimeout(glowing);previewing=false;
   reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
+  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0));stood=n;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
   if(u?.wing)aim(u.kind);
   drawLinks(own,units,new Set(fresh.map(linkKey)));
   glow();
 }
 // It waits while something lies over it.
-function glow(){clearTimeout(glowing);glowing=setTimeout(()=>{if(docked)return glow();$('#why').replaceChildren();if(!chosen&&!previewing){reason='';mark();if($('#sheet').hidden)plainLinks();}},3600);}
+function glow(){clearTimeout(glowing);glowing=setTimeout(()=>{if(docked)return glow();drawRest();if(!chosen&&!previewing){reason='';mark();if($('#sheet').hidden)plainLinks();}},3600);}
 // ---- what beats what ------------------------------------------------------
 // The enemies this card is good against, and those that are good against it.
 function aim(kind){
@@ -317,7 +323,7 @@ function pick(at){
   if(sameSeat(at,picked))return openDetails(at);
   if(swapped.size){swapped.clear();frees();}
   closeSheet();if(chosen){chosen=null;change();}
-  clearTimeout(glowing);$('#why').replaceChildren();reason='';previewing=false;
+  clearTimeout(glowing);drawRest();reason='';previewing=false;
   picked=at;aim();showPick();mark();coach();
 }
 function unpick(){if(!picked)return;picked=null;showPick();mark();}
@@ -355,12 +361,18 @@ function drawWhy(){
   // Another fleet or another enemy is no change to this one.
   forces={of:[g.battle,g.map?.aim?.to].join(),raw:[a.fire,a.guard],now:rows.map(r=>Math.round(r[2]/r[4])*r[4]),them:rows.map(r=>Math.round(r[3]/r[4])*r[4])};
   const show=(v,i)=>i===2?`+${v}%`:v,same=old?.of===forces.of;
-  $('#line').setAttribute('aria-label','What decides the battle. '+rows.map(([name],i)=>`${name} ${show(forces.now[i],i)} against ${show(forces.them[i],i)}`).join(', '));
-  el.innerHTML=!same?'':rows.map(([name,pic],i)=>{
+  $('#line').setAttribute('aria-label','What decides the battle. '+rows.map(([name],i)=>`${name} ${show(forces.now[i],i)} against ${show(forces.them[i],i)}`).join(', ')+builds.spoken(g));
+  const said=!same?'':rows.map(([name,pic],i)=>{
     const d=forces.now[i]-old.now[i];
+    // One more ship makes the share that comes from synergy smaller, and nothing worse.
+    if(i===2&&d<0&&forces.now[0]>=old.now[0]&&forces.now[1]>=old.now[1])return '';
     return d?`<span>${icon(pic)}${name}<em class="${d>0?'plus':'minus'}">${d>0?'+':'−'}${Math.abs(d)}${i===2?'%':''}</em></span>`:'';
   }).join('');
+  if(said){el.innerHTML=said;glow();}else drawRest();
 }
+// While nothing has changed: the doctrines, and what the cards on the board are
+// on their way to. A tap opens what it means (openWhy).
+function drawRest(){$('#why').innerHTML=builds.strip(g);}
 // The numbers say how much. What hits hardest, and where, is the rest of it.
 function danger(){
   const guns=muster(R.enemy(g),1).flatMap(u=>u.arms.filter(w=>w.kind!=='gravity').map(w=>({u,w,n:Math.round(w.dmg*(1+(total(u,'cover')+total(u,'hangar'))/100)*(1+u.cloak))}))).sort((a,b)=>b.n-a.n)[0];
@@ -384,8 +396,8 @@ function openWhy(){
   const row=(name,x,y,text)=>`<div class="force"><b>${name}</b><span class="you">${x}</span><span class="them">${y}</span><small>${text}</small></div>`;
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
     <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
-    ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from ships that help each other')}
-    <div class="risk">${risk()}</div>${danger()}<div class="rivals">${rivals()}</div><h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+    ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from cards that help each other')}
+    <div class="risk">${risk()}</div>${danger()}<div class="rivals">${rivals()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
 }
 // What stands against what in this very battle.
@@ -434,8 +446,16 @@ function openPack(y=0,from=$('#pack')){
   el.className='pack';el.innerHTML=pack.overview(g,deckFace);
   const pages=el.querySelector('.pages');
   el.querySelector('.x').onclick=()=>uncover(from);
+  {const b=el.querySelector('.builds');if(b)b.onclick=e=>{if(e.detail)once(e,650,true);const y=pages.scrollTop;openCombos(from,()=>openPack(y,from));};}
   for(const b of el.querySelectorAll('.tiles .card'))b.onclick=e=>{if(e.detail)once(e,650,true);const y=pages.scrollTop;openShip('deck',+b.dataset.id,()=>openPack(y,from));};
   cover(from);pages.scrollTop=y;
+}
+// Every synergy and what it takes, and the doctrines that hold.
+function openCombos(from,back){
+  const el=$('#sheet');closeSheet();unpick();if(chosen){chosen=null;change();}
+  el.className='pack combos';el.innerHTML=builds.sheet(g);
+  el.querySelector('.x').onclick=()=>back?back():uncover(from?.isConnected?from:$('#build .builds')??$('#menu'));
+  cover(from);
 }
 $('#pack').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,650,true);openPack();};
 // ---- other ships for the hand ----------------------------------------------
@@ -517,10 +537,10 @@ function cardPicture(kind,level,id=0){
   return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level})}</span>`;
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false}={}){
-  const c=cards[kind],s=c.type==='module'?null:shipStats(kind,level),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
+  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
   return `${cardPicture(kind,level,id)}
-    ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less?'less':''}">${star}${Math.max(0,c.cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
-    ${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
+    ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
+    ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)])}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
     ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${s.hp} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?'Comes with':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
@@ -755,7 +775,7 @@ function count(el,from,to,unit=''){
   (function f(now){if(el._run!==id)return;const x=Math.min(1,Math.max(0,(now-t0)/420));el.textContent=Math.round(from+(to-from)*x)+unit;if(x<1)requestAnimationFrame(f);})(t0);
 }
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
-function draw(){picked=null;showPick();drawTop();reason='';drawHand();drawWhy();drawFoes();drawOwn();before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));drawOdds();requestAnimationFrame(coach);}
+function draw(){picked=null;showPick();drawTop();reason='';drawHand();drawWhy();drawFoes();drawOwn();before=new Set(linksOf(muster(R.fleet(g),0)).map(linkKey));stood=R.fielded(g);drawOdds();requestAnimationFrame(coach);}
 function change(row,i){picked=null;showPick();hush();save();drawTop();reason='';drawOwn();newLinks(row,i);drawHand();mark();drawWhy();drawOdds();calm=performance.now()+2600;clearTimeout(later);later=setTimeout(()=>{if(!busy)coach();},2700);requestAnimationFrame(coach);}
 function toast(text){const t=$('#toast');t.textContent=text;t.classList.remove('on');void t.offsetWidth;t.classList.add('on');$('#coach').hidden=true;clearTimeout(t._later);t._later=setTimeout(()=>{hush();if(!busy)coach();},2600);}
 // What was said about the last tap is over with the next one.
@@ -770,8 +790,8 @@ function refuse(el,text){if(el){el.classList.remove('shake');void el.offsetWidth
 
 // What the card you hold can do. The places say what they would add.
 function about(c){
-    const s=shipStats(c.kind,c.level);
-  return `${hullOf(c.kind,c.level,modsOf(c))} hull, ${s.mend||s.dps} ${s.mend?'mending':'damage'}/s`;
+    const s=mine(c.kind,c.level);
+  return `${hullOf(c.kind,c.level,modsOf(c),hullBy(g.doctrines,c.kind))} hull, ${s.mend||s.dps} ${s.mend?'mending':'damage'}/s`;
 }
 // Which places can take what is picked up.
 function mark(){
@@ -920,6 +940,7 @@ function drawBuild(){
     const now=$(`#build .raise[data-id="${id}"]`);(now.disabled?tileOf(id):now).focus({preventScroll:true});pop(tileOf(id));pop($('#build .purse'));
     if(refitted(c.kind,t.level))toast(`${cards[c.kind].name} refitted: new plating and lights.`);
   });
+  on('.builds',(b,e)=>{if(e.detail)once(e,650,true);openCombos($('#build .builds'));});
   on('[data-view]',b=>{if(b.dataset.view===(g.view??'cards'))return;g.view=b.dataset.view;sound('place');save();drawBuild();$(`#build [data-view=${g.view}]`).focus({preventScroll:true});});
   if(R.open(g))for(const t of el.querySelectorAll('.tile'))arrange(t);
   on('.star',(b,e,it)=>{const p=R.starPrice(g);if(!R.buyStar(g))return short(b,p);wary(it);sound('power');rebuilt();pop($('#build .most'));toast(`You command ${R.command(g)} now.`);$('#build .star.star')?.focus({preventScroll:true});});
@@ -1465,7 +1486,7 @@ function dock(looks,show,ready=()=>{}){
 function renew(){stage3d=loading=null;const c=$('#space'),n=c.cloneNode();n.className='';n.hidden=true;c.replaceWith(n);}
 const openDetails=at=>at.side?inspectFoe(at):openShip(at.row,at.i);
 const upButton=(kind,level)=>done(kind,level)?'<button class="up" disabled>Max</button>':
-  `<button class="up ${g.scrap>=upgradeCost(kind,level)?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${upgradeCost(kind,level)}</b></button>`;
+  `<button class="up ${g.scrap>=R.price(g,{kind,level})?'':'poor'}">${icon('up')}<span>Upgrade</span><b>${scrap}${R.price(g,{kind,level})}</b></button>`;
 // What the next level would give.
 const better=m=>amount(m.kind,m.level+1)>amount(m.kind,m.level)&&m.kind!=='flak'?` <i>${amount(m.kind,m.level)} → ${amount(m.kind,m.level+1)}</i>`:'';
 // A card in the hand opens the same way, as row 'hand' with its number.
@@ -1483,7 +1504,7 @@ function alone(id){
 function openShip(row,i,back){
   const edit=page()===0&&R.open(g);
   const card=row==='hand'||row==='deck',seat=card?R.seatFor(g,i):seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind];
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=shipStats(kind,level),next=edit&&shipStats(kind,level+1),hull=row==='flag'?R.grown(g).hull:1;
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),hull=(row==='flag'?R.grown(g).hull:1)*hullBy(g.doctrines,kind);
   const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
   const move=row==='hand'?'<button class="move">Place</button>':card||row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`;
   details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
@@ -1535,7 +1556,7 @@ function openModule(card,{foe=false,back,reference=false}={}){
   el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
     ${crown(kind,foe?1:level,foe?'Enemy module':'Module',mine,reference)}
-    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}<p class="goes">${icon(wingOnly(kind)?'craft':'fly')}${goesOn(kind)}</p>
+    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}<p class="goes">${icon(wingOnly(kind)?'craft':'fly')}${goesOn(kind)}</p>${foe?'':builds.lines(g,[kind]).join('')}
     ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}${mine?`<div class="acts">${upButton(kind,level)}${idle?`<button class="melt">Scrap it ${scrap}+${R.partsOf(card)}</button>`:''}</div>`:''}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   if(mine){
@@ -1600,6 +1621,7 @@ function askRetire(c,back){
 const purse=()=>$('#sheet .purse')??$('#build .purse')??$('#purse');
 // What it gets from the others, and what it gives them.
 function boosts(list,u){
+  for(const line of builds.lines(g,[u.kind,...(u.spec.modules??[]).map(m=>m.kind)]))list.before(make(line));
   const add=(kind,text,gain)=>list.before(make(`<p class="boost ${kind}">${icon(linkIcon[kind])}<span>${text}</span><em>${gain}</em></p>`));
   for(const kind of kinds){
     const got=u.in.filter(l=>l.kind===kind),given=u.out.filter(l=>l.kind===kind),names=(l,k)=>listed(l.map(x=>x[k]));
@@ -1614,7 +1636,7 @@ function boosts(list,u){
 function raise(button,c,back){
   const kind=c.kind??'flagship';
   if(done(kind,c.level))return;
-  const cost=upgradeCost(kind,c.level);
+  const cost=R.price(g,{kind,level:c.level});
   if(g.scrap<cost){pop(purse());return refuse(button,`You need ${cost-g.scrap} more scrap. Every battle pays some.`);}
   wary();stale=true;g.scrap-=cost;c.level++;g.seen.upgrade=true;sound('power');save();back();
   pop($('#sheet h2'));
@@ -1697,6 +1719,7 @@ function openMenu(){
     ${rankLine(g.xp)}
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
+    <button class="line combine">${icon('link')}<span><b>Synergies</b></span><em>${g.doctrines.length?`${g.doctrines.length} doctrine${g.doctrines.length>1?'s':''}`:'What goes together'}</em></button>
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
@@ -1708,6 +1731,7 @@ function openMenu(){
   const from=()=>$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
   el.querySelector('.guide').onclick=openCodex;
   el.querySelector('.log').onclick=openRecords;
+  el.querySelector('.combine').onclick=()=>openCombos(from(),openMenu);
   if(installer)el.querySelector('.get').onclick=install;
   el.querySelector('.again').onclick=askAgain;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
@@ -1838,7 +1862,7 @@ async function attack(tap){
 }
 let live=null,speed=1;
 function show(w,record,e){
-  const hud=$('#hud');hud.hidden=hud.inert=false;hud.style.setProperty('--foe',e.light);
+  const hud=$('#hud');$('#hud .laws').innerHTML=builds.badges(g);hud.hidden=hud.inert=false;hud.style.setProperty('--foe',e.light);
   hud.querySelector('.foe span').textContent=e.name;
   const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
   live={w,record,e,at:0,t:0,replay:false,done:false,skipped:false,tags:new Map(),pops:0};
@@ -2166,10 +2190,11 @@ function shipReport(record,firstShot=0){
   }
 }
 // Who did not come home, and who only just did.
-function homecoming({gone,saved}){
+function homecoming({gone,saved,all=[]}){
   const most=5,pic=c=>`<span>${vessel(c.kind,{id:c.id,level:c.level,hurt:.6})}<b>${cards[c.kind].name}</b></span>`;
   return (gone.length?`<div class="home"><small>Fell in battle</small><div>${gone.slice(0,most).map(pic).join('')}${gone.length>most?`<span class="more">+${gone.length-most}</span>`:''}</div></div>`:'')+
-    (saved?`<p class="eased">${icon('wrench')}Your repair ship saved the ${cards[saved.kind].name.toLowerCase()}.</p>`:'');
+    (saved?`<p class="eased">${icon('wrench')}Your repair ship saved the ${cards[saved.kind].name.toLowerCase()}.</p>`:'')+
+    (all.length?`<p class="eased">${icon('wrench')}Your salvage crews rebuilt ${all.length===1?`the ${cards[all[0].kind].name.toLowerCase()}`:`${all.length} ships`}.</p>`:'');
 }
 // The outcome counts from the moment it shows, also if the page is closed while
 // the flagship is still coming apart.
@@ -2367,11 +2392,26 @@ function losses(){
   const every=el.querySelector('.all');
   if(every)every.onclick=e=>{if(e.detail)once(e,650,true);const l=R.down(g),sum=l.reduce((n,c)=>n+R.rebuildPrice(g,c),0);if(sum>g.scrap)return refuse(every,`You need ${sum-g.scrap} more scrap. Let one go first.`);for(const c of l)R.rebuild(g,c);sound('power');save();onto();};
 }
+// Another rule for the rest of the game, or none.
+function creed(){
+  const el=$('#result'),list=g.gifts.doctrines;busy=true;el.className='gifts creed';$('#yard').inert=true;
+  el.innerHTML=`<div class="panel"><h1>Choose a doctrine</h1><p class="cmdline">It changes a rule for the rest of this game</p><div class="creeds">${list.map(k=>builds.creed(k,true)).join('')}</div><div class="other"><button class="pass"><span>None of them</span></button></div></div>`;
+  el.hidden=false;
+  const all=[...el.querySelectorAll('button')];for(const b of all)b.disabled=true;setTimeout(()=>{for(const b of all)b.disabled=false;},450);
+  const go=async(b,k,e)=>{
+    if(el.querySelector('.taken'))return;if(e.detail)once(e,700,true);
+    b.classList.add('taken');sound(k?'power':'fit');if(k)R.adopt(g,k);else delete g.gifts.doctrines;save();
+    await wait(still?80:430);onto();
+  };
+  for(const b of el.querySelectorAll('.creeds button'))b.onclick=e=>go(b,b.dataset.k,e);
+  const none=el.querySelector('.pass');none.onclick=e=>go(none,null,e);
+}
 async function gifts(turned=false){
+  if(g.gifts.doctrines)return creed();
   const el=$('#result'),{picks,level}=g.gifts;R.suited(g);for(const k of R.firsts)if(picks[0].includes(k))g.seen[k]=true;save();
-  const list=picks[0],ships=typeof list[0]==='object',then=picks.length>1,sooner=R.moduleIn(g);busy=true;
+  const list=picks[0],ships=typeof list[0]==='object',then=picks.length>1,more=then&&typeof picks[1][0]==='object',sooner=R.moduleIn(g);busy=true;
   el.className='gifts';$('#yard').inert=true;
-  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">It comes in your next hand</p><p class="later">${then?'After this you pick a module':`Next module pick: after an elite, the boss or ${sooner===1?'your next win':`${sooner} more wins`}`}</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}${pack.census(g)}<div class="other">${ships?`<button class="pass"><span>Take none<b>${scrap}+${R.passPay(g)}</b></span><small>${then?'Only the module pick':'No ship, no modules'}</small></button>`:''}${ships&&g.battle>2?`<button class="redraw ${R.redrawPrice(g)>g.scrap?'poor':''}">${icon('dice')}Other cards<b>${scrap}${R.redrawPrice(g)}</b><em>of ${g.scrap}</em></button>`:''}</div>${ahead()}</div>`;
+  el.innerHTML=`<div class="panel"><h1>Pick a ${ships?'ship':'module'}</h1><div class="three"></div>${ships?`<p class="cmdline">It comes in your next hand</p><p class="later">${then?`After this you pick ${more?'one more ship':'a module'}`:`Next module pick: after an elite, the boss or ${sooner===1?'your next win':`${sooner} more wins`}`}</p>`:g.seen.hold?'':'<p class="cmdline">Hold one to see it work</p>'}${pack.census(g)}<div class="other">${ships?`<button class="pass"><span>Take none<b>${scrap}+${R.passPay(g)}</b></span><small>${more?'Only the next picks':then?'Only the module pick':'No ship, no modules'}</small></button>`:''}${ships&&g.battle>2?`<button class="redraw ${R.redrawPrice(g)>g.scrap?'poor':''}">${icon('dice')}Other cards<b>${scrap}${R.redrawPrice(g)}</b><em>of ${g.scrap}</em></button>`:''}</div>${ahead()}</div>`;
   const next=()=>{picks.shift();if(!picks.length)g.gifts=null;save();};
   const pass=el.querySelector('.pass');
   if(pass){pass.disabled=true;setTimeout(()=>{pass.disabled=false;},450);pass.onclick=e=>{if(el.querySelector('.taken'))return;if(e.detail)once(e,650,true);R.pass(g);sound('power');next();onto();};}

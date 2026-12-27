@@ -1,0 +1,52 @@
+// What a deck can be built towards. No pictures here: the battle, the numbers
+// and the screens all read these two lists.
+//
+// A synergy counts the cards of its kind that are in the battle, ships and what
+// they carry, the flagship too. At each number in `at` it gives what stands in
+// `gives` at the same place. Only the player's fleet has them: the enemies are
+// weighed as they are (tools/foes.mjs).
+export const combos={
+  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers'],at:[3,5],gives:[.12,.28],
+    say:n=>`Wings have ${pc(n)} more hull and damage`,brief:n=>`wings +${pc(n)}`},
+  ion:{name:'Ion storm',icon:'ion',hue:'#7fd4ff',of:['ion','arc'],at:[2,3],gives:[.12,.22],
+    say:n=>`Each ion or arc hit slows a ship's guns by ${pc(n)}, up to ${pc(most)}`,brief:n=>`hits slow guns ${pc(n)}`},
+  wall:{name:'Shield wall',icon:'shield',hue:'#86a8ff',of:['shield'],at:[2,4],gives:[.08,.2],
+    say:n=>`Shields that hold recharge ${pc(n)} every second`,brief:n=>`shields +${pc(n)}/s`},
+  siege:{name:'Siege line',icon:'bomber',hue:'#ff9a5c',of:['bombers','torpedo','driver','busters'],at:[3,5],gives:[.3,.7],
+    say:n=>`Bombers, torpedoes and mass drivers hit battleships and flagships ${pc(n)} harder`,brief:n=>`+${pc(n)} on big ships`},
+  pack:{name:'Wolf pack',icon:'fly',hue:'#ffd76a',of:['destroyer','engines'],at:[3,5],gives:[.35,.75],
+    say:n=>`Destroyers fire ${pc(n)} faster`,brief:n=>`destroyers fire ${pc(n)} faster`},
+  crew:{name:'Engineers',icon:'wrench',hue:'#7fe3a1',of:['medic','repair','armour'],at:[3,5],gives:[.006,.014],
+    say:n=>`Every ship mends ${pc(n)} of its hull each second`,brief:n=>`hull +${pc(n)}/s`}
+};
+const pc=n=>`${Math.round(n*1000)/10}%`;
+// So much of its rate of fire a ship can lose to ion, and for how long after a hit.
+export const most=.5,thaw=5;
+export const names=Object.keys(combos);
+export const combosOf=kind=>names.filter(k=>combos[k].of.includes(kind));
+export const count=kinds=>{const n=Object.fromEntries(names.map(k=>[k,0]));for(const kind of kinds)for(const k of combosOf(kind))n[k]++;return n;};
+export const tier=(k,n)=>combos[k].at.filter(a=>n>=a).length;
+// The number to reach next, or the last one.
+export const goal=(k,n)=>combos[k].at.find(a=>n<a)??combos[k].at.at(-1);
+export const power=(k,n)=>tier(k,n)?combos[k].gives[tier(k,n)-1]:0;
+// Every card that is in the battle.
+export const aboard=fleet=>[fleet.flag,...fleet.front,...fleet.back,...fleet.wings].filter(Boolean).flatMap(s=>[s.kind,...(s.modules??[]).map(m=>m.kind)]);
+
+// A doctrine changes a rule for the rest of the game, for better and worse. One
+// of three is chosen after the first elite and after every boss.
+export const doctrines={
+  wings:{name:'Carrier command',icon:'craft',good:'Wings cost no command',bad:'Wings have 30% less hull'},
+  ranks:{name:'Close ranks',icon:'cover',good:'Your front row takes 20% less damage',bad:'Your back row deals 20% less'},
+  hunters:{name:'Head hunters',icon:'elite',good:'Elites give two ship picks',bad:'Every third battle is an elite'},
+  guns:{name:'All power to guns',icon:'hit',good:'All your weapons deal 20% more damage',bad:'Your ships have 15% less hull'},
+  strike:{name:'First strike',icon:'loader',good:'Your fleet fires 40% faster for the first 15\u00a0s',bad:'It fires 10% slower after that'},
+  yards:{name:'Salvage crews',icon:'wrench',good:'Ships that fall are rebuilt for free',bad:'Upgrades cost 15% more'},
+  full:{name:'All hands',icon:'loadouts',good:'Two more ships in every hand',bad:'No Redraw'},
+  light:{name:'Light fleet',icon:'fly',good:'Destroyers have 30% more hull and damage',bad:'Battleships cost 1 more command'}
+};
+export const has=(list,k)=>!!list?.includes(k);
+// What the doctrines make of a ship's hull and its guns.
+export const hullBy=(list,kind)=>(has(list,'wings')&&(kind==='fighters'||kind==='bombers')?.7:1)*(has(list,'light')&&kind==='destroyer'?1.3:1)*(has(list,'guns')?.85:1);
+export const gunsBy=(list,kind)=>(has(list,'guns')?1.2:1)*(has(list,'light')&&kind==='destroyer'?1.3:1);
+export const dearer=(list,kind)=>kind==='battleship'&&has(list,'light')?1:0;
+export const freed=(list,kind)=>has(list,'wings')&&(kind==='fighters'||kind==='bombers');

@@ -1,6 +1,7 @@
 import {cards} from './cards.js';
 import {icon,scrap} from './icons.js';
 import {vessel} from './vessels.js';
+import {chips} from './builds.js';
 import * as R from './rules.js';
 
 // The deck on the screen: all of it, and the ships that
@@ -17,7 +18,7 @@ export function overview(g,face){
   const own=R.lies(g),out=new Set(R.all(g).map(s=>s.id)),at=ids=>ids.map(id=>R.card(g,id)).filter(c=>!c.lent).sort((a,b)=>own(a.id)-own(b.id)||best(a,b));
   const part=(title,note,list)=>list.length?`${title?`<h3>${title}<b>${list.length}</b></h3>`:''}${note?`<p>${note}</p>`:''}<div class="tiles">${list.map(c=>tile(g,c,face,!g.gifts&&out.has(c.id))).join('')}</div>`:'';
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="deck-title"><div class="top"><h2 id="deck-title">Your deck</h2><span>${R.deck(g).length} ships</span>${close}</div>
-    <div class="pages">${legend()}${g.gifts?part('','',at(R.deck(g).map(c=>c.id))):part('In your hand','',at(g.hand))+part('Not in this hand','All of them are shuffled again after the battle.',at([...g.pile,...g.rest]))}</div></div>`;
+    <div class="pages">${chips(g)}${legend()}${g.gifts?part('','',at(R.deck(g).map(c=>c.id))):part('In your hand','',at(g.hand))+part('Not in this hand','All of them are shuffled again after the battle.',at([...g.pile,...g.rest]))}</div></div>`;
 }
 // How many there are of each, while a new one is picked.
 export function census(g){

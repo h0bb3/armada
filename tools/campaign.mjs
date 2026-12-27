@@ -6,13 +6,16 @@
 // places, sends a poor hand back, passes on weak ships and takes what the chances
 // say. fat never says no to a ship, thin pays to keep the deck small, flag puts
 // every bit of scrap into the flagship, nopin never pins. Several threads play
-// at the same time. RULES='{"rebuild":false}' plays without rebuilding.
+// at the same time. PREFER=ion takes what belongs to that synergy (combos.js)
+// when it can, DOCTRINE=wings begins with that doctrine and takes no other
+// (none: never one). RULES='{"rebuild":false}' plays without rebuilding.
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {fight,odds} from '../src/fleet/combat.js';
 import {cards,climb,foes,levelOf,enemyFleet,mercy} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
 import * as W from '../src/fleet/way.js';
+import {combosOf} from '../src/fleet/combos.js';
 import {fame,legs,sectorOf} from '../src/fleet/career.js';
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:NaN;
@@ -25,6 +28,8 @@ if(isMainThread){
     console.log('climb',JSON.stringify(avg('climb').map(x=>Math.round(x*100)/100)));console.log('elite',JSON.stringify(avg('elite').map(x=>Math.round(x*100)/100)));process.exit();
   }
   const all=got.flat(),pc=l=>`${(100*mean(l)).toFixed(0).padStart(3)}%`;
+  // Every battle that was won, of all the games. It tells two ways to play apart sooner than how many cleared a sector.
+  {const w=[];for(const x of all){if(!x.i)w.push(0);w[w.length-1]+=x.fights-x.lost;}const m=mean(w),d=Math.sqrt(mean(w.map(x=>(x-m)**2))/w.length);console.log(`wins a game ${m.toFixed(2)} ±${d.toFixed(2)}`);}
   for(let i=0;i<last;i++){
     const at=all.filter(x=>x.i===i);if(!at.length)break;
     const of=k=>at.flatMap(x=>x.first[k]??[]),m=k=>mean(at.map(x=>x[k])).toFixed(1);
@@ -33,7 +38,7 @@ if(isMainThread){
     console.log(`    played ${(sum('played')/sum('fights')).toFixed(1)}  fallen a win ${(sum('fellWon')/won).toFixed(2)} a loss ${(sum('fellLost')/Math.max(1,sum('lost'))).toFixed(2)}  rebuilt ${m('rebuilt')} passed ${m('passed')} retired ${m('retired')} reserves ${m('lent')}  deck ${m('deck')} (thinnest ${Math.min(...at.map(x=>x.thin))}, mean ${m('thin')})  level ${m('level')} flag ${m('flag')} modules ${m('mods')}  scrap ${m('scrap')} income ${m('income')} command ${m('command')} might ${m('might')}`);
   }
 }else{
-  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),__=rules.mercy&&(mercy.of=rules.mercy),smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
+  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),__=rules.mercy&&(mercy.of=rules.mercy),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=o=>[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
   const spots={front:[1,2,0,3],back:[1,0,2],wings:[0,1]};
   // The cards of the hand in some order, on places nobody thought about.
   const fill=(g,wild)=>{
@@ -88,9 +93,11 @@ if(isMainThread){
     R.salvaged(g);
     if(won&&!f.plain){
       g.wins=(g.wins??-1)+1;const w=g.gifts=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of R.firsts)if(w.picks[1]?.includes(k))g.seen[k]=true;
-      const o=smart?[...w.picks[0]].sort((a,b)=>worthOf(g,{...b,modules:b.mods})-worthOf(g,{...a,modules:a.mods}))[0]:pick(w.picks[0]);
-      if(wants(g,o))R.give(g,o.kind,o.level,o.mods);else{R.pass(g);log.passed++;}
-      if(w.picks[1])R.give(g,pick(w.picks[1]),w.level);
+      if(w.doctrines&&!doctrine)R.adopt(g,pick(w.doctrines));
+      if(w.picks.length>2){const o=pick(w.picks.splice(0,1)[0]);R.give(g,o.kind,o.level,o.mods);}
+      const liked=prefer&&[...w.picks[0]].sort((a,b)=>suits(b)-suits(a))[0],o=liked&&suits(liked)?liked:smart?[...w.picks[0]].sort((a,b)=>worthOf(g,{...b,modules:b.mods})-worthOf(g,{...a,modules:a.mods}))[0]:pick(w.picks[0]);
+      if(liked&&suits(liked)||wants(g,o))R.give(g,o.kind,o.level,o.mods);else{R.pass(g);log.passed++;}
+      if(w.picks[1]){const l=prefer?w.picks[1].filter(suits):[];R.give(g,pick(l.length?l:w.picks[1]),w.level);}
       g.gifts=null;
     }
     M.fought(g,won);spend(g);R.deal(g);log.lent+=g.hand.filter(id=>R.card(g,id).lent).length;
@@ -161,7 +168,7 @@ if(isMainThread){
     }
     parentPort.postMessage({climb:[...climb],elite});
   }else{
-    for(let p=0;p<players;p++){const g=R.fresh();g.maps=tier;while(sectorOf(g.battle)<last&&sector(g));}
+    for(let p=0;p<players;p++){const g=R.fresh();g.maps=tier;if(doctrine&&doctrine!=='none')g.doctrines=[doctrine];while(sectorOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

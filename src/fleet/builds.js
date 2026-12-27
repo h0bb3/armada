@@ -1,0 +1,54 @@
+import {combos,doctrines,names,combosOf,tier,goal,power} from './combos.js';
+import {cards} from './cards.js';
+import {icon} from './icons.js';
+import * as R from './rules.js';
+
+// Synergies and doctrines on the screen. Only pictures here: combos.js says what
+// they do and rules.js counts the cards.
+// On the board it is about this battle ("2/3"), elsewhere about the whole deck,
+// where a number says how many of the cards there are.
+const chip=(k,n,text,on)=>`<span class="combo ${on?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}${text}</span>`;
+const sorted=n=>names.filter(k=>n[k]).sort((a,b)=>tier(b,n[b])-tier(a,n[a])||n[b]/goal(b,n[b])-n[a]/goal(a,n[a]));
+// One card alone is on its way to nothing yet.
+const begun=n=>sorted(n).filter(k=>n[k]>1);
+const law=(k,name=false)=>`<span class="law"><s>${icon(doctrines[k].icon)}</s>${name===true?doctrines[k].name:''}</span>`;
+const laws=g=>g.doctrines.length>3?`<span class="law"><s>${icon('book')}</s>${g.doctrines.length}</span>`:g.doctrines.map(k=>law(k)).join('');
+// Under the win chance.
+export const strip=g=>{const n=R.fielded(g);return laws(g)+begun(n).map(k=>chip(k,n[k],`${n[k]}/${goal(k,n[k])}`,tier(k,n[k]))).join('');};
+// In the battle there is only room for what holds.
+export const badges=g=>{const n=R.fielded(g);return g.doctrines.map(k=>law(k)).join('')+names.filter(k=>tier(k,n[k])).map(k=>chip(k,n[k],'',true)).join('');};
+export const spoken=g=>{const n=R.fielded(g);return [...begun(n).map(k=>`${combos[k].name} ${n[k]} of ${goal(k,n[k])}`),...g.doctrines.map(k=>`Doctrine ${doctrines[k].name}`)].map(t=>`. ${t}`).join('');};
+// Above the deck, and one tap from what it all means.
+export function chips(g){
+  if(!g.battle)return '';
+  const n=R.built(g),list=begun(n);if(!list.length&&!g.doctrines.length)return '';
+  const shown=g.doctrines.length?3:4;
+  return `<button class="builds" aria-label="Synergies in your deck: ${list.map(k=>`${combos[k].name}, ${n[k]} cards`).join('. ')||'none yet'}${g.doctrines.map(k=>`. Doctrine ${doctrines[k].name}`).join('')}. What they do"><span class="all">${g.doctrines.map(k=>law(k,g.doctrines.length<3)).join('')}${list.slice(0,shown).map(k=>chip(k,n[k],`${combos[k].name}<b>${n[k]}</b>`,n[k]>=combos[k].at[0])).join('')}${list.length>shown?`<span class="combo">+${list.length-shown}</span>`:''}</span>${icon('more')}</button>`;
+}
+// On a card: what it is a part of, once the deck has more of it.
+export function marks(g,kinds){
+  const n=R.built(g),l=names.filter(k=>n[k]>1&&kinds.some(x=>combosOf(x).includes(k)));
+  return l.length?`<span class="marks">${l.map(k=>chip(k,n[k],'',n[k]>=combos[k].at[0])).join('')}</span>`:'';
+}
+// On a card to choose: how many there would be in the deck.
+export function gains(g,kinds){
+  const n=R.built(g),l=names.map(k=>[k,kinds.filter(x=>combosOf(x).includes(k)).length]).filter(([,m])=>m);
+  return l.length?`<span class="gains">${l.map(([k,m])=>chip(k,n[k],`<em>${combos[k].name}</em><b>${n[k]}→${n[k]+m}</b>`,n[k]+m>=combos[k].at[0])).join('')}</span>`:'';
+}
+// What a ship and its modules are a part of, for the page about them.
+export const lines=(g,kinds)=>names.filter(k=>kinds.some(x=>combosOf(x).includes(k))).map(k=>{const n=R.built(g)[k];return `<p class="boost combo ${n>=combos[k].at[0]?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span>Part of <b>${combos[k].name}</b></span><em>${n} in your deck</em></p>`;});
+// In this battle.
+export function now(g){
+  const n=R.fielded(g),l=begun(n);
+  return `${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}${l.length?`<h3>Your synergies</h3>${l.map(k=>`<p class="boost combo ${tier(k,n[k])?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span><b>${combos[k].name}</b> ${n[k]}/${goal(k,n[k])}</span><em>${tier(k,n[k])?combos[k].brief(power(k,n[k])):`${goal(k,n[k])-n[k]} more`}</em></p>`).join('')}`:''}`;
+}
+export const creed=(k,pick=false)=>{const d=doctrines[k];return `<${pick?`button data-k="${k}"`:'div'} class="law-card"><s>${icon(d.icon)}</s><span><b>${d.name}</b><span class="good">${d.good}</span><span class="bad">${d.bad}</span></span></${pick?'button':'div'}>`;};
+export function sheet(g){
+  const deck=R.built(g),here=R.open(g)?null:R.fielded(g);
+  const one=k=>{const c=combos[k],n=deck[k];return `<section class="${n>=c.at[0]?'on':''}" style="--c:${c.hue}"><h3>${icon(c.icon)}${c.name}<b>${n} in your deck${here?`, ${here[k]} on the board`:''}</b></h3>
+    ${c.at.map((a,i)=>`<p class="${here&&tier(k,here[k])===i+1?'now':''}"><b>${a}</b><span>${c.say(c.gives[i])}</span></p>`).join('')}
+    <small>${c.of.map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}</i>`).join('')}</small></section>`;};
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="combos-title"><div class="top"><h2 id="combos-title">Synergies</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages" tabindex="0">${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}<p>Ships on the board and the modules they carry count together. What is on your flagship always counts.</p>
+    <div class="sets">${[...names].sort((a,b)=>deck[b]/combos[b].at[0]-deck[a]/combos[a].at[0]).map(one).join('')}</div></div></div>`;
+}

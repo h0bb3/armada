@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first combos deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -2042,6 +2042,63 @@ let game;Object.defineProperty(window,'fleetGame',{configurable:true,get:()=>gam
   Object.defineProperty(v,'state',{get:()=>d.get.call(v),set(g){dealt(g);d.set.call(v,g);}});game=v;}});})()"""
 
 
+def combos(width, height, b, errors):
+    """What a deck is built towards: a doctrine is chosen, the cards say what they add to, the board counts, and all of it is explained."""
+    small = min(width, height) < 700
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e)))
+    shot = lambda name: p.screenshot(path=f'review/fleet-combos-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R}})=>{js})(fleetGame)')
+    def tap(q): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(420)
+    def seen(q):
+        for _ in range(20):
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(100)
+        assert not out, (width, 'outside or covered', out)
+    cut = lambda q: p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)", q)
+    p.goto(URL); p.wait_for_function('window.fleetGame', timeout=60000)
+    p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:10,best:10,maps:1,xp:900,scrap:300,run:{fights:12,wins:11,kills:30}});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5,brain:1,cloak:1,decoys:1};
+      g.cards=[];g.hand=[];g.pile=[];g.rest=[];
+      for(const [k,m] of [['cruiser',['ion','shield']],['cruiser',['arc','armour']],['fighters',['seekers']],['bombers',['busters']],['destroyer',[]],['destroyer',[]],['medic',['repair']]])R.give(g,k,2,m);
+      g.flag.modules.push(R.give(g,'hangar',2).id);R.deal(g);g.spent=true;
+      g.gifts={level:2,at:9,kind:'boss',won:9,doctrines:['wings','hunters','strike'],picks:[[{kind:'cruiser',level:2,mods:['ion','shield']},{kind:'bombers',level:2,mods:['busters']},{kind:'medic',level:2,mods:[]}],['rail','ion','shield']]};
+      localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g));fleetGame.state=g}"""); p.reload()
+    # The doctrine comes first, says both sides, and is still offered after a reload.
+    p.wait_for_selector('.creeds button:not([disabled])'); p.wait_for_timeout(300); shot('doctrine'); seen('.creeds button,.creed .pass'); assert p.locator('.creeds .good').count() == p.locator('.creeds .bad').count() == 3
+    assert not cut('.creeds span')
+    tap('.creeds button[data-k=wings]'); p.wait_for_selector('#result .three .card.big'); assert game('g.doctrines.join()+!g.gifts.doctrines') == 'wingstrue'
+    # Every card says what it would add to, and by how much.
+    p.wait_for_timeout(700); shot('ship'); said = lambda i: p.locator('.gifts .three .card').nth(i).locator('.gains').inner_text().replace('\n', ' ')
+    assert '2→3' in said(0) and 'Ion storm' in said(0) and 'Shield wall' in said(0) and 'Carriers' in said(1) and 'Engineers' in said(2), [said(i) for i in range(3)]
+    assert not cut('.gains em,.gains .combo'), (width, cut('.gains em,.gains .combo')); assert p.locator('.gifts .three .card').nth(1).locator('.cost').inner_text().strip() == '0'
+    tap('.gifts .three .card'); p.wait_for_timeout(500); shot('module'); assert p.locator('.gifts .three .card').first.locator('.gains').count() == 0 and '3→4' in p.locator('.gifts .three .card').nth(1).inner_text()
+    p.wait_for_timeout(400); tap('.gifts .three .card >> nth=1')
+    # In the refit: the row above the modules, the marks on the cards, and the page behind it.
+    p.wait_for_selector('#build .builds'); p.wait_for_timeout(500); shot('refit'); row = p.locator('#build .builds'); assert 'Carrier command' in row.inner_text() and 'Ion storm' in row.inner_text(), row.inner_text()
+    assert p.locator('#build .tile .marks .combo.on').count() > 3; seen('#build .builds')
+    clash = p.evaluate("""()=>[...document.querySelectorAll('#build .tile .card')].flatMap(c=>{const m=c.querySelector('.marks')?.getBoundingClientRect();return m?[...c.querySelectorAll('.cost,.lv,.name,.new,.pinned,.aboard')].filter(e=>e.offsetWidth).filter(e=>{const r=e.getBoundingClientRect();return r.left<m.right-1&&r.right>m.left+1&&r.top<m.bottom-1&&r.bottom>m.top+1}).map(e=>e.className):[]})"""); assert not clash, (width, 'marks lie on', clash)
+    tap('#build .builds'); shot('sheet'); assert p.locator('#sheet.combos .sets section').count() == 6 and 'Wings have 30% less hull' in p.locator('#sheet').inner_text(); seen('#sheet .x')
+    assert p.evaluate("()=>{const e=document.querySelector('#sheet .pages');return e.scrollWidth<=e.clientWidth+1}"); tap('#sheet .x'); assert p.locator('#sheet').is_hidden() and p.evaluate("document.activeElement.matches('.builds')")
+    # On the board they count what is played, and the row says so when nothing has just changed.
+    game("(g.scrap=0,R.deal(g),localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g)))"); p.evaluate("()=>{const g=fleetGame.state;fleetGame.state=g;fleetGame.to('fight',1,.6)}"); p.wait_for_timeout(400)
+    game("(R.adopt(g,'full'),R.clearBoard(g))"); p.evaluate("""()=>{const {R,state:g}=fleetGame,of=(k,m)=>g.cards.find(c=>c.kind===k&&(!m||c.modules.some(id=>R.card(g,id).kind===m))).id;
+      g.hand=[of('cruiser','ion'),of('cruiser','arc'),of('fighters'),of('bombers'),of('medic'),of('destroyer')];g.pile=R.deck(g).map(c=>c.id).filter(id=>!g.hand.includes(id));g.rest=[];R.place(g,g.hand[0],'front',1);R.place(g,g.hand[2],'wings',0);fleetGame.state=g}"""); p.wait_for_timeout(4000)
+    strip = lambda: p.locator('#why').inner_text().split(); shot('board'); assert p.locator('#why .law').count() == 2 and '4/5' not in strip() and '3/5' in strip(), strip()
+    # The second ion card makes it a storm, and that is told.
+    tap(f"#hand [data-id='{game('g.hand[1]')}']"); place = p.locator('.own .seat.empty.can[data-seat=front]').first; offers = ' '.join(p.locator('.own .seat.can .offer').all_inner_texts()); assert 'Ion storm' in offers, offers
+    shot('offer'); (place.tap if small else place.click)(); p.wait_for_timeout(500); assert 'Ion storm' in p.locator('#title').inner_text(), p.locator('#title').inner_text()
+    shot('storm'); p.wait_for_timeout(3700); assert '2/3' in strip() and p.locator('#why .combo.on').count() == 2, strip(); shot('strip')
+    assert not cut('#why') and 'Ion storm 2 of 3' in p.locator('#line').get_attribute('aria-label')
+    tap('#line'); shot('why'); text = p.locator('#sheet').inner_text(); assert 'Your doctrines' in text and 'Ion storm' in text and 'hits slow guns' in text; tap('#sheet .x')
+    # From the menu as well, and back to it.
+    tap('#menu'); seen('#sheet .combine'); tap('#sheet .combine'); assert p.locator('#sheet.combos').count(); tap('#sheet .x'); assert p.locator('#sheet .combine').is_visible(); tap('#sheet .x')
+    # The ship that is looked at says what it is a part of.
+    p.evaluate("document.querySelector('.own .seat[data-seat=front][data-i=\"1\"]').click()"); p.wait_for_timeout(200); p.evaluate("document.querySelector('.own .seat[data-seat=front][data-i=\"1\"]').click()"); p.wait_for_timeout(500)
+    shot('part'); assert 'Part of Ion storm' in p.locator('#sheet').inner_text().replace('\n', ' '); tap('#sheet .x')
+    # In the battle only what holds is seen, under the bar of the flagship.
+    p.wait_for_function('window.fleetGame.theatre', timeout=60000); p.evaluate('fleetGame.attack()'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000)
+    p.wait_for_timeout(600); shot('battle'); assert p.locator('#hud .laws .law').count() == 2 and p.locator('#hud .laws .combo').count() == 2; cx.close()
+
+
 class Browser:
     """A browser whose pages know the deck."""
     def __init__(self, b): self.b = b
@@ -2059,7 +2116,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

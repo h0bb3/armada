@@ -63,11 +63,20 @@ export function makeMap(i,tier=0){
   m.at=home;
   return m;
 }
+// The doctrine Head hunters: every third battle that is left is an elite. Not the
+// one the fleet is on its way to.
+export function hunt(m){
+  let of=0;
+  m.cells.filter((c,i)=>c.kind==='fight'&&c.guard&&!c.own&&m.aim?.to!==i).forEach((c,k)=>{
+    if(k%3!==1)return;
+    c.kind='elite';const {place}=c.guard;c.guard={n:c.n,kind:'elite',of:of++%2,place};
+  });
+}
 // ---- the map of a game ----------------------------------------------------
 export function realm(g){
   const i=sectorOf(g.battle);
   if(g.map?.i!==i){
-    g.map=makeMap(i,g.maps??0);
+    g.map=makeMap(i,g.maps??0);if(R.holds(g,'hunters'))hunt(g.map);
     // The first battle of all needs no map.
     if(!g.battle)g.map.aim={to:g.map.cells.findIndex(c=>c.guard?.n===0)};
   }
