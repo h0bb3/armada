@@ -6,6 +6,7 @@ Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort
 - `npm test` kör bara spelets prov. Filmens prov följer med från `main` men hör inte till spelet.
 - Slagen är slumpade. Frön och reproducerbara slag är inget krav (Tobias 24 december 2026).
 - Texten i spelet är på engelska. Inga textväggar: en sak i taget, det som ska tryckas på lyser, och varje tryck syns direkt. Första slaget vinns alltid.
+- **Snabbväg för små Fleet-justeringar (m174, 2026-12-27):** När Tobias spelar aktivt och ber om små UI-justeringar (layout, text, markeringar, UI-detaljer) gör arbetaren ändring, snabbt prov på mobil (390×844) och dator, och publicerar direkt utan eget Codex/Opus-granskningsvarv. Större regel-, balans- eller beräkningsändringar (som vinstchansen) granskas som förut av en annan modellfamilj. Oberoende önskemål körs parallellt av två agenter i egna worktrees i stället för i en kö, och annat bakgrundsarbete hålls nere medan han spelar. (Skäl: Tobias tyckte mindre uppgraderingar tog för lång tid i kö.)
 
 ## Leken
 
