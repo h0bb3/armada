@@ -656,13 +656,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .hauling #build .tray{transition:background .15s}#build .tray.over{background:#1c3a68;box-shadow:inset 0 0 0 2px #fff}
 .ghost.haul b{position:absolute;left:-28px;top:-28px;width:56px;height:56px;border-radius:15px;display:grid;place-items:center;background:#0b1530f2;border:2px solid #8fb3e6;box-shadow:0 8px 20px #000b;font-size:30px}.ghost.haul .r2{border-color:#a689f5}.ghost.haul .r3{border-color:var(--gold);color:var(--gold)}.ghost.haul .i{position:static;font-size:30px;padding:0;width:auto;height:auto;border:0;background:none;border-radius:0}
 .hauling{cursor:grabbing}.hauling .gone{opacity:.25}
-#build .tile[data-id="0"] .vessel{object-fit:contain}.mod .nothing{display:block;margin-top:3px;font-style:normal;font-size:13px;color:#ffd27a}
+#build .tile[data-id="0"] .vessel{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#build .lying{align-content:start}#build .lying:has(p){display:flex;align-items:center}#build .lying p{width:auto}#build .lying:has(p){min-height:72px}.mod .nothing{display:block;margin-top:3px;font-style:normal;font-size:13px;color:#ffd27a}
 /* One that lies there glows. When there are many, or one is on its way, they do not all. */
 #build .lying:has(>:nth-child(4)) .lead,#build.placing .lying .lead{animation:none}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=a1392b889d"></script>
+<script type="module" src="./fleet.js?v=cfcf0ce8b3"></script>
 </body>
 </html>

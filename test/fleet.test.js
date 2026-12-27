@@ -808,6 +808,12 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
     assert.equal(!no,does,`${kind} on ${host}, ${wings?'with':'without'} wings`);if(no)told.push(kind+' on '+host);
   }
   assert.deepEqual([...new Set(told)].sort(),['brain on flagship','hangar on battleship','hangar on cruiser','hangar on destroyer','hangar on flagship','hangar on medic','loader on medic'],told.join(', '));
+  // What is promised is what the ship has afterwards, also on a flagship that has grown and in the place of another.
+  {
+    const g=R.fresh();g.xp=2600;g.flag.level=3;const c=R.give(g,'battleship',2,['shield','armour','rail']),s=R.seatFor(g,c.id);g.front[1]=s;const hp=on=>muster(R.fleet(g),0).find(u=>on?u.row==='front':u.row==='flag').hp;
+    for(const [seat,on] of [[g.flag,0],[s,1]])for(const out of on?s.modules.map(id=>R.card(g,id)):[null]){const m=R.give(g,'armour',4),was=hp(on),less=out?.kind==='armour'?R.gain(g,seat,out).n:0,n=R.gain(g,seat,m,out).n;R.move(g,m,seat,out);assert.equal(hp(on),was-less+n,out?.kind);if(out)R.move(g,out,seat,m);}
+    const w=R.give(g,'medic',1,['rail']),q=R.seatFor(g,w.id),l=R.give(g,'loader',1),rail=R.card(g,w.modules[0]);assert.equal(R.idle(g,q,l),'');assert.match(R.idle(g,q,l,false,rail),/nothing to fire/);
+  }
   // A second one can be too much where the first was not.
   const g=R.fresh(),c=R.give(g,'cruiser',1),s=R.seatFor(g,c.id),a=R.give(g,'brain',1),b=R.give(g,'brain',1);R.fit(g,a.id,s);
   assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/takes no command as it is/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);

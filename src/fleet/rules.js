@@ -197,23 +197,26 @@ export function move(g,c,seat,out=null){
   return true;
 }
 // Why a module does nothing on that ship, or '' when it does something. On the
-// board it is about this battle, otherwise about the deck.
-export function idle(g,seat,c,board=false){
-  const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)),before=i<0?on:on.slice(0,i);
-  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
+// board it is about this battle, otherwise about the deck. out is the one that
+// would make room for it.
+export function idle(g,seat,c,board=false,out=null){
+  const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
+  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
   if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   if(c.kind==='loader')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
   if(c.kind==='engines')return before.reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)>=70?'It cannot dodge more than it does':'';
   return '';
 }
 // What it gives there, for those that give more on one ship than on another.
-export function gain(g,seat,c){
-  const kind=kindOf(g,seat),level=seat===g.flag?g.flag.level:card(g,seat.id).level,s=shipStats(kind,level),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)),n=amount(c.kind,c.level);
+export function gain(g,seat,c,out=null){
+  const kind=kindOf(g,seat),level=seat===g.flag?g.flag.level:card(g,seat.id).level,s=shipStats(kind,level),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),n=amount(c.kind,c.level);
   if(c.kind==='brain'){
     const left=Math.max(0,(seat===g.flag?0:cards[kind].cost)-(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0)),less=Math.min(n,left);
     return {n:less,text:`−${less} command`};
   }
-  if(c.kind==='armour'){const more=Math.round(s.hp*n/100);return {n:more,text:`+${more} hull`};}
+  if(c.kind==='armour'){
+    const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)),more=hull(plate+n)-hull(plate);
+    return {n:more,text:`+${more} hull`};}
   if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*n/100);return {n:more,text:`+${more} damage/s`};}
   return {n:0,text:''};
 }

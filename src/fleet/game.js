@@ -806,7 +806,7 @@ root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},tru
 // ---- building the deck ----------------------------------------------------
 // The module that is on its way to a ship, and whether the last one can still be
 // taken back.
-let fitting=null,lie=[],deep=1;
+let fitting=null,lie=[],deep=1,tall=0,broad=0;
 const buildFace=(c,slots=0)=>cardFace(c.kind,c.level,{id:c.id,slots,isNew:fresh.has(c.id),mods:modsOf(c),pinned:!!c.id&&c.id===g.pin});
 const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
 // A row of modules that is wider than the screen follows the finger. Any other
@@ -818,12 +818,12 @@ function drawBuild(){
   const el=$('#build'),y=el.querySelector('.scroll')?.scrollTop??0,row=el.querySelector('.lying'),x=row?.scrollLeft??0,down=row?.scrollTop??0;stale=false;
   if(fitting&&!g.cards.includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
-  if(el.hidden){lie=[];deep=1;}
+  if(el.hidden){lie=[];deep=1;tall=0;}
   el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
-  {const l=el.querySelector('.lying');deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);}
+  {const l=el.querySelector('.lying');if(broad!==innerWidth){broad=innerWidth;tall=0;}deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);if(l){l.style.minHeight=tall+'px';tall=Math.max(tall,l.offsetHeight);}}
   if(R.open(g))light(fitting);
   rolls();{const l=el.querySelector('.lying');if(l){
     l.scrollLeft=x;l.scrollTop=down;
@@ -835,11 +835,11 @@ function drawBuild(){
   // Attack and the systems come to lie where these buttons were.
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
-  on('.undo',()=>{hush();R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
+  on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build [data-loose="${id}"]`)??$('#build .menu')).focus({preventScroll:true});}});
   on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
   for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);press(b,()=>look(id));if(R.open(g))haul(b,R.card(g,id));}
-  on('.lay',()=>shelve(fitting));
+  on('.lay',b=>b.classList.contains('about')?look(fitting.id):shelve(fitting));
   // One on a ship is taken up by a tap as well. With another in hand they trade places.
   on('[data-mod]',(b,e)=>{
     const m=R.card(g,+b.dataset.mod),id=+b.closest('.tile').dataset.id;
@@ -913,18 +913,21 @@ function shelve(c){
   $(`#build [data-loose="${c.id}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
   toast(`${cards[c.kind].name} is off.`);
 }
+// What it would do on that ship, at best when any one of outs can make room.
+const told=(c,s,outs)=>outs.map(out=>({no:R.idle(g,s,c,false,out),more:R.gain(g,s,c,out)})).sort((a,b)=>!!a.no-!!b.no||b.more.n-a.more.n)[0];
+const gives=({no,more},best=false)=>no||more?.text?`<span class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
 // Where the module that is held can go, and what it would do there.
 function light(c,drag=false){
   const el=$('#build'),all=[...el.querySelectorAll('.tile')].map(t=>{
     const id=+t.dataset.id,s=seatOf(id),here=!!c&&s.modules.includes(c.id),can=!!c&&!here&&R.carries(g,s,c.kind);
-    return {t,card:t.querySelector('.card'),can,not:!!c&&!here&&!can,full:can&&R.free(g,s)<=0,no:can?R.idle(g,s,c):'',more:can?R.gain(g,s,c):null};
+    const full=can&&R.free(g,s)<=0;return {t,card:t.querySelector('.card'),can,not:!!c&&!here&&!can,full,...can?told(c,s,full?s.modules.map(id=>R.card(g,id)):[null]):{no:'',more:null}};
   }),most=Math.max(0,...all.map(o=>o.more?.n??0)),uneven=all.some(o=>o.can&&(o.no||o.more.n<most));
   el.classList.toggle('placing',!!c);
   for(const {t,card,can,not,full,no,more} of all){
     t.classList.toggle('can',can);t.classList.toggle('not',not);t.classList.toggle('dull',!!no);
     for(const x of t.querySelectorAll('.full,.gives'))x.remove();
     if(full)card.append(make('<span class="full">Swap</span>'));
-    if(no||more?.text)card.append(make(`<span class="gives ${no?'none':more.n===most&&uneven?'best':''}">${no?'No effect':more.text}</span>`));
+    if(no||more?.text)card.append(make(gives({no,more},more.n===most&&uneven)));
     card.dataset.says??=card.getAttribute('aria-label');card.setAttribute('aria-label',card.dataset.says+(can?`${full?'. Swap a module here':'. Fit it here'}${no?`. No effect: ${no}`:more.text?`. ${more.text}`:''}`:''));
     const up=t.querySelector('.raise');if(up)up.disabled=!!c||'max' in up.dataset;
   }
@@ -1092,6 +1095,8 @@ function haul(el,c){
       const away=b=>{const r=b.getBoundingClientRect();return Math.abs(r.left+r.width/2-at.x);},out=taken.sort((a,b)=>away(a)-away(b))[0]??null;
       if(over?.to!==to||over?.out!==out){
         over?.to?.classList.remove('over');over?.out?.classList.remove('out');to?.classList.add('over');out?.classList.add('out');
+        // Which one makes room can change what it does.
+        if(out){const say=told(c,seatOf(+to.dataset.id),[R.card(g,+out.dataset.mod)]),old=to.querySelector('.gives');to.classList.toggle('dull',!!say.no);if(old)old.replaceWith(make(gives(say,old.matches('.best')&&!say.no)));}
       }
       over={to,out,hit};
     };
@@ -1242,6 +1247,12 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"]')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
+});
+// Escape lets go of a module, in the hand or on its way. It stays where it was.
+root.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||page()!==0||!$('#sheet').hidden)return;
+  if(root.classList.contains('hauling')){e.preventDefault();letGo?.();}
+  else if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
 });
 function closeSheet(){
   hush();undock();

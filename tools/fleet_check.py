@@ -1576,16 +1576,36 @@ def haul(width, height, b, errors):
     # Two ships that are full change modules at once.
     if p.locator(slot(mid)).bounding_box()['y'] < height-120:
         carry(lying('shield'), tile(big)); carry(slot(big, 0), slot(mid, 0), lambda: shot('both')); assert on(big)[0] == 'ion' and on(mid)[0] == 'armour' and 'changed places' in said(), (width, on(big), on(mid), said()); p.locator('#build .undo').click(); p.wait_for_timeout(100); assert on(big)[0] == 'armour' and on(mid)[0] == 'ion'
+    # What the review found: Undo leaves nothing in the hand, Escape stops a drag and lets go, and the promise counts the one that makes room.
+    kept = game('JSON.stringify(g)'); press = lambda q: ((p.tap if small else p.click)(q), p.wait_for_timeout(420)); state = lambda: game('JSON.stringify([g.flag.modules,g.cards])')
+    p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); press(lying('flak')); assert p.locator('#build .lay.about').is_visible(); p.keyboard.press('Escape'); assert p.locator('#build .held').count() == 0 and p.evaluate("document.activeElement.dataset.loose") == str(game("R.loose(g).find(c=>c.kind==='flak').id"))
+    press(lying('flak')); press('#build .lay.about'); assert p.locator('#sheet.module').is_visible(); p.keyboard.press('Escape'); p.wait_for_timeout(300); p.keyboard.press('Escape'); assert p.locator('#build .held').count() == 0
+    # A double tap beside the question about which one goes closes it, and does not reach the button behind.
+    if len(on(big)) < 3: carry(lying('shield'), tile(big))
+    press(lying('flak')); x, y = at('#build .lay'); was = state(); press(tile(big)); assert p.locator('#sheet.swap').is_visible() and p.locator('#sheet .mod').count() == 3
+    for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(90)
+    p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and state() == was, width; p.keyboard.press('Escape'); assert p.locator('#build .held').count() == 0
+    carry(slot(big, 1), '#build .tray h3'); press(slot(big, 0)); press('#build .undo'); assert on(big)[1] == 'brain' and p.locator('#build .held').count() == 0
+    if not small:
+        was = state(); x, y = at(slot(big, 0)); finger('down', x, y); finger('move', x+20, y+20); X, Y = at(tile(0)); finger('move', X, Y); p.wait_for_timeout(60); assert p.locator('.hauling').count() == 1; p.keyboard.press('Escape'); p.wait_for_timeout(50); finger('up'); p.wait_for_timeout(400); assert state() == was and p.locator('.ghost,.hauling').count() == 0 and p.locator('#sheet').is_hidden()
+    p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state,m=g.cards.find(c=>c.kind==='medic'),s=R.seatFor(g,m.id);for(const id of [...m.modules])R.move(g,R.card(g,id),null);const r=R.give(g,'rail',4);R.fit(g,r.id,s);while(R.free(g,s)>0)R.fit(g,R.give(g,'armour',1).id,s);fleetGame.build()}"); p.wait_for_timeout(500)
+    p.locator(lying('loader')).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.locator(slot(medic)).evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
+    told = carry(lying('loader'), slot(medic, 0), lambda: (shot('promise'), p.locator(tile(medic)+' .gives').inner_text())[1]); assert told == 'No effect' and 'does nothing here' in said(), (width, told, said(), on(medic)); p.locator('#build .undo').click(); p.wait_for_timeout(150)
+    # The ships stay where they are when the store gets smaller.
+    p.evaluate("document.querySelector('#build .scroll').scrollTop=0;document.querySelector('#build .lying').scrollLeft=0"); p.wait_for_timeout(100); top = p.locator(tile(0)).bounding_box()['y']
+    for c in game('R.loose(g).map(c=>c.id)')[:6]: p.evaluate("id=>{const g=fleetGame.state,c=g.cards.find(c=>c.id===id);fleetGame.R.breakUp(g,c)}", c)
+    press('#build .tray h3'); carry(slot(big, 0), '#build .tray h3'); assert abs(p.locator(tile(0)).bounding_box()['y']-top) < 1, (width, top)
+    p.evaluate('s=>{fleetGame.state=JSON.parse(s);fleetGame.build()}', kept); had = every(); p.wait_for_timeout(500)
     # Many in a row, with nothing in between.
     p.evaluate("fleetGame.build()"); p.wait_for_timeout(500); quick = 0
-    for k in ('torpedo', 'flak', 'cloak')[:game('R.free(g,g.flag)')]: p.locator(lying(k)).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); carry(lying(k), tile(0)); quick += 1
+    for k in [k for k in loose() if game(f"R.carries(g,g.flag,'{k}')")][:min(3, game('R.free(g,g.flag)'))]: p.locator(lying(k)).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); carry(lying(k), tile(0)); quick += 1
     assert len(on(0)) == quick >= 2 and p.locator('#sheet').is_hidden(), (width, on(0)); shot('many')
     # A ship below the edge comes into sight while the module is held there.
     p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); p.wait_for_timeout(100); q = p.locator('#build .lying').bounding_box(); x, y = at(slot(0)); finger('down', x, y); low = p.evaluate("document.querySelector('#build .scroll').getBoundingClientRect().bottom")-14
     for i in range(1, 6): finger('move', x, y+(low-y)*i/5); p.wait_for_timeout(16)
     p.wait_for_timeout(900); far = p.evaluate("(e=>[e.scrollTop,e.scrollHeight-e.clientHeight])(document.querySelector('#build .scroll'))"); finger('move', *at('#build .plan h2')); p.wait_for_timeout(40); finger('up'); p.wait_for_timeout(300); assert far[0] > min(60, far[1]-2), (width, far)
     # A tap does the same: a module on a ship is taken up, and goes to another or off.
-    p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); press = lambda q: ((p.tap if small else p.click)(q), p.wait_for_timeout(420)); first = on(0)[0]
+    p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); first = on(0)[0]
     press(slot(0)); assert p.locator('.slot.held').count() == 1 and p.locator('#build .lay').is_visible(); press('#build .lay'); assert first in loose() and first not in on(0) and p.locator('.held').count() == 0, (width, on(0))
     # A store that is wider than the screen still follows the finger, and moves nothing.
     if small:
