@@ -1655,6 +1655,13 @@ def deck(width, height, b, errors):
     room = p.evaluate("(e=>e.scrollHeight-e.clientHeight)(document.querySelector('.gifts .panel'))"); assert room <= 1, (width, 'the prizes fit', room)
     tap('.census'); assert p.locator('#sheet.pack .tiles .card').count() == n+1 and p.locator('#sheet.pack h3').count() == 0; seen('.pack .x'); shot('census'); tap('.pack .tiles .card'); assert p.locator('#sheet .acts,#sheet .pinit,#sheet .wreckit').count() == 0; p.keyboard.press('Escape'); p.wait_for_timeout(300)
     assert p.locator('#sheet.pack').is_visible(); tap('.pack .x'); assert p.locator('#sheet').is_hidden() and p.locator('#result.gifts .three .card').count() == 3 and p.locator('.census:focus').count(); p.wait_for_timeout(400)
+    # The first tap of two beside the deck closes it. The second must not take the prize behind it.
+    tap('.census'); p.wait_for_timeout(700); r = p.locator('.gifts .three .card').first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+24
+    if p.evaluate("([x,y])=>document.elementFromPoint(x,y)?.id==='sheet'", [x, y]):
+        for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(110)
+        p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and p.locator('#result.gifts .three:not(.taken) .card').count() == 3 and p.evaluate('fleetGame.R.deck(fleetGame.state).length') == n+1, (width, 'a double tap beside the deck')
+    else: tap('.pack .x')
+    p.wait_for_timeout(700)
     # A double tap takes the ship and not the module that comes after it.
     for _ in range(3): (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); p.wait_for_timeout(230)
     p.wait_for_timeout(500); assert p.locator('#result.gifts h1').inner_text() == 'Pick a module' and game('g.gifts.picks.length') == 1; p.wait_for_timeout(700)

@@ -116,7 +116,7 @@ export function show(el,g,ui,peek=false){
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Each system you hold makes the boss weaker. If your flagship falls, the game is over.')
+        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),`Take ${s.boss}`,'Hold systems to weaken the boss. Lose your flagship and it is game over.')
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
         :ask1(icon('fly'),'Where to?','Tap a system next to yours.');
       html+=held();

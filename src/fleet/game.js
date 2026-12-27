@@ -374,9 +374,10 @@ function openWhy(){
     lines.push(`<p class="boost ${l.kind}">${icon(linkIcon[l.kind])}<span><b>${listed(of.map(x=>x.from))}</b> → ${listed(of.map(x=>x.to))}</span><em>${linkGain(add?{...l,n:total(l.to,'cover')}:l)}</em></p>`);
   }
   // A big fleet has more links than anyone reads.
-  if(new Set(lines).size>5)lines.splice(0,Infinity,...kinds.filter(k=>list.some(l=>l.kind===k)).map(kind=>{
-    const of=list.filter(l=>l.kind===kind),from=new Set(of.map(l=>l.from)).size,to=new Set(of.map(l=>l.to)).size;
-    return `<p class="boost ${kind}">${icon(linkIcon[kind])}<span><b>${linkName[kind]}</b> from ${from} to ${to} ${kind==='hangar'?'wing':'ship'}${to>1?'s':''}</span><em>${kind==='cover'||kind==='hangar'||kind==='medic'?(all=>linkGain({kind,n:[...new Set([Math.min(...all),Math.max(...all)])].join('–')}))([...new Set(of.map(l=>l.to))].map(u=>total(u,kind))):`+${of.reduce((n,l)=>n+l.n,0)}${kind==='shield'?' shield':' hull/s'} in all`}</em></p>`;
+  if(new Set(lines).size>5)lines.splice(0,Infinity,...kinds.flatMap(k=>{const of=list.filter(l=>l.kind===k);return k==='cover'?[of.filter(l=>!l.to.weld),of.filter(l=>l.to.weld)]:[of];}).filter(of=>of.length).map(of=>{
+    // What covers a repair ship makes it mend more, not shoot.
+    const {kind,to:{weld}}=of[0],from=new Set(of.map(l=>l.from)).size,to=new Set(of.map(l=>l.to)).size;
+    return `<p class="boost ${kind}">${icon(linkIcon[kind])}<span><b>${linkName[kind]}</b> from ${from} to ${to} ${kind==='hangar'?'wing':'ship'}${to>1?'s':''}</span><em>${kind==='cover'||kind==='hangar'||kind==='medic'?(all=>linkGain({kind,to:{weld},n:[...new Set([Math.min(...all),Math.max(...all)])].join('–')}))([...new Set(of.map(l=>l.to))].map(u=>total(u,kind))):`+${of.reduce((n,l)=>n+l.n,0)}${kind==='shield'?' shield':' hull/s'} in all`}</em></p>`;
   }));
   const row=(name,x,y,text)=>`<div class="force"><b>${name}</b><span class="you">${x}</span><span class="them">${y}</span><small>${text}</small></div>`;
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
@@ -789,6 +790,8 @@ let tapped={until:0};
 const tapTime=(e,down)=>live||down?e.timeStamp:performance.now();
 const once=(e,ms=450,down=false)=>{tapped={x:e.clientX,y:e.clientY,down,until:tapTime(e,down)+ms};};
 function skipRepeat(e){
+  // A press the game makes by itself is not a finger, and does not end the wait.
+  if(e.type==='click'&&!e.isTrusted)return;
   if(tapTime(e,tapped.down)>=tapped.until)return;
   const point=e.changedTouches?.[0]??e;
   // A different choice (including Enter on another row) ends the double tap.

@@ -21,7 +21,7 @@ export function overview(g,face){
 export function census(g){
   const list=R.deck(g),n=new Map();for(const c of list)n.set(c.kind,(n.get(c.kind)??0)+1);
   const all=[...n].sort(([a],[b])=>cards[b].cost-cards[a].cost||a.localeCompare(b));
-  return `<button class="census" aria-label="Your deck, ${list.length} ships: ${all.map(([k,m])=>`${m} ${cards[k].name}`).join(', ')}. Look at all of them"><b>Your deck<em>${list.length} ships</em></b>${all.map(([k,m])=>`<span>${vessel(k)}<i>${m}</i></span>`).join('')}${icon('more')}</button>`;
+  return `<button class="census" aria-label="Your deck, ${list.length} ships: ${all.map(([k,m])=>`${m} ${cards[k].name}`).join(', ')}. Look at all of them"><b>Your deck<em>${list.length} ships</em></b>${all.map(([k,m])=>`<span class="${k}">${vessel(k)}<i>${m}</i></span>`).join('')}${icon('more')}</button>`;
 }
 export function swapping(g,face,out){
   const n=out.size,most=R.spare(g);
