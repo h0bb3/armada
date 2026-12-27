@@ -36,6 +36,7 @@ def check_label_clear(p):
     pin=p.locator('#intel circle').bounding_box()
     if pin:
         assert box['y']+box['height']<pin['y'], (box,pin)
+        assert pin['x']+pin['width']<=radar['x'] or pin['y']>=radar['y']+radar['height'], (pin,radar)
 
 def check_director(browser,url,errors):
     for width,height,locale,seed in [(390,844,'sv-SE','vesper'),(1280,720,'en-GB','arcturus'),(320,568,'en-GB','kepler')]:
@@ -1609,6 +1610,11 @@ def check_radar(browser,url,errors):
               return [ox,oy,scale,camera,holes,contacts.map(p=>[p.u.id,p.x,p.y,p.angle,p.lost])];
             }""")
         before=plot()
+        if width==320:
+            # The label fit beside the map but the ring itself was half covered.
+            press(p.locator('#markers button[aria-label^="1:44.2"]'))
+            p.locator('#intel circle').wait_for(state='visible')
+            check_label_clear(p)
         seek(16)
         assert not p.evaluate('armada.ui.radar.holes.length') and plot()!=before
         seek(105)

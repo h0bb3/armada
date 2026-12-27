@@ -472,7 +472,8 @@ dialog input{width:53%}
 }
 @media(max-width:650px) and ((min-height:521px) or (orientation:portrait)){
   :root{--map-size:clamp(126px,calc(100vw - 222px),min(47vw,236px))}
-  #tactical{top:calc(max(16px,env(safe-area-inset-top)) + 48px);width:var(--map-size);height:215px;border-radius:15px}
+  /* Keep the centre of the frame clear for the Director's target ring. */
+  #tactical{top:calc(max(16px,env(safe-area-inset-top)) + 48px);width:var(--map-size);height:clamp(154px,50vh - 106px,215px);border-radius:15px}
   #tactical:not([hidden])~#followCard{right:calc(var(--pad) + var(--map-size) + 8px);padding:9px 8px;gap:6px}
   #tactical:not([hidden])~#return{top:calc(290px + env(safe-area-inset-top))}
   #tactical:not([hidden])~#followCard[hidden]~#toast{left:var(--pad);top:calc(max(16px,env(safe-area-inset-top)) + 48px);bottom:auto;max-width:calc(100vw - 2 * var(--pad) - var(--map-size) - 8px);padding:10px;font-size:.84rem;transform:none}
