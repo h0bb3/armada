@@ -14,7 +14,7 @@ const tile=(g,c,face,on)=>`<button class="${shape(c)} ${on?'on':''}" data-id="${
 export const legend=()=>`<p class="legend"><b>Frames</b>${['Common','Uncommon','Rare'].map((t,i)=>`<span class="r${i+1}"><i></i>${t}</span>`).join('')}</p>`;
 
 export function overview(g,face){
-  const out=new Set(R.all(g).map(s=>s.id)),at=ids=>ids.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(best);
+  const own=R.lies(g),out=new Set(R.all(g).map(s=>s.id)),at=ids=>ids.map(id=>R.card(g,id)).filter(c=>!c.lent).sort((a,b)=>own(a.id)-own(b.id)||best(a,b));
   const part=(title,note,list)=>list.length?`${title?`<h3>${title}<b>${list.length}</b></h3>`:''}${note?`<p>${note}</p>`:''}<div class="tiles">${list.map(c=>tile(g,c,face,!g.gifts&&out.has(c.id))).join('')}</div>`:'';
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="deck-title"><div class="top"><h2 id="deck-title">Your deck</h2><span>${R.deck(g).length} ships</span>${close}</div>
     <div class="pages">${legend()}${g.gifts?part('','',at(R.deck(g).map(c=>c.id))):part('In your hand','',at(g.hand))+part('Not in this hand','All of them are shuffled again after the battle.',at([...g.pile,...g.rest]))}</div></div>`;

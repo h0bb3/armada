@@ -17,11 +17,12 @@ export function owned(g){
 }
 // held is the module that is on its way to a ship. raided: they are already here.
 // tell: what a refit is has not been said often enough yet. lead: the first upgrade.
-// lie is the order the ships lie in already.
-export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false,lead=false,isNew=()=>false}={}){
-  const at=c=>{const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
+// lie is the order the ships lie in already, or else it is the player's own.
+// view: cards side by side, or a list with a row for each.
+export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='cards',tell=false,lead=false,isNew=()=>false}={}){
+  const own=R.lies(g),at=c=>{if(!lie.length)return own(c.id);const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),loose=R.loose(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
-  const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules};
+  const flag={id:0,kind:'flagship',level:g.flag.level,modules:g.flag.modules},laid=list=>[flag,...list].sort((a,b)=>at(a)-at(b)||!!a.id-!!b.id||order(a,b));
   // What each ship carries lies under it, one place for each, to be taken and moved.
   const bay=(c,seat,name)=>`<div class="bay">${seat.modules.map(id=>R.card(g,id)).map(m=>{const no=R.idle(g,seat,m);return `<button class="slot r${cards[m.kind].rarity} ${m===held?'held':''} ${no?'dull':''}" data-mod="${m.id}" aria-pressed="${m===held}" aria-label="${cards[m.kind].name}${m.level>1?`, level ${m.level}`:''}, on the ${name.toLowerCase()}${no?`. No effect: ${no}`:''}">${icon(m.kind)}${m.level>1?`<i>${m.level}</i>`:''}</button>`;}).join('')}${'<span class="slot empty"></span>'.repeat(Math.max(0,R.free(g,seat)))}</div>`;
   const moot=seat=>{const m=seat.modules.map(id=>R.card(g,id)).find(m=>R.idle(g,seat,m));return m?`<span class="moot">${cards[m.kind].name}: no effect</span>`:'';};
@@ -37,7 +38,7 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],tell=false
   return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command</b></p></div>
       ${undo?`<button class="undo round" aria-label="Undo the last module" title="Undo the last module">${icon('undo')}</button>`:''}<button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Move modules between your ships and spend your scrap. Then the deck is shuffled and locked.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${tray}
-      ${open?`<div class="tiles">${[flag,...others].map(tile).join('')}</div>`:`<h3>Flagship and this hand</h3><div class="tiles">${[flag,...hand].map(tile).join('')}</div>
+      ${open?`<div class="views"><p><span class="coarse">Hold a ship to move it</span><span class="fine">Drag a ship to move it</span></p><div role="group" aria-label="View">${[['cards','Cards'],['list','List']].map(([v,t])=>`<button data-view="${v}" aria-pressed="${v===view}">${t}</button>`).join('')}</div></div><div class="tiles as-${view}">${laid(others).map(tile).join('')}</div>`:`<h3>Flagship and this hand</h3><div class="tiles">${laid(hand).map(tile).join('')}</div>
       ${others.length?`<h3>Not in this hand<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}`}
       ${open&&p<Infinity?`<div class="deals"><button class="star">${star}<span><b>One more command</b><small>${n} → ${n+1}. Play more of each hand, for good</small></span><b class="due ${p>g.scrap?'poor':''}">${scrap}${p}</b></button></div>`:''}</div>
     <footer><button class="next">${open?`${icon('loader')}Shuffle and deal`:raided?'Meet the raiders':'To the map'}</button></footer>`;

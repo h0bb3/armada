@@ -34,6 +34,11 @@ def ashore(p):
     p.evaluate('fleetGame.sail()')
 
 
+def dealt(p):
+    """The deck was shuffled, and the hand lies on the page that came."""
+    p.wait_for_selector('.shuffling', state='detached'); p.wait_for_timeout(150)
+
+
 def settle(p):
     """Past the ships that fell: rebuild what the scrap is enough for and let the rest go."""
     for _ in range(8):
@@ -117,7 +122,7 @@ def desk(b, errors):
     p.locator('.next').click(); p.locator('#result .card').first.click(); p.wait_for_timeout(700)
     # The first battle gives a ship and no module.
     if p.locator('#result .card').first.is_visible(): p.locator('#result .card').first.click(); p.wait_for_timeout(700)
-    if p.locator('#build').is_visible(): p.locator('#build .next').click()
+    if p.locator('#build').is_visible(): p.locator('#build .next').click(); dealt(p)
     p.wait_for_selector('#yard:not([hidden])'); ashore(p); battle(p); a = look(p)
     assert not a['free'] and not a['paused'], 'a new battle starts by itself'
 
@@ -1135,7 +1140,7 @@ def journey(width, height, b, errors):
     tap('#result .next'); p.wait_for_selector('#result.promo .next:not([disabled])'); p.wait_for_timeout(1700); shot('promoted'); assert text('#result h1') == 'Commodore'; seen('#result .next,#result li,#result .grown .vessel')
     tap('#result .next'); p.wait_for_timeout(500); settle(p); p.wait_for_selector('.three'); assert 'The boss: The Warden' in text('.ahead')
     for _ in range(2): p.wait_for_timeout(700); tap('#result .card >> nth=0')
-    p.wait_for_selector('#build:not([hidden])'); p.wait_for_timeout(700); shot('fit'); seen('#build .next,#build .menu'); tap('#build .next')
+    p.wait_for_selector('#build:not([hidden])'); p.wait_for_timeout(700); shot('fit'); seen('#build .next,#build .menu'); tap('#build .next'); dealt(p)
     p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(2200); shot('next')
     assert 'Jade Reach' in text('#map h2') and 'The Warden' in text('#map .chief') and p.locator('.hex.ours').count() == 1 and p.locator('.hex').count() == 12; seen('#map .menu,#map .both button')
     assert p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--sky').includes('sky3')")
@@ -1272,7 +1277,7 @@ def atlas(width, height, b, errors):
         for _ in range(12):
             if p.locator('#map').is_visible(): break
             if p.locator('#result.losses:not([hidden])').count(): settle(p); continue
-            if p.locator('#build').is_visible(): tap('#build .next'); p.wait_for_timeout(900); continue
+            if p.locator('#build').is_visible(): tap('#build .next'); dealt(p); continue
             if p.locator('.three button.card').count(): tap('.three button.card >> nth=0')
             else: tap('#result .next:not([disabled])')
             p.wait_for_timeout(1000)
@@ -1445,8 +1450,8 @@ def taps(width, height, b, errors, calm=False):
     # The cards keep their places while the page is open.
     p.evaluate("()=>{const g=fleetGame.state;for(let k=0;k<4;k++)fleetGame.R.give(g,'destroyer',1);g.scrap=999;fleetGame.state=g}"); build(p); order = lambda: p.locator('#build .tile .card').evaluate_all('l=>l.map(b=>b.dataset.id)'); was = order(); last = p.locator('#build .raise').last; last.scroll_into_view_if_needed(); n = last.get_attribute('data-id'); tap(f'#build .raise[data-id="{n}"]'); p.wait_for_timeout(500); assert order() == was
     # Two ships right after one another are meant, and so is leaving at once.
-    a, c = was[-2:]; p.locator('#build .raise').last.scroll_into_view_if_needed(); had = game(f'[R.card(g,{a}).level,R.card(g,{c}).level]'); x, y = at(f'#build .raise[data-id="{a}"]'), at(f'#build .raise[data-id="{c}"]'); hit(*x); p.wait_for_timeout(60); hit(*y); p.wait_for_timeout(60); hit(*at('#build .next')); p.wait_for_timeout(500)
-    assert game(f'[R.card(g,{a}).level,R.card(g,{c}).level]') == [n+1 for n in had] and page() == 1 and not game('g.spent'), 'what is meant is not held back'
+    a, c = was[-2:]; p.locator('#build .raise').last.scroll_into_view_if_needed(); had = game(f'[R.card(g,{a}).level,R.card(g,{c}).level]'); x, y = at(f'#build .raise[data-id="{a}"]'), at(f'#build .raise[data-id="{c}"]'); hit(*x); p.wait_for_timeout(60); hit(*y); p.wait_for_timeout(60); hit(*at('#build .next')); p.wait_for_timeout(500); dealt(p)
+    assert game(f'[R.card(g,{a}).level,R.card(g,{c}).level]') == [n+1 for n in had] and page() == 1 and not game('g.spent'), ('what is meant is not held back', had, game(f'[R.card(g,{a}).level,R.card(g,{c}).level]'), page(), x, y)
     # Many modules: the row goes along with the finger, not the page.
     p.evaluate("()=>{const g=fleetGame.state;for(let k=0;k<9;k++)fleetGame.R.give(g,'ion',1);fleetGame.state=g}"); build(p); p.screenshot(path=f'review/fleet-taps-{tag}-many.png')
     if small:
@@ -1468,7 +1473,7 @@ def taps(width, height, b, errors, calm=False):
         if p.locator('#result.gifts:not([hidden]) .card.big.taken').count(): p.wait_for_timeout(500)
     assert page() == 0 and game('R.unfitted(g).length'), 'the deck comes first'
     reload(); p.wait_for_timeout(500); assert page() == 0 and p.locator('#build [data-loose]').count(), 'also after a reload'
-    tap('#build [data-loose]'); p.wait_for_timeout(200); tap('#build .tile.can:not(:has(.full)) .card'); p.wait_for_timeout(200); assert game('R.unfitted(g).length') == 0; reload(); p.wait_for_timeout(400); assert game('R.unfitted(g).length') == 0; tap('#build .next'); p.wait_for_selector('#map:not([hidden])'); board(p); assert p.locator('#undo').is_hidden()
+    tap('#build [data-loose]'); p.wait_for_timeout(200); tap('#build .tile.can:not(:has(.full)) .card'); p.wait_for_timeout(200); assert game('R.unfitted(g).length') == 0; reload(); p.wait_for_timeout(400); assert game('R.unfitted(g).length') == 0; tap('#build .next'); p.wait_for_selector('#map:not([hidden])'); dealt(p); board(p); assert p.locator('#undo').is_hidden()
     # Game over: the keyboard finds only what is on the screen. The next game begins like the first one.
     p.evaluate("()=>{fleetGame.to('fight',1,40);const g=fleetGame.state;if(!fleetGame.R.all(g).length)fleetGame.R.auto(g);fleetGame.state=g;fleetGame.attack()}"); p.wait_for_function('fleetGame.live', timeout=60000); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result.over'); p.wait_for_timeout(700)
     for _ in range(8): p.keyboard.press('Tab'); assert p.evaluate("(e=>e===document.body||!!e.closest('#result'))(document.activeElement)"), p.evaluate('document.activeElement.outerHTML.slice(0,90)')
@@ -1507,7 +1512,7 @@ def shop(width, height, b, errors):
         e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)()
         p.wait_for_timeout(420)
     own = lambda k: p.evaluate('k=>fleetGame.state[k]??0', k); game = lambda js: p.evaluate(f'(({{state:g,R}})=>{js})(fleetGame)')
-    lit = lambda: p.evaluate("""()=>[...document.querySelectorAll('#build button')].filter(b=>b.offsetWidth).map(b=>[b.className,b.getBoundingClientRect()]).filter(([c,r])=>r.left<0||r.right>innerWidth||r.height<38||r.width<38||/next|round/.test(c)&&r.bottom>innerHeight).map(x=>x[0])""")
+    lit = lambda: p.evaluate("""()=>[...document.querySelectorAll('#build button')].filter(b=>b.offsetWidth&&!b.matches('.as-cards .slot')).map(b=>{const r=b.getBoundingClientRect(),c=getComputedStyle(b,'::after'),more=k=>b.closest('.as-cards,.views')&&c.content!=='none'?-parseFloat(c[k]):0;return [b.className,{left:r.left,right:r.right,bottom:r.bottom,width:r.width,height:r.height+more('top')+more('bottom')}]}).filter(([c,r])=>r.left<0||r.right>innerWidth||r.height<38||r.width<38||/next|round/.test(c)&&r.bottom>innerHeight).map(x=>x[0])""")
     p.goto(URL); p.wait_for_selector('.own .seat')
     p.evaluate("""()=>{const g=fleetGame.R.fresh(),add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=g.best=16;g.scrap=1108;g.seen={map:7,brain:1,cloak:1,upgrade:1,repair:1,hold:1};
       g.front=[{id:add('cruiser',6),modules:[add('shield',5)]},{id:add('destroyer',5),modules:[]},null,null];g.back=[{id:add('battleship',9),modules:[]},null,null];g.wings=[null,null];
@@ -1545,7 +1550,7 @@ def rows(width, height, b, errors):
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.set_default_timeout(20000); p.on('pageerror', lambda e: errors.append(str(e)))
     tap = lambda q, ms=450: ((p.locator(q).first.tap if small else p.locator(q).first.click)(), p.wait_for_timeout(ms)); shot = lambda n: p.screenshot(path=f'review/fleet-rows-{width}-{n}.png')
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=90000)
-    state = p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:2600,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',12,['shield','brain','torpedo']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',12);for(const k of ['armour','hangar'])R.give(g,k,1);R.move(g,R.give(g,'brain',1),g.flag);R.deal(g);g.spent=true;g.news=g.cards.filter(c=>c.kind==='battleship'||c.kind==='bombers').map(c=>c.id);g.pin=g.cards.find(c=>c.kind==='battleship').id;return JSON.stringify(g)}""")
+    state = p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:2600,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',12,['shield','brain','torpedo']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',12);for(const k of ['armour','hangar'])R.give(g,k,1);R.move(g,R.give(g,'brain',1),g.flag);R.deal(g);g.spent=true;g.news=g.cards.filter(c=>c.kind==='battleship'||c.kind==='bombers').map(c=>c.id);g.pin=g.cards.find(c=>c.kind==='battleship').id;g.view='list';return JSON.stringify(g)}""")
     p.add_init_script(f"localStorage.setItem('armada-fleet-deck-1',{json.dumps(state)})"); p.reload(); p.wait_for_selector('#build.open .tile', timeout=60000); p.wait_for_timeout(700); shot('open')
     bad = """()=>{const box=e=>e.getBoundingClientRect(),out=[],tiles=[...document.querySelectorAll('#build .tile')],hit=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
       for(const t of tiles){const a=box(t),name=t.innerText.replace(/\\s+/g,' ');
@@ -1634,13 +1639,66 @@ def roll(width, height, b, errors):
     p.evaluate("()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:900,scrap:500});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2};R.deal(g);g.spent=true;g.gifts={...R.rewards(g,8,{kind:'fight',won:true}),at:8,kind:'fight',won:true};localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g));fleetGame.state=g}"); p.reload(); p.wait_for_selector('#result.gifts .card'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500)
     cost = game('R.redrawPrice(g)'); assert str(cost) in p.locator('.redraw').inner_text(); lay = [p.locator('.three .card').nth(i).bounding_box() for i in range(3)]; went = p.evaluate("()=>{document.querySelector('.redraw').click();return [...document.querySelectorAll('.leaving')].map(e=>[parseFloat(e.style.left),parseFloat(e.style.width)])}")
     assert len(went) == 3 and all(abs(a[0]-l['x']) < 1 and abs(a[1]-l['width']) < 1 for a, l in zip(went, lay)), (width, 'each leaves from its own place', went, lay); p.wait_for_timeout(900); shot('prizes'); assert p.locator('.three .new').count() == 3 and p.locator('.leaving').count() == 0 and game('g.scrap') == 500-cost and str(2*cost) in p.locator('.redraw').inner_text(); p.close()
-def haul(width, height, b, errors):
+def lay(width, height, b, errors, calm=False):
+    """The ships of the refit lie as cards or as a list, in the order the player likes. The shuffle turns them all and deals a hand."""
+    small = min(width, height) < 700
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, reduced_motion='reduce' if calm else 'no-preference').new_page(); p.set_default_timeout(20000); p.on('pageerror', lambda e: errors.append(str(e)))
+    game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); shot = lambda n: p.screenshot(path=f'review/fleet-lay-{width}-{n}.png'); tap = lambda q, ms=450: ((p.locator(q).first.tap if small else p.locator(q).first.click)(), p.wait_for_timeout(ms))
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=90000)
+    fleet = """()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:4,best:4,xp:3100,scrap:200});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',12,['shield','brain','torpedo']);R.give(g,'cruiser',4,['repair']);R.give(g,'medic',3,['cloak']);R.give(g,'bombers',12);for(const k of ['shield','torpedo','rail'])R.move(g,R.give(g,k,2),g.flag);R.give(g,'armour',1);R.give(g,'brain',2);R.deal(g);g.spent=true;g.news=[];g.pin=g.cards.find(c=>c.kind==='medic').id;fleetGame.state=g;fleetGame.build()}"""
+    p.evaluate(fleet); p.wait_for_timeout(700); assert p.locator('.tiles.as-cards').count() == 1 and p.locator('[data-view=cards][aria-pressed=true]').count() == 1; shot('cards')
+    bad = """()=>{const box=e=>e.getBoundingClientRect(),out=[],tiles=[...document.querySelectorAll('#build .tiles .tile')];
+      for(const t of tiles){const a=box(t),parts=[...t.querySelectorAll('.slot,.raise,.gives,.full,.pinned,.name,.lv,.cost')].filter(e=>e.offsetWidth&&getComputedStyle(e).visibility!=='hidden'),said=t.innerText.replace(/\\s+/g,' ');
+        for(const e of parts){const r=box(e);if(r.left<a.left-1||r.right>a.right+1||r.top<a.top-1||r.bottom>a.bottom+1)out.push([said,e.className,'outside its card']);if(e.matches('.slot')&&(r.width<21||r.height<24))out.push([said,'a place is too small',r.width,r.height]);if(e.matches('.raise')?[...e.children].some(c=>box(c).right>r.right-1||box(c).left<r.left+1):e.matches('.name,.gives')&&e.scrollWidth>e.clientWidth+1)out.push([said,e.className,'is cut']);}
+        const low=parts.filter(e=>e.matches('.slot,.raise,.gives,.name'));for(const e of low)for(const f of low)if(e!==f){const q=box(e),r=box(f);if(q.left<r.right-1&&q.right>r.left+1&&q.top<r.bottom-1&&q.bottom>r.top+1)out.push([said,e.className,'on',f.className]);}}
+      return out}"""
+    assert not p.evaluate(bad), (width, p.evaluate(bad))
+    tap('#build [data-loose]'); shot('held'); assert p.locator('#build .tile.can .gives').count() > 4 and not p.evaluate(bad), (width, p.evaluate(bad)); tap('#build .held[data-loose]')
+    # The price is on the card, and the card opens the ship.
+    lv = game('g.flag.level'); tap('#build .raise[data-id="0"]'); assert game('g.flag.level') == lv+1; tap('#build .tile:has-text("Battleship") .card'); assert 'Battleship' in p.locator('#sheet h2').inner_text(); tap('#sheet .x', 600)
+    cdp = p.context.new_cdp_session(p) if small else None
+    def finger(kind, x=0, y=0):
+        if small: cdp.send('Input.dispatchTouchEvent', {'type': {'down': 'touchStart', 'move': 'touchMove', 'up': 'touchEnd'}[kind], 'touchPoints': [] if kind == 'up' else [{'x': x, 'y': y, 'id': 1}]})
+        elif kind == 'move': p.mouse.move(x, y)
+        elif kind == 'down': p.mouse.move(x, y); p.mouse.down()
+        else: p.mouse.up()
+    ids = lambda: p.locator('#build .tiles:not(.aloft) .tile').evaluate_all('l=>l.map(t=>+t.dataset.id)'); sheet = lambda: p.locator('#sheet').is_visible()
+    def spot(i): q = p.locator('#build .tiles .tile .card').nth(i); r = q.bounding_box(); return r['x']+r['width']/2, r['y']+min(24, r['height']/2)
+    def carry(i, j, end='up', hold=420):
+        (x, y), (X, Y) = spot(i), spot(j); finger('down', x, y); p.wait_for_timeout(hold if small else 20)
+        for k in range(1, 8): finger('move', x+(X-x)*k/7, y+(Y-y)*k/7); p.wait_for_timeout(24)
+        if end == 'up': finger('up'); p.wait_for_timeout(300)
+    top = lambda: p.evaluate("document.querySelector('#build .scroll').scrollTop")
+    for view in ('cards', 'list'):
+        tap(f'[data-view={view}]'); assert p.locator(f'.tiles.as-{view}').count() == 1 and game('g.view') in (view, None)
+        p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); p.wait_for_timeout(120)
+        was = ids(); carry(0, 1); now = ids(); assert now == [was[1], was[0]]+was[2:] and game('g.order') == now and not sheet() and p.locator('.aloft,.vacant,.hauling').count() == 0, (width, view, was, now)
+        # Escape puts it back, and so does nothing else than a drop.
+        carry(1, 0, 'stay'); shot('lift-'+view); assert p.locator('.aloft').count() == 1 and ids() == was; p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(300); assert (ids() == now, p.locator('.aloft').count(), sheet(), game('g.order') == now) == (True, 0, False, True), (width, view, ids(), now, sheet())
+        # A finger that is not held first scrolls.
+        if small: y0 = top(); (x, y) = spot(1); finger('down', x, y); [(finger('move', x, y-12*k), p.wait_for_timeout(16)) for k in range(1, 9)]; finger('up'); p.wait_for_timeout(300); assert ids() == now and top() > y0+20 and not sheet(), (width, view, y0, top())
+        q = p.locator('#build .tiles .tile .card').nth(2); one = int(q.get_attribute('data-id')); q.focus(); p.keyboard.press('Alt+ArrowLeft'); p.wait_for_timeout(250); assert ids()[1] == one and game('g.order') == ids() and p.evaluate("+document.activeElement.dataset.id") == one
+    was = ids(); p.reload(); p.wait_for_selector('#build.open .tiles.as-list'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert ids() == was; p.wait_for_timeout(700)
+    game("R.give(g,'destroyer',1)"); p.evaluate('fleetGame.home();fleetGame.build()'); p.wait_for_timeout(600); assert ids()[:-1] == was and len(ids()) == len(was)+1, 'a new ship comes last'
+    # Every card shows its back, then the hand is held up and lies on the page that comes.
+    tap('[data-view=cards]'); n = game('R.deck(g).length'); tap('#build .next', 60)
+    if calm: assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent')
+    else:
+        assert p.locator('.flyer .back').count() == n and p.locator('#build').is_visible() and not game('g.spent'); p.wait_for_timeout(500); shot('backs'); p.wait_for_timeout(1500); shot('hand'); assert p.locator('#map').is_visible(); dealt(p); assert p.locator('#map .held span').count() == game('g.hand.length')
+        # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
+        p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); hit(); p.wait_for_timeout(120); hit(); p.wait_for_timeout(150); assert p.locator('.shuffling').count() == 1
+        p.wait_for_timeout(500); hit(); p.wait_for_timeout(400); assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent') and not sheet() and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert"), width
+        p.evaluate(fleet); p.wait_for_timeout(900); p.locator('#build .next').focus(); p.keyboard.press('Enter'); p.wait_for_timeout(700); assert p.locator('.shuffling').count() == 1; p.keyboard.press('Escape'); p.wait_for_timeout(300); assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible()
+    p.close()
+
+
+def haul(width, height, view, b, errors):
     """Modules go by hand between the store and the ships, many in a row, and nothing is asked. What does nothing says so."""
     small = min(width, height) < 700
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.set_default_timeout(15000); p.on('pageerror', lambda e: errors.append(str(e)))
     game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); shot = lambda n: p.screenshot(path=f'review/fleet-haul-{width}-{n}.png'); said = lambda: p.locator('#toast').inner_text()
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
-    p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:900,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',3,['shield','rail']);R.give(g,'cruiser',2,['ion','armour']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',2);for(const k of ['brain','armour','loader','hangar','torpedo','flak','cloak','engines','lance','swarm','repair','driver','arc'])R.give(g,k,k==='flak'?2:1);R.deal(g);g.spent=true;fleetGame.state=g;fleetGame.build()}"""); p.wait_for_timeout(700)
+    p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();g.view='VIEW';Object.assign(g,{battle:9,best:9,xp:900,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',3,['shield','rail']);R.give(g,'cruiser',2,['ion','armour']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',2);for(const k of ['brain','armour','loader','hangar','torpedo','flak','cloak','engines','lance','swarm','repair','driver','arc'])R.give(g,k,k==='flak'?2:1);R.deal(g);g.spent=true;fleetGame.state=g;fleetGame.build()}""".replace('VIEW', view)); p.wait_for_timeout(700)
     cdp = p.context.new_cdp_session(p) if small else None
     def finger(kind, x=0, y=0):
         if small: cdp.send('Input.dispatchTouchEvent', {'type': {'down': 'touchStart', 'move': 'touchMove', 'up': 'touchEnd', 'gone': 'touchCancel'}[kind], 'touchPoints': [] if kind in ('up', 'gone') else [{'x': x, 'y': y, 'id': 1}]})
@@ -1664,7 +1722,7 @@ def haul(width, height, b, errors):
     # From the store to a ship: it says before it lands what it would do there.
     says = lambda i: lambda: (shot(f'over-{i}'), p.locator(f'#build .tile[data-id="{i}"] .gives').inner_text(), p.locator('.tile.over').count())[1:]
     assert carry(lying('brain'), tile(0), says(0)) == ('No effect', 1) and on(0) == ['brain'] and 'does nothing here. The flagship takes no command' in said(), (width, on(0), said())
-    assert 'Battle brain: no effect' in p.locator('#build .tile[data-id="0"]').inner_text() and p.locator('.tile[data-id="0"] .slot.dull').count() == 1; shot('dull')
+    assert (view == 'cards' or 'Battle brain: no effect' in p.locator('#build .tile[data-id="0"]').inner_text()) and p.locator('.tile[data-id="0"] .slot.dull').count() == 1; shot('dull')
     # From one ship to another, where it does something. Then one that takes the place of the nearest.
     assert carry(slot(0), tile(big), says(big)) == ('−2 command', 1) and on(0) == [] and on(big) == ['shield', 'rail', 'brain'], (width, on(big))
     n = len(loose()); carry(lying('armour'), slot(big, 1), lambda: shot('swap')); assert on(big) == ['shield', 'armour', 'brain'] and len(loose()) == n and 'rail' in loose() and p.locator('#sheet').is_hidden() and p.locator('#build .held').count() == 0, (width, on(big), said())
@@ -1720,7 +1778,7 @@ def haul(width, height, b, errors):
     p.locator(tile(medic)).evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(100); press(tile(medic)); assert 'No effect. The repair ship has nothing to fire' in p.locator('#sheet .nothing').inner_text(); shot('sheet'); p.keyboard.press('Escape'); p.wait_for_timeout(300)
     assert every() == had; now = game('JSON.stringify([g.flag.modules,g.cards])'); p.reload(); p.wait_for_selector('#build:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('JSON.stringify([g.flag.modules,g.cards])') == now
     # Dealt, the chance to win counts what the modules do now.
-    p.wait_for_timeout(700); press('#build .next'); p.wait_for_timeout(900); assert game('!g.spent'); p.close()
+    p.wait_for_timeout(700); press('#build .next'); dealt(p); assert game('!g.spent'); p.close()
 def refit(width, height, b, errors, calm=False):
     """Between two battles modules move and scrap is spent. Then the deck is shuffled, and locked until the hand has been fought."""
     small = min(width, height) < 700
@@ -1785,7 +1843,7 @@ def refit(width, height, b, errors, calm=False):
     # What is won or paid is spent here, and only here.
     p.evaluate('fleetGame.state.scrap=300;fleetGame.build()'); p.wait_for_timeout(500); lv = game('g.flag.level'); tap('#build .raise[data-id="0"]'); assert game('g.flag.level') == lv+1
     new = game('[...(g.fresh??[])]'); n = game('R.deck(g).length'); p.wait_for_timeout(400); r = p.locator('#build .next').bounding_box(); [(p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2) for _ in range(2)]
-    p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(150); shot('deal'); p.wait_for_timeout(900)
+    p.wait_for_timeout(1100); shot('deal'); p.wait_for_selector('#map:not([hidden])'); dealt(p); p.wait_for_timeout(300)
     assert not game('g.spent') and game('g.hand.length+g.pile.length') == n and not game('g.rest.length') and p.locator('#map .held span').count() == 5 and p.locator('#pages').is_visible(); assert all(i in game('g.hand') for i in new[:5]), 'the new ship is in the hand'; shot('map')
     tap('#pages [data-p="0"]'); p.wait_for_timeout(700); assert 'Locked' in p.locator('#build .tell').inner_text() and p.locator('#build :is(.raise,.star,.undo)').count() == 0; seen('#build .next,#build .menu'); shot('locked')
     if p.locator('#build [data-loose]').count(): tap('#build [data-loose]'); p.wait_for_timeout(300); assert p.locator('#sheet.module').is_visible() and p.locator('#sheet :is(.up,.melt)').count() == 0; tap('#sheet .x')
@@ -1847,7 +1905,7 @@ def deck(width, height, b, errors):
     for _ in range(3): (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); p.wait_for_timeout(230)
     p.wait_for_timeout(500); assert p.locator('#result.gifts h1').inner_text() == 'Pick a module' and game('g.gifts.picks.length') == 1; p.wait_for_timeout(700)
     if p.locator('#result.gifts:not([hidden]) .card').count(): tap('.gifts .three .card >> nth=0'); p.wait_for_timeout(700)
-    if p.locator('#build').is_visible(): shot('module'); assert p.locator('#build [data-loose].lead').count() == 1, p.locator('#build .tray').inner_text(); tap('#build .next')
+    if p.locator('#build').is_visible(): shot('module'); assert p.locator('#build [data-loose].lead').count() == 1, p.locator('#build .tray').inner_text(); tap('#build .next'); dealt(p)
     p.wait_for_selector('#map:not([hidden])'); assert game('g.hand[0]===g.pin&&g.cards.filter(c=>c.modules&&c.id>UID).some(c=>g.hand.includes(c.id))'.replace('UID', str(uid))) and game('g.hand.length') == 5 and p.locator('#map .held span').count() == 5; shot('map')
     # A deck smaller than a hand is filled up with reserves, which are no part of it.
     p.evaluate("()=>{const {R,state:g}=fleetGame;for(const c of R.deck(g).slice(3))R.scrapped(g,c);R.deal(g);fleetGame.state=g;fleetGame.to('fight',1,.2)}"); p.wait_for_timeout(500); assert p.locator('#hand .new.lent').count() == 2 and game('R.deck(g).length') == 3; shot('reserves')
@@ -1990,7 +2048,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

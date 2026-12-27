@@ -36,5 +36,9 @@ export function handSounds(){
       clips=await (clips??=decodeClips(ctx,names));
       lay(ctx,clips,hand[name],ctx.destination,ctx.currentTime+.005);
     }catch{}
+  },
+  // What is made on the spot. It gives back a way to stop.
+  make(how){
+    try{ctx??=new AudioContext();if(ctx.state!=='running')ctx.resume();return how(ctx,ctx.destination);}catch{}
   }};
 }

@@ -104,7 +104,7 @@ export function show(el,g,ui,peek=false){
   // Why a system falls: the fleet leaves it, or was not there.
   const gone=l=>!l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${m.at===l[0].to?' when you leave it':'. Nobody is there'}`);
   // What there is to fight with next, so that a place can be chosen for it.
-  const held=()=>`<div class="held ${performance.now()<(ui.dealt??0)?'dealt':''}" aria-label="Your hand">${g.hand.map(id=>R.card(g,id)).map(c=>`<span title="${cards[c.kind].name}">${vessel(c.kind,{level:c.level,id:c.id})}${c.level>1?`<u class="lv">${c.level}</u>`:''}</span>`).join('')}</div>`;
+  const held=()=>`<div class="held" aria-label="Your hand">${g.hand.map(id=>R.card(g,id)).map(c=>`<span title="${cards[c.kind].name}">${vessel(c.kind,{level:c.level,id:c.id})}${c.level>1?`<u class="lv">${c.level}</u>`:''}</span>`).join('')}</div>`;
   function panel(){
     let html,go=null,act,extra='';
     for(const b of cells.querySelectorAll('.hex'))b.classList.toggle('on',+b.dataset.i===sel);

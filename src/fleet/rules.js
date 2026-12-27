@@ -39,7 +39,7 @@ export function anew(g){
   const seen={...g.seen};for(const k of firsts)delete seen[k];
   // One that is given up counts for the records as well.
   if(!g.over&&g.battle)end(g,g.battle);
-  return {...fresh(),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music};
+  return {...fresh(),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
 }
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // A new ship is in the next hand, however the deck is shuffled. It brings the modules it was offered with.
@@ -77,6 +77,13 @@ export function deal(g){
   if(g.pin&&g.pile.includes(g.pin)){forget(g,g.pin);g.hand.push(g.pin);}
   fill(g);settled(g);
 }
+// The deck lies in the order the player gave it (0 is the flagship), and new
+// ships after the others. It is only how it lies: the shuffle knows nothing of it.
+export function lay(g,ids){
+  const at=new Set(ids.filter(id=>id===0||card(g,id)&&isShip(card(g,id))));
+  if(at.size)g.order=[...at];else delete g.order;
+}
+export const lies=g=>{const at=new Map((g.order??[]).map((id,i)=>[id,i]));return id=>at.get(id)??(id===0&&!at.size?-1:at.size);};
 export const clearBoard=g=>{for(const row of Object.keys(seats))g[row]=Array(seats[row]).fill(null);};
 // Every ship that was dealt may go back for another, once. The other one takes
 // its place, in the hand or on the board, and stays (g.redrawn). One that cannot
@@ -400,6 +407,7 @@ export function mend(g){
   for(const k of ['hand','pile','rest'])g[k]=(Array.isArray(g[k])?g[k]:[]).filter(id=>{const c=card(g,id);if(!c||!isShip(c)||c.down||at.has(id))return false;at.add(id);return true;});
   for(const c of g.cards)if(isShip(c)&&!c.down&&!at.has(c.id))g.rest.push(c.id);
   if(g.pin&&!card(g,g.pin))delete g.pin;
+  if(g.order)lay(g,Array.isArray(g.order)?g.order:[]);if(g.view!=='list'&&g.view!=='cards')delete g.view;
   if(g.fresh)g.fresh=Array.isArray(g.fresh)?g.fresh.filter(id=>at.has(id)):undefined;
   const on=new Set();
   for(const r of Object.keys(seats))g[r]=Array.from({length:seats[r]},(_,i)=>{

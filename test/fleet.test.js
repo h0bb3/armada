@@ -823,3 +823,9 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
   const g=R.fresh(),c=R.give(g,'cruiser',1),s=R.seatFor(g,c.id),a=R.give(g,'brain',1),b=R.give(g,'brain',1);R.fit(g,a.id,s);
   assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/takes no command as it is/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);
 });
+
+test('the deck lies as the player likes',()=>{
+  const g=player(6),ids=[...R.deck(g).map(c=>c.id)].reverse();R.lay(g,[ids[0],0,...ids.slice(1),99999,ids[0]]);assert.deepEqual(g.order,[ids[0],0,...ids.slice(1)]);
+  const at=R.lies(g);assert.equal(at(0),1);assert.equal(at(R.give(g,'cruiser',1).id),g.order.length,'a new ship comes last');R.deal(g);R.mend(g);assert.equal(g.order.length,ids.length+1);
+  g.order='x';g.view='heap';R.mend(g);assert.ok(!('order' in g)&&!('view' in g));assert.equal(R.lies(g)(0),-1);g.view='list';assert.equal(R.anew(g).view,'list');
+});

@@ -14,6 +14,7 @@ import * as stops from './stops.js';
 import * as shop from './workshop.js';
 import * as guide from './codex.js';
 import * as pack from './pack.js';
+import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
@@ -871,7 +872,7 @@ function drawBuild(){
   if(fitting&&!g.cards.includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=0;}
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
@@ -886,7 +887,7 @@ function drawBuild(){
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
-  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;if(e.detail)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
+  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)??$('#build .menu')).focus({preventScroll:true});}});
@@ -919,6 +920,8 @@ function drawBuild(){
     const now=$(`#build .raise[data-id="${id}"]`);(now.disabled?tileOf(id):now).focus({preventScroll:true});pop(tileOf(id));pop($('#build .purse'));
     if(refitted(c.kind,t.level))toast(`${cards[c.kind].name} refitted: new plating and lights.`);
   });
+  on('[data-view]',b=>{if(b.dataset.view===(g.view??'cards'))return;g.view=b.dataset.view;sound('place');save();drawBuild();$(`#build [data-view=${g.view}]`).focus({preventScroll:true});});
+  if(R.open(g))for(const t of el.querySelectorAll('.tile'))arrange(t);
   on('.star',(b,e,it)=>{const p=R.starPrice(g);if(!R.buyStar(g))return short(b,p);wary(it);sound('power');rebuilt();pop($('#build .most'));toast(`You command ${R.command(g)} now.`);$('#build .star.star')?.focus({preventScroll:true});});
 }
 const short=(b,p)=>{pop($('#build .purse'));refuse(b,`You need ${p-g.scrap} more scrap. Every battle pays some.`);};
@@ -931,19 +934,24 @@ function rebuiltAt(id){
 }
 // After a battle the deck is open, until it is shuffled.
 function overhaul(){g.seen.refit=(g.seen.refit??0)+1;home();openBuild();save();}
-// The cards go together, and a hand of them comes back.
-let dealt=0;
+// The cards turn over, are shuffled, and a hand of them comes back (shuffle.js).
+// The page that comes next is in place behind before the hand lies on it.
 async function shuffle(){
-  const el=$('#build'),all=[...el.querySelectorAll('.tile .card')].slice(1),mid=el.querySelector('footer .next').getBoundingClientRect();
-  fitting=null;R.deal(g);marks=null;kept();save();sound('place');
-  if(!still){
-    el.inert=true;const view=el.querySelector('.scroll').getBoundingClientRect();
-    all.map(c=>[c,c.getBoundingClientRect()]).filter(([,r])=>r.bottom>view.top&&r.top<view.bottom).forEach(([c,r],i)=>c.animate([{},{transform:`translate(${mid.left+mid.width/2-r.left-r.width/2}px,${mid.top-r.top-r.height/2}px) rotate(${i%2?14:-14}deg) scale(.45)`,opacity:.2}],{duration:300,delay:i*14,easing:'cubic-bezier(.5,0,.8,.4)',fill:'both'}));
-    await wait(420);el.inert=false;
-    // Something else may have happened to the game meanwhile.
-    if(el.hidden||at!==0)return;
-  }
-  dealt=performance.now()+900;sound('fit');home();begins(true);
+  const el=$('#build'),cardsOf=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),deck=R.deck(g);
+  const flat=deck.map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,...cardsOf.get(c.id)}));
+  fitting=null;R.deal(g);marks=null;kept();save();
+  const next=()=>{home();begins(true);};
+  if(still||flat.some(c=>!c.from)){sound('deal');return next();}
+  // A reserve is no part of the deck. It comes with the hand.
+  const from=flat[0]?.from??$('#build footer .next').getBoundingClientRect(),lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent).map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,i:0,from}));
+  el.inert=true;$('#pages').inert=true;
+  await riffle(root,{cards:[...flat,...lent],hand:[...g.hand],
+    ready(){el.inert=false;$('#pages').inert=false;next();},
+    land(id){
+      const i=g.hand.indexOf(id),b=$('#map').hidden?onTop(R.card(g,id))&&$(`#hand [data-id="${onTop(R.card(g,id)).id}"]`):$('#map').querySelectorAll('.choice .held span')[i];
+      return b?.getBoundingClientRect();
+    },
+    sound:ticks=>g.sound?stage3d?.sounds.make((ctx,to)=>rustle(ctx,to,ticks)):null});
 }
 // Shuffle comes to lie where Continue was, and a double tap there is no answer.
 let since=0;
@@ -1147,6 +1155,9 @@ function press(el,open,loose=false){
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
+// The end of a drag is no tap. Let go by a key, the button is still down, and
+// what comes when it is let up is no tap either.
+function spent(e){const rest=()=>setTimeout(()=>{dragged=false;},0);if(e)rest();else addEventListener('pointerup',rest,{once:true});}
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
 // Dropped anywhere else it is where it was.
 function haul(el,c){
@@ -1195,7 +1206,7 @@ function haul(el,c){
       finger=letGo=null;cancelAnimationFrame(frame);
       removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
       if(!ghost)return;
-      setTimeout(()=>{dragged=false;},0);
+      spent(e);
       if(e?.type==='pointerup'){at={x:e.clientX,y:e.clientY};spot();}else over=null;
       over?.to?.classList.remove('over');over?.out?.classList.remove('out');root.classList.remove('hauling');el.classList.remove('gone');
       const {to,out,hit}=over??{};
@@ -1206,6 +1217,77 @@ function haul(el,c){
       drawBuild();
       const no=hit?.matches('.tile')&&!hit.contains(el)&&+hit.dataset.id;if(typeof no==='number')refuse(tileOf(no),unfit(c,no));
     };
+    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+  });
+}
+// The ships of the deck lie as the player likes. With a mouse one is dragged at
+// once. A finger scrolls, so there it is held first. The others make room.
+const laid=()=>[...$('#build .tiles').children].map(t=>+t.dataset.id);
+function lieSo(ids){lie=ids;R.lay(g,ids);save();}
+// These trade places, and each glides from where it was seen.
+function glide(change,but){
+  const all=[...$('#build .tiles').children],was=all.map(t=>t.getBoundingClientRect());change();
+  if(!still)all.forEach((t,i)=>{for(const a of t.getAnimations())if(a.id==='glide')a.cancel();const r=t.getBoundingClientRect(),x=was[i].left-r.left,y=was[i].top-r.top;if(t!==but&&(x||y))t.animate([{transform:`translate(${x}px,${y}px)`},{transform:'none'}],{duration:190,easing:'cubic-bezier(.2,.7,.3,1)',id:'glide'});});
+}
+function arrange(el){
+  const id=+el.dataset.id;
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.querySelector('.card').addEventListener('keydown',e=>{
+    if(!e.altKey||!e.key.startsWith('Arrow'))return;
+    e.preventDefault();e.stopPropagation();
+    const all=[...el.parentElement.children],i=all.indexOf(el),line=all.filter(t=>t.offsetTop===all[0].offsetTop).length,to=all[i+{ArrowLeft:-1,ArrowRight:1,ArrowUp:-line,ArrowDown:line}[e.key]];
+    if(!to)return;
+    glide(()=>all.indexOf(to)>i?to.after(el):to.before(el));lieSo(laid());sound('place');e.target.focus();$('#told').textContent=`Place ${laid().indexOf(id)+1} of ${all.length}`;
+  });
+  el.addEventListener('pointerdown',e=>{
+    if(e.button||finger!==null||!e.isPrimary||fitting||!$('#sheet').hidden||e.target.closest('[data-mod],.raise'))return;
+    const pid=finger=e.pointerId,touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY,list=$('#build .scroll'),tiles=el.parentElement,before=laid();
+    let ghost=null,at={x,y},frame=0,edge=0,due=performance.now()+320,timer=0;dragged=false;
+    const lift=()=>{
+      // On a busy page the finger may have moved without anyone knowing yet.
+      if(performance.now()-due>60){due=Infinity;timer=setTimeout(lift,50);return;}
+      if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return stop();
+      hush();dragged=true;if(touch)navigator.vibrate?.(12);
+      try{root.setPointerCapture(pid);}catch{}
+      const r=el.getBoundingClientRect();ghost=make(`<div class="${tiles.className} aloft"></div>`);const twin=el.cloneNode(true);twin.style.width=r.width+'px';ghost.append(twin);
+      ghost.home=[r.left-at.x,r.top-at.y];$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');shift();frame=requestAnimationFrame(roll);
+    };
+    // The place under the finger. The others are where they will be, also while they glide.
+    const shift=()=>{
+      ghost.style.transform=`translate(${at.x+ghost.home[0]}px,${at.y+ghost.home[1]}px)`;
+      const b=tiles.getBoundingClientRect(),px=at.x-b.left,py=at.y-b.top,all=[...tiles.children];
+      const to=all.find(t=>px>=t.offsetLeft-5&&px<t.offsetLeft+t.offsetWidth+5&&py>=t.offsetTop-5&&py<t.offsetTop+t.offsetHeight+5)??(py>tiles.scrollHeight||py>all.at(-1).offsetTop&&px>all.at(-1).offsetLeft?all.at(-1):null);
+      if(to&&to!==el)glide(()=>all.indexOf(to)>all.indexOf(el)?to.after(el):to.before(el),el);
+    };
+    const roll=()=>{
+      frame=requestAnimationFrame(roll);
+      const r=list.getBoundingClientRect(),top=Math.max(r.top,$('#build .tray').getBoundingClientRect().bottom),low=r.bottom-54-at.y,high=at.y-top-46,v=low<0?Math.min(13,2-low/6):high<0?-Math.min(12,2-high/5):0;
+      if(!v){edge=0;return;}
+      if((edge||=performance.now())+160<performance.now()){list.scrollTop+=v;shift();}
+    };
+    const move=e=>{
+      if(e.pointerId!==pid)return;at={x:e.clientX,y:e.clientY};
+      if(ghost){e.preventDefault();return shift();}
+      if(Math.hypot(at.x-x,at.y-y)<(touch?10:5))return;
+      if(touch)return stop();
+      due=Infinity;lift();
+    };
+    // A page that may be scrolled is not while a ship is on its way.
+    const keep=e=>{if(ghost&&e.cancelable)e.preventDefault();};
+    const stop=e=>{
+      if(e&&e.pointerId!==pid)return;
+      finger=letGo=null;clearTimeout(timer);cancelAnimationFrame(frame);
+      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);el.removeEventListener('touchmove',keep);
+      if(!ghost)return;
+      spent(e);
+      root.classList.remove('hauling');
+      if(e?.type==='pointerup'){if(laid().join()!==before.join()){lieSo(laid());sound('place');}}
+      else glide(()=>tiles.append(...before.map(i=>tiles.querySelector(`.tile[data-id="${i}"]`)).filter(Boolean)),el);
+      const r=el.getBoundingClientRect(),home=ghost,down=()=>{home.remove();el.classList.remove('vacant');};
+      if(still)down();else home.animate([{},{transform:`translate(${r.left}px,${r.top}px)`}],{duration:140,easing:'ease-out',fill:'forwards'}).onfinish=down;
+    };
+    if(touch)timer=setTimeout(lift,320);
+    el.addEventListener('touchmove',keep,{passive:false});
     letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
 }
@@ -2197,7 +2279,7 @@ let atlasNow=null,eyed=null;
 function chart(peek=false){
   const el=$('#map');busy=true;$('#coach').hidden=true;$('#yard').inert=true;el.hidden=false;if(!peek)at=1;
   let run=0;
-  atlasNow=atlas.show(el,g,{dealt,eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
+  atlasNow=atlas.show(el,g,{eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
     // What the button does next may be to send the fleet away.
     guard(e){if(e.detail)once(e,700,true);},
     // Attack comes to lie where the button was. After a stroke it answers at once.
