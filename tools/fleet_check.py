@@ -1684,10 +1684,12 @@ def lay(width, height, b, errors, calm=False):
     tap('[data-view=cards]'); n = game('R.deck(g).length'); tap('#build .next', 60)
     if calm: assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent')
     else:
-        assert p.locator('.flyer .back').count() == n and p.locator('#build').is_visible() and not game('g.spent'); p.wait_for_timeout(500); shot('backs'); p.wait_for_timeout(1500); shot('hand'); assert p.locator('#map').is_visible(); dealt(p); assert p.locator('#map .held span').count() == game('g.hand.length')
+        assert p.locator('.flyer .back').count() == n and p.locator('#build').is_visible() and not game('g.spent'); p.wait_for_timeout(500); shot('backs'); p.wait_for_function("document.querySelector('.shuffling small')?.textContent==='Tap to go on'"); p.wait_for_timeout(1500); shot('hand'); assert p.locator('#map').is_visible() and p.locator('.shuffling:not(.lands)').count() == 1, 'the hand stays up to be read'; dealt(p); assert p.locator('#map .held span').count() == game('g.hand.length')
         # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
         p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); hit(); p.wait_for_timeout(120); hit(); p.wait_for_timeout(150); assert p.locator('.shuffling').count() == 1
         p.wait_for_timeout(500); hit(); p.wait_for_timeout(400); assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent') and not sheet() and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert"), width
+        # While the hand is held up a tap puts it down.
+        p.evaluate(fleet); p.wait_for_timeout(900); hit(); p.wait_for_function("document.querySelector('.shuffling small')?.textContent==='Tap to go on'"); p.wait_for_timeout(100); hit(); p.wait_for_timeout(60); assert p.locator('.shuffling.lands').count() == 1; p.wait_for_timeout(750); assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not sheet(), width
         p.evaluate(fleet); p.wait_for_timeout(900); p.locator('#build .next').focus(); p.keyboard.press('Enter'); p.wait_for_timeout(700); assert p.locator('.shuffling').count() == 1; p.keyboard.press('Escape'); p.wait_for_timeout(300); assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible()
     p.close()
 
