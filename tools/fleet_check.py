@@ -1590,37 +1590,38 @@ def roll(width, height, b, errors):
     # It came just now, so it stays.
     tap(f'#hand [data-id="{new}"]'); assert game('g.redrawn.length') == 1 and new in game('g.hand') and 'goes back once' in p.locator('#toast').inner_text()
     p.keyboard.press('Escape'); p.wait_for_timeout(100); assert not on() and p.locator('#hand .roll').count() == 0 and p.locator('#redraw').is_visible() and p.locator(f'#hand [data-id="{new}"] .new').count() == 1
-    # One that is placed keeps a small card with a tick, in sight however the hand lies. A tap shows it on the board, the next one opens it.
-    first = lie()[0]; tap(f'#hand [data-id="{first}"]'); tap('.own .seat.can'); out = f'#hand [data-on="{first}"]'; p.wait_for_timeout(300)
+    # One that is placed is on the board and nowhere else. The hand holds those that are left.
+    first = lie()[0]; tap(f'#hand [data-id="{first}"]'); tap('.own .seat.can'); out = f'.own .seat[data-card="{first}"]'; p.wait_for_timeout(300)
     inside = lambda q: p.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.width>=44&&r.height>=44&&!!document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest(q)}", q)
-    for x in (0, 9999): p.evaluate("x=>document.querySelector('#hand').scrollLeft=x", x); p.wait_for_timeout(80); assert inside(out), (width, x)
-    assert p.locator(out+' .tick').count() == 1 and 'on the board' in p.locator(out).get_attribute('aria-label') and first not in lie(); shot('placed')
+    assert first not in lie() and p.locator('#hand button').count() == len(lie()) and p.locator('.own .roll').count() == 0; shot('placed')
     tap(out); assert p.locator('.own .seat.looked').count() == 1; tap(out, 700); assert p.locator('#sheet').is_visible(); tap('#sheet .frame', 250); assert 'how rare' in p.locator('#toast').inner_text(); shot('frame'); p.keyboard.press('Escape'); p.wait_for_timeout(400)
     tap('#pack'); assert p.locator('.pack .card.on .tick').count() == 1 and 'Uncommon' in p.locator('.pack .legend').inner_text(); shot('deck'); tap('.pack .x', 750)
     # The one on the board can go back too, and its place is free again. The last one ends it, and a double tap does not pick up what came.
-    p.evaluate("document.querySelector('#hand').scrollLeft=0"); tap('#redraw'); tap(out); assert game('R.all(g).length') == 0 and first not in game('g.hand') and p.locator('.placed').count() == 0
+    p.evaluate("document.querySelector('#hand').scrollLeft=0"); tap('#redraw'); assert p.locator(out+' .roll').inner_text().strip() == 'Free' and '. Swap it for another, free' in p.locator(out).get_attribute('aria-label'); shot('board'); tap(out); assert game('R.all(g).length') == 0 and first not in game('g.hand') and on() and p.locator('.own .roll').count() == 0
     for _ in range(3):
         left = game('R.redrawable(g)'); q = p.locator(f'#hand [data-id="{left[0]}"]'); q.scroll_into_view_if_needed(); r = q.bounding_box(); x, y = max(r['x'], 0)+20, r['y']+r['height']/2
         for _ in range(1+(len(left) == 1)): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(110)
         p.wait_for_timeout(400)
     assert game('R.redrawable(g).length') == 0 and not on() and p.locator('#redraw').is_hidden() and p.locator('.held').count() == 0 and '→' in title() and not set(had) & set(game('g.hand')), (width, title()); shot('all')
-    # All of them out: every one has its tick, and nothing is wider than the screen.
-    tap('#auto', 700); shot('out'); assert p.locator('#hand .placed').count() == game('R.all(g).length') >= 4 and all(inside(f'#hand [data-on="{i}"]') for i in game('R.all(g).map(s=>s.id)')), width
     # A double tap on one that is out takes that one and no other, a press opens it, and Undo is there after a look at the mode.
     p.evaluate(start, 0); p.wait_for_timeout(500); tap('#auto', 700); assert p.locator('#undo').is_visible(); tap('#redraw', 550); assert p.locator('#undo').is_hidden(); assert p.locator('#redraw span').is_visible() and p.locator('#redraw').inner_text() == 'Done', width; tap('#redraw', 550); assert not on() and p.locator('#undo').is_visible(); tap('#redraw', 550)
-    n = game('R.all(g).length'); r = p.locator('#hand .placed').first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']-6
+    # Every one on the board says it is free, and no boost covers that.
+    out = game('R.all(g).map(s=>s.id)'); shot('out'); assert len(out) >= 4 and p.locator('.own .seat.frees .roll').count() == len(out) and all(inside(f'.own .seat[data-card="{i}"]') for i in out), (width, out)
+    assert p.locator('.own .roll').evaluate_all("l=>l.every(e=>{e.style.pointerEvents='auto';const r=e.getBoundingClientRect(),ok=[.1,.5,.9].every(k=>document.elementFromPoint(r.left+r.width*k,r.top+r.height/2)?.closest('.roll')===e);e.style.pointerEvents='';return ok})"), (width, 'something covers Free')
+    n = game('R.all(g).length'); r = p.locator('.own .seat.frees').first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']-6
     for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(90)
     p.wait_for_timeout(700); assert game('g.redrawn.length') == 1 and game('R.all(g).length') == n-1, (width, game('g.redrawn'))
     # What came in is in sight, and the name is read out.
-    r = p.locator(f'#hand [data-id="{game("g.redrawn[0]")}"]').bounding_box(); edge = p.locator('#hand .out').bounding_box()['x'] if p.locator('#hand .out').count() else width; assert r['x'] >= 0 and r['x']+r['width'] <= edge+12, (width, r, edge); assert ', swapped for ' in p.locator('#told').text_content(); shot('two')
-    b_ = p.locator('#hand .placed').first; assert 'free' in b_.get_attribute('aria-label') and 'level' in b_.get_attribute('aria-label'); r = b_.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
+    r = p.locator(f'#hand [data-id="{game("g.redrawn[0]")}"]').bounding_box(); edge = width; assert r['x'] >= 0 and r['x']+r['width'] <= edge+12, (width, r, edge); assert ', swapped for ' in p.locator('#told').text_content(); shot('two')
+    b_ = p.locator('.own .seat.frees').first; assert 'free' in b_.get_attribute('aria-label'); r = b_.bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
     if small: c = p.context.new_cdp_session(p); c.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]}); p.wait_for_timeout(750); c.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     else: p.mouse.move(x, y); p.mouse.down(); p.wait_for_timeout(750); p.mouse.up()
     p.wait_for_timeout(500); assert p.locator('#sheet').is_visible() and game('g.redrawn.length') == 1; p.keyboard.press('Escape'); p.wait_for_timeout(500); tap('#redraw') if on() else None
-    # With nine places taken a card that is left can still be seen whole.
+    # With nine places taken a card that is left can be seen whole. A tap on an empty place only ends the mode, and what stays says so.
     p.evaluate("()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:4,best:4,xp:500,extra:40});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};for(let i=0;i<4;i++){R.give(g,'destroyer');R.give(g,'fighters')}R.deal(g);const all=g.cards.filter(c=>R.deck(g).includes(c)),w=all.filter(c=>c.kind==='fighters'),d=all.filter(c=>c.kind==='destroyer'||c.kind==='cruiser'),use=[...d.slice(0,7),...w.slice(0,2)].map(c=>({id:c.id,modules:[]})),left=[...d.slice(7),...w.slice(2)].slice(0,2);g.front=use.slice(0,4);g.back=use.slice(4,7);g.wings=use.slice(7);g.hand=[...use.map(s=>s.id),...left.map(c=>c.id)];g.pile=all.map(c=>c.id).filter(id=>!g.hand.includes(id));g.rest=[];fleetGame.state=g;fleetGame.to('fight',1,.2)}"); p.wait_for_timeout(500)
-    assert p.locator('#hand .placed').count() == 9 and 1 <= p.locator('#hand .card').count() <= 2, (width, p.locator('#hand .placed').count(), p.locator('#hand .card').count()); q = p.locator('#hand .card').first; q.scroll_into_view_if_needed(); p.wait_for_timeout(150); shot('nine'); r = q.bounding_box()
+    assert p.locator('#hand button').count() == p.locator('#hand .card').count() <= 2; q = p.locator('#hand .card').first; q.scroll_into_view_if_needed(); p.wait_for_timeout(150); shot('nine'); r = q.bounding_box()
     assert p.evaluate("([x,y,w,h])=>[.1,.5,.9].every(k=>document.elementFromPoint(x+w*k,y+h/2)?.closest('#hand .card'))", [r['x'], r['y'], r['width'], r['height']]), (width, 'a card that is left is covered')
+    p.evaluate(start, 0); p.wait_for_timeout(500); tap('#redraw'); tap('.own .seat.empty'); assert not on() and game('R.all(g).length') == 0, (width, 'an empty place')
     # The pinned one stays, and taking ships by another way ends it.
     p.evaluate(start, 1); p.wait_for_timeout(500); pin = game('g.pin'); tap('#redraw'); assert 'pinned. It stays' in p.locator(f'#hand [data-id="{pin}"]').get_attribute('aria-label')
     # What is free to swap covers nothing else on the card.

@@ -164,14 +164,14 @@ function drawOwn(){
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
-      b.onclick=()=>tapSeat(r,i);
+      b.onclick=e=>tapSeat(r,i,e);
       if(c&&r!=='flag')drag(b,{seat:{row:r,i}});
       if(c)press(b,()=>look({side:0,row:r,i}),r!=='flag');
       el.append(b);
     }
   }
   drawLinks(own);
-  mark();
+  frees();mark();
 }
 // ---- who helps whom -------------------------------------------------------
 const place=u=>(u.wing?'wings':u.row)+u.n;
@@ -445,8 +445,18 @@ const lieAt=new Map();
 function roll(on){
   if(on===rolling)return;
   rolling=on;rolled='';lieAt.clear();
-  if(on){closeSheet();unpick();chosen=null;reason='';let n=0;for(const s of stacks())for(const c of s)lieAt.set(c.id,n++);}
-  drawHand();mark();coach();
+  if(on){closeSheet();unpick();plainLinks();chosen=null;reason='';let n=0;for(const s of stacks())for(const c of s)lieAt.set(c.id,n++);}
+  drawHand();frees();mark();coach();
+}
+// Those on the board can go back as well, and say so where they stand.
+function frees(){
+  const may=new Set(R.redrawable(g));
+  for(const b of own.querySelectorAll('.seat[data-card]')){
+    const free=rolling&&may.has(+b.dataset.card),name=b.getAttribute('aria-label').split('. ')[0];
+    b.classList.toggle('frees',free);b.classList.toggle('stays',rolling&&!free);b.querySelector('.roll')?.remove();
+    if(free)b.append(make(rollable(true)));
+    b.setAttribute('aria-label',name+(rolling?free?'. Swap it for another, free':'. It stays':''));
+  }
 }
 $('#redraw').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,450,true);roll(!rolling);};
 function reroll(c,b,e){
@@ -459,23 +469,22 @@ function reroll(c,b,e){
   marks=null;lieAt.set(id,spot);rolled=`<b>${cards[c.kind].name}</b> → <b>${cards[R.card(g,id).kind].name}</b>`;
   const left=$('#hand').scrollLeft,last=!R.redrawable(g).length;
   if(last)rolling=false;
-  change();$('#hand').scrollLeft=left;if(last){reason=rolled;mark();}
+  change();if(rolling)plainLinks();$('#hand').scrollLeft=left;if(last){reason=rolled;mark();}
   sound('deal');
   // It turns over and flies off, and the other one turns up in its place.
-  const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r);arrive(now);reveal(now);now?.focus({preventScroll:true});
+  const now=$(`#hand [data-id="${id}"]`)??$('#hand .card');flipOut(b,r,0,b.dataset.seat?own.querySelector(`[data-row=${b.dataset.seat==='wings'?'flag':b.dataset.seat}]`):root);arrive(now);reveal(now);now?.focus({preventScroll:true});
   $('#told').textContent=`${cards[c.kind].name}, level ${c.level}, swapped for ${cards[R.card(g,id).kind].name}, level ${R.card(g,id).level}`;
 }
-// All of a card is seen, beside those that lie at the edge.
-const pinned=()=>{const out=$('#hand .out');return out&&getComputedStyle(out).position==='sticky'?out.offsetWidth:0;};
+// All of a card is seen.
 function reveal(b){
-  const el=$('#hand');if(!b||!el.contains(b)||b.closest('.out')&&pinned())return;
-  const room=el.clientWidth-pinned()-4,x=b.getBoundingClientRect().left-el.getBoundingClientRect().left;
+  const el=$('#hand');if(!b||!el.contains(b))return;
+  const room=el.clientWidth-4,x=b.getBoundingClientRect().left-el.getBoundingClientRect().left;
   if(x<8)el.scrollLeft+=x-12;else if(x+b.offsetWidth>room)el.scrollLeft+=Math.min(x-12,x+b.offsetWidth-room);
 }
 $('#hand').addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))reveal(e.target);});
-function flipOut(b,r,wait=0){
+function flipOut(b,r,wait=0,home=root){
   if(still)return;
-  b.className+=' leaving';b.inert=true;Object.assign(b.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});root.append(b);
+  b.className+=' leaving';b.inert=true;Object.assign(b.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});home.append(b);
   b.animate([{transform:'perspective(700px)'},{transform:'perspective(700px) translateY(-46px) rotateY(80deg) scale(.96)',opacity:.9,offset:.55},{transform:'perspective(700px) translate(40px,-120px) rotateY(150deg) scale(.6)',opacity:0}],{duration:360,delay:wait,easing:'ease-in',fill:'both'}).onfinish=()=>b.remove();
 }
 function arrive(b,wait=0){
@@ -522,18 +531,6 @@ function drawHand(){
     b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=e=>rolling?reroll(c,b,e):tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
   }
   if(!list.length)el.innerHTML='<p>All on the board</p>';
-  // What stands on the board lies at the edge, small and with a tick, however the
-  // rest is scrolled. It can be looked at and moved from here too.
-  const out=make('<div class="out"></div>');
-  for(const [row,name] of [['front','Front'],['back','Back'],['wings','Wing']])g[row].forEach((seat,i)=>{
-    if(!seat)return;
-    const c=R.card(g,seat.id),b=make(`<button class="placed ${rolling&&!may.has(c.id)?'stays':''}" data-on="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}${c.id===g.pin?', pinned':''}, on the board: ${name.toLowerCase()} ${i+1}${rolling?may.has(c.id)?'. Swap it for another, free':'. It stays':''}">${cardPicture(c.kind,c.level,c.id)}<span class="tick">${icon('check')}</span><b>${cards[c.kind].name}</b><small>${name}</small>${rollable(rolling&&may.has(c.id))}</button>`);
-    b.onclick=e=>{if(busy)return;if(rolling)return reroll(c,b,e);pick({side:0,row,i});};press(b,()=>openDetails({side:0,row,i}));
-    drag(b,{seat:{row,i},listed:true});out.append(b);
-  });
-  if(out.children.length)el.append(out);
-  // Whatever is scrolled to stops beside them and not behind.
-  el.style.scrollPadding=`0 ${pinned()}px 0 12px`;
 }
 // What the battle is about, in the words of the map.
 const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];return m.aim?.raid?`Raid on ${c.name}`:e.boss?`Boss of ${sector(m.i).title}`:!g.battle||!c?sector(m.i).title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
@@ -786,7 +783,7 @@ function mark(){
   const plans=!!g.battle,looks=!!chosen||!!picked,busyLine=!!reason||!!R.over(g);
   $('#deck').classList.toggle('hasTools',plans);
   $('#deck').classList.toggle('rolling',rolling);$('#pack').hidden=!plans||looks||rolling;$('#pack span').textContent=R.deck(g).length;$('#pack').setAttribute('aria-label',`Your deck, ${R.deck(g).length} ships`);
-  {const b=$('#redraw');b.hidden=!plans||looks||!R.redrawable(g).length;b.setAttribute('aria-pressed',rolling);b.querySelector('span').textContent=rolling?'Done':'Redraw';b.setAttribute('aria-label',rolling?'Done with other ships':'Redraw: swap ships in your hand for others, free');}
+  {const b=$('#redraw');b.hidden=!plans||looks||!R.redrawable(g).length;b.setAttribute('aria-pressed',rolling);b.querySelector('span').textContent=rolling?'Done':'Redraw';b.setAttribute('aria-label',rolling?'Done with other ships':'Redraw: swap ships for others, free');}
   $('#deck').classList.toggle('says',busyLine);
   $('#auto').hidden=!plans||!nextShip();
   $('#title').textContent=c?g.battle?about(c):'Tap a place. The front takes the hits.':R.over(g)?tooMany():reason||(needed()||M.undecided(g)?'':warning());
@@ -1084,8 +1081,10 @@ function wrong(c,row,i){
   const def=cards[c.kind];
   return def.type==='wing'?'Fighters and bombers go in a wing place.':'Ships go in the front or the back.';
 }
-function tapSeat(row,i){
+function tapSeat(row,i,e={}){
   if(busy||dragged)return;
+  // Meanwhile a tap swaps a ship, and one on an empty place ends it.
+  if(rolling&&row!=='flag'){const s=seatAt(row,i),b=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);return s?reroll(R.card(g,s.id),b,e):roll(false);}
   if(!chosen&&seatAt(row,i))return pick({side:0,row,i});
   hush();
   if(chosen){
@@ -1227,9 +1226,9 @@ function drag(el,what){
         if(Math.hypot(dx,dy)<(loose?6:12))return;
         if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
         // Sideways turns the page. A ship that is held first goes anywhere.
-        if(what.seat&&!what.listed&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(dx)>=Math.abs(dy)*1.2)return stop();
+        if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(dx)>=Math.abs(dy)*1.2)return stop();
         // Along the hand is a scroll, out of it is a card on its way.
-        if((what.card||what.listed)&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
+        if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
           const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
           if(!beside(edge))return stop();
           // On a phone on its side the ships are beside the hand, so the card
@@ -1270,7 +1269,7 @@ function drag(el,what){
       const up=e?.type==='pointerup';if(up&&!over){at={x:e.clientX,y:e.clientY};look();}
       const hit=up&&document.elementFromPoint(e.clientX,e.clientY);
       if(up&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
-      else if(w.seat&&!w.listed&&hit&&hit.closest('#deck'))takeOff(w.seat);
+      else if(w.seat&&hit&&hit.closest('#deck'))takeOff(w.seat);
       else{
         const no=w.card&&hit&&hit.closest('.own .seat');change();
         // Say why, as after a tap. A card that just falls back looks like a fault.
@@ -2364,15 +2363,15 @@ root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.records,#sheet.pack,.swap,.panel,.ship,#go,#line,#menu,#purse,#command,#build')){closeSheet();coach();}
   // Putting a card down can reveal the tools under this very finger.
   if((picked||chosen)&&e.target.closest('#deck.hasTools .bar')&&!e.target.closest('button'))once(e,450,true);
-  if(picked&&!e.target.closest('.ship,.placed,#sheet')){unpick();coach();}
-  if(rolling&&!e.target.closest('#deck'))roll(false);
+  if(picked&&!e.target.closest('.ship,#sheet')){unpick();coach();}
+  if(rolling&&!e.target.closest('#deck,.own .seat:not([data-seat=flag])'))roll(false);
   // A tap beside everything puts the picked card down.
   // Not one that turns the page: it goes along.
   dropped=null;if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more,#pages')){dropped=chosen;chosen=null;change();}
 });
 let dropped=null;
 const turner=pager(root,{still,busy:()=>finger!==null||!!lifted,
-  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input,.lying.rolls')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand :is(.card,.placed)')),
+  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input,.lying.rolls')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand .card')),
   leaf(dir,to){const s=leaf(dir,to);if(s&&dropped&&!chosen&&at===2){chosen=dropped;mark();}return s;}});
 // While the map glides its buttons pass under the finger. The second tap of a
 // double tap on "Fleet" hit Attack that way.

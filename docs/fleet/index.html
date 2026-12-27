@@ -582,7 +582,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #fleet #pages .hint{border-radius:12px;clip-path:inset(-20px -20px 0)}#pages.locked button:not([aria-current]){opacity:.35}
 @media(hover:hover){#fleet #pages button:hover{color:#fff}}
 .paged #yard,.paged #map{padding-bottom:calc(34px + env(safe-area-inset-bottom))}.paged #yard footer,#fleet.paged #map footer{padding-bottom:3px}.paged #toast{bottom:252px}
-#board,#deck,#yard header,#yard footer,#hand:not(:has(.card,.placed)),#fleet #board button,#fleet #yard :is(header,footer,.bar) button{touch-action:none}#map{touch-action:pan-y}
+#board,#deck,#yard header,#yard footer,#hand:not(:has(.card)),#fleet #board button,#fleet #yard :is(header,footer,.bar) button{touch-action:none}#map{touch-action:pan-y}
 #berths{flex:62;min-height:0;display:flex;flex-direction:column;position:relative}#berths .zone.own{flex:1}
 .sliding #berths{overflow-x:clip}.sliding #yard{transition:none}.sliding #map{animation:none}
 /* The shade of the yard is as wide as the screen, so it stays where it is while the yard moves. */
@@ -654,17 +654,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 /* One that lies there glows. When there are many, or one is on its way, they do not all. */
 #build .lying:has(>:nth-child(4)) .lead,#build.placing .lying .lead{animation:none}
 
-/* ---- other ships for the hand, and those that are out ---- */
-#hand .out{position:sticky;right:-12px;z-index:2;flex:none;display:grid;grid-template-rows:repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:5px;height:112px;margin:0 -12px 0 auto;padding:0 12px 0 9px;background:linear-gradient(90deg,#070d1d00,#070d1d 9px);border-radius:12px}
-#fleet .placed{position:relative;width:74px;min-height:0;border-radius:10px;background:#0c1630;border:1.5px dashed #6fe3a480;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;padding:0 4px 2px;color:#dbe6fb;touch-action:pan-x}
-#fleet .placed:only-child{grid-row:1/3}
-.placed .pic{inset:0 0 12px;opacity:.5;filter:saturate(.35)}.placed b{position:relative;font-size:11px;line-height:13px;letter-spacing:-.15px;white-space:nowrap;text-shadow:0 0 4px #000,0 1px 3px #000}.placed small{display:none;position:relative;font-size:11px;line-height:13px;color:var(--good);font-weight:700}.placed:only-child small{display:block}.placed:only-child .pic{bottom:28px}
-.tick{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--good);color:#04200f;font-size:15px}.placed .tick{right:auto;left:3px;top:3px;width:18px;height:18px;font-size:13px}
+/* ---- other ships for the hand ---- */
+.tick{position:absolute;right:4px;top:4px;display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--good);color:#04200f;font-size:15px}
 .pack .card.on>:not(.tick){opacity:.6}.pack .card.on .tick{top:auto;right:auto;left:4px;bottom:31px}@media(orientation:landscape) and (max-height:500px){#hand p:not(:last-child){display:none}}
 #hand .card .new{top:29px}#hand .card:has(.pinned) .new{left:30px}.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #hand p:not(:last-child){margin:auto 6px;text-align:center;line-height:1.25}
-.roll{position:absolute;right:4px;top:30px;display:flex;align-items:center;gap:3px;height:21px;padding:0 7px 0 4px;border-radius:11px;background:#fff;color:#0b1733;font-size:12px;font-weight:800;box-shadow:0 2px 10px #000a}.roll .i{font-size:15px}.card:has(.new) .roll{font-size:0;padding:0 4px;gap:0}.placed .roll{right:3px;top:3px;gap:2px;height:19px;padding:0 5px 0 2px;font-size:10.5px}.placed .roll .i{font-size:14px}
-.rolling .card:not(.stays),#fleet .rolling .placed:not(.stays){box-shadow:0 0 0 1.5px #ffffffb0,0 0 13px #86c6f480}.rolling #undo{display:none}.rolling .stays:not(:has(.new)){opacity:.5}.card .new{animation:none;text-transform:uppercase;letter-spacing:.4px;line-height:18px;padding:0 7px}
+.roll{position:absolute;right:4px;top:30px;display:flex;align-items:center;gap:3px;height:21px;padding:0 7px 0 4px;border-radius:11px;background:#fff;color:#0b1733;font-size:12px;font-weight:800;box-shadow:0 2px 10px #000a}.roll .i{font-size:15px}.card:has(.new) .roll{font-size:0;padding:0 4px;gap:0}.seat .roll{right:auto;left:50%;top:24px;transform:translateX(-50%);z-index:3;pointer-events:none}
+.rolling .card:not(.stays),#fleet .own .seat.frees{box-shadow:0 0 0 1.5px #ffffffb0,0 0 13px #86c6f480}.rolling #undo{display:none}.rolling .stays:not(:has(.new)),.own .seat.stays{opacity:.5}#fleet .own .seat.frees{border-radius:14px}.card .new{animation:none;text-transform:uppercase;letter-spacing:.4px;line-height:18px;padding:0 7px}
 #fleet #redraw[aria-pressed=true]{background:#fff;color:#0b1733}#redraw[aria-pressed=true] .i{display:none}
 .leaving{position:fixed!important;z-index:45;margin:0!important;pointer-events:none;backface-visibility:visible;box-shadow:0 10px 30px #000a}.leaving .roll{display:none}
 .turned{animation:turned 1.5s var(--wait,0ms) backwards}@keyframes turned{0%{box-shadow:0 0 0 0 #6fe3a400}18%{box-shadow:0 0 0 3px #6fe3a4,0 0 26px #6fe3a4}100%{box-shadow:0 0 0 0 #6fe3a400}}
@@ -672,12 +668,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 13px;margin:10px 2px 0!important;font-size:13px!important;color:#c3d0ea!important}.legend b{color:var(--ink)}.legend span{display:flex;align-items:center;gap:5px}.legend i,.frame i{width:14px;height:14px;border-radius:4px;border:2px solid #6d86b3}
 .legend .r2 i,.frame.r2 i{border-color:#a689f5}.legend .r3 i,.frame.r3 i{border-color:var(--gold)}
 #fleet .crown .frame{display:inline-flex;align-items:center;gap:6px;height:28px;margin-top:5px;padding:0 11px 0 8px;border-radius:14px;background:#0b1530c9;font-size:13px;font-weight:700;color:#cfdcf4;position:relative;pointer-events:auto}.crown .frame::after{content:'';position:absolute;inset:-8px -6px}.crown .frame.r2{color:#dccfff}.crown .frame.r3{color:var(--gold)}
-@media(max-height:690px){#hand .out{height:98px}#hand .card .roll{font-size:0;gap:0;padding:0 3px;right:auto;left:calc(50% + 2px);top:3px;transform:translateX(-50%)}}
+@media(max-height:690px){#hand .card .roll{font-size:0;gap:0;padding:0 3px;right:auto;left:calc(50% + 2px);top:3px;transform:translateX(-50%)}}
 @media(max-width:480px){#deck.says .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}#deck.rolling.says #redraw span{display:inline}}
-/* Many that are out: narrower, and when they would leave no room for the cards
-   that are left they lie after them and not over them. */
-@media(max-width:380px),(orientation:landscape) and (max-height:500px){#fleet .out:has(>:nth-child(5)) .placed{width:53px;padding:0 1px 1px 2px}.out:has(>:nth-child(5)) .placed b{font-size:10px;line-height:10.5px;letter-spacing:-.3px;white-space:normal}.out:has(>:nth-child(5)) .roll{font-size:0;padding:0 3px;gap:0}#hand .out:has(>:nth-child(7)){position:relative;right:0}}
-@media(max-width:480px){#fleet .out:has(>:nth-child(7)) .placed{width:53px;padding:0 1px 1px 2px}.out:has(>:nth-child(7)) .placed b{font-size:10px;line-height:10.5px;letter-spacing:-.3px;white-space:normal}.out:has(>:nth-child(7)) .roll{font-size:0;padding:0 3px;gap:0}#hand .out:has(>:nth-child(9)){position:relative;right:0}}
 /* The battle brain moves the cost to the right, so that corner is free. */
 #hand .card:has(.cost.less) .roll{left:3px;right:auto;top:4px;transform:none;padding:0 4px 0 3px}
 
@@ -710,10 +702,12 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build.open .tile .card .cost.less{left:4px;right:auto}#build.open .tile .card .cost.less+.lv{top:4px}
 /* In the store a module says it is new and which level it has, clear of its name. */
 #build .tray .card .new{top:auto;bottom:21px;left:3px;height:15px;line-height:15px;font-size:10.5px;padding:0 5px;letter-spacing:0}#build .tray .card .cost.less{top:3px;right:3px}#build .tray .card .cost.less+.lv{top:23px}
+/* On a low phone the word that a ship is free to swap takes the place of its modules. */
+@media(max-height:690px) and (orientation:portrait){.own .seat.frees .mods{visibility:hidden}}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=997f0a0807"></script>
+<script type="module" src="./fleet.js?v=00ca0b581b"></script>
 </body>
 </html>
