@@ -183,8 +183,8 @@ export function scraps(k,edges,bend){
   for(const [name,size] of [['position',3],['normal',3],['home',3],['hub',4],['tone',2]])geo.setAttribute(name,new Float32BufferAttribute(data[name],size));
   return geo;
 }
-export const scrapMaterial=({key,screenOutput,gain=1})=>new ShaderMaterial({side:DoubleSide,
-  uniforms:{key,screenOutput,gain:{value:gain},time:{value:0},apart:{value:1},ember:{value:1}},
+export const scrapMaterial=({key,screenOutput,film=''})=>new ShaderMaterial({side:DoubleSide,
+  uniforms:{key,screenOutput,time:{value:0},apart:{value:1},ember:{value:1}},
   vertexShader:`attribute vec3 home;attribute vec4 hub;attribute vec2 tone;uniform float time,apart;varying vec3 vNormal;varying vec2 look;
 void main(){
   vec3 p=position,n=normal;look=tone;
@@ -198,11 +198,11 @@ void main(){
   p=mix(home,p,apart);
   vNormal=normalize(mat3(modelMatrix)*n);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`,
-  fragmentShader:`uniform vec3 key;uniform float gain,ember;uniform bool screenOutput;varying vec3 vNormal;varying vec2 look;
-void main(){
+  fragmentShader:`uniform vec3 key;uniform float ember;uniform bool screenOutput;varying vec3 vNormal;varying vec2 look;
+${film}void main(){
   vec3 n=normalize(vNormal);if(!gl_FrontFacing)n=-n;
   vec3 color=look.x*(vec3(.16,.19,.25)+vec3(.25,.27,.3)*max(0.,n.y)+vec3(2.1,2.02,1.92)*max(0.,dot(n,key)));
   color+=vec3(1.9,.23,.018)*look.y*ember;
-  if(screenOutput){color*=gain;color=clamp(color*(2.51*color+.03)/(color*(2.43*color+.59)+.14),0.,1.);color=pow(color,vec3(.455));}
+  if(screenOutput)color=${film?'filmed(color)':'pow(color/(1.+color),vec3(.455))'};
   gl_FragColor=vec4(color,1.);
 }`});

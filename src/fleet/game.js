@@ -604,7 +604,7 @@ function drawTop(){
   const lost=M.undecided(g),what=lost?'No target yet':e.name;drawPages();
   $('#nr').textContent=lost?s.title:label(e);$('#foe').textContent=what;
   $('.where').setAttribute('aria-label',`${what}. ${s.title}. Open the map`);
-  root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);overhead=lost?{...e.sky,spot:6}:e.sky;heavens3d?.set(overhead);root.style.setProperty('--hue',s.hue);
+  root.style.setProperty('--sky',`url(${art('sky'+(s.pic+1))})`);overhead=lost?{...e.sky,spot:6}:e.sky;heavens3d?.set(overhead);ships3d?.light(overhead);root.style.setProperty('--hue',s.hue);
   $('#purse b').textContent=g.scrap;$('#purse').setAttribute('aria-label',`${g.scrap} scrap. Open your deck`);
   {const on=g.sound||g.music;$('#mute').innerHTML=icon(on?'sound':'mute');$('#mute').setAttribute('aria-label',on?'Sound on':'Sound off');}
   drawInstall();
@@ -2412,7 +2412,7 @@ let patience=500;
 function moor(){
   // It can fail before the dock is here to hear of it.
   let worker=null;try{worker=new Worker(new URL(BERTH,import.meta.url),{type:'module'});worker.onerror=()=>{worker=null;};}catch{}
-  import('./dock.js').then(m=>{ships3d=m.dock(root,{still,worker,onlost:()=>setTimeout(moor,500)});patience=500;})
+  import('./dock.js').then(m=>{ships3d=m.dock(root,{still,worker,sky:overhead,onlost:()=>setTimeout(moor,500)});patience=500;})
     .catch(e=>{console.error(e);worker?.terminate();setTimeout(moor,patience);patience=Math.min(20000,patience*2);});
 }
 moor();

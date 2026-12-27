@@ -301,6 +301,15 @@ export function lightOf(h){
   // Less comes from one that shows its night.
   light.bounce.multiplyScalar(Math.min(1,.45+.75*w.phase));return light;
 }
+// The same light for ships that are drawn without the sky itself. seen turns a
+// direction in the battle to one of the ship, and there is one mirror for each.
+export function lightFor(renderer,randomMap,sky,wide,mirror,seen){
+  const h=heavens(sky??{},wide),light=lightOf(h),near=h.worlds[0],v=value=>({value}),turn=(d,to)=>to(d.clone());
+  const deep=bake(renderer,Object.fromEntries(Object.entries({randomMap,offset:h.offset,mist:h.mist,dust:h.dust,haze:h.haze,angle:h.angle,bands:0}).map(([k,x])=>[k,v(x)])),bakeFrag,512);
+  const views=seen.map(to=>({planet:turn(near.at,to),around:mirror(renderer,{deepMap:v(deep.texture),sun:v(turn(h.sun,to)),starColor:v(h.star),planet:v(turn(near.at,to)),size:v(near.size),tint:v(near.air),surface:v(near.ground),cloud:v(near.cloud)})}));
+  deep.dispose();
+  return {...light,views,dispose(){for(const o of views)o.around.dispose();}};
+}
 // One sky for a renderer. What is baked belongs to the sector and is kept for as
 // long as the battles are fought there.
 export function firmament(renderer,randomMap,{small=false,screen=false,calm=.62,globe=2048}={}){

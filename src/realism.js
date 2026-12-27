@@ -12,6 +12,18 @@ export function muted(color,share=.38){
   return color.lerp(new T.Color(light*1.04,light,light*.95),share);
 }
 
+// How light becomes a colour on the screen. A battle (cinema.js) and the ships of
+// the interface (fleet/dock.js) share it, or the same ship looks like two.
+export const filmed=`vec3 filmed(vec3 c){
+  c=mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),.2);
+  // Film cannot hold a bright, pure colour. It goes towards white.
+  float peak=max(c.r,max(c.g,c.b));
+  c=max(vec3(0.),mix(c,vec3(peak)*vec3(1.,.97,.93),.55*smoothstep(.7,5.,peak))*1.05);
+  c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
+  return pow(c,vec3(.456))+vec3(.002,.003,.012);
+}
+`;
+
 // ---- Plating. Two tileable maps, drawn once: slope, roughness and height in
 // the first; tone, bare metal, lit windows and dirt in the second.
 function drawPlates(size){

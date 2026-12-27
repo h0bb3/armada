@@ -2,7 +2,8 @@ import * as T from 'three';
 import {vec,random} from '../world.js';
 import {noiseMap} from '../sky.js';
 import {shadowAtlas,hullMaterial} from '../armour.js';
-import {plating,shade,makes,seams,muted} from '../realism.js';
+import {plating,mirror,shade,makes,seams,muted,filmed} from '../realism.js';
+import {lightFor} from './heavens.js';
 import {bowed,pack} from '../strain.js';
 import {rend,between,tearable,wear,scraps,scrapMaterial} from '../rend.js';
 import {cards,dents} from './cards.js';
@@ -15,20 +16,14 @@ import {idle,rest,most} from './idle.js';
 const {sin,cos,abs,sign,max,min,ceil,PI}=Math;
 const wide=2048,space=2,steps=16;
 
-// A dry dock with a large lamp above and a cool wall on each side. The plates
-// mirror it. Half floats, since the lamps are brighter than white.
-function studio(){
-  const w=128,h=64,data=new Uint16Array(w*h*4),half=T.DataUtils.toHalfFloat,put=(i,c)=>c.forEach((v,k)=>{data[i+k]=half(v);});
-  const lamp=(x,y,X,Y,W,H)=>Math.exp(-(((x-X)/W)**2)-((y-Y)/H)**2);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const a=(x+.5)/w,e=(y+.5)/h,up=max(0,e-.45);
-    const k=3.4*lamp(a,e,.3,.86,.2,.09)+1.1*lamp(a,e,.8,.8,.16,.07),cool=.6*lamp(a,e,.02,.55,.05,.12)+.6*lamp(a,e,.98,.55,.05,.12)+.6*lamp(a,e,.5,.55,.05,.12);
-    put((y*w+x)*4,[.016+up*.13+k+cool*.55,.021+up*.16+k*.97+cool*.8,.032+up*.23+k*.92+cool*1.15,1]);
-  }
-  const map=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType);
-  map.wrapS=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
-  return map;
-}
+// The light of the battle to come (lightOf), as the ship sees it. A ship is shown
+// from its lit side in the detail view, and so it is here: the star is behind the
+// one who looks. From the other side the decks only mirror it and lose their
+// colour. The enemy is seen from the bow and lies as in the battle, own ships
+// from the stern, which is half a turn.
+const turned=[v=>v.set(-v.x,v.y,-v.z),v=>v];
+// As in ships.js, for a star in the middle of where systems.js puts them.
+const keys=turned.map(to=>to(vec(.54,.99,-.29).normalize()));
 function swap(source,from,to){
   if(!source.includes(from))throw Error('Hull shader has changed');
   return source.replace(from,()=>to);
@@ -40,7 +35,7 @@ const flame=()=>new T.ShaderMaterial({uniforms:{hue:{value:new T.Color()},size:{
   vertexShader:'attribute float wide,power;uniform float size;varying float heat;void main(){heat=power;gl_Position=power==0.?vec4(0.,0.,2.,1.):projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=wide*size*(power>0.?.8+.2*power:1.)/gl_Position.w;}',
   fragmentShader:'uniform vec3 hue;varying float heat;void main(){float r=min(1.,length(gl_PointCoord-.5)*2.),a=pow(1.-r,2.6);gl_FragColor=heat<0.?vec4(vec3(.72,.84,1.)*pow(1.-r,1.7)*-heat*.95,pow(1.-r,1.7)*-heat*.4):vec4(hue*a*.8+vec3(.5)*pow(1.-r,7.),a*.25)*heat;}'});
 
-export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
+export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
   // What lies on top comes first, then the cards, which one is asked to tap,
   // then the board.
   const turnOf=el=>el.closest('[inert]')?4:el.closest('#result,#sheet,#jump,#map')?0:el.closest('.card,.ghost')?1:+el.dataset.side?3:2;
@@ -68,14 +63,21 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
   // for up to half a second. A shader that fails draws nothing (fleet_check.py).
   renderer.debug.checkShaderErrors=false;
   renderer.autoClear=false;renderer.setClearColor(0,0);
-  const noise=noiseMap(),plates=plating(renderer,noise,true),around=studio();
-  // The lamp hangs over the ship, so that it lights it from wherever it is seen.
-  const key=vec(-.34,.86,.38).normalize();
-  const common={bends:{value:null},pieces:{value:null},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
-    starColor:{value:new T.Color(1,.965,.92)},nebula:{value:new T.Color(.02,.027,.04)},planetLight:{value:new T.Color(.03,.045,.075)},
-    planetDir:{value:vec(.1,-.95,-.3).normalize()},planetLimb:{value:.9},reflections:{value:true},screenOutput:{value:true},
-    atlas:{value:noise},randomMap:{value:noise},relief:{value:plates.relief},stock:{value:plates.stock},around:{value:around}};
-  const litter=scrapMaterial({key:common.key,screenOutput:common.screenOutput,gain:1.35});
+  const noise=noiseMap(),plates=plating(renderer,noise,true);
+  const common={bends:{value:null},pieces:{value:null},key:{value:keys[0]},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
+    starColor:{value:null},nebula:{value:null},planetLight:{value:null},planetDir:{value:null},planetLimb:{value:.9},reflections:{value:true},screenOutput:{value:true},
+    atlas:{value:noise},randomMap:{value:noise},relief:{value:plates.relief},stock:{value:plates.stock},around:{value:null}};
+  let day=null,dayOf='';
+  function shine(){
+    const wide=innerWidth>innerHeight,name=[sky?.seed,sky?.spot,sky?.lap,wide].join();if(name===dayOf)return false;
+    day?.dispose();day=lightFor(renderer,noise,sky,wide,mirror,turned);dayOf=name;
+    common.starColor.value=day.starColor;common.nebula.value=day.ambient;common.planetLight.value=day.bounce;common.planetLimb.value=day.limb;
+    return true;
+  }
+  // Which way it falls on a ship of either side.
+  function face(side){common.key.value=keys[side];common.planetDir.value=day.views[side].planet;common.around.value=day.views[side].around.texture;}
+  shine();face(0);
+  const litter=scrapMaterial({key:common.key,screenOutput:common.screenOutput,film:filmed});
   const scene=new T.Scene(),fire=flame(),eye=new T.PerspectiveCamera(),hulls=new Map(),ships=new Map(),frames=new Map();
   scene.matrixWorldAutoUpdate=false;
 
@@ -91,15 +93,14 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     if(rank){
       open=shade(renderer,{geo,solids:[{box:new T.Box3(vec(...low),vec(...high)),end:skin}]},true);
       // shadowAtlas turns the light to where a ship of the first fleet heads.
-      shadow=shadowAtlas(renderer,geo,min(rank,3),{side:0},key.clone().applyAxisAngle(vec(0,1,0),.3));
+      shadow=shadowAtlas(renderer,geo,min(rank,3),{side:0},keys[side].clone().applyAxisAngle(vec(0,1,0),.3));
     }
     const mat=hullMaterial(common,shadow,false,tint,family===2,{make:makes[family],seam:seams[family],shade:open});
-    // The colour of the fleet along the edge tells the two apart. The curve has
-    // the deep blacks that a battle gets from its own finish (cinema.js).
+    // A thin edge in the colour of the fleet keeps the dark side of a small ship
+    // apart from the dark behind it. The rest is what a battle does to the light.
     mat.fragmentShader=swap(mat.fragmentShader,'color=pow(color/(1.+color),vec3(.455));',`{
-      color+=sideColor*pow(1.-clamp(dot(v,normalize(vNormal)),0.,1.),2.6)*(1.-lamp)*.3*(1.-.85*sooted);
-      color*=gain;color=clamp(color*(2.51*color+.03)/(color*(2.43*color+.59)+.14),0.,1.);color=pow(color,vec3(.455));}`);
-    mat.fragmentShader='uniform float gain;\n'+mat.fragmentShader;mat.uniforms.gain={value:[1.35,1.25,1.7][family]};
+      color+=sideColor*pow(1.-clamp(dot(v,normalize(vNormal)),0.,1.),3.)*(1.-lamp)*(gem?.04:.14)*(1.-.85*sooted);
+      color=filmed(color);}`).replace('void main(){',filmed+'void main(){');
     // The guns turn on the deck. The plating and the baked shade stay theirs.
     mat.vertexShader=swap(swap(mat.vertexShader,'void main(){','uniform vec3 pivots[6];uniform float guns;\nvoid main(){'),'vec3 p=position,n=normal;',
       `vec3 p=position,n=normal;
@@ -198,7 +199,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
       for(const e of s.lit.slice(0,s.lamps)){p.copy(e.at).multiplyScalar(1/s.length).applyMatrix4(inv);grow(-e.size*.9/p.z);}
       out.push([l,b,r,t]);
     }
-    const all=[0,1,2,3].map(k=>(k<2?min:max)(...out.map(e=>e[k]))),fit=([l,b,r,t])=>{const h=max((t-b)/2,(r-l)/2/aspect)*(1.02+most.lift);return [(l+r)/2,(b+t)/2,h];};
+    const all=[0,1,2,3].map(k=>(k<2?min:max)(...out.map(e=>e[k]))),fit=([l,b,r,t])=>{const h=max((t-b)/2,(r-l)/2/aspect)*((+d.family===2?1.045:1.02)+most.lift);return [(l+r)/2,(b+t)/2,h];};
     const list=out.map(fit),whole=fit(all);frames.set(id,{list,whole});return frames.get(id);
   }
   // A ship that turns all the way comes closer while it is seen from its end.
@@ -305,6 +306,7 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     }
     renderer.setScissorTest(false);renderer.clear();renderer.setScissorTest(true);
     for(const c of all){
+      face(+c.d.side);
       const s=ship(c.d),was=!still&&+c.d.was&&s.rank;let worn=s.load.rend,bits=s.bits,wide=null;
       // A ship that is being mended straightens for all to see.
       if(was){
@@ -331,13 +333,26 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     for(const c of all)for(const el of c.to){
       if(el.width!==c.w||el.height!==c.h){el.width=c.w;el.height=c.h;}
       const g=known.get(el).g??=el.getContext('2d');
-      g.globalCompositeOperation='copy';g.drawImage(canvas,c.x,c.y,c.w,c.h,0,0,c.w,c.h);
+      const put=(x,y)=>g.drawImage(canvas,c.x,c.y,c.w,c.h,x,y,c.w,c.h);
+      g.globalCompositeOperation='copy';
+      // Dark stone against a dark sky: a thin pale line goes round it, and the
+      // stone itself stays as dark as it is. In the colour of the fleet the line
+      // dyed the whole ship.
+      if(+c.d.family===2){
+        const o=max(.8,c.h/110);put(-o,0);g.globalCompositeOperation='source-over';put(o,0);put(0,-o);put(0,o);
+        g.globalCompositeOperation='source-in';g.globalAlpha=.36;g.fillStyle='#c6cddb';g.fillRect(0,0,c.w,c.h);
+        g.globalCompositeOperation='source-over';g.globalAlpha=1;
+      }
+      put(0,0);
       if(!el.dataset.on){el.dataset.on=1;if(performance.now()-known.get(el).born>90)el.classList.add('late');}
     }
   }
   // A phone may take the graphics back. Then a new dock begins from nothing.
   let gone=false;
-  canvas.addEventListener('webglcontextlost',()=>{if(gone)return;gone=true;sized.disconnect();seen.disconnect();worker?.terminate();renderer.dispose();onlost();});
+  canvas.addEventListener('webglcontextlost',()=>{if(gone)return;gone=true;removeEventListener('resize',onsize);sized.disconnect();seen.disconnect();worker?.terminate();renderer.dispose();onlost();});
+  // Another sky is over the next battle.
+  function light(s){if(s)sky=s;if(!gone&&shine())paint([...known.keys()]);}
+  const onsize=()=>light();addEventListener('resize',onsize);
   function tick(now){
     if(gone)return;
     requestAnimationFrame(tick);
@@ -354,6 +369,6 @@ export function dock(root,{still=false,worker=null,onlost=()=>{}}={}){
     if(!still)paint([...known.keys()].filter(el=>!el.closest('[inert],.gone3d')));
   }
   requestAnimationFrame(tick);
-  const api={renderer,ships,hulls,known,set clock(v){clock=v;}};
+  const api={renderer,ships,hulls,known,light,set clock(v){clock=v;}};
   return api;
 }
