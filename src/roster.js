@@ -2,6 +2,8 @@ import {classes} from './world.js';
 import {zones} from './timeline.js';
 import {insignia} from './insignia.js';
 import {report} from './report.js';
+import {shieldState} from './shields.js';
+import {integrity} from './tactics.js';
 
 // Ships have no personal names. Keep the same number within the class
 // throughout a battle, including ships that have already been lost.
@@ -9,6 +11,14 @@ export function shipLabel(u){
   if(u.rank===4)return 'Flagship';
   const n=u.f.ships.filter(s=>s.rank===u.rank).indexOf(u)+1;
   return classes[u.rank]+' '+String(n).padStart(2,'0');
+}
+
+export const fleetShips=f=>[...f.ships].sort((a,b)=>b.rank-a.rank);
+
+export function neighborShip(u,step){
+  const list=fleetShips(u.f),i=list.indexOf(u);
+  if(i<0||list.length<2)return u;
+  return list[(i+step+list.length)%list.length];
 }
 
 const hulls=[
@@ -21,6 +31,70 @@ const hulls=[
 
 function write(el,text){
   if(el.textContent!==text)el.textContent=text;
+}
+
+export function followCard(el,{step,director,format}){
+  const fleet=el.querySelector('.followFleet'),status=el.querySelector('.followStatus');
+  const hull=el.querySelector('.followHull path'),name=el.querySelector('.followName');
+  const kind=el.querySelector('.followClass'),bar=el.querySelector('.shieldBar');
+  const fill=bar.firstElementChild,shieldVal=el.querySelector('.shieldVal');
+  const sysWrap=el.querySelector('.followSystems');
+  const sysItems=[...sysWrap.children].map(li=>({
+    li,key:li.dataset.sys,val:li.querySelector('b'),label:li.querySelector('span').textContent
+  }));
+  const prev=el.querySelector('#followPrev'),next=el.querySelector('#followNext'),back=el.querySelector('#followDirector');
+  let current=null,lastShield='',lastPct=-1;
+  prev.onclick=()=>{if(current)step(neighborShip(current,-1));};
+  next.onclick=()=>{if(current)step(neighborShip(current,1));};
+  back.onclick=e=>director(!e.detail);
+  function update(u,t,visible){
+    const show=!!(visible&&u);
+    if(el.hidden!==!show)el.hidden=!show;
+    if(!show){current=null;lastShield='';lastPct=-1;return;}
+    if(u!==current){
+      current=u;lastShield='';lastPct=-1;
+      const list=fleetShips(u.f),index=list.indexOf(u)+1;
+      el.style.setProperty('--f',u.f.light);
+      fleet.innerHTML=insignia(u.f);
+      hull.setAttribute('d',hulls[u.rank]);
+      write(name,shipLabel(u));
+      write(kind,(u.rank===4?classes[u.rank]+' · ':'')+index+'/'+list.length);
+      sysWrap.hidden=!u.systems;
+      prev.disabled=next.disabled=list.length<2;
+    }
+    const lost=u.die<=t;
+    write(status,lost?'Lost '+format(u.die):'Active');
+    el.classList.toggle('lost',lost);
+    const sh=shieldState(u,t);
+    if(sh.state!==lastShield||sh.percent!==lastPct){
+      lastShield=sh.state;lastPct=sh.percent;
+      const text=sh.state==='active'?sh.percent+'%':
+        sh.state==='rebooting'?'Reboot '+sh.percent+'%':
+        sh.state==='offline'?'Offline':'Down';
+      const aria=sh.state==='active'?sh.percent+'%':
+        sh.state==='rebooting'?'Rebooting '+sh.percent+'%':
+        sh.state==='offline'?'Offline':'Down';
+      write(shieldVal,text);
+      bar.dataset.state=sh.state;
+      shieldVal.dataset.state=sh.state;
+      fill.style.width=sh.percent+'%';
+      bar.setAttribute('aria-valuenow',String(sh.percent));
+      bar.setAttribute('aria-valuetext',aria);
+    }
+    if(u.systems){
+      for(const {li,key,val,label} of sysItems){
+        const hp=lost?0:integrity(u.systems[key],t);
+        const st=lost?'lost':hp===0?'down':hp<100?'damaged':'ok';
+        const txt=st==='damaged'?hp+'%':st==='down'?'Off':'';
+        if(li.dataset.state!==st||val.textContent!==txt){
+          li.dataset.state=st;
+          write(val,txt);
+          li.setAttribute('aria-label',label+' '+(st==='ok'?'online':st==='damaged'?hp+'%':st==='down'?'offline':'lost'));
+        }
+      }
+    }
+  }
+  return {update};
 }
 
 export function roster(dialog,follow,format,moment){
@@ -62,7 +136,7 @@ export function roster(dialog,follow,format,moment){
     panel.innerHTML='<h3>'+insignia(f)+'</h3><div class="summary"><span></span><span></span></div><ol></ol>';
     switcher.append(tab);panels.append(panel);
     const list=panel.querySelector('ol'),[ships,squads]=panel.querySelectorAll('.summary span');
-    const rows=[...f.ships].sort((a,b)=>b.rank-a.rank).map(u=>{
+    const rows=fleetShips(f).map(u=>{
       const li=document.createElement('li'),button=document.createElement('button');
       const name=shipLabel(u);
       button.innerHTML='<svg aria-hidden="true" viewBox="0 0 30 14"><path d="'+hulls[u.rank]+'"/></svg>'+

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Quaternion} from 'three';
 import {course,makeWorld,vec} from '../src/world.js';
-import {contact,shields,strength} from '../src/shields.js';
+import {contact,shields,strength,shieldState,rebootTime} from '../src/shields.js';
+import {fleetShips,neighborShip,shipLabel} from '../src/roster.js';
 import {strikePoint} from '../src/fireControl.js';
 
 test('contacts require a distinct direction and a source outside the hull field',()=>{
@@ -51,4 +52,31 @@ test('a field is live at its advertised restart instant even for fractional impa
     assert.equal(strength(u,restart-1e-6),0);
     assert.ok(strength(u,restart)>0);
   }
+});
+
+test('shieldState reports active, down, rebooting, offline and lost cleanly in any seek order',()=>{
+  const u={rank:4,die:90,shieldLog:[{at:20,left:69},{at:30,left:0,collapse:true}],reboots:[40.25],systems:{shield:{down:60}}};
+  assert.deepEqual(shieldState(u,10),{state:'active',charge:138,percent:100});
+  assert.equal(shieldState(u,20).state,'active');
+  assert.equal(shieldState(u,20).percent,50);
+  assert.deepEqual(shieldState(u,35),{state:'down',charge:0,percent:0});
+  const reboot=shieldState(u,40.25);
+  assert.equal(reboot.state,'rebooting');
+  assert.equal(reboot.percent,23);
+  assert.equal(shieldState(u,40.25+rebootTime+.01).state,'active');
+  assert.deepEqual(shieldState(u,60),{state:'offline',charge:0,percent:0});
+  assert.deepEqual(shieldState(u,90),{state:'lost',charge:0,percent:0});
+  // Rewinding back to t=10 restores full charge cleanly.
+  assert.deepEqual(shieldState(u,10),{state:'active',charge:138,percent:100});
+});
+
+test('fleetShips and neighborShip wrap cleanly in roster order',()=>{
+  const w=makeWorld('arcturus'),f=w.fleets[1];
+  const ordered=fleetShips(f);
+  assert.equal(ordered.length,f.ships.length);
+  for(let i=1;i<ordered.length;i++)assert.ok(ordered[i-1].rank>=ordered[i].rank);
+  assert.equal(shipLabel(ordered[0]),'Flagship');
+  assert.equal(neighborShip(ordered[0],1),ordered[1]);
+  assert.equal(neighborShip(ordered[0],-1),ordered.at(-1));
+  assert.equal(neighborShip(ordered.at(-1),1),ordered[0]);
 });

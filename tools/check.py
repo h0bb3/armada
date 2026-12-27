@@ -1331,6 +1331,146 @@ def check_save_png(browser,url,errors):
         assert sum((a-b)**2 for a,b in zip(free_after['camera'],free_before['camera']))<1e-4
         p.close()
 
+def check_follow_card(browser,url,errors):
+    """Live follow card updates across hits, reboots, losses, rewinds and Prev/Next without overlap."""
+    out=Path('review');out.mkdir(exist_ok=True)
+    for width,height,locale in [(1440,900,'en-GB'),(390,844,'sv-SE'),(844,390,'sv-SE')]:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?bench&seed=arcturus&t=15',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        card=p.locator('#followCard')
+        assert card.is_hidden()
+        # Plain free flight without a followed ship keeps the card hidden.
+        press(p.locator('#free'))
+        p.wait_for_function('armada.stats.mode==="free"')
+        assert card.is_hidden()
+        press(p.locator('#director'))
+        p.wait_for_function('armada.stats.mode!=="free"')
+
+        def assert_layout():
+            info=p.evaluate("""()=>{
+              const r=el=>{const b=el.getBoundingClientRect();return b.width>0&&b.height>0?b:null;};
+              const overlap=(a,b)=>a&&b&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1;
+              const card=document.querySelector('#followCard'),cb=r(card);
+              const bad=[];
+              if(!cb)return {cb:null,bad:['missing']};
+              if(cb.left<0||cb.top<0||cb.right>innerWidth+1||cb.bottom>innerHeight+1)bad.push(['viewport',cb]);
+              if(card.scrollWidth>card.clientWidth+1)bad.push(['overflow',card.scrollWidth,card.clientWidth]);
+              for(const el of card.querySelectorAll('.followSystems span, .followActions button')){
+                if(el.offsetWidth>0&&el.scrollWidth>el.clientWidth+1)bad.push(['clip',el.textContent,el.scrollWidth,el.clientWidth]);
+              }
+              const checks=[...document.querySelectorAll('header .brand, header .tools button, #location, #modes, .scrub, #stick, .rise')];
+              const toast=document.querySelector('#toast.show');
+              if(toast)checks.push(toast);
+              for(const el of checks){
+                const eb=r(el);
+                if(overlap(cb,eb))bad.push([el.id||el.className,cb,eb]);
+              }
+              return {cb,bad};
+            }""")
+            assert not info['bad'], (width,height,info)
+
+        def seek_to(sec):
+            p.locator('#seek').evaluate('(s,t)=>{s.value=t;s.dispatchEvent(new Event("input"));}',sec)
+            p.wait_for_function('t=>Math.abs(armada.stats.t-t)<0.06',arg=sec)
+
+        # Follow Nadir Flagship from Ships dialog at t=15.
+        press(p.locator('#ships'))
+        if width<760:press(p.locator('#roster').get_by_role('button',name='Nadir',exact=True))
+        press(p.locator('#fleet1 li button').first)
+        p.wait_for_function('armada.ui.pilot.ship===armada.world.fleets[1].ships[0]')
+        assert card.is_visible()
+        assert 'Nadir' in card.locator('.followFleet').text_content()
+        assert card.locator('.followName').text_content()=='Flagship'
+        assert 'Carrier' in card.locator('.followClass').text_content()
+        assert card.locator('.followStatus').text_content()=='Active'
+        assert card.locator('.shieldVal').text_content()=='100%'
+        assert card.locator('.followSystems').is_visible()
+        assert card.locator('.followSystems li').evaluate_all('ls=>ls.map(l=>l.dataset.state)')==['ok','ok','ok','ok']
+        assert_layout()
+
+        # Scrub forward across partial drain (20), collapse (23.39), reboot (33.64), damaged systems (62), offline (68) and loss (156.8).
+        seek_to(20)
+        assert card.locator('.shieldVal').text_content()=='88%'
+        seek_to(25)
+        assert card.locator('.shieldVal').text_content()=='Down'
+        assert card.locator('.shieldBar').get_attribute('data-state')=='down'
+        seek_to(34)
+        assert card.locator('.shieldBar').get_attribute('data-state')=='rebooting'
+        assert card.locator('.shieldVal').text_content().startswith('Reboot ')
+        seek_to(62)
+        assert card.locator('[data-sys=shield]').get_attribute('data-state')=='damaged'
+        assert card.locator('[data-sys=command]').get_attribute('data-state')=='damaged'
+        seek_to(68)
+        assert card.locator('.shieldVal').text_content()=='Offline'
+        assert card.locator('[data-sys=shield]').get_attribute('data-state')=='down'
+        assert card.locator('[data-sys=command]').get_attribute('data-state')=='down'
+        assert card.locator('[data-sys=guns]').get_attribute('data-state')=='ok'
+        assert card.locator('[data-sys=drive]').get_attribute('data-state')=='ok'
+        assert_layout()
+        p.screenshot(path=out/f'follow-card-{width}.png')
+
+        # Rewind back to t=15: shield and systems cleanly restore.
+        seek_to(15)
+        assert card.locator('.shieldVal').text_content()=='100%'
+        assert card.locator('.followSystems li').evaluate_all('ls=>ls.map(l=>l.dataset.state)')==['ok','ok','ok','ok']
+
+        # Scrub to just after Nadir Flagship loss (156.8 -> still within 6s follow window).
+        loss_t=p.evaluate('armada.world.fleets[1].ships[0].die')
+        seek_to(round(loss_t+0.4,1))
+        assert 'Lost ' in card.locator('.followStatus').text_content()
+        assert card.evaluate('el=>el.classList.contains("lost")')
+        seek_to(106.2)
+        assert card.locator('.followStatus').text_content()=='Active'
+        assert not card.evaluate('el=>el.classList.contains("lost")')
+
+        # Next ship: Nadir Battleship 01 died at ~76.0 -> lands at die-3 and keeps paused.
+        b1_die=p.evaluate('armada.world.fleets[1].ships[1].die')
+        press(p.locator('#followNext'))
+        p.wait_for_function('([u,t])=>armada.ui.pilot.ship===armada.world.fleets[1].ships[u]&&Math.abs(armada.stats.t-t)<0.05',arg=[1,b1_die-3])
+        assert stats(p)['paused']
+        assert card.locator('.followName').text_content()=='Battleship 01'
+        assert card.locator('.followStatus').text_content()=='Active'
+        assert_layout()
+
+        # Prev returns to Flagship (alive at current t) and Prev again wraps to last Destroyer (no systems row).
+        press(p.locator('#followPrev'))
+        p.wait_for_function('armada.ui.pilot.ship===armada.world.fleets[1].ships[0]')
+        assert card.locator('.followName').text_content()=='Flagship' and stats(p)['paused']
+        press(p.locator('#followPrev'))
+        p.wait_for_function('armada.ui.pilot.ship===armada.world.fleets[1].ships.at(-1)')
+        assert 'Destroyer' in card.locator('.followName').text_content()
+        assert card.locator('.followSystems').is_hidden()
+        assert_layout()
+
+        # Playback state is preserved when stepping with Next.
+        press(p.locator('#pause'))
+        p.wait_for_function('!armada.stats.paused')
+        press(p.locator('#followNext'))
+        p.wait_for_function('armada.ui.pilot.ship===armada.world.fleets[1].ships[0]&&!armada.stats.paused')
+
+        # H hides HUD including the follow card; H again restores it.
+        p.keyboard.press('h')
+        assert card.is_hidden()
+        p.keyboard.press('h')
+        assert card.is_visible()
+
+        # Director button exits follow mode and hides the card.
+        press(p.locator('#followDirector'))
+        p.wait_for_function('armada.stats.mode!=="free"&&!armada.ui.pilot.ship')
+        assert card.is_hidden()
+
+        # On desktop, F follows a ship and Escape releases follow mode cleanly.
+        if not touch:
+            p.keyboard.press('f')
+            p.wait_for_function('!!armada.ui.pilot.ship')
+            assert card.is_visible()
+            p.keyboard.press('Escape')
+            p.wait_for_function('!armada.ui.pilot.ship')
+            assert card.is_hidden()
+        p.close()
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--url',default='http://127.0.0.1:8765/')
@@ -1339,7 +1479,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_follow_card,check_stats,check_stats_fit,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

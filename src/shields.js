@@ -17,6 +17,15 @@ export function strength(u,t){
   if(last.left===0&&t<restartAt(last.at))return 0;
   return Math.min(max,last.left+Math.max(0,t-last.at-delay)*max/refill);
 }
+export function shieldState(u,t){
+  if(u.die<=t)return {state:'lost',charge:0,percent:0};
+  if(t>=u.systems?.shield.down)return {state:'offline',charge:0,percent:0};
+  const max=capacity[u.rank],charge=strength(u,t);
+  if(charge<=0)return {state:'down',charge:0,percent:0};
+  const percent=Math.max(1,Math.min(100,Math.round(charge/max*100)));
+  const rebooting=(u.reboots??[]).some(at=>t>=at&&t<at+rebootTime);
+  return {state:rebooting?'rebooting':'active',charge,percent};
+}
 
 // Shared battles use the line through the two positions, including the
 // backward extension on some fighter misses. Only the regression tests opt

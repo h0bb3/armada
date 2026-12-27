@@ -63,6 +63,33 @@
   </div>
 </footer>
 </div>
+<section id="followCard" aria-label="Followed ship" hidden>
+  <div class="followHead">
+    <span class="followFleet"></span>
+    <span class="followStatus status"></span>
+  </div>
+  <div class="followTitle">
+    <svg class="followHull" aria-hidden="true" viewBox="0 0 30 14"><path/></svg>
+    <strong class="followName"></strong>
+    <span class="followClass"></span>
+  </div>
+  <div class="followShield">
+    <span class="followLabel">Shields</span>
+    <div class="shieldBar" role="progressbar" aria-label="Shield charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div>
+    <span class="shieldVal"></span>
+  </div>
+  <ul class="followSystems" aria-label="Ship systems">
+    <li data-sys="shield"><i aria-hidden="true"></i><span>Shields</span><b></b></li>
+    <li data-sys="guns"><i aria-hidden="true"></i><span>Battery</span><b></b></li>
+    <li data-sys="drive"><i aria-hidden="true"></i><span>Drive</span><b></b></li>
+    <li data-sys="command"><i aria-hidden="true"></i><span>Command</span><b></b></li>
+  </ul>
+  <div class="followActions">
+    <button id="followPrev" class="pill" data-icon="prevShip"><span>Prev</span></button>
+    <button id="followNext" class="pill" data-icon="nextShip"><span>Next</span></button>
+    <button id="followDirector" class="pill" data-icon="camera"><span>Director</span></button>
+  </div>
+</section>
 <aside id="victory" role="status"><span></span><strong></strong></aside>
 <button id="return" class="pill" hidden><i aria-hidden="true">↑</i><span>Return to battle</span></button>
 <div id="touch" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" data-icon="up" aria-label="Ascend"></button><button id="down" data-icon="down" aria-label="Descend"></button></div></div>
