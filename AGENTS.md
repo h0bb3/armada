@@ -28,6 +28,7 @@ Pages läser /docs på main. Ändra src och kör bygget före commit. Ta med doc
 
 - Kortspelet Armada Fleet har en egen gren, `fleet`, med en egen kopia av motorn. Tobias bad om det den 24 december 2026. Koden, proven och besluten ligger där. Ändra inget i `main` för spelets skull.
 - `docs/fleet/` på `main` är bara det färdiga bygget från den grenen. Ändra det aldrig här. Bygget i `main` rör det inte. Det hämtas med `git checkout origin/fleet -- docs/fleet`.
+- **Snabbväg för små Fleet-justeringar (m174, 2026-12-27):** När Tobias spelar aktivt och ber om små UI-justeringar (layout, text, markeringar, UI-detaljer) gör arbetaren ändring, snabbt prov på mobil (390×844) och dator, och publicerar direkt utan eget Codex/Opus-granskningsvarv. Större regel-, balans- eller beräkningsändringar (som vinstchansen) granskas som förut av en annan modellfamilj. Oberoende önskemål körs parallellt av två agenter i egna worktrees i stället för i en kö, och annat bakgrundsarbete hålls nere medan han spelar. (Skäl: Tobias tyckte mindre uppgraderingar tog för lång tid i kö.)
 
 ## Scen och verifiering
 
