@@ -2,7 +2,7 @@ import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,g
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
 import {cost} from './way.js';
 import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
-import {admirals,admiralOf,faces,hard,levels} from './admirals.js';
+import {admirals,admiralOf,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {placed,hunt,target,realm,guardOf,income} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
@@ -456,7 +456,7 @@ export function moduleIn(g){let k=0;while(!extra((g.run?.wins??0)+k))k++;return 
 // Head hunters: the other ship an elite gives.
 const second=(g,{won,level,picks:[l]},rng=Math.random)=>draw(['destroyer','cruiser','fighters','bombers','medic','battleship'].map(k=>[k,l.some(o=>o.kind===k)?.2:2]),faces(g,'few')?2:3,rng).map(k=>offer(g,k,won,level,rng,.2));
 // One less to choose from. What is there for certain stays.
-const fewer=(l,medic)=>{const i=l.findLastIndex(x=>!firsts.includes(x)&&!(medic&&x.kind==='medic'));l.splice(i<0?l.length-1:i,1);};
+const fewer=(l,medic)=>{const i=l.findLastIndex(x=>!firsts.includes(x)&&!(medic&&x.kind==='medic'));l.splice(i<0?l.findLastIndex(x=>x!=='brain'):i,1);};
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const kinds=n===0&&!not?['cruiser','destroyer','bombers']:
@@ -474,10 +474,10 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   const modules=n===1?['shield','ion','torpedo']:
     boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]]:[])],3,rng):
     draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&useful(g,k)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+  if(faces(g,'few'))fewer(modules);
   // Each of these shows itself once: command is short, the first enemy that has
   // one comes, and whoever has a wing gets to see that it carries modules too.
-  for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){const i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i>=0)modules[i]=k;}
-  if(faces(g,'few'))fewer(modules);
+  for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){const i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i>=0||k==='brain')modules.splice(i,1,k);}
   return {level,at,kind,won,picks:[...first,modules],...more};
 }
 // The prize was settled before the ships that fell. A module nobody can carry any
@@ -495,10 +495,12 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
-  g.records??={};if(!Object.hasOwn(admirals,g.admiral)||g.admiral==='home')delete g.admiral;g.danger=Math.min(levels,Math.max(0,Math.floor(+g.danger||0)));if(!g.danger)delete g.danger;
+  g.records??={};
   // A boss that fell before there were levels counts as well.
   if(!('beat' in g.records)&&Math.max(g.records.far??0,g.best??0)>=legs)g.records.beat={home:0};
-  if('beat' in g.records)g.records.beat=Object.fromEntries(Object.entries(g.records.beat??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0).map(([k,n])=>[k,Math.min(levels,n)]));
+  if('beat' in g.records)g.records.beat=Object.fromEntries(Object.entries(g.records.beat??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));
+  // Nobody leads a game, or fights at a danger, that is not open.
+  if(admiralOf(g)==='home'||!unlocked(g.records,g.admiral))delete g.admiral;g.danger=Number.isInteger(g.danger)?Math.min(openTo(g.records),g.danger):0;if(!(g.danger>0))delete g.danger;
   g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
   for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);

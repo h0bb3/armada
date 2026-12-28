@@ -178,7 +178,7 @@ export function show(el,g,ui,peek=false){
     bar.querySelector('i').style.width=percent(p);bar.querySelector('em').textContent=percent(p);
     el.querySelector('.state').innerHTML=`<b>${scrap}${g.scrap}</b><b class="good">+${M.income(g)} a battle</b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>${R.isHurt(g.flag)?`<b class="hull" data-mood="${hullLeft(g.flag)<45?'low':'mid'}" title="Flagship hull">${icon('heart')}${hullLeft(g.flag)}%</b>`:''}`;
   }
-  el.tabIndex=-1;el.querySelector('.menu').onclick=()=>ui.menu();{const b=el.querySelector('.peril');if(b)b.onclick=()=>ui.orders(b);}
+  el.tabIndex=-1;el.querySelector('.menu').onclick=()=>ui.menu();{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
   el.onkeydown=e=>{if(e.key==='Escape'&&!pending){e.preventDefault();if(sel===null)ui.leave();else{sel=null;panel();}}};
   tiles();panel();
   // A large map begins where the fleet is, or where the arrow points.

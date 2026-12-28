@@ -1780,23 +1780,23 @@ function openMenu(){
 // Who leads the next fleet, and at which danger. A fleet that still flies is lost
 // with it, and that is said here.
 function askAgain(from){
+  const since=performance.now();
   const el=$('#sheet'),pick={admiral:admiralOf(g),danger:dangerOf(g)},losing=!g.over;
   closeSheet();el.className='pack setup';
   const draw=(focus,y=0)=>{
-    const wide=el.querySelector('.who')?.scrollLeft??0;
     el.innerHTML=helm.choose(g.records,pick,losing);
-    el.querySelector('.pages').scrollTop=y;el.querySelector('.who').scrollLeft=wide;
+    el.querySelector('.pages').scrollTop=y;
     const set=(key,v)=>()=>{const at=el.querySelector('.pages').scrollTop;pick[key]=v;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-${key==='admiral'?'who':'level'}="${v}"]`:null,at);};
     for(const b of el.querySelectorAll('[data-who]'))b.onclick=set('admiral',b.dataset.who);
     for(const b of el.querySelectorAll('[data-level]'))b.onclick=set('danger',+b.dataset.level);
     const back=()=>{closeSheet();if(losing)coach();else $('#yard').inert=true;from?.isConnected&&from.focus({preventScroll:true});};
     el.querySelector('.x').onclick=el.querySelector('.keep').onclick=back;
     el.querySelector('.over').onclick=e=>{if(e.detail)once(e,650,true);begin(pick);};
+    // The page comes up under the finger that asked for it.
+    const over=el.querySelector('.over'),left=650-(performance.now()-since);if(!over.disabled&&left>0){over.disabled=true;setTimeout(()=>{over.disabled=false;},left);}
     if(focus)el.querySelector(focus)?.focus({preventScroll:true});
   };
   draw();cover(from);
-  // It comes up under the finger that asked for it.
-  const over=el.querySelector('.over');if(!over.disabled){over.disabled=true;setTimeout(()=>{over.disabled=false;},650);}
 }
 // What was chosen, while the game goes on.
 function openOrders(from,back){
@@ -2316,7 +2316,7 @@ function gameOver(record,e){
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
   el.innerHTML=`<div class="panel"><small>${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
-  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);makeRoom();askAgain(next);};
+  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
   if(record)shipReport(record,live?.w.firstShot);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;
@@ -2375,7 +2375,7 @@ function chart(peek=false){
     // Attack comes to lie where the button was. After a stroke it answers at once.
     leave(){turn(2,()=>{ashore=performance.now()+450;$('.where').focus({preventScroll:true});});},
     menu(){shut();draw();openMenu();},
-    orders:b=>openOrders(b),
+    orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     // Into the battle that was chosen, with the pictures or without them.
     fight(){shut();draw();if(R.all(g).length)return attack();ashore=performance.now()+450;coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...M.target(g)};settle(record,e);},

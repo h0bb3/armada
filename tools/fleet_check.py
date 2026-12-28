@@ -2225,38 +2225,57 @@ def admirals(width, height, b, errors):
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('g.records.beat.home') == 0, 'it is saved'
     # The next game is chosen: those who are locked say what it takes, and do not start.
     p.evaluate("()=>{const g=fleetGame.R.anew(fleetGame.state);fleetGame.state=g}"); p.wait_for_timeout(300); before = game('JSON.stringify(g.cards)')
-    tap('#menu'); tap('#sheet .again', 0); ready(); shot('new'); seen('#sheet .go button'); assert text('.chosen:not([inert]) .role').startswith('Home fleet') and p.locator('.who .locked').count() == 1 and p.locator('.rungs .locked').count() == 4
-    top = lambda: p.evaluate("document.querySelector('.setup .rungs').getBoundingClientRect().top+document.querySelector('.setup .pages').scrollTop"); at = top()
+    tap('#menu'); tap('#sheet .again', 0); ready(); shot('new'); seen('#sheet .go button'); assert text('.briefing:not([inert]) .motto').startswith('Home fleet') and p.locator('.captains .locked').count() == 1 and p.locator('.steps .locked').count() == 4
+    top = lambda: p.evaluate("document.querySelector('.setup .steps').getBoundingClientRect().top+document.querySelector('.setup .pages').scrollTop"); at = top()
     for who, rule in (('deck', 'Flight deck'), ('iron', 'Iron wall'), ('shadow', 'Silent running'), ('home', 'No special rule')):
-        tap(f'[data-who={who}]', 250); assert rule in text('.chosen:not([inert]) .law-card'), who; assert p.locator(f'[data-who={who}]').get_attribute('aria-pressed') == 'true'; assert not cut('.setup .chosen *,.setup .who b,.setup .who small'), cut('.setup .chosen *,.setup .who b,.setup .who small')
-        assert abs(top()-at) < 1, (width, who, 'the danger stays where it is', top()-at); assert p.locator('#sheet .over').is_disabled() == (who == 'shadow'); assert ('Beat a sector boss on Danger 1' in text('.chosen:not([inert])')) == (who == 'shadow')
-        assert p.evaluate("[...document.querySelectorAll('.chosen:not([inert]) .first b')].reduce((n,e)=>n+ +e.textContent,0)") == 10
+        tap(f'[data-who={who}]', 250); assert rule in text('.briefing:not([inert]) .law-card'), who; assert p.locator(f'[data-who={who}]').get_attribute('aria-pressed') == 'true'; assert not cut('.setup .briefing *,.setup .captains b,.setup .captains small'), cut('.setup .briefing *,.setup .captains b,.setup .captains small')
+        assert abs(top()-at) < 1, (width, who, 'the danger stays where it is', top()-at); assert p.locator('#sheet .over').is_disabled() == (who == 'shadow'); assert ('Beat a sector boss on Danger 1' in text('.briefing:not([inert])')) == (who == 'shadow')
+        assert p.evaluate("[...document.querySelectorAll('.briefing:not([inert]) .starters b')].reduce((n,e)=>n+ +e.textContent,0)") == 10
     for n in range(6):
         tap(f'[data-level="{n}"]', 200); assert p.locator('.perils .on').count() == n and p.locator('#sheet .over').is_disabled() == (n > 1), n
-    shot('locked'); assert 'Beat a sector boss on Danger 4' in text('.setup .rungs~.need'); assert not cut('.perils small,.perils b')
+    shot('locked'); assert 'Beat a sector boss on Danger 4' in text('.setup .steps~.unlocks'); assert not cut('.perils small,.perils b')
     # Nothing has happened yet, and the way back keeps the fleet, also with a double tap.
     tap('#sheet .keep', 100); p.wait_for_timeout(700); assert game('JSON.stringify(g.cards)') == before and p.locator('#sheet').is_hidden() and p.evaluate("!document.querySelector('#yard').inert")
     tap('#menu'); p.locator('#sheet .again').scroll_into_view_if_needed(); p.wait_for_timeout(200); r = p.locator('#sheet .again').bounding_box(); x, y = r['x']+r['width']*.7, r['y']+r['height']/2
     for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(120)
     ready(); assert p.locator('#sheet.setup').count() and game('JSON.stringify(g.cards)') == before, 'the second tap starts nothing'
     p.keyboard.press('Escape'); assert p.locator('#sheet').is_hidden()
+    # A choice does not lift the wait before Start.
+    p.evaluate("()=>{document.querySelector('#menu').click();document.querySelector('#sheet .again').click();document.querySelector('[data-who=deck]').click()}"); assert p.locator('#sheet .over').is_disabled(); p.wait_for_timeout(800); assert p.locator('#sheet .over').is_enabled(); p.keyboard.press('Escape')
     # Korr on Danger 1. The map and the menu go on telling it.
     tap('#menu'); tap('#sheet .again', 0); ready(); tap('[data-who=iron]'); tap('[data-level="1"]'); tap('#sheet .over', 900)
     assert p.locator('#sheet').is_hidden() and game("[g.admiral,g.danger,g.battle,g.doctrines.join(),g.records.beat.home].join()") == 'iron,1,0,iron,0' and p.locator('#go').is_visible(); shot('korr')
     assert p.evaluate("(({state:g,R})=>R.hand(g).filter(c=>c.kind==='battleship').every(c=>R.priceOf(g,c)===3))(fleetGame)")
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game("[g.admiral,g.danger].join()") == 'iron,1'
-    p.evaluate("()=>{const g=fleetGame.state;g.battle=g.best=3;g.danger=5;g.seen.map=2;delete g.map;fleetGame.state=g;fleetGame.map()}"); p.wait_for_function("!document.querySelector('#map').inert"); p.wait_for_timeout(500); shot('map'); assert text('#map .peril').strip() == 'Danger 5'; seen('#map .peril,#map .menu,#map h2')
+    p.evaluate("()=>{const g=fleetGame.state;g.battle=g.best=3;g.danger=5;g.records.beat.home=4;g.seen.map=2;delete g.map;fleetGame.state=g;fleetGame.map()}"); p.wait_for_function("!document.querySelector('#map').inert"); p.wait_for_timeout(500); shot('map'); assert text('#map .peril').strip() == 'Danger 5'; seen('#map .peril,#map .menu,#map h2')
     assert p.evaluate("(()=>{const a=document.querySelector('.peril').getBoundingClientRect(),m=document.querySelector('#map .menu').getBoundingClientRect();return a.right<=m.left||a.top>=m.bottom})()")
-    tap('#map .peril'); shot('orders'); assert 'Korr' in text('#sheet h2') and p.locator('#sheet .perils .on').count() == 5 and 'Iron wall' in text('#sheet .law-card'); tap('#sheet .x'); assert p.locator('#map').is_visible() and p.evaluate("!document.querySelector('#pages').inert")
-    tap('#map .menu'); assert 'Admiral Korr' in text('#sheet .helm') and 'Danger 5' in text('#sheet .helm'); tap('#sheet .helm'); assert p.locator('#sheet.orders').count(); tap('#sheet .x', 600); assert p.locator('#sheet .helm').is_visible(); tap('#sheet .log'); assert p.locator('.honours li').count() == 4 and 'Danger 0' in text('.honours li') and p.locator('.honours .locked').count() == 1; p.locator('.honours').scroll_into_view_if_needed(); p.wait_for_timeout(300); shot('records'); assert not cut('.honours *')
+    r = p.locator('#map .peril').bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
+    for _ in range(4):
+        t = monotonic()
+        for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(120)
+        slow = monotonic()-t > .6; p.wait_for_timeout(500)
+        # On a loaded machine they come too far apart to be one double tap.
+        if not slow or p.locator('#sheet.orders').is_visible(): break
+        p.wait_for_timeout(700)
+    assert p.locator('#sheet.orders').is_visible(), 'a double tap leaves it open'; shot('orders'); assert 'Korr' in text('#sheet h2') and p.locator('#sheet .perils .on').count() == 5 and 'Iron wall' in text('#sheet .law-card'); tap('#sheet .x'); assert p.locator('#map').is_visible() and p.evaluate("!document.querySelector('#pages').inert")
+    tap('#map .menu'); assert 'Admiral Korr' in text('#sheet .helm') and 'Danger 5' in text('#sheet .helm'); tap('#sheet .helm'); assert p.locator('#sheet.orders').count(); tap('#sheet .x', 600); assert p.locator('#sheet .helm').is_visible(); tap('#sheet .log'); assert p.locator('.honours li').count() == 4 and 'Danger 4' in text('.honours li') and p.locator('.honours .locked').count() == 0; p.locator('.honours').scroll_into_view_if_needed(); p.wait_for_timeout(300); shot('records'); assert not cut('.honours *')
     tap('#sheet .x')
     # A lost game leads to the same page, and back to what it said.
     p.evaluate("()=>{const g=fleetGame.state;fleetGame.R.end(g,5,'Nobody',50);fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('#result.over'); p.wait_for_timeout(900); assert 'Danger 5' in text('#result small')
-    tap('#result .next', 0); ready(); assert p.locator('#sheet .go p').count() == 0 and p.locator('[data-who=iron]').get_attribute('aria-pressed') == 'true' and p.locator('#sheet .over').is_disabled(); shot('after')
+    tap('#result .next', 0); ready(); assert p.locator('#sheet .go p').count() == 0 and p.locator('[data-who=iron]').get_attribute('aria-pressed') == 'true' and p.locator('#sheet .over').is_enabled(); shot('after')
     tap('#sheet .keep', 700); assert p.locator('#result.over').is_visible() and game('!!g.over'); tap('#result .next', 0); ready(); tap('[data-level="0"]'); tap('[data-who=deck]'); tap('#sheet .over', 900)
     assert game("[g.admiral,g.danger??0,!!g.over,g.battle].join()") == 'deck,0,false,0' and p.locator('#go').is_visible() and p.locator('#result').is_hidden() and p.evaluate("!document.querySelector('#yard').inert"); shot('wren')
     # And the first battle can be fought.
-    battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Victory'; cx.close()
+    battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Victory'
+    # Where nothing mends, Refit does not say that it does. The cards to choose from keep all their modules, and nothing lies over the buttons.
+    p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state;g.gifts=null;g.records.beat={home:4};for(const c of g.cards)delete c.down;g.danger=2;g.battle=g.best=20;g.maps=2;delete g.map;const c=g.cards.find(c=>c.kind==='cruiser');c.hurt=.4;g.spent=true;fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(700)
+    assert 'do not mend' in text('#build .damage') and '20%' not in text('#build .damage')
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts={level:3,at:20,kind:'boss',won:20,picks:[[{kind:'battleship',level:3,mods:['shield','rail','armour']},{kind:'cruiser',level:3,mods:['ion','shield']}],['rail','ion']]};localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g))}"); p.reload(); p.wait_for_selector('.gifts .three .card'); p.wait_for_timeout(900); shot('gifts')
+    assert not p.evaluate("[...document.querySelectorAll('.three .card')].flatMap(c=>{const r=c.getBoundingClientRect();return [...c.querySelectorAll('.with')].filter(w=>{const q=w.getBoundingClientRect();return q.bottom>r.bottom+1||q.right>r.right+1||q.height<8}).map(w=>w.textContent)})"), 'a module is cut off'
+    assert not p.evaluate("(()=>{const o=document.querySelector('.other').getBoundingClientRect(),b=[...document.querySelectorAll('.other button')].map(e=>e.getBoundingClientRect());return [...document.querySelectorAll('.ahead button,.ahead .vessel')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&b.some(q=>q.left<r.right&&q.right>r.left&&q.top<r.bottom-1&&q.bottom>r.top+1)}).length})()"), 'something lies over Take none'
+    # A lost battle can still be seen again after a look at the next game.
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;fleetGame.state=g;fleetGame.to('fight',1,60)}"); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result.over .next:not([disabled])', timeout=60000); p.wait_for_timeout(700)
+    tap('#result .next', 0); ready(); tap('#sheet .keep', 700); tap('#result .again', 900); assert p.evaluate('!!fleetGame.live') and p.locator('#result').is_hidden(); cx.close()
 
 
 class Browser:

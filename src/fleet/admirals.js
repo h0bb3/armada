@@ -30,7 +30,7 @@ export const dangers=[
 export const levels=dangers.length;
 export const dangerOf=g=>g?.danger??0;
 export const faces=(g,key)=>dangers.findIndex(d=>d.key===key)<dangerOf(g);
-export const admiralOf=g=>Object.hasOwn(admirals,g?.admiral)?g.admiral:'home';
+export const admiralOf=g=>typeof g?.admiral==='string'&&Object.hasOwn(admirals,g.admiral)?g.admiral:'home';
 // ---- what has been won ----------------------------------------------------
 // records.beat has the highest danger at which each admiral has beaten a boss.
 // All that is unlocked follows from it.

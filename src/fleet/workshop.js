@@ -49,7 +49,7 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='card
 // What the last battles left. Whoever is not in the next one mends by itself.
 function damage(g){
   const n=R.hurts(g).length,p=R.repairSum(g),flag=R.isHurt(g.flag);
-  return `<div class="damage"><p><b>${n===1?flag?'Your flagship is damaged':'One ship is damaged':`${n} ships are damaged`}</b><small>${flag&&n>1?`Flagship ${hullLeft(g.flag)}%. `:''}Ships left out of a battle mend ${Math.round(100*R.rests)}%</small></p><button class="mendall ${p>g.scrap?'poor':''}" aria-label="Repair all of them for ${p} scrap">${icon('wrench')}Repair all<b>${scrap}${p}</b></button></div>`;
+  return `<div class="damage"><p><b>${n===1?flag?'Your flagship is damaged':'One ship is damaged':`${n} ships are damaged`}</b><small>${flag&&n>1?`Flagship ${hullLeft(g.flag)}%. `:''}${R.restsIn(g)?`Ships left out of a battle mend ${Math.round(100*R.restsIn(g))}%`:'Ships do not mend by themselves'}</small></p><button class="mendall ${p>g.scrap?'poor':''}" aria-label="Repair all of them for ${p} scrap">${icon('wrench')}Repair all<b>${scrap}${p}</b></button></div>`;
 }
 // What the store says: how many there are, or where the one that is held can go.
 export function heading(g,held,drag=false){

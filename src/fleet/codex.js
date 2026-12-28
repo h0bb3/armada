@@ -2,7 +2,8 @@ import {cards,shipStats} from './cards.js';
 import {hullAt,sizeAt} from './career.js';
 import {muster} from './combat.js';
 import {icon,star} from './icons.js';
-import {flagSlots,me,rank} from './rules.js';
+import {flagSlots,me,rank,costIn} from './rules.js';
+import {gunsBy} from './combos.js';
 import {kinds} from './workshop.js';
 
 // Cards in the hand, fitted and in other fleets all live in g.cards. The
@@ -36,11 +37,12 @@ export function catalogue(levels,picture){
 // fitted. A wing still needs a flagship to launch from in the 3D scene.
 export function specimen(g,kind,level){
   const c=cards[kind],s={kind,level},r=rank(g);
-  const fleet={...me,hull:hullAt(r),big:sizeAt(r),flag:{kind:'flagship',level:g.flag.level},
+  const fleet={...me,hull:hullAt(r),big:sizeAt(r),doctrines:g.doctrines,flag:{kind:'flagship',level:g.flag.level},
     front:c.type==='ship'&&kind!=='flagship'?[s]:[],back:[],wings:c.type==='wing'?[s]:[]};
   const units=muster(fleet,0),u=units.find(v=>v.kind===kind);
   const slots=kind==='flagship'?flagSlots(g):c.slots??0;
-  return {fleet,units,u,slots};
+  // What the doctrines change is part of what the ship is worth here.
+  return {fleet,units,u,slots,cost:costIn(g,kind),guns:gunsBy(g.doctrines,kind)};
 }
 
 const tactics={
@@ -52,14 +54,14 @@ const tactics={
   fighters:'Fighters attack ships once the enemy runs out of wings. Seekers give them a harder punch.',
   bombers:'Fit a Hangar on any ship to boost the damage of both wings, and a Cloak on the bombers to get past flak.'
 };
-export function facts({u,slots},counters){
+export function facts({u,slots,cost,guns},counters){
   const c=cards[u.kind],s=shipStats(u.kind,u.level);
   const stat=(pic,label,n)=>`<div><dt>${pic}${label}</dt><dd>${n}</dd></div>`;
   return `<p class="role">${c.text}</p>
     <dl class="specs">
       ${stat(icon('heart'),u.wing?`Hull · ${c.craft} craft`:'Hull',u.max)}
-      ${stat(icon('hit'),'Damage/s',s.dps)}
-      ${stat(star,'Command',c.cost)}
+      ${stat(icon('hit'),'Damage/s',Math.round(s.dps*guns))}
+      ${stat(star,'Command',cost)}
       ${stat(icon('gem'),'Module slots',slots)}
       ${s.mend?stat(icon('wrench'),'Repairs/s',s.mend):''}
     </dl><p class="when">${tactics[u.kind]}</p>${counters}`;

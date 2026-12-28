@@ -20,7 +20,7 @@ test('each admiral begins with a deck of their own and one rule',()=>{
     // Nothing is loose, and everything sits where it does something.
     for(const c of [...R.deck(g),g.flag])for(const id of c.modules??[])assert.ok(R.card(g,id),k);
     R.auto(g);assert.ok(R.used(g)<=R.command(g)&&R.all(g).length>1,`${k} can fight at once`);
-    const copy=JSON.parse(JSON.stringify(g));R.mend(copy);assert.deepEqual(copy.doctrines,g.doctrines);assert.equal(copy.admiral,k==='home'?undefined:k);
+    g.records.beat={home:1};const copy=JSON.parse(JSON.stringify(g));R.mend(copy);assert.deepEqual(copy.doctrines,g.doctrines);assert.equal(copy.admiral,k==='home'?undefined:k);
   }
   assert.ok(who.filter(k=>k!=='home').length>=3);
   assert.equal(new Set(who.map(k=>admirals[k].name)).size,who.length);
@@ -66,9 +66,11 @@ test('a boss opens the next danger, and admirals with it',()=>{
 test('an old save has what it has won, and a broken one is mended',()=>{
   const g=R.fresh();delete g.records.beat;g.records.far=9;R.mend(g);assert.equal(openTo(g.records),1);
   const n=R.fresh();R.mend(n);assert.equal(openTo(n.records),0);
-  Object.assign(n,{admiral:'nobody',danger:99});R.mend(n);assert.equal(n.admiral,undefined);assert.equal(n.danger,levels);
-  Object.assign(n,{danger:'x'});R.mend(n);assert.equal(n.danger,undefined);
-  for(const beat of ['x',null,[],{home:'9',nobody:4},{home:NaN},{home:77}]){n.records.beat=beat;R.mend(n);const o=openTo(n.records);assert.ok(Number.isInteger(o)&&o>=0&&o<=levels,JSON.stringify(beat));}
+  // Nothing that is locked can be had by a broken save, and none of them stops the game.
+  for(const bad of ['nobody','iron',{toString:0},7,null]){n.admiral=bad;n.danger=0;R.mend(n);assert.equal(n.admiral,undefined);assert.deepEqual(n.doctrines,[]);}
+  for(const bad of [99,-1,1.5,'x',{toString:0},null,NaN]){n.danger=bad;R.mend(n);assert.equal(n.danger,undefined);}
+  n.records.beat={home:1};Object.assign(n,{admiral:'shadow',danger:99});R.mend(n);assert.equal(n.admiral,'shadow');assert.equal(n.danger,2);assert.deepEqual(n.doctrines,['shadow']);n.admiral='iron';R.mend(n);assert.deepEqual(n.doctrines,['iron']);
+  for(const beat of ['x',null,[],{home:'9',nobody:4},{home:NaN},{home:77},{home:-1}]){n.records.beat=beat;R.mend(n);assert.equal(openTo(n.records),0,JSON.stringify(beat));}
 });
 
 test('each danger does what it says, and holds on all levels above',()=>{
@@ -96,11 +98,12 @@ test('each danger does what it says, and holds on all levels above',()=>{
     assert.equal(a.length,b.length);assert.deepEqual(b.map(l=>l.length),a.map(l=>l.length-1));
   }
   for(let i=0;i<40;i++)assert.ok(R.rewards(at(4),1,{kind:'fight',won:1}).picks[0].some(o=>o.kind==='medic'),'the repair ship is certain');
+  for(let i=0;i<300;i++)assert.ok(R.rewards(at(4),4,{kind:'fight',won:4}).picks[1].includes('brain'),'and so is the first battle brain');
   // Black holes
   for(let n=1;n<42;n++)for(const kind of ['elite','boss']){
     if(kind==='boss'&&n%7!==6)continue;
-    const f={n,kind,of:0},plain=enemyFleet(n,1,f),holes=enemyFleet(n,1,{...f,hole:true}),count=e=>e.flag.modules.filter(m=>m.kind==='gravity').length;
-    assert.equal(count(holes),1,`${n} ${kind}`);assert.deepEqual(holes.front,plain.front);
+    const f={n,kind,of:0},plain=enemyFleet(n,1,f),holes=enemyFleet(n,1,{...f,hole:true}),count=e=>[e.flag,...e.front,...e.back,...e.wings].flatMap(u=>u.modules).filter(m=>m.kind==='gravity').length;
+    assert.equal(count(holes),Math.max(1,count(plain)),`${n} ${kind}`);assert.deepEqual(holes.front,plain.front);
     assert.deepEqual(threatOf({...f,hole:true}),threatOf(f),'the map still tells them apart');
   }
 });
