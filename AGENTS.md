@@ -1,6 +1,8 @@
 # Armada
 
-En självgående 3D-upplevelse. Länken ska öppna direkt i slaget och ljudet får börja först efter en användargest. Ingen telemetri eller extern medieserver.
+En självgående 3D-upplevelse. Länken ska öppna direkt i slaget och ljudet får börja först efter en användargest. Ingen extern medieserver.
+
+Sidan räknas av GoatCounter sedan 2026-12-28 (t1442, Tobias: ”Vore ju bra att ha denna statistik som ett underlag”): en taggrad sist i `<head>` i `src/index.html`, samma räknare som Loggen (h0bb3.goatcounter.com). Inga kakor och ingen personspårning. Sökvägen är fast (`/armada/`), annars blir varje delad länk med parametrar en egen sida i statistiken. Versionen är låst med `integrity`. På localhost räknas inget. Lägg inte till någon annan telemetri.
 
 ## Publicering
 
