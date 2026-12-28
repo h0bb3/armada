@@ -75,7 +75,7 @@ export function summary(g){
   const xp=Math.max(0,Math.floor(g.xp??0)),rank=rankOf(xp),rec=g.records??{};
   const fights=rec.fights??0,wins=rec.wins??0,kills=rec.kills??0,streak=rec.streak??0;
   const bestStreak=Math.max(rec.run??0,streak);
-  const sectorsCleared=Math.max(g.maps??0,sectorOf(Math.max(rec.far??0,g.best??g.battle??0)));
+  const sectorsCleared=Object.keys(rec.won??{}).length?acts.length:Math.max(g.maps??0,sectorOf(Math.max(rec.far??0,g.best??g.battle??0)));
   const at=sectorIn(g,g.battle??0);
   const trip=g.tour?.i===at.i?g.tour:null;
   const scores=trip?Object.entries(trip.score??{}).filter(([,v])=>v>=1).map(([k,v])=>[k,Math.round(v)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])):[];

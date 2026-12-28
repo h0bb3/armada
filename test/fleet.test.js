@@ -861,3 +861,25 @@ test('the deck lies as the player likes',()=>{
   const at=R.lies(g);assert.equal(at(0),1);assert.equal(at(R.give(g,'cruiser',1).id),g.order.length,'a new ship comes last');R.deal(g);R.mend(g);assert.equal(g.order.length,ids.length+1);
   g.order='x';g.view='heap';R.mend(g);assert.ok(!('order' in g)&&!('view' in g));assert.equal(R.lies(g)(0),-1);g.view='list';assert.equal(R.anew(g).view,'list');
 });
+
+test('a boss does what it says, no more often and no later than it says',()=>{
+  const S=(kind,slot,...m)=>({kind,slot,level:4,hurt:0,modules:m.map(kind=>({kind,level:4}))});
+  const mine={family:0,hull:1.15,flag:S('flagship',0,'shield','rail'),front:[S('battleship',0,'armour','driver'),S('cruiser',1,'armour','rail')],back:[S('cruiser',0,'prism','arc'),S('medic',1,'repair')],wings:[S('fighters',0,'seekers')]};
+  const each=(n,pic,level,see)=>{for(let i=0;i<150;i++){const r=fight(mine,enemyFleet(n,level,{kind:'boss',pic,of:0}),{log:true,rng:dice(i)});see(r,i);}};
+  let late=0;
+  each(13,3,1.13,(r,i)=>{for(const e of r.events)assert.ok(r.units.includes(e.to)&&r.units.includes(e.u),`battle ${i}: somebody aims at a wing that is not there`);late+=r.units.some(u=>u.from>r.t-1);if(i%30===3)stage(r);});
+  assert.ok(late,'a wing came at the very end');
+  let killed=0;
+  each(20,4,1.32,(r,i)=>{const at=r.deeds.filter(d=>d.key==='axe').map(d=>d.t);killed+=at.length;at.forEach((t,k)=>assert.ok(!k||t-at[k-1]>6-.11,`battle ${i}: ${at}`));});
+  assert.ok(killed);
+  each(13,2,.83,(r,i)=>{const nurse=r.sides[1].find(u=>u.kind==='medic');assert.ok(r.deeds.every(d=>d.key!=='relay'||d.t<=nurse.die+.11),`battle ${i}`);});
+  each(27,5,1.67,(r,i)=>{
+    const fell=r.sides[0].filter(u=>!u.wing&&u.hp<=0).map(u=>u.die),fed=r.marks.filter(m=>m.deed==='frenzy');
+    assert.ok(fed.every(m=>fell.some(t=>Math.abs(t-m.t)<.11)),`battle ${i}: it eats its own`);
+    const turns=r.deeds.filter(d=>d.phase).map(d=>d.key);assert.equal(new Set(turns).size,turns.length,'no phase comes back');
+    const wild=r.deeds.find(d=>d.phase&&d.key==='frenzy')?.t??Infinity;assert.ok(r.deeds.every(d=>d.key!=='core'||d.t<=wild+.11));
+  });
+});
+test('a war that is won counts four bosses, also in the next game',()=>{
+  const g=R.fresh();g.records={fights:22,wins:21,far:27,won:{home:0},beat:{home:0}};assert.equal(summary(g).sectorsCleared,4);
+});

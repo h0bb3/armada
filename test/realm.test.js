@@ -85,7 +85,7 @@ test('home is never raided, and raids come only from next door',()=>{
   }
 });
 test('the flagship alone guards a system',()=>{
-  const g=player(2),m=M.realm(g),a=M.open(m).find(i=>m.cells[i].guard&&M.near(m,i).some(k=>m.cells[k].guard));R.clearBoard(g);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.at=a;
+  const g=player(2),m=M.realm(g),a=m.cells.findIndex((c,i)=>c.guard&&c.kind!=='boss'&&M.near(m,i).some(k=>m.cells[k].guard));R.clearBoard(g);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.at=a;
   m.raids=[{from,to:a,foe:{n:15,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];
   M.wait(g);assert.equal(M.enemyTurn(g),true);assert.ok(m.cells[a].own);assert.ok(M.guarded(g,a));saved(g);
 });
@@ -108,12 +108,19 @@ test('whoever takes the boss goes on to the next sector, and what is held pays',
   const next=M.realm(g);assert.equal(next.i,1);assert.equal(M.mine(next).length,1);assert.ok(M.undecided(g));saved(g);
 });
 test('a game from before the war had an end goes on in the act it had come to',()=>{
-  for(const [old,battle,act] of [[0,3,0],[1,10,0],[2,16,1],[4,30,2],[6,45,last],[13,96,last]]){
+  for(const [old,battle,act] of [[0,3,0],[1,10,1],[2,16,2],[4,30,2],[6,45,2],[13,96,2]]){
     const g=player(0,['battleship','lance']);delete g.route;delete g.records.beat;g.battle=g.best=battle;g.maps=old;g.records.far=battle;g.map={i:old,plan:3,cells:[]};
     const had=g.cards.map(c=>c.id);R.mend(g);const m=M.realm(g);
     assert.equal(m.i,act,`battle ${battle}`);assert.equal(actOf(g.battle),act);assert.ok(g.route.every((p,i)=>acts[i].includes(p)));assert.equal(m.left,M.layouts[act].turns);
     assert.deepEqual(g.cards.map(c=>c.id),had);assert.equal(g.scrap,500);assert.ok(cards[R.enemy(g).front.find(Boolean)?.kind??'cruiser']);saved(g);
     assert.equal(g.records.open,old?1:undefined,`${JSON.stringify([old,g.records])} `+'what a boss had opened stays open');
+  }
+});
+test('a game from the old second sector is in the second act, with what it had opened',()=>{
+  for(const [n,act] of [[7,1],[10,1],[14,2],[23,2],[70,2]]){
+    const g=R.fresh();delete g.route;delete g.records.beat;g.battle=g.best=n;g.spent=true;g.gifts={level:2,at:n-1,kind:'boss',won:n,picks:[['rail','ion']]};
+    R.mend(g);saved(g);assert.equal(g.battle,act*legs,`from ${n}`);assert.equal(g.best,g.battle);assert.equal(g.records.open,1);assert.equal(g.records.beat.home,0);assert.ok(g.spent&&g.gifts,'the prize and the refit are still there');
+    assert.ok(!('won' in g.records));
   }
 });
 test('who beat you is weaker the next time, the boss as well',()=>{

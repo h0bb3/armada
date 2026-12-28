@@ -579,22 +579,21 @@ const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];const s=sectorIn(g,g.bat
 // nowhere else to go, and while the deck is open that is the only page.
 const pages=()=>g.battle&&!g.over&&!R.open(g)?3:0,names=['Deck','Map','Battle'];
 let at=2;const page=()=>at;
-// Raiders wait for nobody, nor does a boss that has come, and so there is no way
-// back to the map.
+// Raiders wait for nobody, and so there is no way back to the map. Whoever a boss
+// has come to may still look at all of it and set up the fleet.
 const raided=()=>M.pressed(g.map);
-// Whoever a boss has come to may still set up the fleet for it.
-const shutIn=(from,to)=>raided()&&(to===1||from===1&&!M.cornered(g.map));
+const shutIn=(from,to)=>raided()&&!M.cornered(g.map)&&(to===1||from===1);
 function drawPages(){
   const el=$('#pages'),n=pages(),on=page();el.hidden=!n;root.classList.toggle('paged',!!n);if(!n)return;
   if(el.children.length!==n)el.replaceChildren(...names.map((name,p)=>{const b=make(`<button data-p="${p}"><i></i><span>${name}</span></button>`);b.onclick=()=>turn(p);return b;}));
-  [...el.children].forEach((b,p)=>{if(p===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');b.classList.toggle('locked',p===1&&raided());});
+  [...el.children].forEach((b,p)=>{if(p===on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');b.classList.toggle('locked',p===1&&shutIn(2,1));});
 }
 function turn(to,then){
   turner.finish();
   if(at===2&&busy||live||finger!==null&&!root.classList.contains('carrying'))return;
   if(!pages())return;
   if(to===at)return then?.();
-  if(shutIn(at,to))return refuse($('#pages'),M.cornered(g.map)?`${R.enemy(g).name} is here. There is no way back.`:'Meet the raiders first.');
+  if(shutIn(at,to))return refuse($('#pages'),'Meet the raiders first.');
   turner.go(to,then);
 }
 // The neighbour in that direction, or a certain page, is put in place.
@@ -919,7 +918,7 @@ function drawBuild(){
   if(fitting&&!g.cards.includes(fitting))fitting=null;
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=notice=0;}
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:raided(),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
@@ -936,7 +935,7 @@ function drawBuild(){
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
-  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle();else turn(raided()?2:1);});
+  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle();else turn(shutIn(0,1)?2:1);});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)??$('#build .menu')).focus({preventScroll:true});}});
@@ -2628,7 +2627,7 @@ root.addEventListener('click',e=>{if(turner.turning&&!e.target.closest('#pages')
 addEventListener('keydown',e=>{
   const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
   if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live||!pages()||!$('#sheet').hidden||!$('#result').hidden||at===2&&busy||e.target.closest?.('input'))return;
-  e.preventDefault();turner.finish();let to=at+dir;if(raided()&&to===1)to+=dir;if(to>=0&&to<pages())turn(to);
+  e.preventDefault();turner.finish();let to=at+dir;if(to===1&&shutIn(at,1))to+=dir;if(to>=0&&to<pages())turn(to);
 });
 let wide=innerWidth;
 addEventListener('resize',()=>{

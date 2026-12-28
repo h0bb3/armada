@@ -1181,9 +1181,9 @@ def war(width, height, b, errors):
     # The turns run out, and then it comes, also for the one who closes the game.
     p.evaluate(JOURNEY, [3, 300, 4]); p.evaluate(MAP, [2, ['fight'], False, 0, 0]); p.evaluate("()=>{const g=fleetGame.state;g.map.left=2;g.map.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert text('.act span') == 'Last turn' and 'After this turn The Hammer comes' in text('.choice'), text('.choice'); shot('last')
     p.evaluate("()=>{const g=fleetGame.state;g.map.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert text('.act span') == 'The Hammer attacks' and 'The Hammer is here' in text('.ask') and text('#map .next') == 'Defend'; seen('#map .both button'); shot('came')
-    p.reload(); p.wait_for_selector('#map:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500); assert text('#map .next') == 'Defend', 'it does not go away'; tap('#map .fleet'); assert p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live') and text('#go') == 'Defend' and game('g.map.aim.last'); tap('#pages [data-p="1"]'); assert p.locator('#map').is_hidden() and 'no way back' in text('#toast'), 'the map is closed now'; p.wait_for_timeout(1200)
+    p.reload(); p.wait_for_selector('#map:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500); assert text('#map .next') == 'Defend', 'it does not go away'; tap('#map .fleet'); assert p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live') and text('#go') == 'Defend' and game('g.map.aim.last'); tap('#pages [data-p="0"]', 900); assert text('#build .next') == 'To the map'; tap('#build .next', 900); assert text('#map .next') == 'Defend' and game('g.map.aim.last') and p.locator('#map .hex.on').count() == 1, 'nothing gets lost on the way'; tap('#map .fleet', 900)
     # On the board the deed has a name and the same page, and in the battle a clock.
-    assert text('#foe') == 'The Hammer' and 'Hammer blow' in text('#deed'); shot('board'); seen('#deed'); tap('#deed'); assert text('#chief-title') == 'The Hammer' and 'It has come for you' in text('#sheet .clock'); tap('#sheet .x')
+    assert text('#foe') == 'The Hammer' and 'Hammer blow' in text('#deed'); shot('board'); seen('#deed'); tap('#deed'); assert text('#chief-title') == 'The Hammer' and 'It has come for you' in text('#sheet .clock') and 'First after 9 s' in text('#sheet .deeds'); tap('#sheet .x')
     p.evaluate("()=>{const g=fleetGame.state;for(const c of [g.flag,...g.cards])c.level=12;g.battle=g.best=6;fleetGame.state=g;fleetGame.to('boss',0,4)}"); battle(p); due = p.evaluate("fleetGame.live.record.deeds.find(d=>d.key==='hammer')?.t"); assert due
     p.wait_for_function("!document.querySelector('#omen').hidden&&/ s$/.test(document.querySelector('#omen').textContent)", timeout=60000); shot('omen')
     # It takes no taps, so it is only measured: inside, and clear of the bars and the buttons.
@@ -1536,7 +1536,7 @@ def music(width, height, b, errors):
       for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,60));a.getFloatTimeDomainData(d);top=Math.max(top,...d.map(Math.abs))}out.disconnect(a);return top}""")
     share = lambda: p.evaluate('fleetGame.music.now.layers.map(g=>g.gain.value)')
     tap('#hand .card'); now('yard'); p.wait_for_timeout(1500); quiet = level(); assert .01 < quiet < .8, quiet
-    p.evaluate(JOURNEY, [13, 1390, 5]); p.wait_for_timeout(300); battle(p); now("boss")
+    p.evaluate(JOURNEY, [13, 1390, 9]); p.wait_for_timeout(300); battle(p); now("boss")
     p.evaluate('fleetGame.theatre.rate(1)'); first = p.evaluate('fleetGame.theatre.world.firstShot'); assert p.evaluate('fleetGame.theatre.t') < first and share()[1] < .1, ('one layer to begin with', share())
     tap('#hold'); p.wait_for_timeout(1500); assert p.evaluate('fleetGame.music.out.gain.value') < .5; tap('#hold'); p.wait_for_timeout(1500); assert p.evaluate('fleetGame.music.out.gain.value') > .8
     p.wait_for_function('t=>fleetGame.theatre.t>t+4', arg=first, timeout=60000); assert share()[1] > .8, share(); loud = level(); assert .03 < loud < .95, loud
@@ -2141,7 +2141,7 @@ def combos(width, height, b, errors):
     assert not cut('#why') and 'Ion storm 2 of 3' in p.locator('#line').get_attribute('aria-label')
     tap('#line'); shot('why'); text = p.locator('#sheet').inner_text(); assert 'Your doctrines' in text and 'Ion storm' in text and 'hits slow guns' in text; tap('#sheet .x')
     # From the menu as well, and back to it.
-    tap('#menu'); seen('#sheet .combine'); tap('#sheet .combine'); assert p.locator('#sheet.combos').count(); tap('#sheet .x'); assert p.locator('#sheet .combine').is_visible(); tap('#sheet .x'); assert not p.locator('#yard').evaluate('e=>e.inert') and not p.locator('#pages').evaluate('e=>e.inert')
+    tap('#menu'); p.locator('#sheet .combine').evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(200); seen('#sheet .combine'); tap('#sheet .combine'); assert p.locator('#sheet.combos').count(); tap('#sheet .x'); assert p.locator('#sheet .combine').is_visible(); tap('#sheet .x'); assert not p.locator('#yard').evaluate('e=>e.inert') and not p.locator('#pages').evaluate('e=>e.inert')
     # The ship that is looked at says what it is a part of.
     p.evaluate("document.querySelector('.own .seat[data-seat=front][data-i=\"1\"]').click()"); p.wait_for_timeout(200); p.evaluate("document.querySelector('.own .seat[data-seat=front][data-i=\"1\"]').click()"); p.wait_for_timeout(500)
     shot('part'); assert 'Part of Ion storm' in p.locator('#sheet').inner_text().replace('\n', ' ') and 'of 3 on the board' in p.locator('#sheet').inner_text(); tap('#sheet .x')

@@ -8,12 +8,12 @@
 //     below        only when so much of its fleet is left (above: until then). Its
 //                  flagship is reached last, when the battle is as good as decided
 //   weak   what answers it, as in threat.js. Measured with tools/bosses.mjs: the
-//          first guesses were wrong for four of the six
+//          first guesses were wrong for most of them
 const pc=n=>`${Math.round(100*n)}%`;
 export const deeds={
   // The ship with the most hull in the front row, or the flagship behind an empty one.
   hammer:{name:'Hammer blow',icon:'driver',from:9,every:11,bite:.45,
-    say:d=>`Every ${d.every} s it takes ${pc(d.bite)} of a whole hull from the toughest ship in your front row`,tip:'Decoys on that ship fool it. Or keep your big ships behind something cheap'},
+    say:d=>`Every ${d.every} s it takes ${pc(d.bite)} of a whole hull from the toughest ship in your front row`,tip:'Keep your big ships behind something cheap. With an empty front row it reaches the toughest of all'},
   // Thrusters get clear of a part of it, as of every black hole.
   core:{name:'Dark core',icon:'gravity',from:8,every:10,share:.3,
     say:d=>`Every ${d.every} s a black hole takes ${pc(d.share)} of a whole hull from your flagship, and its shield`,tip:'Thrusters on your flagship take it clear of a part. Without them, win fast'},
@@ -25,7 +25,7 @@ export const deeds={
     say:d=>`Every ${d.every} s it launches two more wings of young bombers. They hit hard and die fast`,tip:'Flak and fighters, one more than you would bring elsewhere'},
   // Whoever is badly hurt is finished off.
   axe:{name:'Execution',icon:'lance',from:6,every:6,under:.45,
-    say:d=>`Every ${d.every} s it destroys a ship of yours that has less than ${pc(d.under)} hull. Never the flagship`,tip:'Come with whole ships. Decoys fool the lance'},
+    say:d=>`Every ${d.every} s it destroys a ship of yours that has less than ${pc(d.under)} hull. Never the flagship`,tip:'Come with whole ships, and leave the damaged ones at home'},
   // What guns do to it comes back.
   mirror:{name:'Mirror hulls',icon:'prism',back:.35,
     say:d=>`Guns and beams that hit its ships take ${pc(d.back)} of the damage back`,tip:'Torpedoes, drones, arcs and wings are not thrown back'},
@@ -37,15 +37,15 @@ export const deeds={
 const does=(key,more={})=>{const {say,...d}=deeds[key];return {key,...d,...more};};
 export const tell=d=>deeds[d.key].say(d);
 export const bosses=[
-  {key:'hammer',line:'It breaks the strongest first, and the rest give up by themselves.',acts:[does('hammer')],weak:['decoys','medic']},
+  {key:'hammer',line:'It breaks the strongest first, and the rest give up by themselves.',acts:[does('hammer')],weak:['medic','bombers']},
   {key:'eclipse',line:'Nobody has seen its face. There is only a hole where the stars were.',acts:[does('core')],weak:['engines','repair']},
-  {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['driver','ion']},
-  {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','arc']},
+  {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['driver','prism']},
+  {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','fighters']},
   {key:'executioner',line:'It is patient. It waits until you bleed.',acts:[does('axe')],weak:['cloak','driver']},
   {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],weak:['medic','repair']}
 ];
 export const bossAt=pic=>bosses[pic];
-// When a deed is on, for a boss with so much of its hull left.
+// When a deed is on, for a boss with so much of its fleet left.
 export const active=(d,left)=>left<=(d.below??1)&&left>(d.above??0);
-export const phaseText=d=>d.above&&!d.below?`Until ${pc(d.above)} is left`:d.below&&d.above?`From ${pc(d.below)}`:d.below?`Below ${pc(d.below)}`:'';
+export const phaseText=d=>d.above&&!d.below?`Its fleet above ${pc(d.above)}`:d.below&&d.above?`From ${pc(d.below)} to ${pc(d.above)}`:d.below?`Below ${pc(d.below)}`:'';
 export const brood=(level,n)=>['bombers','bombers'].map(kind=>({kind,level,modules:[],frail:.4,fierce:1.5}));

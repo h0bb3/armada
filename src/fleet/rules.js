@@ -491,16 +491,17 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
-  let before=false;
-  // A game from before the war had an end goes on in the act it had come to.
+  let before=false;const far=Math.max(g.records?.far??0,g.best??0,g.battle??0);
+  // A game from before the war had an end goes on with as many bosses beaten,
+  // but never closer to the end than the last act before it.
   if(!Array.isArray(g.route)||g.route.length!==acts.length||g.route.some((p,i)=>!acts[i].includes(p))){
-    const old=Math.floor(g.battle/legs),act=[0,0,1,1,2][old]??last;
+    const old=Math.floor(g.battle/legs),act=Math.min(old,last-1);
     g.route=draft();if(acts[act].includes(old))g.route[act]=old;
     before=true;delete g.map;if(g.battle){g.battle=g.best=act*legs+(old?0:g.battle%legs);g.maps=act;}
   }
   if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // A boss that fell before there were levels counts as well.
-  if(!('beat' in g.records)&&Math.max(g.records.far??0,g.best??0)>=legs)g.records.beat={home:0};
+  if(!('beat' in g.records)&&far>=legs)g.records.beat={home:0};
   for(const key of ['beat','won'])if(key in g.records)g.records[key]=Object.fromEntries(Object.entries(g.records[key]??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));
   // What any boss had opened stays open. How far a war without an end went says
   // nothing about this one.

@@ -59,7 +59,9 @@ if(isMainThread){
   const looks=8,value=(f,e)=>{let n=0;for(let i=0;i<looks;i++){const r=fight(f,e,{rng:dice(i)}),l=r.sides[0].filter(u=>!u.wing);
     n+=(r.winner===0)+.35*l[0].hp/l[0].max+.25*mean(l.slice(1).map(u=>u.hp/u.max).concat(l.length>1?[]:0));}return n/looks;};
   const build=(g,e)=>{
-    if(!smart){if(style==='auto'||style==='taps')R.auto(g);else fill(g);return odds(R.fleet(g),e,24);}
+    // auto thinks of everything but where the ships stand.
+    if(style==='auto'||style==='taps'){R.auto(g);return odds(R.fleet(g),e,24);}
+    if(!smart){fill(g);return odds(R.fleet(g),e,24);}
     R.auto(g);let best=snap(g),top=value(R.fleet(g),e);
     for(let i=0;i<14;i++){fill(g,true);const o=value(R.fleet(g),e);if(o>top){top=o;best=snap(g);}}
     put(g,best);return odds(R.fleet(g),e,24);

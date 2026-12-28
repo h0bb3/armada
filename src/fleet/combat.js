@@ -368,7 +368,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       e.downs=to.craft-left;to.craft=left;
     }
     if(to.hp<=0){to.hp=0;to.die=t;to.by=hit.event.arm.kind;e.kill=true;if(to.row==='flag')over??={winner:1-to.side,t};}
-    if(to.hp<=0&&!to.wing&&to!==chief&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}
+    if(to.hp<=0&&!to.side&&!to.wing&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}
     // The shield it lent to the others goes with it.
     if(to.hp<=0)for(const l of to.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
     note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind});
@@ -402,13 +402,15 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(d.key==='core')strike(d,sides[0][0],'gravity',{bite:d.share*(1-sides[0][0].dodge)});
     if(d.key==='axe'){const prey=them.filter(u=>u.row!=='flag'&&low(u)<d.under).sort((a,b)=>low(a)-low(b))[0];if(!prey)return false;strike(d,prey,'lance',{bite:1});}
     if(d.key==='relay'){
-      const from=sides[1].find(u=>u.kind==='medic');if(!from||!alive(from))return true;
+      const from=sides[1].find(u=>u.kind==='medic');if(!from||!alive(from))return false;
       for(const u of sides[1])if(alive(u)&&u.shieldMax&&u.shield<cap(u)){u.shield=cap(u);u.back=Infinity;note(u,{up:true,deed:d.key});}
     }
     return true;
   }
   // How much of its fleet is left, for a boss that changes as it is worn down.
-  const hulls=sides[1].filter(u=>!u.wing),whole=hulls.reduce((n,u)=>n+u.max,0),left=()=>hulls.reduce((n,u)=>n+Math.max(0,u.hp),0)/whole;
+  const hulls=sides[1].filter(u=>!u.wing),whole=hulls.reduce((n,u)=>n+u.max,0);
+  // What was mended does not bring back a phase that is over.
+  let least=1;const left=()=>least=Math.min(least,hulls.reduce((n,u)=>n+Math.max(0,u.hp),0)/whole);
   const doing=key=>deeds.some(d=>d.key===key&&active(d,left()));
   const on=new Map(deeds.map(d=>[d,false]));
   const step=.1;let mend=0;
@@ -424,8 +426,10 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       // A phase begins its own count.
       if(now&&!on.get(d)){if(d.above!==undefined||d.below!==undefined){d.next=t+(d.from??0)+(d.every?1:0);told.push({key:d.key,t,phase:true});}on.set(d,true);if(d.quick)for(const u of sides[1])u.quick*=d.quick;}
       if(!now||!d.every||t<d.next-1e-6)continue;
-      // The axe waits for somebody to fall below its mark.
-      if(perform(d)||d.key!=='axe'){told.push({key:d.key,t});d.next+=d.every;}
+      // The axe waits for somebody to fall below its mark, and counts from the
+      // blow. What did not happen is not told.
+      const did=perform(d);if(did)told.push({key:d.key,t});
+      if(d.key!=='axe')d.next+=d.every;else if(did)d.next=t+d.every;
     }
     for(const u of units)if(u.cloak&&alive(u)&&!u.hid&&t>=u.bare)hide(u);
     for(const u of units){
@@ -460,7 +464,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   }
   const winner=over?.winner??(sides[0][0].hp/sides[0][0].max>=sides[1][0].hp/sides[1][0].max?0:1);
   // A wing that was never launched was never there.
-  const end=over?.t??t,there=u=>u.from<end-1;
+  // One that came at the very end stays when somebody aimed at it.
+  const end=over?.t??t,known=new Set(events.flatMap(e=>[e.u,e.to])),there=u=>u.from<end-1||known.has(u);
   if(b.acts){sides[1]=sides[1].filter(there);units.splice(0,units.length,...units.filter(there));}
   return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
 }
