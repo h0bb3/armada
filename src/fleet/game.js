@@ -582,6 +582,8 @@ let at=2;const page=()=>at;
 // Raiders wait for nobody, nor does a boss that has come, and so there is no way
 // back to the map.
 const raided=()=>M.pressed(g.map);
+// Whoever a boss has come to may still set up the fleet for it.
+const shutIn=(from,to)=>raided()&&(to===1||from===1&&!M.cornered(g.map));
 function drawPages(){
   const el=$('#pages'),n=pages(),on=page();el.hidden=!n;root.classList.toggle('paged',!!n);if(!n)return;
   if(el.children.length!==n)el.replaceChildren(...names.map((name,p)=>{const b=make(`<button data-p="${p}"><i></i><span>${name}</span></button>`);b.onclick=()=>turn(p);return b;}));
@@ -592,13 +594,13 @@ function turn(to,then){
   if(at===2&&busy||live||finger!==null&&!root.classList.contains('carrying'))return;
   if(!pages())return;
   if(to===at)return then?.();
-  if(raided()&&(to===1||at===1))return refuse($('#pages'),M.cornered(g.map)?`${R.enemy(g).name} is here. There is no way back.`:'Meet the raiders first.');
+  if(shutIn(at,to))return refuse($('#pages'),M.cornered(g.map)?`${R.enemy(g).name} is here. There is no way back.`:'Meet the raiders first.');
   turner.go(to,then);
 }
 // The neighbour in that direction, or a certain page, is put in place.
 function leaf(dir,to=at+dir){
   const from=at,view=[$('#build'),$('#map'),$('#yard')],wall=to==='wall',width=root.clientWidth;
-  if(!wall&&(to<0||to>=pages()||to===from||raided()&&(to===1||from===1)))return null;
+  if(!wall&&(to<0||to>=pages()||to===from||shutIn(from,to)))return null;
   if(wall)return {parts:[[view[from],0]],width,commit(){},end(){},back(){}};
   dir=Math.sign(to-from);hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
   if(from===1&&to===2)atlasNow.set();
@@ -2353,7 +2355,7 @@ function gameOver(record,e){
 function triumph(record){
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;$('#coach').hidden=true;
-  el.className='won cleared over';el.style.setProperty('--hue',at.hue);
+  el.className='won cleared over triumph';el.style.setProperty('--hue',at.hue);
   const xp=o.xp,was=xp-(o.gain??0);
   el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${reached(o)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts('New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};

@@ -7,7 +7,7 @@ import {foes} from './cards.js';
 
 // Who waits at the end of an act, and what they do that no other fleet does. Only
 // pictures here; bosses.js has the rules and game.js opens the page.
-export const sign=k=>icon(({fighters:'craft',bombers:'bomber'})[k]??k);
+export const sign=k=>icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k);
 export const portrait=pic=>vessel('flagship',{side:1,family:foes[pic].boss.family,light:foes[pic].boss.light});
 export const deedList=pic=>`<ul class="deeds">${bosses[pic].acts.map(d=>`<li>${icon(d.icon)}<span><b>${d.name}</b>${phaseText(d)?`<em>${phaseText(d)}</em>`:''}<small>${tell(d)}.</small><small class="answer">${d.tip}.</small></span></li>`).join('')}</ul>`;
 export function dossier(g,act,left){

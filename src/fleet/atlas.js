@@ -42,7 +42,7 @@ export function show(el,g,ui,peek=false){
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
-  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} attacks`:m.left===1?'Last turn':`${m.left} turns left`}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" aria-label="${s.boss}. What it does">${icon('boss')}<b>${s.boss}</b><span class="bar"><i></i></span><em></em>${icon('more')}</button><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
+  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} attacks`:m.left===1?'Last turn':`${m.left} turns left`}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="What ${s.boss} does">${icon('boss')}<b>${s.boss}</b><span class="bar"><i></i></span><em></em><small>strength</small>${icon('more')}</button><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
@@ -108,7 +108,7 @@ export function show(el,g,ui,peek=false){
   const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text?`<span>${text}</span>`:''}</div></div>`;
   // What waits there, and what of this hand or the deck is good against it.
   const kindsIn=list=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>R.card(g,id).kind)]),onHand=kindsIn([{kind:'flagship',modules:g.flag.modules},...g.hand.map(id=>R.card(g,id))]),inDeck=kindsIn(R.deck(g));
-  const type=f=>{const t=threatOf(f);return `<div class="threat">${icon(t.icon)}<p><b>${t.name}</b> ${t.line(f)}</p>${t.weak.length?`<p class="weakto"><span>Bring</span>${t.weak.map(k=>`<i class="${onHand.includes(k)?'got':inDeck.includes(k)?'some':''}" title="${nameOf(k)}">${icon(({fighters:'craft',bombers:'bomber'})[k]??k)}<b>${nameOf(k)}</b>${onHand.includes(k)?icon('check'):''}</i>`).join('')}</p>`:''}</div>`;};
+  const type=f=>{const t=threatOf(f);return `<div class="threat">${icon(t.icon)}<p><b>${t.name}</b> ${t.line(f)}</p>${t.weak.length?`<p class="weakto"><span>Bring</span>${t.weak.map(k=>`<i class="${onHand.includes(k)?'got':inDeck.includes(k)?'some':''}" title="${nameOf(k)}">${icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k)}<b>${nameOf(k)}</b>${onHand.includes(k)?icon('check'):''}</i>`).join('')}</p>`:''}</div>`;};
   // Why a system falls: the fleet leaves it, or was not there.
   const gone=l=>!l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${m.at===l[0].to?' when you leave it':'. Nobody is there'}`);
   // What there is to fight with next, so that a place can be chosen for it.
@@ -121,7 +121,8 @@ export function show(el,g,ui,peek=false){
       const c=at(m.aim.to);
       html=came?ask1(face(M.target(g)),`${s.boss} is here`,'',0)+flat('Your turns are over. Beat it to go on')+type(M.target(g))
         :ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',0)+flat('Your fleet is there to meet them')+type(M.target(g));
-      extra='<button class="quick">Just the result</button>';go=ready?'Defend':'Play my hand';act=()=>ui.fight();
+      // A boss is worth another look at the board, and never a result by a slip.
+      extra=came?ready?mineBtn:'':'<button class="quick">Just the result</button>';go=ready?'Defend':'Play my hand';act=()=>ui.fight();
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
@@ -187,5 +188,5 @@ export function show(el,g,ui,peek=false){
   const eye=cells.querySelector(`.hex[data-i="${sel??m.raids[0]?.to??m.at}"]`);
   if(eye&&field.scrollHeight>field.clientHeight+2)field.scrollTop=eye.offsetTop+eye.offsetHeight/2-field.clientHeight*.55;
   // Whoever goes to the cards goes against the one that is looked at.
-  return {enter,get at(){return sel;},set(){if(free(sel)&&at(sel).guard)M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
+  return {enter,get at(){return sel;},set(){if(!pending&&free(sel)&&at(sel).guard)M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
 }
