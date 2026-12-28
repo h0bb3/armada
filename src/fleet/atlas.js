@@ -171,7 +171,7 @@ export function show(el,g,ui,peek=false){
     // Off to the cards, against the one that was looked at.
     on('.fleet',()=>ui.leave());
     // Always there, so that the map keeps its size when something is tapped.
-    const note=el.querySelector('.basis');note.hidden=!pending&&!cells.querySelector('.hex.open .chance');note.innerHTML=`${icon('hit')}<span><b>%</b> Win chance ${basis()}</span>`;
+    const note=el.querySelector('.basis');note.classList.toggle('pointed',pending||sel!==null);note.hidden=!pending&&!cells.querySelector('.hex.open .chance');note.innerHTML=`${icon('hit')}<span><b>%</b> Win chance ${basis()}</span>`;
     top();marks();
     // What was tapped may be gone. The keys still belong to the map.
     if(!el.contains(document.activeElement))(cells.querySelector('.hex.on')??el).focus({preventScroll:true});

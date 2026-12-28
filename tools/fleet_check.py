@@ -708,12 +708,13 @@ def follow(width, height, b, errors):
       const q=u.pos.clone().set(i,j,k).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos).project(s.eye),x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
       const q=document.querySelector('#focus').getBoundingClientRect();return {id:u.id,away:document.querySelector('#focus').classList.contains('away'),clear:r<q.left||l>q.right||b<q.top||t>q.bottom,inside:l>-3&&r<innerWidth+3&&t>40&&b<innerHeight,side:u.f.side,hull:[l,t,r,b],panel:[q.left,q.top,q.right,q.bottom]}}"""
     # Moments when the whole field is in sight.
+    # Chrome gives a touch just beside a button to the button, so those points are left out.
     lines = p.evaluate("()=>{const s=fleetGame.theatre,f=fleetGame.live.w.finale,out=[];s.hold(true);for(let t=9.5;t<f-3;t+=1.5){s.show(t);if(s.mode==='line')out.push(t)}return out}")
     tried = 0
     for t in lines[::max(1, len(lines)//2)][:2]:
         for i in range(p.evaluate('fleetGame.live.w.ships.length')):
             at = p.evaluate("""([t,i])=>{const s=fleetGame.theatre;s.fly(false);s.show(t);const u=s.world.ships[i],q=u.pos.clone().project(s.eye),x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;
-              return u.die>t+1&&document.elementFromPoint(x,y)?.id==='space'?[x,y,u.id]:null}""", [t, i])
+              return u.die>t+1&&document.elementFromPoint(x,y)?.id==='space'&&![...document.querySelectorAll('#hud button')].some(b=>{const r=b.getBoundingClientRect();return r.width&&x>r.left-16&&x<r.right+16&&y>r.top-16&&y<r.bottom+16})?[x,y,u.id]:null}""", [t, i])
             if not at: continue
             tap(*at[:2]); p.wait_for_timeout(950); p.wait_for_function("!document.querySelector('#focus').classList.contains('away')", timeout=4000); now = p.evaluate(box); tried += 1
             assert now and now['clear'] and now['inside'] and not now['away'], (width, t, i, now)
@@ -1182,7 +1183,9 @@ def leaving(width, height, b, errors):
     # Leaving takes five seconds of the battle, can be taken back, and costs the turn.
     had = game('[g.map.left,g.scrap,g.xp,g.map.aim.to,g.map.cells[g.map.aim.to].guard.level]'); battle(p); p.wait_for_selector('#flee:not([hidden])'); ready(); assert text('#flee') == 'Retreat'
     p.wait_for_function('fleetGame.theatre.t>fleetGame.theatre.world.firstShot+1', timeout=60000); tap('#hold', 300); ready(); shot('held'); tap('#hold', 200)
-    tap('#flee', 300); assert text('#flee') == 'Stay'; tap('#flee', 200); assert text('#flee') == 'Retreat' and p.evaluate('fleetGame.live.out===undefined'); tap('#flee', 900); shot('charging'); at = p.evaluate('fleetGame.live.out')
+    p.evaluate("()=>{const b=document.querySelector('#flee');b.click();b.click()}"); assert text('#flee') == 'Stay', 'two quick taps are one'; p.wait_for_timeout(500); tap('#flee', 500); assert text('#flee') == 'Retreat' and p.evaluate('fleetGame.live.out===undefined'); tap('#flee', 900); shot('charging')
+    # Closed in the middle of it, the same battle goes on with the drive as far as it was.
+    was = p.evaluate('[fleetGame.live.out,fleetGame.state.fight.seed,fleetGame.theatre.t]'); p.reload(); p.wait_for_function('window.fleetGame?.live&&fleetGame.theatre?.world', timeout=90000); assert p.evaluate('fleetGame.live.record.seed') == was[1]; p.wait_for_function('t=>fleetGame.live?.cut||fleetGame.theatre.t>=t-.1&&fleetGame.live.out!==undefined', arg=was[2], timeout=60000); assert p.evaluate('fleetGame.live.out') == was[0]
     p.wait_for_selector('#jump:not([hidden])', timeout=60000); shot('jump'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(500); assert text('#result h1') == 'Retreat' and p.locator('#result .gain').count() == 0; seen('#result .next,#result .again'); shot('away')
     now = game('[g.map.left,g.scrap,g.xp,g.map.cells[%d].guard.level,g.map.due,g.spent,!!g.over]' % had[3]); assert now[1:4] == [had[1], had[2], had[4]] and now[4] and now[5] and not now[6], (had, now)
     tap('#result .again', 1200); assert abs(float(p.locator('#reel input').get_attribute('max')) - p.evaluate('fleetGame.live.left')) < .1 and p.locator('#flee').is_hidden(); tap('#done', 900)
@@ -1192,10 +1195,15 @@ def leaving(width, height, b, errors):
     if p.locator('#map').is_visible(): ashore(p)
     battle(p); tap('#flee', 200); tap('#skip', 300); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat'
     p.evaluate(JOURNEY, [13, 900, 9]); p.wait_for_timeout(300); p.evaluate("()=>{const {state:g,M}=fleetGame;M.realm(g).left=0;g.map.aim={to:M.boss(g.map),last:true};fleetGame.state=g}"); p.evaluate("()=>{const g=fleetGame.state;fleetGame.attack()}"); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_hidden(); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # The loss of the graphics does not take the retreat back.
+    p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
+    if p.locator('#map').is_visible(): ashore(p)
+    battle(p); tap('#flee', 300); p.evaluate('fleetGame.theatre.renderer.forceContextLoss()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat' and game('!g.over&&!g.fight'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     # It is over, and the page says which choice it was. That stays.
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)
-    p.evaluate("()=>{const g=fleetGame.state;for(const c of g.cards)if(c.modules)c.hurt=.9;g.flag.hurt=.95;g.scrap=4000;g.map.cells[g.map.aim.to].guard.level=1.6;fleetGame.state=g}"); p.wait_for_timeout(500); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_timeout(300); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result.over .next:not([disabled])', timeout=60000)
+    p.evaluate("()=>{const g=fleetGame.state;for(const c of g.cards)if(c.modules)c.hurt=.9;g.flag.hurt=.95;g.scrap=4000;g.could={scrap:4000,loose:[],hurt:Object.fromEntries([[0,[.95,60]],...g.cards.filter(c=>c.modules).map(c=>[c.id,[.9,30]])])};g.map.cells[g.map.aim.to].guard.level=1.6;fleetGame.state=g}"); p.wait_for_timeout(500); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_timeout(300); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result.over .next:not([disabled])', timeout=60000)
+    p.evaluate("()=>{const g=fleetGame.state;if(g.over.why)g.over.kept=1}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.wait_for_selector('.hindsight li', timeout=60000); why = text('.hindsight'); assert 'What felled you' in why and 'undefined' not in why and 'NaN' not in why and 'scrap' in why, why; p.wait_for_timeout(300); shot('over'); seen('#result .next')
     assert p.evaluate("(()=>{const e=document.querySelector('#result .panel');return e.scrollWidth<=e.clientWidth+1})()"), 'nothing is wider than the page'
     p.reload(); p.wait_for_selector('.hindsight li', timeout=60000); assert text('.hindsight') == why; cx.close()

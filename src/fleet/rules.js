@@ -100,7 +100,11 @@ export function fill(g){
 }
 // All of the deck is shuffled, and nothing in it changes until the hand is fought.
 export const open=g=>!!g.spent;
+// What could have been done while the deck was open. A game that is lost is
+// looked back on with it (hindsight.js): what came later was nobody's choice.
+const could=g=>({scrap:g.scrap,hurt:Object.fromEntries(hurts(g).map(c=>[c.id??0,[c.hurt,repairPrice(g,c)]])),loose:unfitted(g).map(c=>c.id)});
 export function deal(g){
+  g.could=could(g);
   clearBoard(g);
   for(const c of g.cards.filter(c=>c.lent)){forget(g,c.id);g.cards.splice(g.cards.indexOf(c),1);}
   const all=shuffled([...g.hand,...g.pile,...g.rest]),first=id=>!!g.fresh?.includes(id);

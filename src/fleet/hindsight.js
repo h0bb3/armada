@@ -16,25 +16,37 @@ function mixed(f,rng){
   const all=places(f),list=all.map(x=>x[2]).map(s=>[rng(),s]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),out={...f,front:[],back:[]};
   all.forEach(([row,i],k)=>{out[row][i]=list[k]&&{...list[k],slot:i};});return out;
 }
-export const mendCost=(g,f=R.fleet(g))=>[g.flag,...[...f.front,...f.back].filter(Boolean).map(s=>R.card(g,s.id))].reduce((n,c)=>n+R.repairPrice(g,c),0);
-// How late you could have ordered the retreat, and with how much hull left.
-export function lastCall(record){
-  const flag=record.sides[0][0],t=(flag.die<Infinity?flag.die:record.t)-charge;if(t<0)return null;
-  const m=record.marks.findLast(m=>m.u===flag&&m.t<=t+charge-.1);
-  return {t:Math.max(0,t-.2),left:Math.max(.01,(m?m.hp:flag.hp0)/flag.max)};
+// The repairs that were there to buy when the deck was open, for the ships that fought.
+export function mendable(g){
+  const f=R.fleet(g),ids=[0,...[...f.front,...f.back].filter(Boolean).map(s=>s.id)].filter(id=>g.could?.hurt?.[id]&&((id?R.card(g,id):g.flag).hurt??0)>0),cost=ids.reduce((n,id)=>n+g.could.hurt[id][1],0);
+  if(!ids.length||cost>g.could.scrap)return null;
+  const well=(s,id)=>s&&(ids.includes(id)?{...s,hurt:Math.max(0,s.hurt-g.could.hurt[id][0])}:s);
+  return {cost,fleet:{...f,flag:well(f.flag,0),front:f.front.map(s=>well(s,s?.id)),back:f.back.map(s=>well(s,s?.id))}};
 }
-export function* hindsight(g,record,rng=Math.random){
+// How late you could have ordered the retreat: the hull then, and what would
+// have come home.
+export function lastCall(record){
+  const flag=record.sides[0][0],end=flag.die<Infinity?flag.die:record.t;
+  for(let t=Math.floor(10*(end-charge)-1)/10;t>=0;t-=.5){
+    const out=leaveAt(record,t+charge),u=out.sides[0][0];if(!out.fled||u.hp<=0)continue;
+    return {t,hull:Math.max(.01,(record.marks.findLast(m=>m.u===flag&&m.t<=t)?.hp??flag.hp0)/flag.max),home:Math.max(.01,u.hp/u.max)};
+  }
+  return null;
+}
+// from: when the first shot fell on the clock of the replay. Without it the
+// battle was never seen, and there was no moment to leave it.
+export function* hindsight(g,record,{from,rng=Math.random}={}){
   const e=R.enemy(g),f=R.fleet(g),had=odds(f,e,runs),out=[];yield;
   const offer=(key,p,more={})=>{if(p>had+clear)out.push({key,p:Math.round(100*p),gain:p-had,...more});};
-  const cost=mendCost(g,f);
-  if(cost&&g.scrap>=cost){const well=s=>s&&{...s,hurt:0};offer('mend',odds({...f,flag:well(f.flag),front:f.front.map(well),back:f.back.map(well)},e,runs),{cost});yield;}
+  const mend=mendable(g);if(mend){offer('mend',odds(mend.fleet,e,runs),{cost:mend.cost});yield;}
   if(places(f).filter(x=>x[2]).length>1){
     let best=null,top=had;
     for(let i=0;i<30;i++){const x=mixed(f,rng),p=odds(x,e,12);if(p>top){top=p;best=x;}yield;}
     if(best){offer('places',odds(best,e,runs));yield;}
   }
-  if(R.unfitted(g).length){
-    const h=structuredClone(g);for(const c of R.unfitted(h)){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind));if(s)R.fit(h,c.id,s);}
+  const store=R.unfitted(g).filter(c=>g.could?.loose.includes(c.id)).map(c=>c.id);
+  if(store.length){
+    const h=structuredClone(g);for(const c of R.unfitted(h).filter(c=>store.includes(c.id))){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind));if(s)R.fit(h,c.id,s);}
     offer('store',odds(R.fleet(h),e,runs));yield;
   }
   if(g.battle&&!M.pressed(g.map)){
@@ -43,7 +55,7 @@ export function* hindsight(g,record,rng=Math.random){
     if(best)offer('target',best.p,{name:g.map.cells[best.i].name});
   }
   out.sort((a,b)=>b.gain-a.gain);
-  if(g.battle&&!M.cornered(g.map)){const x=lastCall(record);if(x)out.push({key:'leave',t:x.t,hull:Math.round(100*x.left)});}
+  if(from!==undefined&&g.battle&&!M.cornered(g.map)){const x=lastCall(record);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
   return {had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
 const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
@@ -52,7 +64,7 @@ const says={
   places:x=>['The same ships in other places',`would have given ${x.p}%`],
   store:x=>['Modules lay in your store',`On a ship they would have given ${x.p}%`],
   target:x=>[`${x.name} instead`,`would have given ${x.p}%`],
-  leave:x=>['A retreat',`was possible until ${clock(x.t)}, with ${x.hull}% of your flagship left`]
+  leave:x=>['A retreat',`was possible until ${clock(x.t)}. Your flagship had ${x.hull}% hull, and would have come home with ${x.home}%`]
 };
 export const told=x=>says[x.key](x);
 // The battle again up to the moment the fleet jumps out.

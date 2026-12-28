@@ -13,7 +13,7 @@ import * as M from '../src/fleet/realm.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd,course,onHull} from '../src/world.js';
-import {charge,hindsight,lastCall,leaveAt,mendCost,told} from '../src/fleet/hindsight.js';
+import {charge,hindsight,lastCall,leaveAt,mendable,told} from '../src/fleet/hindsight.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {kinds} from '../src/fleet/workshop.js';
@@ -890,12 +890,14 @@ test('a fleet that jumps out has what it had then, and the same battle up to the
   for(let i=0;i<30;i++){
     const g=player(12);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));const r=fight(R.fleet(g),R.enemy(g),{log:true,seed:i*7919});
     assert.deepEqual(fight(...r.fleets,{log:true,seed:r.seed}).marks.map(m=>[m.t,m.hp]),r.marks.map(m=>[m.t,m.hp]),'the same number is the same battle');
-    const until=r.t*.6,cut=leaveAt(r,until);assert.ok(cut.fled&&cut.winner===1&&Math.abs(cut.t-until)<.11&&!('fled' in r));
+    const until=r.t*.6,cut=leaveAt(r,until);assert.ok(cut.fled&&cut.winner===1&&Math.abs(cut.t-until)<1e-6&&!('fled' in r));
     for(const u of cut.units){const same=r.units.find(x=>x.side===u.side&&place(x)===place(u)),m=r.marks.findLast(m=>m.u===same&&m.t<=cut.t);assert.ok(Math.abs(u.hp-(m?m.hp:same.hp0))<=1,`${u.kind} ${u.hp} ${m?.hp}`);}
     assert.ok(cut.marks.every(m=>m.t<=cut.t+1e-6));
     // Too late is too late, and a battle that is won first is won.
     const all=leaveAt(r,r.t+3);assert.ok(!all.fled&&all.winner===r.winner&&all.t===r.t);
-    if(R.lost(r)){const x=lastCall(r);if(x){left++;const out=leaveAt(r,x.t+charge);assert.ok(out.fled&&!R.lost(out)&&Math.abs(out.sides[0][0].hp/out.sides[0][0].max-x.left)<.35);}}
+    if(R.lost(r)){const x=lastCall(r),end=r.sides[0][0].die;if(x){left++;const out=leaveAt(r,x.t+charge);assert.ok(out.fled&&!R.lost(out)&&x.t+charge<=end&&Math.abs(Math.max(.01,out.sides[0][0].hp/out.sides[0][0].max)-x.home)<1e-9);}
+      // A twentieth of a second is enough.
+      assert.ok(!R.lost(leaveAt(r,end-.05)),'nothing after the jump counts');}
     const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.left;R.fallen(g,cut.units);const said=M.left(g);
     assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.left,before-1,'it costs the turn');assert.ok(was>0);sound(g);
   }
@@ -906,12 +908,16 @@ test('leaving a raid gives the system away',()=>{
   assert.deepEqual(M.left(g),[[false,`${c.name} is lost`]]);assert.ok(!c.own&&c.guard&&!m.raids.length);
 });
 test('when it is over the game says which choice it was',()=>{
-  const run=(g,r)=>{const it=hindsight(g,r,()=>.4);for(;;){const x=it.next();if(x.done)return x.value;}};
-  const g=player(9);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));g.flag.hurt=.8;for(const s of R.all(g))R.card(g,s.id).hurt=.7;g.scrap=5000;for(const i of M.open(g.map))if(g.map.cells[i].guard)M.guardOf(g,i);const text=JSON.stringify(g);
+  const run=(g,r)=>{const it=hindsight(g,r,{from:7,rng:()=>.4});for(;;){const x=it.next();if(x.done)return x.value;}};
+  const g=R.fresh();g.battle=g.best=9;g.extra=9;g.flag.level=5;for(const k of ['battleship','battleship','cruiser'])R.give(g,k,4,['armour','rail']);g.cards=g.cards.filter(c=>c.level===4);g.hand=[];g.rest=[];g.pile=g.cards.filter(c=>c.modules).map(c=>c.id);
+  g.flag.hurt=.96;for(const c of R.deck(g))c.hurt=.93;g.scrap=5000;R.deal(g);R.auto(g);const m=M.realm(g);M.aim(g,M.open(m).find(i=>m.cells[i].guard));
+  for(const i of M.open(m))if(m.cells[i].guard&&m.cells[i].kind!=='boss'){M.guardOf(g,i);m.cells[i].guard.level=1.3;}
+  const text=JSON.stringify(g);
   let r,i=0;do r=fight(R.fleet(g),R.enemy(g),{log:true,seed:i++});while(!R.lost(r)&&i<200);
   const {had,out}=run(g,r);assert.equal(JSON.stringify(g),text,'looking back changes nothing');assert.ok(out.length<=3);
-  const mend=out.find(x=>x.key==='mend');if(had<80)assert.ok(mend&&mend.p>had&&mend.cost===mendCost(g),JSON.stringify([had,out]));
-  g.scrap=0;assert.ok(!run(g,r).out.some(x=>x.key==='mend'),'only what could be paid for');
+  const mend=out.find(x=>x.key==='mend');assert.ok(had<30&&mend&&mend.p>had+30&&mend.cost===mendable(g).cost,JSON.stringify([had,out]));
+  const with_=could=>run({...g,could},r).out.some(x=>x.key==='mend');assert.ok(with_(g.could)&&!with_({...g.could,scrap:3})&&!with_({...g.could,hurt:{}})&&!with_(undefined),'only what could be paid for, and only what was broken while the deck was open');
+  const seen=hindsight(g,r);let x;do x=seen.next();while(!x.done);assert.ok(!x.value.out.some(x=>x.key==='leave'),'a battle nobody saw can not be left');
   for(const x of out){const [name,said]=told(x);assert.ok(name&&said&&!/undefined|NaN/.test(name+said),said);}
   M.realm(g).aim={to:M.boss(g.map),last:true};assert.ok(!run(g,r).out.some(x=>x.key==='leave'||x.key==='target'),'nobody leaves a boss that has come');
 });

@@ -420,11 +420,13 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
   const step=.1;let mend=0;
   const stop=Math.min(longest,until);
   while(!over&&t<stop-1e-6){
-    while(queue.length&&queue[0].at<=t+step){
+    while(queue.length&&queue[0].at<=Math.min(t+step,stop)){
       const hit=queue.shift();const old=t;t=hit.at;land(hit);t=old;
       if(over)break;
     }
     if(over)break;
+    // Out of it in the middle of a step: nothing after that moment counts.
+    if(t+step>stop+1e-6){t=stop;break;}
     t+=step;
     for(const d of deeds){
       const now=active(d,left());

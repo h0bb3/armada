@@ -542,9 +542,10 @@ $('#auto').onclick=e=>{
 // Once for every hand the ships stand on the board already. What is left to do is
 // the part that matters: where they stand. Not while the first battles teach it.
 function lineUp(){
-  if(g.lined||g.battle<3||busy&&at===2||M.undecided(g)||R.all(g).length)return false;
+  if(g.lined||g.battle<3||M.undecided(g)||R.all(g).length)return false;
   g.lined=true;R.auto(g);save();return true;
 }
+function board(){const on=lineUp();draw();if(on){plainLinks();reason='Your crew lined up. Where they stand is up to you';mark();glow();}}
 function stacks(){
   const out=new Map();
   for(const c of R.hand(g)){const k=stackKey(c);if(!out.has(k))out.set(k,[]);out.get(k).push(c);}
@@ -610,7 +611,7 @@ function leaf(dir,to=at+dir){
   if(wall)return {parts:[[view[from],0]],width,commit(){},end(){},back(){}};
   dir=Math.sign(to-from);hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
   if(from===1&&to===2)atlasNow.set();
-  if(to===0)drawBuild();else if(to===1)chart(true);else{lastOdds=null;const lined=lineUp();draw();if(lined){reason='Your crew lined up. Where they stand is up to you';mark();glow();}$('#yard').inert=false;}
+  if(to===0)drawBuild();else if(to===1)chart(true);else{lastOdds=null;board();$('#yard').inert=false;}
   at=from;
   const parts=[[view[from],0],[view[to],dir]];
   // It lies under the other two and must not be seen between them.
@@ -805,13 +806,15 @@ function choices(o){
   return `<h3>What felled you</h3><ul>${[first,...rest].map(row).join('')}</ul>`;
 }
 let looking=null;
-function lookBack(record){
-  if(!asWas)return;const o=g.over,run=looking={},it=hindsight(asWas,record);
+// It is worked out beside the page, and again when that was closed too soon.
+function lookBack(record,then){
+  const o=g.over;if(!then)then=asWas&&{was:asWas,seed:record.seed,from:live?.w.firstShot};if(!then)return;o.then=then;
+  const run=looking={},it=hindsight(then.was,record,{from:then.from});
   setTimeout(function part(){
     if(looking!==run||g.over!==o)return;const t0=performance.now();let x;
     do x=it.next();while(!x.done&&performance.now()-t0<14);
     if(!x.done)return setTimeout(part,0);
-    looking=null;o.why=x.value;save();const el=$('#result .hindsight');if(el)el.innerHTML=choices(o);
+    looking=null;o.why=x.value;delete o.then;save();const el=$('#result .hindsight');if(el)el.innerHTML=choices(o);
   },60);
 }
 function explain(now,v){
@@ -1932,7 +1935,12 @@ const starfield=(()=>{
   }
   return {run(v){if(v&&!on){on=true;requestAnimationFrame(frame);}on=v;}};
 })();
-async function attack(tap){
+// A battle that has begun is fought, also when the page is closed in the middle
+// of it: the same shots again, from where it was.
+function keepFight(){if(g.fight&&live&&!live.done&&!live.replay){g.fight.t=stage3d.t;if(live.out===undefined)delete g.fight.out;else g.fight.out=live.out;}}
+addEventListener('pagehide',()=>{if(here&&g.fight){keepFight();save();}});
+let begun=0; // another game was put in its place while this battle was loading
+async function attack(tap,had){
   if(busy||finger!==null)return;
   unpick();
   // The second tap on the button of the map lands here.
@@ -1940,13 +1948,14 @@ async function attack(tap){
   if(needed()){closeSheet();needShip($('#go'));return;}
   if(M.undecided(g)){turn(1);return;}
   if(excess()){closeSheet();chosen=null;mark();pop($('#command'));refuse($('#go'),tooMany());return;}
-  busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
+  const run=++begun;busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   fought=asked();
   asWas=structuredClone(g);
-  let record=fight(mine,e,{log:true,seed:seed()});record.at={...M.target(g)};
+  let record=fight(mine,e,{log:true,seed:had?.seed??seed()});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true,seed:seed()});
+  g.fight={...had,seed:record.seed};save();
   const j=$('#jump');j.querySelector('small').textContent=label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   music.heat(0);tune(e.boss?'boss':'battle');if(g.music)['win','lose'].forEach(music.ready);
@@ -1956,17 +1965,20 @@ async function attack(tap){
   try{
     if(g.sound&&stage3d&&stage3d.audio.status()==='off')stage3d.audio.toggle().catch(()=>{});
     const th=await theatre();
-    if(!here)return;
+    if(!here||run!==begun)return;
     if(g.sound&&th.audio.status()==='off')th.audio.toggle().catch(()=>{});
     if(!g.sound&&th.audio.status()!=='off')await th.audio.toggle();
     $('#space').hidden=false;
     await wait(60);
     const w=await th.load(record,x=>{bar.style.transform=`scaleX(${.1+.9*x})`;});
     await wait(Math.max(0,900-(performance.now()-t0)));
+    if(run!==begun)return;
     $('#yard').hidden=true;$('#yard').classList.remove('leaving');
     show(w,record,e);
     starfield.run(false);j.classList.add('out');setTimeout(()=>{j.hidden=true;j.classList.remove('out');},260);
     th.play();
+    if(had?.t>1){live.jumping=true;stage3d.seek(Math.min(had.t,w.finale));}
+    if(had?.out!==undefined&&live.free){live.out=had.out;live.told=0;escape();}
   }catch(error){
     console.error(error);
     starfield.run(false);j.hidden=true;$('#space').hidden=true;$('#yard').hidden=false;$('#yard').classList.remove('leaving');
@@ -1995,9 +2007,10 @@ function show(w,record,e){
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
   stage3d.onpause=held;stage3d.onfly=flown;stage3d.onsay=following;held(false);flown(false);
   stage3d.onframe=frame;stage3d.onlost=()=>{
-    const on=live&&!live.done,reported=live?.done;
+    const on=live&&!live.done,reported=live?.done,cut=live?.cut??(on&&!live.replay&&live.out<record.t?leaveAt(record,Math.max(0,live.out)):null),r=cut??record;if(cut)cut.at=record.at;
+    if(live?.fleeing){leave();renew();return;}
     leave();renew();$('#result .again')?.remove();
-    if(on)settle(record,e);else if(reported)shipReport(record,w.firstShot);
+    if(on)settle(r,e);else if(reported)shipReport(r,w.firstShot);
   };
 }
 // ---- standing still and flying --------------------------------------------
@@ -2261,10 +2274,12 @@ function escape(){
   const b=$('#flee'),on=live.out!==undefined;b.hidden=!live.free;b.classList.toggle('on',on);b.classList.remove('now');
   put(b,`${icon('retreat')}<span>${on?'Stay':'Retreat'}</span>`);b.setAttribute('aria-label',on?'Stay in the battle':'Retreat: the jump takes 5 seconds and costs the turn');
 }
+let fled=0;
 $('#flee').onclick=()=>{
-  if(!live||live.done||live.replay||!live.free)return;
+  if(!live||live.done||live.replay||!live.free||performance.now()<fled)return;
+  fled=performance.now()+400;
   if(live.out!==undefined){delete live.out;$('#news').replaceChildren();return escape();}
-  live.out=Math.max(0,stage3d.t-live.w.firstShot)+charge;live.told=0;escape();stage3d.hold(false);
+  live.out=stage3d.t-live.w.firstShot+charge;live.told=0;escape();stage3d.hold(false);
 };
 function charging(t){
   if(!live.free)return;const b=$('#flee');
@@ -2279,12 +2294,12 @@ function charging(t){
 const own3d=u=>live.cut?live.record.units.find(x=>x.side===u.side&&berthOf(x)===berthOf(u)):u;
 const fate=u=>live.cut?.units.find(x=>x.side===u.side&&berthOf(x)===berthOf(u))??u;
 async function flee(){
-  const was=live,{record,e}=live,cut=leaveAt(record,live.out);cut.at=record.at;
-  live.done=true;live.cut=cut;live.left=outAt();stage3d.hold(true);$('#hud').inert=true;$('#omen').hidden=true;book(cut);
+  const was=live,{record,e}=live,cut=leaveAt(record,Math.max(0,live.out));cut.at=record.at;
+  live.done=live.fleeing=true;live.cut=cut;live.left=outAt();stage3d.hold(true);$('#hud').inert=true;$('#omen').hidden=true;book(cut);
   const j=$('#jump');j.querySelector('small').textContent='Retreat';j.querySelector('b').textContent='Your fleet jumps out';j.querySelector('.face').innerHTML='';j.classList.remove('boss');j.querySelector('.load i').style.transform='scaleX(1)';
   j.hidden=false;starfield.run(true);sound('attack');await wait(still?300:1100);
   starfield.run(false);j.classList.add('out');setTimeout(()=>{j.hidden=true;j.classList.remove('out');},260);
-  if(live===was||!live)settle(cut,e);
+  was.fleeing=false;if(live===was||!live)settle(cut,e);
 }
 function skip(){
   if(!live||live.done||live.replay)return;
@@ -2361,6 +2376,7 @@ function homecoming({gone,saved,all=[],hurt=0,flag=0}){
 // the flagship is still coming apart.
 function book(record){
   if(record.booked)return record.booked;
+  delete g.fight;
   const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.spoils(n,won,kind),paid=g.battle&&!fled?M.income(g):0,had=R.command(g),was=g.xp,foe=record.sides[1][0];
   const {beaten,whole}=log(g,n,record);
   // The first battle is always won. In any other one a lost flagship is the end.
@@ -2421,6 +2437,7 @@ function settle(record,e){
 // The flagship is gone. record is the battle, when it has just been fought.
 function gameOver(record,e){
   if(g.over.won)return triumph(record);
+  if(g.over.then&&!looking){const {was,seed}=g.over.then;lookBack(fight(R.fleet(was),R.enemy(was),{log:true,seed}),g.over.then);}
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
@@ -2500,7 +2517,7 @@ function chart(peek=false){
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},
     // Into the battle that was chosen, with the pictures or without them.
-    fight(){shut();draw();if(R.all(g).length)return attack();ashore=performance.now()+450;coach();},
+    fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     again(){shut();openMap(true);},
@@ -2648,6 +2665,7 @@ function home(){
 // ---- back again -----------------------------------------------------------
 function welcome(){
   if(g.over){if(!busy){$('#yard').hidden=false;draw();gameOver();}return;}
+  if(g.fight&&!busy){const had=g.fight;delete g.fight;if(!needed()&&!M.undecided(g)&&!excess()){draw();return attack(null,had);}}
   const got=R.salvage(g,Date.now());
   // In the middle of something the scrap just arrives.
   if(busy||g.gifts||g.spent){
@@ -2719,7 +2737,7 @@ addEventListener('resize',()=>{
   // The screen was turned: what lay under the finger is somewhere else now.
   if(wide!==innerWidth){wide=innerWidth;letGo?.();}
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
-document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden)save();else welcome();});
+document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 claim();
 welcome();
 // Whoever played the first version hears once what became of it.
@@ -2753,7 +2771,7 @@ setTimeout(dawn,900);
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
 setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250);
-window.fleetGame={get state(){return g;},set state(v){g=v;save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
+window.fleetGame={get state(){return g;},set state(v){g=v;delete g.fight;if($('#hud').hidden){begun++;starfield.run(false);$('#jump').hidden=true;$('#yard').classList.remove('leaving');}save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
   // For the checks: the fleet is heading for a battle of this kind, or has come
   // to a place without one.
   to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>g.map.cells[i].kind!=='boss'))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>m.cells[i].kind!=='boss')??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];
