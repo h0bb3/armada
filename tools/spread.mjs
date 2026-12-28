@@ -40,7 +40,7 @@ if(isMainThread){
   const {random}=Math;
   workerData.forEach(({style,g},k)=>{
     Math.random=seeded(1+k);
-    R.mend(g);const m=M.realm(g),cells=M.pressed(m)?[]:M.cornered(m)?[M.boss(m)]:M.open(m).filter(i=>m.cells[i].guard&&(m.cells[i].kind!=='boss'||m.left<4)).slice(0,4);
+    R.mend(g);const m=M.realm(g),cells=M.pressed(m)?[]:M.cornered(m)?[M.boss(m)]:M.open(m).filter(i=>M.guardAt(m,i)&&(i!==M.boss(m)||M.toGo(m)<4)).slice(0,4);
     // The deck as it was, hand by hand, and one card of each for another.
     const ids=R.deck(g).map(c=>c.id),size=Math.min(R.handSize(g),ids.length),blank=()=>{const h={...g,cards:g.cards.filter(c=>!c.lent)};R.clearBoard(h);return h;};
     const put=hand=>{const h=blank();h.hand=[...hand];h.pile=[];h.rest=[];R.fill(h);return R.fleet({...h,...R.suggest(h,h.hand)});};
