@@ -12,6 +12,8 @@ export const cards={
     text:'Tough enough to hold the front.'},
   battleship:{type:'ship',rank:3,name:'Battleship',cost:4,hp:760,dmg:40,every:2.1,slots:3,rarity:2,
     text:'Heavy guns, thick armour. Its flak kills fighters.'},
+  carrier:{type:'ship',rank:3,pic:'carrier',name:'Carrier',cost:3,hp:640,dmg:26,every:1.9,slots:2,rarity:2,deck:true,
+    text:'It has a hangar of its own: your wings start here and hit {n}% harder.'},
   medic:{type:'ship',rank:1,pic:'m',name:'Repair ship',cost:2,hp:210,dmg:0,every:1,weld:50,per:2.5,slots:1,rarity:2,
     text:'Mends hurt ships next to it. If it survives, it saves one ship that fell.'},
   fighters:{type:'wing',name:'Fighter wing',cost:1,craft:8,hp:32,dmg:5,every:.5,slots:1,rarity:1,
@@ -25,6 +27,9 @@ export const cards={
   armour:{type:'module',on:'any',name:'Armour',rarity:1,tag:'+{n}% hull',n:45,
     text:'{n}% more hull.',
     gives:'More hull',tip:'Gives most on a big ship in the front.'},
+  plating:{type:'module',name:'Plating',rarity:2,tag:'−{n} a hit',n:11,
+    text:'Every hit on the hull does {n} less damage, but never less than a third.',
+    gives:'Off every hit',tip:'Shrugs off many small hits. One big blow hardly feels it.',fact:true},
   engines:{type:'module',on:'any',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
     text:'Dodges {n}% of shots, not arcs or drones. Flagship: {n}% off black holes.',
     gives:'Dodge',tip:'Good on the ship that takes the hits. Bring it to the flagship when they have a black hole.'},
@@ -71,6 +76,12 @@ export const cards={
   prism:{type:'module',weapon:'prism',name:'Prism',rarity:3,tag:'{n} every 7 s',n:105,every:7,
     text:'{n} damage every 7 seconds. Double on shields.',
     gives:'Damage',tip:'Bring it when they have shields.'},
+  vortex:{type:'module',weapon:'vortex',name:'Plasma ring',rarity:3,tag:'{n} and half around',n:78,every:7.5,
+    text:'{n} damage every 7.5 seconds, and half of it to every ship next to the target.',
+    gives:'Damage',tip:'Best against a full front row. It is slow, so a ship that dodges gets away.',fact:true},
+  shard:{type:'module',weapon:'shard',name:'Needles',rarity:3,tag:'{n} every 9 s',n:108,every:9,
+    text:'{n} damage every 9 seconds, and up to twice that the less hull the target has left.',
+    gives:'Damage',tip:'They dig in where the hull is open already. Let other guns shoot first.',fact:true},
   gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'{n}% of hull, once',n:35,max:60,once:true,
     text:'Once per battle: swallows {n}% of what is left of the enemy flagship.',
     gives:'Of the hull',tip:'Goes through shields, and never kills on its own. It is slow: thrusters on the flagship get partly clear.',fact:true},
@@ -115,10 +126,10 @@ export const scramble=3.5;
 // (rend.js). Here, since the page needs them before any of the 3D has come.
 export const looks=4,gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<wrecked?2:3;
 // Which way each class gives when it is hurt (strain.js).
-export const dents={destroyer:5,cruiser:8,battleship:3,medic:2,flagship:3};
+export const dents={destroyer:5,cruiser:8,battleship:3,carrier:6,medic:2,flagship:3};
 export const wrecked=.5,damaged=.25,weak=hurt=>1-(hurt??0)/2;
 export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
-export const fill=(text,kind,level)=>text.replaceAll('{n}',cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
+export const fill=(text,kind,level)=>text.replaceAll('{n}',cards[kind].deck?amount('hangar',level):cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
 export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);
   return {hp:Math.round(c.hp*k*(c.craft??1)),dmg:c.dmg*k,dps:Math.round(c.dmg*k/c.every),mend:Math.round((c.weld??0)*k/(c.per??1))};

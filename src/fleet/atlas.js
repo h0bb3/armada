@@ -54,10 +54,10 @@ export function show(el,g,ui,peek=false){
     const open=M.open(m);
     cells.innerHTML=m.cells.map((c,i)=>{
       const t=places[c.kind],near=open.includes(i),raid=c.own&&M.raidOn(m,i),guarded=!!c.guard,special=c.kind!=='fight';
-      const state=c.own?`yours, pays ${M.pay(c)} a battle${raid?', raiders strike here next':''}`:near?guarded?'in reach':'in reach, nobody guards it':'out of reach';
+      const state=c.own?`yours, pays ${M.pay(c,g)} a battle${raid?', raiders strike here next':''}`:near?guarded?'in reach':'in reach, nobody guards it':'out of reach';
       return `<button class="hex ${c.kind==='home'?'base':c.kind} ${c.own?'ours':near?'open':'far'} ${guarded?'held':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${c.name}, ${t.name}${guarded?`, ${threatOf(c.guard).name}`:''}, ${state}"><i class="tile"></i>${
         c.kind==='boss'?vessel('flagship',{side:1,family:R.met(c.guard).family,light:R.met(c.guard).light})+(c.own?'':`<span class="type">${icon(threatOf(c.guard).icon)}</span>`):c.own&&!special?'':guarded&&!c.own?`${special?icon(t.icon):''}<span class="type">${icon(threatOf(c.guard).icon)}</span>`:icon(t.icon)}${
-        c.own?`<span class="yield">${scrap}${M.pay(c)}</span>`:near?guarded?'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}</button>`;
+        c.own?`<span class="yield">${scrap}${M.pay(c,g)}</span>`:near?guarded?'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}</button>`;
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
@@ -131,7 +131,7 @@ export function show(el,g,ui,peek=false){
         :ask1(icon('fly'),'Where to?',m.left===1?`After this turn ${s.boss} comes for you.`:`${s.boss} comes for you after ${m.left} turns.`);
       html+=held();
     }else{
-      const c=at(sel),t=places[c.kind],pays=`+${M.pay(c)} scrap a battle`;
+      const c=at(sel),t=places[c.kind],pays=`+${M.pay(c,g)} scrap a battle`;
       if(c.own){
         const r=M.raidOn(m,sel),now=M.guarded(g,sel);
         const perk=c.kind==='yard'?good('Rebuilding a ship costs half while you hold it'):c.kind==='dock'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'battle':'battles'}`):'';

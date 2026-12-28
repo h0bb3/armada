@@ -54,11 +54,11 @@ test('what the three rules do',()=>{
 
 test('a boss brings an admiral, and only a war that is won opens the next danger',()=>{
   const g=R.fresh();assert.equal(openTo(g.records),0);assert.ok(free(g.records,'deck')&&!free(g.records,'iron')&&!free(g.records,'shadow'));
-  assert.deepEqual(bossFell(g),{level:null,admirals:['iron']});assert.equal(openTo(g.records),0);
-  assert.deepEqual(bossFell(g),{level:null,admirals:[]},'the same one again opens nothing');
-  assert.deepEqual(bossFell(g,true),{level:1,admirals:['shadow']});assert.equal(openTo(g.records),1);
+  assert.deepEqual(bossFell(g),{level:null,admirals:['iron'],finds:[]});assert.equal(openTo(g.records),0);
+  assert.deepEqual(bossFell(g),{level:null,admirals:[],finds:[]},'the same one again opens nothing');
+  assert.deepEqual(bossFell(g,true),{level:1,admirals:['shadow'],finds:[]});assert.equal(openTo(g.records),1);
   const n=R.anew(g,{admiral:'iron',danger:1});assert.equal(n.admiral,'iron');assert.equal(n.danger,1);
-  assert.deepEqual(bossFell(n),{level:null,admirals:[]});assert.deepEqual(bossFell(n,true),{level:2,admirals:[]});assert.equal(wonAt(n.records,'iron'),1);assert.equal(wonAt(n.records,'home'),0);
+  assert.deepEqual(bossFell(n),{level:null,admirals:[],finds:[]});assert.deepEqual(bossFell(n,true),{level:2,admirals:[],finds:['raider']});assert.equal(wonAt(n.records,'iron'),1);assert.equal(wonAt(n.records,'home'),0);
   // The next game is as the last one, and what was won stays.
   const m=R.anew(n);assert.equal(m.admiral,'iron');assert.equal(m.danger,1);assert.equal(openTo(m.records),2);
   m.records.won.home=levels-1;const top=R.anew(m,{admiral:'home',danger:levels});assert.equal(bossFell(top,true).level,null);assert.equal(openTo(top.records),levels);
@@ -68,7 +68,7 @@ test('an old save has what it has won, and a broken one is mended',()=>{
   const g=R.fresh();delete g.route;delete g.records.beat;g.records.far=9;R.mend(g);assert.equal(openTo(g.records),1);assert.equal(g.records.far,undefined);
   // Whoever had come further keeps that too, once and for all.
   const far=R.fresh();delete far.route;far.records.beat={iron:3};R.mend(far);R.mend(far);assert.equal(openTo(far.records),4);assert.ok(free(far.records,'shadow')&&free(far.records,'iron'));
-  for(const bad of [0,-1,9,1.5,'2',null]){far.records.open=bad;R.mend(far);assert.equal(openTo(far.records),0,String(bad));}
+  for(const bad of [0,-1,19,1.5,'2',null]){far.records.open=bad;R.mend(far);assert.equal(openTo(far.records),0,String(bad));}
   const n=R.fresh();R.mend(n);assert.equal(openTo(n.records),0);
   for(const bad of ['oops',[],7,null]){n.records=bad;R.mend(n);assert.deepEqual(n.records,{},'a broken record');n.records={beat:{}};}
   // Nothing that is locked can be had by a broken save, and none of them stops the game.
@@ -92,7 +92,7 @@ test('each danger does what it says, and holds on all levels above',()=>{
   for(const danger of [1,2]){
     const g=at(danger),[a,b]=R.deck(g).filter(c=>c.kind==='cruiser');b.hurt=.5;
     R.fallen(g,[{side:0,row:'flag',hp:1,max:1,spec:{}},{side:0,hp:.8,max:1,kind:a.kind,spec:{id:a.id}}]);
-    near(Math.round(100*a.hurt)/100,danger>1?.2+hard.wear:.2);near(Math.round(100*b.hurt)/100,danger>1?.5:.5-R.rests);
+    near(Math.round(100*a.hurt)/100,danger>1?.2+hard.wear:.2);near(Math.round(100*b.hurt)/100,danger>1?.5-R.rests/2:.5-R.rests);
   }
   // Repairs
   const [cheap,dear]=[2,3].map(d=>{const g=at(d),c=own(g,'cruiser');c.hurt=.5;return [R.repairPrice(g,c),R.rebuildPrice(g,c)];});
@@ -105,6 +105,14 @@ test('each danger does what it says, and holds on all levels above',()=>{
   for(let i=0;i<40;i++)assert.ok(R.rewards(at(4),1,{kind:'fight',won:1}).picks[0].some(o=>o.kind==='medic'),'the repair ship is certain');
   for(let i=0;i<300;i++)assert.ok(R.rewards(at(4),4,{kind:'fight',won:4}).picks[1].includes('brain'),'and so is the first battle brain');
   for(let i=0;i<300;i++){const g=at(4);g.seen=i%2?{brain:true}:{};assert.ok(R.rewards(g,5,{kind:'fight',won:4}).picks[1].includes('cloak'),'and the first cloak');}
+  // Raids in the first act, half the pay, an older hull, a turn less and stronger bosses.
+  const map=danger=>{const g=at(danger,{maps:0});M.realm(g);return g;};
+  const raids=danger=>{let n=0;for(let i=0;i<30;i++){const g=map(danger),m=g.map;for(const c of m.cells)if(c.kind!=='boss'&&c.kind!=='elite'){c.own=true;}m.cells.filter(c=>c.kind==='fight').forEach((c,k)=>{if(k%2)c.own=false;});m.calm=0;m.due=true;M.enemyTurn(g);n+=m.raids.length;}return n;};
+  assert.equal(raids(5),0);assert.ok(raids(6)>10);
+  const paid=danger=>{const g=map(danger);for(const c of g.map.cells)if(c.kind==='fight')c.own=true;return M.income(g);};assert.ok(paid(7)<paid(6)*.75&&paid(7)>0);
+  near(R.grown(at(8)).hull/R.grown(at(7)).hull,hard.hull);
+  for(const act of [0,1,2,3])assert.equal(M.realm(at(9,{battle:act*7,best:act*7})).left,M.layouts[act].turns-(act<3));
+  const chief=danger=>{const g=map(danger);return power(M.guardOf(g,M.boss(g.map)).level);};assert.ok(Math.abs(chief(10)/chief(9)-hard.boss)<.02);
   // Black holes
   for(let n=1;n<42;n++)for(const [kind,of] of [['elite',0],['elite',1],['boss',0]]){
     if(kind==='boss'&&n%7!==6)continue;

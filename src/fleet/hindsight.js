@@ -55,7 +55,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
     if(best)offer('target',best.p,{name:g.map.cells[best.i].name});
   }
   out.sort((a,b)=>b.gain-a.gain);
-  if(from!==undefined&&g.battle&&!M.cornered(g.map)){const x=lastCall(record,g);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
+  if(from!==undefined&&g.battle&&!M.cornered(g.map)&&!R.holds(g,'hold')){const x=lastCall(record,g);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
   return {had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
 const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;

@@ -4,10 +4,11 @@ import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
-import {vessel,plate,hullLeft} from './vessels.js';
+import {vessel,plate,hullLeft,tint} from './vessels.js';
 import * as chief from './chief.js';
-import {deeds} from './bosses.js';
-import {sector,sectorIn,actOf,last as lastAct,ranks,rankOf,progress,fame,log} from './career.js';
+import {deeds,bossAt} from './bosses.js';
+import {finds,found,needs,needOf,tally as foundOf,lightOf} from './finds.js';
+import {plain,sector,sectorIn,actOf,last as lastAct,ranks,rankOf,progress,fame,log} from './career.js';
 import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
@@ -188,7 +189,7 @@ function drawOwn(){
 const place=u=>(u.wing?'wings':u.row)+u.n;
 const nameOf=u=>cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
-const linkIcon={shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
+const linkIcon={shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak',plating:'plating'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
 // Everything of one kind that a ship gets.
 const total=(u,kind)=>u.in.filter(l=>l.kind===kind).reduce((n,l)=>n+l.n,0);
@@ -1539,7 +1540,7 @@ function undock(){
   if(!busy||under())stage3d?.stop();
 }
 function crown(kind,level,label,pay,reference){
-  return `<div class="crown"><div><small>${reference?`Level ${level}`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2>${kind==='flagship'?'':`<button class="frame r${cards[kind].rarity}" aria-label="${guide.rarity(kind)}. What the frame means"><i></i>${guide.rarity(kind)}</button>`}</div>
+  return `<div class="crown"><div><small>${reference?found(g.records,kind)?`Level ${level}`:`${needOf(kind)} to find it`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2>${kind==='flagship'?'':`<button class="frame r${cards[kind].rarity}" aria-label="${guide.rarity(kind)}. What the frame means"><i></i>${guide.rarity(kind)}</button>`}</div>
     ${pay&&!reference?`<div class="purse">${scrap}<b>${g.scrap}</b></div>`:''}
     ${reference?`<button class="x back" aria-label="Back to Codex">${icon('back')}Codex</button>`:`<button class="x round" aria-label="Close">${icon('close')}</button>`}</div>`;
 }
@@ -1762,7 +1763,7 @@ $('#sheet').addEventListener('click',e=>{
   if(outside)e.target.querySelector('.x').click();
 },true);
 function openCodex(){
-  const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture)),pages=panel.querySelector('.pages');
+  const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture,g.records)),pages=panel.querySelector('.pages');
   // Keep the original buttons and their canvases while the theatre is in use.
   function show(entry,y){
     el.className='codex';el.replaceChildren(panel);opened();$('#yard').inert=true;
@@ -1773,6 +1774,12 @@ function openCodex(){
   }
   panel.querySelector('.x').onclick=closeCodex;
   panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.guide').focus();};
+  // Tried on at once: the ships behind the page and in it take the colour.
+  for(const b of panel.querySelectorAll('.lamps button'))b.onclick=e=>{
+    if(e.detail)once(e,300);const f=finds.find(f=>f.key===b.dataset.hue);if(f&&!found(g.records,f.key))return toast(`${needs(f)} for these`);
+    const y=pages.scrollTop;if(f)g.records.light=f.key;else delete g.records.light;save();paint();draw();sound('power');openCodex();
+    const now=$('#sheet .pages');now.parentElement.classList.add('stay');now.scrollTop=y;$(`#sheet [data-hue="${b.dataset.hue}"]`).focus({preventScroll:true});
+  };
   for(const entry of panel.querySelectorAll('button[data-kind]'))entry.onclick=()=>{
     const {kind}=entry.dataset,level=levels.get(kind)??1,y=pages.scrollTop,back=()=>show(entry,y);
     if(cards[kind].type==='module')return openModule({kind,level},{back,reference:true});
@@ -1809,7 +1816,7 @@ function openMenu(){
     ${chief.war(g,m.i)}
     ${rankLine(g.xp)}
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
-    <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
+    <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>${foundOf(g.records).join(' of ')} found</em></button>
     <button class="line combine">${icon('link')}<span><b>Synergies</b></span><em>${g.doctrines.length?`${g.doctrines.length} doctrine${g.doctrines.length>1?'s':''}`:'What goes together'}</em></button>
     <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${helm.levelName(dangerOf(g))}</em></button>
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
@@ -1995,7 +2002,7 @@ function show(w,record,e){
   hud.querySelector('.foe span').textContent=e.name;
   const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
   record.from=w.firstShot;
-  live={w,record,e,at:0,t:0,replay:false,done:false,skipped:false,tags:new Map(),pops:0,free:!!g.battle&&!M.cornered(g.map)};
+  live={w,record,e,at:0,t:0,replay:false,done:false,skipped:false,tags:new Map(),pops:0,free:!!g.battle&&!M.cornered(g.map)&&!R.holds(g,'hold')};
   escape();
   for(const u of record.units){
     if(u.wing||u.row==='flag')continue;
@@ -2342,7 +2349,7 @@ function work(score){
 const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
 // What the ships did for each other.
 function together(team){
-  const text={shield:'shared shield used',medic:'hull mended by the repair ship',repair:'hull mended',cover:'damage from cover',hangar:'damage from the hangar'};
+  const text={shield:'shared shield used',medic:'hull mended by the repair ship',repair:'hull mended',cover:'damage from cover',hangar:'damage from the hangar',plating:'damage stopped by plating'};
   const list=Object.entries(team).filter(x=>x[1]>=1);
   return list.length?`<div class="work team"><small>Your synergies added</small><div>${list.map(([k,n])=>`<span class="${k}">${icon(linkIcon[k])}<b>${Math.round(n)}</b>${text[k]}</span>`).join('')}</div></div>`:'';
 }
@@ -2385,7 +2392,7 @@ function homecoming({gone,saved,all=[],hurt=0,flag=0}){
 function book(record){
   if(record.booked)return record.booked;
   delete g.fight;
-  const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.spoils(n,won,kind),paid=g.battle&&!fled?M.income(g):0,had=R.command(g),was=g.xp,foe=record.sides[1][0];
+  const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.earns(g,n,won,kind),paid=g.battle&&!fled?M.income(g):0,had=R.command(g),was=g.xp,foe=record.sides[1][0];
   const {beaten,whole}=log(g,n,record);
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
@@ -2398,7 +2405,7 @@ function book(record){
   g.scrap+=gain+paid;R.settled(g);marks=null;
   const worn=R.fallen(g,record.units);worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
   if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
-  const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won),opened=boss&&won?bossFell(g,!!g.won):null;
+  const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won),opened=boss&&won?bossFell(g,!!g.won,bossAt(at.pic??plain[actOf(n)]).key):null;if(opened)R.feature(g,opened.finds);
   // The last boss has fallen. The war is won, and with it the game.
   if(g.won){
     R.end(g,n,record.fleets[1].name,0,true);Object.assign(g.over,{opened,gain:g.xp-was});delete g.gifts;save();
@@ -2663,8 +2670,10 @@ async function gifts(turned=false){
     if(turned){b.append(make('<span class="new">new</span>'));arrive(b,(three.children.length-1)*70);}
   }
 }
+// The lights of the fleet, wherever it is drawn.
+function paint(){const l=lightOf(g.records);R.me.light=l;tint(l);root.style.setProperty('--me',l);}
 function home(){
-  turner.finish();
+  paint();turner.finish();
   if(!$('#hud').hidden)leave();
   $('#hud').classList.remove('over');
   $('#result').hidden=true;$('#yard').hidden=false;shut();lastOdds=null;

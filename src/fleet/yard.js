@@ -35,7 +35,7 @@ function whole(parts){
 const seed='5-dock',r=random(seed),shape=[0,1].map(()=>({sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25)}));
 export function lay({kind,side,family,light}){
   const c=cards[kind],rank=c.rank??0,layout=rank&&bulkheads({family},rank),f={...shape[side],side,sign:1-side*2,family,light,color:muted(new T.Color(light)),ships:[],wings:[]},w={seed};
-  const hull=design(w,f,rank,false,kind==='bombers',rank&&'small',!!c.pic),parts=[{geo:hull.geo,end:hull.solids.at(-1).end}],box=new T.Box3();
+  const hull=design(w,f,rank,false,kind==='bombers',rank&&'small',c.pic==='m'||(c.pic??false)),parts=[{geo:hull.geo,end:hull.solids.at(-1).end}],box=new T.Box3();
   if(rank){
     const guns=turretKinds(f),rest={rot:new T.Quaternion()},made=Object.fromEntries([...new Set(guns)].map(k=>[k,cannon(f,k)]));
     if(family===1)soften(hull.geo,.95);

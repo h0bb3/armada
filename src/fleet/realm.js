@@ -79,6 +79,7 @@ export function realm(g){
   if(g.map?.i!==i){
     g.map=makeMap(i,picAt(g,i));if(R.holds(g,'hunters'))hunt(g.map);
     // The first battle of all needs no map.
+    if(faces(g,'clock')&&i<last)g.map.left--;
     if(!g.battle)g.map.aim={to:g.map.cells.findIndex(c=>c.guard?.n===0)};
   }
   return g.map;
@@ -89,8 +90,8 @@ export const home=m=>m.cells.findIndex(c=>c.kind==='home');
 export const boss=m=>m.cells.findIndex(c=>c.kind==='boss');
 export const holds=(g,kind)=>g.map?.cells.filter(c=>c.own&&c.kind===kind).length??0;
 // What a system pays after every battle, and every hour the game is closed.
-export const pay=c=>c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*.07));
-export const income=g=>g.map?mine(g.map).reduce((n,i)=>n+pay(g.map.cells[i]),0):0;
+export const pay=(c,g)=>{const n=c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*.07));return g&&faces(g,'poor')?Math.max(1,Math.round(n/2)):n;};
+export const income=g=>g.map?mine(g.map).reduce((n,i)=>n+pay(g.map.cells[i],g),0):0;
 // How strong the boss is: all of it with nothing held, and less for every system
 // that is. An elite counts for three. A lost battle against it wears it down too.
 const weight=c=>c.kind==='home'||c.kind==='boss'?0:c.kind==='elite'?3:1;
@@ -111,7 +112,7 @@ export function settle(g,i){
 }
 export function guardOf(g,i){
   const f=settle(g,i);
-  return f?.kind==='boss'?{...f,level:level(f.level,whole*might(g.map))}:f;
+  return f?.kind==='boss'?{...f,level:level(f.level,whole*might(g.map)*(faces(g,'crown')?hard.boss:1))}:f;
 }
 // ---- raids ----------------------------------------------------------------
 // An arrow from a system of theirs to one of yours. It strikes after the next
@@ -121,14 +122,14 @@ export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
 export const guarded=(g,i)=>g.map.at===i;
 const raider=(c,pic)=>{const f={pic,n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3),place:24+Math.floor(Math.random()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
-  const m=g.map,most=layouts[m.i].raids;
+  const m=g.map,bold=faces(g,'raids'),most=bold&&m.i<last?1:layouts[m.i].raids;
   if(!most||m.raids.length||m.left<2)return;
   if(m.calm-->0||mine(m).length<4)return;
   const ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))));
   // Rather where nobody stands, or where the player would miss it.
   const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+Math.random()*2;
   for(const w of ways.sort((a,b)=>worth(b)-worth(a)))if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from],m.pic)});
-  m.calm=2;
+  m.calm=bold?1:2;
 }
 // ---- orders ---------------------------------------------------------------
 export const undecided=g=>!!g.battle&&!realm(g).aim;

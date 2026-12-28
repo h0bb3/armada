@@ -5,6 +5,11 @@ import {icon,star} from './icons.js';
 import {flagSlots,me,rank,costIn} from './rules.js';
 import {gunsBy} from './combos.js';
 import {kinds} from './workshop.js';
+import {doctrines} from './combos.js';
+import {bosses} from './bosses.js';
+import {creed} from './builds.js';
+import {honours} from './commission.js';
+import {finds,found,needOf,needs,nameOf,givenBy,bossName,hues,lightOf,plainLight,tally} from './finds.js';
 
 // Cards in the hand, fitted and in other fleets all live in g.cards. The
 // flagship is the one exception, both here and in the workshop's build list.
@@ -15,21 +20,29 @@ export function collection(g){
 }
 export const rarity=kind=>['Unique','Common','Uncommon','Rare'][cards[kind].rarity??0];
 
-export function catalogue(levels,picture){
+export function catalogue(levels,picture,rec={}){
   const ships=['flagship',...kinds('ship')],modules=kinds('module');
   function entry(kind){
-    const c=cards[kind],level=levels.get(kind),label=rarity(kind);
-    return `<button class="card r${c.rarity??0}" data-kind="${kind}" aria-label="${c.name}, ${label}, ${level?'owned at level '+level:'not owned'}">
+    const c=cards[kind],level=levels.get(kind),shut=!found(rec,kind),label=shut?needOf(kind):rarity(kind);
+    return `<button class="card r${c.rarity??0} ${shut?'unfound':''}" data-kind="${kind}" aria-label="${c.name}, ${label}, ${shut?'not found yet':level?'owned at level '+level:'not owned'}">
       ${picture(kind,level??1)}${c.type==='module'?`<span class="glyph">${icon(kind)}</span>`:''}
       <span class="name">${c.name}</span><span class="rarity">${label}</span>
-      ${level?`<span class="owned">${icon('check')}L${level}</span>`:''}
+      ${shut?`<span class="owned shut">${icon('lock')}</span>`:level?`<span class="owned">${icon('check')}L${level}</span>`:''}
     </button>`;
   }
   const group=(title,list)=>`<h3>${title}</h3><div class="entries">${list.map(entry).join('')}</div>`;
+  const [got,all]=tally(rec),laws=Object.keys(doctrines).filter(k=>!doctrines[k].own).sort((a,b)=>found(rec,b)-found(rec,a));
+  const law=k=>found(rec,k)?creed(k):`<div class="unfound">${creed(k)}<em>${icon('lock')}${needOf(k)}</em></div>`;
+  // Every boss, and what it gives when it falls for the first time.
+  const boss=({key,line})=>{const n=rec.felled?.[key]??0,f=givenBy(key);
+    return `<li class="${n?'beaten':''}"><span><b>${bossName(key)}</b><small>${line}</small></span><em>${icon(n?'check':'lock')}${nameOf(f)}</em><i>${n?`Beaten ${n===1?'once':`${n} times`}`:'Not beaten yet'}</i></li>`;};
+  const now=lightOf(rec),lamp=(h,why='')=>`<button data-hue="${h.key}" class="${why?'unfound':''}" style="--c:${h.light}" aria-pressed="${now===h.light}" aria-label="${h.name}${why?`. ${why}`:''}"><s></s><b>${h.name.replace(' lights','')}</b>${why?`<small>${icon('lock')}Danger ${finds.find(f=>f.key===h.key).danger}</small>`:`<small>${now===h.light?'In use':'Use'}</small>`}</button>`;
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="codex-title">
     <div class="top"><button class="back round" aria-label="Back to menu">${icon('back')}</button><h2 id="codex-title">Codex</h2>
-      <span>${icon('check')}${levels.size} of ${ships.length+modules.length} owned</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="pages">${group('Ships &amp; wings',ships)}${group('Modules',modules)}</div>
+      <span>${icon('trophy')}${got} of ${all} found</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages">${group('Ships &amp; wings',ships)}${group('Modules',modules)}
+      <h3>Doctrines</h3><div class="all-laws">${laws.map(law).join('')}</div><h3>Admirals</h3>${honours(rec)}<h3>Bosses</h3><ul class="trophies">${bosses.map(boss).join('')}</ul>
+      <h3>Fleet lights</h3><div class="lamps">${lamp({key:'plain',name:'Home lights',light:plainLight})}${hues.map(h=>lamp(h,found(rec,h.key)?'':needs(finds.find(f=>f.key===h.key)))).join('')}</div></div>
   </div>`;
 }
 
@@ -49,6 +62,7 @@ const tactics={
   flagship:'A shield on your flagship protects the entire back row.',
   destroyer:'Put it in front to give a ship behind it cover for just one command.',
   cruiser:'Fit armour and keep a repair ship nearby to hold the line longer.',
+  carrier:'Bring two wings. Without any it is a battleship with small guns.',
   battleship:'Fit a Battle brain to free up command for another ship.',
   medic:'Keep it behind a ship in the front row to boost repairs. Fit a weapon if you want it to fire.',
   fighters:'Fighters attack ships once the enemy runs out of wings. Seekers give them a harder punch.',

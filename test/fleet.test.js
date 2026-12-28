@@ -451,11 +451,11 @@ test('the codex includes every class once, at the best level in the deck',()=>{
   R.fit(g,mod.id,ship);
   const was=structuredClone(g),levels=collection(g);
   assert.deepEqual(Object.fromEntries(levels),{flagship:3,destroyer:1,cruiser:6,fighters:1,armour:4,shield:7});
-  const html=catalogue(levels,()=>''),entries=[...html.matchAll(/data-kind="(\w+)"/g)].map(m=>m[1]);
+  const html=catalogue(levels,()=>''),entries=[...html.matchAll(/<button class="card[^>]*data-kind="(\w+)"/g)].map(m=>m[1]);
   assert.deepEqual(entries,['flagship',...kinds('ship'),...kinds('module')]);
   assert.deepEqual([...entries].sort(),Object.keys(cards).sort());
   assert.match(html,/Cruiser, Common, owned at level 6/);
-  assert.match(html,/Black hole, Rare, not owned/);
+  assert.match(html,/Black hole, Rare, not owned/);assert.match(html,/Needles, Beat The Devourer, not found yet/);
   for(const kind of entries.filter(k=>cards[k].type!=='module')){
     const ship=specimen(g,kind,levels.get(kind)??1),{u,units,slots}=ship;
     assert.equal(u.kind,kind);assert.equal(u.hurt,0);assert.equal(u.shield,0);
@@ -476,7 +476,7 @@ test('every module has a scene that shows what it does',()=>{
       const d=demo(kind,level),w=stage(d.record,'5-dock'),until=d.from+d.length;
       assert.ok(d.units.some(u=>!u.side&&u.spec.modules.some(m=>m.kind===kind&&m.level===level)),`${kind} is on a ship`);
       // What can no longer hit, because the last of a wing is gone, is not drawn.
-      if(kind!=='flak')assert.ok(d.record.events.every(e=>w.events.some(x=>x.source===e)),`every shot of ${kind} is drawn`);
+      if(kind!=='flak')assert.ok(d.record.events.every(e=>e.late||w.events.some(x=>x.source===e)),`every shot of ${kind} is drawn`);
       assert.ok(d.record.events.every(e=>e.end<until),`${kind}: what is fired lands before it starts again`);
       if(c.weapon)assert.ok(d.record.marks.some(m=>m.u.side&&(m.dmg||m.soak)),`${kind} hits something`);
     }

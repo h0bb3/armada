@@ -12,7 +12,7 @@ export const spot={front:{x:-130,step:100},back:{x:-258,step:124},flag:{x:-445}}
 export const cap=62;
 // Seconds from the muzzle to the target, by distance.
 export const flight={cannon:d=>.45+d/900,plasma:d=>.5+d/830,ion:d=>.45+d/900,rail:()=>.3,lance:()=>.82,missile:d=>1.5+d/370,
-  flak:d=>.35+d/1070,bolt:()=>.45,driver:d=>.1+d/2300,prism:()=>1.15,swarm:d=>4.8+d/220,arc:()=>.05};
+  flak:d=>.35+d/1070,bolt:()=>.45,driver:d=>.1+d/2300,prism:()=>1.15,swarm:d=>4.8+d/220,arc:()=>.05,vortex:d=>Math.max(1.9,Math.min(4,d/92)),shard:d=>Math.max(4.3,Math.min(6.6,3.5+d/120))};
 export const own=family=>['cannon','plasma','ion'][family];
 const back=9,even=.06,longest=140; // seconds
 // Guns and beams, which a mirror hull throws back (bosses.js).
@@ -29,12 +29,12 @@ export function muster(fleet,side){
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)*(spec.frail??1)),
       shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
       cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
-      guard:row==='front'&&has(laws,'ranks')?.8:1,from:spec.from??0,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
+      guard:row==='front'&&has(laws,'ranks')?.8:row==='flag'&&has(laws,'hold')?.75:1,plate:sum('plating'),from:spec.from??0,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
     u.weld=(c.weld??0)*grow(spec.level??1)*weak(u.hurt);u.per=c.per;u.job=null;
     u.gives={shield:mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+shared('shield',m.level),0),
-      repair:mods.filter(m=>m.kind==='repair').reduce((n,m)=>n+shared('repair',m.level),0),hangar:sum('hangar')};
+      repair:mods.filter(m=>m.kind==='repair').reduce((n,m)=>n+shared('repair',m.level),0),hangar:sum('hangar')+(c.deck?amount('hangar',spec.level):0)};
     u.x=row==='wing'?-140:spot[row].x;u.z=row==='flag'||row==='wing'?0:lane(row,index)*spot[row].step;
     if(u.wing){
       u.craft=c.craft;u.each=u.hp/c.craft;
@@ -151,14 +151,14 @@ export function matchups(mine,theirs){
 // is worth little to an enemy that shoots it down, and a strong front counts
 // for more than what hides behind it. The weights are fitted to fought battles,
 // so that the bars lean the way the chance does.
-const worth={gravity:.02,arc:2,ion:.5,missile:.4,prism:.55,swarm:.14},melt={ion:7,missile:1.7,prism:1},stand={front:1.5,flag:1.5,back:.65},downed=30;
+const worth={gravity:.02,arc:2,ion:.5,missile:.4,prism:.55,swarm:.14,vortex:1.8,shard:1.35},melt={ion:7,missile:1.7,prism:1},stand={front:1.5,flag:1.5,back:.65},downed=30;
 export function strength(fleet,foe){
   const look=f=>{
     const units=muster(f,0),o={units,ion:own(f.family)==='ion',hull:0,shield:0,mend:0,weld:0,flak:0,hunters:0,wing:{fighters:0,bombers:0}};
     for(const u of units){
       for(const w of u.arms)if(w.kind==='flak')o.flak+=w.dmg*(1+gain(u,'cover')/100)*u.quick/w.every;else if(u.kind==='fighters')o.hunters+=w.dmg/w.every;
       if(u.wing){o.wing[u.kind]+=u.hp/(1-u.dodge)*(u.cloak?1.6:1)+u.decoys*6*grow(u.level);continue;}
-      const k=1/(1-u.dodge)*(u.cloak?1.1:1)/u.guard;
+      const k=1/(1-u.dodge)*(u.cloak?1.1:1)/u.guard/(1-Math.min(.45,u.plate/(26*grow(u.level))));
       o.hull+=u.hp*stand[u.row]*k;o.shield+=u.shield*k*(.85+8*(u.regen??0));o.mend+=(u.mend+gain(u,'repair'))*k;
       if(u.out.some(l=>l.kind==='medic'))o.weld+=u.weld/u.per*(1+gain(u,'cover')/100);
     }
@@ -282,7 +282,7 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
         push(hit);
         const e={...base,end:at,hit,to:hit.to,miss,...extra?.e};
         hit.event=e;
-        if(log)events.push(e);
+        if(log&&!e.quiet)events.push(e);
         return e;
       };
       if(kind==='swarm'){
@@ -297,6 +297,8 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       // of it, but as much less is swallowed as they dodge of other shots.
       }else if(kind==='gravity'){const share=dmg/100*(1-to.dodge)*(1-(to.anchor??0));one(t+3,to.hp*share,{share});}
       else one(t+flight[kind](d),dmg);
+      // The ring is wide: whoever stands beside the target is in it as well.
+      if(kind==='vortex')for(const v of sides[1-side])if(alive(v)&&near(v,to))one(t+flight.vortex(d),dmg/2,{to:v,e:{quiet:true}});
     }
   }
   // How fast a ship loads just now: slower while there is ion in its wiring, and
@@ -346,6 +348,8 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       to.ice.push({t,chill:Math.min(most,icy(to,t).chill+hit.by.slows)});
       to.arms.forEach((w,i)=>{if(left[i])w.next=loadedAt(to,t,left[i]);});
     }
+    if(kind==='shard')dmg*=2-to.hp/to.max;
+    if(has(laws[hit.by.side],'quarter')&&!hit.share&&!hit.bite)dmg*=to.hp<to.max/2?1.35:.9;
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'&&!hit.bite){
       const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k),all=cap(to);
@@ -358,6 +362,7 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       if(dmg<.5)return;
       if(to.shield)return;
     }else if(kind==='gravity'){to.shield=0;to.back=t+back;}
+    if(to.plate&&!hit.share&&!hit.bite){const n=Math.min(to.plate,dmg*2/3);dmg-=n;helped(to,'plating',n);}
     count(hit,Math.min(dmg,to.hp));
     // What a siege bomb tears off is a share of what the bomb left.
     if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}

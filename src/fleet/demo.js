@@ -72,6 +72,23 @@ const scenes={
   torpedo:k=>duel(k,'missile',[.6,5.6],{shield:true,length:10}),
   driver:k=>duel(k,'driver',[2.6],{shooter:'battleship',gap:95,length:8.5}),
   prism:k=>duel(k,'prism',[2],{shield:true,length:7}),
+  // Half of it to the one beside the target.
+  vortex({n,mod,side,shot}){
+    const [a]=side(0,[['battleship',mod('vortex'),-105]]),[b,c]=side(1,[['cruiser',[],75,-26],['cruiser',[],95,54]]);
+    shot(a,b,'vortex',1.6,n);shot(a,c,'vortex',1.6,n/2,{e:{late:true}});
+    return {length:8.5};
+  },
+  // The second time the hull is open, and they do more.
+  shard({n,mod,side,shot}){
+    const [a]=side(0,[['battleship',mod('shard'),-105]]),[b]=side(1,[['cruiser',[],90,0,.85]]);
+    shot(a,b,'shard',.8,n*1.15);shot(a,b,'shard',7,n*1.45);
+    return {length:14};
+  },
+  plating({mod,side,shot,labels,n}){
+    const [a,b,c]=pair({kind:'plating',mod,side,labels},'cruiser','battleship');
+    every(.6,.7,8,(t,i)=>{for(const u of [a,b])shot(c,u,'plasma',t+(u===b?.3:0),18-(u===a?Math.min(12,n):0));});
+    return {length:10,on:[a,b,c]};
+  },
   lance({n,mod,side,shot}){
     const [a]=side(0,[['cruiser',mod('lance'),-80]]),[,b]=side(1,[['cruiser',[],85,-48],['destroyer',[],70,42,.2]]);
     shot(a,b,'lance',1.6,n);

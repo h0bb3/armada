@@ -314,14 +314,14 @@ def codex(width, height, b, errors):
       fleetGame.state=g}""")
     assert p.locator('#go[aria-disabled=false]').text_content() == 'Attack'
     tap('#menu'); tap('#sheet .guide')
-    p.wait_for_function("document.querySelectorAll('.codex .vessel[data-on]').length===7", timeout=60000)
+    p.wait_for_function("document.querySelectorAll('.codex .vessel[data-on]').length>=8", timeout=60000)
     state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
     start = state()
-    assert p.locator('.codex h3').all_text_contents() == ['Ships & wings', 'Modules']
-    assert p.locator('.codex .glyph').count() == 21
+    assert p.locator('.codex h3').all_text_contents() == ['Ships & wings', 'Modules', 'Doctrines', 'Admirals', 'Bosses', 'Fleet lights']
+    assert p.locator('.codex .glyph').count() == 24
     entries = p.locator('.codex [data-kind].card').evaluate_all("""list=>list.map(b=>[b.dataset.kind,b.querySelector('.name').textContent,
         b.querySelector('.owned')?.textContent,b.querySelector('.rarity').textContent])""")
-    assert len(entries) == len(set(k for k, *_ in entries)) == 28
+    assert len(entries) == len(set(k for k, *_ in entries)) == 32
     assert {k: badge for k, _, badge, _ in entries if badge} == {'flagship':'L3', 'destroyer':'L1', 'cruiser':'L6', 'fighters':'L1', 'shield':'L4'}
     assert p.evaluate("""()=>[...document.querySelectorAll('.codex .pages,.codex .card,.codex .name')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
     p.screenshot(path=f'review/fleet-codex-{width}.png')
@@ -337,19 +337,20 @@ def codex(width, height, b, errors):
         else: p.keyboard.press('Enter')
         p.wait_for_selector('#space.ready', timeout=60000)
         assert p.locator('#sheet h2').text_content() == name
-        level = 'Level '+(badge[1:] if badge else '1')
+        if locked := rarity.startswith('Beat'): level = rarity+' to find it'; rarity = {'carrier':'Uncommon', 'plating':'Uncommon', 'vortex':'Rare', 'shard':'Rare'}[kind]
+        else: level = 'Level '+(badge[1:] if badge else '1')
         assert (p.locator('.crown .frame').inner_text() if p.locator('.crown .frame').count() else 'Unique', p.locator('.crown small').text_content()) == (rarity, level)
         assert p.locator('#sheet button:not(.frame)').count() == 1 and p.locator('#sheet .back:focus').count()
         assert p.locator('#sheet .when').text_content()
         assert p.locator('.about').evaluate('e=>e.scrollHeight<=e.clientHeight+1 && e.scrollWidth<=e.clientWidth+1'), (width, kind)
-        if i < 7:
+        if i < 8:
             stats = p.locator('.specs dd').all_text_contents()
             assert len(stats) >= 4 and p.locator('.role').text_content()
             if kind == 'cruiser': assert stats == ['850','26','2','2'], stats
             if kind == 'flagship': assert stats[-1] == '3'
             if kind == 'medic': assert stats[1:] == ['0','2','1','20']
         else:
-            assert p.locator('.rungs .now small').text_content() == level
+            assert p.locator('.rungs .now small').text_content() == ('Level 1' if locked else level)
             assert p.locator('.does').text_content() and p.locator('.over3d').is_visible()
         if kind in ('cruiser','bombers','shield','gravity'):
             p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-codex-{width}-{kind}.png')
@@ -358,6 +359,10 @@ def codex(width, height, b, errors):
         assert p.locator(q+':focus').count() and p.locator('#space').is_hidden(), (width, kind, 'back')
         assert abs(scroll()-y) <= 1, (width, kind, y, scroll())
     assert start == state(), 'browsing changes neither the fleet nor tutorial progress'
+    # The lights that are not found yet say what it takes, and change nothing.
+    for _ in range(9):
+        p.keyboard.press('Tab'); assert p.locator('.lamps button:focus').count()
+    p.keyboard.press('Enter'); p.wait_for_timeout(200); assert 'Win the war on Danger 10' in p.locator('#toast').text_content() and start == state()
     p.keyboard.press('Tab'); assert p.locator('.codex .back:focus').count()
     p.keyboard.press('Escape'); assert p.locator('.menu .guide:focus').count()
     p.keyboard.press('Escape'); assert p.locator('#menu:focus').count()
@@ -376,10 +381,11 @@ def codex(width, height, b, errors):
     tap('#sheet .guide'); twice('.codex .x')
     assert p.locator('#sheet').is_hidden() and p.locator('#menu:focus').count()
     # A tap outside can land on scrap above the panel, or Attack below on a tablet.
-    for q in (['#purse'] if small else ['#purse','#go']):
-        p.wait_for_timeout(700); tap('#menu'); tap('#sheet .guide'); p.wait_for_timeout(300)
-        r = p.locator(q).bounding_box()
-        p.touchscreen.tap(r['x']+r['width']/2, r['y']+r['height']*.25 if small else r['y']+r['height']*.75)
+    # On a wide screen the page is as high as the screen, and only its sides are free.
+    for q in (['#purse'] if small else ['left','right']):
+        p.wait_for_timeout(700); tap('#menu'); tap('#sheet .guide'); p.wait_for_timeout(500)
+        if small: r = p.locator(q).bounding_box(); p.touchscreen.tap(r['x']+r['width']/2, r['y']+r['height']*.25)
+        else: p.touchscreen.tap(90 if q == 'left' else width-90, height/2)
         p.wait_for_timeout(300)
         assert p.locator('#sheet').is_hidden() and p.locator('#jump').is_hidden(), (width, q)
         assert p.evaluate('!fleetGame.live && !document.querySelector("#yard").inert'), (width, q)
@@ -1255,7 +1261,7 @@ def war(width, height, b, errors):
     p.evaluate(JOURNEY, [27, 1300, 9]); p.evaluate("()=>{const g=fleetGame.state;g.route=[1,3,4,5];for(const c of [g.flag,...g.cards])c.level=30;g.records={fights:30,wins:24};delete g.map;fleetGame.state=g;fleetGame.to('boss',0,.2)}"); assert text('#nr') == 'The last battle' and text('#foe') == 'The Devourer'; battle(p); outcome()
     said = text('#result'); assert text('#result h1') == 'The war is won' and p.locator('#result .war .done').count() == 4 and '4 of 4' in said and 'Danger 1 is open' in said and 'Nyx joins you' in said and 'best game' not in said, said; seen('#result .ends button'); assert not cut('#result .war b,.unlocked b,.unlocked small'); shot('won')
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(900); assert text('#result h1') == 'The war is won' and game('g.records.won.home') == 0; seen('#result .ends button')
-    tap('#result .next'); p.wait_for_selector('#sheet.setup .over:not([disabled])'); p.wait_for_timeout(700); assert p.locator('.captains .locked').count() == 0 and p.locator('.steps .locked').count() == 4; tap('[data-level="1"]'); tap('#sheet .over', 900)
+    tap('#result .next'); p.wait_for_selector('#sheet.setup .over:not([disabled])'); p.wait_for_timeout(700); assert p.locator('.captains .locked').count() == 0 and p.locator('.steps .locked').count() == 9; tap('[data-level="1"]'); tap('#sheet .over', 900)
     assert game("[g.battle,!!g.won,!!g.over,g.danger,g.route.length].join()") == '0,false,false,1,4' and p.locator('#go').is_visible(); tap('#menu'); assert p.locator('#sheet .war li').count() == 4 and p.locator('#sheet .war .now').count() == 1; shot('menu')
     p.close()
 
@@ -2330,15 +2336,15 @@ def admirals(width, height, b, errors):
     p.evaluate("()=>{const g=fleetGame.state;g.records.open=1;fleetGame.state=g}")
     # The next game is chosen: those who are locked say what it takes, and do not start.
     p.evaluate("()=>{const g=fleetGame.R.anew(fleetGame.state);fleetGame.state=g}"); p.wait_for_timeout(300); before = game('JSON.stringify(g.cards)')
-    tap('#menu'); tap('#sheet .again', 0); ready(); shot('new'); seen('#sheet .go button'); assert text('.briefing:not([inert]) .motto').startswith('Home fleet') and p.locator('.captains .locked').count() == 1 and p.locator('.steps .locked').count() == 4
+    tap('#menu'); tap('#sheet .again', 0); ready(); shot('new'); seen('#sheet .go button'); assert text('.briefing:not([inert]) .motto').startswith('Home fleet') and p.locator('.captains .locked').count() == 1 and p.locator('.steps .locked').count() == 9
     top = lambda: p.evaluate("document.querySelector('.setup .steps').getBoundingClientRect().top+document.querySelector('.setup .pages').scrollTop"); at = top()
     for who, rule in (('deck', 'Flight deck'), ('iron', 'Iron wall'), ('shadow', 'Silent running'), ('home', 'No special rule')):
         tap(f'[data-who={who}]', 250); assert rule in text('.briefing:not([inert]) .law-card'), who; assert p.locator(f'[data-who={who}]').get_attribute('aria-pressed') == 'true'; assert not cut('.setup .briefing *,.setup .captains b,.setup .captains small'), cut('.setup .briefing *,.setup .captains b,.setup .captains small')
         assert abs(top()-at) < 1, (width, who, 'the danger stays where it is', top()-at); assert p.locator('#sheet .over').is_disabled() == (who == 'shadow'); assert ('Win the war' in text('.briefing:not([inert])')) == (who == 'shadow')
         assert p.evaluate("[...document.querySelectorAll('.briefing:not([inert]) .starters b')].reduce((n,e)=>n+ +e.textContent,0)") == 10
-    for n in range(6):
+    for n in range(11):
         tap(f'[data-level="{n}"]', 200); assert p.locator('.perils .on').count() == n and p.locator('#sheet .over').is_disabled() == (n > 1), n
-    shot('locked'); assert 'Win the war on Danger 4' in text('.setup .steps~.unlocks'); assert not cut('.perils small,.perils b')
+    shot('locked'); assert 'Win the war on Danger 9' in text('.setup .steps~.unlocks'); assert not cut('.perils small,.perils b')
     # Nothing has happened yet, and the way back keeps the fleet, also with a double tap.
     tap('#sheet .keep', 100); p.wait_for_timeout(700); assert game('JSON.stringify(g.cards)') == before and p.locator('#sheet').is_hidden() and p.evaluate("!document.querySelector('#yard').inert")
     tap('#menu'); p.locator('#sheet .again').scroll_into_view_if_needed(); p.wait_for_timeout(200); r = p.locator('#sheet .again').bounding_box(); x, y = r['x']+r['width']*.7, r['y']+r['height']/2
@@ -2374,13 +2380,54 @@ def admirals(width, height, b, errors):
     battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Victory'
     # Where nothing mends, Refit does not say that it does. The cards to choose from keep all their modules, and nothing lies over the buttons.
     p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state;g.gifts=null;g.records.beat={home:4};g.records.won={home:4};for(const c of g.cards)delete c.down;g.danger=2;g.battle=g.best=19;g.maps=2;delete g.map;const c=g.cards.find(c=>c.kind==='cruiser');c.hurt=.4;g.spent=true;fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(700)
-    assert 'do not mend' in text('#build .damage') and '20%' not in text('#build .damage')
+    assert 'mend 10%' in text('#build .damage') and '20%' not in text('#build .damage')
     p.evaluate("()=>{const g=fleetGame.state;g.gifts={level:3,at:19,kind:'boss',won:19,picks:[[{kind:'battleship',level:3,mods:['shield','rail','armour']},{kind:'cruiser',level:3,mods:['ion','shield']}],['rail','ion']]};localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g))}"); p.reload(); p.wait_for_selector('.gifts .three .card'); p.wait_for_timeout(900); shot('gifts')
     assert not p.evaluate("[...document.querySelectorAll('.three .card')].flatMap(c=>{const r=c.getBoundingClientRect();return [...c.querySelectorAll('.with')].filter(w=>{const q=w.getBoundingClientRect();return q.bottom>r.bottom+1||q.right>r.right+1||q.height<8}).map(w=>w.textContent)})"), 'a module is cut off'
     assert not p.evaluate("(()=>{const o=document.querySelector('.other').getBoundingClientRect(),b=[...document.querySelectorAll('.other button')].map(e=>e.getBoundingClientRect());return [...document.querySelectorAll('.ahead button,.ahead .vessel')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&b.some(q=>q.left<r.right&&q.right>r.left&&q.top<r.bottom-1&&q.bottom>r.top+1)}).length})()"), 'something lies over Take none'
     # A lost battle can still be seen again after a look at the next game.
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;fleetGame.state=g;fleetGame.to('fight',1,60)}"); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result.over .next:not([disabled])', timeout=60000); p.wait_for_timeout(700)
     tap('#result .next', 0); ready(); tap('#sheet .keep', 700); tap('#result .again', 900); assert p.evaluate('!!fleetGame.live') and p.locator('#result').is_hidden(); cx.close()
+
+
+def finds(width, height, b, errors):
+    """What the wars open: a boss gives a card at once, the Codex tells what is left to find, and the lights are chosen there."""
+    small = min(width, height) < 700
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    shot = lambda name: p.screenshot(path=f'review/fleet-finds-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, ms=500): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    cut = lambda q: p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&(e.scrollWidth>e.clientWidth+1)&&getComputedStyle(e).display!=='inline').map(e=>e.textContent)", q)
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # Nothing is found: the Hammer gives its plating, and it lies among the prizes.
+    p.evaluate(JOURNEY, [6, 300, 9]); p.evaluate("()=>{const g=fleetGame.state;g.route=[0,2,4,5];for(const c of [g.flag,...g.cards])c.level=30;delete g.map;fleetGame.state=g;fleetGame.to('boss',0,.2)}")
+    battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(900)
+    for _ in range(3):
+        if p.locator('.unlocked').count(): break
+        tap('#result .next', 900)
+    assert 'Plating found' in text('.unlocked') and not cut('.unlocked b,.unlocked small'); shot('boss')
+    assert game('g.records.felled.hammer') == 1 and game("g.gifts.picks.at(-1).filter(k=>k==='plating').length") == 1
+    # The Codex counts, and says of each thing what it takes.
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.records.won={home:3};g.records.beat={home:3};fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(500); assert text('#sheet .guide em') == '4 of 16 found'; tap('#sheet .guide', 900)
+    assert p.locator('.codex .card.unfound').count() == 3 and p.locator('.all-laws .unfound').count() == 2 and p.locator('.trophies li').count() == 6 and p.locator('.trophies .beaten').count() == 1 and p.locator('.lamps .unfound').count() == 7
+    assert not cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *'), cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *')
+    assert not p.evaluate("[...document.querySelectorAll('div.unfound')].filter(e=>{const a=e.querySelector('em').getBoundingClientRect(),b=e.querySelector('.law-card').getBoundingClientRect(),c=e.querySelector('.bad').getBoundingClientRect();return a.bottom>b.bottom||a.top<c.bottom-1}).length")
+    tap('.codex .card[data-kind=vortex]', 1200); assert text('.crown small') == 'Beat The Eclipse to find it' and p.locator('.does').count(); shot('locked'); tap('.crown .back', 700)
+    # A light that is won is put on at once, and stays. One that is not says why.
+    tap('[data-hue=gold]'); assert game('g.records.light') is None and 'Danger 10' in p.locator('#toast').text_content()
+    tap('[data-hue=jade]', 800); assert game('g.records.light') == 'jade' and p.locator('[data-hue=jade]').get_attribute('aria-pressed') == 'true' and p.locator('[data-hue=jade]:focus').count(); shot('lights')
+    lit = lambda: p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--me').trim()+fleetGame.R.me.light"); assert lit() == '#6fe6b4'*2, lit()
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700); assert lit() == '#6fe6b4'*2, lit()
+    # All of it in a battle, and with Hold the line there is no way out of it.
+    for law in ('hold', 'quarter'):
+        p.evaluate("""law=>{const g=fleetGame.state,{R}=fleetGame;Object.assign(g,{battle:9,best:9,doctrines:[law],gifts:null});g.records.felled={hammer:1,eclipse:1,warden:1,leviathan:1,executioner:1,devourer:1};delete g.map;g.cards=[];let id=0;const c=(kind,level=6)=>{g.cards.push({id:++id,kind,level,modules:[]});return id;};
+          const ship=(kind,...mods)=>{const n=c(kind);g.cards.at(-1).modules=mods.map(k=>c(k));return {id:n,modules:[...g.cards.find(x=>x.id===n).modules]};};
+          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};R.mend(g);fleetGame.state=g;fleetGame.to('elite',0,9);}""", law)
+        p.wait_for_timeout(500); shot(f'{law}-board'); battle(p); p.wait_for_function('fleetGame.theatre.t>13', timeout=60000); shot(law)
+        assert p.locator('#flee').is_visible() == (law == 'quarter'), law
+        fired = p.evaluate("[...new Set(fleetGame.live.record.events.filter(e=>!e.u.side).map(e=>e.kind))]"); assert 'vortex' in fired and 'shard' in fired, fired
+        p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert 'NaN' not in text('#result') and 'undefined' not in text('#result')
+        p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    cx.close()
 
 
 class Browser:
@@ -2400,7 +2447,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

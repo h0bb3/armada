@@ -16,6 +16,7 @@ import * as M from '../src/fleet/realm.js';
 import * as W from '../src/fleet/way.js';
 import {charge,leaveAt} from '../src/fleet/hindsight.js';
 import {combosOf} from '../src/fleet/combos.js';
+import {bosses} from '../src/fleet/bosses.js';
 import {fame,legs,actOf} from '../src/fleet/career.js';
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:NaN;
@@ -54,7 +55,9 @@ if(isMainThread){
   const equip=g=>{if(smart)for(const c of R.deck(g))c.modules=[];for(const c of R.loose(g).sort((a,b)=>b.level-a.level)){
     const seats=[...(R.room(g,g.flag,c.kind)?[g.flag]:[]),...R.deck(g).map(x=>R.seatFor(g,x.id)).filter(s=>R.room(g,s,c.kind)).sort((a,b)=>worthOf(g,R.card(g,b.id))-worthOf(g,R.card(g,a.id)))];
     if(seats.length)R.fit(g,c.id,smart?seats[0]:pick(seats));}};
-  const worthOf=(g,c)=>cards[c.kind].cost*(1+.3*(c.level-1))+.6*c.modules.length+(c.kind==='medic'?.5:0);
+  // A carrier is worth its price to whoever has the wings for it.
+  const costOf=(g,c)=>c.kind==='carrier'&&R.deck(g).filter(x=>cards[x.kind].type==='wing').length<3?1.8:cards[c.kind].cost;
+  const worthOf=(g,c)=>costOf(g,c)*(1+.3*(c.level-1))+.6*c.modules.length+(c.kind==='medic'?.5:0);
   const snap=g=>Object.fromEntries(['front','back','wings'].map(r=>[r,g[r].map(s=>s&&s.id)])),put=(g,x)=>{for(const r in x)g[r]=x[r].map(id=>id&&R.seatFor(g,id));};
   // How well a fleet does: that it wins, and then what is left of it.
   const looks=8,value=(f,e)=>{let n=0;for(let i=0;i<looks;i++){const r=fight(f,e,{rng:dice(i)}),l=r.sides[0].filter(u=>!u.wing);
@@ -105,9 +108,9 @@ if(isMainThread){
       (log.even??=[]).push([process.env.EVEN==='2'?String(Math.floor(f.n/7))+'.'+f.pic+'.'+f.of:f.n,f.kind,(1+.3*(Math.sqrt(a*b)-1))/power(f),(1+.3*(f.level-1))/power(f)]);}
     let r=fight(R.fleet(g),e,{log:true,seed:Math.floor(Math.random()*2**32)});
     // Who plays well leaves a battle that goes badly, a moment after seeing it (hindsight.js).
-    if(smart&&style!=='taps'&&g.battle&&rules.flee!==false&&!M.cornered(g.map)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
+    if(smart&&style!=='taps'&&g.battle&&rules.flee!==false&&!M.cornered(g.map)&&!R.holds(g,'hold')){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
     if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;for(const c of gone)if(R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);M.left(g);spend(g,log);R.deal(g);return false;}
-    const won=!g.battle||r.winner===0,gain=R.spoils(f.n,won,f.kind),size=R.all(g).length;
+    const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
     if(g.battle&&r.sides[0][0].hp<=0)log.over=true;
     const {gone}=R.fallen(g,r.units);log[won?'fellWon':'fellLost']+=gone.length;if(!won)log.lost++;
@@ -167,7 +170,7 @@ if(isMainThread){
     out.push(log);return log.done;
   }
   {
-    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0)});g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
+    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0)});if(process.env.FOUND!=='none'){g.records.felled=Object.fromEntries(bosses.map(b=>[b.key,1]));g.records.won={home:+(process.env.DANGER??0)-1};}g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

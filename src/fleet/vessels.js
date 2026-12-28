@@ -9,6 +9,7 @@ import {gradeOf,looks,refit} from './cards.js';
 //   level how good it is: from some levels on it has been refitted
 //   light the colour of the fleet, which the engines and lamps have too
 const lights=['#86c6f4','#ff9b60','#b58cff'];
+export const tint=l=>{lights[0]=l;};
 export function vessel(kind,{side=0,family=0,light=lights[family],hurt=0,view='top',cls='',big=1,id=0,level=1}={}){
   const wing=kind==='fighters'||kind==='bombers',[w,h]=view==='card'?[92,80]:wing?[96,72]:[100,100];
   return `<canvas class="vessel ${cls}" width="${w}" height="${h}" data-kind="${kind}" data-side="${side}" data-family="${family}" data-light="${light}" data-hurt="${gradeOf(hurt)}" data-nr="${(id||0)%looks}" data-refit="${wing?0:refit(level)}" data-view="${view}"${big===1?'':` data-big="${big}" style="--big:${big}"`} aria-hidden="true"></canvas>`;

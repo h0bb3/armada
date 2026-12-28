@@ -1,5 +1,6 @@
 import {cards,dearer} from './cards.js';
 import * as R from './rules.js';
+import {found} from './finds.js';
 
 // The places without a battle: a shipyard, a trader and what happens out there.
 // The map (realm.js) says when the fleet arrives at one. No pictures here.
@@ -24,13 +25,13 @@ export const better=g=>known(g).filter(c=>R.price(g,c)<Infinity);
 const ships=g=>better(g).filter(c=>c.modules);
 const twice=g=>better(g).filter(c=>R.price(g,{...c,level:c.level+1})<Infinity);
 const roll=(list,n)=>shuffled(list).slice(0,n);
-const kinds=type=>Object.keys(cards).filter(k=>k!=='flagship'&&(type==='module'?cards[k].type==='module':cards[k].type!=='module'));
+const kinds=(type,g)=>Object.keys(cards).filter(k=>k!=='flagship'&&found(g.records,k)&&(type==='module'?cards[k].type==='module':cards[k].type!=='module'));
 // What the place holds. It is settled when the fleet arrives and stays that way.
 export function arrive(g){
   const s=g.map.stop,{kind}=s,n=g.battle;
   if(s.stock||s.event!==undefined||s.room!==undefined)return s;
   if(kind==='wreck'){s.room=0;s.found=[];}
-  if(kind==='trade')s.stock=[...roll(kinds('ship'),2).map(kind=>R.offer(g,kind,n,levelAt(n),undefined,.3)),...roll(kinds('module').filter(k=>R.useful(g,k)),3).map(kind=>({kind,level:levelAt(n)}))];
+  if(kind==='trade')s.stock=[...roll(kinds('ship',g).filter(k=>k!=='carrier'||R.useful(g,k)),2).map(kind=>R.offer(g,kind,n,levelAt(n),undefined,.3)),...roll(kinds('module',g).filter(k=>R.useful(g,k)),3).map(kind=>({kind,level:levelAt(n)}))];
   if(kind==='event'){
     const had=g.seen.events??=[],left=events.map((_,i)=>i).filter(i=>!had.includes(i)&&(events[i].when?.(g)??true));
     if(!left.length){had.length=0;left.push(0);}
@@ -59,7 +60,7 @@ const hull=n=>`−${Math.round(100*n)}% hull`;
 // already would pay nothing. It has to have what the deal costs.
 const bears=(g,n)=>(g.flag.hurt??0)+n<=R.worst+.001,tired='Your flagship is too damaged for this. Repair it first';
 const rest=(g,n)=>{for(const c of R.hurts(g))R.batter(g,-n,[c]);};
-const find=(g,type,up=0,rare=0)=>R.give(g,rand(kinds(type).filter(k=>cards[k].rarity>=rare&&R.useful(g,k))),levelAt(g.battle)+up);
+const find=(g,type,up=0,rare=0)=>R.give(g,rand(kinds(type,g).filter(k=>cards[k].rarity>=rare&&R.useful(g,k))),levelAt(g.battle)+up);
 const pay=g=>R.spoils(g.battle,true);
 // ---- the repair dock ------------------------------------------------------
 export const queuePay=g=>Math.round(pay(g)*.6);

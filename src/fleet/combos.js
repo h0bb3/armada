@@ -6,7 +6,7 @@
 // `gives` at the same place. Only the player's fleet has them: the enemies are
 // weighed as they are (tools/foes.mjs).
 export const combos={
-  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers'],at:[3,5],gives:[.15,.32],
+  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers','carrier'],at:[3,5],gives:[.15,.32],
     say:n=>`Wings have ${pc(n)} more hull and damage`,brief:n=>`wings +${pc(n)}`},
   ion:{name:'Ion storm',icon:'ion',hue:'#7fd4ff',of:['ion','arc'],at:[2,3],gives:[.12,.22],
     say:n=>`Ion and arc hits slow a ship's guns by ${pc(n)} each, up to ${pc(most)}, for ${thaw} s after the last`,brief:n=>`hits slow guns ${pc(n)}`},
@@ -45,6 +45,11 @@ export const doctrines={
   yards:{name:'Salvage crews',icon:'wrench',good:'What falls comes back for free, ships at half hull',bad:'Upgrades cost 15% more'},
   full:{name:'All hands',icon:'loadouts',good:'Two more ships in every hand',bad:'No Redraw'},
   light:{name:'Light fleet',icon:'fly',good:'Destroyers get 30% more hull and damage, except black holes',bad:'Battleships cost 1 more command'},
+  // These are found (finds.js), and offered from then on.
+  hold:{name:'Hold the line',icon:'shield',good:'Your flagship takes 25% less damage',bad:'Your fleet can not retreat'},
+  quarter:{name:'No quarter',icon:'lance',good:'You hit ships with less than half their hull 35% harder',bad:'You hit all others 10% less'},
+  raider:{name:'Privateers',icon:'trade',good:'Battles pay 50% more scrap',bad:'Repairs and rebuilding cost 50% more'},
+  heavy:{name:'Few but heavy',icon:'armour',good:'4 more command',bad:'One card less in every hand'},
   // These belong to an admiral (admirals.js) and are never offered.
   deck:{own:true,name:'Flight deck',icon:'hangar',good:'Wings deal 15% more, and come back for free when they fall',bad:'Battleships cost 1 more command'},
   iron:{own:true,name:'Iron wall',icon:'armour',good:'Battleships cost 1 less command',bad:'Wings cost 1 more command'},

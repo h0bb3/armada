@@ -148,7 +148,8 @@ export function design(w,f,rank,distant=false,bomber=false,real=false,medic=fals
   yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
   yard.sections=[];
   if(!rank)fighter(yard,f,distant,bomber);
-  else [kinetic,organic,lithic][f.family](yard,f,rank,r,medic);
+  // Only the kinetic yard builds small carriers.
+  else [kinetic,organic,lithic][f.family](yard,f,rank,r,f.family?medic===true:medic);
   // Links that open in the old look keep its plain housings.
   if(rank)real?fitJets(yard,f,rank,f.color,real!=='small'):fitThrusters(yard,f,rank);
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));

@@ -84,9 +84,10 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
       if(!distant)for(const u of units)if(u.veils?.length)cloaks.add(u,model.geo);
       batches.push({...batch(f,model,Math.max(1,units.length),null,true),units,distant});
     }
-    // The repair ship is as large as an escort but has a hull of its own.
-    for(const [rank,medic] of [[1,false],[1,true],[2,false],[3,false],[4,false]]){
-      const units=f.ships.filter(s=>s.rank===rank&&!!s.medic===medic);
+    // The repair ship is as large as an escort but has a hull of its own, and a
+    // carrier in Fleet is as large as a battleship.
+    for(const [rank,medic] of [[1,false],[1,true],[2,false],[3,false],[3,'carrier'],[4,false]]){
+      const units=f.ships.filter(s=>s.rank===rank&&(s.medic||false)===medic);
       if(!units.length)continue;
       const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'),medic);
       model.pivots=model.mounts.map(a=>vec(...a));

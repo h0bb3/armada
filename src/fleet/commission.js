@@ -3,6 +3,8 @@ import {cards} from './cards.js';
 import {icon} from './icons.js';
 import {vessel} from './vessels.js';
 import {creed} from './builds.js';
+import {finds,found,givenAt,nameOf} from './finds.js';
+import {doctrines} from './combos.js';
 
 // Where a game begins: who leads the fleet, and at which danger. And what was
 // chosen, for as long as the game lasts. Only pictures here; admirals.js has the
@@ -31,7 +33,7 @@ export function choose(rec,{admiral,danger},losing){
       return `<button data-who="${k}" aria-pressed="${k===admiral}" class="${can?'':'locked'}" aria-label="${x.name}, ${x.title}${can?best>=0?`. Has won the war on ${levelName(best)}`:'':'. Locked'}">${vessel(x.ship,{view:'card'})}<b>${x.name}</b>${can?best>=0?`<small>${icon('boss')}${best}</small>`:'<small>New</small>':`<small>${icon('lock')}</small>`}</button>`;}).join('')}</div>
     <div class="stack">${Object.entries(admirals).map(([k,a])=>`<div class="briefing" ${k===admiral?'':'inert'}><p class="motto"><b>${a.title}</b> ${a.text}</p>${free(rec,k)?'':`<p class="unlocks">${icon('lock')}${needs(a.after)} to unlock</p>`}${rule(k)}${first(k)}</div>`).join('')}</div></div>
     <div><div class="steps" role="group" aria-label="Danger"><span>Danger</span>${Array.from({length:levels+1},(_,n)=>`<button data-level="${n}" aria-pressed="${n===danger}" class="${n<=top?'':'locked'}" aria-label="${levelName(n)}${n<=top?'':', locked'}">${n<=top?n:icon('lock')}</button>`).join('')}</div>
-    ${open?`<p class="unlocks free">${danger===top&&top<levels?`Win the war here to open ${levelName(top+1)}`:danger?danger>1?`With the first ${danger} dangers`:'With the first danger':'Without any of the dangers'}</p>`:`<p class="unlocks">${icon('lock')}${needs(danger-1)} to unlock</p>`}
+    ${open?`<p class="unlocks free">${danger===top&&top<levels?`Win the war here to open ${levelName(top+1)}${givenAt(danger)&&!found(rec,givenAt(danger).key)?` and ${nameOf(givenAt(danger))}`:''}`:danger?danger>1?`With the first ${danger} dangers`:'With the first danger':'Without any of the dangers'}</p>`:`<p class="unlocks">${icon('lock')}${needs(danger-1)} to unlock</p>`}
     ${perils(danger)}</div></div>
     <div class="go">${losing?'<p>The fleet you have now is lost. Your records stay.</p>':''}<div class="acts"><button class="keep">${losing?'Keep my fleet':'Back'}</button><button class="next over" ${ok&&open?'':'disabled'}>Start</button></div></div></div>`;
 }
@@ -42,6 +44,7 @@ export function orders(g){
     <div class="pages" tabindex="0">${a.rule?rule(k):`<p>${a.text}</p>`}<h3>${levelName(n)}</h3><p>${n?'What makes this war harder':'No dangers. Win the war to open Danger 1'}</p>${perils(n)}</div></div>`;
 }
 // What the boss that just fell has opened.
-export const opened=o=>!o||o.level===null&&!o.admirals.length?'':`<div class="unlocked">${o.level===null?'':`<p>${icon('hit')}<span><b>${levelName(o.level)} is open</b><small>${dangers[o.level-1].name}<i>: ${dangers[o.level-1].text}</i></small></span></p>`}${o.admirals.map(k=>`<p>${icon('trophy')}<span><b>${admirals[k].name} joins you</b><small>${admirals[k].title}</small></span></p>`).join('')}<small class="nextup">For your next new game</small></div>`;
+const gift=k=>{const f=finds.find(f=>f.key===k),name=nameOf(f);return `<p>${f.type==='hue'?icon('gem'):f.type==='doctrine'?icon(doctrines[k].icon):cards[k].type==='module'?icon(k):icon('fly')}<span><b>${name} found</b><small>${f.type==='card'?f.boss==='devourer'?'It can turn up in your next game':'It lies among your prizes now':f.type==='doctrine'?`Doctrine<i>: ${doctrines[k].good}</i>`:'Choose it in the Codex'}</small></span></p>`;};
+export const opened=o=>!o||o.level===null&&!o.admirals.length&&!o.finds?.length?'':`<div class="unlocked">${(o.finds??[]).map(gift).join('')}${o.level===null?'':`<p>${icon('hit')}<span><b>${levelName(o.level)} is open</b><small>${dangers[o.level-1].name}<i>: ${dangers[o.level-1].text}</i></small></span></p>`}${o.admirals.map(k=>`<p>${icon('trophy')}<span><b>${admirals[k].name} joins you</b><small>${admirals[k].title}</small></span></p>`).join('')}${o.level===null&&!o.admirals.length?'':'<small class="nextup">For your next new game</small>'}</div>`;
 // In Records: how far each of them has come.
 export const honours=rec=>`<ol class="honours">${Object.entries(admirals).map(([k,a])=>{const n=wonAt(rec,k);return `<li class="${free(rec,k)?'':'locked'}">${vessel(a.ship)}<span><b>${a.name}</b><small>${a.title}</small></span><em>${n>=0?levelName(n):free(rec,k)?'—':`${icon('lock')}<span class="sr">Locked. ${needs(a.after)}</span>`}</em></li>`;}).join('')}</ol>`;
