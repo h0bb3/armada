@@ -808,7 +808,7 @@ function choices(o){
 let looking=null;
 // It is worked out beside the page, and again when that was closed too soon.
 function lookBack(record,then){
-  const o=g.over;if(!then)then=asWas&&{was:asWas,seed:record.seed,from:live?.w.firstShot};if(!then)return;o.then=then;
+  const o=g.over;if(!then)then=asWas&&{was:asWas,seed:record.seed,from:record.from};if(!then)return;o.then=then;
   const run=looking={},it=hindsight(then.was,record,{from:then.from});
   setTimeout(function part(){
     if(looking!==run||g.over!==o)return;const t0=performance.now();let x;
@@ -1980,18 +1980,21 @@ async function attack(tap,had){
     if(had?.t>1){live.jumping=true;stage3d.seek(Math.min(had.t,w.finale));}
     if(had?.out!==undefined&&live.free){live.out=had.out;live.told=0;escape();}
   }catch(error){
-    console.error(error);
+    console.error(error);if(run!==begun)return;
     starfield.run(false);j.hidden=true;$('#space').hidden=true;$('#yard').hidden=false;$('#yard').classList.remove('leaving');
-    // Without 3D the battle still counts.
-    settle(record,e);
+    // Without 3D the battle still counts, and so does an order to leave it.
+    if(live)leave();settle(cameTo(record,had?.out),e);
   }
 }
 let live=null,speed=1,asWas=null;
 const seed=()=>Math.floor(Math.random()*2**32);
+// What a battle came to: as far as it was fought when the fleet jumped out of it.
+function cameTo(record,out){if(!(out<record.t))return record;const cut=leaveAt(record,Math.max(0,out));cut.at=record.at;cut.from=record.from;return cut;}
 function show(w,record,e){
   const hud=$('#hud');{const l=$('#hud .laws'),said=builds.held(g);l.innerHTML=builds.badges(g);l.setAttribute('role','img');l.setAttribute('aria-label',said);l.hidden=!said;}hud.hidden=hud.inert=false;hud.style.setProperty('--foe',e.light);
   hud.querySelector('.foe span').textContent=e.name;
   const tags=$('#tags');tags.innerHTML='';$('#news').innerHTML='';
+  record.from=w.firstShot;
   live={w,record,e,at:0,t:0,replay:false,done:false,skipped:false,tags:new Map(),pops:0,free:!!g.battle&&!M.cornered(g.map)};
   escape();
   for(const u of record.units){
@@ -2007,10 +2010,10 @@ function show(w,record,e){
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
   stage3d.onpause=held;stage3d.onfly=flown;stage3d.onsay=following;held(false);flown(false);
   stage3d.onframe=frame;stage3d.onlost=()=>{
-    const on=live&&!live.done,reported=live?.done,cut=live?.cut??(on&&!live.replay&&live.out<record.t?leaveAt(record,Math.max(0,live.out)):null),r=cut??record;if(cut)cut.at=record.at;
+    const on=live&&!live.done,reported=live?.done,r=live?.cut??(on&&!live.replay?cameTo(record,live.out):record);
     if(live?.fleeing){leave();renew();return;}
     leave();renew();$('#result .again')?.remove();
-    if(on)settle(r,e);else if(reported)shipReport(r,w.firstShot);
+    if(on)settle(r,e);else if(reported)shipReport(r);
   };
 }
 // ---- standing still and flying --------------------------------------------
@@ -2098,7 +2101,7 @@ function replay(u,button){
     // seconds of its fight, a survivor the opening exchange.
     u=own3d(u);const ship=u.ship??u.squad.members.reduce((a,b)=>a.die>=b.die?a:b);
     const at=Number.isFinite(ship.die)?Math.min(ship.die,lasts(w))-5:0;
-    stage3d.seek(Math.max(ship.arrive+.4,w.firstShot-1,at));
+    stage3d.seek(Math.max(ship.arrive+.4,Math.min(lasts(w)-3,Math.max(w.firstShot-1,at))));
     const side=u.wing?ship.row.side:Math.sign(ship.origin.z);
     stage3d.pilot.focus(ship,{pitch:.55,yaw:side<0?-2.4:-.74});
   }else stage3d.seek(0);
@@ -2274,27 +2277,29 @@ function escape(){
   const b=$('#flee'),on=live.out!==undefined;b.hidden=!live.free;b.classList.toggle('on',on);b.classList.remove('now');
   put(b,`${icon('retreat')}<span>${on?'Stay':'Retreat'}</span>`);b.setAttribute('aria-label',on?'Stay in the battle':'Retreat: the jump takes 5 seconds and costs the turn');
 }
-let fled=0;
-$('#flee').onclick=()=>{
-  if(!live||live.done||live.replay||!live.free||performance.now()<fled)return;
-  fled=performance.now()+400;
+let fled=0; // by when the finger did it: a busy page hears of it later
+$('#flee').onclick=e=>{
+  if(!live||live.done||live.replay||!live.free||e.timeStamp<fled)return;
+  fled=e.timeStamp+400;
   if(live.out!==undefined){delete live.out;$('#news').replaceChildren();return escape();}
   live.out=stage3d.t-live.w.firstShot+charge;live.told=0;escape();stage3d.hold(false);
 };
 function charging(t){
   if(!live.free)return;const b=$('#flee');
+  // One picture can pass both the jump and the shot that would have come after it.
+  if(live.out<live.record.t&&t>=outAt())return flee();
   if(t>=live.w.finale){live.free=false;return escape();}
   const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&us<.6&&us<them);
   if(live.out===undefined)return;
   const left=Math.ceil(outAt()-t);b.style.setProperty('--p',1-Math.max(0,outAt()-t)/charge);
   if(left>0){if(left!==live.told){live.told=left;say(`Jump in ${left} s`);}return;}
   // The flagship may break before the drive is ready.
-  if(live.out<live.record.t)flee();else live.free=false,escape();
+  live.free=false;escape();
 }
 const own3d=u=>live.cut?live.record.units.find(x=>x.side===u.side&&berthOf(x)===berthOf(u)):u;
 const fate=u=>live.cut?.units.find(x=>x.side===u.side&&berthOf(x)===berthOf(u))??u;
 async function flee(){
-  const was=live,{record,e}=live,cut=leaveAt(record,Math.max(0,live.out));cut.at=record.at;
+  const was=live,{record,e}=live,cut=cameTo(record,live.out);
   live.done=live.fleeing=true;live.cut=cut;live.left=outAt();stage3d.hold(true);$('#hud').inert=true;$('#omen').hidden=true;book(cut);
   const j=$('#jump');j.querySelector('small').textContent='Retreat';j.querySelector('b').textContent='Your fleet jumps out';j.querySelector('.face').innerHTML='';j.classList.remove('boss');j.querySelector('.load i').style.transform='scaleX(1)';
   j.hidden=false;starfield.run(true);sound('attack');await wait(still?300:1100);
@@ -2342,7 +2347,7 @@ const acts=text=>`<div class="ends">${live?`<button class="again">${icon('loader
 const more=html=>`<details><summary>Battle report</summary><div class="roster"></div>${html}</details>`;
 // Keep the order of the battle intact (the flagship is always first there).
 // Bind to the actual unit, even when two cards have the same kind and level.
-function shipReport(record,firstShot=0){
+function shipReport(record){
   const el=$('#result .roster');if(!el)return;
   const value=u=>u.dealt+u.mended,tag=live?'button':'div';
   el.innerHTML=`<h3>Your fleet${live?'<span>Follow in replay</span>':''}</h3>`;
@@ -2351,7 +2356,7 @@ function shipReport(record,firstShot=0){
     const damage=u.arms.length?`<span><b>${Math.round(u.dealt)}</b> damage</span>`:'';
     const repairs=u.weld||u.mend?`<span class="mended"><b>${Math.round(u.mended)}</b> mended</span>`:'';
     // The replay clock includes the approach. Show the second on that clock.
-    const lost=Number.isFinite(u.die),at=Math.floor(firstShot+u.die);
+    const lost=Number.isFinite(u.die),at=Math.floor((record.from??0)+u.die);
     const item=make(`<${tag} class="shipline">
       <span class="identity"><b>${nameOf(u)}</b>Level ${u.level}${seat}</span>
       <span class="contribution">${damage}${repairs}</span>
@@ -2428,7 +2433,7 @@ function settle(record,e){
     el.innerHTML=`<div class="panel"><h1>${record.fled?'Retreat':'Defeat'}</h1><p>${record.fled?`You got away in time. Their flagship has ${left}% hull left.`:`Their flagship had ${left}% hull left. Both sides fell back.`}</p>${after}${record.fled?'':`<p class="gain">${scrap}<b>+${gain}</b> scrap${share}</p>`}${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Continue')}</div>`;
     el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),onto):onto();
   }
-  shipReport(record,live?.w.firstShot);
+  shipReport(record);
   if(live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;fillRank(el,was,xp);
   // A finger on its way to another button must not take this one.
@@ -2443,7 +2448,7 @@ function gameOver(record,e){
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
   el.innerHTML=`<div class="panel"><small>${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
-  if(record)shipReport(record,live?.w.firstShot);
+  if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;
   const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
@@ -2456,7 +2461,7 @@ function triumph(record){
   const xp=o.xp,was=xp-(o.gain??0);
   el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${reached(o)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts('New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
-  if(record)shipReport(record,live?.w.firstShot);
+  if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;fillRank(el,was,xp);
   const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);

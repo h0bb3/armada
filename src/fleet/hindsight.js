@@ -20,16 +20,16 @@ function mixed(f,rng){
 export function mendable(g){
   const f=R.fleet(g),ids=[0,...[...f.front,...f.back].filter(Boolean).map(s=>s.id)].filter(id=>g.could?.hurt?.[id]&&((id?R.card(g,id):g.flag).hurt??0)>0),cost=ids.reduce((n,id)=>n+g.could.hurt[id][1],0);
   if(!ids.length||cost>g.could.scrap)return null;
-  const well=(s,id)=>s&&(ids.includes(id)?{...s,hurt:Math.max(0,s.hurt-g.could.hurt[id][0])}:s);
+  const well=(s,id)=>s&&(ids.includes(id)?{...s,hurt:Math.min(s.hurt,g.could.more?.[id]??0)}:s);
   return {cost,fleet:{...f,flag:well(f.flag,0),front:f.front.map(s=>well(s,s?.id)),back:f.back.map(s=>well(s,s?.id))}};
 }
 // How late you could have ordered the retreat: the hull then, and what would
 // have come home.
-export function lastCall(record){
+export function lastCall(record,g){
   const flag=record.sides[0][0],end=flag.die<Infinity?flag.die:record.t;
   for(let t=Math.floor(10*(end-charge)-1)/10;t>=0;t-=.5){
     const out=leaveAt(record,t+charge),u=out.sides[0][0];if(!out.fled||u.hp<=0)continue;
-    return {t,hull:Math.max(.01,(record.marks.findLast(m=>m.u===flag&&m.t<=t)?.hp??flag.hp0)/flag.max),home:Math.max(.01,u.hp/u.max)};
+    return {t,hull:Math.max(.01,(record.marks.findLast(m=>m.u===flag&&m.t<=t)?.hp??flag.hp0)/flag.max),home:1-R.brings(g,u)};
   }
   return null;
 }
@@ -55,7 +55,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
     if(best)offer('target',best.p,{name:g.map.cells[best.i].name});
   }
   out.sort((a,b)=>b.gain-a.gain);
-  if(from!==undefined&&g.battle&&!M.cornered(g.map)){const x=lastCall(record);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
+  if(from!==undefined&&g.battle&&!M.cornered(g.map)){const x=lastCall(record,g);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
   return {had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
 const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;

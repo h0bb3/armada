@@ -176,15 +176,22 @@ export const repairSum=g=>hurts(g).reduce((n,c)=>n+repairPrice(g,c),0);
 export function repair(g,c){const p=repairPrice(g,c);if(!p||g.scrap<p)return false;g.scrap-=p;delete c.hurt;return true;}
 export function mendAll(g){for(const c of [g.flag,...g.cards])delete c.hurt;}
 // Every ship of the deck loses this share of a whole hull, as when a storm hits.
-export function batter(g,share,list=[g.flag,...deck(g)]){for(const c of list)if(c===g.flag||cards[c.kind].type==='ship')wound(c,(c.hurt??0)+share);}
+// What came after the deck was closed is noted beside it: a ship that had been
+// mended before would have that and nothing more.
+export function batter(g,share,list=[g.flag,...deck(g)]){
+  const more=g.could&&(g.could.more??={});
+  for(const c of list)if(c===g.flag||cards[c.kind].type==='ship'){wound(c,(c.hurt??0)+share);if(more)more[c.id??0]=wounded((more[c.id??0]??0)+share);}
+}
 // What one battle at rest gives back.
 export const restsIn=g=>faces(g,'wear')?0:rests;
+// How hurt a ship is that comes home from a battle.
+export const brings=(g,u)=>wounded(1-u.hp/u.max+(faces(g,'wear')?hard.wear:0));
 function wear(g,units){
-  const out=new Set(),more=faces(g,'wear')?hard.wear:0;
+  const out=new Set();
   for(const u of units){
     if(u.side||u.wing||u.hp<=0)continue;
     const c=u.row==='flag'?g.flag:card(g,u.spec.id);if(!c||c.lent)continue;
-    out.add(c);wound(c,1-u.hp/u.max+more);
+    out.add(c);wound(c,brings(g,u));
   }
   for(const c of deck(g))if(!out.has(c)&&isHurt(c)&&!units.some(u=>!u.side&&u.spec.id===c.id))wound(c,c.hurt-restsIn(g));
 }

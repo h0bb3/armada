@@ -1199,6 +1199,15 @@ def leaving(width, height, b, errors):
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)
     battle(p); tap('#flee', 300); p.evaluate('fleetGame.theatre.renderer.forceContextLoss()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat' and game('!g.over&&!g.fight'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # Nor does a page that comes back without them, or a slow picture that passes both the jump and the shot after it.
+    def again():
+        p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
+        if p.locator('#map').is_visible(): ashore(p)
+        battle(p); tap('#flee', 300)
+    def home(): p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat' and game('!g.over&&!g.fight'), text('#result h1')
+    again(); p.evaluate("()=>{const l=fleetGame.live;l.out=l.record.t-.001;fleetGame.theatre.seek(l.w.finale+.5)}"); home()
+    p.add_init_script("if(sessionStorage.flat){const f=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return /webgl/.test(k)?null:f.call(this,k,...a)}}")
+    again(); p.evaluate('sessionStorage.flat=1'); p.reload(); home(); p.evaluate('sessionStorage.clear()'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     # It is over, and the page says which choice it was. That stays.
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)

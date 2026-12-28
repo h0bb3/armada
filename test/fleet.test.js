@@ -895,7 +895,7 @@ test('a fleet that jumps out has what it had then, and the same battle up to the
     assert.ok(cut.marks.every(m=>m.t<=cut.t+1e-6));
     // Too late is too late, and a battle that is won first is won.
     const all=leaveAt(r,r.t+3);assert.ok(!all.fled&&all.winner===r.winner&&all.t===r.t);
-    if(R.lost(r)){const x=lastCall(r),end=r.sides[0][0].die;if(x){left++;const out=leaveAt(r,x.t+charge);assert.ok(out.fled&&!R.lost(out)&&x.t+charge<=end&&Math.abs(Math.max(.01,out.sides[0][0].hp/out.sides[0][0].max)-x.home)<1e-9);}
+    if(R.lost(r)){const x=lastCall(r,g),end=r.sides[0][0].die;if(x){left++;const out=leaveAt(r,x.t+charge);assert.ok(out.fled&&!R.lost(out)&&x.t+charge<=end);const h=structuredClone(g);R.fallen(h,out.units);assert.equal(x.home,1-(h.flag.hurt??0),'as the result says it');}
       // A twentieth of a second is enough.
       assert.ok(!R.lost(leaveAt(r,end-.05)),'nothing after the jump counts');}
     const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.left;R.fallen(g,cut.units);const said=M.left(g);
@@ -907,7 +907,9 @@ test('leaving a raid gives the system away',()=>{
   m.raids=[{from,to,foe:{n:12,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];m.due=true;assert.ok(M.enemyTurn(g));
   assert.deepEqual(M.left(g),[[false,`${c.name} is lost`]]);assert.ok(!c.own&&c.guard&&!m.raids.length);
 });
-test('when it is over the game says which choice it was',()=>{
+test('when it is over the game says which choice it was',t=>{
+  // The same enemies and the same shots every time.
+  let n=7;t.mock.method(Math,'random',()=>{n=n+0x6D2B79F5|0;let x=Math.imul(n^n>>>15,1|n);x=x+Math.imul(x^x>>>7,61|x)^x;return ((x^x>>>14)>>>0)/4294967296;});
   const run=(g,r)=>{const it=hindsight(g,r,{from:7,rng:()=>.4});for(;;){const x=it.next();if(x.done)return x.value;}};
   const g=R.fresh();g.battle=g.best=9;g.extra=9;g.flag.level=5;for(const k of ['battleship','battleship','cruiser'])R.give(g,k,4,['armour','rail']);g.cards=g.cards.filter(c=>c.level===4);g.hand=[];g.rest=[];g.pile=g.cards.filter(c=>c.modules).map(c=>c.id);
   g.flag.hurt=.96;for(const c of R.deck(g))c.hurt=.93;g.scrap=5000;R.deal(g);R.auto(g);const m=M.realm(g);M.aim(g,M.open(m).find(i=>m.cells[i].guard));
@@ -917,6 +919,8 @@ test('when it is over the game says which choice it was',()=>{
   const {had,out}=run(g,r);assert.equal(JSON.stringify(g),text,'looking back changes nothing');assert.ok(out.length<=3);
   const mend=out.find(x=>x.key==='mend');assert.ok(had<30&&mend&&mend.p>had+30&&mend.cost===mendable(g).cost,JSON.stringify([had,out]));
   const with_=could=>run({...g,could},r).out.some(x=>x.key==='mend');assert.ok(with_(g.could)&&!with_({...g.could,scrap:3})&&!with_({...g.could,hurt:{}})&&!with_(undefined),'only what could be paid for, and only what was broken while the deck was open');
+  // Hit once more when the deck was closed: mending before that does not take it away.
+  const hit=structuredClone(g);R.batter(hit,.2);assert.equal(mendable(hit).fleet.flag.hurt,.2);assert.equal(mendable(g).fleet.flag.hurt,0);
   const seen=hindsight(g,r);let x;do x=seen.next();while(!x.done);assert.ok(!x.value.out.some(x=>x.key==='leave'),'a battle nobody saw can not be left');
   for(const x of out){const [name,said]=told(x);assert.ok(name&&said&&!/undefined|NaN/.test(name+said),said);}
   M.realm(g).aim={to:M.boss(g.map),last:true};assert.ok(!run(g,r).out.some(x=>x.key==='leave'||x.key==='target'),'nobody leaves a boss that has come');
