@@ -1937,7 +1937,7 @@ const starfield=(()=>{
 })();
 // A battle that has begun is fought, also when the page is closed in the middle
 // of it: the same shots again, from where it was.
-function keepFight(){if(g.fight&&live&&!live.done&&!live.replay){g.fight.t=stage3d.t;if(live.out===undefined)delete g.fight.out;else g.fight.out=live.out;}}
+function keepFight(){if(g.fight&&live&&!live.done&&!live.replay){g.fight.t=stage3d.t;g.fight.from=live.w.firstShot;if(live.out===undefined)delete g.fight.out;else g.fight.out=live.out;}}
 addEventListener('pagehide',()=>{if(here&&g.fight){keepFight();save();}});
 let begun=0; // another game was put in its place while this battle was loading
 async function attack(tap,had){
@@ -1955,7 +1955,7 @@ async function attack(tap,had){
   let record=fight(mine,e,{log:true,seed:had?.seed??seed()});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true,seed:seed()});
-  g.fight={...had,seed:record.seed};save();
+  record.from=had?.from;g.fight={...had,seed:record.seed};save();
   const j=$('#jump');j.querySelector('small').textContent=label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   music.heat(0);tune(e.boss?'boss':'battle');if(g.music)['win','lose'].forEach(music.ready);
@@ -2080,6 +2080,9 @@ function readout(){
 // ---- the battle once more --------------------------------------------------
 // From the result back into the same battle: any time, any camera.
 const lasts=w=>live.left??w.finale+9;
+// The craft to stay with, the one that lasted longest. A wing may not have come
+// out before the fleet jumped away.
+function seenOf(u){const w=live.w,o=own3d(u);return (o.ship?[o.ship]:o.squad.members).filter(m=>m.arrive+.6<lasts(w)).reduce((a,b)=>a&&a.die>=b.die?a:b,null);}
 function replay(u,button){
   if(!live||!stage3d)return;
   const hud=$('#hud'),w=live.w,range=$('#reel input');
@@ -2099,7 +2102,7 @@ function replay(u,button){
   if(u){
     // Stay with the wing as long as possible. A lost ship gets the last
     // seconds of its fight, a survivor the opening exchange.
-    u=own3d(u);const ship=u.ship??u.squad.members.reduce((a,b)=>a.die>=b.die?a:b);
+    const ship=seenOf(u);u=own3d(u);
     const at=Number.isFinite(ship.die)?Math.min(ship.die,lasts(w))-5:0;
     stage3d.seek(Math.max(ship.arrive+.4,Math.min(lasts(w)-3,Math.max(w.firstShot-1,at))));
     const side=u.wing?ship.row.side:Math.sign(ship.origin.z);
@@ -2349,10 +2352,10 @@ const more=html=>`<details><summary>Battle report</summary><div class="roster"><
 // Bind to the actual unit, even when two cards have the same kind and level.
 function shipReport(record){
   const el=$('#result .roster');if(!el)return;
-  const value=u=>u.dealt+u.mended,tag=live?'button':'div';
+  const value=u=>u.dealt+u.mended;
   el.innerHTML=`<h3>Your fleet${live?'<span>Follow in replay</span>':''}</h3>`;
   for(const u of [...record.sides[0]].sort((a,b)=>value(b)-value(a))){
-    const row={front:'Front',back:'Back',wing:'Wing'}[u.row],seat=row?` · ${row} ${u.n+1}`:'';
+    const film=!!live&&!!seenOf(u),tag=film?'button':'div',row={front:'Front',back:'Back',wing:'Wing'}[u.row],seat=row?` · ${row} ${u.n+1}`:'';
     const damage=u.arms.length?`<span><b>${Math.round(u.dealt)}</b> damage</span>`:'';
     const repairs=u.weld||u.mend?`<span class="mended"><b>${Math.round(u.mended)}</b> mended</span>`:'';
     // The replay clock includes the approach. Show the second on that clock.
@@ -2361,8 +2364,8 @@ function shipReport(record){
       <span class="identity"><b>${nameOf(u)}</b>Level ${u.level}${seat}</span>
       <span class="contribution">${damage}${repairs}</span>
       <span class="${lost?'fell':'survived'}">${lost?`Fell at ${at} s`:'Survived'}</span>
-      ${live?icon('play'):''}</${tag}>`);
-    if(live){
+      ${film?icon('play'):''}</${tag}>`);
+    if(film){
       item.setAttribute('aria-description','Follow in replay');
       item.onclick=e=>{if(e.detail)once(e,650);replay(u,item);};
     }
