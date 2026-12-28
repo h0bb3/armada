@@ -29,11 +29,14 @@ export function mendable(g){
   return {cost,fleet:{...f,flag:well(f.flag,0),front:f.front.map(s=>well(s,s?.id)),back:f.back.map(s=>well(s,s?.id))}};
 }
 // How late you could have ordered the retreat: the hull then, and what would
-// have come home.
-export function lastCall(record,g){
+// have come home. from is how long the fleets close in before the first shot: an
+// order given then counts as well.
+export function lastCall(record,g,from=0){
   const flag=record.sides[0][0],end=flag.die<Infinity?flag.die:record.t;
-  for(let t=Math.floor(10*(end-charge)-1)/10;t>=0;t-=.5){
-    const out=leaveAt(record,t+charge),u=out.sides[0][0];if(!out.fled||u.hp<=0)continue;
+  // In whole seconds of the clock it is told by, so that what is said is true then.
+  for(let k=Math.floor(from+end-charge-.1);k>=0;k--){
+    const t=k-from;
+    const out=leaveAt(record,Math.max(0,t+charge)),u=out.sides[0][0];if(!out.fled||u.hp<=0)continue;
     return {t,hull:Math.max(.01,(record.marks.findLast(m=>m.u===flag&&m.t<=t)?.hp??flag.hp0)/flag.max),home:1-R.brings(g,u)};
   }
   return null;
@@ -81,7 +84,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   // Nobody has to meet a boss that is too strong. That was a choice as well.
   const away=M.cornered(g.map)&&had<.5&&M.escape(g);
   if(away)out.splice(2,9,{key:'away',name:g.map.cells[M.ground(g)].name,ship:R.crew(g).length>0});
-  if(!away&&from!==undefined&&M.escape(g)){const x=lastCall(record,g);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
+  if(!away&&from!==undefined&&M.escape(g)){const x=lastCall(record,g,from);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
   return {had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
 const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;

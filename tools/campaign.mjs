@@ -105,8 +105,11 @@ if(isMainThread){
   let fresh=[];const deal=g=>{fresh=[...(g.fresh??[])];R.deal(g);};
   // As the button that lights up in charging (game.js).
   const calls=r=>{const [us,them]=r.sides.map(l=>l[0]),hp=new Map(r.units.filter(u=>!u.wing).map(u=>[u,u.hp0])),of=u=>hp.get(u)/u.max,rest=l=>l.filter(u=>!u.wing&&u.row!=='flag').map(of);
+    const lit=()=>of(us)<.6&&of(us)<of(them)||deserted(...r.sides.map(rest));
+    // It can be lit from the start, 7.5 seconds before the first shot (openAt in stage.js).
+    if(lit())return .8-7.5;
     // Nobody sees what a rally takes back at once.
-    for(const [i,m] of r.marks.entries()){if(hp.has(m.u))hp.set(m.u,m.hp);if(r.marks[i+1]?.t===m.t)continue;if(of(us)<.6&&of(us)<of(them)||deserted(...r.sides.map(rest)))return m.t+.8;}return null;};
+    for(const [i,m] of r.marks.entries()){if(hp.has(m.u))hp.set(m.u,m.hp);if(r.marks[i+1]?.t!==m.t&&lit())return m.t+.8;}return null;};
   const power=f=>(f.kind==='boss'?foes[f.pic].boss:foes[f.pic][f.kind+'s'][f.of]).power;
   const chance=(g,e,n=24)=>odds(R.fleet(R.likely(g)),e,n);
   function battle(g,log,kind){
@@ -123,7 +126,7 @@ if(isMainThread){
       (log.even??=[]).push([process.env.EVEN==='2'?String(Math.floor(f.n/7))+'.'+f.pic+'.'+f.of:f.n,f.kind,(1+.3*(Math.sqrt(a*b)-1))/power(f),(1+.3*(f.level-1))/power(f)]);}
     let r=fight(R.fleet(g),e,{log:true,seed:Math.floor(Math.random()*2**32)});
     // Who plays well leaves a battle that goes badly, a moment after seeing it (hindsight.js).
-    if((smart&&style!=='taps'||process.env.LEAVES)&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
+    if((smart&&style!=='taps'||process.env.LEAVES)&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,Math.max(0,x+charge));}
     if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;const cover=R.rearguard(g);M.left(g);R.based(g);for(const c of gone)if(c.id!==cover?.id&&R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);spend(g,log);deal(g);return false;}
     const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;

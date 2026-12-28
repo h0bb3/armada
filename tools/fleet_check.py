@@ -1199,7 +1199,11 @@ def leaving(width, height, b, errors):
     # Skipping while the drive loads is leaving. A boss that has come follows.
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)
-    battle(p); tap('#flee', 200); tap('#skip', 300); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat'
+    # A worn flagship may fall sooner than the drive is ready, so the button is lit while the fleets close in. It goes out with the order.
+    lamp = "document.querySelector('#flee').classList.contains('now')"
+    battle(p); assert not p.evaluate(lamp); p.evaluate("()=>{const g=fleetGame.state;g.flag.hurt=.7;fleetGame.state=g}")
+    battle(p); p.wait_for_function(lamp, timeout=5000); assert p.evaluate('fleetGame.theatre.t<fleetGame.theatre.world.firstShot'); tap('#flee', 600); assert not p.evaluate(lamp); tap('#flee', 600); assert p.evaluate(lamp)
+    tap('#flee', 200); tap('#skip', 300); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat'
     p.evaluate(JOURNEY, [13, 900, 9]); p.wait_for_timeout(300); p.evaluate("()=>{const {state:g,M}=fleetGame;const m=M.realm(g);m.chief.at=m.at;m.chief.rest=0;m.aim={to:m.at,last:true};fleetGame.state=g}"); p.evaluate("()=>{const g=fleetGame.state;fleetGame.attack()}"); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible() == game('M.escape(g)'), 'the same rule everywhere'; p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     # The loss of the graphics does not take the retreat back.
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)

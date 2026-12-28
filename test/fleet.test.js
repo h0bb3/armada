@@ -1009,3 +1009,13 @@ test('a Game over from before the boss hunted, and before breaking points, is wo
   m.cells[lair].guard=m.chief.guard;delete m.chief;m.left=4;g.over={by:'x',left:50,then:{was,seed:2}};R.mend(g);
   assert.ok(g.over.then.was.map.chief);assert.ok(R.enemy(g.over.then.was));
 });
+test('a flagship that falls too soon could have left while the fleets closed in, and that is said',()=>{
+  const g=player(12);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));g.flag.hurt=.75;const flag={...R.fleet(g).flag};let early=0;
+  for(let seed=0;seed<40;seed++){
+    const f={...R.fleet(g),flag,front:[null,{kind:'destroyer',level:1,slot:1,modules:[]},null,null],back:[],wings:[]},r=fight(f,enemyFleet(12,4),{log:true,seed});if(!R.lost(r)||r.sides[0][0].die>=charge)continue;
+    early++;assert.equal(lastCall(r,g),null);const x=lastCall(r,g,7.5);assert.ok(x&&x.t<0&&x.t>=-7.5&&x.hull>0&&x.hull<=.25+1e-9,JSON.stringify(x));
+    // The second it names is a whole one on the clock of the replay.
+    assert.ok(Number.isInteger(7.5+x.t));const h=structuredClone(g);R.fallen(h,leaveAt(r,Math.max(0,x.t+charge)).units);assert.equal(x.home,1-(h.flag.hurt??0));
+  }
+  assert.ok(early>3,`${early}`);
+});
