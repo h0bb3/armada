@@ -477,7 +477,7 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=Math.random,not}={}
   if(faces(g,'few'))fewer(modules);
   // Each of these shows itself once: command is short, the first enemy that has
   // one comes, and whoever has a wing gets to see that it carries modules too.
-  for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){const i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i>=0||k==='brain')modules.splice(i,1,k);}
+  for(const [k,from,ok] of [['brain',3,true],['cloak',4,true],['decoys',3,wings]])if(n>=from&&ok&&!g.seen?.[k]&&!modules.includes(k)){let i=modules.findIndex(m=>!firsts.includes(m)||g.seen?.[m]);if(i<0)i=modules.findLastIndex(m=>firsts.indexOf(m)>firsts.indexOf(k));if(i>=0)modules[i]=k;}
   return {level,at,kind,won,picks:[...first,modules],...more};
 }
 // The prize was settled before the ships that fell. A module nobody can carry any
@@ -495,7 +495,7 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
-  g.records??={};
+  if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // A boss that fell before there were levels counts as well.
   if(!('beat' in g.records)&&Math.max(g.records.far??0,g.best??0)>=legs)g.records.beat={home:0};
   if('beat' in g.records)g.records.beat=Object.fromEntries(Object.entries(g.records.beat??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));

@@ -66,6 +66,7 @@ test('a boss opens the next danger, and admirals with it',()=>{
 test('an old save has what it has won, and a broken one is mended',()=>{
   const g=R.fresh();delete g.records.beat;g.records.far=9;R.mend(g);assert.equal(openTo(g.records),1);
   const n=R.fresh();R.mend(n);assert.equal(openTo(n.records),0);
+  for(const bad of ['oops',[],7,null]){n.records=bad;R.mend(n);assert.deepEqual(n.records,{},'a broken record');n.records={beat:{}};}
   // Nothing that is locked can be had by a broken save, and none of them stops the game.
   for(const bad of ['nobody','iron',{toString:0},7,null]){n.admiral=bad;n.danger=0;R.mend(n);assert.equal(n.admiral,undefined);assert.deepEqual(n.doctrines,[]);}
   for(const bad of [99,-1,1.5,'x',{toString:0},null,NaN]){n.danger=bad;R.mend(n);assert.equal(n.danger,undefined);}
@@ -99,10 +100,11 @@ test('each danger does what it says, and holds on all levels above',()=>{
   }
   for(let i=0;i<40;i++)assert.ok(R.rewards(at(4),1,{kind:'fight',won:1}).picks[0].some(o=>o.kind==='medic'),'the repair ship is certain');
   for(let i=0;i<300;i++)assert.ok(R.rewards(at(4),4,{kind:'fight',won:4}).picks[1].includes('brain'),'and so is the first battle brain');
+  for(let i=0;i<300;i++){const g=at(4);g.seen={brain:true};assert.ok(R.rewards(g,5,{kind:'fight',won:4}).picks[1].includes('cloak'),'and the first cloak');}
   // Black holes
-  for(let n=1;n<42;n++)for(const kind of ['elite','boss']){
+  for(let n=1;n<42;n++)for(const [kind,of] of [['elite',0],['elite',1],['boss',0]]){
     if(kind==='boss'&&n%7!==6)continue;
-    const f={n,kind,of:0},plain=enemyFleet(n,1,f),holes=enemyFleet(n,1,{...f,hole:true}),count=e=>[e.flag,...e.front,...e.back,...e.wings].flatMap(u=>u.modules).filter(m=>m.kind==='gravity').length;
+    const f={n,kind,of},plain=enemyFleet(n,1,f),holes=enemyFleet(n,1,{...f,hole:true}),count=e=>[e.flag,...e.front,...e.back,...e.wings].flatMap(u=>u.modules).filter(m=>m.kind==='gravity').length;
     assert.equal(count(holes),Math.max(1,count(plain)),`${n} ${kind}`);assert.deepEqual(holes.front,plain.front);
     assert.deepEqual(threatOf({...f,hole:true}),threatOf(f),'the map still tells them apart');
   }

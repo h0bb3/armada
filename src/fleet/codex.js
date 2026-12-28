@@ -60,7 +60,7 @@ export function facts({u,slots,cost,guns},counters){
   return `<p class="role">${c.text}</p>
     <dl class="specs">
       ${stat(icon('heart'),u.wing?`Hull · ${c.craft} craft`:'Hull',u.max)}
-      ${stat(icon('hit'),'Damage/s',Math.round(s.dps*guns))}
+      ${stat(icon('hit'),'Damage/s',Math.round(s.dmg/c.every*guns))}
       ${stat(star,'Command',cost)}
       ${stat(icon('gem'),'Module slots',slots)}
       ${s.mend?stat(icon('wrench'),'Repairs/s',s.mend):''}
