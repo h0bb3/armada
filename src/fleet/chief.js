@@ -10,12 +10,12 @@ import {foes} from './cards.js';
 export const sign=k=>icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k);
 export const portrait=pic=>vessel('flagship',{side:1,family:foes[pic].boss.family,light:foes[pic].boss.light});
 export const deedList=pic=>`<ul class="deeds">${bosses[pic].acts.map(d=>`<li>${icon(d.icon)}<span><b>${d.name}</b><em>${phaseText(d)||`${d.under?'Ready':'First'} after ${d.from} s`}</em><small>${tell(d)}.</small><small class="answer">${d.tip}.</small></span></li>`).join('')}${bosses[pic].anchor?`<li>${icon('gravity')}<span><b>Anchored</b><small>A black hole takes only half as much of its flagship.</small></span></li>`:''}</ul>`;
-export function dossier(g,act,left){
+export function dossier(g,act,left,here){
   const pic=picAt(g,act),s=sector(act,pic),b=bosses[pic];
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="chief-title"><div class="top"><h2 id="chief-title">${s.boss}</h2><span>${s.act}</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0"><div class="face">${portrait(pic)}<p class="motto">${b.line}</p></div>${deedList(pic)}
     <p class="weakto"><span>Bring</span>${b.weak.map(k=>`<i>${sign(k)}<b>${nameOf(k)}</b></i>`).join('')}</p>
-    ${left===undefined?'':`<p class="clock">${left?`It attacks you after ${left} more ${left===1?'turn':'turns'}. Every system you hold makes it weaker.`:'It has come for you. Beat it to go on.'}</p>`}
+    ${left===undefined?'':`<p class="clock">${here?'It has come for you. Beat it to go on, or retreat.':left?`It comes for you in ${left} ${left===1?'turn':'turns'}. Every system you hold makes it weaker.`:'It comes for you next.'} At power 100 it is an even fight.</p>`}
     <h3>The war</h3>${war(g,act)}</div></div>`;
 }
 // The whole war in a line: what is won, where you are and who is still to come.

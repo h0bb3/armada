@@ -923,7 +923,7 @@ test('when it is over the game says which choice it was',t=>{
   const hit=structuredClone(g);R.batter(hit,.2);assert.equal(mendable(hit).fleet.flag.hurt,.2);assert.equal(mendable(g).fleet.flag.hurt,0);
   const seen=hindsight(g,r);let x;do x=seen.next();while(!x.done);assert.ok(!x.value.out.some(x=>x.key==='leave'),'a battle nobody saw can not be left');
   for(const x of out){const [name,said]=told(x);assert.ok(name&&said&&!/undefined|NaN/.test(name+said),said);}
-  M.realm(g).aim={to:M.boss(g.map),last:true};assert.ok(!run(g,r).out.some(x=>x.key==='leave'||x.key==='target'),'nobody leaves a boss that has come');
+  M.realm(g).aim={to:M.boss(g.map),last:true};{const c=M.realm(g).cells.find(c=>!c.own&&c.kind!=='boss');c.own=true;delete c.guard;const out=run(g,r).out,x=out.find(x=>x.key==='away');assert.ok(x&&!out.some(x=>x.key==='target'||x.key==='leave')&&/one ship/.test(told(x)[1]),'the boss could be left as well');g.scrap=60;g.could={...g.could,scrap:60};assert.ok(!run(g,r).out.some(x=>/undefined|NaN/.test(told(x).join(''))));}
 });
 test('a black hole does less to a boss that is anchored, and it says so',()=>{
   const hole={...R.me,hull:1,flag:{kind:'flagship',level:4,modules:[{kind:'gravity',level:4}]},front:[{kind:'battleship',level:4,modules:[]}],back:[],wings:[]};

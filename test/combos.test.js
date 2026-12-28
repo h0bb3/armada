@@ -122,6 +122,6 @@ test('a shield that recharges is in the record of the battle, and command is sol
 test('the screens count the same cards as the battle',()=>{
   const g=R.fresh();g.battle=g.best=9;for(const [k,m] of [['cruiser',['ion','ion']],['cruiser',['shield']]])R.give(g,k,2,m);g.flag.modules.push(R.give(g,'ion',2).id);R.deal(g);R.auto(g);
   assert.deepEqual(R.fielded(g),count(aboard(R.fleet(g))));assert.equal(R.built(g).ion,3);
-  assert.match(builds.chips(g),/Ion storm/);assert.match(builds.gains(g,['cruiser','ion']),/3→4/);assert.match(builds.sheet(g),/3 in your deck/);
+  assert.match(builds.chips(g),/Ion storm/);assert.match(builds.gains(g,['cruiser','ion']),/Part of Ion storm/);assert.match(builds.legend(g,[['cruiser','ion']]),/2 Ion storm<\/b>.*3 in deck/);assert.match(builds.sheet(g),/3 in your deck/);
   for(const kind in cards)assert.ok(!/undefined|NaN/.test(builds.marks(g,[kind])+builds.lines(g,[kind]).join('')));
 });

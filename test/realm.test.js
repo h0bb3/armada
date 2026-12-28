@@ -129,3 +129,24 @@ test('who beat you is weaker the next time, the boss as well',()=>{
   const boss=M.boss(m),full=M.might(m),level=M.guardOf(g,boss).level;M.aim(g,boss);out=M.fought(g,false);
   assert.ok(out.some(([ok,t])=>ok&&/weaker/.test(t))&&M.might(m)<full&&M.guardOf(g,boss).level<level);saved(g);
 });
+test('a retreat costs the ground and one ship, also from a boss that has come',()=>{
+  const g=R.fresh();g.battle=g.best=5;g.xp=300;for(const k of ['cruiser','bombers','medic'])R.give(g,k,2,['shield']);const m=M.realm(g),b=M.boss(m);
+  const mine=m.cells.map((c,i)=>i).filter(i=>!['home','boss','elite'].includes(m.cells[i].kind)).slice(0,3);for(const i of mine){m.cells[i].own=true;delete m.cells[i].guard;}
+  m.at=mine[1];m.left=1;m.due=true;R.deal(g);assert.equal(M.toGo(m),0,'the refit before it says so');assert.ok(M.enemyTurn(g));
+  for(let n=0;M.escape(g);n++){
+    assert.ok(n<40,'it ends');const i=M.ground(g),ships=R.deck(g).length,mods=g.cards.filter(c=>!c.modules).length;assert.ok(m.cells[i].own&&m.cells[i].kind!=='home');
+    R.regroup(g);const gone=R.rearguard(g,()=>.5),said=M.left(g);
+    assert.equal(R.deck(g).length,ships-1);assert.equal(g.cards.filter(c=>!c.modules).length,mods,'its modules stay');assert.ok(gone.kind&&R.open(g));
+    assert.ok(m.cells[i].gone&&!m.cells[i].own&&!M.open(m).includes(i),'burned is burned');assert.ok(said.some(([,x])=>/is lost/.test(x)));
+    if(!m.aim){assert.equal(m.left,1,'one more turn');const to=M.open(m).find(k=>k!==b);assert.ok(to!==undefined);const c=m.cells[to];c.own=true;delete c.guard;m.at=to;m.due=true;assert.ok(M.enemyTurn(g));}
+    if(R.deck(g).length<3)break;
+  }
+  const home=R.fresh();home.battle=5;const h=M.realm(home);h.aim={to:M.boss(h),last:true};assert.ok(!M.escape(home),'home is the last stand');
+});
+test('the deck is more ready the stronger it is',async()=>{
+  const {readiness,scale}=await import('../src/fleet/ready.js'),{course}=await import('../src/fleet/hindsight.js');
+  const g=R.fresh();g.battle=g.best=5;M.realm(g);const ask=()=>readiness(R.samples(g),M.trials(g,scale)),weak=ask();
+  for(const c of [g.flag,...R.deck(g)])c.level+=5;const strong=ask();assert.ok(weak>0&&strong>weak+.2,`${weak} ${strong}`);assert.equal(ask(),strong,'the same deck, the same number');
+  const t=(kind,name,r)=>({kind,name,how:'won',r}),p=course({from:.4,trail:[t('fight','A',.5),t('yard','B',.51),t('fight','C',.7)]});
+  assert.equal(p.to,70);assert.equal(p.least.name,'B');assert.equal(course({trail:[]}),null);assert.ok(!course({from:.4,trail:[t('fight','A',.5),t('fight','B',.6)]}).least,'nothing is blamed when all did the same');
+});

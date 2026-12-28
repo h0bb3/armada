@@ -1,3 +1,4 @@
+import {dice} from './combat.js';
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last} from './career.js';
 import {cost} from './way.js';
@@ -216,6 +217,15 @@ export function fallen(g,units){
   g.spent=true;
   return {gone:gone.filter(c=>c!==saved),saved};
 }
+// Somebody has to cover a retreat, and does not come back. It is any ship of the
+// deck: if it were one of those on the board, or the player's choice, a retreat
+// would be a way to be rid of the bad ones. Its modules had been taken off.
+export function rearguard(g,rng=Math.random){
+  const l=deck(g);if(!l.length)return null;
+  const c=l[Math.floor(rng()*l.length)],{id,kind,level}=c;scrapped(g,c);return {id,kind,level};
+}
+// Away before the first shot. It costs the same, and the deck is open again.
+export function regroup(g){settled(g);g.half=yard(g);g.docked=holdsDock(g);g.spent=true;}
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
 export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1)));
@@ -367,6 +377,15 @@ export function suggest(g,ids=g.hand){
 export function auto(g){Object.assign(g,suggest(g));}
 // The fleet as it would fight: as it stands, or as it would be put when nothing
 // has been played yet.
+// Some hands of the whole deck, as Auto would play them. They are the same as long
+// as the deck is, so that an upgrade shows and the luck of the deal does not.
+export function samples(g,n=8){
+  const ids=deck(g).map(c=>c.id).sort((a,b)=>a-b),size=handSize(g),pin=ids.includes(g.pin)?g.pin:null,none={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
+  return Array.from({length:n},(_,i)=>{
+    const rng=dice(977+i),l=ids.filter(id=>id!==pin).map(id=>[rng(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+    const h={...g,...none,hand:[...(pin?[pin]:[]),...l].slice(0,size)};return fleet({...h,...suggest(h,h.hand)});
+  });
+}
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};
 // Some hands this deck could give.
 export function hands(g,n){

@@ -21,7 +21,7 @@ export function owned(g){
 // tell: what a refit is has not been said often enough yet. lead: the first upgrade.
 // lie is the order the ships lie in already, or else it is the player's own.
 // view: cards side by side, or a list with a row for each.
-export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='cards',tell=false,lead=false,isNew=()=>false}={}){
+export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='cards',tell=false,lead=false,coming=null,isNew=()=>false}={}){
   const own=R.lies(g),at=c=>{if(!lie.length)return own(c.id);const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),loose=R.loose(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
   const flag={id:0,kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,modules:g.flag.modules},laid=list=>[flag,...list].sort((a,b)=>at(a)-at(b)||!!a.id-!!b.id||order(a,b));
@@ -39,7 +39,7 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='card
   const tray=open||loose.length?`<section class="tray"><h3>${open?heading(g,held):'Modules to fit after the battle'}</h3><div class="lying">${loose.map(c=>`<button class="card ${shape(c)} ${c===held?'held':''} ${open&&!held&&room(c)?'lead':''}" data-loose="${c.id}" aria-pressed="${c===held}">${face(c)}</button>`).join('')||'<p>Drag a module here to take it off its ship</p>'}</div></section>`:'';
   return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command</b></p></div>
       ${undo?`<button class="undo round" aria-label="Undo the last module" title="Undo the last module">${icon('undo')}</button>`:''}<button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
-    <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Move modules between your ships and spend your scrap. Then the deck is shuffled and locked.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${chips(g)}${tray}
+    <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Move modules between your ships and spend your scrap. Then the deck is shuffled and locked.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${open&&coming?`<button class="coming">${icon('boss')}<span><b>${coming.text}</b><small>${coming.next?'Your last refit. Power 100 is an even fight':'Power 100 is an even fight'}</small></span><em>…</em><i></i></button>`:''}${chips(g)}${tray}
       ${open&&R.hurts(g).length?damage(g):''}
       ${open?`<div class="views"><p><span class="coarse">Hold a ship to move it</span><span class="fine">Drag a ship to move it</span></p><div role="group" aria-label="View">${[['cards','Cards'],['list','List']].map(([v,t])=>`<button data-view="${v}" aria-pressed="${v===view}">${t}</button>`).join('')}</div></div><div class="tiles as-${view}">${laid(others).map(tile).join('')}</div>`:`<h3>Flagship and this hand</h3><div class="tiles">${laid(hand).map(tile).join('')}</div>
       ${others.length?`<h3>Not in this hand<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}`}

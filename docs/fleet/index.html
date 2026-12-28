@@ -826,10 +826,29 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(min-width:700px){.codex .entries{grid-template-columns:repeat(7,minmax(0,1fr))}.all-laws,.trophies{grid-template-columns:1fr 1fr}.lamps{grid-template-columns:repeat(9,minmax(0,1fr))}}
 #fleet .steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}#fleet .steps>span{grid-column:1/-1}#fleet .steps button{width:auto;min-width:0}
 @media(min-width:700px) and (min-height:501px){#fleet .steps{grid-template-columns:repeat(11,minmax(0,1fr))}}
+
+/* A boss that is on its way, and what it costs to get away from it. */
+#fleet .coming{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:8px 0 2px;padding:6px 14px 11px 12px;border-radius:13px;background:#2c1521;box-shadow:inset 0 0 0 1px #ff8a7840;text-align:left;overflow:hidden}.coming>.i{flex:none;font-size:22px;color:#ffb3a6}.coming span{flex:1;min-width:0;display:grid}.coming b{font-size:15.5px;line-height:19px}.coming small{font-size:13px;line-height:16px;color:#e4c3c9}.coming em{flex:none;font-style:normal;font-weight:700;font-size:16px;font-feature-settings:"tnum" 1}
+.coming>i{position:absolute;left:0;bottom:0;height:5px;width:calc(100%*var(--p,0));background:#ff6d5c;transition:width .5s}.coming[data-mood=mid]>i,.chief[data-mood=mid] .bar i{background:var(--gold)}.coming[data-mood=high]>i,.chief[data-mood=high] .bar i{background:var(--good)}
+#away{flex:none;height:54px;padding:0 16px!important;border-radius:16px!important;background:#24365f!important;font-weight:700!important;font-size:16px!important}#away[hidden]{display:none}#away .i{margin-right:7px;vertical-align:-.18em}@media(max-height:690px){#away{height:48px}}
+#sheet.away h2 .i{margin-right:8px;color:var(--gold)}.toll{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}.toll li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:#101b38}.toll .i{flex:none;font-size:20px;margin-top:1px}.toll .bad .i{color:#ff9d8f}.toll .good .i{color:var(--good)}.toll span{color:var(--soft);font-size:14.5px;line-height:19px}.toll b{display:block;color:#fff;font-size:16px;line-height:20px}
+#sheet.away .ends{display:flex;gap:9px;margin-top:14px}#sheet.away .ends button{flex:1;height:54px;border-radius:16px;font-weight:700;font-size:17px}#fleet #sheet.away .stay{background:#24365f}
+.hex.gone{opacity:.5;filter:grayscale(1) brightness(.6)}
+#news small{display:block;font-size:13px;font-weight:600;text-align:center;opacity:.85}
+#hand p small{display:block;margin-top:4px;font-size:13.5px;color:var(--soft)}
+.met{margin:4px 0 8px!important;font-size:15px;line-height:20px}.turns{list-style:none;counter-reset:t;margin:0 0 12px;padding:0;display:grid;gap:3px;text-align:left;font-size:14px}.turns li{counter-increment:t;display:grid;grid-template-columns:18px 92px 1fr 44px;gap:6px;align-items:center;color:#c8d5ee}.turns li::before{content:counter(t);color:var(--soft);font-weight:700}.turns i{height:7px;border-radius:4px;background:linear-gradient(90deg,var(--good) calc(100%*var(--w)),#ffffff1c 0)}.turns b{text-align:right;font-feature-settings:"tnum" 1}.turns .least{color:#ffb3a6}.turns .least span{font-weight:700}
+/* What the cards to choose from are a part of: small signs in the card, the words below. */
+.card.big .gains{position:absolute;left:auto;right:5px;top:auto;bottom:5px;display:flex;gap:3px;z-index:1}.card.big .gains .combo{display:grid;place-items:center;width:21px;height:21px;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--c) 55%,#0000);background:#040817d8}.card.big .gains .i{font-size:14px;color:var(--c)}
+.legend{max-width:460px;margin:10px auto 0;display:grid;gap:3px;text-align:left}.legend p{display:flex;gap:7px;align-items:center;margin:0!important;font-size:13.5px;line-height:17px;color:#c8d5ee}.legend p:first-child{display:block;color:var(--soft)}.legend b{color:#fff}.legend .i{flex:none;font-size:16px;color:var(--c)}.legend span{flex:1;display:block}.legend span b{display:inline}#sheet.away{z-index:31;pointer-events:auto;background:#020617a6}#sheet.away .panel{background:#0d1935;max-width:480px;padding:18px 16px calc(16px + env(safe-area-inset-bottom));max-height:calc(100% - 24px);overflow:auto}@media(min-width:600px){#sheet.away{align-items:center}#sheet.away .panel{border-radius:18px}}.legend em{flex:none;font-style:normal;color:var(--soft);font-size:13px}
+.boost small{display:block;font-size:13px;line-height:16px;color:var(--soft)}
+.coming em s{text-decoration:none;font-size:13px;font-weight:600;opacity:.7}
+.plan .chief small{white-space:nowrap}
+#result .turns li{padding:3px 0;border:0;border-radius:0;background:none;align-items:center;font-size:14px;line-height:18px}
+.turns{gap:0!important}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=3cbb947f16"></script>
+<script type="module" src="./fleet.js?v=062f58ba80"></script>
 </body>
 </html>

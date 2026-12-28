@@ -85,7 +85,7 @@ export function realm(g){
   return g.map;
 }
 export const mine=m=>m.cells.flatMap((c,i)=>c.own?[i]:[]);
-export const open=m=>m.cells.flatMap((c,i)=>!c.own&&near(m,i).some(k=>m.cells[k].own)?[i]:[]);
+export const open=m=>m.cells.flatMap((c,i)=>!c.own&&!c.gone&&near(m,i).some(k=>m.cells[k].own)?[i]:[]);
 export const home=m=>m.cells.findIndex(c=>c.kind==='home');
 export const boss=m=>m.cells.findIndex(c=>c.kind==='boss');
 export const holds=(g,kind)=>g.map?.cells.filter(c=>c.own&&c.kind===kind).length??0;
@@ -110,6 +110,8 @@ export function settle(g,i){
   if(f.kind==='elite'&&faces(g,'elites'))f.level=level(f.level,hard.elite);
   return f;
 }
+// The boss of the act at every strength in ready.js, for what readiness() asks.
+export function trials(g,scale){const f=guardOf(g,boss(realm(g)));return scale.map(k=>R.met({...f,level:1+(k*(1+.3*(f.level-1))-1)/.3}));}
 export function guardOf(g,i){
   const f=settle(g,i);
   return f?.kind==='boss'?{...f,level:level(f.level,whole*might(g.map)*(faces(g,'crown')?hard.boss:1))}:f;
@@ -139,7 +141,7 @@ export function aim(g,to){g.map.aim=to===null?null:{to};}
 export function move(g,to){g.map.at=to;g.map.aim=null;}
 export function wait(g){g.map.aim=null;g.map.due=true;}
 // To a place nobody guards. It is yours, and what is there happens (way.js).
-export function land(g,to){const m=g.map;move(g,to);m.due=true;const c=m.cells[to];m.won=[to];gain(g,c);if(c.used)return false;c.used=true;m.stop={cell:to,kind:c.kind};return true;}
+export function land(g,to){const m=g.map;move(g,to);m.due=true;const c=m.cells[to];trail(m,c,'took');m.won=[to];gain(g,c);if(c.used)return false;c.used=true;m.stop={cell:to,kind:c.kind};return true;}
 // A trader who is held has new goods after some battles. That costs no order.
 export const restock=3;
 export const trades=c=>c.own&&c.kind==='trade'&&c.used&&!(c.wait>0);
@@ -148,16 +150,45 @@ function gain(g,c){
   c.own=true;
   if(!c.taken){c.taken=true;g.battle=Math.min(g.battle+1,(g.map.i+1)*legs-1);g.best=Math.max(g.best,g.battle);}
 }
-// Your fleet jumped out before it was decided. That is a turn gone, and nobody
-// is weaker for it.
-export function left(g){
-  const m=g.map,{to,raid}=m.aim,c=m.cells[to];m.aim=null;for(const x of m.cells)if(x.wait)x.wait--;
-  if(raid){const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);fall(g,r);return [[false,`${c.name} is lost`]];}
-  m.due=true;return [[null,`${c.kind==='boss'?sector(m.i,m.pic).boss:c.name} is as strong as before`]];
+// The price of getting away is the same everywhere: the system the fleet stands
+// in, and one ship of the deck, whichever it is (rearguard in rules.js). Home
+// never falls. With the boss at the door the system closest to it goes instead.
+export function ground(g){
+  const m=g.map;if(!m?.aim)return null;
+  if(m.aim.raid)return m.aim.to;
+  if(m.at!==home(m)&&m.cells[m.at]?.own)return m.at;
+  const d=steps(m,[m.aim.to]),l=mine(m).filter(i=>i!==home(m)&&(m.aim.last||d[i]===1));
+  return l.sort((a,b)=>d[a]-d[b])[0]??null;
 }
+// A battle can always be left, but for the first one of all, by a fleet that has
+// sworn to hold, and at home when there is nothing else left to give the boss.
+export const escape=g=>!!g.battle&&!!g.map?.aim&&!R.holds(g,'hold')&&(!cornered(g.map)||ground(g)!==null);
+// Your fleet got away, before the battle or out of it. Nobody is weaker for it.
+// The boss that had come takes the system, and is back after one more turn.
+export function left(g){
+  const m=g.map,{to,raid,last:came}=m.aim,c=m.cells[to],lost=ground(g),out=[];for(const x of m.cells)if(x.wait)x.wait--;
+  m.aim=null;
+  if(raid){const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);fall(g,r);}
+  else if(lost!==null){m.raids=m.raids.filter(r=>r.to!==lost);fall(g,{to:lost,foe:raider(c,m.pic)});}
+  out.push(lost===null?[null,`${c.name} still stands`]:[false,`${m.cells[lost].name} is lost`]);trail(m,c,'left');
+  // What the boss burns can not be taken back, so that nobody runs for ever.
+  if(came){
+    const s=sector(m.i,m.pic).boss;Object.assign(m.cells[lost],{gone:true});delete m.cells[lost].guard;m.due=false;m.left=1;m.raids=[];
+    if(open(m).some(i=>i!==boss(m)))out.push([true,`One more turn before ${s} is back`]);
+    else{m.left=0;m.aim={to:boss(m),last:true};out.push([null,`${s} follows you`]);}
+  }
+  else if(!raid)m.due=true;
+  return out;
+}
+// What each turn of the act went to, for the page that says what felled you. r
+// is how ready the deck was after it (ready.js), once somebody has counted.
+const trail=(m,c,how)=>(m.trail??=[]).push({kind:c.kind,name:c.kind==='boss'?sector(m.i,m.pic).boss:c.name,how});
+export function readied(m,n,p){const t=m.trail??[];if(t.length!==n)return;if(n)t[n-1].r=p;else m.from=p;}
+// How many turns are left before the boss comes, seen from the refit as well.
+export const toGo=m=>m.aim?.last?0:Math.max(0,m.left-(m.due?1:0));
 // What came of a battle. Gives what to say about it: [good, text].
 export function fought(g,won){
-  const m=g.map,{to,raid,last:came}=m.aim,c=m.cells[to],out=[];g.tries=won?0:g.tries+1;m.aim=null;
+  const m=g.map,{to,raid,last:came}=m.aim,c=m.cells[to],out=[];g.tries=won?0:g.tries+1;m.aim=null;trail(m,c,won?raid?'held':'won':'lost');
   for(const x of m.cells)if(x.wait)x.wait--;
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);

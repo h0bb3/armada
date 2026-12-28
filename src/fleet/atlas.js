@@ -42,22 +42,23 @@ export function show(el,g,ui,peek=false){
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
-  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} attacks`:m.left===1?'Last turn':`${m.left} turns left`}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="What ${s.boss} does">${icon('boss')}<b>${s.boss}</b><span class="bar"><i></i></span><em></em><small>strength</small>${icon('more')}</button><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
+  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} is here`:`${s.boss} comes in ${m.left} ${m.left===1?'turn':'turns'}`}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
   const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!(m.at===r.to&&to===null));
-  const strength=(more,less)=>percent(M.might(m,more,less));
+  // How much weaker or stronger the boss gets, of what it is now.
+  const change=(more,less)=>Math.round(100*(M.might(m,more,less)/M.might(m)-1));
   const free=i=>i!==null&&!at(i).own&&M.open(m).includes(i);
 
   function tiles(){
     const open=M.open(m);
     cells.innerHTML=m.cells.map((c,i)=>{
       const t=places[c.kind],near=open.includes(i),raid=c.own&&M.raidOn(m,i),guarded=!!c.guard,special=c.kind!=='fight';
-      const state=c.own?`yours, pays ${M.pay(c,g)} a battle${raid?', raiders strike here next':''}`:near?guarded?'in reach':'in reach, nobody guards it':'out of reach';
-      return `<button class="hex ${c.kind==='home'?'base':c.kind} ${c.own?'ours':near?'open':'far'} ${guarded?'held':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${c.name}, ${t.name}${guarded?`, ${threatOf(c.guard).name}`:''}, ${state}"><i class="tile"></i>${
+      const state=c.gone?'burned':c.own?`yours, pays ${M.pay(c,g)} a battle${raid?', raiders strike here next':''}`:near?guarded?'in reach':'in reach, nobody guards it':'out of reach';
+      return `<button class="hex ${c.kind==='home'?'base':c.kind} ${c.own?'ours':c.gone?'gone':near?'open':'far'} ${guarded?'held':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${c.name}, ${t.name}${guarded?`, ${threatOf(c.guard).name}`:''}, ${state}"><i class="tile"></i>${
         c.kind==='boss'?vessel('flagship',{side:1,family:R.met(c.guard).family,light:R.met(c.guard).light})+(c.own?'':`<span class="type">${icon(threatOf(c.guard).icon)}</span>`):c.own&&!special?'':guarded&&!c.own?`${special?icon(t.icon):''}<span class="type">${icon(threatOf(c.guard).icon)}</span>`:icon(t.icon)}${
-        c.own?`<span class="yield">${scrap}${M.pay(c,g)}</span>`:near?guarded?'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}</button>`;
+        c.own?`<span class="yield">${scrap}${M.pay(c,g)}</span>`:near?guarded?pending?'':'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}</button>`;
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
@@ -119,24 +120,25 @@ export function show(el,g,ui,peek=false){
     const ready=!!R.all(g).length,mineBtn='<button class="fleet">My hand</button>';
     if(pending){
       const c=at(m.aim.to);
-      html=came?ask1(face(M.target(g)),`${s.boss} is here`,'',0)+flat('Your turns are over. Beat it to go on')+type(M.target(g))
-        :ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',0)+flat('Your fleet is there to meet them')+type(M.target(g));
+      html=came?ask1(face(M.target(g)),`${s.boss} is here`,'',0)+flat(M.escape(g)?`Your turns are over. Meet it now, or retreat for ${ui.bill()}`:R.holds(g,'hold')?'Your turns are over. A fleet that holds the line can not retreat':'You are down to Home, with nowhere left to retreat to')+type(M.target(g))
+        :ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',0)+flat(M.escape(g)?`Your fleet is there. Meet them, or retreat for ${ui.bill()}`:'Your fleet is there to meet them')+type(M.target(g));
       // A boss is worth another look at the board, and never a result by a slip.
-      extra=came?ready?mineBtn:'':'<button class="quick">Just the result</button>';go=ready?'Defend':'Play my hand';act=()=>ui.fight();
+      extra=M.escape(g)?'<button class="off">Retreat</button>':came?ready?mineBtn:'':'<button class="quick">Just the result</button>';go=ready?'Defend':'Play my hand';act=()=>ui.fight();
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,`Each system you take makes it weaker. After ${m.left} turns it comes for you.`)
+        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,`It comes in ${m.left} turns. Every ship, module and system adds to your power. At 100 it is an even fight.`)
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
-        :ask1(icon('fly'),'Where to?',m.left===1?`After this turn ${s.boss} comes for you.`:`${s.boss} comes for you after ${m.left} turns.`);
+        :ask1(icon('fly'),'Where to?',m.left===1?`This is your last turn. Then ${s.boss} comes.`:`You have ${m.left} turns before ${s.boss}. At power 100 it is an even fight.`);
       html+=held();
     }else{
       const c=at(sel),t=places[c.kind],pays=`+${M.pay(c,g)} scrap a battle`;
-      if(c.own){
+      if(c.gone)html=ask1(icon('down','warn'),`${c.name} is burned`,`${s.boss} took it when you retreated.`);
+      else if(c.own){
         const r=M.raidOn(m,sel),now=M.guarded(g,sel);
         const perk=c.kind==='yard'?good('Rebuilding a ship costs half while you hold it'):c.kind==='dock'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'battle':'battles'}`):'';
         if(r){
-          html=ask1(face(r.foe),`Raiders strike ${c.name} next`,'',0)+(now?good('Your fleet is there'):bad(`Nobody is there. ${s.boss} would grow to ${strength([],[sel])} strength`));
+          html=ask1(face(r.foe),`Raiders strike ${c.name} next`,'',0)+(now?good('Your fleet is there'):bad(`Nobody is there. ${s.boss} would grow ${change([],[sel])}% stronger`));
           // To wait for one is to let the others do as they please.
           if(now)html+=gone(m.raids.filter(x=>x!==r&&!M.guarded(g,x.to)));
           if(now){go='Wait for them';act=()=>{M.wait(g);ui.save();ui.again();};}
@@ -149,12 +151,12 @@ export function show(el,g,ui,peek=false){
       }else if(!free(sel)){
         html=ask1(c.kind==='boss'?face(c.guard):icon(c.kind==='fight'?'hit':t.icon),c.kind==='boss'?s.boss:`${c.name}, ${t.name.toLowerCase()}`,c.guard?'':t.text)+(c.guard?type(c.guard):'')+flat('Take a system next to it first');
       }else{
-        const f=M.guardOf(g,sel),stops=M.raidFrom(m,sel),lost=falls(sel),after=c.kind==='boss'?null:strength([sel],lost.map(r=>r.to));
+        const f=M.guardOf(g,sel),stops=M.raidFrom(m,sel),lost=falls(sel),after=c.kind==='boss'?0:change([sel],lost.map(r=>r.to));
         html=f?ask1(face(f),c.kind==='boss'?s.boss:`${R.met(f).name} at ${c.name}`,'',0)
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(f)html+=type(f);
         if(c.kind==='boss')html+=good(m.i===end?'Win here and the war is won':`Win here and the act is won${M.early(m)?`. +${M.early(m)} scrap for ${m.left-1} spare ${m.left===2?'turn':'turns'}`:''}`);
-        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}`)+(after===strength()?'':(M.might(m,[sel],lost.map(r=>r.to))<M.might(m)?good:bad)(`${s.boss}: strength ${strength()} → ${after}`));
+        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}`)+(!after?'':(after<0?good:bad)(`${s.boss} gets ${Math.abs(after)}% ${after<0?'weaker':'stronger'}`));
         if(stops)html+=good(`${f?'A win stops':'Stops'} the raid on ${at(stops.to).name}`);
         html+=gone(lost);
         go=f?ready?'Attack':'Play my hand':'Fly there <small>one turn</small>';
@@ -167,7 +169,7 @@ export function show(el,g,ui,peek=false){
     }
     choice.innerHTML=html;both.innerHTML=(pending?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
-    if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());
+    if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
     // Off to the cards, against the one that was looked at.
     on('.fleet',()=>ui.leave());
     // Always there, so that the map keeps its size when something is tapped.
@@ -177,8 +179,8 @@ export function show(el,g,ui,peek=false){
     if(!el.contains(document.activeElement))(cells.querySelector('.hex.on')??el).focus({preventScroll:true});
   }
   function top(){
-    const p=M.might(m),bar=el.querySelector('.chief');
-    bar.querySelector('i').style.width=percent(p);bar.querySelector('em').textContent=percent(p);
+    const bar=el.querySelector('.chief');
+    ui.ready(p=>{if(!bar.isConnected)return;if(p!==null)bar.querySelector('i').style.width=percent(Math.min(1,p));bar.dataset.mood=p===null?'':p<.7?'low':p<1?'mid':'high';bar.querySelector('em').textContent=p===null?'…':Math.round(100*p);});
     el.querySelector('.state').innerHTML=`<b>${scrap}${g.scrap}</b><b class="good">+${M.income(g)} a battle</b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>${R.isHurt(g.flag)?`<b class="hull" data-mood="${hullLeft(g.flag)<45?'low':'mid'}" title="Flagship hull">${icon('heart')}${hullLeft(g.flag)}%</b>`:''}`;
   }
   el.tabIndex=-1;el.querySelector('.menu').onclick=()=>ui.menu();el.querySelector('.chief').onclick=e=>ui.chief(e.currentTarget,e);{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
