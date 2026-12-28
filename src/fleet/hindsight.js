@@ -1,4 +1,4 @@
-import {fight,odds,wins} from './combat.js';
+import {fight,wins} from './combat.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
 
@@ -9,9 +9,12 @@ import * as M from './realm.js';
 //   record  the battle that was lost
 // Each step counts a little and gives nothing, so that the page keeps moving.
 export const charge=5; // seconds from the order to retreat until the jump
-const runs=300,part=20,clear=.06;
+const runs=200,part=4,tries=12,clear=.06;
 // A chance, counted a few battles at a time.
 function* count(f,e,n=runs){let won=0;for(let i=0;i<n;i+=part){won+=wins(f,e,i,i+part);yield;}return won/n;}
+// The escorts are as good as gone, and theirs are not. ours and theirs are what
+// is left of the hull of each ship. Then, too, it is time to leave.
+export const deserted=(ours,theirs)=>{const left=l=>l.length?l.reduce((n,x)=>n+x,0)/l.length:1;return left(ours)<.15&&left(theirs)>.3;};
 const places=f=>[...f.front.map((s,i)=>['front',i,s]),...f.back.map((s,i)=>['back',i,s])];
 // The same ships in other places.
 function mixed(f,rng){
@@ -43,7 +46,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   const mend=mendable(g);if(mend){offer('mend',yield* count(mend.fleet,e),{cost:mend.cost});}
   if(places(f).filter(x=>x[2]).length>1){
     let best=null,top=had;
-    for(let i=0;i<30;i++){const x=mixed(f,rng),p=odds(x,e,part);if(p>top){top=p;best=x;}yield;}
+    for(let i=0;i<30;i++){const x=mixed(f,rng),p=yield* count(x,e,tries);if(p>top){top=p;best=x;}}
     if(best)offer('places',yield* count(best,e));
   }
   const store=R.unfitted(g).filter(c=>g.could?.loose.includes(c.id)).map(c=>c.id);
@@ -102,4 +105,4 @@ export function course(m){
   return {to:Math.round(100*end),turns,...(known.length>1&&least.up<most/2&&most-least.up>1?{least:turns.indexOf(least)}:{})};
 }
 // The battle again up to the moment the fleet jumps out.
-export const leaveAt=(record,until)=>fight(...record.fleets,{log:true,seed:record.seed,until});
+export const leaveAt=(record,until)=>fight(...record.fleets,{log:true,seed:record.seed,until,brittle:record.brittle});

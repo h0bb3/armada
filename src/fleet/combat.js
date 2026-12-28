@@ -201,7 +201,7 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 // The same number gives the same battle, shot by shot. until: your fleet jumps
 // out then, if it is not decided before (hindsight.js).
 const seeded=s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
-export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seeded(seed),until=Infinity}={}){
+export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math.random:seeded(seed),until=Infinity}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
   const laws=[a.doctrines,b.doctrines];
   const events=[],marks=[],queue=[],told=[],score=[{},{}],team=[{},{}];
@@ -378,28 +378,40 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
     // What a siege bomb tears off is a share of what the bomb left.
     if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}
     // What is left when a ship breaks up goes with the shot that did it.
-    let rally=0;
-    if(!to.wing&&to.row!=='flag'&&!to.broke&&to.hp>dmg&&to.hp-dmg<to.hp0*breaking.at){
-      to.broke='holds';rng.turn?.(to.id,1);const x=rng(),{breaks,rallies}=breakOf(to.hurt);
-      if(x<breaks){to.broke='breaks';count(hit,to.hp-dmg);dmg=to.hp;}
-      else if(x>1-rallies){to.broke='rallies';rally=to.hp0-to.hp+dmg;}
-    }
+    const shot=dmg,fate=strain(to,dmg);if(fate==='breaks'){count(hit,to.hp-dmg);dmg=to.hp;}
     to.hp-=dmg;e.dealt=dmg;
-    // What a mirror hull throws back. It never kills whoever fired.
-    if(to.side&&!to.wing&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
-      const n=Math.min(hit.by.hp-1,dmg*deeds.find(d=>d.key==='mirror').back*hit.by.guard);
-      if(n>=1){hit.by.hp-=n;score[1].mirror=(score[1].mirror??0)+n;note(hit.by,{dmg:Math.round(n),deed:'mirror',kind:'prism'});}
-    }
     if(to.wing){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
       e.downs=to.craft-left;to.craft=left;
     }
-    if(to.hp<=0){to.hp=0;to.die=t;to.by=hit.event.arm.kind;e.kill=true;if(to.row==='flag')over??={winner:1-to.side,t};}
-    if(to.hp<=0&&!to.side&&!to.wing&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}
+    if(to.hp<=0){e.kill=true;fell(to,hit.event.arm.kind);}
+    note(to,{dmg:Math.round(shot),crit:hit.crit,dead:to.hp<=0,kind,...(fate==='breaks'?{breaks:true}:{})});
+    if(fate==='rallies')rally(to);
+    // What a mirror hull throws back, of the shot and not of what broke up. It never
+    // kills whoever fired, but it can be what breaks the ship. By now the hull that
+    // was hit has rallied: its boss must not change phase for a moment's damage.
+    if(to.side&&!to.wing&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
+      const n=Math.min(hit.by.hp-1,shot*deeds.find(d=>d.key==='mirror').back*hit.by.guard);
+      if(n>=1){
+        const u=hit.by,fate=strain(u,n),all=fate==='breaks'?u.hp:n;
+        u.hp-=all;score[1].mirror=(score[1].mirror??0)+all;if(u.hp<=0)fell(u,'mirror');
+        note(u,{dmg:Math.round(n),deed:'mirror',kind:'prism',dead:u.hp<=0,...(fate==='breaks'?{breaks:true}:{})});
+        if(fate==='rallies')rally(u);
+      }
+    }
+  }
+  // What this much damage does to a ship at its breaking point. Once for each ship.
+  function strain(u,dmg){
+    if(!brittle||u.wing||u.row==='flag'||u.broke||u.hp<=dmg||u.hp-dmg>=u.hp0*breaking.at)return;
+    rng.turn?.(u.id,1);const x=rng(),{breaks,rallies}=breakOf(u.hurt);
+    return u.broke=x<breaks?'breaks':x>1-rallies?'rallies':'holds';
+  }
+  function rally(u){const n=u.hp0-u.hp;u.hp=u.hp0;note(u,{mend:Math.round(n),rallies:true});}
+  function fell(u,by){
+    u.hp=0;u.die=t;u.by=by;if(u.row==='flag')over??={winner:1-u.side,t};
+    if(!u.side&&!u.wing&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}
     // The shield it lent to the others goes with it.
-    if(to.hp<=0)for(const l of to.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
-    note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind,...(to.hp<=0&&to.broke==='breaks'?{breaks:true}:{})});
-    if(rally){to.hp+=rally;note(to,{mend:Math.round(rally),rallies:true});}
+    for(const l of u.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
   }
   // The medic picks whoever is worst off, welds for a second and moves on.
   const welds=[];
@@ -497,7 +509,7 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
   // A wing that was never launched was never there.
   const end=over?.t??t,there=u=>u.from<=end;
   if(b.acts){sides[1]=sides[1].filter(there);units.splice(0,units.length,...units.filter(there));}
-  return {winner:!over&&until<longest?1:winner,...(!over&&until<longest?{fled:true}:{}),...(seed===undefined?{}:{seed}),t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
+  return {winner:!over&&until<longest?1:winner,...(!over&&until<longest?{fled:true}:{}),...(seed===undefined?{}:{seed}),t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],brittle,score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.
 // The luck belongs to each shot of each weapon (turn). In one long row of

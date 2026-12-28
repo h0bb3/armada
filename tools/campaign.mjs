@@ -16,7 +16,7 @@ import {cards,climb,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
 import * as W from '../src/fleet/way.js';
-import {charge,leaveAt} from '../src/fleet/hindsight.js';
+import {charge,deserted,leaveAt} from '../src/fleet/hindsight.js';
 import {readiness,scale} from '../src/fleet/ready.js';
 import {combosOf} from '../src/fleet/combos.js';
 import {bosses} from '../src/fleet/bosses.js';
@@ -102,8 +102,9 @@ if(isMainThread){
     }
   };
   // When it looks lost: the flagship is worn down and theirs is not, or it is as good as alone.
-  const calls=r=>{const [us,them]=r.sides.map(l=>l[0]),hp=new Map(r.units.filter(u=>!u.wing).map(u=>[u,u.hp0])),of=u=>hp.get(u)/u.max,rest=l=>{const x=l.filter(u=>!u.wing&&u.row!=='flag');return x.reduce((n,u)=>n+hp.get(u),0)/Math.max(1,x.reduce((n,u)=>n+u.max,0));};
-    for(const m of r.marks){if(!hp.has(m.u))continue;hp.set(m.u,m.hp);if(of(us)<.55&&of(them)>of(us)+.15||rest(r.sides[0])<.15&&rest(r.sides[1])>.3)return m.t+.8;}return null;};
+  const calls=r=>{const [us,them]=r.sides.map(l=>l[0]),hp=new Map(r.units.filter(u=>!u.wing).map(u=>[u,u.hp0])),of=u=>hp.get(u)/u.max,rest=l=>l.filter(u=>!u.wing&&u.row!=='flag').map(of);
+    // Nobody sees what a rally takes back at once.
+    for(const [i,m] of r.marks.entries()){if(hp.has(m.u))hp.set(m.u,m.hp);if(r.marks[i+1]?.t===m.t)continue;if(of(us)<.55&&of(them)>of(us)+.15||deserted(...r.sides.map(rest)))return m.t+.8;}return null;};
   const power=f=>(f.kind==='boss'?foes[f.pic].boss:foes[f.pic][f.kind+'s'][f.of]).power;
   const chance=(g,e,n=24)=>odds(R.fleet(R.likely(g)),e,n);
   function battle(g,log,kind){

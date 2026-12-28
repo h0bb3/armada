@@ -762,7 +762,7 @@ def follow(width, height, b, errors):
     p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); assert panel.is_visible(); p.locator('#fly').click(); assert panel.is_hidden() and not look(p)['free']
     # A ship that falls lets go of the camera, and so does Skip.
     p.evaluate("()=>{const s=fleetGame.theatre,u=s.world.kills[0];s.fly(false);s.hold(false);fleetGame.live.jumping=true;s.seek(u.die-.6);s.pilot.focus(u)}"); p.wait_for_timeout(1200)
-    if p.locator('#result').is_hidden() and panel.is_visible(): assert p.locator('#focus .main span').text_content() in ('Destroyed', 'Knocked out')
+    if p.locator('#result').is_hidden() and panel.is_visible(): assert p.locator('#focus .main span').text_content() in ('Destroyed', 'Knocked out', 'Broke up at half hull')
     p.wait_for_function('!fleetGame.theatre.pilot.ship||fleetGame.live.done', timeout=9000)
     if p.locator('#result').is_hidden():
         p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); p.locator('#skip').click(); assert panel.is_hidden()
@@ -2205,7 +2205,7 @@ def chance(width, height, b, errors):
     p.evaluate("window.lag=1500;document.querySelector('#map .quick').click()"); p.wait_for_selector('#result.over .verdict', state='attached', timeout=20000); assert not p.evaluate('fleetGame.state.over.chance'); p.reload()
     p.wait_for_function("document.querySelector('#result.over .verdict')?.textContent.startsWith('Your win chance was 1%.')", timeout=30000); assert p.evaluate("(o=>o.chance===1&&!('asked' in o))(fleetGame.state.over)")
     p.evaluate("()=>{Object.assign(fleetGame.state.over,{chance:89,broke:[[2,0],[1,3]]});localStorage.setItem('armada-fleet-deck-1',JSON.stringify(fleetGame.state))}"); p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)"); p.reload(); p.wait_for_selector('#result.over .verdict')
-    said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. At half hull 2 of your ships broke up and none rallied. Of theirs 1 broke up and 3 rallied.', said
+    said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. Below half hull 2 of your ships broke up and none rallied. Of theirs 1 broke up and 3 rallied.', said
     p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-chance-{width}-over.png'); out = p.evaluate(HIDDEN, '#result .ends button'); assert not out, out; p.close()
 
 
@@ -2217,7 +2217,7 @@ def point(width, height, b, errors):
     shot = lambda name: p.screenshot(path=f'review/fleet-point-{width}-{name}.png')
     fleet = JOURNEY.replace('fleetGame.to(', 'g.cards[0].hurt=.4;fleetGame.state=g;fleetGame.to(')
     p.evaluate(fleet, [9, 500, 3]); p.wait_for_timeout(400); tap('#line'); p.wait_for_selector('#sheet .point'); p.wait_for_timeout(300)
-    assert p.locator('#sheet .point').inner_text() == 'Breaking point At half hull a ship breaks up, rallies or fights on, a third each. A damaged ship breaks up more often. A flagship never does.'
+    assert p.locator('#sheet .point').inner_text() == 'Breaking point Once, below half of its starting hull, a ship breaks up, gets that hull back or fights on. A third each. A damaged ship breaks up more often. Flagships and wings never do.'
     r = p.locator('#sheet .point').bounding_box(); assert r['x'] >= 0 and r['x']+r['width'] <= width, r; shot('why'); tap('#sheet .x')
     # The battle until both have happened to ships of yours and of theirs.
     for _ in range(12):
@@ -2254,7 +2254,7 @@ def fair(width, height, b, errors, way='workers'):
     level = lambda: p.evaluate("(g=>g.cards.find(c=>c.id===g.wings[1].id).level)(fleetGame.state)")
     for foe in (12.08, 12.09, 12.2, 13):
         p.evaluate(ADMIRAL.replace('LEVEL', str(foe))); worse = odds(); assert level() == 6
-        assert p.locator('#foe').text_content() == 'Ash widow II'
+        assert p.locator('#foe').text_content() == 'Ash widow'
         tap('#hand .t-wing'); tap('.own [data-seat=wings][data-i="1"]'); better = odds(); assert level() == 10
         assert better >= worse, (width, foe, worse, better)
         if better == worse:

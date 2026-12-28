@@ -960,3 +960,32 @@ test('a slightly better enemy moves the chance a little, not from sure to hopele
   }
   assert.ok(sum/4<.75&&sum/4>.25,seen.join());
 });
+test('a mirror hull can break the ship that fired, and a rally of the moment turns no phase',()=>{
+  const s=(kind,slot,...m)=>({kind,level:5,slot,modules:m.map(kind=>({kind,level:5}))}),foe=enemyFleet(27,3,{kind:'boss',pic:5,of:0});
+  const mine={family:0,hull:1.3,flag:{kind:'flagship',level:6,modules:[{kind:'rail',level:6},{kind:'ion',level:6}]},front:[s('battleship',1,'armour','armour','shield'),s('cruiser',2,'armour','shield')],back:[s('destroyer',1,'driver'),s('cruiser',2,'driver','driver')],wings:[]};
+  let thrown=0;
+  for(let seed=0;seed<250;seed++){
+    const r=fight(mine,foe,{log:true,seed}),hp=new Map(r.units.map(u=>[u,u.hp0]));
+    for(const m of r.marks){
+      const {u}=m,was=hp.get(u);hp.set(u,m.hp);
+      if(m.deed==='mirror'&&m.breaks){thrown++;assert.ok(m.dead&&u.die===m.t&&!m.hp);}
+      // Whatever takes the hull, half of it is where the die falls.
+      if(!u.wing&&u.row!=='flag'&&was>=u.hp0/2&&m.hp<u.hp0/2)assert.ok(u.broke||m.dead,`${u.kind} ${was} to ${m.hp}`);
+    }
+    // The boss moves on when its fleet has lost that much, counted after each blow.
+    const left=new Map(r.sides[1].filter(u=>!u.wing).map(u=>[u,u.max])),whole=[...left.values()].reduce((a,b)=>a+b,0);let least=1;const at=r.deeds?.find(d=>d.phase&&d.key==='core');
+    r.marks.forEach((m,i)=>{if(at&&m.t>at.t)return;if(left.has(m.u))left.set(m.u,m.hp);if(r.marks[i+1]?.t!==m.t||r.marks[i+1]?.u!==m.u)least=Math.min(least,[...left.values()].reduce((a,b)=>a+Math.max(0,b),0)/whole);});
+    if(at)assert.ok(least<=.66+1e-6,`seed ${seed}: ${least}`);
+  }
+  assert.ok(thrown>3,`${thrown}`);
+});
+test('a battle that was saved before there were breaking points ends as it did',()=>{
+  const cruiser={kind:'cruiser',level:1,slot:1,modules:[]},f={family:0,hull:1,flag:{kind:'flagship',level:1,modules:[]},front:[cruiser],back:[],wings:[]},e=enemyFleet(1,.42,{kind:'fight',pic:0,of:3});
+  let other=0;
+  for(let seed=0;seed<40;seed++){
+    const old=fight(f,e,{log:true,seed,brittle:false}),now=fight(f,e,{log:true,seed});
+    assert.ok(old.units.every(u=>!u.broke));other+=old.winner!==now.winner;
+    const cut=leaveAt(old,old.t*.7);assert.deepEqual(cut.marks.map(m=>[m.t,m.hp]),old.marks.filter(m=>m.t<=cut.t+1e-9).map(m=>[m.t,m.hp]));
+  }
+  assert.ok(other>0);
+});

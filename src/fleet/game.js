@@ -1,5 +1,5 @@
 import {goesOn,cards,finders,amount,fill,shipStats,done,weak,refit,refits} from './cards.js';
-import {course,charge,hindsight,told as sayWhy,leaveAt} from './hindsight.js';
+import {course,charge,deserted,hindsight,told as sayWhy,leaveAt} from './hindsight.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
@@ -407,7 +407,7 @@ function openWhy(){
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
     <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
     ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from cards that help each other')}
-    <div class="risk">${risk()}</div><p class="point">${icon('heart')}<span><b>Breaking point</b> At half hull a ship breaks up, rallies or fights on, a third each. A damaged ship breaks up more often. A flagship never does.</span></p><div class="mendable"></div>${danger()}<div class="rivals">${rivals()}</div><div class="costs">${costs()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+    <div class="risk">${risk()}</div><p class="point">${icon('heart')}<span><b>Breaking point</b> Once, below half of its starting hull, a ship breaks up, gets that hull back or fights on. A third each. A damaged ship breaks up more often. Flagships and wings never do.</span></p><div class="mendable"></div>${danger()}<div class="rivals">${rivals()}</div><div class="costs">${costs()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
   // What the damage costs in this battle: the same fleet with every ship whole.
   const f=R.fleet(g),sound_=s=>s&&{...s,hurt:0},out=el.querySelector('.mendable');
@@ -799,7 +799,7 @@ function verdict(o){
   const [us,them]=o.broke??[[0,0],[0,0]],out=[];
   if(o.chance)out.push(`Your win chance was ${o.chance}%${o.chance<50?'':`, so ${100-o.chance} in 100 battles like this end${o.chance===99?'s':''} the game`}.`);
   const n=x=>x||'none';
-  if([...us,...them].some(Boolean))out.push(`At half hull ${n(us[0])} of your ships broke up and ${n(us[1])} rallied. Of theirs ${n(them[0])} broke up and ${n(them[1])} rallied.`);
+  if([...us,...them].some(Boolean))out.push(`Below half hull ${n(us[0])} of your ships broke up and ${n(us[1])} rallied. Of theirs ${n(them[0])} broke up and ${n(them[1])} rallied.`);
   return out.join(' ');
 }
 // The act, turn by turn: what each did to make the deck ready for its boss.
@@ -1974,10 +1974,10 @@ async function attack(tap,had){
   const e=R.enemy(g),mine=R.fleet(g);
   fought=asked();
   asWas=structuredClone(g);
-  let record=fight(mine,e,{log:true,seed:had?.seed??seed()});record.at={...M.target(g)};
+  let record=fight(mine,e,{log:true,seed:had?.seed??seed(),brittle:!had||!!had.rule});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
   if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true,seed:seed()});
-  record.from=had?.from;g.fight={...had,seed:record.seed};save();
+  record.from=had?.from;g.fight={...had,seed:record.seed,...(record.brittle?{rule:1}:{})};save();
   const j=$('#jump');j.querySelector('small').textContent=label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   music.heat(0);tune(e.boss?'boss':'battle');if(g.music)['win','lose'].forEach(music.ready);
@@ -2241,9 +2241,9 @@ function frame(t,w,eye){
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
       u.gone=true;ships();if(tag)tag.el.hidden=true;
-      if(!quiet&&u.row!=='flag'){const name=cards[u.kind].name.toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad');}
+      if(!quiet&&u.row!=='flag'){const name=cards[u.kind].name.toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up<small>It fell below half hull</small>`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad');}
     }
-    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${cards[u.kind].name.toLowerCase()} rallies`,u.side?'bad':'good');
+    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${cards[u.kind].name.toLowerCase()} rallies<small>Its crew brought the hull back</small>`,u.side?'bad':'good');
     // Only a blow worth looking at gets a number. The bars tell the rest.
     if(quiet||live.pops>3||u.wing)continue;
     const text=m.rallies?`+${m.mend}`:m.breaks?'breaks up':m.found?'found':m.broke&&u.rank>2?'shield down':m.dmg&&(m.crit||m.dmg>=Math.max(20,u.max*.07))?m.dmg:'';
@@ -2362,17 +2362,12 @@ $('#flee').onclick=e=>{
   if(live.out!==undefined){delete live.out;$('#news').replaceChildren();return escape();}
   live.out=stage3d.t-live.w.firstShot+charge;live.told=0;escape();stage3d.hold(false);
 };
-// The escorts are as good as gone, and theirs are not.
-function deserted(){
-  const [ours,theirs]=live.record.sides.map(l=>{const x=l.filter(u=>!u.wing&&u.row!=='flag');return x.length?x.reduce((n,u)=>n+(u.gone?0:u.at??1),0)/x.length:1;});
-  return ours<.15&&theirs>.3;
-}
 function charging(t){
   if(!live.free)return;const b=$('#flee');
   // One picture can pass both the jump and the shot that would have come after it.
   if(live.out<live.record.t&&t>=outAt())return flee();
   if(t>=live.w.finale){live.free=false;return escape();}
-  const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&(us<.6&&us<them||deserted()));
+  const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&(us<.6&&us<them||deserted(...live.record.sides.map(l=>l.filter(u=>!u.wing&&u.row!=='flag').map(u=>u.gone?0:u.at??1)))));
   if(live.out===undefined)return;
   const left=Math.ceil(outAt()-t);b.style.setProperty('--p',1-Math.max(0,outAt()-t)/charge);
   if(left>0){if(left!==live.told){live.told=left;say(`Jump in ${left} s<small>Costs ${live.price}</small>`);}return;}

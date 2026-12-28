@@ -40,12 +40,13 @@ if(isMainThread){
   const {random}=Math;
   workerData.forEach(({style,g},k)=>{
     Math.random=seeded(1+k);
-    R.mend(g);const m=M.realm(g),cells=M.cornered(m)?[M.boss(m)]:M.open(m).filter(i=>m.cells[i].guard&&(m.cells[i].kind!=='boss'||m.left<4)).slice(0,4);
+    R.mend(g);const m=M.realm(g),cells=M.pressed(m)?[]:M.cornered(m)?[M.boss(m)]:M.open(m).filter(i=>m.cells[i].guard&&(m.cells[i].kind!=='boss'||m.left<4)).slice(0,4);
     // The deck as it was, hand by hand, and one card of each for another.
     const ids=R.deck(g).map(c=>c.id),size=Math.min(R.handSize(g),ids.length),blank=()=>{const h={...g,cards:g.cards.filter(c=>!c.lent)};R.clearBoard(h);return h;};
     const put=hand=>{const h=blank();h.hand=[...hand];h.pile=[];h.rest=[];R.fill(h);return R.fleet({...h,...R.suggest(h,h.hand)});};
-    const deals=Array.from({length:hands},()=>{const l=ids.map(id=>[Math.random(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);return {hand:l.slice(0,size),other:l[size]};});
-    const fleets=deals.map(d=>put(d.hand)),swapped=deals.map(d=>d.other===undefined?null:put([d.other,...d.hand.slice(1)]));
+    // The pinned ship is in every hand.
+    const deals=Array.from({length:hands},()=>{const l=ids.map(id=>[id===g.pin?-1:Math.random(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);return {hand:l.slice(0,size),other:l[size]};});
+    const fleets=deals.map(d=>put(d.hand)),swapped=deals.map(d=>d.other===undefined?null:put([...d.hand.slice(0,-1),d.other]));
     for(const i of cells){
       const guard=M.guardOf(g,i),e=R.met(guard),x={who:e.name,battle:g.battle,style,act:m.i,kind:m.cells[i].kind,hands:fleets.map(f=>odds(f,e,runs)),card:[],place:[],slope:[],t:[],left:[]};
       swapped.forEach((f,j)=>{if(f&&j<6)x.card.push([x.hands[j],odds(f,e,runs)]);});

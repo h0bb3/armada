@@ -61,6 +61,7 @@ export function watch(record,u){
   const rallied=marks.find(m=>m.rallies)?.t;
   function care(t,hp,shield){
     if(t>=rallied&&t<rallied+4&&t<u.die)return {text:'The crew rallied',part:1};
+    if(!keeps&&rallied!==undefined&&t<u.die)return {text:'No repairs on board',idle:true};
     if(!keeps||t>=u.die)return null;
     if(u.shieldMax&&!shield){
       const up=marks.find(m=>m.up&&m.t>t);
