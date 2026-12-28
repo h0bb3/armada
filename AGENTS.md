@@ -3,6 +3,7 @@
 Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort och skickar den i slag. Tobias bad om det den 24 december 2026: det mest raka man kan göra på Armadas motor, mobilen först. Filmen Armada bor i `main` och The Wreckage Remembers i `wreckage`. Grenen har en egen kopia av motorn och får ändra den fritt. Merga aldrig `fleet` till `main`.
 
 - Bygg med `npm run build`. Det skriver bara `docs/fleet/`. Pages läser `/docs` på `main`, så ett nytt bygge publiceras genom att i en arbetskopia av `main` köra `git checkout origin/fleet -- docs/fleet`, committa och pusha. Rör inget annat där. Adress: https://h0bb3.github.io/armada/fleet/
+- Sidan räknas av GoatCounter sedan 2026-12-28 (t1442, Tobias: ”Vore ju bra att ha denna statistik som ett underlag”): en taggrad sist i `<head>` i `src/fleet/index.html`, samma räknare som Loggen (h0bb3.goatcounter.com). Inga kakor och ingen personspårning. Sökvägen är fast (`/armada/fleet/`) och versionen låst med `integrity`. `sw.js` rör den inte, och utan nät saknas den bara. `v1/` är fryst och räknas inte. Lägg inte till någon annan telemetri.
 - `npm test` kör bara spelets prov. Filmens prov följer med från `main` men hör inte till spelet.
 - Slagen är slumpade. Frön och reproducerbara slag är inget krav (Tobias 24 december 2026).
 - Texten i spelet är på engelska. Inga textväggar: en sak i taget, det som ska tryckas på lyser, och varje tryck syns direkt. Första slaget vinns alltid.
