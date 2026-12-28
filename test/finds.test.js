@@ -85,12 +85,13 @@ test('the new doctrines do what they say',()=>{
 });
 test('a prize or a stock that is broken loses what is wrong with it, never the game',()=>{
   const ok=R.fresh();ok.battle=ok.best=9;ok.records.fights=33;
-  for(const picks of [[[null,'rail']],[['nope','rail']],[[{kind:'x'},{kind:'cruiser',level:2,mods:[null,'rail']}]],[],null,'x',[null],[['vortex','shard']],[[{}]]])for(const doctrines of [undefined,['ranks'],['hunters']]){
+  for(const picks of [[[null,'rail']],[['nope','rail']],[[{kind:'x'},{kind:'cruiser',level:2,mods:[null,'rail']}]],[],null,'x',[null],[['vortex','shard']],[[{}]],[['rail',{kind:'cruiser',level:1}]],[[{kind:'cruiser',level:2,mods:['destroyer','hangar','busters','rail','rail','rail','rail']}]]])for(const doctrines of [undefined,['ranks'],['hunters']]){
     const g=structuredClone(ok);g.gifts={level:3,at:9,won:5,kind:'elite',picks,...(doctrines?{doctrines}:{})};const stock=Array.isArray(picks)&&Array.isArray(picks[0])?picks[0]:picks;M.realm(g).stop={cell:0,kind:'trade',stock};
     R.mend(g);assert.equal(g.records.fights,33);
+    for(const gifts of ['broken',7,[],true])assert.equal(R.mend({...structuredClone(ok),gifts}).gifts??null,null);
     if(g.gifts?.doctrines)R.adopt(g,g.gifts.doctrines[0]);
     if(g.gifts){R.suited(g);assert.ok(g.gifts.picks.length&&g.gifts.picks.every(l=>l.length&&l.every(o=>cards[o.kind??o])));}
-    assert.ok(g.map.stop.stock.every(o=>cards[o.kind??o]));
+    assert.ok(g.map.stop.stock.every(o=>cards[o.kind]&&(o.mods??[]).every(k=>cards[k].type==='module')));for(const l of g.gifts?.picks??[])assert.equal(new Set(l.map(o=>typeof o)).size,1);
   }
 });
 test('the lights are a choice among those that were won, and a broken save has none',()=>{

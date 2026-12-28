@@ -35,7 +35,9 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const key='armada-fleet-deck-1',before1='armada-fleet-1';
 let g=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit&&!R.open(m))R.settled(m);return m;}}catch{}
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit&&!R.open(m))R.settled(m);return m;}}
+  // What can not be read is put aside, not written over.
+  catch{try{localStorage.setItem(key+'-broken',localStorage.getItem(key));}catch{}}
   return R.fresh();
 }
 // The fleet is played in one window at a time. The others stand still until

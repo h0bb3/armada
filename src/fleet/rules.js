@@ -542,16 +542,23 @@ export function mend(g){
   const laws=l=>[...new Set(Array.isArray(l)?l:[])].filter(k=>typeof k==='string'&&Object.hasOwn(doctrines,k)&&(!doctrines[k].own||k===rule)&&(found(g.records,k)||g.doctrines?.includes(k))),{rule}=admirals[admiralOf(g)];
   g.doctrines=laws(rule?[rule,...(Array.isArray(g.doctrines)?g.doctrines:[])]:g.doctrines);
   for(const c of [g.flag,...g.cards])if(!(c.level>=1))c.level=1;
+  if(g.gifts&&typeof g.gifts!=='object')g.gifts=null;
   if(g.taught&&g.gifts?.kind==='elite')delete g.gifts.doctrines;
   if(g.gifts?.doctrines){const l=laws(g.gifts.doctrines).filter(k=>!holds(g,k)).slice(0,3);if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}
   // Nor is anything on offer that has not been found.
-  const real=k=>typeof k==='string'&&Object.hasOwn(cards,k)&&k!=='flagship'&&found(g.records,k);
-  const there=o=>typeof o==='string'?real(o)&&cards[o].type==='module':!!o&&real(o.kind)&&((o.level=o.level>=1?+o.level:1),o.mods!==undefined&&(o.mods=(Array.isArray(o.mods)?o.mods:[]).filter(real)),true);
+  const real=k=>typeof k==='string'&&Object.hasOwn(cards,k)&&k!=='flagship'&&found(g.records,k),loose=k=>real(k)&&cards[k].type==='module';
+  const card_=o=>{
+    if(!o||typeof o!=='object'||!real(o.kind))return false;
+    o.level=o.level>=1?+o.level:1;if(o.mods!==undefined)o.mods=(Array.isArray(o.mods)?o.mods:[]).filter(k=>loose(k)&&suits(k,o.kind)).slice(0,cards[o.kind].slots??0);
+    return true;
+  };
+  if(g.gifts&&(typeof g.gifts!=='object'||Array.isArray(g.gifts)))g.gifts=null;
   if(g.gifts){
-    g.gifts.picks=(Array.isArray(g.gifts.picks)?g.gifts.picks:[]).map(l=>(Array.isArray(l)?l:[]).filter(there)).filter(l=>l.length);
+    // A list is of ships or of modules, never both.
+    g.gifts.picks=(Array.isArray(g.gifts.picks)?g.gifts.picks:[]).map(l=>{l=Array.isArray(l)?l:[];const ships=l.filter(o=>card_(o)&&isShip(o));return ships.length?ships:l.filter(loose);}).filter(l=>l.length);
     if(!g.gifts.picks.length&&!g.gifts.doctrines)g.gifts=null;
   }
-  if(g.map?.stop?.stock!==undefined)g.map.stop.stock=(Array.isArray(g.map.stop.stock)?g.map.stop.stock:[]).filter(there);
+  if(g.map?.stop?.stock!==undefined)g.map.stop.stock=(Array.isArray(g.map.stop.stock)?g.map.stop.stock:[]).filter(card_);
   g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');
   for(const c of g.cards)if(isShip(c))c.modules=fits(c.modules,cards[c.kind].slots??0,c.kind);
   // Every ship is in one of the three, or down.
