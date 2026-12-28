@@ -2026,6 +2026,8 @@ function show(w,record,e){
     el.style.setProperty('--w',22+u.rank*8+'px');
   }
   live.flags=[...hud.querySelectorAll('.side')].map((el,i)=>({u:record.sides[i][0],el}));
+  // What came damaged is so from the start, also for the light on Retreat.
+  for(const u of record.units)u.at=u.hp0/u.max;
   for(const f of live.flags){bars(f.el,f.u,f.u.hp0,f.u.shieldMax);f.el.classList.remove('hurt');}
   for(const [u,t] of live.tags)bars(t.el,u,u.hp0,u.shieldMax);
   ships();
@@ -2223,7 +2225,7 @@ function say(html,cls='',both=false){
 // begin again.
 function rewind(){
   live.at=0;live.jumping=true;$('#news').replaceChildren();
-  for(const u of live.record.units){u.gone=false;u.popAt=-9;u.at=1;}
+  for(const u of live.record.units){u.gone=false;u.popAt=-9;u.at=u.hp0/u.max;}
   for(const f of live.flags)bars(f.el,f.u,f.u.hp0,f.u.shieldMax);
   for(const [u,tag] of live.tags){tag.el.hidden=false;bars(tag.el,u,u.hp0,u.shieldMax);}
   ships();

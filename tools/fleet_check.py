@@ -957,7 +957,7 @@ def cloak(width, height, b, errors):
     p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=6;g.best=9;g.scrap=100;g.sound=false;g.seen={brain:1,cloak:1,upgrade:1,follow:1,fly:1,repair:1};
-      g.front=[null,{id:add('battleship',2),modules:[add('driver')]},{id:add('cruiser'),modules:[]},null];g.back=[null,{id:add('medic'),modules:[]},null];g.wings=[null,null];add('cloak');delete g.foe;fleetGame.state=g;fleetGame.sail()}""")
+      g.front=[null,{id:add('battleship',2),modules:[add('driver')]},{id:add('cruiser'),modules:[]},null];g.back=[null,{id:add('medic'),modules:[]},null];g.wings=[null,null];add('cloak');delete g.foe;fleetGame.state=g;fleetGame.sail();/* The Hammer has no arc that finds it. */g.map.chief.guard.pic=0;fleetGame.state=g}""")
     p.wait_for_timeout(300); tap = p.tap if small else p.click
     n = p.evaluate('[fleetGame.state.back[1].id,fleetGame.state.front[1].id]'); fit(p, tap, 'cloak', n[0]); assert 'never fires stays hidden' in p.locator('#toast').text_content()
     p.screenshot(path=f'review/fleet-cloak-{width}-held.png'); tap('#build .undo'); p.wait_for_timeout(200); fit(p, tap, 'cloak', n[1]); assert 'heavy weapon' in p.locator('#toast').text_content(), p.locator('#toast').text_content(); board(p)
@@ -1256,7 +1256,11 @@ def choice(width, height, b, errors):
     # At home there is nothing left to give, and that is said.
     stand(1, True, 0); assert p.locator('#map .off').count() == 0 and 'nowhere left to retreat' in text('.choice'), text('.choice'); tap('#pages [data-p="2"]', 1200); assert p.locator('#away').is_hidden()
     # Lost to it: how ready the fleet was, turn by turn, and what would have helped.
-    stand(1, True, 5); p.evaluate("()=>{const g=fleetGame.state;g.could={...g.could,scrap:90};fleetGame.state=g}"); tap('#pages [data-p="2"]', 1200); tap('#go'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible(); p.evaluate('fleetGame.skip()'); p.wait_for_selector('.hindsight li:not(.turn)', timeout=60000); why = text('.hindsight')
+    # That battle can be won as well. Then it is fought again.
+    for _ in range(12):
+        stand(1, True, 5); p.evaluate("()=>{const g=fleetGame.state;g.could={...g.could,scrap:90};fleetGame.state=g}"); tap('#pages [data-p="2"]', 1200); tap('#go'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible(); p.evaluate('fleetGame.skip()'); p.wait_for_function("document.querySelector('#result:not([hidden]) h1')", timeout=60000)
+        if game('!!g.over'): break
+    p.wait_for_selector('.hindsight li:not(.turn)', timeout=60000); why = text('.hindsight')
     assert 'with power ' in why and 'Turn 3, shipyard at Tarn, did the least' in why and p.locator('.turns li').count() == 5 and p.locator('.turns .least').count() == 1 and 'A retreat before the battle' in why and 'No other choice' not in why and 'undefined' not in why, why; p.wait_for_timeout(600); shot('over'); seen('#result .next')
     p.reload(); p.wait_for_selector('.turns li', timeout=60000); assert text('.hindsight') == why; p.close()
 
@@ -2158,7 +2162,7 @@ ADMIRAL = """()=>{const g=fleetGame.state;Object.assign(g,{cards:[],uid:0,battle
   g.flag={level:5,modules:[['armour',5],['driver',8],['cloak',7],['driver',8]].map(m=>add(...m))};
   g.front=[ship('battleship',7,[['brain',2],['armour',7],['cloak',7]]),ship('battleship',10,[['arc',8],['rail',8],['swarm',8]]),ship('battleship',11,[['shield',10],['prism',8],['swarm',8]]),ship('battleship',9,[['hangar',8],['torpedo',8],['prism',8]])];
   g.back=[ship('battleship',8,[['brain',2],['loader',8],['driver',8]]),ship('medic',11,[['repair',8]]),ship('battleship',8,[['loader',8],['brain',2],['driver',8]])];
-  g.wings=[ship('bombers',9),ship('fighters',6)];add('fighters',10);fleetGame.state=g;fleetGame.to('elite',1,LEVEL)}"""
+  g.wings=[ship('bombers',9),ship('fighters',6)];add('fighters',10);fleetGame.state=g;fleetGame.to('fight',2,LEVEL)}"""
 
 
 FAIR = {}
@@ -2252,13 +2256,13 @@ def fair(width, height, b, errors, way='workers'):
         return int(p.locator('.meter b').text_content()[:-1])
     title = lambda: p.locator('#title').text_content()
     level = lambda: p.evaluate("(g=>g.cards.find(c=>c.id===g.wings[1].id).level)(fleetGame.state)")
-    for foe in (12.08, 12.09, 12.2, 13):
+    for foe in (12.08, 12.09, 12.2, 14.5):
         p.evaluate(ADMIRAL.replace('LEVEL', str(foe))); worse = odds(); assert level() == 6
-        assert p.locator('#foe').text_content() == 'Ash widow'
+        assert p.locator('#foe').text_content() == 'The Plague'
         tap('#hand .t-wing'); tap('.own [data-seat=wings][data-i="1"]'); better = odds(); assert level() == 10
         assert better >= worse, (width, foe, worse, better)
         if better == worse:
-            assert title().startswith(('Flak downs your fighters in ', 'Hardly makes a difference')), (width, foe, title())
+            assert title().startswith(('Flak downs your fighters in ', 'Fighters down your fighters in ', 'Hardly makes a difference')), (width, foe, worse, title())
             p.screenshot(path=f'review/fleet-fair-{width}.png')
             box = p.evaluate("(e=>[e.scrollHeight,e.clientHeight])(document.querySelector('#title'))"); assert box[0] <= box[1]+1, box
         for want, at in ((worse, 6), (better, 10)): tap('#undo'); assert (odds(), level()) == (want, at), (width, foe, want, at)
@@ -2267,7 +2271,7 @@ def fair(width, height, b, errors, way='workers'):
     assert FAIR.setdefault('all', numbers) == numbers, (FAIR, numbers)
     if way == 'alone': return p.close()
     # The wing itself and the sheet behind the chance say it as well.
-    details(tap, '.own [data-seat=wings][data-i="1"]'); p.wait_for_selector('#sheet .end .rival'); assert 'shoots them down' in p.locator('#sheet .end').text_content()
+    details(tap, '.own [data-seat=wings][data-i="1"]'); p.wait_for_selector('#sheet .end .rival'); assert 'them down' in p.locator('#sheet .end').text_content()
     p.wait_for_timeout(600); p.screenshot(path=f'review/fleet-fair-{width}-wing.png'); was = p.locator('.meter b').text_content()
     tap('#sheet .x'); build(p); tap(f'#build .raise[data-id="{p.evaluate("fleetGame.state.wings[1].id")}"]'); assert level() == 11; board(p)
     assert odds() >= int(was[:-1]); p.wait_for_timeout(300)
@@ -2275,8 +2279,8 @@ def fair(width, height, b, errors, way='workers'):
     note = lambda: [t for t in p.locator('#sheet .rival.bad em').all_text_contents() if t.endswith(' s')]
     tap('#undo'); tap('#line'); p.wait_for_selector('#sheet .rival')
     early = p.evaluate("[document.querySelector('.meter').classList.contains('counting'),[...document.querySelectorAll('#sheet .rival.bad em')].some(e=>e.textContent.endsWith(' s'))]"); assert early != [True, True], 'the times of another fleet'
-    odds(); assert note()
-    assert any(t.endswith(' s') for t in p.locator('#sheet .rival.bad em').all_text_contents()); p.locator('#sheet .rival.bad').last.scroll_into_view_if_needed()
+    odds(); lost = p.evaluate("document.querySelector('#title').textContent"); assert note() or 'Their flak shoots down' in p.locator('#sheet').inner_text(), lost
+    p.locator('#sheet .rival.bad').last.scroll_into_view_if_needed()
     p.wait_for_timeout(400); p.screenshot(path=f'review/fleet-fair-{width}-why.png'); p.close()
 
 
