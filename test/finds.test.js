@@ -66,13 +66,13 @@ test('a ring whose target is gone is seen to hit the one beside it',()=>{
   let late=0;
   for(let i=0;i<150;i++){
     const r=fight(fleet({flag:ship('flagship',['vortex'],2),front:[null,ship('cruiser',[],2),ship('cruiser',[],2)]}),enemyFleet(3,undefined,{kind:'fight',of:1}),{log:true,rng:dice(i)});
-    for(const m of r.marks)if(m.u.side&&m.kind==='vortex'){const e=r.events.find(e=>e.kind==='vortex'&&Math.abs(e.end-m.t)<.02&&!e.late);assert.ok(e,`${i} at ${m.t}`);late+=e.to===m.u&&e.dealt<60;}
+    for(const m of r.marks)if(m.u.side&&m.kind==='vortex'){if(m.miss)continue;const e=r.events.find(e=>e.kind==='vortex'&&Math.abs(e.end-m.t)<.02&&!e.late&&!(e.miss&&m.dead));assert.ok(e,`${i} at ${m.t}`);late+=e.to===m.u&&e.dealt<60;}
   }
   assert.ok(late);
 });
 test('the doctrines hold against black holes as well, and plating says that it does not',()=>{
   const bite=(laws,mods=[])=>{for(let i=0;i<60;i++){const r=fight(fleet({doctrines:laws,flag:ship('flagship',mods),front:[],hull:4}),{...enemyFleet(3,1),flag:ship('flagship',['gravity'],1),front:[],back:[],wings:[]},{log:true,rng:dice(i)}),e=r.events.find(e=>e.kind==='gravity'&&e.dealt),at=r.marks.filter(m=>m.u===e?.to&&m.t<e.end-1e-6).at(-1)?.hp??e?.to.max;if(e)return e.dealt/at;}};
-  assert.ok(Math.abs(bite(['hold'])/bite([])-.75)<.03);assert.ok(Math.abs(bite([],['plating'])/bite([])-1)<.03);assert.match(cards.plating.text,/Black holes ignore it/);
+  assert.ok(Math.abs(bite(['hold'])/bite([])-.75)<.03);assert.ok(Math.abs(bite([],['plating'])/bite([])-1)<.03);assert.match(cards.plating.text,/Black holes and boss attacks ignore it/);
 });
 test('the new doctrines do what they say',()=>{
   const g=R.fresh();g.battle=g.best=9;const hand=R.handSize(g),stars=R.command(g);R.adopt(g,'heavy');assert.equal(R.handSize(g),hand-1);assert.equal(R.command(g),stars+4);
@@ -82,6 +82,16 @@ test('the new doctrines do what they say',()=>{
   const wins=(l,level)=>{let n=0;for(let i=0;i<200;i++)n+=fight(fleet({doctrines:l}),enemyFleet(5,level),{rng:dice(i)}).winner===0;return n;};
   let low=.5,high=30;for(let i=0;i<9;i++){const m=Math.sqrt(low*high);if(wins([],m)>100)low=m;else high=m;}
   const at=Math.sqrt(low*high),base=wins([],at);assert.ok(base>40&&base<160,`${base}`);for(const k of ['hold','quarter'])assert.ok(wins([k],at)>base,`${k} ${wins([k],at)} ${base}`);
+});
+test('a prize or a stock that is broken loses what is wrong with it, never the game',()=>{
+  const ok=R.fresh();ok.battle=ok.best=9;ok.records.fights=33;
+  for(const picks of [[[null,'rail']],[['nope','rail']],[[{kind:'x'},{kind:'cruiser',level:2,mods:[null,'rail']}]],[],null,'x',[null],[['vortex','shard']],[[{}]]])for(const doctrines of [undefined,['ranks'],['hunters']]){
+    const g=structuredClone(ok);g.gifts={level:3,at:9,won:5,kind:'elite',picks,...(doctrines?{doctrines}:{})};const stock=Array.isArray(picks)&&Array.isArray(picks[0])?picks[0]:picks;M.realm(g).stop={cell:0,kind:'trade',stock};
+    R.mend(g);assert.equal(g.records.fights,33);
+    if(g.gifts?.doctrines)R.adopt(g,g.gifts.doctrines[0]);
+    if(g.gifts){R.suited(g);assert.ok(g.gifts.picks.length&&g.gifts.picks.every(l=>l.length&&l.every(o=>cards[o.kind??o])));}
+    assert.ok(g.map.stop.stock.every(o=>cards[o.kind??o]));
+  }
 });
 test('the lights are a choice among those that were won, and a broken save has none',()=>{
   const rec=all();assert.equal(lightOf(rec),plainLight);rec.light='gold';assert.equal(lightOf(rec),hues.at(-1).light);

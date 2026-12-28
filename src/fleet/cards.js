@@ -28,7 +28,7 @@ export const cards={
     text:'{n}% more hull.',
     gives:'More hull',tip:'Gives most on a big ship in the front.'},
   plating:{type:'module',name:'Plating',rarity:2,tag:'−{n} a hit',n:11,
-    text:'Every shot that hits the hull does {n} less damage, but at least a third. Black holes ignore it.',
+    text:'Every shot that hits the hull does {n} less damage, but at least a third. Black holes and boss attacks ignore it.',
     gives:'Off every hit',tip:'Shrugs off many small hits. One big blow hardly feels it.',fact:true},
   engines:{type:'module',on:'any',name:'Thrusters',rarity:1,tag:'{n}% dodge',n:25,max:60,
     text:'Dodges {n}% of shots, not arcs or drones. Flagship: {n}% off black holes.',

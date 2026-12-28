@@ -79,10 +79,10 @@ export function teach(g,kind,rng=Math.random){
 // k is null for none of them. It counts from now: for the elite that was just
 // beaten, for a hand that is already dealt and for the bosses to come.
 export function adopt(g,k){
-  const at=g.gifts;if(at){delete at.doctrines;if(at.kind==='elite')g.taught=true;}
+  const at=g.gifts;if(at){delete at.doctrines;if(at.kind==='elite')g.taught=true;if(!at.picks.length)g.gifts=null;}
   if(!k)return;
   (g.doctrines??=[]).push(k);
-  if(k==='hunters'){if(at?.kind==='elite')at.picks.splice(1,0,second(g,at));if(g.map)hunt(g.map);}
+  if(k==='hunters'){if(at?.kind==='elite'&&at.picks.length)at.picks.splice(1,0,second(g,at));if(g.map)hunt(g.map);}
   // The page may have been opened again before the choice, and drawn the next map.
   if(at?.kind==='boss'&&!g.map?.aim)delete g.map;
   if(k==='full'&&!g.spent)fill(g);
@@ -545,9 +545,13 @@ export function mend(g){
   if(g.taught&&g.gifts?.kind==='elite')delete g.gifts.doctrines;
   if(g.gifts?.doctrines){const l=laws(g.gifts.doctrines).filter(k=>!holds(g,k)).slice(0,3);if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}
   // Nor is anything on offer that has not been found.
-  const there=o=>typeof o==='string'?found(g.records,o):found(g.records,o?.kind)&&(o.mods&&(o.mods=o.mods.filter(k=>found(g.records,k))),true);
-  if(Array.isArray(g.gifts?.picks)){g.gifts.picks=g.gifts.picks.map(l=>l.filter(there)).filter(l=>l.length);if(!g.gifts.picks.length&&!g.gifts.doctrines)g.gifts=null;}
-  if(Array.isArray(g.map?.stop?.stock))g.map.stop.stock=g.map.stop.stock.filter(there);
+  const real=k=>typeof k==='string'&&Object.hasOwn(cards,k)&&k!=='flagship'&&found(g.records,k);
+  const there=o=>typeof o==='string'?real(o)&&cards[o].type==='module':!!o&&real(o.kind)&&((o.level=o.level>=1?+o.level:1),o.mods!==undefined&&(o.mods=(Array.isArray(o.mods)?o.mods:[]).filter(real)),true);
+  if(g.gifts){
+    g.gifts.picks=(Array.isArray(g.gifts.picks)?g.gifts.picks:[]).map(l=>(Array.isArray(l)?l:[]).filter(there)).filter(l=>l.length);
+    if(!g.gifts.picks.length&&!g.gifts.doctrines)g.gifts=null;
+  }
+  if(g.map?.stop?.stock!==undefined)g.map.stop.stock=(Array.isArray(g.map.stop.stock)?g.map.stop.stock:[]).filter(there);
   g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');
   for(const c of g.cards)if(isShip(c))c.modules=fits(c.modules,cards[c.kind].slots??0,c.kind);
   // Every ship is in one of the three, or down.

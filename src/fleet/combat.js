@@ -338,12 +338,13 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       else note(to,{miss:true});
       return;
     }
-    // The ring whose target is gone already is seen to hit the one beside it.
-    if(hit.ring?.late){hit.event=hit.ring;hit.event.late=false;hit.event.to=to;}
+    // The ring that finds nobody at its target is seen to hit the one beside it.
+    if(hit.ring?.late||hit.ring?.miss)hit.event=Object.assign(hit.ring,{to,late:false,miss:false});
     if(to.decoys>0){to.decoys--;hit.event.decoy=true;note(to,{miss:true,decoy:true});return;}
     // Late in the battle everything hits harder, so that it ends.
     // A black hole takes a share of what is left, so it never kills alone.
-    let dmg=(hit.bite?Math.min(to.hp,to.max*hit.bite):hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06))*to.guard;
+    let dmg=(hit.bite?to.max*hit.bite:hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06))*to.guard;
+    if(hit.bite)dmg=Math.min(to.hp,dmg);
     // Ion in the wiring: it fires slower for a while, and more with every hit.
     if(hit.by.slows&&(kind==='ion'||kind==='arc')){
       const left=to.arms.map(w=>w.next>t&&w.next<Infinity?loaded(to,t,w.next):0);
