@@ -2371,7 +2371,7 @@ function charging(t){
   // One picture can pass both the jump and the shot that would have come after it.
   if(live.out<live.record.t&&t>=outAt())return flee();
   if(t>=live.w.finale){live.free=false;return escape();}
-  const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&(us<.6&&us<them||deserted(...live.record.sides.map(l=>l.filter(u=>!u.wing&&u.row!=='flag').map(u=>u.gone?0:u.at??1)))));
+  const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&t>=live.w.firstShot&&(us<.6&&us<them||deserted(...live.record.sides.map(l=>l.filter(u=>!u.wing&&u.row!=='flag').map(u=>u.gone?0:u.at??1)))));
   if(live.out===undefined)return;
   const left=Math.ceil(outAt()-t);b.style.setProperty('--p',1-Math.max(0,outAt()-t)/charge);
   if(left>0){if(left!==live.told){live.told=left;say(`Jump in ${left} s<small>Costs ${live.price}</small>`);}return;}
