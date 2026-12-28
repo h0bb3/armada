@@ -2421,7 +2421,7 @@ def finds(width, height, b, errors):
     for law in ('hold', 'quarter'):
         p.evaluate("""law=>{const g=fleetGame.state,{R}=fleetGame;Object.assign(g,{battle:9,best:9,doctrines:[law],gifts:null});g.records.felled={hammer:1,eclipse:1,warden:1,leviathan:1,executioner:1,devourer:1};delete g.map;g.cards=[];let id=0;const c=(kind,level=6)=>{g.cards.push({id:++id,kind,level,modules:[]});return id;};
           const ship=(kind,...mods)=>{const n=c(kind);g.cards.at(-1).modules=mods.map(k=>c(k));return {id:n,modules:[...g.cards.find(x=>x.id===n).modules]};};
-          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};R.mend(g);fleetGame.state=g;fleetGame.to('elite',0,9);}""", law)
+          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};R.mend(g);fleetGame.state=g;fleetGame.to('elite',0,4);}""", law)
         p.wait_for_timeout(500); shot(f'{law}-board'); battle(p); p.wait_for_function('fleetGame.theatre.t>13', timeout=60000); shot(law)
         assert p.locator('#flee').is_visible() == (law == 'quarter'), law
         fired = p.evaluate("[...new Set(fleetGame.live.record.events.filter(e=>!e.u.side).map(e=>e.kind))]"); assert 'vortex' in fired and 'shard' in fired, fired

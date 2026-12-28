@@ -346,7 +346,7 @@ export function scrapped(g,c){
 // in front and the others behind them. The map counts its chances with it, and
 // it is what Auto does. Where the ships stand can always be done better.
 const strong=(g,c)=>{const mods=c.modules.map(id=>card(g,id));
-  return ({destroyer:1,cruiser:2.1,battleship:4.5,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0))*(1-.7*(c.hurt??0));};
+  return ({destroyer:1,cruiser:2.1,battleship:4.5,carrier:3.2,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0))*(1-.7*(c.hurt??0));};
 const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*(1-(c.hurt??0))*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'?amount('shield',m.level):0),0);
 export function suggest(g,ids=g.hand){
   const list=ids.map(id=>card(g,id)).filter(Boolean),most=command(g),wing=c=>cards[c.kind].type==='wing';
@@ -354,7 +354,7 @@ export function suggest(g,ids=g.hand){
   for(let m=1;m<1<<list.length;m++){
     const pick=list.filter((_,i)=>m>>i&1),ships=pick.filter(c=>!wing(c)).length;
     if(pick.length-ships>seats.wings||ships>seats.front+seats.back||pick.reduce((n,c)=>n+priceOf(g,c),0)>most)continue;
-    const v=pick.reduce((n,c)=>n+strong(g,c),0)*(ships&&pick.every(c=>c.kind==='medic'||wing(c))?.5:1);
+    const v=pick.reduce((n,c)=>n+strong(g,c),0)*(ships&&pick.every(c=>c.kind==='medic'||wing(c))?.5:1)+(pick.some(c=>c.kind==='carrier')?.45*(pick.length-ships):0);
     if(v>top){top=v;best=pick;}
   }
   const out={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
@@ -544,6 +544,10 @@ export function mend(g){
   for(const c of [g.flag,...g.cards])if(!(c.level>=1))c.level=1;
   if(g.taught&&g.gifts?.kind==='elite')delete g.gifts.doctrines;
   if(g.gifts?.doctrines){const l=laws(g.gifts.doctrines).filter(k=>!holds(g,k)).slice(0,3);if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}
+  // Nor is anything on offer that has not been found.
+  const there=o=>typeof o==='string'?found(g.records,o):found(g.records,o?.kind)&&(o.mods&&(o.mods=o.mods.filter(k=>found(g.records,k))),true);
+  if(Array.isArray(g.gifts?.picks)){g.gifts.picks=g.gifts.picks.map(l=>l.filter(there)).filter(l=>l.length);if(!g.gifts.picks.length&&!g.gifts.doctrines)g.gifts=null;}
+  if(Array.isArray(g.map?.stop?.stock))g.map.stop.stock=g.map.stop.stock.filter(there);
   g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');
   for(const c of g.cards)if(isShip(c))c.modules=fits(c.modules,cards[c.kind].slots??0,c.kind);
   // Every ship is in one of the three, or down.

@@ -40,7 +40,7 @@ export const plainLight='#86c6f4';
 export const lightOf=rec=>{const h=hues.find(h=>h.key===rec?.light);return h&&found(rec,h.key)?h.light:plainLight;};
 // Whatever a saved game says, only what is there can be in it.
 export function tidy(rec){
-  if(rec.felled&&(typeof rec.felled!=='object'||Array.isArray(rec.felled)))delete rec.felled;
+  if('felled' in rec&&(!rec.felled||typeof rec.felled!=='object'||Array.isArray(rec.felled)))delete rec.felled;
   if(rec.felled)rec.felled=Object.fromEntries(Object.entries(rec.felled).filter(([k,n])=>bosses.some(b=>b.key===k)&&Number.isInteger(n)&&n>0));
   if('light' in rec&&lightOf(rec)===plainLight)delete rec.light;
 }

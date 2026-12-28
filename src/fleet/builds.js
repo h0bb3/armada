@@ -2,6 +2,7 @@ import {combos,doctrines,names,combosOf,tier,goal,power} from './combos.js';
 import {cards} from './cards.js';
 import {icon} from './icons.js';
 import * as R from './rules.js';
+import {found,needOf} from './finds.js';
 
 // Synergies and doctrines on the screen. Only pictures here: combos.js says what
 // they do and rules.js counts the cards.
@@ -54,7 +55,7 @@ export function sheet(g){
   const deck=R.built(g),here=R.open(g)?null:R.fielded(g);
   const one=k=>{const c=combos[k],n=deck[k];return `<section class="${n>=c.at[0]?'on':''}" style="--c:${c.hue}"><h3>${icon(c.icon)}${c.name}<b>${n} in your deck${here?`, ${here[k]} on the board`:''}</b></h3>
     ${c.at.map((a,i)=>`<p class="${here&&tier(k,here[k])===i+1?'now':''}"><b>${a}</b><span>${c.say(c.gives[i])}</span></p>`).join('')}
-    <small>${c.of.map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}</i>`).join('')}</small></section>`;};
+    <small>${c.of.map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}${found(g.records,x)?'':` (${needOf(x)})`}</i>`).join('')}</small></section>`;};
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="combos-title"><div class="top"><h2 id="combos-title">Synergies</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0">${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}<p>Ships on the board and the modules they carry count together. What is on your flagship always counts.</p>
     <div class="sets">${[...names].sort((a,b)=>deck[b]/combos[b].at[0]-deck[a]/combos[a].at[0]).map(one).join('')}</div></div></div>`;

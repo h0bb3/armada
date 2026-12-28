@@ -120,9 +120,9 @@ export function matchups(mine,theirs){
     const [we,they]=good?['Your','their']:['Their','your'],wings=['bombers','fighters'].filter(k=>has(them,k)).join(' and ');
     const say=(pic,text,note,weight)=>out.push({good,pic,text:`${we} ${text}`,note,weight});
     if(has(us,'fighters')&&has(them,'bombers'))say('craft',`fighters hunt ${they} bombers`,'×2 damage',5);
-    if(has(us,'bombers'))say('bomber',`bombers fly past the front to ${they} flagship${has(them,'battleship')?' and battleships':''}`,'',4);
+    if(has(us,'bombers'))say('bomber',`bombers fly past the front to ${they} flagship${has(them,'battleship')||has(them,'carrier')?' and big ships':''}`,'',4);
     if(wings&&arm('flak'))say('flak',`flak shoots down ${they} ${wings}`,'',4);
-    else if(wings&&has(us,'battleship'))say('flak',`battleship shoots down ${they} ${wings}`,'',3);
+    else if(wings&&(has(us,'battleship')||has(us,'carrier')))say('flak',`${has(us,'battleship')?'battleship':'carrier'} shoots down ${they} ${wings}`,'',3);
     if(them.reduce((n,u)=>n+u.shield,0)>40){
       if(arm('ion'))say('ion',`ion cannon burns ${they} shields`,'×4 damage',4);
       else if(guns==='ion')say('ion',`guns burn ${they} shields`,'×4 damage',4);
@@ -135,7 +135,7 @@ export function matchups(mine,theirs){
       if(arm('swarm')&&found('swarm'))say('swarm',`drones find ${they} cloaked ship`,'reveals it',4);
     }
     const fooled=us.filter(u=>u.decoys).sort((x,y)=>y.decoys-x.decoys);
-    if(fooled.length&&(arms(them,'flak')||has(them,'battleship')||has(them,'fighters')))say('decoys',`decoys fool the first shots at ${good?'your':'their'} ${fooled[0].kind}`,`${fooled[0].decoys} shots`,3);
+    if(fooled.length&&(arms(them,'flak')||has(them,'battleship')||has(them,'carrier')||has(them,'fighters')))say('decoys',`decoys fool the first shots at ${good?'your':'their'} ${fooled[0].kind}`,`${fooled[0].decoys} shots`,3);
     // us[0] is the flagship, the only one a black hole goes for.
     if(us[0].dodge&&arms(them,'gravity'))say('engines',`thrusters pull ${good?'your':'their'} flagship clear of ${they} black hole`,`takes ${Math.round(us[0].dodge*100)}% less`,4);
     // A repair ship without a weapon hides well but strikes nobody.
@@ -272,7 +272,7 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       return w.every*2/u.quick;
     }
     function launch(kind,to,dmg){
-      w.shots++;
+      w.shots++;let drawn;
       const d=far(u,to),base={u,to,kind,t,arm:w};
       const one=(at,dmg,extra)=>{
         const sure=kind==='gravity'||kind==='arc'||kind==='swarm';
@@ -296,9 +296,9 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       // It is slow and seen from afar. Thrusters never get a ship all the way out
       // of it, but as much less is swallowed as they dodge of other shots.
       }else if(kind==='gravity'){const share=dmg/100*(1-to.dodge)*(1-(to.anchor??0));one(t+3,to.hp*share,{share});}
-      else one(t+flight[kind](d),dmg);
+      else drawn=one(t+flight[kind](d),dmg);
       // The ring is wide: whoever stands beside the target is in it as well.
-      if(kind==='vortex')for(const v of sides[1-side])if(alive(v)&&near(v,to))one(t+flight.vortex(d),dmg/2,{to:v,e:{quiet:true}});
+      if(kind==='vortex')for(const v of sides[1-side])if(alive(v)&&!v.wing&&near(v,to))one(t+flight.vortex(d),dmg/2,{to:v,ring:drawn,e:{quiet:true}});
     }
   }
   // How fast a ship loads just now: slower while there is ion in its wiring, and
@@ -338,10 +338,12 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       else note(to,{miss:true});
       return;
     }
+    // The ring whose target is gone already is seen to hit the one beside it.
+    if(hit.ring?.late){hit.event=hit.ring;hit.event.late=false;hit.event.to=to;}
     if(to.decoys>0){to.decoys--;hit.event.decoy=true;note(to,{miss:true,decoy:true});return;}
     // Late in the battle everything hits harder, so that it ends.
     // A black hole takes a share of what is left, so it never kills alone.
-    let dmg=hit.bite?Math.min(to.hp,to.max*hit.bite):hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06)*to.guard;
+    let dmg=(hit.bite?Math.min(to.hp,to.max*hit.bite):hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06))*to.guard;
     // Ion in the wiring: it fires slower for a while, and more with every hit.
     if(hit.by.slows&&(kind==='ion'||kind==='arc')){
       const left=to.arms.map(w=>w.next>t&&w.next<Infinity?loaded(to,t,w.next):0);
@@ -349,7 +351,7 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
       to.arms.forEach((w,i)=>{if(left[i])w.next=loadedAt(to,t,left[i]);});
     }
     if(kind==='shard')dmg*=2-to.hp/to.max;
-    if(has(laws[hit.by.side],'quarter')&&!hit.share&&!hit.bite)dmg*=to.hp<to.max/2?1.35:.9;
+    if(has(laws[hit.by.side],'quarter')&&!hit.bite)dmg*=to.hp<to.max/2?1.35:.9;
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'&&!hit.bite){
       const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k),all=cap(to);
@@ -369,7 +371,7 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
     to.hp-=dmg;e.dealt=dmg;
     // What a mirror hull throws back. It never kills whoever fired.
     if(to.side&&!to.wing&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
-      const n=Math.min(hit.by.hp-1,dmg*deeds.find(d=>d.key==='mirror').back);
+      const n=Math.min(hit.by.hp-1,dmg*deeds.find(d=>d.key==='mirror').back*hit.by.guard);
       if(n>=1){hit.by.hp-=n;score[1].mirror=(score[1].mirror??0)+n;note(hit.by,{dmg:Math.round(n),deed:'mirror',kind:'prism'});}
     }
     if(to.wing){

@@ -22,7 +22,7 @@ export const admirals={
     deck:['cruiser+cloak','destroyer','destroyer+engines','destroyer','cruiser','destroyer','destroyer+engines','cruiser','destroyer','fighters']}
 };
 // What each level adds. A level has its own danger and all of those before it.
-export const hard={elite:1.08,wear:.03,dear:1.4,hull:.92,boss:1.08};
+export const hard={elite:1.08,wear:.05,dear:1.4,hull:.92,boss:1.08};
 export const dangers=[
   {key:'elites',name:'Hardened elites',icon:'elite',text:`Elites are ${Math.round(100*hard.elite-100)}% stronger`},
   {key:'wear',name:'Hard wear',icon:'heart',text:`Every battle costs your ships ${Math.round(100*hard.wear)}% more hull, and ships at rest mend half as much`},
@@ -30,7 +30,7 @@ export const dangers=[
   {key:'few',name:'Slim pickings',icon:'loadouts',text:'One ship and one module less to choose from'},
   {key:'holes',name:'Black holes',icon:'gravity',text:'Every elite and boss carries a black hole'},
   {key:'raids',name:'Bold raiders',icon:'fly',text:'Raids begin in the first act and come more often'},
-  {key:'poor',name:'Poor systems',icon:'home',text:'Your systems pay half'},
+  {key:'poor',name:'Poor systems',icon:'home',text:'Your systems pay half, but at least 1 each'},
   {key:'scars',name:'Old hull',icon:'armour',text:`Your flagship has ${Math.round(100-100*hard.hull)}% less hull`},
   {key:'clock',name:'Short notice',icon:'event',text:'One turn less in each of the three acts'},
   {key:'crown',name:'Crowned bosses',icon:'boss',text:`Bosses are ${Math.round(100*hard.boss-100)}% stronger`}

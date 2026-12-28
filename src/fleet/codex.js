@@ -1,8 +1,8 @@
-import {cards,shipStats} from './cards.js';
-import {hullAt,sizeAt} from './career.js';
+import {cards,shipStats,fill} from './cards.js';
+import {sizeAt} from './career.js';
 import {muster} from './combat.js';
 import {icon,star} from './icons.js';
-import {flagSlots,me,rank,costIn} from './rules.js';
+import {flagSlots,me,rank,costIn,grown} from './rules.js';
 import {gunsBy} from './combos.js';
 import {kinds} from './workshop.js';
 import {doctrines} from './combos.js';
@@ -50,7 +50,7 @@ export function catalogue(levels,picture,rec={}){
 // fitted. A wing still needs a flagship to launch from in the 3D scene.
 export function specimen(g,kind,level){
   const c=cards[kind],s={kind,level},r=rank(g);
-  const fleet={...me,hull:hullAt(r),big:sizeAt(r),doctrines:g.doctrines,flag:{kind:'flagship',level:g.flag.level},
+  const fleet={...me,hull:grown(g).hull,big:sizeAt(r),doctrines:g.doctrines,flag:{kind:'flagship',level:g.flag.level},
     front:c.type==='ship'&&kind!=='flagship'?[s]:[],back:[],wings:c.type==='wing'?[s]:[]};
   const units=muster(fleet,0),u=units.find(v=>v.kind===kind);
   const slots=kind==='flagship'?flagSlots(g):c.slots??0;
@@ -71,7 +71,7 @@ const tactics={
 export function facts({u,slots,cost,guns},counters){
   const c=cards[u.kind],s=shipStats(u.kind,u.level);
   const stat=(pic,label,n)=>`<div><dt>${pic}${label}</dt><dd>${n}</dd></div>`;
-  return `<p class="role">${c.text}</p>
+  return `<p class="role">${fill(c.text,u.kind,u.level)}</p>
     <dl class="specs">
       ${stat(icon('heart'),u.wing?`Hull · ${c.craft} craft`:'Hull',u.max)}
       ${stat(icon('hit'),'Damage/s',Math.round(s.dmg/c.every*guns))}

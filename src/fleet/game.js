@@ -290,7 +290,7 @@ function aim(kind){
   if(!kind)return;
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
-    const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'?u.wing&&'shoots it':
+    const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'||kind==='carrier'?u.wing&&'shoots it':
       kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&(u.dodge?`${Math.round(u.dodge*100)}% less`:'target'):kind==='engines'?u.arms.some(w=>w.kind==='gravity')&&'black hole':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
@@ -305,7 +305,7 @@ function versus(kind){
 function warning(){
   if(g.battle<2)return '';
   const e=muster(R.enemy(g),1),mine=muster(R.fleet(g),0),arms=kind=>mine.some(u=>u.arms.some(w=>w.kind===kind&&!w.light));
-  const flak=arms('flak')||mine.some(u=>u.kind==='battleship'),fighters=mine.some(u=>u.kind==='fighters');
+  const flak=arms('flak')||mine.some(u=>u.rank===3),fighters=mine.some(u=>u.kind==='fighters');
   if(e.some(u=>u.kind==='bombers')&&!flak&&!fighters)return 'They have bombers. Bring fighters or flak';
   if(e.reduce((n,u)=>n+u.shield,0)>250&&!arms('ion')&&!arms('missile'))return 'Shields. Bring ion or torpedoes';
   return '';
@@ -1595,7 +1595,7 @@ function openShip(row,i,back){
   if(next){next.dps=Math.round((def.every?next.dmg/def.every:0)*gunsBy(g.doctrines,kind)*weak(hurt));if(next.mend)next.mend=Math.round(next.mend*weak(hurt));}
   const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
   const move=row==='hand'?'<button class="move">Place</button>':card||row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`;
-  details({side:0,row,i},u,`<p>${def.text}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
+  details({side:0,row,i},u,`<p>${fill(def.text,u.kind,u.level??1)}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hurt?`${Math.round((card?hullOf(kind,level,mods,hull):u.max)*(1-hurt))}<small> of ${card?hullOf(kind,level,mods,hull):u.max}</small>`:card?hullOf(kind,level,mods,hull):u.max}</b>${next?`<i>→ ${Math.round(hullOf(kind,level+1,mods,hull)*(1-hurt))}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
     ${edit||move?`<div class="acts">${edit?upButton(kind,level):''}${move}</div>`:''}
@@ -2756,7 +2756,7 @@ addEventListener('resize',()=>{
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 claim();
-welcome();
+paint();welcome();
 // Whoever played the first version hears once what became of it.
 if(!g.battle&&!g.seen.old&&(()=>{try{return !!localStorage.getItem(before1);}catch{}})()){
   const el=$('#sheet');

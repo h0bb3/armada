@@ -56,6 +56,24 @@ test('the new cards do what they say',()=>{
   const wing=muster(fleet({front:[ship('carrier')],wings:[ship('fighters')]}),0).find(u=>u.wing);assert.ok(wing.in.some(l=>l.kind==='hangar'));
   assert.ok(sum(fleet({flag:ship('flagship',['shard'])}))>=0);
 });
+test('Auto plays a carrier, and with wings beside it',()=>{
+  const g=R.fresh();g.battle=g.best=12;g.xp=1200;g.records.felled={leviathan:1};g.cards=[];g.hand=[];
+  for(const k of ['carrier','cruiser','destroyer','fighters','bombers'])g.hand.push(R.give(g,k,3).id);
+  R.auto(g);assert.ok(R.all(g).some(s=>R.card(g,s.id).kind==='carrier'));assert.ok(g.wings.filter(Boolean).length===2);
+});
+test('a ring whose target is gone is seen to hit the one beside it',()=>{
+  // Every ship that loses hull to a ring has one that is drawn landing at that moment.
+  let late=0;
+  for(let i=0;i<150;i++){
+    const r=fight(fleet({flag:ship('flagship',['vortex'],2),front:[null,ship('cruiser',[],2),ship('cruiser',[],2)]}),enemyFleet(3,undefined,{kind:'fight',of:1}),{log:true,rng:dice(i)});
+    for(const m of r.marks)if(m.u.side&&m.kind==='vortex'){const e=r.events.find(e=>e.kind==='vortex'&&Math.abs(e.end-m.t)<.02&&!e.late);assert.ok(e,`${i} at ${m.t}`);late+=e.to===m.u&&e.dealt<60;}
+  }
+  assert.ok(late);
+});
+test('the doctrines hold against black holes as well, and plating says that it does not',()=>{
+  const bite=(laws,mods=[])=>{for(let i=0;i<60;i++){const r=fight(fleet({doctrines:laws,flag:ship('flagship',mods),front:[],hull:4}),{...enemyFleet(3,1),flag:ship('flagship',['gravity'],1),front:[],back:[],wings:[]},{log:true,rng:dice(i)}),e=r.events.find(e=>e.kind==='gravity'&&e.dealt),at=r.marks.filter(m=>m.u===e?.to&&m.t<e.end-1e-6).at(-1)?.hp??e?.to.max;if(e)return e.dealt/at;}};
+  assert.ok(Math.abs(bite(['hold'])/bite([])-.75)<.03);assert.ok(Math.abs(bite([],['plating'])/bite([])-1)<.03);assert.match(cards.plating.text,/Black holes ignore it/);
+});
 test('the new doctrines do what they say',()=>{
   const g=R.fresh();g.battle=g.best=9;const hand=R.handSize(g),stars=R.command(g);R.adopt(g,'heavy');assert.equal(R.handSize(g),hand-1);assert.equal(R.command(g),stars+4);
   g.flag.hurt=.5;const price=R.repairPrice(g,g.flag),pay=R.earns(g,9,true,'fight');R.adopt(g,'raider');assert.ok(Math.abs(R.repairPrice(g,g.flag)-1.5*price)<=1);assert.ok(Math.abs(R.earns(g,9,true,'fight')-1.5*pay)<=1);
@@ -68,5 +86,5 @@ test('the new doctrines do what they say',()=>{
 test('the lights are a choice among those that were won, and a broken save has none',()=>{
   const rec=all();assert.equal(lightOf(rec),plainLight);rec.light='gold';assert.equal(lightOf(rec),hues.at(-1).light);
   const g=R.fresh();for(const light of ['gold','x',7,null,{}]){g.records.light=light;R.mend(g);assert.ok(!('light' in g.records));}
-  for(const felled of ['x',[1],{hammer:-1,nobody:4},{hammer:'2'},null]){g.records.felled=felled;R.mend(g);assert.equal(tally(g.records)[0],0);assert.equal(R.rewards(g,6,{kind:'boss',won:4}).picks.length,2);}
+  for(const felled of ['x',false,0,'',[1],{hammer:-1,nobody:4},{hammer:'2'},null]){g.records.felled=felled;R.mend(g);assert.equal(tally(g.records)[0],0);assert.equal(R.rewards(g,6,{kind:'boss',won:4}).picks.length,2);}
 });
