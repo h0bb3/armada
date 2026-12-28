@@ -561,7 +561,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .hex.yard>.i{color:#a5f0c0}.hex.trade>.i{color:#ffe0a0}.hex.event>.i{color:#dcc2ff}
 .hex.open .tile{background:#dbe6fb}.hex.open.held .tile{background:#ff8a78}.hex.open .tile::after{inset:3px}.hex.far{filter:brightness(.6) saturate(.8)}.hex.far.boss{filter:none}
 .hex.ours .tile{background:#6fb0ff}.hex.ours .tile::after{background:radial-gradient(#1f4f97,#102c5c)}.hex.ours>.i{width:22px;height:22px}
-.hex.boss .vessel{height:66%;margin-top:-6%}.hex.boss .chance{margin-top:-10%}.hex.boss .tile::after{background:radial-gradient(#5a1a1c,#250c16)}
+.hex.boss .chance{margin-top:calc(var(--w)*.6)}.hex.lair{opacity:.75}.hex.lair>.i{color:#8d6a72}.hex.boss .tile::after{background:radial-gradient(#5a1a1c,#250c16)}
 .hex.open .chance{transform:translateY(-1px)}.hex.on .tile{background:#fff}.hex.on .tile::after{inset:5px}.hex.raided .tile{background:#ff5a4a;animation:alarm .8s infinite alternate}@keyframes alarm{to{background:#ffd0c8}}.hex.raided .tile::after{inset:4px}
 .hex.won .tile{animation:hexwon 1.3s}@keyframes hexwon{0%,50%{background:#6fe3a4;transform:scale(1.15)}}.hex.fell .tile{animation:hexfell 1.6s}@keyframes hexfell{0%,55%{background:#ff3b2a}}
 .arrow{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:calc(var(--w)*.44);margin:calc(var(--w)*-.161) 0 0 calc(var(--w)*-.22);z-index:3;pointer-events:none;rotate:var(--turn);animation:strike .8s infinite alternate ease-in-out}.arrow svg{display:block;width:100%;fill:#ff4a38;stroke:#fff;stroke-width:2.500;stroke-linejoin:round;filter:drop-shadow(0 2px 5px #000)}@keyframes strike{from{translate:calc(cos(var(--turn))*-5px) calc(sin(var(--turn))*-5px)}to{translate:calc(cos(var(--turn))*5px) calc(sin(var(--turn))*5px)}}
@@ -871,11 +871,16 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-height:760px){#map.look .choice{min-height:176px}#map.look .basis,#map.look .choice .plus~.plus{display:none}.crowd .vessel{height:24px}}
 @media(orientation:landscape) and (max-height:500px){#map.look .choice{min-height:0}.crowd{margin-top:4px}.crowd .vessel{height:20px}.crowd span{padding:1px}#map.look .both{margin-top:5px}#fleet #map.look .both .next{height:46px;min-height:0}#map.look .choice:has(.crowd)>p:not(.plus,.minus){display:none}#map.look .weakto b{font-size:12px}#map.look .threat{margin-top:3px;padding-block:3px}}
 @media(orientation:landscape) and (max-height:350px){.crowd{display:none}}
+/* The boss on its way over the map: the ship, the way it takes and where it would catch you. */
+.token.chief{top:calc(var(--h)*(var(--y) + .36));width:calc(var(--w)*.58);height:calc(var(--w)*.58);z-index:2;transition-duration:.9s;filter:drop-shadow(0 0 5px #ff4a38) drop-shadow(0 2px 4px #000)}
+.trace i{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:9px;height:9px;margin:-4.500px 0 0 -4.500px;border-radius:50%;background:#ff8a78;border:1.500px solid #2a0c12;z-index:2;pointer-events:none}
+.trace .step{width:calc(var(--w)*.34);height:calc(var(--w)*.3);margin:calc(var(--w)*-.15) 0 0 calc(var(--w)*-.17);border:0;border-radius:0;background:#ff4a38;clip-path:polygon(0 0,100% 50%,0 100%,28% 50%);rotate:var(--turn);animation:strike .8s infinite alternate ease-in-out}
+.hex.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2a8c),#1f0d1a}.hex.ours.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2aa0),#163a75}.hex>s{position:absolute;top:9%;text-decoration:none;color:#ff8a78}.hex>s .i{display:block;width:14px;height:14px}
 </style>
 <script data-goatcounter="https://h0bb3.goatcounter.com/count" data-goatcounter-settings='{"path": "/armada/fleet/"}' async src="https://gc.zgo.at/count.v5.js" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=5e03e3e364"></script>
+<script type="module" src="./fleet.js?v=0c86809de6"></script>
 </body>
 </html>
