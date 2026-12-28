@@ -14,7 +14,7 @@ export function watch(record,u){
   const marks=record.marks.filter(m=>m.u===u),welds=record.welds.filter(e=>e.from===u||e.to===u),links=record.units.flatMap(v=>v.in);
   // One entry for each time a weapon goes off, however many it hits.
   const shots=new Map(u.arms.map(w=>[w,[]]));
-  for(const e of record.events)if(e.u===u&&!e.late){const list=shots.get(e.arm);if(!(e.t-list.at(-1)?.t<.9))list.push(e);}
+  for(const e of record.events)if(e.u===u&&!e.late&&shots.has(e.arm)){const list=shots.get(e.arm);if(!(e.t-list.at(-1)?.t<.9))list.push(e);}
   const heavy=u.arms.filter(slow),light=u.arms.filter(w=>!slow(w)&&!w.light).sort((a,b)=>!!b.module-!!a.module);
   const last=(list,t)=>list.findLast(e=>e.t<=t),next=(list,t)=>list.find(e=>e.t>t);
   const on=(e,t)=>e.t<=t&&t<Math.min(e.until,e.from.die,e.to.die);

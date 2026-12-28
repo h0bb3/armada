@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
-import {admirals,dangers,levels,hard,openTo,free,bossFell,beatenAt,faces} from '../src/fleet/admirals.js';
+import {admirals,dangers,levels,hard,openTo,free,bossFell,wonAt,faces} from '../src/fleet/admirals.js';
 import {doctrines,silence,hullBy,gunsBy} from '../src/fleet/combos.js';
 import {cards,enemyFleet} from '../src/fleet/cards.js';
 import {fight} from '../src/fleet/combat.js';
@@ -20,7 +20,7 @@ test('each admiral begins with a deck of their own and one rule',()=>{
     // Nothing is loose, and everything sits where it does something.
     for(const c of [...R.deck(g),g.flag])for(const id of c.modules??[])assert.ok(R.card(g,id),k);
     R.auto(g);assert.ok(R.used(g)<=R.command(g)&&R.all(g).length>1,`${k} can fight at once`);
-    g.records.beat={home:1};const copy=JSON.parse(JSON.stringify(g));R.mend(copy);assert.deepEqual(copy.doctrines,g.doctrines);assert.equal(copy.admiral,k==='home'?undefined:k);
+    g.records.beat={home:1};g.records.won={home:1};const copy=JSON.parse(JSON.stringify(g));R.mend(copy);assert.deepEqual(copy.doctrines,g.doctrines);assert.equal(copy.admiral,k==='home'?undefined:k);
   }
   assert.ok(who.filter(k=>k!=='home').length>=3);
   assert.equal(new Set(who.map(k=>admirals[k].name)).size,who.length);
@@ -52,26 +52,30 @@ test('what the three rules do',()=>{
   }
 });
 
-test('a boss opens the next danger, and admirals with it',()=>{
+test('a boss brings an admiral, and only a war that is won opens the next danger',()=>{
   const g=R.fresh();assert.equal(openTo(g.records),0);assert.ok(free(g.records,'deck')&&!free(g.records,'iron')&&!free(g.records,'shadow'));
-  assert.deepEqual(bossFell(g),{level:1,admirals:['iron']});assert.equal(openTo(g.records),1);
+  assert.deepEqual(bossFell(g),{level:null,admirals:['iron']});assert.equal(openTo(g.records),0);
   assert.deepEqual(bossFell(g),{level:null,admirals:[]},'the same one again opens nothing');
+  assert.deepEqual(bossFell(g,true),{level:1,admirals:['shadow']});assert.equal(openTo(g.records),1);
   const n=R.anew(g,{admiral:'iron',danger:1});assert.equal(n.admiral,'iron');assert.equal(n.danger,1);
-  assert.deepEqual(bossFell(n),{level:2,admirals:['shadow']});assert.equal(beatenAt(n.records,'iron'),1);assert.equal(beatenAt(n.records,'home'),0);
+  assert.deepEqual(bossFell(n),{level:null,admirals:[]});assert.deepEqual(bossFell(n,true),{level:2,admirals:[]});assert.equal(wonAt(n.records,'iron'),1);assert.equal(wonAt(n.records,'home'),0);
   // The next game is as the last one, and what was won stays.
   const m=R.anew(n);assert.equal(m.admiral,'iron');assert.equal(m.danger,1);assert.equal(openTo(m.records),2);
-  m.records.beat.home=levels-1;const top=R.anew(m,{admiral:'home',danger:levels});assert.equal(bossFell(top).level,null);assert.equal(openTo(top.records),levels);
+  m.records.won.home=levels-1;const top=R.anew(m,{admiral:'home',danger:levels});assert.equal(bossFell(top,true).level,null);assert.equal(openTo(top.records),levels);
 });
 
 test('an old save has what it has won, and a broken one is mended',()=>{
-  const g=R.fresh();delete g.records.beat;g.records.far=9;R.mend(g);assert.equal(openTo(g.records),1);
+  const g=R.fresh();delete g.route;delete g.records.beat;g.records.far=9;R.mend(g);assert.equal(openTo(g.records),1);assert.equal(g.records.far,undefined);
+  // Whoever had come further keeps that too, once and for all.
+  const far=R.fresh();delete far.route;far.records.beat={iron:3};R.mend(far);R.mend(far);assert.equal(openTo(far.records),4);assert.ok(free(far.records,'shadow')&&free(far.records,'iron'));
+  for(const bad of [0,-1,9,1.5,'2',null]){far.records.open=bad;R.mend(far);assert.equal(openTo(far.records),0,String(bad));}
   const n=R.fresh();R.mend(n);assert.equal(openTo(n.records),0);
   for(const bad of ['oops',[],7,null]){n.records=bad;R.mend(n);assert.deepEqual(n.records,{},'a broken record');n.records={beat:{}};}
   // Nothing that is locked can be had by a broken save, and none of them stops the game.
   for(const bad of ['nobody','iron',{toString:0},7,null]){n.admiral=bad;n.danger=0;R.mend(n);assert.equal(n.admiral,undefined);assert.deepEqual(n.doctrines,[]);}
   for(const bad of [99,-1,1.5,'x',{toString:0},null,NaN]){n.danger=bad;R.mend(n);assert.equal(n.danger,undefined);}
-  n.records.beat={home:1};Object.assign(n,{admiral:'shadow',danger:99});R.mend(n);assert.equal(n.admiral,'shadow');assert.equal(n.danger,2);assert.deepEqual(n.doctrines,['shadow']);n.admiral='iron';R.mend(n);assert.deepEqual(n.doctrines,['iron']);
-  for(const beat of ['x',null,[],{home:'9',nobody:4},{home:NaN},{home:77},{home:-1}]){n.records.beat=beat;R.mend(n);assert.equal(openTo(n.records),0,JSON.stringify(beat));}
+  n.records={beat:{home:1},won:{home:1}};Object.assign(n,{admiral:'shadow',danger:99});R.mend(n);assert.equal(n.admiral,'shadow');assert.equal(n.danger,2);assert.deepEqual(n.doctrines,['shadow']);n.admiral='iron';R.mend(n);assert.deepEqual(n.doctrines,['iron']);
+  for(const beat of ['x',null,[],{home:'9',nobody:4},{home:NaN},{home:77},{home:-1}]){n.records={beat,won:beat};R.mend(n);assert.equal(openTo(n.records),0,JSON.stringify(beat));}
 });
 
 test('each danger does what it says, and holds on all levels above',()=>{

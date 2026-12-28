@@ -149,7 +149,7 @@ function gain(g,c){
 }
 // What came of a battle. Gives what to say about it: [good, text].
 export function fought(g,won){
-  const m=g.map,{to,raid}=m.aim,c=m.cells[to],out=[];g.tries=won?0:g.tries+1;m.aim=null;
+  const m=g.map,{to,raid,last:came}=m.aim,c=m.cells[to],out=[];g.tries=won?0:g.tries+1;m.aim=null;
   for(const x of m.cells)if(x.wait)x.wait--;
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);
@@ -165,9 +165,10 @@ export function fought(g,won){
   }
   const f=c.guard;delete c.guard;m.at=to;m.won=[to];
   if(c.kind==='boss'){
+    const spare=came||m.i===last?0:early(m);if(spare){g.scrap+=spare;out.push([true,`+${spare} scrap for the turns you did not need`]);}
     g.maps=(g.maps??0)+1;
     // Behind the last one there is nothing more to take.
-    if(m.i===last){g.won=true;return out;}
+    if(m.i===last){g.won=true;delete g.map;return out;}
     g.battle=(m.i+1)*legs;g.best=Math.max(g.best,g.battle);delete g.map;return out;
   }
   gain(g,c);
@@ -193,5 +194,7 @@ export function enemyTurn(g){
 }
 // The boss has come. There is nowhere else to go.
 export const cornered=m=>!!m?.aim?.last;
+// Somebody attacks, and the battle can not be left for the map.
+export const pressed=m=>!!(m?.aim?.raid||m?.aim?.last);
 // Whoever goes to the boss before its time is paid for every turn that was left.
 export const early=m=>Math.max(0,m.left-1)*pay({kind:'fight',n:m.i*legs+legs-1})*2;

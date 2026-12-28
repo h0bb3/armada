@@ -1,0 +1,23 @@
+import {bosses,deeds,tell,phaseText} from './bosses.js';
+import {sector,picAt,last} from './career.js';
+import {icon} from './icons.js';
+import {vessel} from './vessels.js';
+import {nameOf} from './threat.js';
+import {foes} from './cards.js';
+
+// Who waits at the end of an act, and what they do that no other fleet does. Only
+// pictures here; bosses.js has the rules and game.js opens the page.
+export const sign=k=>icon(({fighters:'craft',bombers:'bomber'})[k]??k);
+export const portrait=pic=>vessel('flagship',{side:1,family:foes[pic].boss.family,light:foes[pic].boss.light});
+export const deedList=pic=>`<ul class="deeds">${bosses[pic].acts.map(d=>`<li>${icon(d.icon)}<span><b>${d.name}</b>${phaseText(d)?`<em>${phaseText(d)}</em>`:''}<small>${tell(d)}.</small><small class="answer">${d.tip}.</small></span></li>`).join('')}</ul>`;
+export function dossier(g,act,left){
+  const pic=picAt(g,act),s=sector(act,pic),b=bosses[pic];
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="chief-title"><div class="top"><h2 id="chief-title">${s.boss}</h2><span>${s.act}</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages" tabindex="0"><div class="face">${portrait(pic)}<p class="motto">${b.line}</p></div>${deedList(pic)}
+    <p class="weakto"><span>Bring</span>${b.weak.map(k=>`<i>${sign(k)}<b>${nameOf(k)}</b></i>`).join('')}</p>
+    ${left===undefined?'':`<p class="clock">${left?`It attacks you after ${left} more ${left===1?'turn':'turns'}. Every system you hold makes it weaker.`:'It has come for you. There is no way back.'}</p>`}
+    <h3>The war</h3>${war(g,act)}</div></div>`;
+}
+// The whole war in a line: what is won, where you are and who is still to come.
+export const war=(g,act,won=false)=>`<ol class="war">${Array.from({length:last+1},(_,i)=>{const s=sector(i,picAt(g,i)),done=won||i<act;return `<li class="${done?'done':i===act?'now':''}" ${!done&&i===act?'aria-current="step"':''}>${icon(done?'check':'boss')}<b>${s.boss.replace(/^The /,'')}</b><small>${i<last?`Act ${i+1}`:'Last'}${done?'<span class="sr">, beaten</span>':''}</small></li>`;}).join('')}</ol>`;
+export const deedName=key=>deeds[key].name;

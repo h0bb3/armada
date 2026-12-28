@@ -4,7 +4,9 @@ import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
 import {vessel,plate,hullLeft} from './vessels.js';
-import {sector,sectorOf,ranks,rankOf,progress,fame,log} from './career.js';
+import * as chief from './chief.js';
+import {deeds} from './bosses.js';
+import {sector,sectorIn,actOf,last as lastAct,ranks,rankOf,progress,fame,log} from './career.js';
 import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
@@ -80,7 +82,7 @@ root.innerHTML=`
   <header><button class="where"><b><span id="nr"></span></b><span id="foe"></span></button><button id="install" hidden>${icon('install')}Install</button>
     <button class="purse" id="purse">${scrap}<b>0</b></button><button id="menu" class="round" aria-label="Menu">${icon('menu')}</button></header>
   <section id="board">
-    <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div><button id="ways" hidden>${icon('fly')}<b>No target yet</b><span>Choose one on the map</span></button></div>
+    <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div><button id="ways" hidden>${icon('fly')}<b>No target yet</b><span>Choose one on the map</span></button><button id="deed" hidden></button></div>
     <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span>${icon('more')}</div><div id="why"></div></button>
     <div id="berths"><div class="zone own">${rows}</div></div>
   </section>
@@ -100,7 +102,7 @@ root.innerHTML=`
 <div id="hud" hidden>
   <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em><div class="laws"></div></div>
     <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
-  <div id="tags"></div><div id="news"></div>
+  <div id="omen" hidden></div><div id="tags"></div><div id="news"></div>
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
   <div id="reel" hidden><div class="falls"></div><input type="range" min="0" step=".1" aria-label="Time in the battle"><output></output></div>
   <div id="focus" hidden></div>
@@ -138,6 +140,7 @@ function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,id=0,h
 function drawFoes(){
   const e=R.enemy(g);
   const lost=M.undecided(g);foes.classList.toggle('lost',lost);$('#ways').hidden=!lost;for(const el of foes.querySelectorAll('.row'))el.inert=lost;
+  {const b=$('#deed'),d=!lost&&e.acts?.[0];b.hidden=!d;if(d){b.innerHTML=`${icon(d.icon)}<b>${e.acts.length>1?'Three phases':d.name}</b>${icon('more')}`;b.setAttribute('aria-label',`${e.name}: ${e.acts.map(d=>d.name).join(', then ')}. What it does`);}}
   foes.style.setProperty('--light',e.light);foes.dataset.family=e.family;foes.classList.toggle('boss',!!e.boss);
   const put=(row,list)=>{
     const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
@@ -569,15 +572,16 @@ function drawHand(){
   if(!list.length)el.innerHTML='<p>All on the board</p>';
 }
 // What the battle is about, in the words of the map.
-const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];return m.aim?.raid?`Raid on ${c.name}`:e.boss?`Boss of ${sector(m.i).title}`:!g.battle||!c?sector(m.i).title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
+const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];const s=sectorIn(g,g.battle);return m.aim?.raid?`Raid on ${c.name}`:e.boss?s.act:!g.battle||!c?s.title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
 // ---- the pages ------------------------------------------------------------
 // Three pages side by side: the deck is built on the first, the map says where
 // to go, and the hand is played on the last. Before the first battle there is
 // nowhere else to go, and while the deck is open that is the only page.
 const pages=()=>g.battle&&!g.over&&!R.open(g)?3:0,names=['Deck','Map','Battle'];
 let at=2;const page=()=>at;
-// Raiders wait for nobody, and so there is no way back to the map.
-const raided=()=>!!g.map?.aim?.raid;
+// Raiders wait for nobody, nor does a boss that has come, and so there is no way
+// back to the map.
+const raided=()=>M.pressed(g.map);
 function drawPages(){
   const el=$('#pages'),n=pages(),on=page();el.hidden=!n;root.classList.toggle('paged',!!n);if(!n)return;
   if(el.children.length!==n)el.replaceChildren(...names.map((name,p)=>{const b=make(`<button data-p="${p}"><i></i><span>${name}</span></button>`);b.onclick=()=>turn(p);return b;}));
@@ -588,7 +592,7 @@ function turn(to,then){
   if(at===2&&busy||live||finger!==null&&!root.classList.contains('carrying'))return;
   if(!pages())return;
   if(to===at)return then?.();
-  if(raided()&&(to===1||at===1))return refuse($('#pages'),'Meet the raiders first.');
+  if(raided()&&(to===1||at===1))return refuse($('#pages'),M.cornered(g.map)?`${R.enemy(g).name} is here. There is no way back.`:'Meet the raiders first.');
   turner.go(to,then);
 }
 // The neighbour in that direction, or a certain page, is put in place.
@@ -631,7 +635,7 @@ let heavens3d=null,overhead=null; // the living sky, and which one it is
 function drawTop(){
   drawUndo();
   const e=R.enemy(g);
-  const s=sector(sectorOf(g.battle));
+  const s=sectorIn(g,g.battle);
   const lost=M.undecided(g),what=lost?'No target yet':e.name;drawPages();
   $('#nr').textContent=lost?s.title:label(e);$('#foe').textContent=what;
   $('.where').setAttribute('aria-label',`${what}. ${s.title}. Open the map`);
@@ -708,7 +712,7 @@ function drawOdds(){
   const run=++meterRun;
   // One frame later, so that the tap is answered first.
   const lost=M.undecided(g),stuck=!!needed()||!lost&&!!excess(),wait=stuck||lost,go=$('#go');
-  go.textContent=lost&&!needed()?'To the map':M.realm(g).aim?.raid?'Defend':'Attack';
+  go.textContent=lost&&!needed()?'To the map':M.pressed(M.realm(g))?'Defend':'Attack';
   go.classList.toggle('wait',stuck);go.setAttribute('aria-disabled',stuck);
   if(wait){
     // No battle, no chance of winning it.
@@ -1683,7 +1687,7 @@ function raise(button,c,back){
 }
 function inspectFoe(at){
   const e=R.enemy(g),u=unitAt(at),def=cards[u.kind],s=shipStats(u.kind,u.level);
-  details(at,u,`<p>${u.row==='flag'?'Destroy it to win.':def.text}</p>
+  details(at,u,`<p>${u.row==='flag'?'Destroy it to win.':def.text}</p>${u.row==='flag'&&e.boss?chief.deedList(M.realm(g).pic):''}
     <p class="stats">${icon('heart')}<b>${u.max}</b> ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>`:`${icon('hit')}<b>${s.dps}/s</b>`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}</p>${weakness(u)}
     <div class="fitted-list">${(u.spec.modules??[]).map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${fill(cards[m.kind].text,m.kind,m.level).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div>`);
   boosts($('#sheet .fitted-list'),u);
@@ -1754,7 +1758,8 @@ function openMenu(){
   const el=$('#sheet'),apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const how=installer?'Its own icon, full screen, also without a connection':apple?'Tap Share, then Add to Home Screen. The app begins a fleet of its own.':'Open the browser menu and choose Install or Add to Home screen';
   const m=M.realm(g),fights=g.records.fights??0,wins=g.records.wins??0;
-  el.className='';el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(m.i).title}</h2>
+  el.className='';el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(m.i,m.pic).title}</h2>
+    ${chief.war(g,m.i)}
     ${rankLine(g.xp)}
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>Ships &amp; modules</em></button>
@@ -1802,6 +1807,13 @@ function askAgain(from){
 function openOrders(from,back){
   const el=$('#sheet');closeSheet();el.className='pack orders';el.innerHTML=helm.orders(g);
   el.querySelector('.x').onclick=()=>{if(!back)return uncover(from?.isConnected?from:$('#menu'));closeSheet();back();};
+  cover(from);
+}
+
+// Who waits at the end of the act.
+function openChief(from){
+  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,m.left);
+  el.querySelector('.x').onclick=()=>uncover(from?.isConnected?from:$('#menu'));
   cover(from);
 }
 
@@ -2180,9 +2192,18 @@ function frame(t,w,eye){
       // The panel never lies over the ship, not on the way there and not close up.
       $('#focus').classList.toggle('away',stage3d.pilot.reaches(watched.panel));}
   }else if(!g.seen.follow&&!live.hinted&&!live.replay&&t>w.firstShot+2.5&&stage3d.mode==='line'){live.hinted=true;toast(`${touch?'Tap':'Click'} a ship to follow it`);}
+  omen(t-w.firstShot);
   if(live.replay)return;
   if(t>=w.finale)book(live.record);
   if(t>w.finale+(live.skipped?3.6:4.6)){live.done=true;settle(live.record,live.e);}
+}
+// What the boss does next, and how long until then. A new phase is told once.
+function omen(t){
+  const el=$('#omen'),r=live.record,list=r.deeds;if(!list?.length||t<-1||t>=r.t){el.hidden=true;return;}
+  const turned=list.findLast(d=>d.phase&&d.t<=t),next=list.find(d=>!d.phase&&d.t>t),left=next?next.t-t:Infinity,fresh=turned&&turned.t>.5&&t-turned.t<2.5;
+  const last=list.findLast(d=>!d.phase&&d.t<=t),struck=last&&t-last.t<1.2;
+  const key=fresh?turned.key:struck?last.key:left<6?next.key:null;el.hidden=!key;if(!key)return;
+  put(el,`${icon(deeds[key].icon)}<b>${deeds[key].name}</b>${fresh||struck?'':`<em>${Math.ceil(left)} s</em>`}`);el.classList.toggle('now',!!(fresh||struck));
 }
 function skip(){
   if(!live||live.done||live.replay)return;
@@ -2196,7 +2217,7 @@ function leave(){unfollow();stage3d?.stop();plainHud();$('#hud').hidden=true;$('
 // ---- what it was worth ----------------------------------------------------
 function tip(e){
   const mods=[e.flag,...e.front,...e.back].flatMap(u=>u.modules.map(m=>m.kind)),has=k=>mods.includes(k);
-  const options=[];
+  const options=(e.acts??[]).map(d=>`${d.name}: ${d.tip[0].toLowerCase()}${d.tip.slice(1)}.`);
   if(strength(R.fleet(g),e).synergy<8&&R.all(g).length>1)options.push('Put a ship right behind another. It hits 25% harder there.');
   if(R.fleet(g).wings.some(w=>w&&!w.modules.length))options.push('Your wings can carry a module too. Decoys fool their flak.');
   if(e.wings.length&&!R.fleet(g).wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
@@ -2211,7 +2232,7 @@ function tip(e){
 // The three things that did most of the work.
 function work(score){
   const top=Object.entries(score).filter(x=>x[1]>=1).sort((a,b)=>b[1]-a[1]).slice(0,3);
-  return top.map(([k,n])=>`<span>${icon(cards[k].type==='module'?k:k==='fighters'?'craft':k==='bombers'?'bomber':'gun')}<b>${Math.round(n)}</b>${cards[k].type==='ship'?cards[k].name+' guns':cards[k].name}</span>`).join('');
+  return top.map(([k,n])=>`<span>${icon(deeds[k]?deeds[k].icon:cards[k].type==='module'?k:k==='fighters'?'craft':k==='bombers'?'bomber':'gun')}<b>${Math.round(n)}</b>${deeds[k]?deeds[k].name:cards[k].type==='ship'?cards[k].name+' guns':cards[k].name}</span>`).join('');
 }
 const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
 // What the ships did for each other.
@@ -2271,7 +2292,12 @@ function book(record){
   g.scrap+=gain+paid;R.settled(g);marks=null;
   const worn=R.fallen(g,record.units);worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
   if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
-  const boss=kind==='boss',opened=boss&&won?bossFell(g):null,lines=M.fought(g,won);
+  const boss=kind==='boss',lines=M.fought(g,won),opened=boss&&won?bossFell(g,!!g.won):null;
+  // The last boss has fallen. The war is won, and with it the game.
+  if(g.won){
+    R.end(g,n,record.fleets[1].name,0,true);Object.assign(g.over,{opened,gain:g.xp-was});delete g.gifts;save();
+    return record.booked={over:true,won,n,was,xp:g.xp};
+  }
   save();
   return record.booked={opened,lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
 }
@@ -2293,9 +2319,9 @@ function settle(record,e){
   const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   const after=lines.length&&n?`<div class="after">${atlas.told(lines)}</div>`:'',share=paid?` <span>+${paid} from your systems</span>`:'';
   if(won){
-    const at=sector(sectorOf(n));
+    const at=sectorIn(g,n);
     el.className=all?'won cleared':'won';el.style.setProperty('--hue',at.hue);
-    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.title} cleared</h1>`:'<h1>Victory</h1>'}${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share} ${promoted?`<span>${star}+1 command</span>`:''}</p>${helm.opened(opened)}${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Continue')}</div>`;
+    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.act.replace(/ of.*/,'')} won</h1>${chief.war(g,actOf(n)+1)}`:'<h1>Victory</h1>'}${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share} ${promoted?`<span>${star}+1 command</span>`:''}</p>${helm.opened(opened)}${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Continue')}</div>`;
     const then=onto;
     el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),then):then();
   }else{
@@ -2312,7 +2338,8 @@ function settle(record,e){
 }
 // The flagship is gone. record is the battle, when it has just been fought.
 function gameOver(record,e){
-  const el=$('#result'),o=g.over,at=sector(sectorOf(o.n));busy=true;$('#yard').inert=true;
+  if(g.over.won)return triumph(record);
+  const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
   el.innerHTML=`<div class="panel"><small>${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
@@ -2320,6 +2347,19 @@ function gameOver(record,e){
   if(record)shipReport(record,live?.w.firstShot);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;
+  const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
+}
+// The last boss is gone. The same page as for a loss, with what it opened.
+function triumph(record){
+  const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
+  $('#hud').classList.add('over');$('#hud').inert=true;$('#coach').hidden=true;
+  el.className='won cleared over';el.style.setProperty('--hue',at.hue);
+  const xp=o.xp,was=xp-(o.gain??0);
+  el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${reached(o)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts('New game')}</div>`;
+  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
+  if(record)shipReport(record,live?.w.firstShot);
+  if(record&&live)el.querySelector('.again').onclick=()=>replay();
+  el.hidden=false;fillRank(el,was,xp);
   const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
 }
 // A new fleet from the first battle on. The records stay.
@@ -2342,7 +2382,7 @@ function promote(from,to,then){
 // Where the fleet goes next. Opens from the name of the battle, and by itself
 // when there is a way to choose.
 let ashore=0;
-const unseen=()=>M.undecided(g)||!!g.map?.aim?.raid;
+const unseen=()=>M.undecided(g)||raided();
 // After a battle: the ships that fell, then the prize, then the refit, and from
 // there the next hand and the map.
 const onto=()=>{
@@ -2376,6 +2416,7 @@ function chart(peek=false){
     leave(){turn(2,()=>{ashore=performance.now()+450;$('.where').focus({preventScroll:true});});},
     menu(){shut();draw();openMenu();},
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
+    chief(b,e){if(e.detail)once(e,650,true);openChief(b);},
     // Into the battle that was chosen, with the pictures or without them.
     fight(){shut();draw();if(R.all(g).length)return attack();ashore=performance.now()+450;coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true});record.at={...M.target(g)};settle(record,e);},
@@ -2562,6 +2603,7 @@ function toggleSound(){
   if(stage3d&&(stage3d.audio.status()!=='off')!==g.sound)stage3d.audio.toggle().catch(()=>{});
 }
 // The loudspeaker at the top is everything at once.
+$('#deed').onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openChief($('#deed'));};
 $('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(busy||dragged)return;if(pages())turn(0);else toast('Every battle you win pays scrap.');};$('.where').onclick=$('#ways').onclick=()=>turn(1);$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.records,#sheet.pack,.swap,.panel,.ship,#go,#line,#menu,#purse,#command,#build')){closeSheet();coach();}

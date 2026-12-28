@@ -491,16 +491,21 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
+  let before=false;
   // A game from before the war had an end goes on in the act it had come to.
   if(!Array.isArray(g.route)||g.route.length!==acts.length||g.route.some((p,i)=>!acts[i].includes(p))){
     const old=Math.floor(g.battle/legs),act=[0,0,1,1,2][old]??last;
-    delete g.records.far;g.route=draft();if(old<=last+1&&act<=last&&acts[act].includes(old))g.route[act]=old;
-    if(g.battle){g.battle=g.best=act*legs+(old?0:g.battle%legs);delete g.map;g.maps=act;}
+    g.route=draft();if(acts[act].includes(old))g.route[act]=old;
+    before=true;delete g.map;if(g.battle){g.battle=g.best=act*legs+(old?0:g.battle%legs);g.maps=act;}
   }
   if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // A boss that fell before there were levels counts as well.
   if(!('beat' in g.records)&&Math.max(g.records.far??0,g.best??0)>=legs)g.records.beat={home:0};
-  if('beat' in g.records)g.records.beat=Object.fromEntries(Object.entries(g.records.beat??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));
+  for(const key of ['beat','won'])if(key in g.records)g.records[key]=Object.fromEntries(Object.entries(g.records[key]??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));
+  // What any boss had opened stays open. How far a war without an end went says
+  // nothing about this one.
+  if(before){const n=Math.max(-1,...Object.values(g.records.beat??{}))+1;if(n)g.records.open=Math.min(levels,n);delete g.records.far;}
+  if('open' in g.records&&!(Number.isInteger(g.records.open)&&g.records.open>0&&g.records.open<=levels))delete g.records.open;
   // Nobody leads a game, or fights at a danger, that is not open.
   if(admiralOf(g)==='home'||!unlocked(g.records,g.admiral))delete g.admiral;g.danger=Number.isInteger(g.danger)?Math.min(openTo(g.records),g.danger):0;if(!(g.danger>0))delete g.danger;
   g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);

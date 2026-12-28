@@ -26,7 +26,7 @@ export function muster(fleet,side){
     const c=cards[spec.kind],s=shipStats(spec.kind,spec.level),mods=spec.modules??[];
     const sum=kind=>mods.filter(m=>m.kind===kind).reduce((n,m)=>n+amount(kind,m.level),0);
     const u={side,row,index,n,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
-      hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)),
+      hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)*(spec.frail??1)),
       shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
       cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
       guard:row==='front'&&has(laws,'ranks')?.8:1,from:spec.from??0,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
@@ -38,7 +38,7 @@ export function muster(fleet,side){
     u.x=row==='wing'?-140:spot[row].x;u.z=row==='flag'||row==='wing'?0:lane(row,index)*spot[row].step;
     if(u.wing){
       u.craft=c.craft;u.each=u.hp/c.craft;
-      u.arms.push({kind:spec.kind==='bombers'?'missile':'bolt',dmg:s.dmg,every:c.every,wing:true});
+      u.arms.push({kind:spec.kind==='bombers'?'missile':'bolt',dmg:s.dmg*(spec.fierce??1),every:c.every,wing:true});
       for(const m of mods)if(cards[m.kind].weapon)u.arms.push({kind:cards[m.kind].weapon,dmg:amount(m.kind,m.level),every:cards[m.kind].every,module:m.kind});
     }else{
       const k=weak(u.hurt);
@@ -60,7 +60,7 @@ export function muster(fleet,side){
   fleet.wings.forEach((s,i)=>s&&add(s,'wing',i,i));
   // The wings a brood boss has yet to launch (bosses.js).
   const young=fleet.acts?.find(d=>d.key==='brood');
-  if(young)for(let i=0;young.from+i*young.every<60;i++)add({...brood(fleet.flag.level,i),from:young.from+i*young.every},'wing',fleet.wings.length+i,fleet.wings.length+i);
+  if(young)for(let i=0;young.from+i*young.every<60;i++)brood(fleet.flag.level,i).forEach((s,k)=>{const n=fleet.wings.length+2*i+k;add({...s,from:young.from+i*young.every},'wing',n,n);});
   if(!fleet.alone)link(units);
   if(fleet.combos&&!fleet.alone)unite(units,fleet);
   for(const u of units)u.shieldMax=u.shield;
@@ -192,7 +192,7 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 export function fight(a,b,{log=false,rng=Math.random}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
   const laws=[a.doctrines,b.doctrines];
-  const events=[],marks=[],queue=[],score=[{},{}],team=[{},{}];
+  const events=[],marks=[],queue=[],told=[],score=[{},{}],team=[{},{}];
   if(log)for(const u of units)u.dealt=u.mended=0;
   const helped=(u,kind,n)=>{const o=team[u.side];o[kind]=(o[kind]??0)+n;};
   const cap=u=>u.own+gain(u,'shield');
@@ -310,7 +310,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   function count(hit,n,what){
     if(log)hit.by.dealt+=n;
     if(hit.plus&&!what)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
-    const a=hit.event.arm,by=what??a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
+    const a=hit.event.arm,by=what??a.deed??a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
@@ -359,9 +359,9 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}
     to.hp-=dmg;e.dealt=dmg;
     // What a mirror hull throws back. It never kills whoever fired.
-    if(to===chief&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
+    if(to.side&&!to.wing&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
       const n=Math.min(hit.by.hp-1,dmg*deeds.find(d=>d.key==='mirror').back);
-      if(n>=1){hit.by.hp-=n;note(hit.by,{dmg:Math.round(n),deed:'mirror',kind:'prism'});}
+      if(n>=1){hit.by.hp-=n;score[1].mirror=(score[1].mirror??0)+n;note(hit.by,{dmg:Math.round(n),deed:'mirror',kind:'prism'});}
     }
     if(to.wing){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
@@ -396,9 +396,10 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     push(hit);Object.assign(e,{end:at,hit,miss:false});if(log)events.push(e);
   };
   function perform(d){
+    if(d.key==='brood')return true;
     const them=sides[0].filter(u=>!u.wing&&alive(u)),low=u=>u.hp/u.max;
     if(d.key==='hammer'){const row=them.filter(u=>u.row==='front'),to=(row.length?row:them).reduce((a,b)=>b.hp>a.hp?b:a);strike(d,to,'driver',{bite:d.bite});}
-    if(d.key==='core')strike(d,sides[0][0],'gravity',{share:d.share*(1-sides[0][0].dodge),dmg:1});
+    if(d.key==='core')strike(d,sides[0][0],'gravity',{bite:d.share*(1-sides[0][0].dodge)});
     if(d.key==='axe'){const prey=them.filter(u=>u.row!=='flag'&&low(u)<d.under).sort((a,b)=>low(a)-low(b))[0];if(!prey)return false;strike(d,prey,'lance',{bite:1});}
     if(d.key==='relay'){
       const from=sides[1].find(u=>u.kind==='medic');if(!from||!alive(from))return true;
@@ -406,7 +407,9 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     return true;
   }
-  const doing=key=>deeds.some(d=>d.key===key&&active(d,chief.hp/chief.max));
+  // How much of its fleet is left, for a boss that changes as it is worn down.
+  const hulls=sides[1].filter(u=>!u.wing),whole=hulls.reduce((n,u)=>n+u.max,0),left=()=>hulls.reduce((n,u)=>n+Math.max(0,u.hp),0)/whole;
+  const doing=key=>deeds.some(d=>d.key===key&&active(d,left()));
   const on=new Map(deeds.map(d=>[d,false]));
   const step=.1;let mend=0;
   while(!over&&t<140){
@@ -417,12 +420,12 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(over)break;
     t+=step;
     for(const d of deeds){
-      const now=active(d,chief.hp/chief.max);
+      const now=active(d,left());
       // A phase begins its own count.
-      if(now&&!on.get(d)){if(d.above!==undefined||d.below!==undefined){d.next=t+(d.from??0)+(d.every?1:0);note(chief,{phase:d.key});}on.set(d,true);if(d.quick)chief.quick*=d.quick;}
+      if(now&&!on.get(d)){if(d.above!==undefined||d.below!==undefined){d.next=t+(d.from??0)+(d.every?1:0);told.push({key:d.key,t,phase:true});}on.set(d,true);if(d.quick)for(const u of sides[1])u.quick*=d.quick;}
       if(!now||!d.every||t<d.next-1e-6)continue;
       // The axe waits for somebody to fall below its mark.
-      if(perform(d)||d.key!=='axe')d.next+=d.every;
+      if(perform(d)||d.key!=='axe'){told.push({key:d.key,t});d.next+=d.every;}
     }
     for(const u of units)if(u.cloak&&alive(u)&&!u.hid&&t>=u.bare)hide(u);
     for(const u of units){
@@ -459,7 +462,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   // A wing that was never launched was never there.
   const end=over?.t??t,there=u=>u.from<end-1;
   if(b.acts){sides[1]=sides[1].filter(there);units.splice(0,units.length,...units.filter(there));}
-  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck};
+  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.
 // The luck belongs to each shot of each weapon (turn). In one long row of

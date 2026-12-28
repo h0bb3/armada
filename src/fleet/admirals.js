@@ -7,15 +7,16 @@
 //   deck   the ten ships, the first five of them are the first hand. A ship is
 //          written with its modules: cruiser+cloak
 //   flag   what the flagship carries from the start
-//   after  the danger a boss has to fall at before they can be chosen (null: free)
+//   after  what has to be done before they can be chosen (null: free): boss, a
+//          boss has fallen; war, the last boss has
 export const admirals={
   home:{name:'Vega',title:'Home fleet',ship:'cruiser',text:'A bit of everything.',rule:null,after:null,flag:[],
     deck:['cruiser','destroyer','fighters','destroyer','cruiser','destroyer','destroyer','fighters','destroyer','cruiser']},
   deck:{name:'Wren',title:'Carrier admiral',ship:'bombers',text:'Wings do the work. The ships are there to get them home.',rule:'deck',after:null,flag:['hangar'],
     deck:['fighters','bombers','destroyer','destroyer','cruiser','bombers','destroyer','cruiser','fighters','destroyer']},
-  iron:{name:'Korr',title:'Battleship admiral',ship:'battleship',text:'Few ships, and each of them a fortress.',rule:'iron',after:0,flag:['armour'],
+  iron:{name:'Korr',title:'Battleship admiral',ship:'battleship',text:'Few ships, and each of them a fortress.',rule:'iron',after:'boss',flag:['armour'],
     deck:['battleship','cruiser','destroyer','destroyer','cruiser','battleship','destroyer','cruiser','destroyer','destroyer']},
-  shadow:{name:'Nyx',title:'Stealth admiral',ship:'destroyer',text:'Fast and quiet. The first blow is always yours.',rule:'shadow',after:1,flag:['engines'],
+  shadow:{name:'Nyx',title:'Stealth admiral',ship:'destroyer',text:'Fast and quiet. The first blow is always yours.',rule:'shadow',after:'war',flag:['engines'],
     deck:['cruiser+cloak','destroyer','destroyer+engines','destroyer','cruiser','destroyer','destroyer+engines','cruiser','destroyer','fighters']}
 };
 // What each level adds. A level has its own danger and all of those before it.
@@ -32,15 +33,18 @@ export const dangerOf=g=>g?.danger??0;
 export const faces=(g,key)=>dangers.findIndex(d=>d.key===key)<dangerOf(g);
 export const admiralOf=g=>typeof g?.admiral==='string'&&Object.hasOwn(admirals,g.admiral)?g.admiral:'home';
 // ---- what has been won ----------------------------------------------------
-// records.beat has the highest danger at which each admiral has beaten a boss.
-// All that is unlocked follows from it.
-export const beatenAt=(rec,who)=>rec?.beat?.[who]??-1;
-export const topped=rec=>Math.max(-1,...Object.keys(admirals).map(k=>beatenAt(rec,k)));
-export const openTo=rec=>Math.min(levels,topped(rec)+1);
-export const free=(rec,who)=>admirals[who].after===null||topped(rec)>=admirals[who].after;
-// A boss has fallen. Gives what that opened, for the screen that tells of it.
-export function bossFell(g){
+// records.beat has the highest danger at which each admiral has beaten a boss, and
+// records.won the highest at which they have won the war. All that is unlocked
+// follows from them. records.open is what was open before the war had an end,
+// when any boss opened the next level: nobody loses what they had.
+const at=(o,who)=>o?.[who]??-1,most=o=>Math.max(-1,...Object.keys(admirals).map(k=>at(o,k)));
+export const wonAt=(rec,who)=>at(rec?.won,who);
+export const openTo=rec=>Math.min(levels,Math.max(rec?.open??0,most(rec?.won)+1));
+export const free=(rec,who)=>({boss:()=>most(rec?.beat)>=0,war:()=>most(rec?.won)>=0||(rec?.open??0)>1})[admirals[who].after]?.()??true;
+// A boss has fallen, and with the last one the war is won. Gives what that opened,
+// for the screen that tells of it.
+export function bossFell(g,war=false){
   const rec=g.records,who=admiralOf(g),level=dangerOf(g),was=openTo(rec),had=Object.keys(admirals).filter(k=>free(rec,k));
-  if(level>beatenAt(rec,who))(rec.beat??={})[who]=level;
+  for(const key of war?['beat','won']:['beat'])if(level>at(rec[key],who))(rec[key]??={})[who]=level;
   return {level:openTo(rec)>was?openTo(rec):null,admirals:Object.keys(admirals).filter(k=>free(rec,k)&&!had.includes(k))};
 }

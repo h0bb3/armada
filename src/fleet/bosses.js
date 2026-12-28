@@ -5,43 +5,47 @@
 //   line   who they are, in one line
 //   acts   what they do, one after the other for the last of them
 //     from, every  seconds into the battle, and between two of them
-//     below        only when so much of its hull is left (above: until then)
-//   weak   what answers it, as in threat.js
+//     below        only when so much of its fleet is left (above: until then). Its
+//                  flagship is reached last, when the battle is as good as decided
+//   weak   what answers it, as in threat.js. Measured with tools/bosses.mjs: the
+//          first guesses were wrong for four of the six
 const pc=n=>`${Math.round(100*n)}%`;
 export const deeds={
   // The ship with the most hull in the front row, or the flagship behind an empty one.
   hammer:{name:'Hammer blow',icon:'driver',from:9,every:11,bite:.45,
-    say:d=>`Every ${d.every} s it takes ${pc(d.bite)} of a whole hull from the toughest ship in your front row`,tip:'Keep your big ships in the back row, and something cheap in front'},
+    say:d=>`Every ${d.every} s it takes ${pc(d.bite)} of a whole hull from the toughest ship in your front row`,tip:'Decoys on that ship fool it. Or keep your big ships behind something cheap'},
   // Thrusters get clear of a part of it, as of every black hole.
-  core:{name:'Dark core',icon:'gravity',from:8,every:12,share:.24,
-    say:d=>`Every ${d.every} s a black hole takes ${pc(d.share)} of the hull your flagship has left, and its shield`,tip:'Thrusters on your flagship, or win fast'},
+  core:{name:'Dark core',icon:'gravity',from:8,every:10,share:.3,
+    say:d=>`Every ${d.every} s a black hole takes ${pc(d.share)} of a whole hull from your flagship, and its shield`,tip:'Thrusters on your flagship take it clear of a part. Without them, win fast'},
   // Its ships get their shields back for as long as the one in the middle of the back row is there.
-  relay:{name:'Shield relay',icon:'shield',from:8,every:8,
-    say:d=>`Every ${d.every} s all its shields are full again, while its repair ship lives`,tip:'Reach the repair ship behind the front, or go past the shields with torpedoes'},
+  relay:{name:'Shield relay',icon:'shield',from:6,every:6,
+    say:d=>`Every ${d.every} s all its shields are full again, while its repair ship lives`,tip:'Break through fast: a few great blows, not many small ones'},
   // A new wing each time, bombers and fighters by turns.
-  brood:{name:'Brood',icon:'bomber',from:12,every:13,
-    say:d=>`Every ${d.every} s it launches a new wing, first bombers and then fighters`,tip:'Flak and fighters, more than you think'},
+  brood:{name:'Brood',icon:'bomber',from:6,every:9,
+    say:d=>`Every ${d.every} s it launches two more wings of young bombers. They hit hard and die fast`,tip:'Flak and fighters, one more than you would bring elsewhere'},
   // Whoever is badly hurt is finished off.
-  axe:{name:'Execution',icon:'lance',from:7,every:7,under:.4,
-    say:d=>`Every ${d.every} s it destroys a ship of yours that has less than ${pc(d.under)} hull. Never the flagship`,tip:'Come with whole ships, and with some that mend them'},
+  axe:{name:'Execution',icon:'lance',from:6,every:6,under:.45,
+    say:d=>`Every ${d.every} s it destroys a ship of yours that has less than ${pc(d.under)} hull. Never the flagship`,tip:'Come with whole ships. Decoys fool the lance'},
   // What guns do to it comes back.
-  mirror:{name:'Mirror hull',icon:'prism',back:.3,
-    say:d=>`Guns and beams that hit it take ${pc(d.back)} of the damage back`,tip:'Drones, torpedoes, arcs and wings are not thrown back'},
+  mirror:{name:'Mirror hulls',icon:'prism',back:.35,
+    say:d=>`Guns and beams that hit its ships take ${pc(d.back)} of the damage back`,tip:'Torpedoes, drones, arcs and wings are not thrown back'},
   // Late in the battle everything goes faster.
-  frenzy:{name:'Feeding frenzy',icon:'loader',quick:1.6,feast:.06,
-    say:d=>`It fires ${pc(d.quick-1)} faster, and every ship that falls gives it ${pc(d.feast)} hull`,tip:'Keep your fleet together until here, then hit it with everything'}
+  frenzy:{name:'Feeding frenzy',icon:'loader',quick:1.6,feast:.08,
+    say:d=>`Its ships fire ${pc(d.quick-1)} faster, and each of yours that falls gives its flagship ${pc(d.feast)} hull`,tip:'Keep your fleet together until here, then hit it with everything'}
 };
-const does=(key,more={})=>({key,...deeds[key],...more});
+// Plain numbers and words: a fleet is sent to the workers that fight for the odds.
+const does=(key,more={})=>{const {say,...d}=deeds[key];return {key,...d,...more};};
+export const tell=d=>deeds[d.key].say(d);
 export const bosses=[
-  {key:'hammer',line:'It breaks the strongest first, and the rest give up by themselves.',acts:[does('hammer')],weak:['engines','driver']},
+  {key:'hammer',line:'It breaks the strongest first, and the rest give up by themselves.',acts:[does('hammer')],weak:['decoys','medic']},
   {key:'eclipse',line:'Nobody has seen its face. There is only a hole where the stars were.',acts:[does('core')],weak:['engines','repair']},
-  {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['torpedo','arc']},
-  {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','fighters']},
-  {key:'executioner',line:'It is patient. It waits until you bleed.',acts:[does('axe')],weak:['repair','armour']},
-  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:10}),does('frenzy',{below:.33})],weak:['swarm','engines']}
+  {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['driver','ion']},
+  {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','arc']},
+  {key:'executioner',line:'It is patient. It waits until you bleed.',acts:[does('axe')],weak:['cloak','driver']},
+  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],weak:['medic','repair']}
 ];
 export const bossAt=pic=>bosses[pic];
 // When a deed is on, for a boss with so much of its hull left.
 export const active=(d,left)=>left<=(d.below??1)&&left>(d.above??0);
-export const phaseText=d=>d.above&&!d.below?`Until ${pc(d.above)} hull`:d.below&&d.above?`From ${pc(d.below)} hull`:d.below?`Below ${pc(d.below)} hull`:'';
-export const brood=(level,n)=>({kind:n%2?'fighters':'bombers',level,modules:[],from:0});
+export const phaseText=d=>d.above&&!d.below?`Until ${pc(d.above)} is left`:d.below&&d.above?`From ${pc(d.below)}`:d.below?`Below ${pc(d.below)}`:'';
+export const brood=(level,n)=>['bombers','bombers'].map(kind=>({kind,level,modules:[],frail:.4,fierce:1.5}));

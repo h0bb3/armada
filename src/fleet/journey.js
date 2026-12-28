@@ -1,4 +1,4 @@
-import {ranks,rankOf,progress,sizeAt,tougher,summary,sector,sectorOf,legs} from './career.js';
+import {ranks,rankOf,progress,sizeAt,tougher,summary,sector,actOf,legs,acts,last} from './career.js';
 import {icon,star} from './icons.js';
 import {vessel} from './vessels.js';
 import {honours} from './commission.js';
@@ -38,9 +38,9 @@ export const tour=(t,cards)=>{
 };
 
 // How far a game came, and whether none came further.
-export const farthest=n=>`${sector(sectorOf(n)).title}, step ${n%legs+1} of ${legs}`;
-export const reached=o=>`<div class="tour">${[[o.wins,o.wins===1?'battle won':'battles won'],[o.kills,o.kills===1?'ship destroyed':'ships destroyed'],[o.maps,o.maps===1?'sector cleared':'sectors cleared']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>
-  ${o.record?`<div class="feats"><span>${star}<b>Your best game yet</b><small>New record</small></span></div>`:o.was>o.best?`<p class="so-far">Your best game reached ${farthest(o.was)}.</p>`:''}`;
+export const farthest=n=>actOf(n)===last?'The last battle':`Act ${actOf(n)+1}, step ${n%legs+1} of ${legs}`;
+export const reached=o=>`<div class="tour">${[[o.wins,o.wins===1?'battle won':'battles won'],[o.kills,o.kills===1?'ship destroyed':'ships destroyed'],[`${o.maps} of ${acts.length}`,'bosses beaten']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>
+  ${o.won?'':o.record?`<div class="feats"><span>${star}<b>Your best game yet</b><small>New record</small></span></div>`:o.was>o.best?`<p class="so-far">Your best game reached ${farthest(o.was)}.</p>`:''}`;
 
 export function recordsSheet(g,cards){
   const s=summary(g),dash='—',slots=cards.flagship.slots+s.extraSlots,any=s.fights>0;
@@ -49,7 +49,7 @@ export function recordsSheet(g,cards){
     ['Battles',any?s.fights:dash,''],
     ['Victories',any?s.wins:dash,s.winRate!==null?`${s.winRate}% win rate`:''],
     ['Ships destroyed',any?s.kills:dash,''],
-    ['Sectors cleared',any||s.sectorsCleared?s.sectorsCleared:dash,''],
+    ['Bosses beaten',any||s.sectorsCleared?s.sectorsCleared:dash,''],
     ['Win streak',any?s.streak:dash,''],
     ['Best streak',any?s.bestStreak:dash,''],
     ['Fastest win',s.fastest!==null?`${s.fastest.toFixed(1)} s`:dash,''],
@@ -81,11 +81,11 @@ export function recordsSheet(g,cards){
         <dl class="stat-grid">${stats.map(([k,v,sub])=>`<div data-stat="${k.toLowerCase().replace(/\s+/g,'-')}"><dt>${k}</dt><dd><b${v===dash?' class="dash"':''}>${v}</b>${sub?`<small>${sub}</small>`:''}</dd></div>`).join('')}</dl>
       </section>
       <section class="rec-block">
-        <h3>Highest danger beaten</h3>
+        <h3>Wars won</h3>
         ${honours(g.records)}
       </section>
       <section class="rec-block" style="--hue:${s.sector.hue}">
-        <div class="sec-head"><h3>Current sector</h3><span class="sec-name">${s.sector.title}</span></div>
+        <div class="sec-head"><h3>Current act</h3><span class="sec-name">${s.sector.title}</span></div>
         <div class="sec-stats">${[
           [secAny?s.sector.fights:dash,s.sector.fights===1?'battle':'battles'],
           [secAny?s.sector.kills:dash,s.sector.kills===1?'ship destroyed':'ships destroyed'],

@@ -6,18 +6,18 @@ import {enemyFleet} from '../src/fleet/cards.js';
 import {makeMap,placed} from '../src/fleet/realm.js';
 import {vec} from '../src/world.js';
 
-const fleets=i=>[0,1,2,3].map(of=>({kind:'fight',of})).concat([0,1].map(of=>({kind:'elite',of})),{kind:'boss',of:0}).map(at=>enemyFleet(i*legs+(at.kind==='boss'?legs-1:2),1,at));
+const fleets=i=>[0,1,2,3].map(of=>({kind:'fight',of})).concat([0,1].map(of=>({kind:'elite',of})),{kind:'boss',of:0}).map(at=>enemyFleet(at.kind==='boss'?legs-1:2,1,{...at,pic:i}));
 const view=wide=>(wide?vec(600,-280,0):vec(425,-645,0)).normalize();
 test('every fleet waits under a sky of its own, and every sector has its own system',()=>{
   assert.deepEqual(sectors.map(s=>s.sky.seed),seeds);
-  for(let i=0;i<sectors.length*2;i++){
+  for(let i=0;i<sectors.length;i++){
     const skies=fleets(i).map(e=>heavens(e.sky)),looks=skies.map(h=>[h.worlds[0].i,h.where,h.extra,h.moons.filter(Boolean).length].join());
     assert.equal(new Set(looks).size,7,looks.join(' '));
     // One fight after the other brings another view and another guest.
     for(let k=1;k<4;k++)for(const key of ['where','extra'])assert.notEqual(skies[k][key],skies[k-1][key]);
     assert.equal(skies[6].worlds[0].i,0,'the boss stands before the world of the sector');
   }
-  assert.notDeepEqual(fleets(0)[0].sky,fleets(6)[0].sky);
+  assert.notDeepEqual(fleets(0)[0].sky,fleets(5)[0].sky);
 });
 test('the near world can be seen from the player\'s line, upright and lying down',()=>{
   for(const seed of seeds)for(let spot=0;spot<7;spot++)for(const wide of [false,true]){
@@ -49,7 +49,7 @@ test('the sky moves, slowly, and stays sound for hours',()=>{
 });
 test('no two fleets of a map wait under the same sky, on a map from an older save either',()=>{
   for(let i=0;i<60;i++){
-    const m=makeMap(i%8,i%7),fleets=m.cells.filter(c=>c.guard);
+    const m=makeMap(i%4),fleets=m.cells.filter(c=>c.guard);
     if(i%2){for(const c of fleets)delete c.guard.place;placed(m);}
     const looks=fleets.map(c=>{const h=heavens(enemyFleet(c.guard.n,1,c.guard).sky);return [h.where,h.extra,h.worlds[0].i,h.side,...h.worlds[0].at.toArray()].join();});
     assert.equal(new Set(looks).size,fleets.length);

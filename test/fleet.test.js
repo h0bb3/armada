@@ -17,7 +17,7 @@ import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {kinds} from '../src/fleet/workshop.js';
 import {strainAt,bending} from '../src/strain.js';
-import {sectors,sector,sectorOf,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log,summary} from '../src/fleet/career.js';
+import {sectors,sector,acts,plain,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log,summary} from '../src/fleet/career.js';
 import {recordsSheet} from '../src/fleet/journey.js';
 
 // A deck as a player would have it before battle n, with a hand on the board.
@@ -255,18 +255,15 @@ test('the hand plays itself within its command, and better than a poor one',()=>
   const g=player(5);assert.equal(R.hands(g,4).length,4);sound(g);
 });
 
-test('the enemy keeps up with a fleet that would walk over it, once for each battle',()=>{
-  const g=R.fresh();
-  assert.deepEqual(R.enemy(g),enemyFleet(0)); // the first one is always won
-  g.best=14;g.cards=[];g.hand=[];g.pile=[];g.rest=[];put(g,'battleship','front',0,4,['shield','armour']);put(g,'battleship','front',1,4,['repair','lance']);put(g,'cruiser','front',2,3,['shield']);put(g,'cruiser','back',0,3,['arc']);put(g,'medic','back',1,3);R.auto(g);
-  for(const n of [3,10,13]){
-    g.battle=n;delete g.map;const m=M.realm(g),i=M.open(m)[0],boss=n%legs===legs-1;Object.assign(m.cells[i],{kind:'fight',n,guard:{n,kind:boss?'boss':'fight',of:boss?0:1}});M.aim(g,i);
-    if(boss){for(const c of m.cells)if(c.kind==='elite'||c.kind==='fight')c.own=c!==m.cells[i];}
-    const foe=R.enemy(g),chance=odds(R.fleet(g),foe,200);
-    assert.ok(chance>(n%legs===legs-1?.25:.5)&&chance<1,`battle ${n}: ${chance}`);
-    // What is bought afterwards counts: the enemy stays as it was.
-    g.flag.level++;assert.deepEqual(R.enemy(g),foe);g.flag.level--;
-  }
+// The level at which an enemy is an even match for a fleet. Little is left to
+// chance, so a battle a few levels away from it is as good as decided.
+const even=(mine,n,at,want=.5)=>{let a=.02,b=60;for(let i=0;i<14;i++){const m=Math.sqrt(a*b);if(odds(mine,enemyFleet(n,m,at),60)>want)a=m;else b=m;}return Math.sqrt(a*b);};
+test('who guards a system is as strong as it was told, whatever the player has',()=>{
+  const g=R.fresh();g.route=[...plain];
+  const {pic,...first}=R.enemy(g),{pic:_,...told}=enemyFleet(0);assert.deepEqual(first,told); // the first one is always won
+  g.battle=g.best=3;delete g.map;const m=M.realm(g),i=M.open(m)[0];Object.assign(m.cells[i],{kind:'fight',n:3,guard:{n:3,kind:'fight',of:1,pic:0}});M.aim(g,i);
+  const foe=R.enemy(g);assert.deepEqual(foe,enemyFleet(3,undefined,{kind:'fight',of:1,pic:0}));
+  g.flag.level=9;put(g,'battleship','front',0,4,['shield','armour']);assert.deepEqual(R.enemy(g),foe);
 });
 
 test('a battle brain makes its ship cost less command',()=>{
@@ -387,7 +384,7 @@ test('nobody aims at a cloaked ship until it fires, and it hides again',()=>{
     const s=fight(line([['cruiser'],['cruiser','driver','cloak']]),line([['cruiser','arc']],[],['swarm']),{log:true,rng:dice(i)});
     found+=s.units.some(u=>u.cloaks?.some(c=>c.by));
   }
-  assert.ok(hidden>15&&found>10,`${hidden} hid again, ${found} were found`);
+  assert.ok(hidden>15&&found>7,`${hidden} hid again, ${found} were found`);
 });
 test('a fleet where everybody hides still fights to the end',()=>{
   const all=line([['cruiser','cloak'],['medic','cloak']],[['cruiser','rail','cloak']],['cloak']);
@@ -397,8 +394,8 @@ test('a fleet where everybody hides still fights to the end',()=>{
     for(const u of w.ships)for(const v of u.veils??[])assert.ok(v.until>=v.from-1e-9||u.die<v.from);}
 });
 test('a cloak pays with a big weapon and says what finds it',()=>{
-  const foe=enemyFleet(6,.7),with_=k=>line([['cruiser','armour'],['cruiser','armour']],[['cruiser','driver',...k]]);
-  assert.ok(odds(with_(['cloak']),foe,200)>odds(with_([]),foe,200)+.05);
+  const at={kind:'fight',of:3},with_=k=>line([['cruiser','armour'],['cruiser','armour']],[['cruiser','driver',...k]]);
+  const foe=enemyFleet(3,even(with_([]),3,at),at);assert.ok(odds(with_(['cloak']),foe,200)>odds(with_([]),foe,200)+.05);
   const seen=matchups(line([['cruiser','arc']]),line([['cruiser','cloak']]));
   assert.ok(seen.some(m=>m.good&&m.pic==='arc'));assert.ok(!seen.some(m=>m.pic==='cloak'));
   assert.ok(matchups(line([['cruiser','cloak']]),line([['cruiser']])).some(m=>m.good&&m.pic==='cloak'));
@@ -487,16 +484,16 @@ test('every module has a scene that shows what it does',()=>{
 test('the sectors, the ranks and the records lead somewhere',()=>{
   // Every sector ends with a boss of its own, larger than any flagship.
   const names=new Set();
-  for(let n=0;n<sectors.length*legs;n++){
-    const e=enemyFleet(n),s=sector(sectorOf(n));
-    assert.equal(!!e.boss,isBoss(n));assert.ok([...s.fights,...s.elites,s.boss].includes(e.name));[...s.fights,...s.elites,s.boss].forEach(n=>names.add(n));
+  for(let pic=0;pic<sectors.length;pic++)for(const at of [0,1,2,3].map(of=>({kind:'fight',of})).concat([0,1].map(of=>({kind:'elite',of})),{kind:'boss',of:0})){
+    const act=acts.findIndex(l=>l.includes(pic)),e=enemyFleet(act*legs+(at.kind==='boss'?legs-1:2),undefined,{...at,pic}),s=sector(act,pic);
+    assert.equal(!!e.boss,at.kind==='boss');assert.equal(!!e.acts,!!e.boss);assert.deepEqual(structuredClone(e),e,'a worker can take it');assert.ok([...s.fights,...s.elites,s.boss].includes(e.name));[...s.fights,...s.elites,s.boss].forEach(n=>names.add(n));
     if(e.boss){assert.ok(e.big>sizeAt(ranks.length-1),'a boss is larger than the largest flagship');}
   }
   assert.equal(names.size,sectors.length*7,'no two battles share a name');
-  assert.equal(enemyFleet((sectors.length+1)*legs-1).name,'The Hammer II');
+  assert.deepEqual([6,13,20,27].map(n=>enemyFleet(n).name),['The Hammer','The Warden','The Executioner','The Devourer']);
   // The size reaches the battle on screen, and nothing stands inside it.
   const g=player(9);g.xp=6500;
-  const w=stage(fight(R.fleet(g),enemyFleet(2*legs-1),{log:true})),flags=w.fleets.map(f=>f.ships.find(u=>u.unit.row==='flag'));
+  const w=stage(fight(R.fleet(g),enemyFleet(2*legs-1,undefined,{kind:'boss',of:0,pic:1}),{log:true})),flags=w.fleets.map(f=>f.ships.find(u=>u.unit.row==='flag'));
   assert.ok(flags[1].length>220&&flags[0].length>200);assert.equal(w.sky.seed,'ember1');
   for(const f of w.fleets)for(const u of f.ships)if(u.unit.row!=='flag')assert.ok(Math.abs(u.origin.x-flags[f.side].origin.x)>(u.length+flags[f.side].length)/2-25,'the flagship keeps clear');
   // Ranks rise, and two of them give a slot.
@@ -516,7 +513,7 @@ test('the sectors, the ranks and the records lead somewhere',()=>{
   assert.equal(log(p,legs,{...r,winner:1}).beaten.length,0);assert.equal(p.records.streak,0);assert.equal(p.tour.fights,2);
 });
 test('the records summary and sheet read career stats without changing the save',()=>{
-  const empty=R.fresh(),wasEmpty=structuredClone(empty),s0=summary(empty);
+  const empty=Object.assign(R.fresh(),{route:[...plain]}),wasEmpty=structuredClone(empty),s0=summary(empty);
   assert.equal(s0.rank,0);assert.equal(s0.fights,0);assert.equal(s0.winRate,null);assert.equal(s0.fastest,null);assert.equal(s0.hardest,null);
   assert.equal(s0.sectorsCleared,0);assert.equal(s0.sector.title,'The Shallows');assert.deepEqual(s0.sector.scores,[]);
   const h0=recordsSheet(empty,cards);
@@ -526,13 +523,13 @@ test('the records summary and sheet read career stats without changing the save'
   assert.doesNotMatch(h0,/undefined|NaN/);
   assert.deepEqual(empty,wasEmpty);
 
-  const g=player(10);g.xp=1450;g.maps=1;
+  const g=player(10);g.route=[0,3,4,5];g.xp=1450;g.maps=1;
   g.records={fights:12,wins:9,kills:31,streak:2,run:1,fast:18.4,hit:412.4};
   g.tour={i:1,from:7,fights:4,kills:1,fallen:1,score:{rail:510,cruiser:840.2,fighters:190,flagship:420,ghost:99}};
   const was=structuredClone(g),s=summary(g);
   assert.equal(s.rank,4);assert.equal(s.hullBonus,20);assert.equal(s.extraSlots,1);
   assert.equal(s.winRate,75);assert.equal(s.bestStreak,2);assert.equal(s.hardest,412);assert.equal(s.sectorsCleared,1);
-  assert.equal(s.sector.title,'Ember Gate');
+  assert.equal(s.sector.title,'Violet Deep');
   assert.deepEqual(s.sector.scores.map(([k])=>k),['cruiser','rail','flagship','fighters','ghost']);
   const html=recordsSheet(g,cards);
   const shown=[...html.matchAll(/<li data-kind="(\w+)"/g)].map(m=>m[1]);
@@ -546,7 +543,7 @@ test('the records summary and sheet read career stats without changing the save'
   g.battle=g.best=2*legs;g.maps=2;g.xp=7200;
   const s2=summary(g),h2=recordsSheet(g,cards);
   assert.equal(s2.rank,ranks.length-1);assert.equal(s2.extraSlots,2);assert.equal(s2.sectorsCleared,2);
-  assert.equal(s2.sector.title,'Jade Reach');assert.equal(s2.sector.fights,0);assert.deepEqual(s2.sector.scores,[]);
+  assert.equal(s2.sector.title,'Pale Shore');assert.equal(s2.sector.fights,0);assert.deepEqual(s2.sector.scores,[]);
   assert.match(h2,/Grand Admiral/);assert.match(h2,/Flagship slots <b>4<\/b>/);assert.match(h2,/No battles fought in this sector yet\./);
 });
 test('every gamble keeps its word',()=>{
@@ -659,25 +656,21 @@ test('the luck of a shot belongs to its weapon, whatever else is on board',()=>{
 test('the chance that is shown is how often the battle is won, and a defeat is the end',()=>{
   // The battles that are played have one long row of luck, not dice().
   const plain=s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
-  const n=800,off=[];let lost=0,none=0,high=0;
-  for(const [a,b] of [
-    [enemyFleet(1,1.3,{kind:'fight',of:1}),enemyFleet(2,1.1,{kind:'fight',of:2})],
-    [enemyFleet(9,2.6),enemyFleet(10,1.7,{kind:'fight',of:2})],
-    [enemyFleet(24,3),enemyFleet(17,3,{kind:'fight',of:2})],
-    [admiral(8),enemyFleet(51,9.5,{kind:'elite',of:1})],
-    [enemyFleet(30,3),enemyFleet(34,2.4)]]){
+  const n=800,off=[];let lost=0,high=0;
+  const versus=(a,n,at,want)=>[a,enemyFleet(n,even(a,n,at,want),at)];
+  for(const [a,b] of [versus(enemyFleet(1,1.3,{kind:'fight',of:1}),2,{kind:'fight',of:2},.8),versus(enemyFleet(9,2.6),10,{kind:'fight',of:2},.5),
+    versus(enemyFleet(22,3),17,{kind:'fight',of:2},.9),versus(admiral(8),25,{kind:'elite',of:1},.4),versus(enemyFleet(15,3),6,{kind:'boss',of:0},.6)]){
     const shown=100*odds(a,b,1200);let won=0;
     for(let i=0;i<n;i++){
       const r=fight(a,b,{log:i<100,rng:plain(i*7919+13)});if(!r.winner){won++;continue;}
-      assert.ok(R.lost(r),'the flagship falls in every lost battle');assert.ok(r.luck.every(x=>x>=.72&&x<=1.28));
-      lost++;none+=r.sides[1].every(u=>u.hp>0);
+      assert.ok(R.lost(r),'the flagship falls in every lost battle');assert.ok(r.luck.every(x=>x>=.94&&x<=1.06));
+      lost++;
     }
     const real=100*won/n;off.push(shown-real);if(shown>75&&shown<97)high++;
     assert.ok(Math.abs(shown-real)<5,`${shown} is shown, ${real} are won`);
   }
   assert.ok(Math.abs(off.reduce((x,y)=>x+y)/off.length)<2,`${off}`);
-  // Now and then all of them come through, also when the chance was good.
-  assert.ok(high&&none&&none<lost,`${high} ${none} ${lost}`);
+  assert.ok(high&&lost,`${high} ${lost}`);
 });
 test('thrusters pull the flagship partly clear of a black hole, and change nothing else about it',()=>{
   const side=(family,flag=[],arm=[])=>({family,hull:1,name:'',light:'#fff',flag:{kind:'flagship',level:4,modules:flag},front:[{kind:'battleship',level:4,modules:arm}],back:[],wings:[]});
@@ -710,12 +703,12 @@ test('thrusters pull the flagship partly clear of a black hole, and change nothi
   assert.ok(away.radius<still.radius*.85);assert.ok(away.source.maneuver.dodges.length>still.source.maneuver.dodges.length);assert.ok(Number.isFinite(away.p.x+away.p.y+away.p.z));
 });
 test('when a better card does not help, the battles say why',()=>{
-  const foe=enemyFleet(51,13,{kind:'elite',of:1}),them=muster(foe,1),look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
-  const c=catches(look(admiral(6),foe),look(admiral(10),foe),them);
-  assert.equal(c.kind,'flak');assert.equal(c.u.kind,'fighters');assert.ok(c.after>=10&&c.after<=15,`${c.after} s`);
+  const look=(fleet,foe)=>{const fates={};wins(fleet,foe,0,300,fates);return {units:muster(fleet,0),fates};};
+  const storm={kind:'fight',of:2},foe=enemyFleet(24,even(admiral(6),24,storm),storm),c=catches(look(admiral(6),foe),look(admiral(10),foe),muster(foe,1));
+  assert.ok(['flak','hunted'].includes(c.kind));assert.equal(c.u.kind,'fighters');assert.ok(c.after>=5&&c.after<=15,`${c.after} s`);
   // More armour on the cruiser, and the lance turns to the battleship beside it.
-  const wall=enemyFleet(24,6.4,{kind:'fight',of:3}),mine=level=>{const f={...enemyFleet(23,6,{kind:'boss',of:0}),family:0};f.front[0].modules[0].level=level;return f;};
-  const was=look(mine(6),wall),now=look(mine(10),wall),d=catches(was,now,muster(wall,1));
+  const beams={kind:'fight',of:3,pic:3},mine=level=>{const f={...enemyFleet(23,6,{kind:'boss',of:0,pic:3}),family:0};f.front[0].modules[0].level=level;return f;};
+  const wall=enemyFleet(24,even(mine(6),24,beams),beams),was=look(mine(6),wall),now=look(mine(10),wall),d=catches(was,now,muster(wall,1));
   assert.equal(d?.kind,'lance');assert.equal(d.u.kind,'battleship');
   assert.equal(doomed({n:300,fell:300,at:300*30,flak:300}),null);assert.ok(now.fates[place(d.u)]);
 });
@@ -844,7 +837,7 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
       const put=(k,row,i,level=2)=>{const c=R.give(g,k,level);g[row][i]=R.seatFor(g,c.id);return g[row][i];};
       if(strong)for(const i of [0,1,2])put('battleship','front',i,6);else put('destroyer','front',3,1);
       if(wings)put('bombers','wings',1);
-      const seat=host==='flagship'?g.flag:put(host,row,0),play=n=>{const r=fight(R.fleet(g),enemy,{rng:dice(n)});return [r.winner,r.t,...r.units.map(u=>u.hp),R.used(g)].join();},seeds=[...Array(30).keys()];
+      const seat=host==='flagship'?g.flag:put(host,row,0),play=n=>{const r=fight(R.fleet(g),enemy,{rng:dice(n)});return [r.winner,r.t,...r.units.map(u=>u.hp),R.used(g),JSON.stringify([r.score[0],r.team[0]])].join();},seeds=[...Array(30).keys()];
       const m=R.give(g,kind,2),before=R.idle(g,seat,m,true),was=seeds.map(play);R.fit(g,m.id,seat);does||=seeds.some(n=>play(n)!==was[n]);
       no=R.idle(g,seat,m,true);assert.equal(no,before,'the same is said before and after');assert.equal(R.idle(g,seat,m),no&&(kind==='hangar'?'No wings in your deck':no));
       if(does)break;

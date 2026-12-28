@@ -1,4 +1,6 @@
 import {cards,amount,enemyFleet} from './cards.js';
+import {bossAt,tell} from './bosses.js';
+import {plain,actOf} from './career.js';
 
 // What kind of fleet waits somewhere, in one word, one picture and one line, so
 // that the way over the map can be chosen after what is in the deck. No pictures
@@ -28,6 +30,8 @@ const seen=new Map();
 export function threatOf(f){
   // The same place always has the same fleet, whatever its level.
   const id=[f.n,f.kind,f.of,f.pic].join();if(seen.has(id))return seen.get(id);
+  // A boss is told by what nobody else does.
+  if(f.kind==='boss'){const b=bossAt(f.pic??plain[actOf(f.n)]),d=b.acts[0],n=b.acts.length;const out={key:'boss',name:n>1?`${['','','Two','Three'][n]} phases`:d.name,icon:d.icon,weak:b.weak,line:()=>n>1?b.acts.map(d=>d.name).join(', then '):tell(d)};seen.set(id,out);return out;}
   // A black hole that every one of them has tells nobody apart.
   const e=enemyFleet(f.n,undefined,{...f,hole:false}),best=Object.entries(threats).map(([key,t])=>({key,...t,score:t.n(e)})).sort((a,b)=>b.score-a.score)[0];
   const t=best.score<.4?light:best,out={key:t.key,name:t.name,icon:t.icon,weak:t.weak,line:f=>t.say(enemyFleet(f.n,f.level,f))};
