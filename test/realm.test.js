@@ -134,11 +134,11 @@ test('a retreat costs the ground and one ship, also from a boss that has come',(
   const mine=m.cells.map((c,i)=>i).filter(i=>!['home','boss','elite'].includes(m.cells[i].kind)).slice(0,3);for(const i of mine){m.cells[i].own=true;delete m.cells[i].guard;}
   m.at=mine[1];m.left=1;m.due=true;R.deal(g);assert.equal(M.toGo(m),0,'the refit before it says so');assert.ok(M.enemyTurn(g));
   for(let n=0;M.escape(g);n++){
-    assert.ok(n<40,'it ends');const i=M.ground(g),ships=R.deck(g).length,mods=g.cards.filter(c=>!c.modules).length;assert.ok(m.cells[i].own&&m.cells[i].kind!=='home');
+    assert.ok(n<40,'it ends');const i=M.ground(g),more=M.respite(g),ships=R.deck(g).length,mods=g.cards.filter(c=>!c.modules).length;assert.ok(m.cells[i].own&&m.cells[i].kind!=='home');
     R.regroup(g);const gone=R.rearguard(g,()=>.5),said=M.left(g);
     assert.equal(R.deck(g).length,ships-1);assert.equal(g.cards.filter(c=>!c.modules).length,mods,'its modules stay');assert.ok(gone.kind&&R.open(g));
     assert.ok(m.cells[i].gone&&!m.cells[i].own&&!M.open(m).includes(i),'burned is burned');assert.ok(said.some(([,x])=>/is lost/.test(x)));
-    if(!m.aim){assert.equal(m.left,1,'one more turn');const to=M.open(m).find(k=>k!==b);assert.ok(to!==undefined);const c=m.cells[to];c.own=true;delete c.guard;m.at=to;m.due=true;assert.ok(M.enemyTurn(g));}
+    assert.equal(!m.aim,more,'as it was told');if(!m.aim){assert.equal(m.left,1,'one more turn');const to=M.open(m).find(k=>k!==b);assert.ok(to!==undefined);const c=m.cells[to];c.own=true;delete c.guard;m.at=to;m.due=true;assert.ok(M.enemyTurn(g));}
     if(R.deck(g).length<3)break;
   }
   const home=R.fresh();home.battle=5;const h=M.realm(home);h.aim={to:M.boss(h),last:true};assert.ok(!M.escape(home),'home is the last stand');
@@ -148,5 +148,18 @@ test('the deck is more ready the stronger it is',async()=>{
   const g=R.fresh();g.battle=g.best=5;M.realm(g);const ask=()=>readiness(R.samples(g),M.trials(g,scale)),weak=ask();
   for(const c of [g.flag,...R.deck(g)])c.level+=5;const strong=ask();assert.ok(weak>0&&strong>weak+.2,`${weak} ${strong}`);assert.equal(ask(),strong,'the same deck, the same number');
   const t=(kind,name,r)=>({kind,name,how:'won',r}),p=course({from:.4,trail:[t('fight','A',.5),t('yard','B',.51),t('fight','C',.7)]});
-  assert.equal(p.to,70);assert.equal(p.least.name,'B');assert.equal(course({trail:[]}),null);assert.ok(!course({from:.4,trail:[t('fight','A',.5),t('fight','B',.6)]}).least,'nothing is blamed when all did the same');
+  assert.equal(p.to,70);assert.equal(p.turns[p.least].name,'B');assert.equal(course({trail:[]}),null);assert.equal(course({from:.4,trail:[t('fight','A',.5),t('fight','B',.6)]}).least,undefined,'nothing is blamed when all did the same');
+  // A turn nobody counted is not blamed, and the one after it is not praised.
+  const q=course({from:.4,trail:[t('fight','A',.5),t('fight','B'),t('yard','C',.6),t('fight','D',.8)]});assert.deepEqual(q.turns.map(x=>x.up),[10,null,null,20]);assert.equal(q.least,undefined);assert.equal(course({from:.42,trail:[t('fight','A',.41),t('fight','B',.4),t('fight','C',.39)]}).least,undefined,'the same every time');assert.equal(course({trail:[t('fight','A',.5),t('fight','B',.6)]}).turns[0].up,null);
+});
+test('what fell in the battle can be the one that is lost, and what is held after it sets the prices',()=>{
+  const g=R.fresh();g.battle=5;for(const c of R.deck(g).slice(1))R.scrapped(g,c);const c=R.deck(g)[0];c.down=true;assert.equal(R.rearguard(g).id,c.id);assert.equal(R.crew(g).length,0);assert.equal(R.rearguard(g),null,'nobody is left to ask');
+  const m=M.realm(g);assert.ok(R.samples(g).every(f=>[...f.front,...f.back].filter(Boolean).length),'the reserves fight as well');
+  // At home the system next to the enemy is no shelter for the others.
+  const far=m.cells.findIndex(c=>!['home','boss'].includes(c.kind));m.cells[far].own=true;m.at=M.home(m);m.aim={to:M.open(m).find(i=>i!==far)};assert.equal(M.ground(g),far);
+  // A save that was written by hand.
+  for(const bad of [{},[null],[{kind:1}],'x',[{kind:'fight',name:'A',how:'won',r:'x'}]]){m.trail=bad;m.from='x';M.placed(m);assert.ok(Array.isArray(m.trail)&&m.from===undefined&&m.trail.every(x=>x.r===undefined));}
+});
+test('scrap that was spent on the way was not there for something else',()=>{
+  const g=R.fresh();g.scrap=16;R.deal(g);g.scrap=5;R.spent(g);g.scrap=21;R.spent(g);assert.equal(g.could.scrap,5);
 });

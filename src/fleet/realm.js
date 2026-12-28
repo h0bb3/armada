@@ -41,6 +41,9 @@ export function steps(m,from,through=()=>true){
 // counted from the first one of the sector.
 // 6 is where the boss is.
 export function placed(m){
+  // The turns that are told when it is over, as they can be read.
+  if(m.trail!==undefined)m.trail=(Array.isArray(m.trail)?m.trail:[]).filter(x=>x&&typeof x==='object'&&['kind','name','how'].every(k=>typeof x[k]==='string'));
+  for(const x of m.trail??[])if(!Number.isFinite(x.r))delete x.r;if(!Number.isFinite(m.from))delete m.from;
   let p=0;for(const c of m.cells.filter(c=>c.guard&&c.kind!=='boss').sort((a,b)=>a.n-b.n||a.guard.of-b.guard.of)){c.guard.place??=p;if(++p===6)p++;}
 }
 export function makeMap(i,pic=picAt(null,i)){
@@ -157,12 +160,18 @@ export function ground(g){
   const m=g.map;if(!m?.aim)return null;
   if(m.aim.raid)return m.aim.to;
   if(m.at!==home(m)&&m.cells[m.at]?.own)return m.at;
-  const d=steps(m,[m.aim.to]),l=mine(m).filter(i=>i!==home(m)&&(m.aim.last||d[i]===1));
+  const d=steps(m,[m.aim.to]),l=mine(m).filter(i=>i!==home(m));
   return l.sort((a,b)=>d[a]-d[b])[0]??null;
 }
 // A battle can always be left, but for the first one of all, by a fleet that has
 // sworn to hold, and at home when there is nothing else left to give the boss.
 export const escape=g=>!!g.battle&&!!g.map?.aim&&!R.holds(g,'hold')&&(!cornered(g.map)||ground(g)!==null);
+// Whether a turn is left once that system has burned. It may have been the only
+// way to what was open.
+export function respite(g){
+  const m=g.map,i=ground(g);if(!cornered(m)||i===null)return false;
+  const c=m.cells.map((c,k)=>k===i?{...c,own:false,gone:true}:c);return open({...m,cells:c}).some(k=>k!==boss(m));
+}
 // Your fleet got away, before the battle or out of it. Nobody is weaker for it.
 // The boss that had come takes the system, and is back after one more turn.
 export function left(g){
@@ -183,7 +192,7 @@ export function left(g){
 // What each turn of the act went to, for the page that says what felled you. r
 // is how ready the deck was after it (ready.js), once somebody has counted.
 const trail=(m,c,how)=>(m.trail??=[]).push({kind:c.kind,name:c.kind==='boss'?sector(m.i,m.pic).boss:c.name,how});
-export function readied(m,n,p){const t=m.trail??[];if(t.length!==n)return;if(n)t[n-1].r=p;else m.from=p;}
+export function readied(m,n,p){const t=m.trail??[];if(n>t.length)return;if(n)t[n-1].r=p;else m.from=p;}
 // How many turns are left before the boss comes, seen from the refit as well.
 export const toGo=m=>m.aim?.last?0:Math.max(0,m.left-(m.due?1:0));
 // What came of a battle. Gives what to say about it: [good, text].

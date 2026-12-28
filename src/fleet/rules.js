@@ -104,7 +104,9 @@ export function fill(g){
 export const open=g=>!!g.spent;
 // What could have been done while the deck was open. A game that is lost is
 // looked back on with it (hindsight.js): what came later was nobody's choice.
-const could=g=>({scrap:g.scrap,hurt:Object.fromEntries(hurts(g).map(c=>[c.id??0,[c.hurt,repairPrice(g,c)]])),loose:unfitted(g).map(c=>c.id)});
+const could=g=>({scrap:g.scrap,levels:Object.fromEntries([[0,g.flag.level],...deck(g).map(c=>[c.id,c.level])]),hurt:Object.fromEntries(hurts(g).map(c=>[c.id??0,[c.hurt,repairPrice(g,c)]])),loose:unfitted(g).map(c=>c.id)});
+// What was spent since then was not there to spend on something else as well.
+export function spent(g){if(g.could&&g.scrap<g.could.scrap)g.could.scrap=g.scrap;}
 export function deal(g){
   g.could=could(g);
   clearBoard(g);
@@ -218,14 +220,17 @@ export function fallen(g,units){
   return {gone:gone.filter(c=>c!==saved),saved};
 }
 // Somebody has to cover a retreat, and does not come back. It is any ship of the
-// deck: if it were one of those on the board, or the player's choice, a retreat
-// would be a way to be rid of the bad ones. Its modules had been taken off.
+// deck, also one that has just fallen: if it were one of those on the board, or
+// the player's choice, a retreat would be a way to be rid of the bad ones.
+export const crew=g=>g.cards.filter(c=>isShip(c)&&!c.lent);
 export function rearguard(g,rng=Math.random){
-  const l=deck(g);if(!l.length)return null;
+  const l=crew(g);if(!l.length)return null;
   const c=l[Math.floor(rng()*l.length)],{id,kind,level}=c;scrapped(g,c);return {id,kind,level};
 }
+// What is held after a retreat decides the prices, not what was held before it.
+export function based(g){g.half=yard(g);g.docked=holdsDock(g);}
 // Away before the first shot. It costs the same, and the deck is open again.
-export function regroup(g){settled(g);g.half=yard(g);g.docked=holdsDock(g);g.spent=true;}
+export function regroup(g){settled(g);based(g);g.spent=true;}
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
 export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1)));
@@ -383,7 +388,7 @@ export function samples(g,n=8){
   const ids=deck(g).map(c=>c.id).sort((a,b)=>a-b),size=handSize(g),pin=ids.includes(g.pin)?g.pin:null,none={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
   return Array.from({length:n},(_,i)=>{
     const rng=dice(977+i),l=ids.filter(id=>id!==pin).map(id=>[rng(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
-    const h={...g,...none,hand:[...(pin?[pin]:[]),...l].slice(0,size)};return fleet({...h,...suggest(h,h.hand)});
+    const h={...g,...none,cards:g.cards.filter(c=>!c.lent),uid:1e6,pile:[],rest:[],hand:[...(pin?[pin]:[]),...l].slice(0,size)};fill(h);return fleet({...h,...suggest(h,h.hand)});
   });
 }
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};

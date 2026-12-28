@@ -11,6 +11,8 @@ import {last as end} from './career.js';
 // The map of a sector on the screen. What touches is next to each other, so there
 // are no lines. A tap on a system tells what it would lead to, and the button does
 // it. realm.js has the rules and game.js opens the map.
+// When the boss is here, in the same words everywhere.
+export const comes=(m,name)=>{const n=M.toGo(m);return n?`${name} comes in ${n} ${n===1?'turn':'turns'}`:`${name} comes next`;};
 export const places={
   home:{icon:'home',name:'Home',text:'Your base. It can not be taken.'},
   fight:{icon:'hit',name:'Battle',text:'A ship for your deck.'},
@@ -42,7 +44,7 @@ export function show(el,g,ui,peek=false){
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
-  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} is here`:`${s.boss} comes in ${m.left} ${m.left===1?'turn':'turns'}`}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
+  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} is here`:comes(m,s.boss)}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div><button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
@@ -127,7 +129,7 @@ export function show(el,g,ui,peek=false){
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,`It comes in ${m.left} turns. Every ship, module and system adds to your power. At 100 it is an even fight.`)
+        :M.mine(m).length<3&&!news.length?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,`It comes in ${m.left} turns. Good picks, upgrades and systems raise your power. At 100 it is an even fight.`)
         :news.length?ask1(icon('down','warn'),news.join('. '),'Tap it to take it back.')
         :ask1(icon('fly'),'Where to?',m.left===1?`This is your last turn. Then ${s.boss} comes.`:`You have ${m.left} turns before ${s.boss}. At power 100 it is an even fight.`);
       html+=held();

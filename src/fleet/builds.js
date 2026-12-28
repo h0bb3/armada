@@ -43,11 +43,11 @@ export function marks(g,kinds,hand=false){
 // On a card to choose: the signs of what it is a part of. What they stand for is
 // said once below the cards, never on top of the picture.
 const parts=(g,kinds)=>{const n=R.built(g);return names.filter(k=>{const m=kinds.filter(x=>combosOf(x).includes(k)).length;return m&&n[k]+m>1;});};
-export const gains=(g,kinds)=>{const l=parts(g,kinds);return l.length?`<span class="gains" role="img" aria-label="Part of ${l.map(k=>combos[k].name).join(', ')}">${l.map(k=>chip(k,0,'',true)).join('')}</span>`:'';};
+export const gains=(g,kinds)=>{const l=parts(g,kinds);return l.length?`<span class="gains${kinds.length>1?' above':''}" role="img" aria-label="Part of ${l.map(k=>combos[k].name).join(', ')}">${l.map(k=>chip(k,0,'',true)).join('')}</span>`:'';};
 // cards is what each of them would bring.
 export function legend(g,cards){
-  const n=R.built(g),l=names.filter(k=>cards.some(x=>parts(g,x).includes(k)));if(!l.length)return '';
-  return `<div class="legend"><p><b>Synergies</b> work when enough of the cards are on the board</p>${l.map(k=>{const c=combos[k];return `<p style="--c:${c.hue}">${icon(c.icon)}<span><b>${c.at[0]} ${c.name}</b> cards: ${c.brief(c.gives[0])}</span><em>${n[k]} in deck</em></p>`;}).join('')}</div>`;
+  const n=R.built(g),l=names.filter(k=>cards.some(x=>parts(g,x).includes(k))).sort((a,b)=>n[b]-n[a]).slice(0,3);if(!l.length)return '';
+  return `<button class="legend" aria-label="Synergies. What each one takes and gives"><span class="top">Synergies: play enough of the cards together${icon('more')}</span>${l.map(k=>{const c=combos[k];return `<span class="syn" style="--c:${c.hue}">${icon(c.icon)}<span><b><u>${c.at[0]} </u>${c.name}</b><s> cards: ${c.brief(c.gives[0])}</s></span><em>${n[k]} in deck</em></span>`;}).join('')}</button>`;
 }
 // What a ship and its modules are a part of, for the page about them.
 export const lines=(g,kinds,deck)=>names.filter(k=>kinds.some(x=>combosOf(x).includes(k))).map(k=>{const n=(deck?R.built(g):R.fielded(g))[k];return `<p class="boost combo ${n>=combos[k].at[0]?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span>Part of <b>${combos[k].name}</b><small>${goal(k,n)} on the board: ${combos[k].brief(combos[k].gives[combos[k].at.indexOf(goal(k,n))])}</small></span><em>${deck?`${n} in your deck`:`${n} of ${goal(k,n)} there now`}</em></p>`;});

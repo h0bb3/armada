@@ -7,17 +7,17 @@
 // weighed as they are (tools/foes.mjs).
 export const combos={
   carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers','carrier'],at:[3,5],gives:[.15,.32],
-    say:n=>`Wings have ${pc(n)} more hull and damage`,brief:n=>`wings +${pc(n)}`},
+    say:n=>`Wings have ${pc(n)} more hull and damage`,brief:n=>`wings ${pc(n)} stronger`},
   ion:{name:'Ion storm',icon:'ion',hue:'#7fd4ff',of:['ion','arc'],at:[2,3],gives:[.12,.22],
-    say:n=>`Ion and arc hits slow a ship's guns by ${pc(n)} each, up to ${pc(most)}, for ${thaw} s after the last`,brief:n=>`hits slow guns ${pc(n)}`},
+    say:n=>`Ion and arc hits slow a ship's guns by ${pc(n)} each, up to ${pc(most)}, for ${thaw} s after the last`,brief:n=>`each ion hit slows guns ${pc(n)}`},
   wall:{name:'Shield wall',icon:'shield',hue:'#86a8ff',of:['shield'],at:[2,4],gives:[.08,.2],
-    say:n=>`Shields that hold recharge ${pc(n)} every second`,brief:n=>`shields +${pc(n)}/s`},
+    say:n=>`Shields that hold recharge ${pc(n)} every second`,brief:n=>`shields refill ${pc(n)} a second`},
   siege:{name:'Siege line',icon:'bomber',hue:'#ff9a5c',of:['bombers','torpedo','driver','busters'],at:[3,5],gives:[.3,.7],
-    say:n=>`Bombers, torpedoes and mass drivers hit battleships and flagships ${pc(n)} harder`,brief:n=>`+${pc(n)} on big ships`},
+    say:n=>`Bombers, torpedoes and mass drivers hit battleships and flagships ${pc(n)} harder`,brief:n=>`${pc(n)} more damage to big ships`},
   pack:{name:'Wolf pack',icon:'fly',hue:'#ffd76a',of:['destroyer','engines'],at:[3,5],gives:[.35,.75],
     say:n=>`Destroyers fire ${pc(n)} faster`,brief:n=>`destroyers fire ${pc(n)} faster`},
   crew:{name:'Engineers',icon:'wrench',hue:'#7fe3a1',of:['medic','repair','armour'],at:[3,5],gives:[.006,.014],
-    say:n=>`Every ship mends ${pc(n)} of its hull each second`,brief:n=>`hull +${pc(n)}/s`}
+    say:n=>`Every ship mends ${pc(n)} of its hull each second`,brief:n=>`hulls mend ${pc(n)} a second`}
 };
 const pc=n=>`${Math.round(n*1000)/10}%`;
 // So much of its rate of fire a ship can lose to ion, and for how long after a hit.

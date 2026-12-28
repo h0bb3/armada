@@ -106,7 +106,7 @@ if(isMainThread){
     // A poor hand goes back once: the weakest of it.
     if(smart&&!g.redrawn&&p<.75&&R.spare(g)){R.redrawHand(g,[...g.hand].sort((a,b)=>worthOf(g,R.card(g,a))-worthOf(g,R.card(g,b))).slice(0,2));p=build(g,e);}
     // The boss has come too soon: away from it, for a system and a ship.
-    if(M.cornered(g.map)&&rules.away!==false&&p<+(process.env.AWAY??(smart?.4:.2))&&M.escape(g)){log.away=(log.away??0)+1;R.regroup(g);R.rearguard(g);M.left(g);spend(g,log);R.deal(g);return false;}
+    if(M.cornered(g.map)&&rules.away!==false&&p<+(process.env.AWAY??(smart?.4:.2))&&M.escape(g)){log.away=(log.away??0)+1;R.rearguard(g);M.left(g);R.regroup(g);spend(g,log);R.deal(g);return false;}
     if(kind)(log.first[kind]??=[]).push(odds(R.fleet(g),e,60));
     // EVEN=1: how strong the same enemy could be for an even fight (climb in cards.js).
     if(process.env.EVEN&&!f.plain){let a=.05,b=30;const at=l=>odds(R.fleet(g),{...enemyFleet(f.n,l,f),hull:e.hull},8);for(let i=0;i<8;i++){const m=Math.sqrt(a*b);if(at(m)>.5)a=m;else b=m;}
@@ -114,7 +114,7 @@ if(isMainThread){
     let r=fight(R.fleet(g),e,{log:true,seed:Math.floor(Math.random()*2**32)});
     // Who plays well leaves a battle that goes badly, a moment after seeing it (hindsight.js).
     if(smart&&style!=='taps'&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
-    if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;for(const c of gone)if(R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);R.rearguard(g);M.left(g);spend(g,log);R.deal(g);return false;}
+    if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;const cover=R.rearguard(g);M.left(g);R.based(g);for(const c of gone)if(c.id!==cover?.id&&R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);spend(g,log);R.deal(g);return false;}
     const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
     if(g.battle&&r.sides[0][0].hp<=0)log.over=true;

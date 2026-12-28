@@ -46,7 +46,7 @@ function load(){
 let here=true;
 function save(){
   if(!here)return;
-  g.away=Date.now();g.news=[...fresh];
+  g.away=Date.now();g.news=[...fresh];R.spent(g);
   try{localStorage.setItem(key,JSON.stringify(g));}catch{}
 }
 const lock=(options,got=()=>{})=>navigator.locks.request(key,options,l=>{if(!l)return false;got();return new Promise(()=>{});});
@@ -567,7 +567,7 @@ function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,len
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
     ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*gunsBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
-    ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'Comes with':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
+    ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'With':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
 const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
 // The card that lies on top of a pile, and the one a card is under.
@@ -804,16 +804,16 @@ function verdict(o){
 }
 // The act, turn by turn: what each did to make the deck ready for its boss.
 function path(o){
-  const p=o.path;if(!p)return '';
+  const p=o.path;if(!Array.isArray(p?.turns))return '';
   const what=x=>x.how==='left'?'Retreat':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
-  const top=Math.max(8,...p.turns.map(x=>x.up));
-  return `<h3>What felled you</h3><p class="met">You met ${o.by} with power <b>${p.to}</b>. An even fight takes 100.${p.least?` Turn ${p.turns.indexOf(p.turns.find(x=>x.name===p.least.name&&x.up===p.least.up))+1}, ${what(p.least).toLowerCase()} at ${p.least.name}, did the least for you.`:''}</p><ol class="turns">${p.turns.map(x=>`<li class="turn ${p.least&&x.name===p.least.name&&x.up===p.least.up?'least':''}"><span>${what(x)}</span><i style="--w:${Math.max(0,x.up)/top}"></i><b>${x.up<0?'−':'+'}${Math.abs(x.up)}</b></li>`).join('')}</ol>`;
+  const top=Math.max(8,...p.turns.map(x=>x.up??0));
+  return `<h3>What felled you</h3><p class="met">You met ${o.by} with power <b>${p.to}</b>. An even fight takes 100.${!p.turns[p.least]?'':` Turn ${p.least+1}, ${what(p.turns[p.least]).toLowerCase()} at ${p.turns[p.least].name}, did the least for you.`}</p><ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><span>${what(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':`${x.up<0?'−':'+'}${Math.abs(x.up)}`}</b></li>`).join('')}</ol>`;
 }
 // What you could have done instead (hindsight.js), the one that mattered most first.
 function choices(o){
   if(!o.why)return looking?'<p class="looking">Looking back at the battle…</p>':'';
   const [first,...rest]=o.why.out;
-  if(!first&&!o.path)return '<p class="none">Your fleet was too weak for this one, however it stood.</p>';
+  if(!first&&!o.path)return `<p class="none">${(o.chance??o.why.had)>=50?'The odds were with you. This one was bad luck.':'Other places, modules or targets would not have changed this one much.'}</p>`;
   const row=x=>{const [name,text]=sayWhy(x);return `<li>${icon({mend:'wrench',places:'swap',store:'loader',target:'hit',leave:'retreat',scrap:'gem',away:'retreat'}[x.key])}<span><b>${name}</b> ${text}.</span></li>`;};
   return `${path(o)}${first?`<h3>${o.path?'What would have helped':'What felled you'}</h3><ul>${[first,...rest].map(row).join('')}</ul>`:''}`;
 }
@@ -977,7 +977,7 @@ function drawBuild(){
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=notice=0;}
   const m=R.open(g)&&g.battle&&!g.over?M.realm(g):null;
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:comes(m,sectorIn(g,g.battle).boss),next:!M.toGo(m)},held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:!M.toGo(m)},held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
@@ -1503,7 +1503,7 @@ let opener=null;
 function opened(){
   hush();
   const el=$('#sheet');if(!el.contains(document.activeElement))opener=document.activeElement;
-  el.hidden=false;$('#coach').hidden=true;el.querySelector('.x,.stay').focus({preventScroll:true});
+  el.hidden=false;$('#coach').hidden=true;el.querySelector('.x,button.stay').focus({preventScroll:true});
 }
 addEventListener('keydown',e=>{
   const el=$('#sheet');if(el.hidden)return;
@@ -1519,7 +1519,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(e.key!=='Tab'&&e.key!=='Escape')return;
-  if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x,.stay').click();return;}
+  if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x,button.stay').click();return;}
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"]')],i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
@@ -1774,7 +1774,7 @@ $('#sheet').addEventListener('click',e=>{
   // Two crosses after one another are meant, when they are not a double tap.
   if(e.detail&&e.target.closest('.x'))once(e,350,true);
   else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.menu .helm,.menu .again,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
-  if(outside)e.target.querySelector('.x,.stay').click();
+  if(outside)e.target.querySelector('.x,button.stay').click();
 },true);
 function openCodex(){
   const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture,g.records)),pages=panel.querySelector('.pages');
@@ -1880,7 +1880,7 @@ function openOrders(from,back){
 
 // Who waits at the end of the act.
 function openChief(from){
-  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last);
+  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g));
   el.querySelector('.x').onclick=()=>uncover(from?.isConnected?from:$('#menu'));
   cover(from);
 }
@@ -2295,19 +2295,19 @@ function omen(t){
 }
 // ---- before the battle ----------------------------------------------------
 // What a retreat costs, in words. The same for all of them.
-const bill=()=>{const i=g.battle?M.ground(g):null;return `${i===null?'':`${g.map.cells[i].name} and `}one ship`;};
+const bill=()=>{const i=g.battle?M.ground(g):null;return [i===null?'':g.map.cells[i].name,R.crew(g).length?'one ship':''].filter(Boolean).join(' and ')||'the turn';};
 // Away before the first shot, from raiders or a boss that has come.
 function openAway(from){
   if(!M.escape(g))return;
   const el=$('#sheet'),m=M.realm(g),i=M.ground(g),came=M.cornered(m),name=came?sectorIn(g,g.battle).boss:'';closeSheet();el.className='pack away';
-  const last=came&&!M.open(m).some(k=>k!==i&&k!==M.boss(m));
-  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}<li class="bad">${icon('down')}<span><b>You lose one ship</b>Any one of your ${R.deck(g).length}. It covers the jump, and its modules stay</span></li><li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${last?`But there is nowhere left to go, so ${name} follows`:came?`Then you have one more turn before ${name} is back`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
-  el.querySelector('.stay').onclick=()=>uncover(from?.isConnected?from:$('#go'));
+  const last=came&&!M.respite(g),n=R.crew(g).length;
+  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${last?`But there is nowhere left to go, so ${name} follows`:came?`Then you have one more turn before ${name} is back`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
+  el.querySelector('.stay').onclick=e=>{if(e.detail)once(e,650,true);uncover(from?.isConnected?from:$('#go'));};
   el.querySelector('.next').onclick=e=>{if(e.detail)once(e,650,true);withdraw();};
   cover(from);
 }
 function withdraw(){
-  const m=M.realm(g);R.regroup(g);const gone=R.rearguard(g),lines=M.left(g);marks=null;lastOdds=null;save();
+  const m=M.realm(g);const gone=R.rearguard(g),lines=M.left(g);R.regroup(g);marks=null;lastOdds=null;save();
   closeSheet();shut();busy=true;sound('attack');
   const el=$('#result');$('#yard').inert=true;el.className='lost retired';
   el.innerHTML=`<div class="panel"><h1>Retreat</h1><p>You got away before the first shot.</p><div class="after">${atlas.told(lines)}</div>${homecoming({gone:[],cover:gone})}<div class="ends"><button class="next">Refit</button></div></div>`;
@@ -2315,25 +2315,31 @@ function withdraw(){
 }
 // How ready the deck is for the boss of the act (ready.js), counted beside the
 // page. It is kept for the deck it was counted for.
-let judge=null,judging=null;const judged=new Map();
+let judge=null;const latest=new WeakMap(),judged=new Map(),judging=[];
 function ready(tell){
-  if(!g.battle||g.over)return;
+  if(g.over&&!('path' in g.over))return;
   const m=M.realm(g),n=m.trail?.length??0,hands=R.samples(g),foes=M.trials(g,scale),k=JSON.stringify([hands,foes[0]]);
-  const done=p=>{judged.set(k,p);if(judged.size>80)judged.delete(judged.keys().next().value);if(g.map===m){M.readied(m,n,p);save();}tell(p);};
+  const done=p=>{judged.set(k,p);if(judged.size>80)judged.delete(judged.keys().next().value);if(g.map===m&&latest.get(m)[n]===k){M.readied(m,n,p);if(g.over)wayThere(m);save();}job.tell(p);},job={k,m,n,hands,foes,done:null,tell};job.done=done;
+  if(!latest.has(m))latest.set(m,{});latest.get(m)[n]=k;
+  // Only the last thing that was asked is shown, but every turn is counted.
+  for(const j of judging)j.tell=()=>{};if(judge?.busy)judge.busy.tell=()=>{};
+  for(let i=judging.length-1;i>=0;i--)if(judging[i].m===m&&judging[i].n===n||judging[i].m!==g.map)judging.splice(i,1);
   if(judged.has(k))return done(judged.get(k));
-  tell(null);const job=judging={k,done,hands,foes};
-  const here=()=>setTimeout(()=>{if(judging===job){judging=null;done(readiness(hands,foes));}},80);
+  tell(null);judging.push(job);
+  const here=()=>setTimeout(()=>{const j=judging.pop();if(!j)return;j.done(readiness(j.hands,j.foes));if(judging.length)here();},80);
   if(judge===false)return here();
   try{
     judge??=new Worker(new URL(ODDS,import.meta.url),{type:'module'});
     // One at a time. What was asked last is what counts.
     if(judge.busy)return;
-    const next=()=>{const j=judging;judge.busy=j;judge.postMessage({hands:j.hands,foes:j.foes});};
-    judge.onmessage=({data})=>{const j=judge.busy;judge.busy=null;judged.set(j.k,data);if(judging===j){judging=null;j.done(data);}else if(judging)next();};
-    judge.onerror=()=>{judge.terminate();judge=false;if(judging===job)here();};
+    const next=()=>{const j=judging.pop();if(!j)return;judge.busy=j;try{judge.postMessage({hands:j.hands,foes:j.foes});}catch{judge.terminate();judge=false;judging.push(j);here();}};
+    judge.onmessage=({data})=>{const j=judge.busy;judge.busy=null;j.done(data);if(judge&&!judge.busy)next();};
+    judge.onerror=()=>{const j=judge.busy;judge.terminate();judge=false;if(j)judging.push(j);here();};
     next();
   }catch{judge=false;here();}
 }
+// The way to the boss that ended it. The last number may come after the battle.
+function wayThere(m){g.over.path=course(m);const el=$('#result .hindsight');if(el&&(g.over.why||looking))el.innerHTML=choices(g.over);}
 let lastReady=null;
 // ---- leaving a battle -----------------------------------------------------
 // The jump takes a while, and they go on shooting. Your ships keep what they got.
@@ -2453,17 +2459,20 @@ function book(record){
   const {beaten,whole}=log(g,n,record);
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
-    const path=kind==='boss'?course(g.map):null;R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(path)g.over.path=path;
+    R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(kind==='boss'){wayThere(g.map);ready(()=>{});}
     g.over.luck=record.luck.map(x=>Math.round(100*x)-100);if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;lookBack(record);
     R.settled(g);marks=null;save();
     return record.booked={over:true,won,n,was,xp:was};
   }
   if(!fled)g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
   g.scrap+=gain+paid;R.settled(g);marks=null;
-  const worn=R.fallen(g,record.units);worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
+  const worn=R.fallen(g,record.units);
+  // Whoever covers the retreat is not told of twice.
+  if(fled){const c=worn.cover=R.rearguard(g);if(c){worn.gone=worn.gone.filter(x=>x.id!==c.id);worn.all=worn.all?.filter(x=>x.id!==c.id);if(worn.saved?.id===c.id)worn.saved=null;}}
+  worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
   if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
-  if(fled)worn.cover=R.rearguard(g);
-  const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won),opened=boss&&won?bossFell(g,!!g.won,bossAt(at.pic??plain[actOf(n)]).key):null;if(opened)R.feature(g,opened.finds);
+  const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won);if(fled)R.based(g);
+  const opened=boss&&won?bossFell(g,!!g.won,bossAt(at.pic??plain[actOf(n)]).key):null;if(opened)R.feature(g,opened.finds);
   // The last boss has fallen. The war is won, and with it the game.
   if(g.won){
     R.end(g,n,record.fleets[1].name,0,true);Object.assign(g.over,{opened,gain:g.xp-was});delete g.gifts;save();
@@ -2510,6 +2519,7 @@ function settle(record,e){
 // The flagship is gone. record is the battle, when it has just been fought.
 function gameOver(record,e){
   if(g.over.won)return triumph(record);
+  if('path' in g.over)ready(()=>{});
   if(g.over.then&&!looking){const {was,seed}=g.over.then;lookBack(fight(R.fleet(was),R.enemy(was),{log:true,seed}),g.over.then);}
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
@@ -2648,12 +2658,10 @@ function visit(){
   draw();show[s.kind]();
 }
 
-// When the boss is here, in the same words everywhere.
-const comes=(m,name)=>{const n=M.toGo(m);return n?`${name} comes in ${n} ${n===1?'turn':'turns'}`:`${name} comes next`;};
 // Who waits at the end of the sector, so that the pick can answer it.
 function ahead(){
   const e=R.enemy(g),of=row=>(u,i)=>`<button class="k${cards[u.kind].rank??0}" data-row="${row}" data-i="${i}" aria-label="${[`Enemy ${cards[u.kind].name}`,...u.modules.map(m=>cards[m.kind].name)].join(', ')}">${vessel(u.kind,{side:1,family:e.family,light:e.light,level:u.level})}<em>${u.modules.map(m=>icon(m.kind)).join('')}</em></button>`;
-  return `<div class="ahead" style="--light:${e.light}"><small>${comes(M.realm(g),e.name)}</small><div class="who">${[[e.flag].map(of('flag')),e.front.map(of('front')),e.back.map(of('back')),e.wings.map(of('wings'))].flat().join('')}</div></div>`;
+  return `<div class="ahead" style="--light:${e.light}"><small>${atlas.comes(M.realm(g),e.name)}</small><div class="who">${[[e.flag].map(of('flag')),e.front.map(of('front')),e.back.map(of('back')),e.wings.map(of('wings'))].flat().join('')}</div></div>`;
 }
 // What is left of the battle behind the prizes makes room for what is looked at.
 function makeRoom(){if(!live)return;leave();lastOdds=null;$('#yard').hidden=false;draw();}
@@ -2711,6 +2719,7 @@ async function gifts(turned=false){
   };
   const three=el.querySelector('.three'),deck=el.querySelector('.census');
   deck.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openPack(0,deck);};
+  {const b=el.querySelector('.legend');if(b)b.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openCombos(b);};}
   for(const b of el.querySelectorAll('.ahead .who button')){b.onclick=()=>lookAhead(b);press(b,()=>lookAhead(b));}
   el.hidden=false;
   for(const x of list){

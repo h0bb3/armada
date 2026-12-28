@@ -51,14 +51,14 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   }
   // Scrap that was not spent while the deck was open: all on the flagship, or on
   // what stood on the board.
-  const purse=Math.min(g.scrap,g.could?.scrap??0);
-  if(purse>0){
+  const purse=Math.min(g.scrap,g.could?.scrap??0),then=g.could?.levels,had_=c=>then?.[c.id??0]===c.level;
+  if(purse>0&&then){
     let best=0,on;
     for(const flag of [true,false]){
-      const h=structuredClone(g);h.scrap=purse;
+      const h=structuredClone(g),spent=new Set();h.scrap=purse;
       for(let i=0;i<40;i++){
-        const l=(flag?[h.flag]:R.all(h).map(s=>R.card(h,s.id)).filter(c=>!c.lent)).filter(c=>R.price(h,c)<=h.scrap).sort((a,b)=>R.price(h,a)-R.price(h,b));
-        if(!l.length)break;h.scrap-=R.price(h,l[0]);l[0].level++;
+        const l=(flag?[h.flag]:R.all(h).map(s=>R.card(h,s.id))).filter(c=>spent.has(c)||had_(c)).filter(c=>R.price(h,c)<=h.scrap).sort((a,b)=>R.price(h,a)-R.price(h,b));
+        if(!l.length)break;h.scrap-=R.price(h,l[0]);l[0].level++;spent.add(l[0]);
       }
       // Which ships would come was not known, so the flagship goes first when it is enough.
       if(h.scrap<purse){const p=odds(R.fleet(h),e,runs);if(!on||best<had+.1&&p>best){best=p;on=flag?'flag':'hand';}}yield;
@@ -73,7 +73,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   out.sort((a,b)=>b.gain-a.gain);
   // Nobody has to meet a boss that is too strong. That was a choice as well.
   const away=M.cornered(g.map)&&had<.5&&M.escape(g);
-  if(away)out.splice(2,9,{key:'away',name:g.map.cells[M.ground(g)].name});
+  if(away)out.splice(2,9,{key:'away',name:g.map.cells[M.ground(g)].name,more:M.respite(g),ship:R.crew(g).length>0});
   if(!away&&from!==undefined&&M.escape(g)){const x=lastCall(record,g);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
   return {had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
@@ -83,7 +83,7 @@ const says={
   places:x=>['The same ships in other places',`would have given ${x.p}%`],
   store:x=>['Modules lay in your store',`On a ship they would have given ${x.p}%`],
   scrap:x=>[`${x.n} scrap was not spent`,x.on==='flag'?`On your flagship it would have given ${x.p}%`:`Upgrades to the ships in this hand would have given ${x.p}%`],
-  away:x=>['A retreat before the battle',`would have cost ${x.name} and one ship, and given one more turn`],
+  away:x=>['A retreat before the battle',`would have cost ${x.name}${x.ship?' and one ship':''}${x.more?', and given one more turn':', for a refit and a new hand'}`],
   target:x=>[`${x.name} instead`,`would have given ${x.p}%`],
   leave:x=>['A retreat',`was possible until ${clock(x.t)}. Your flagship had ${x.hull}% hull, and would have come home with ${x.home}%`]
 };
@@ -91,10 +91,13 @@ export const told=x=>says[x.key](x);
 // The turns of an act that ended with its boss: how ready the deck was when it
 // came, and which turns did the least for it. Null when that was not counted.
 export function course(m){
-  const t=(m?.trail??[]).filter(x=>x.r!==undefined&&!(x.kind==='boss'&&x.how==='lost'));if(m?.from===undefined||t.length<2)return null;
-  let was=m.from;const turns=t.map(x=>{const up=Math.round(100*(x.r-was));was=x.r;return {...x,up};});
-  const least=[...turns].sort((a,b)=>a.up-b.up)[0],most=Math.max(...turns.map(x=>x.up));
-  return {from:Math.round(100*m.from),to:Math.round(100*was),turns,...(least.up<most/2?{least}:{})};
+  const t=(m?.trail??[]).filter(x=>!(x.kind==='boss'&&x.how==='lost')),end=t.at(-1)?.r;if(t.length<2||end===undefined)return null;
+  // A turn that nobody counted has no number, and neither has the one after it:
+  // what came between them can not be told apart.
+  let was=m.from;const turns=t.map(x=>{const up=x.r===undefined||was===undefined?null:Math.round(100*(x.r-was));was=x.r;return {...x,up};});
+  const known=turns.filter(x=>x.up!==null);if(!known.length)return null;
+  const least=[...known].sort((a,b)=>a.up-b.up)[0],most=Math.max(...known.map(x=>x.up));
+  return {to:Math.round(100*end),turns,...(known.length>1&&least.up<most/2&&most-least.up>1?{least:turns.indexOf(least)}:{})};
 }
 // The battle again up to the moment the fleet jumps out.
 export const leaveAt=(record,until)=>fight(...record.fleets,{log:true,seed:record.seed,until});
