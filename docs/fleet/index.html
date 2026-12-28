@@ -826,10 +826,44 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(min-width:700px){.codex .entries{grid-template-columns:repeat(7,minmax(0,1fr))}.all-laws,.trophies{grid-template-columns:1fr 1fr}.lamps{grid-template-columns:repeat(9,minmax(0,1fr))}}
 #fleet .steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}#fleet .steps>span{grid-column:1/-1}#fleet .steps button{width:auto;min-width:0}
 @media(min-width:700px) and (min-height:501px){#fleet .steps{grid-template-columns:repeat(11,minmax(0,1fr))}}
+
+/* A boss that is on its way, and what it costs to get away from it. */
+#fleet .coming{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:8px 0 2px;padding:6px 14px 11px 12px;border-radius:13px;background:#2c1521;box-shadow:inset 0 0 0 1px #ff8a7840;text-align:left;overflow:hidden}.coming>.i{flex:none;font-size:22px;color:#ffb3a6}.coming span{flex:1;min-width:0;display:grid}.coming b{font-size:15.5px;line-height:19px}.coming small{font-size:13px;line-height:16px;color:#e4c3c9}.coming em{flex:none;font-style:normal;font-weight:700;font-size:16px;font-feature-settings:"tnum" 1}
+.coming>i{position:absolute;left:0;bottom:0;height:5px;width:calc(100%*var(--p,0));background:#ff6d5c;transition:width .5s}.coming[data-mood=mid]>i,.chief[data-mood=mid] .bar i{background:var(--gold)}.coming[data-mood=high]>i,.chief[data-mood=high] .bar i{background:var(--good)}
+#away{flex:none;height:54px;padding:0 16px!important;border-radius:16px!important;background:#24365f!important;font-weight:700!important;font-size:16px!important}#away[hidden]{display:none}#away .i{margin-right:7px;vertical-align:-.18em}@media(max-height:690px){#away{height:48px}}
+#sheet.away h2 .i{margin-right:8px;color:var(--gold)}.toll{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}.toll li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:#101b38}.toll .i{flex:none;font-size:20px;margin-top:1px}.toll .bad .i{color:#ff9d8f}.toll .good .i{color:var(--good)}.toll span{color:var(--soft);font-size:14.5px;line-height:19px}.toll b{display:block;color:#fff;font-size:16px;line-height:20px}
+#sheet.away .ends{display:flex;gap:9px;margin-top:14px}#sheet.away .ends button{flex:1;height:54px;border-radius:16px;font-weight:700;font-size:17px}#fleet #sheet.away .stay{background:#24365f}
+.hex.gone{opacity:.5;filter:grayscale(1) brightness(.6)}
+#news small{display:block;font-size:13px;font-weight:600;text-align:center;opacity:.85}
+#hand p small{display:block;margin-top:4px;font-size:13.5px;color:var(--soft)}
+.met{margin:4px 0 8px!important;font-size:15px;line-height:20px}.turns{list-style:none;counter-reset:t;margin:0 0 12px;padding:0;display:grid;gap:3px;text-align:left;font-size:14px}.turns li{counter-increment:t;display:grid;grid-template-columns:18px 92px 1fr 44px;gap:6px;align-items:center;color:#c8d5ee}.turns li::before{content:counter(t);color:var(--soft);font-weight:700}.turns i{height:7px;border-radius:4px;background:linear-gradient(90deg,var(--good) calc(100%*var(--w)),#ffffff1c 0)}.turns b{text-align:right;font-feature-settings:"tnum" 1}.turns .least{color:#ffb3a6}.turns .least span{font-weight:700}
+/* What the cards to choose from are a part of: small signs in the card, the words below. */
+.card.big .gains{position:absolute;left:auto;right:5px;top:auto;bottom:5px;display:flex;gap:3px;z-index:1}.card.big .gains .combo{display:grid;place-items:center;width:21px;height:21px;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--c) 55%,#0000);background:#040817d8}.card.big .gains .i{font-size:14px;color:var(--c)}
+#fleet .sums{display:grid;gap:3px;width:100%;max-width:460px;margin:8px auto 0;padding:7px 12px;border-radius:12px;background:#101b38;text-align:left;font-size:13.5px;font-weight:400;line-height:17px;color:#c8d5ee}.sums .top{display:flex;justify-content:space-between;color:var(--soft)}.sums .top .i{width:14px;height:14px}.sums .syn{display:flex;gap:7px;align-items:center}.sums .syn>.i{flex:none;width:16px;height:16px;color:var(--c)}#fleet .sums .syn>span{display:block;flex:1;min-width:0}.sums .syn>span>*{display:inline}.sums b{color:#fff}.sums u,.sums s{text-decoration:none}.sums em{flex:none;font-style:normal;color:var(--soft);font-size:13px}
+.gifts .panel:has(.sums) .later{display:none}
+/* Where there is no room it is the names, and a tap tells the rest. */
+@media(max-height:800px){#fleet .sums{display:flex;gap:12px;align-items:center;min-height:36px;padding:4px 12px;overflow:hidden;white-space:nowrap}.sums .top{order:9;margin-left:auto;font-size:0}#fleet .sums :is(u,s,em){display:none}.sums .syn{flex:none;gap:4px}.sums .syn>span{flex:none}}
+@media(orientation:landscape) and (max-height:500px){.gifts .panel:has(.sums) .cmdline{display:none}#fleet .gifts .sums{grid-column:1;margin-top:3px;min-height:28px;padding-block:2px}#fleet .gifts .panel:has(.sums) .card.big{margin-bottom:0}.gifts .panel:has(.sums) .card.big:has(.withs){height:232px}.gifts .panel:has(.sums) .card.big:has(.withs) .pic{bottom:151px}}
+.boost small{display:block;font-size:13px;line-height:16px;color:var(--soft)}
+.coming em s{text-decoration:none;font-size:13px;font-weight:600;opacity:.7}
+.plan .chief small{white-space:nowrap}
+#result .turns li{padding:3px 0;border:0;border-radius:0;background:none;align-items:center;font-size:14px;line-height:18px}
+.turns{gap:0!important}
+/* Beside the word over the modules, so that they never lie on a name. */
+.card.big .gains.above{gap:2px;right:3px;bottom:45px}.card.big .gains.above .combo{width:17px;height:17px;border:0;background:none}.card.big .gains.above .i{font-size:14px}
+@media(max-height:660px) and (orientation:portrait){#fleet .sums{min-height:30px;margin-top:5px;padding-block:2px}.gifts .panel:has(.sums) .card.big:has(.withs){height:232px}}
+@media(orientation:landscape) and (max-height:380px){.gifts .panel:has(.sums) .card.big:has(.withs){height:212px}}
+@media(orientation:landscape) and (max-height:340px){.gifts .panel:has(.sums) .card.big:has(.withs){height:194px}#fleet .gifts .sums{min-height:24px}}
+@media(orientation:landscape) and (max-height:330px){.gifts .panel:has(.sums) .card.big:has(.withs){height:182px}.gifts .panel:has(.sums) .card.big:has(.withs) .pic{bottom:159px}}
+@media(max-width:380px){.card.big .gains.above{gap:0;right:1px}}
+@media(orientation:landscape) and (max-height:500px){#fleet .gifts .sums{justify-self:center}.gifts .ahead small{white-space:nowrap}}
+@media(max-height:900px){.gifts .panel:has(.sums) .cmdline{display:none}}
+@media(orientation:landscape) and (max-height:380px){.gifts .ahead small{font-size:13px}.gifts .ahead>div{gap:3px;flex-wrap:nowrap}#fleet .gifts .ahead button{flex:0 1 44px;min-width:0}}
+.gifts .sums{margin-inline:auto!important;font-size:13px!important;color:#c3d0ea!important}.sums b{color:var(--ink)}
 </style>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=3cbb947f16"></script>
+<script type="module" src="./fleet.js?v=6b84084b7a"></script>
 </body>
 </html>
