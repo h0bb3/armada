@@ -1,5 +1,5 @@
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
-import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt} from './career.js';
+import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last} from './career.js';
 import {cost} from './way.js';
 import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
 import {admirals,admiralOf,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
@@ -27,7 +27,7 @@ const shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]
 // that everybody begins with.
 export function fresh({admiral='home',danger=0}={}){
   const g={v:1,battle:0,best:0,xp:0,records:{beat:{}},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
-    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[],doctrines:[]};
+    flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[],doctrines:[],route:draft()};
   const {deck,flag,rule}=admirals[admiral];
   if(admiral!=='home')g.admiral=admiral;if(danger)g.danger=danger;
   for(const x of [...deck].reverse()){const [kind,...mods]=x.split('+');give(g,kind,1,mods);}
@@ -37,10 +37,11 @@ export function fresh({admiral='home',danger=0}={}){
 // The flagship is lost, and with it the game. What is kept is what was done, how
 // the game is set, and which hints have been read.
 export const lost=r=>r.sides[0][0].hp<=0;
-export function end(g,n,by,left){
+// won: the last boss has fallen, and that is the end as well.
+export function end(g,n,by,left,won=false){
   const rec=g.records,was=rec.far,run=g.run??{};
   rec.games=(rec.games??0)+1;rec.far=Math.max(was??0,g.best);
-  return g.over={n,by,left,best:g.best,maps:g.maps??0,wins:run.wins??0,kills:run.kills??0,deck:deck(g).length,xp:g.xp,record:was!==undefined&&g.best>was,was};
+  return g.over={n,...(won?{won}:{}),by,left,best:g.best,maps:g.maps??0,wins:run.wins??0,kills:run.kills??0,deck:deck(g).length,xp:g.xp,record:was!==undefined&&g.best>was,was};
 }
 export function anew(g,who={admiral:admiralOf(g),danger:g.danger??0}){
   const seen={...g.seen};for(const k of firsts)delete seen[k];
@@ -411,11 +412,6 @@ export function fleet(g){
   return {...me,...grown(g),combos:true,doctrines:g.doctrines??[],flag:{kind:'flagship',level:g.flag.level,hurt:g.flag.hurt??0,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
-// How often a fleet may win before the enemy is made stronger (settle in
-// realm.js). A fleet that has come far has more to win with, and so they let it
-// get away with less.
-export const reach={fight:[.97,.93],elite:[.88,.82],boss:[.92,.88]};
-export const reachAt=(kind,n)=>{const [a,b]=reach[kind];return a+(b-a)*Math.min(1,Math.max(0,(n-2*legs)/(3*legs)));};
 // Somebody on the map, written down as {n,kind,of,level}.
 export const met=f=>{const e=enemyFleet(f.n,f.level,f);return {...e,name:f.raid?'Raiders':e.name,hull:f.hull??e.hull};};
 // The one the fleet is heading for, or the boss of the sector.
@@ -495,6 +491,12 @@ export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fig
 export function mend(g){
   g.cards=g.cards.filter(c=>cards[c.kind]);
   if(!(g.xp>=0))g.xp=earned(g.best);
+  // A game from before the war had an end goes on in the act it had come to.
+  if(!Array.isArray(g.route)||g.route.length!==acts.length||g.route.some((p,i)=>!acts[i].includes(p))){
+    const old=Math.floor(g.battle/legs),act=[0,0,1,1,2][old]??last;
+    delete g.records.far;g.route=draft();if(old<=last+1&&act<=last&&acts[act].includes(old))g.route[act]=old;
+    if(g.battle){g.battle=g.best=act*legs+(old?0:g.battle%legs);delete g.map;g.maps=act;}
+  }
   if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // A boss that fell before there were levels counts as well.
   if(!('beat' in g.records)&&Math.max(g.records.far??0,g.best??0)>=legs)g.records.beat={home:0};

@@ -1,4 +1,5 @@
 import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders} from './cards.js';
+import {active,brood} from './bosses.js';
 import {combos,most,thaw,count,power,aboard,has,silence,hullBy,gunsBy} from './combos.js';
 
 // The battle itself. It knows nothing about pictures: it decides who fires at
@@ -13,7 +14,9 @@ export const cap=62;
 export const flight={cannon:d=>.45+d/900,plasma:d=>.5+d/830,ion:d=>.45+d/900,rail:()=>.3,lance:()=>.82,missile:d=>1.5+d/370,
   flak:d=>.35+d/1070,bolt:()=>.45,driver:d=>.1+d/2300,prism:()=>1.15,swarm:d=>4.8+d/220,arc:()=>.05};
 export const own=family=>['cannon','plasma','ion'][family];
-const back=9;
+const back=9,even=.06;
+// Guns and beams, which a mirror hull throws back (bosses.js).
+const thrown=['cannon','plasma','ion','rail','lance','driver','prism'];
 // A weapon worth waiting for. The others fire all the time.
 export const slow=w=>!!w.module&&(w.once||w.every>2.2);
 
@@ -26,7 +29,7 @@ export function muster(fleet,side){
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)),
       shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
       cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
-      guard:row==='front'&&has(laws,'ranks')?.8:1,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
+      guard:row==='front'&&has(laws,'ranks')?.8:1,from:spec.from??0,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
     u.weld=(c.weld??0)*grow(spec.level??1)*weak(u.hurt);u.per=c.per;u.job=null;
@@ -55,6 +58,9 @@ export function muster(fleet,side){
   fleet.front.forEach((s,i)=>s&&add(s,'front',s.slot??spread(fleet.front.length,4,i),i));
   fleet.back.forEach((s,i)=>s&&add(s,'back',s.slot??spread(fleet.back.length,3,i),i));
   fleet.wings.forEach((s,i)=>s&&add(s,'wing',i,i));
+  // The wings a brood boss has yet to launch (bosses.js).
+  const young=fleet.acts?.find(d=>d.key==='brood');
+  if(young)for(let i=0;young.from+i*young.every<60;i++)add({...brood(fleet.flag.level,i),from:young.from+i*young.every},'wing',fleet.wings.length+i,fleet.wings.length+i);
   if(!fleet.alone)link(units);
   if(fleet.combos&&!fleet.alone)unite(units,fleet);
   for(const u of units)u.shieldMax=u.shield;
@@ -190,16 +196,19 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   if(log)for(const u of units)u.dealt=u.mended=0;
   const helped=(u,kind,n)=>{const o=team[u.side];o[kind]=(o[kind]??0)+n;};
   const cap=u=>u.own+gain(u,'shield');
-  const range=(a,b)=>a+(b-a)*rng(),pick=list=>list[Math.floor(rng()*list.length)];
+  const range=(a,b)=>a+(b-a)*rng(),turn=(l,u,w)=>l[(w.shots+u.n)%l.length];
   if(rng.turn)name(units);
   for(const u of units)for(const w of u.arms){
     w.shots=0;rng.turn?.(w.id,0);
-    w.next=(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble:0)+(has(laws[1-u.side],'shadow')?silence:0);
+    w.next=u.from+(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble:0)+(has(laws[1-u.side],'shadow')?silence:0);
   }
-  // A good or a bad day for each gun crew. It keeps the odds from being all or nothing.
-  const luck=(rng.days??[rng(),rng()]).map(x=>.72+.56*x);
+  // Chance is only there so that two battles are not the same. What decides is who
+  // fights whom, and where they stand: the crews are almost as good every day, a
+  // lucky hit is worth half as much again, and a gun goes round the ships it can
+  // reach instead of drawing one.
+  const luck=(rng.days??[rng(),rng()]).map(x=>1+even*(2*x-1));
   let t=0,over=null;
-  const alive=u=>u.hp>0,seen=u=>alive(u)&&!u.hid;
+  const alive=u=>u.hp>0&&t>=u.from,seen=u=>alive(u)&&!u.hid;
   // Nobody can aim at a cloaked ship. What is on its way already still lands.
   function hide(u){u.hid={from:t,until:Infinity};if(log)(u.cloaks??=[]).push(u.hid);}
   function reveal(u,by){u.hid.until=t;u.hid.by=by;u.hid=null;u.bare=t+bare;if(by)note(u,{found:by});else u.ambush=t+(u.kind==='bombers'?0:volley);}
@@ -230,32 +239,32 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     const flyers=wings(side);
     if(w.kind==='flak'){
       if(!flyers.length)return w.light?.6:guns();
-      to=pick(ready(flyers));
-    }else if(w.wing&&w.kind==='bolt')to=flyers.length?pick(ready(flyers.some(v=>v.kind==='bombers')?flyers.filter(v=>v.kind==='bombers'):flyers)):pick(ready(sides[1-side].filter(v=>!v.wing&&seen(v))));
+      to=turn(ready(flyers),u,w);
+    }else if(w.wing&&w.kind==='bolt')to=flyers.length?turn(ready(flyers.some(v=>v.kind==='bombers')?flyers.filter(v=>v.kind==='bombers'):flyers),u,w):turn(ready(sides[1-side].filter(v=>!v.wing&&seen(v))),u,w);
     else if(w.kind==='gravity')to=flag.hid?null:flag;
     // Fighters look for a way in anywhere, and so do their missiles.
-    else if(u.wing&&w.module)to=pick(ready(sides[1-side].filter(v=>!v.wing&&seen(v))));
+    else if(u.wing&&w.module)to=turn(ready(sides[1-side].filter(v=>!v.wing&&seen(v))),u,w);
     // Bombers go for what is big.
-    else if(w.wing)to=pick(sides[1-side].filter(v=>v.rank>=3&&seen(v)));
+    else if(w.wing)to=turn(sides[1-side].filter(v=>v.rank>=3&&seen(v)),u,w);
     else if(w.kind==='swarm'){
       const deep=sides[1-side].filter(v=>!v.wing&&alive(v));
-      to=pick(ready(deep.filter(v=>v.row==='back').length?deep.filter(v=>v.row==='back'):deep.filter(v=>v.row==='flag')));
+      to=turn(ready(deep.filter(v=>v.row==='back').length?deep.filter(v=>v.row==='back'):deep.filter(v=>v.row==='flag')),u,w);
     }else{
       const list=ready(line(side,finders.includes(w.kind)));
       if(!list.length)return .5;
-      to=w.kind==='lance'?list.reduce((a,b)=>b.hp+b.shield<a.hp+a.shield?b:a):pick(list);
+      to=w.kind==='lance'?list.reduce((a,b)=>b.hp+b.shield<a.hp+a.shield?b:a):turn(list,u,w);
     }
     if(!to||!alive(to))return .5;
     if(u.hid)reveal(u);
     launch(kind,to,w.dmg*(1+boost)*(w.kind!=='gravity'&&t<=u.ambush?1+u.cloak:1)*(w.kind==='bolt'&&to.kind==='bombers'?hunt:1)*(w.siege&&to.rank>=3?1+w.siege:1));
-    return w.every/u.quick*range(.88,1.12);
+    return w.every/u.quick*range(.97,1.03);
 
     function guns(){
       // Flak with nothing in the air helps against the front line.
       const foes=ready(line(side));
       if(!foes.length)return .5;
       if(u.hid)reveal(u);
-      launch('cannon',pick(foes),w.dmg*.4*(1+boost)*(t<=u.ambush?1+u.cloak:1));
+      launch('cannon',turn(foes,u,w),w.dmg*.4*(1+boost)*(t<=u.ambush?1+u.cloak:1));
       return w.every*2/u.quick;
     }
     function launch(kind,to,dmg){
@@ -265,7 +274,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
         const sure=kind==='gravity'||kind==='arc'||kind==='swarm';
         const miss=!sure&&rng()<(extra?.to??to).dodge;
         const crit=!sure&&rng()<.1;
-        const hit={at,by:u,to,kind,plus,dmg:miss?0:dmg*(kind==='gravity'?1:luck[side])*range(.85,1.15)*(crit?2:1),miss,crit,...extra};
+        const hit={at,by:u,to,kind,plus,dmg:miss?0:dmg*(kind==='gravity'?1:luck[side])*range(.95,1.05)*(crit?1.5:1),miss,crit,...extra};
         push(hit);
         const e={...base,end:at,hit,to:hit.to,miss,...extra?.e};
         hit.event=e;
@@ -326,7 +335,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(to.decoys>0){to.decoys--;hit.event.decoy=true;note(to,{miss:true,decoy:true});return;}
     // Late in the battle everything hits harder, so that it ends.
     // A black hole takes a share of what is left, so it never kills alone.
-    let dmg=hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06)*to.guard;
+    let dmg=hit.bite?Math.min(to.hp,to.max*hit.bite):hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06)*to.guard;
     // Ion in the wiring: it fires slower for a while, and more with every hit.
     if(hit.by.slows&&(kind==='ion'||kind==='arc')){
       const left=to.arms.map(w=>w.next>t&&w.next<Infinity?loaded(to,t,w.next):0);
@@ -334,7 +343,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
       to.arms.forEach((w,i)=>{if(left[i])w.next=loadedAt(to,t,left[i]);});
     }
     const e=hit.event;
-    if(to.shield>0&&kind!=='missile'&&kind!=='gravity'){
+    if(to.shield>0&&kind!=='missile'&&kind!=='gravity'&&!hit.bite){
       const k=kind==='ion'?4:kind==='prism'?2:1,before=to.shield,soak=Math.min(to.shield,dmg*k),all=cap(to);
       if(all)helped(to,'shield',soak*(1-to.own/all));
       to.shield-=soak;dmg-=soak/k;
@@ -349,11 +358,17 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     // What a siege bomb tears off is a share of what the bomb left.
     if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}
     to.hp-=dmg;e.dealt=dmg;
+    // What a mirror hull throws back. It never kills whoever fired.
+    if(to===chief&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
+      const n=Math.min(hit.by.hp-1,dmg*deeds.find(d=>d.key==='mirror').back);
+      if(n>=1){hit.by.hp-=n;note(hit.by,{dmg:Math.round(n),deed:'mirror',kind:'prism'});}
+    }
     if(to.wing){
       const left=Math.max(0,Math.ceil(to.hp/to.each-1e-6));
       e.downs=to.craft-left;to.craft=left;
     }
     if(to.hp<=0){to.hp=0;to.die=t;to.by=hit.event.arm.kind;e.kill=true;if(to.row==='flag')over??={winner:1-to.side,t};}
+    if(to.hp<=0&&!to.wing&&to!==chief&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}
     // The shield it lent to the others goes with it.
     if(to.hp<=0)for(const l of to.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
     note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind});
@@ -373,6 +388,26 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     if(log)welds.push({from:u,to,t,until:t+u.per-.15});
   }
   for(const u of units)if(u.cloak)hide(u);
+  // ---- what a boss does (bosses.js) ----------------------------------------
+  // It is told ahead, at the times that were told, with a weapon everybody knows.
+  const chief=sides[1][0],deeds=(b.acts??[]).map(d=>({...d,next:d.from??0,arm:{kind:d.icon,module:null,every:d.every,deed:d.key,shots:0}}));
+  const strike=(d,to,kind,extra)=>{
+    const e={u:chief,to,kind,t,arm:d.arm,deed:d.key},at=t+(kind==='gravity'?3:flight[kind](far(chief,to))),hit={at,by:chief,to,kind,plus:0,dmg:0,miss:false,crit:false,event:e,...extra};
+    push(hit);Object.assign(e,{end:at,hit,miss:false});if(log)events.push(e);
+  };
+  function perform(d){
+    const them=sides[0].filter(u=>!u.wing&&alive(u)),low=u=>u.hp/u.max;
+    if(d.key==='hammer'){const row=them.filter(u=>u.row==='front'),to=(row.length?row:them).reduce((a,b)=>b.hp>a.hp?b:a);strike(d,to,'driver',{bite:d.bite});}
+    if(d.key==='core')strike(d,sides[0][0],'gravity',{share:d.share*(1-sides[0][0].dodge),dmg:1});
+    if(d.key==='axe'){const prey=them.filter(u=>u.row!=='flag'&&low(u)<d.under).sort((a,b)=>low(a)-low(b))[0];if(!prey)return false;strike(d,prey,'lance',{bite:1});}
+    if(d.key==='relay'){
+      const from=sides[1].find(u=>u.kind==='medic');if(!from||!alive(from))return true;
+      for(const u of sides[1])if(alive(u)&&u.shieldMax&&u.shield<cap(u)){u.shield=cap(u);u.back=Infinity;note(u,{up:true,deed:d.key});}
+    }
+    return true;
+  }
+  const doing=key=>deeds.some(d=>d.key===key&&active(d,chief.hp/chief.max));
+  const on=new Map(deeds.map(d=>[d,false]));
   const step=.1;let mend=0;
   while(!over&&t<140){
     while(queue.length&&queue[0].at<=t+step){
@@ -381,6 +416,14 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
     if(over)break;
     t+=step;
+    for(const d of deeds){
+      const now=active(d,chief.hp/chief.max);
+      // A phase begins its own count.
+      if(now&&!on.get(d)){if(d.above!==undefined||d.below!==undefined){d.next=t+(d.from??0)+(d.every?1:0);note(chief,{phase:d.key});}on.set(d,true);if(d.quick)chief.quick*=d.quick;}
+      if(!now||!d.every||t<d.next-1e-6)continue;
+      // The axe waits for somebody to fall below its mark.
+      if(perform(d)||d.key!=='axe')d.next+=d.every;
+    }
     for(const u of units)if(u.cloak&&alive(u)&&!u.hid&&t>=u.bare)hide(u);
     for(const u of units){
       if(!alive(u))continue;
@@ -413,6 +456,9 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
     }
   }
   const winner=over?.winner??(sides[0][0].hp/sides[0][0].max>=sides[1][0].hp/sides[1][0].max?0:1);
+  // A wing that was never launched was never there.
+  const end=over?.t??t,there=u=>u.from<end-1;
+  if(b.acts){sides[1]=sides[1].filter(there);units.splice(0,units.length,...units.filter(there));}
   return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.

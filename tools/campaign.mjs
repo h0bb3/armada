@@ -1,6 +1,5 @@
 // Plays the campaign many times and prints how hard each sector is.
 //   node tools/campaign.mjs [players] [style] [sectors] [tier]
-//   node tools/campaign.mjs [players] tune [steps]   what climb in cards.js should be
 // casual attacks anything, plays the hand as it lies, takes any ship. taps does
 // the same but goes where the number on the map is highest. smart tries some
 // places, sends a poor hand back, passes on weak ships and takes what the chances
@@ -10,26 +9,27 @@
 // when it can, DOCTRINE=wings begins with that doctrine and takes no other
 // (none: never one). ADMIRAL=iron and DANGER=3 are chosen as when a game begins (admirals.js). RULES='{"rebuild":false}' plays without rebuilding.
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
-import {fight,odds} from '../src/fleet/combat.js';
-import {cards,climb,foes,levelOf,enemyFleet,mercy} from '../src/fleet/cards.js';
+import {fight,odds,dice} from '../src/fleet/combat.js';
+import {cards,climb,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
 import * as W from '../src/fleet/way.js';
 import {combosOf} from '../src/fleet/combos.js';
-import {fame,legs,sectorOf} from '../src/fleet/career.js';
+import {fame,legs,actOf} from '../src/fleet/career.js';
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:NaN;
 if(isMainThread){
-  const players=+(process.argv[2]??80),style=process.argv[3]??'casual',last=+(process.argv[4]??(style==='tune'?42:4)),tier=+(process.argv[5]??0),threads=+(process.env.THREADS??8),rules=JSON.parse(process.env.RULES??'{}');
+  const players=+(process.argv[2]??80),style=process.argv[3]??'casual',last=+(process.argv[4]??4),tier=0,threads=+(process.env.THREADS??8),rules=JSON.parse(process.env.RULES??'{}');
   const jobs=Array.from({length:threads},()=>new Promise((ok,no)=>new Worker(new URL(import.meta.url),{workerData:{players:Math.ceil(players/threads),style,last,rules,tier}}).on('message',ok).on('error',no)));
   const got=await Promise.all(jobs);
-  if(style==='tune'){
-    const avg=k=>got[0][k].map((_,n)=>mean(got.map(x=>x[k][n]).filter(x=>x)));
-    console.log('climb',JSON.stringify(avg('climb').map(x=>Math.round(x*100)/100)));console.log('elite',JSON.stringify(avg('elite').map(x=>Math.round(x*100)/100)));process.exit();
-  }
   const all=got.flat(),pc=l=>`${(100*mean(l)).toFixed(0).padStart(3)}%`;
   // Every battle that was won, of all the games. It tells two ways to play apart sooner than how many cleared a sector.
   {const w=[];for(const x of all){if(!x.i)w.push(0);w[w.length-1]+=x.fights-x.lost;}const m=mean(w),d=Math.sqrt(mean(w.map(x=>(x-m)**2))/w.length);console.log(`wins a game ${m.toFixed(2)} ±${d.toFixed(2)}`);}
+  {const n=all.filter(x=>!x.i).length,won=all.filter(x=>x.i===3&&x.done),runs=[];for(const x of all){if(!x.i)runs.push([]);runs.at(-1).push(x);}
+    const full=runs.filter(r=>r.at(-1).i===3&&r.at(-1).done).map(r=>r.reduce((k,x)=>k+x.fights,0));
+    console.log(`WAR won ${(100*won.length/n).toFixed(0)}%  got through act ${[0,1,2,3].map(i=>(100*all.filter(x=>x.i===i&&x.done).length/Math.max(1,all.filter(x=>x.i===i).length)).toFixed(0)).join(' ')}  battles in a won war ${mean(full).toFixed(1)}, an act ${[0,1,2,3].map(i=>mean(all.filter(x=>x.i===i&&x.done).map(x=>x.fights)).toFixed(1)).join(' ')}  lost to ${Object.entries(all.reduce((o,x)=>{if(x.over)o[x.i+1+(x.at??'')]=(o[x.i+1+(x.at??'')]??0)+1;return o;},{})).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+':'+v).join(' ')}`);}
+  if(process.env.EVEN){const by={};for(const x of all)for(const [n,kind,even,is] of x.even??[])(by[n+kind[0]]??=[]).push([even,is]);
+    console.log(Object.entries(by).sort((a,b)=>parseInt(a[0])-parseInt(b[0])).map(([k,l])=>{const v=l.map(x=>x[0]).sort((a,b)=>a-b),q=p=>v[Math.floor(p*(v.length-1))].toFixed(2);return `${k} n${l.length} even ${q(.2)} ${q(.5)} ${q(.8)}  is ${mean(l.map(x=>x[1])).toFixed(2)}`;}).join('\n'));}
   for(let i=0;i<last;i++){
     const at=all.filter(x=>x.i===i);if(!at.length)break;
     const of=k=>at.flatMap(x=>x.first[k]??[]),m=k=>mean(at.map(x=>x[k])).toFixed(1);
@@ -39,7 +39,7 @@ if(isMainThread){
   }
 }else{
   const isWing=k=>k==='fighters'||k==='bombers';
-  const {players,style,last,rules,tier}=workerData,_=Object.assign(R.reach,rules.reach??{}),___=Object.assign(R.mending,rules.mending??{}),__=rules.mercy&&(mercy.of=rules.mercy),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=(o,g)=>isWing(o.kind)&&g.cards.filter(c=>isWing(c.kind)&&!c.down).length>=4?0:[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
+  const {players,style,last,rules,tier}=workerData,___=Object.assign(R.mending,rules.mending??{}),__=rules.climb&&climb.splice(0,climb.length,...rules.climb.length?rules.climb:climb.map(x=>x*rules.climb)),prefer=process.env.PREFER,doctrine=process.env.DOCTRINE,suits=(o,g)=>isWing(o.kind)&&g.cards.filter(c=>isWing(c.kind)&&!c.down).length>=4?0:[o.kind??o,...(o.mods??[])].filter(k=>combosOf(k).includes(prefer)).length,smart=style!=='casual'&&style!=='taps'&&style!=='tune',out=[];
   const spots={front:[1,2,0,3],back:[1,0,2],wings:[0,1]};
   // The cards of the hand in some order, on places nobody thought about.
   const fill=(g,wild)=>{
@@ -55,11 +55,14 @@ if(isMainThread){
     if(seats.length)R.fit(g,c.id,smart?seats[0]:pick(seats));}};
   const worthOf=(g,c)=>cards[c.kind].cost*(1+.3*(c.level-1))+.6*c.modules.length+(c.kind==='medic'?.5:0);
   const snap=g=>Object.fromEntries(['front','back','wings'].map(r=>[r,g[r].map(s=>s&&s.id)])),put=(g,x)=>{for(const r in x)g[r]=x[r].map(id=>id&&R.seatFor(g,id));};
+  // How well a fleet does: that it wins, and then what is left of it.
+  const looks=8,value=(f,e)=>{let n=0;for(let i=0;i<looks;i++){const r=fight(f,e,{rng:dice(i)}),l=r.sides[0].filter(u=>!u.wing);
+    n+=(r.winner===0)+.35*l[0].hp/l[0].max+.25*mean(l.slice(1).map(u=>u.hp/u.max).concat(l.length>1?[]:0));}return n/looks;};
   const build=(g,e)=>{
-    if(!smart){fill(g);return 0;}
-    R.auto(g);let best=snap(g),top=odds(R.fleet(g),e,24);
-    for(let i=0;i<14&&top<.96;i++){fill(g,true);const o=odds(R.fleet(g),e,24);if(o>top){top=o;best=snap(g);}}
-    put(g,best);return top;
+    if(!smart){if(style==='auto'||style==='taps')R.auto(g);else fill(g);return odds(R.fleet(g),e,24);}
+    R.auto(g);let best=snap(g),top=value(R.fleet(g),e);
+    for(let i=0;i<14;i++){fill(g,true);const o=value(R.fleet(g),e);if(o>top){top=o;best=snap(g);}}
+    put(g,best);return odds(R.fleet(g),e,24);
   };
   // What a thinner, a hoarder and a player in between do with a ship they are shown.
   const wants=(g,o)=>{const c={kind:o.kind,level:o.level,modules:o.mods},mine=R.deck(g).map(c=>worthOf(g,c)),n=mine.length,size=R.handSize(g);
@@ -84,6 +87,7 @@ if(isMainThread){
       if(c.flag){g.scrap-=R.price(g,c);g.flag.level++;}else R.upgrade(g,c);
     }
   };
+  const power=f=>(f.kind==='boss'?foes[f.pic].boss:foes[f.pic][f.kind+'s'][f.of]).power;
   const chance=(g,e,n=24)=>odds(R.fleet(R.likely(g)),e,n);
   function battle(g,log,kind){
     const e=R.enemy(g),f=M.target(g);
@@ -91,6 +95,9 @@ if(isMainThread){
     // A poor hand goes back once: the weakest of it.
     if(smart&&!g.redrawn&&p<.75&&R.spare(g)){R.redrawHand(g,[...g.hand].sort((a,b)=>worthOf(g,R.card(g,a))-worthOf(g,R.card(g,b))).slice(0,2));p=build(g,e);}
     if(kind)(log.first[kind]??=[]).push(odds(R.fleet(g),e,60));
+    // EVEN=1: how strong the same enemy could be for an even fight (climb in cards.js).
+    if(process.env.EVEN&&!f.plain){let a=.05,b=30;const at=l=>odds(R.fleet(g),{...enemyFleet(f.n,l,f),hull:e.hull},8);for(let i=0;i<8;i++){const m=Math.sqrt(a*b);if(at(m)>.5)a=m;else b=m;}
+      (log.even??=[]).push([process.env.EVEN==='2'?String(Math.floor(f.n/7))+'.'+f.pic+'.'+f.of:f.n,f.kind,(1+.3*(Math.sqrt(a*b)-1))/power(f),(1+.3*(f.level-1))/power(f)]);}
     const r=fight(R.fleet(g),e),won=!g.battle||r.winner===0,gain=R.spoils(f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
     if(g.battle&&r.sides[0][0].hp<=0)log.over=true;if(!won&&!log.over)log.fled=(log.fled??0)+1;
@@ -112,8 +119,8 @@ if(isMainThread){
   }
   function sector(g){
     const m=M.realm(g),i=m.i,seen=new Set(),log={i,plan:m.plan,size:m.cells.length,first:{},turns:0,fights:0,lost:0,raids:0,fell:0,tries:0,done:false,played:0,fellWon:0,fellLost:0,rebuilt:0,mended:0,mendCost:0,hurt:0,flagHurt:0,passed:0,lent:0,thin:99};
-    while(log.turns<90){
-      if(M.enemyTurn(g)){log.raids++;battle(g,log,'raid');if(log.over&&rules.over!==false)break;continue;}
+    while(log.turns<90&&log.fights<20){
+      if(M.enemyTurn(g)){const boss=M.cornered(m);if(boss)log.tries++;else log.raids++;battle(g,log,boss?'boss':'raid');if(log.over&&rules.over!==false){log.at=boss?'boss':'raid';break;}if(g.map!==m||g.won){log.done=true;break;}continue;}
       log.fell+=(m.fell??[]).length;m.fell=[];
       const d=R.deck(g);log.thin=Math.min(log.thin,d.length);
       log.turns++;Object.assign(log,{might:100*M.might(m),held:M.mine(m).length,scrap:g.scrap,income:M.income(g),deck:d.length,level:mean(d.map(c=>c.level)),flag:g.flag.level,mods:mean(d.map(c=>c.modules.length)),command:R.command(g),retired:g.retired??0});
@@ -123,7 +130,7 @@ if(isMainThread){
         if(!smart){to=pick(l);if(style==='taps'){const at=l.map(k=>[m.cells[k].guard?chance(g,R.met(M.guardOf(g,k)),40):.8,k]);to=at.sort((a,b)=>b[0]-a[0])[0][1];}}
         else{
           const of=l.map(k=>({k,c:m.cells[k],p:m.cells[k].guard?chance(g,R.met(M.guardOf(g,k)),40):1}));
-          const safe=rules.over===false?1:6,worth=x=>x.p**safe*(x.k===boss?x.p>(safe>1?.93:.55)?1.6:safe>1?.7:.2:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
+          const safe=rules.over===false?1:4,worth=x=>x.p**safe*(x.k===boss?x.p>.95&&m.left<4?1.1:.3:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
           to=of.sort((a,b)=>worth(b)-worth(a))[0].k;
         }
         if(m.cells[to].guard)M.aim(g,to);
@@ -146,43 +153,12 @@ if(isMainThread){
       const c=m.cells[to],kind=seen.has(to)||c.guard.plain?null:c.kind==='fight'?c.n%legs<3?'early':'late':c.kind;seen.add(to);
       if(c.kind==='boss')log.tries++;
       battle(g,log,kind);if(log.over&&rules.over!==false){log.at=kind;break;}
-      if(g.map!==m){log.done=true;break;}
+      if(g.map!==m||g.won){log.done=true;break;}
     }
     out.push(log);return log.done;
   }
-  // For the tuning there is no map: one battle after the other, all won.
-  function step(g,n){
-    const place=n%legs===legs-1?{kind:'boss',of:0}:{kind:'fight',of:n%legs?1+Math.floor(Math.random()*3):0},e=enemyFleet(n,undefined,place);
-    fill(g);const r=fight(R.fleet(g),e);g.scrap+=R.spoils(n,true,place.kind)+Math.round(R.spoils(n,true)*.25);g.xp+=fame(n,true,{left:.5});
-    const {gone}=R.fallen(g,r.units);for(const c of gone)R.rebuild(g,c);R.salvaged(g);
-    const w=R.rewards(g,n,{kind:place.kind,won:n});for(const k of R.firsts)if(w.picks[1]?.includes(k))g.seen[k]=true;
-    const o=pick(w.picks[0]);R.give(g,o.kind,o.level,o.mods);if(w.picks[1])R.give(g,pick(w.picks[1]),w.level);
-    g.battle=g.best=n+1;g.maps=sectorOf(n+1);spend(g);R.deal(g);
-  }
-  if(style==='tune'){
-    // All the players go at the same pace. At each step the enemy becomes as
-    // strong as the wanted chance on the first try says.
-    const wanted=n=>{const s=sectorOf(n),x=n%legs;return (rules.want??0)+(x===legs-1?[.55,.5,.47][Math.min(s,2)]:s?(s>1?.68:.72)-.022*x:n?.92-.035*n:1);};
-    const all=Array.from({length:players},()=>R.fresh()),elite=[];climb.length=last;climb.fill(1);
-    const solve=(at,want)=>{
-      let a=.2,b=8;
-      for(let k=0;k<8;k++){const m=Math.sqrt(a*b),level=c=>levelOf(c.power*m);
-        const o=mean(at.map(([fleet,n,place,foe])=>odds(fleet,enemyFleet(n,level(foe),place),12)));if(o>want)a=m;else b=m;}
-      return Math.sqrt(a*b);
-    };
-    for(let n=0;n<last;n++){
-      if(n){
-        const tries=all.map(g=>R.fleet({...g,...R.suggest(g)})),them=foes[sectorOf(n)%foes.length];
-        const against=(kind,list)=>tries.map((f,i)=>[f,n,{kind,of:list.length>1&&kind==='fight'?1+i%3:i%list.length},list.length>1&&kind==='fight'?list[1+i%3]:list[i%list.length]]);
-        const boss=n%legs===legs-1;
-        climb[n]=solve(against(boss?'boss':'fight',boss?[them.boss]:them.fights),Math.min(.97,wanted(n)));
-        elite.push(boss?0:solve(against('elite',them.elites),wanted(n)-.22)/climb[n]);
-      }
-      for(const g of all)step(g,n);
-    }
-    parentPort.postMessage({climb:[...climb],elite});
-  }else{
-    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0)});g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(sectorOf(g.battle)<last&&sector(g));}
+  {
+    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0)});g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

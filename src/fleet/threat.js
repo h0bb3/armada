@@ -27,7 +27,7 @@ const light={key:'light',name:'Light patrol',icon:'hit',say:()=>'Small ships wit
 const seen=new Map();
 export function threatOf(f){
   // The same place always has the same fleet, whatever its level.
-  const id=[f.n,f.kind,f.of].join();if(seen.has(id))return seen.get(id);
+  const id=[f.n,f.kind,f.of,f.pic].join();if(seen.has(id))return seen.get(id);
   // A black hole that every one of them has tells nobody apart.
   const e=enemyFleet(f.n,undefined,{...f,hole:false}),best=Object.entries(threats).map(([key,t])=>({key,...t,score:t.n(e)})).sort((a,b)=>b.score-a.score)[0];
   const t=best.score<.4?light:best,out={key:t.key,name:t.name,icon:t.icon,weak:t.weak,line:f=>t.say(enemyFleet(f.n,f.level,f))};

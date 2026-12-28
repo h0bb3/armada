@@ -2,9 +2,10 @@
 // bosses, the ranks with the flagship that grows, and the records. No pictures
 // here either.
 
-// Seven steps to a sector, the last against its boss. The way there is the
-// player's own (way.js). Behind the boss lies the next sector under another
-// sky. After the last one they come back, harder.
+// A game is a war with an end: three acts of seven steps, each with a boss at the
+// end, and then the last boss of all. An act is fought in one of the sectors that
+// belong to it (g.route), so that two games are not the same. Whoever beats the
+// last one has won.
 //   sky  which system of systems.js it lies in
 //   big  how much larger than a flagship the boss is
 export const legs=7;
@@ -22,12 +23,16 @@ export const sectors=[
   {name:'The Black Sun',hue:'#ff6a5e',big:1.42,fights:['Last storm','Silent choir','The Plague','Final wall'],elites:['Solar guard','The Hollow'],boss:'The Devourer',
     sky:{seed:'blacksun'}}
 ];
-const again=k=>k?' '+(['II','III','IV','V','VI','VII','VIII','IX','X'][k-1]??k+1):'';
 export const sectorOf=n=>Math.floor(n/legs);
-export function sector(i){
-  const s=sectors[i%sectors.length],lap=again(Math.floor(i/sectors.length));
-  return {...s,i,from:i*legs,title:s.name+lap,fights:s.fights.map(b=>b+lap),elites:s.elites.map(b=>b+lap),boss:s.boss+lap,pic:i%sectors.length};
-}
+// Which sectors an act can be fought in.
+export const acts=[[0,1],[2,3],[4],[5]],last=acts.length-1;
+export const actOf=n=>Math.min(last,sectorOf(n));
+export const plain=[0,2,4,5];
+export const draft=(rng=Math.random)=>acts.map(l=>l[Math.floor(rng()*l.length)]);
+// The sector of an act, in this game or as it is without one.
+export const picAt=(g,act)=>g?.route?.[act]??plain[Math.min(last,act)];
+export const sector=(i,pic=plain[Math.min(last,i)])=>({...sectors[pic],i,from:i*legs,title:sectors[pic].name,act:i<last?`Act ${i+1} of ${last}`:'The last battle',pic});
+export const sectorIn=(g,n)=>sector(actOf(n),picAt(g,actOf(n)));
 export const isBoss=n=>n%legs===legs-1;
 
 // Every battle makes a name, a lost one too. A rank makes the flagship larger
@@ -71,7 +76,7 @@ export function summary(g){
   const fights=rec.fights??0,wins=rec.wins??0,kills=rec.kills??0,streak=rec.streak??0;
   const bestStreak=Math.max(rec.run??0,streak);
   const sectorsCleared=Math.max(g.maps??0,sectorOf(Math.max(rec.far??0,g.best??g.battle??0)));
-  const at=sector(sectorOf(g.battle??0));
+  const at=sectorIn(g,g.battle??0);
   const trip=g.tour?.i===at.i?g.tour:null;
   const scores=trip?Object.entries(trip.score??{}).filter(([,v])=>v>=1).map(([k,v])=>[k,Math.round(v)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])):[];
   return {
