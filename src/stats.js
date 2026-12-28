@@ -1,5 +1,5 @@
-import {battleMarkers} from './timeline.js';
-import {classes} from './world.js';
+import {battleMarkers,zones} from './timeline.js';
+import {classes,timeEnd} from './world.js';
 import {fired} from './fireControl.js';
 
 // The whole battle is known when it loads. Everything here reads that plan
@@ -97,6 +97,49 @@ export function battleRecords(w){
       cause:u.felled?'crash':last?weapon[last.kind]:'inside',event:last});
   }
   return records.sort((a,b)=>a.time-b.time);
+}
+
+// Unlike the combat log this includes the ship's future. Keep the event
+// instant (at) separate from the start of its replay (time).
+export function shipTimeline(w,ship,records=battleRecords(w)){
+  const entries=[],seen=new Set();
+  const name=u=>u.f.name+' '+shipLabel(u);
+  function add(kind,at,label,detail=''){
+    const key=kind+' '+at+' '+label;
+    if(!(at>=0&&at<w.end)||seen.has(key))return;
+    seen.add(key);
+    const time=Math.max(0,Math.min(w.end-2.2,at-(kind==='loss'?3:1)));
+    entries.push({kind,at,time,label,detail});
+  }
+  if(ship.arrive>.5)add('arrival',ship.arrive,'Arrived');
+  for(const h of ship.shieldLog??[])if(h.collapse)add('collapse',h.at,'Shields down');
+  for(const at of ship.reboots??[])add('reboot',at,'Shields reboot');
+
+  // The card's integrity meter includes partial damage and unmarked raids.
+  // Attribute a hit only when fire control let it through to the hull.
+  for(const z of Object.values(ship.systems??{})){
+    const system=z.key==='shield'?'Generator':zones[z.key];
+    for(const e of z.hits){
+      if(e.end>=ship.die||e.end>=z.down)continue;
+      const hit=records.find(r=>r.kind==='hit'&&r.event===e);
+      add('system',e.end,system+' damaged',hit?'By '+name(hit.by):'');
+    }
+    if(z.down<ship.die){
+      const hit=records.find(r=>r.kind==='system'&&r.target===ship&&r.event?.system===z.key);
+      add('system',z.down,system+' offline',hit?.by?'By '+name(hit.by):'');
+    }
+  }
+  for(const r of records){
+    if(r.by!==ship)continue;
+    if(r.kind==='hit')add('hit',r.time,'Hit '+name(r.target));
+    if(r.kind==='loss')add('sunk',r.time,'Sank '+name(r.target));
+  }
+  for(const field of w.wells){
+    if(field.weapon&&!field.miss&&field.source===ship)add('well',field.t,'Gravity well');
+  }
+  if(ship.die<timeEnd)add('loss',ship.die,'Lost');
+  else if(ship.depart<w.end)add('departure',ship.depart,'Departed');
+  return entries.sort((a,b)=>a.at-b.at);
 }
 
 // Ships in order of ships sunk, systems put out and heavy hits. `best` is the

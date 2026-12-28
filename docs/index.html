@@ -619,8 +619,7 @@ dialog input{width:53%}
   #tactical:not([hidden])~#followCard :is(#followPrev,#followNext) span{display:none}
   #tactical:not([hidden])~#followCard .followSystems{grid-template-columns:1fr;gap:2px}
   #tactical:not([hidden])~#followCard .followSystems li{padding:1px 5px}
-  #tactical:not([hidden])~#followCard .followActions{gap:4px}
-  #tactical:not([hidden])~#followCard .followActions button{padding-inline:7px;font-size:.75rem}
+  #tactical:not([hidden])~#followCard .followActions{gap:3px}
 }
 @media(max-width:530px) and ((min-height:521px) or (orientation:portrait)){
   /* The longer "Meanwhile" title needs the full width below the map. */
@@ -826,6 +825,184 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
   #tactical:not([hidden])~#followCard:not([hidden])~#combatLog,
   body:has(#touch:not([hidden])) #tactical:not([hidden])~#followCard:not([hidden])~#combatLog{display:none}
 }
+
+/* Keep the closed card the same height, even beside the radar. */
+#followCard{container-type:inline-size}
+#followHistory{flex-direction:row-reverse;gap:3px;padding-inline:8px}
+#followHistory[aria-expanded=true]{background:#112c40ed;color:#a1eaff;border-color:#96dcffab}
+#followHistory[aria-expanded=true] svg{transform:rotate(180deg)}
+@container(max-width:345px){
+  #followPrev span,#followNext span{display:none}
+  #followPrev,#followNext{padding:0;width:32px}
+  #followDirector{padding-inline:8px}
+}
+@container(max-width:251px){
+  #followDirector span{display:none}
+  #followDirector{margin-left:0;padding:0;width:32px}
+  #followHistory{margin-left:auto}
+}
+@container(max-width:193px){
+  #followCard .followActions{gap:3px}
+  #followCard .followActions :is(#followPrev,#followNext,#followDirector){padding:0;width:27px}
+  #followCard .followActions #followHistory{padding-inline:3px;font-size:.71rem}
+  #followHistory svg{display:none}
+}
+@container(max-width:155px){
+  .followActions{margin-inline:-4px}
+  #followCard .followActions :is(#followPrev,#followNext,#followDirector){width:23px}
+  #followCard .followActions #followHistory{padding-inline:1px;font-size:.66rem}
+}
+#shipHistory{position:relative;margin:0;padding:3px 0;list-style:none;border-top:1px solid var(--edge);max-height:204px;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#b4d7ff70 transparent}
+#shipHistory button{display:grid;grid-template-columns:8px 6ch 1fr;width:100%;height:auto;min-height:33px;padding:5px 6px;gap:7px;white-space:normal;text-align:left;border-radius:8px;font-size:.8rem;color:#eff6ff;outline-offset:-2px}
+#shipHistory time{font-variant-numeric:tabular-nums;font-kerning:none;color:#bce6f9;font-size:.76rem}
+#shipHistory small{display:block;color:#b8c9de;font-size:.73rem}
+#shipHistory button::before{content:"";width:6px;height:6px;border:1px solid #a1eaff;border-radius:50%}
+#shipHistory .past button,#shipHistory .past time{color:#b4c4d6}
+#shipHistory .past button::before{height:3px;border-width:0 0 2px 2px;border-radius:0;transform:translateY(-1px) rotate(-45deg)}
+#shipHistory [aria-current=time]{background:#9cdcff1c}
+#shipHistory [aria-current=time] time{color:#a1eaff}
+#shipHistory [aria-current=true]{background:#9cdcff30;box-shadow:inset 2px 0 #a1eaff}
+#shipHistory :is([data-kind=loss],[data-kind=sunk]) span{color:#ffca91}
+#shipHistory [data-kind=well] span{color:#d5bbff}
+@container(max-width:220px){
+  #shipHistory button{grid-template-columns:6px 6ch 1fr;gap:1px 5px;padding:5px 2px;font-size:.75rem}
+  #shipHistory time,#shipHistory small{font-size:.7rem}
+  #shipHistory span{display:contents}
+  #shipHistory small{grid-column:2/-1}
+}
+
+/* Let just the event list shrink. Reserve space below for the log and stick. */
+#followCard:has(#shipHistory:not([hidden])){max-height:calc(100dvh - var(--history-clearance,252px) - var(--history-log,0px))}
+#followCard:has(#shipHistory:not([hidden]))> :not(#shipHistory){flex:none}
+/* A change of orientation must not slide the loop notice over the rows. */
+#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#toast{transition-property:opacity}
+@media(min-height:521px),(orientation:portrait){
+  body:has(#combatLog:not([hidden])){--history-log:clamp(124px,100dvh - 660px,268px)}
+  body:has(#touch:not([hidden])){--history-clearance:calc(var(--flight-base) + 206px)}
+  body:has(#touch:not([hidden])):has(#combatLog:not([hidden])){--history-log:132px}
+  body #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog{max-height:var(--history-log)}
+  #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory{left:calc(var(--pad) + 336px);right:max(76px,var(--pad))}
+  /* Loop and save confirmations fit between the two flight controls. */
+  body:has(#touch:not([hidden])) #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#toast:not(.following){
+    top:auto;bottom:calc(var(--flight-base) + 28px);left:128px;right:74px;width:fit-content;max-width:calc(100vw - 202px);margin-inline:auto;transform:none;padding:7px 10px;font-size:.8rem
+  }
+}
+@media(max-width:650px) and (orientation:portrait){
+  #shipHistory{max-height:118px}
+  #followCard:has(#shipHistory:not([hidden]))~#toast.following{display:none}
+  /* In a narrow window the log spans both columns even without a stick. */
+  body{--history-clearance:calc(var(--flight-base) + 206px)}
+  body:has(#combatLog:not([hidden])){--history-log:132px}
+  #followCard:not([hidden]):has(#shipHistory:not([hidden]),~#victory.show)~#combatLog{
+    bottom:calc(var(--flight-base) + 114px);max-height:132px
+  }
+  #tactical:not([hidden])~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog{
+    max-height:min(132px,100dvh - var(--flight-base) - 401px)
+  }
+  body:has(#touch[hidden]) #tactical~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog~#toast:not(.following){
+    inset:auto var(--pad) calc(var(--flight-base) + 16px);width:fit-content;margin-inline:auto;transform:none;padding:6px 10px;font-size:.8rem
+  }
+  /* The winner's last jump lands inside the victory announcement. */
+  #tactical~#followCard:not([hidden])~#combatLog~#victory.show{inset:auto var(--pad) calc(var(--flight-base) + 42px)}
+  body:has(#touch:not([hidden])) #tactical~#followCard:not([hidden])~#combatLog~#victory.show{
+    inset:auto 74px calc(var(--flight-base) + 42px) 128px
+  }
+  #followCard:not([hidden])~#victory strong{font-size:.92rem;letter-spacing:.06em}
+  #followCard:not([hidden])~#victory span{font-size:.65rem;letter-spacing:.1em;margin-bottom:3px}
+  body #tactical~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog~#victory.show~#toast:not(.following){bottom:var(--flight-base);padding:3px 4px;font-size:.72rem}
+}
+@media(min-width:651px) and (max-width:1180px) and (min-height:521px){
+  #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory.show{bottom:max(25%,166px)}
+  #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory:has(~#toast.show){opacity:0}
+  body:has(#touch[hidden]) #tactical~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog~#toast:not(.following){
+    inset:auto var(--pad) 160px 354px;width:fit-content;margin-inline:auto;transform:none
+  }
+}
+@media(min-width:1181px) and (min-height:521px){
+  body #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory.show~#toast:not(.following){bottom:40%}
+}
+@media(max-height:820px) and (min-height:521px){
+  #followCard:has(#shipHistory:not([hidden])):has(~#combatLog:not([hidden])) .followSystems{display:none}
+}
+@media(max-height:710px) and (orientation:portrait),(max-height:655px) and (min-height:521px){
+  #followCard:has(#shipHistory:not([hidden])) .followSystems{display:none}
+}
+@media(max-height:715px) and ((orientation:portrait) or (min-height:521px)){
+  /* The joystick leaves too little room to stack two interactive panels. */
+  body:has(#touch:not([hidden])):has(#combatLog:not([hidden])){--history-log:0px}
+  body:has(#touch:not([hidden])) #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog{display:none}
+  @media(orientation:portrait),(max-height:590px){
+    body:has(#combatLog:not([hidden])){--history-log:0px}
+    #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog{display:none}
+  }
+  @media(max-height:590px) and (min-width:651px){
+    body:has(#touch:not([hidden])){--history-clearance:calc(var(--flight-base) + 196px)}
+    #followCard:has(#shipHistory:not([hidden])){padding-block:6px;gap:4px}
+    #followCard:has(#shipHistory:not([hidden])) .followShield{display:none}
+  }
+}
+@media(max-height:750px) and (orientation:portrait){
+  #followCard:has(#shipHistory:not([hidden])):has(~#combatLog:not([hidden])) .followShield{display:none}
+}
+@media(max-height:610px) and (orientation:portrait){
+  #followCard:has(#shipHistory:not([hidden])) .followShield{display:none}
+  body,body:has(#touch:not([hidden])){--history-clearance:calc(var(--flight-base) + 182px)}
+}
+@media(max-height:520px) and (orientation:landscape){
+  /* A single heading keeps the history above the joystick and combat log. */
+  #followCard:has(#shipHistory:not([hidden])){
+    display:grid;grid-template-columns:1fr auto 1fr;grid-template-rows:auto auto minmax(0,1fr);max-height:calc(100dvh - 262px)
+  }
+  #tactical:not([hidden])~#followCard:has(#shipHistory:not([hidden])):has(~#combatLog:not([hidden])){max-height:128px}
+  /* The loop editor is on the right, clear of the log below the list. */
+  #tactical:not([hidden])~#followCard:not([hidden])~#combatLog{bottom:calc(max(5px,env(safe-area-inset-bottom)) + 100px)}
+  body:has(#loopBar.active,#loopBar.pending) #tactical[hidden]~#followCard:not([hidden])~#combatLog{
+    bottom:calc(max(5px,env(safe-area-inset-bottom)) + 136px);max-height:min(218px,100dvh - 202px)
+  }
+  #tactical~#followCard:not([hidden]):has(#shipHistory:not([hidden]),~#victory.show)~#combatLog~:is(#victory.show,#toast:not(.following)){
+    inset:auto auto 112px 120px;width:260px;transform:none;padding:6px 9px;font-size:.77rem
+  }
+  #tactical:not([hidden])~#followCard:not([hidden]):has(#shipHistory:not([hidden]),~#victory.show)~#combatLog~:is(#victory.show,#toast:not(.following)){
+    inset:56px calc(var(--map-size) + 84px) auto calc(var(--pad) + 400px);width:auto
+  }
+  #followCard:not([hidden])~#combatLog~#victory strong{font-size:.9rem;letter-spacing:.06em}
+  #followCard:not([hidden])~#victory span{font-size:.65rem;letter-spacing:.1em;margin-bottom:3px}
+  @media(min-height:386px) and (min-width:781px){
+    #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory.show~#toast:not(.following){translate:0 -46px}
+    #tactical:not([hidden])~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory.show~#toast:not(.following){translate:0 82px}
+  }
+  #followCard:has(#shipHistory:not([hidden])) .followHead{display:contents}
+  #followCard:has(#shipHistory:not([hidden])) .followStatus{grid-column:3;grid-row:1;justify-self:end}
+  #followCard:has(#shipHistory:not([hidden])) :is(.followShield,.followSystems,.followHull,.followClass){display:none}
+  #followCard:has(#shipHistory:not([hidden])) .followActions,#shipHistory{grid-column:1/-1}
+  #shipHistory{padding:0}
+  #shipHistory button{min-height:29px;padding-block:4px;font-size:.75rem}
+  @container(min-width:330px){
+    #shipHistory small{display:inline;margin-left:8px}
+  }
+  @container(max-width:235px){
+    .followFleet svg{display:none}
+    .followFleet{letter-spacing:.03em;font-size:.65rem}
+    .followName{font-size:.77rem}
+  }
+}
+@media(max-height:385px) and (orientation:landscape){
+  body:has(#loopBar.active,#loopBar.pending){--history-bottom:192px}
+  #followCard:has(#shipHistory:not([hidden])),
+  #tactical:not([hidden])~#followCard:has(#shipHistory:not([hidden])):has(~#combatLog:not([hidden])){max-height:calc(100dvh - var(--history-bottom,162px))}
+  #followCard:has(#shipHistory:not([hidden]))~#toast.following{display:none}
+}
+@media(max-height:385px) and (orientation:landscape),(max-height:410px) and (max-width:780px) and (orientation:landscape){
+  #tactical[hidden]~#followCard:has(#shipHistory:not([hidden])){left:120px;width:min(372px,calc(100vw - 192px))}
+  #tactical:not([hidden])~#followCard:has(#shipHistory:not([hidden])){left:120px;width:min(372px,calc(100vw - 206px - var(--map-size)))}
+  #tactical[hidden]~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog{width:min(264px,calc(100vw - 548px))}
+  body:has(#touch[hidden]) #tactical~#followCard:not([hidden]):has(#shipHistory:not([hidden]))~#combatLog~:is(#victory.show,#toast:not(.following)),
+  body:has(#touch:not([hidden])) #tactical~#followCard:not([hidden]):has(#shipHistory:not([hidden]),~#victory.show)~#combatLog~:is(#victory.show,#toast:not(.following)){
+    inset:55px auto auto 10px;width:100px;padding:3px;font-size:.7rem;translate:none
+  }
+  body #followCard:not([hidden])~#combatLog~#victory strong{font-size:.74rem;letter-spacing:.03em}
+  #followCard:not([hidden]):has(#shipHistory:not([hidden]))~#victory:has(~#toast.show){opacity:0}
+}
 </style>
 </head>
 <body>
@@ -928,7 +1105,9 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
     <button id="followPrev" class="pill" data-icon="prevShip"><span>Prev</span></button>
     <button id="followNext" class="pill" data-icon="nextShip"><span>Next</span></button>
     <button id="followDirector" class="pill" data-icon="camera"><span>Director</span></button>
+    <button id="followHistory" class="pill" data-icon="down" aria-expanded="false" aria-controls="shipHistory"><span>History</span></button>
   </div>
+  <ol id="shipHistory" aria-label="Ship history" hidden></ol>
 </section>
 <section id="combatLog" aria-label="Combat log" hidden>
   <div class="logHead">
@@ -1043,5 +1222,5 @@ body:has(#touch:not([hidden])) #followCard:not([hidden])~#combatLog{max-height:m
 <dl id="shortcuts"></dl>
 <label id="fxlevel"><span>Volume</span><input type="range" min="0" max="1" step=".01" value=".82" id="sfx"></label>
 </dialog>
-<script type="module" src="./armada.js?v=16d23df740da"></script>
+<script type="module" src="./armada.js?v=e9229c51ec23"></script>
 </body></html>

@@ -59,7 +59,10 @@ async function start(){
     resumeUntil=paused&&!value&&audio.status()!=='off'?performance.now()+500:0;
     paused=value;ui.pause(paused);audio.pause(paused);prev=0;
   }
-  function seek(value){t=clamp(value,0,w.end-.01);audio.seek(t);}
+  function seek(value,showFirstFrame=false){
+    t=clamp(value,0,w.end-.01);audio.seek(t);
+    if(showFirstFrame)prev=0;
+  }
   const activeWells=()=>w.wells.filter(field=>t>=field.t&&t<field.t+fieldDuration);
   function paint(low){
     stepWorld(w,t);

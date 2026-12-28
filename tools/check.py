@@ -1621,6 +1621,184 @@ def check_follow_card(browser,url,errors):
             assert card.is_hidden()
         p.close()
 
+def check_ship_history(browser,url,errors):
+    """Replay the followed ship's own events, with the other overlays in use."""
+    for width,height in [(1440,900),(390,844),(844,390)]:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?bench&seed=arcturus&t=62',errors)
+        press=lambda el:el.tap() if touch else el.click()
+        toggle=p.locator('#followHistory')
+        history=p.locator('#shipHistory')
+        rows=history.locator('li')
+        def row(kind):
+            return history.locator(f'[data-kind="{kind}"] button').first
+        def at(t):
+            p.wait_for_function('t=>armada.stats.paused && Math.abs(armada.stats.t-t)<1e-6',arg=t)
+            assert history.is_visible() and p.evaluate('armada.ui.pilot.ship===window.followed')
+        def layout():
+            bad=p.evaluate("""()=>{
+              const rect=e=>e.getBoundingClientRect(),card=document.querySelector('#followCard'),a=rect(card);
+              const overlaps=(b,c=a)=>b.width&&b.height&&c.width&&c.height&&c.left<b.right&&b.left<c.right&&c.top<b.bottom&&b.top<c.bottom;
+              const list=document.querySelector('#shipHistory'),bad=[];
+              const log=rect(document.querySelector('#combatLog')),radar=rect(document.querySelector('#tactical'));
+              if(overlaps(log,radar))bad.push('log/radar');
+              if(a.left<0||a.top<0||a.right>innerWidth||a.bottom>innerHeight)bad.push('bounds');
+              if(!list.hidden&&list.clientHeight<45)bad.push('list height '+list.clientHeight);
+              for(const e of [card,list,...card.querySelectorAll('button')])
+                if(e.offsetWidth&&e.scrollWidth>e.clientWidth+1)bad.push('overflow '+(e.id||e.textContent));
+              for(const e of document.querySelectorAll('.brand,.tools button,#stick,.rise,#modes,#location,.scrub,#tactical,#combatLog,#loopEdit,#toast.show'))
+                if(overlaps(rect(e)))bad.push(e.id||e.className);
+              for(const e of document.querySelectorAll('#victory.show span,#victory.show strong')){
+                const r=document.createRange();r.selectNodeContents(e);
+                if([a,log,radar].some(b=>overlaps(r.getBoundingClientRect(),b)))bad.push('victory');
+              }
+              return bad;
+            }""")
+            assert not bad,(p.viewport_size,bad)
+
+        press(p.locator('#ships'))
+        if width<760:press(p.locator('.fleetSwitch button').nth(1))
+        press(p.locator('#fleet1 li button').first)
+        assert toggle.get_attribute('aria-expanded')=='false' and history.is_hidden()
+        data=p.evaluate("""()=>{
+          const u=window.followed=armada.ui.pilot.ship;
+          return {arrival:u.arrive,loss:u.die,collapse:u.shieldLog.find(h=>h.collapse).at,
+                  reboot:u.reboots[0],generator:u.systems.shield.down};
+        }""")
+        press(toggle)
+        assert toggle.inner_text()==f'History ({rows.count()})' and rows.count()>10
+        assert history.evaluate('l=>l.scrollHeight>l.clientHeight')
+        assert rows.first.inner_text().endswith('Arrived') and rows.last.inner_text().endswith('Lost')
+        assert 'By Pavo' in rows.filter(has_text='Generator damaged').inner_text()
+        assert history.locator('[aria-current=time]').count()==1
+        assert 0<history.locator('li.past').count()<rows.count()
+        layout()
+        p.screenshot(path=f'review/ship-history-{width}.png')
+        # Changing the width wraps the text. Keep the same moment in view.
+        if width==390:
+            for _ in range(2):
+                p.keyboard.press('r')
+                p.wait_for_function("""()=>{
+                    const box=e=>e.getBoundingClientRect(),l=document.querySelector('#shipHistory');
+                    const a=box(l),b=box(l.querySelector('[aria-current]'));
+                    return b.bottom>a.top+10&&b.top<a.bottom-10;
+                }""")
+        if touch:
+            box=history.bounding_box()
+            start=history.evaluate('l=>l.scrollTop')
+            cdp=p.context.new_cdp_session(p)
+            for i in range(9):
+                point={'id':1,'x':box['x']+75,'y':box['y']+box['height']*(.9-i*.1)}
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove' if i else 'touchStart','touchPoints':[point]})
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            p.wait_for_function('t=>document.querySelector("#shipHistory").scrollTop>t',arg=start)
+            assert stats(p)['t']==62
+        for key in ['r','l']:
+            p.keyboard.press(key)
+            layout()
+        assert p.locator('#tactical').is_visible() and p.locator('#combatLog').is_visible()
+        if width==844:
+            for w,h in [(920,415),(844,340),(568,320),(320,568),(390,844),(844,390)]:
+                p.set_viewport_size(dict(width=w,height=h))
+                layout()
+        p.screenshot(path=f'review/ship-history-panels-{width}.png')
+        p.keyboard.press('Shift+l')
+        layout()
+        # A narrow desktop window gets the same panels without the stick.
+        if width in (1440,844):
+            for w,h in [(390,844),(844,390),(1024,600),(360,740),(width,height)]:
+                p.set_viewport_size(dict(width=w,height=h))
+                layout()
+        # A jump outside the loop clears it without handing the camera to Director.
+        press(row('loss'))
+        at(data['loss']-3)
+        assert row('loss').get_attribute('aria-current')=='true'
+        assert not p.evaluate('armada.ui.loop.active')
+        press(row('collapse'))
+        at(data['collapse']-1)
+        assert history.locator('li.past').count()==1
+        press(rows.filter(has_text='Generator offline').locator('button'))
+        at(data['generator']-1)
+        assert p.locator('[data-sys=shield]').get_attribute('data-state')=='damaged'
+        # Even the second before arrival must keep the focus and orbit.
+        row('reboot').focus()
+        p.keyboard.press('Home')
+        p.keyboard.press('Enter')
+        at(max(0,data['arrival']-1))
+        assert history.locator('li.past').count()==0
+        p.keyboard.press('h')
+        assert history.is_hidden()
+        p.keyboard.press('h')
+        assert history.is_visible() and row('arrival').evaluate('e=>e===document.activeElement')
+        p.locator('#seek').press('ArrowRight')
+        p.wait_for_function('t=>armada.stats.t>t-1 && armada.stats.t<t',arg=data['arrival'])
+        assert history.is_visible() and p.evaluate('armada.ui.pilot.ship===followed')
+        row('arrival').focus()
+        p.keyboard.press('ArrowDown')
+        assert row('collapse').evaluate('e=>e===document.activeElement')
+        press(p.locator('#pause'))
+        p.wait_for_function('t=>armada.stats.t>=t',arg=data['arrival'])
+        assert p.evaluate('armada.ui.pilot.ship===followed && !armada.stats.paused')
+        row('reboot').focus()
+        p.evaluate('window.chosen=document.activeElement')
+        p.keyboard.press('Enter')
+        p.wait_for_function('t=>armada.stats.t>=t && armada.stats.t<t+3',arg=data['reboot'])
+        assert p.evaluate('chosen===document.activeElement && chosen.closest(".past")!==null && !armada.stats.paused')
+        assert p.evaluate('armada.ui.pilot.ship===followed')
+        press(p.locator('#pause'))
+        press(p.locator('#followNext'))
+        assert history.is_hidden() and toggle.get_attribute('aria-expanded')=='false'
+        press(toggle)
+        assert rows.count()>0 and row('well').inner_text().endswith('Gravity well')
+        press(row('well'))
+        p.wait_for_function('Math.abs(armada.stats.t-armada.world.gravity.t+1)<1e-6')
+        assert p.evaluate('armada.ui.pilot.ship===armada.world.gravity.target && armada.stats.paused')
+        press(p.locator('#followPrev'))
+        assert history.is_hidden() and p.evaluate('armada.ui.pilot.ship===followed')
+        press(toggle)
+        assert history.locator('[data-kind=well]').count()==0
+        # A survivor's departure can coincide with the victory announcement.
+        press(p.locator('#ships'))
+        if width<760:press(p.locator('.fleetSwitch button').first)
+        press(p.locator('#fleet0 li button').first)
+        press(toggle)
+        depart=p.evaluate('()=>{window.followed=armada.ui.pilot.ship;return followed.depart}')
+        press(row('departure'))
+        at(depart-1)
+        p.locator('#victory.show').wait_for()
+        layout()
+        press(toggle)
+        layout()
+        if not touch:
+            for w,h in [(390,844),(500,800),(width,height)]:
+                p.set_viewport_size(dict(width=w,height=h))
+                layout()
+        press(toggle)
+        press(row('sunk'))
+        p.wait_for_function('armada.stats.t<armada.world.finale && armada.ui.pilot.ship===followed')
+        assert stats(p)['paused']
+        if not touch:
+            # The card and its scrolled list are DOM overlays, never part of a saved frame.
+            images=[]
+            for _ in range(2):
+                with p.expect_download() as dl:press(p.locator('#savePng'))
+                images.append(dl.value.path().read_bytes())
+                press(toggle)
+            assert images[0]==images[1]
+            p.evaluate('armada.next("vesper",60)')
+            p.wait_for_function('armada.stats.seed==="vesper"')
+            assert toggle.is_hidden()
+            press(p.locator('#ships'))
+            press(p.locator('#fleet0 li button').first)
+            assert history.is_hidden()
+            press(toggle)
+            assert 'Hyperion' in p.locator('.followFleet').text_content()
+            assert not history.locator('li').filter(has_text='Pavo').count()
+            press(row('departure'))
+            p.wait_for_function('Math.abs(armada.stats.t-armada.ui.pilot.ship.depart+1)<1e-6')
+        p.close()
+
 def check_radar(browser,url,errors):
     """Select the actual plotted symbols, including on high-DPI touch screens."""
     for width,height in [(1440,900),(390,844),(844,390),(320,568)]:
@@ -2302,7 +2480,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_follow_card,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_follow_card,check_ship_history,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

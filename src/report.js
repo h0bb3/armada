@@ -1,13 +1,13 @@
 import {clamp} from './world.js';
 import {placeMarkers,zones} from './timeline.js';
-import {activeAt,battleRecords,battleStats,battleSummary,honours,lossCauses,shipLabel,tally} from './stats.js';
+import {activeAt,battleStats,battleSummary,honours,lossCauses,shipLabel,tally} from './stats.js';
 import {emblem,insignia} from './insignia.js';
 
 const left=26,right=22,top=24,below=36;
 
 // The Battle stats tab: how many are left through the whole battle, and the
 // same numbers per class. A chosen moment goes back through `jump`.
-export function report(panel,format,{pick,step,follow,link}){
+export function report(panel,format,{pick,step,follow,link,getRecords}){
   const chart=panel.querySelector('.chart'),keys=panel.querySelector('.keys'),at=panel.querySelector('.at');
   const table=panel.querySelector('#classes'),metrics=[...panel.querySelectorAll('[data-metric]')];
   let data,metric='ships',t=0,hover=null,plot,places=[],active=[],drawn='';
@@ -235,7 +235,7 @@ export function report(panel,format,{pick,step,follow,link}){
   new ResizeObserver(draw).observe(chart);
   return {
     open(world,time,list){
-      w=world;marks=list;records=battleRecords(w);
+      w=world;marks=list;records=getRecords();
       data=battleStats(w,marks);t=time;hover=null;held=null;
       chart.setAttribute('aria-valuemax',data.end);
       fill();count();choose('ships');

@@ -66,9 +66,14 @@ def main():
         p.locator('#tactical').wait_for(state='visible')
         p.keyboard.press('l')
         p.locator('#combatLog').wait_for(state='visible')
+        p.locator('#ships').click()
+        p.locator('#fleet0 li button').first.click()
+        p.locator('#followHistory').click()
+        assert p.locator('#shipHistory').is_visible()
         p.locator('#xr').click()
         p.wait_for_function('armada.stats.mode==="xr"',timeout=10000)
         assert p.locator('#tactical').is_hidden() and p.locator('#combatLog').is_hidden()
+        assert p.locator('#followCard').is_hidden() and p.locator('#shipHistory').is_hidden()
         frames=p.evaluate('armada.renderer.xr.getCamera().cameras.map(c=>c.matrixWorld.elements)')
         assert len(frames)==2 and frames[0]!=frames[1]
         p.evaluate('''()=>{const pose=()=>{const e=armada.renderer.xr.getCamera().matrixWorld.elements;return {p:[e[12],e[13],e[14]],f:[-e[8],-e[9],-e[10]]}};

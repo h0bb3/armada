@@ -4,6 +4,7 @@ import {clampLoop,normalizeLoop,quantizeLoop,suggestLoop,DEFAULT_LOOP_SPAN,MIN_L
 import {battleMarkers,placeMarkers,zones} from './timeline.js';
 import {insignia} from './insignia.js';
 import {roster,shipLabel,followCard} from './roster.js';
+import {battleRecords,shipTimeline} from './stats.js';
 import {radar} from './radar.js';
 import {combatLog} from './log.js';
 import {battlePicker} from './battles.js';
@@ -49,7 +50,9 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const loopBar=$('loopBar'),loopBtn=$('loop'),loopRangeEl=loopBtn.querySelector('.loopRange'),loopEdit=$('loopEdit'),loopReadout=loopEdit.querySelector('.loopReadout'),loopABtn=$('loopA'),loopBBtn=$('loopB'),loopClearBtn=$('loopClear');
   const loopTrack=$('loopTrack'),loopSpan=loopTrack.querySelector('.loopSpan'),markA=loopTrack.querySelector('.markA'),markB=loopTrack.querySelector('.markB');
   const ships=$('roster'),formatTime=time=>clockText(linkTenths(time,w.end));
-  const list=roster(ships,follow,formatTime,{pick,step,link:()=>battleLink(location.href,w.seed)});
+  let records;
+  const getRecords=()=>records??=battleRecords(w);
+  const list=roster(ships,follow,formatTime,{pick,step,getRecords,link:()=>battleLink(location.href,w.seed)});
   const map=radar($('tactical'),u=>{if(!scrub&&!xr.session)follow(u);});
   const feed=combatLog($('combatLog'),{
     jump:(m,keep)=>jumpTo(m,keep),
@@ -66,6 +69,14 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const cardEl=$('followCard');
   const shipCard=followCard(cardEl,{
     step:u=>follow(u,false),
+    timeline:u=>shipTimeline(w,u,getRecords()),
+    jump:(u,entry)=>{
+      if(scrub||xr.session||pilot.ship!==u)return;
+      selected={follow:u,entry};
+      seekFollow(entry.time);
+      $('toast').classList.remove('show');
+      syncFollow();
+    },
     director:fromKey=>{change(false);if(fromKey)$('director').focus();},
     format:formatTime
   });
@@ -168,7 +179,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   loopClearBtn.onclick=e=>clearLoop(true,!e.detail);
   function syncFollow(){
     const visible=!xr.session&&last!==-Infinity;
-    shipCard.update(pilot.ship,t,free&&visible);
+    shipCard.update(pilot.ship,t,free&&visible,selected?.entry);
     map.show(radarOn&&visible);
     feed.show(logOn&&visible);
   }
@@ -308,11 +319,16 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // Land where the chosen hull is visible and preserve pause/play.
     watch(u,u.die<=t?Math.max(0,u.die-3):t<u.arrive?u.arrive:t>=u.depart?u.depart-3:t,focusPlay);
   }
-  function watch(u,at,focusPlay=true){
+  // History uses the same seek as a ship selection, keeping the current
+  // orbit, zoom and keyboard focus instead of starting a new camera cut.
+  function seekFollow(at){
     if(at!==t){
       if(loopA!==null&&loopB!==null&&(at<loopA||at>=loopB))clearLoop(false);
-      t=at;seek(t);
+      t=at;seek(t,true);
     }
+  }
+  function watch(u,at,focusPlay=true){
+    seekFollow(at);
     pilot.focus(u,true);
     if(focusPlay)play.focus();
     syncFollow();
@@ -406,7 +422,13 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
   const fill=time=>slider.style.setProperty('--elapsed',100*time/w.end+'%');
   function startScrub(){labelMarker(null);scrub=true;before=paused;toggle(true);}
   slider.onpointerdown=startScrub;
-  slider.oninput=()=>{labelMarker(null);selected=null;t=slider.valueAsNumber;fill(t);seek(t);};
+  slider.oninput=()=>{
+    labelMarker(null);t=slider.valueAsNumber;
+    // Fine steps within an arrival replay must not release the ship.
+    const entry=selected?.entry;
+    if(entry?.kind!=='arrival'||t<entry.time||t>=entry.at)selected=null;
+    fill(t);seek(t);
+  };
   const endScrub=()=>{
     if(!scrub)return;
     scrub=false;
@@ -603,7 +625,10 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     pilot.time(t);if(!inDialog())pilot.pad(dt);
     if(!free){home.hidden=true;return true;}
     if(battles.open)return false;
-    const holdFollow=scrub||(loopA!==null&&loopB!==null&&pilot.ship&&t>=loopA&&t<pilot.ship.arrive&&pilot.ship.arrive<loopB);
+    // The lead-in to arrival precedes the hull. A kill can also be
+    // credited after the firing ship's wreck would normally be released.
+    const replay=pilot.ship&&selected?.follow===pilot.ship&&t>=selected.entry.time&&t<selected.entry.at+1;
+    const holdFollow=scrub||replay||(loopA!==null&&loopB!==null&&pilot.ship&&t>=loopA&&t<pilot.ship.arrive&&pilot.ship.arrive<loopB);
     pilot.fly(dt,holdFollow);
     if(pilot.ship){home.hidden=true;return false;}
     bearing.copy(center).sub(eye.position).applyQuaternion(homeRotation.copy(eye.quaternion).invert());
@@ -772,7 +797,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     if(!$('pausedInfo').hidden)guide.close();
     if(ships.open)ships.close();
     picker.visit(world.seed);
-    w=world;
+    w=world;records=null;
     const validLoop=initialLoop?clampLoop(initialLoop,w.end):null;
     loopA=validLoop?validLoop.a:null;loopB=validLoop?validLoop.b:null;
     t=at??(validLoop?validLoop.a:0);slider.max=w.end;stamp=-1;wake();showEnd=false;$('toast').classList.remove('show');

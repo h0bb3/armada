@@ -28,7 +28,93 @@ function write(el,text){
   if(el.textContent!==text)el.textContent=text;
 }
 
-export function followCard(el,{step,director,format}){
+function shipHistory(el,{timeline,jump,format}){
+  const toggle=el.querySelector('#followHistory'),list=el.querySelector('#shipHistory');
+  let entries=[],rows=[],past=-1,current,anchor,width;
+  function expand(open){
+    toggle.setAttribute('aria-expanded',String(open));
+    list.hidden=!open;
+  }
+  function select(ship){
+    expand(false);
+    entries=ship?timeline(ship):[];
+    const text='History ('+entries.length+')';
+    write(toggle.querySelector('span'),text);
+    toggle.setAttribute('aria-label',text);
+    toggle.title=text;
+    toggle.disabled=!entries.length;
+    past=-1;current=anchor=null;
+    rows=entries.map(entry=>{
+      const {kind,at,time,label,detail}=entry;
+      const li=document.createElement('li'),button=document.createElement('button');
+      const when=document.createElement('time'),what=document.createElement('span');
+      li.dataset.kind=kind;
+      when.textContent=format(at);
+      what.textContent=label;
+      if(detail){
+        const by=document.createElement('small');
+        by.textContent=detail;
+        what.append(' ',by);
+      }
+      button.title='Jump to '+format(time);
+      button.append(when,what);
+      button.onclick=()=>jump(ship,entry);
+      li.append(button);
+      return li;
+    });
+    list.replaceChildren(...rows);
+  }
+  // Radar can halve the card's width and wrap every row. Remember what
+  // was visible, including when the viewer scrolled away from the clock.
+  function remember(){
+    if(!width||list.clientWidth!==width)return;
+    const top=list.scrollTop,bottom=top+list.clientHeight;
+    const visible=row=>row&&row.offsetTop<bottom&&row.offsetTop+row.offsetHeight>top;
+    anchor=[list.querySelector(':focus-visible')?.parentElement,current].find(visible)??
+      rows.find(row=>row.offsetTop+row.offsetHeight>(top+bottom)/2);
+  }
+  function reveal(row){
+    width=list.clientWidth;
+    row?.scrollIntoView({block:list.clientHeight<100?'start':'center'});
+    remember();
+  }
+  list.onscroll=remember;
+  new ResizeObserver(()=>{
+    if(list.clientWidth&&list.clientWidth!==width)reveal(anchor);
+  }).observe(list);
+  toggle.onclick=()=>{
+    expand(list.hidden);
+    if(!list.hidden)reveal(current??rows[0]);
+  };
+  list.onkeydown=e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    const i=rows.indexOf(e.target.closest('li'));
+    const next=e.key==='Home'?0:e.key==='End'?rows.length-1:i+(e.key==='ArrowDown'?1:-1);
+    rows[next]?.firstElementChild.focus();
+  };
+  function update(t,entry){
+    const n=entries.findLastIndex(e=>e.at<=t)+1;
+    // Mark the chosen event during the lead-in, keeping its circle open
+    // until the exact instant the corresponding hit or loss happens.
+    const chosen=entry&&t>=entry.time&&t<entry.at;
+    const next=rows[chosen?entries.indexOf(entry):n-1];
+    if(n===past&&next===current)return;
+    for(const [i,row] of rows.entries()){
+      if(past>=0&&(i<past)===(i<n))continue;
+      row.classList.toggle('past',i<n);
+      row.firstElementChild.setAttribute('aria-description',i<n?'Past':'Upcoming');
+    }
+    current?.firstElementChild.removeAttribute('aria-current');
+    current=next;past=n;
+    current?.firstElementChild.setAttribute('aria-current',chosen?'true':'time');
+    if(!list.hidden)remember();
+  }
+  return {select,update};
+}
+
+export function followCard(el,{step,director,format,timeline,jump}){
+  const history=shipHistory(el,{timeline,jump,format});
   const fleet=el.querySelector('.followFleet'),status=el.querySelector('.followStatus');
   const hull=el.querySelector('.followHull path'),name=el.querySelector('.followName');
   const kind=el.querySelector('.followClass'),bar=el.querySelector('.shieldBar');
@@ -42,10 +128,14 @@ export function followCard(el,{step,director,format}){
   prev.onclick=()=>{if(current)step(neighborShip(current,-1));};
   next.onclick=()=>{if(current)step(neighborShip(current,1));};
   back.onclick=e=>director(!e.detail);
-  function update(u,t,visible){
+  function update(u,t,visible,entry){
     const show=!!(visible&&u);
     if(el.hidden!==!show)el.hidden=!show;
-    if(!show){current=null;lastShield='';lastPct=-1;return;}
+    // H temporarily hides the card. Preserve the list and its focused row.
+    if(!show){
+      if(!u&&current){current=null;history.select(null);}
+      return;
+    }
     if(u!==current){
       current=u;lastShield='';lastPct=-1;
       const list=fleetShips(u.f),index=list.indexOf(u)+1;
@@ -56,7 +146,9 @@ export function followCard(el,{step,director,format}){
       write(kind,(u.rank===4?classes[u.rank]+' · ':'')+index+'/'+list.length);
       sysWrap.hidden=!u.systems;
       prev.disabled=next.disabled=list.length<2;
+      history.select(u);
     }
+    history.update(t,entry);
     const lost=u.die<=t;
     write(status,lost?'Lost '+format(u.die):'Active');
     el.classList.toggle('lost',lost);
