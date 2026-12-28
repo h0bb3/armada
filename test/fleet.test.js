@@ -13,6 +13,7 @@ import * as M from '../src/fleet/realm.js';
 import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd,course,onHull} from '../src/world.js';
+import {charge,hindsight,lastCall,leaveAt,mendCost,told} from '../src/fleet/hindsight.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {kinds} from '../src/fleet/workshop.js';
@@ -677,7 +678,7 @@ test('thrusters pull the flagship partly clear of a black hole, and change nothi
   const hole=[{kind:'gravity',level:1}],jets=level=>({kind:'engines',level});
   const swallowed=(flag,n)=>{const r=fight(side(0,flag),side(1,[],hole),{rng:dice(n),log:true}),e=r.events.find(e=>e.kind==='gravity'&&e.to.row==='flag'&&e.dealt);if(!e)return null;
     const before=r.marks.filter(m=>m.u===e.to&&m.t<e.end&&(m.dmg||m.mend)).at(-1)?.hp??e.to.hp0;return e.dealt/before;};
-  for(const [flag,want] of [[[],.45],[[jets(1)],.45*.75],[[jets(9)],.45*.4],[[jets(9),jets(9)],.45*.3]]){
+  for(const [flag,want] of [[[],.35],[[jets(1)],.35*.75],[[jets(9)],.35*.4],[[jets(9),jets(9)],.35*.3]]){
     const got=[...Array(12).keys()].map(n=>swallowed(flag,n)).filter(x=>x!==null);assert.ok(got.length>5);
     for(const x of got)assert.ok(Math.abs(x-want)<1e-9,`${x} is not ${want}`);
   }
@@ -882,4 +883,40 @@ test('a boss does what it says, no more often and no later than it says',()=>{
 });
 test('a war that is won counts four bosses, also in the next game',()=>{
   const g=R.fresh();g.records={fights:22,wins:21,far:27,won:{home:0},beat:{home:0}};assert.equal(summary(g).sectorsCleared,4);
+});
+
+test('a fleet that jumps out has what it had then, and the same battle up to there',()=>{
+  let left=0;
+  for(let i=0;i<30;i++){
+    const g=player(12);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));const r=fight(R.fleet(g),R.enemy(g),{log:true,seed:i*7919});
+    assert.deepEqual(fight(...r.fleets,{log:true,seed:r.seed}).marks.map(m=>[m.t,m.hp]),r.marks.map(m=>[m.t,m.hp]),'the same number is the same battle');
+    const until=r.t*.6,cut=leaveAt(r,until);assert.ok(cut.fled&&cut.winner===1&&Math.abs(cut.t-until)<.11&&!('fled' in r));
+    for(const u of cut.units){const same=r.units.find(x=>x.side===u.side&&place(x)===place(u)),m=r.marks.findLast(m=>m.u===same&&m.t<=cut.t);assert.ok(Math.abs(u.hp-(m?m.hp:same.hp0))<=1,`${u.kind} ${u.hp} ${m?.hp}`);}
+    assert.ok(cut.marks.every(m=>m.t<=cut.t+1e-6));
+    // Too late is too late, and a battle that is won first is won.
+    const all=leaveAt(r,r.t+3);assert.ok(!all.fled&&all.winner===r.winner&&all.t===r.t);
+    if(R.lost(r)){const x=lastCall(r);if(x){left++;const out=leaveAt(r,x.t+charge);assert.ok(out.fled&&!R.lost(out)&&Math.abs(out.sides[0][0].hp/out.sides[0][0].max-x.left)<.35);}}
+    const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.left;R.fallen(g,cut.units);const said=M.left(g);
+    assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.left,before-1,'it costs the turn');assert.ok(was>0);sound(g);
+  }
+});
+test('leaving a raid gives the system away',()=>{
+  const g=player(12),m=M.realm(g);const to=M.open(m).find(i=>m.cells[i].guard),from=M.near(m,to).find(i=>m.cells[i].guard)??to;M.aim(g,null);const c=m.cells[to];c.own=true;delete c.guard;m.at=to;
+  m.raids=[{from,to,foe:{n:12,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];m.due=true;assert.ok(M.enemyTurn(g));
+  assert.deepEqual(M.left(g),[[false,`${c.name} is lost`]]);assert.ok(!c.own&&c.guard&&!m.raids.length);
+});
+test('when it is over the game says which choice it was',()=>{
+  const run=(g,r)=>{const it=hindsight(g,r,()=>.4);for(;;){const x=it.next();if(x.done)return x.value;}};
+  const g=player(9);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));g.flag.hurt=.8;for(const s of R.all(g))R.card(g,s.id).hurt=.7;g.scrap=5000;for(const i of M.open(g.map))if(g.map.cells[i].guard)M.guardOf(g,i);const text=JSON.stringify(g);
+  let r,i=0;do r=fight(R.fleet(g),R.enemy(g),{log:true,seed:i++});while(!R.lost(r)&&i<200);
+  const {had,out}=run(g,r);assert.equal(JSON.stringify(g),text,'looking back changes nothing');assert.ok(out.length<=3);
+  const mend=out.find(x=>x.key==='mend');if(had<80)assert.ok(mend&&mend.p>had&&mend.cost===mendCost(g),JSON.stringify([had,out]));
+  g.scrap=0;assert.ok(!run(g,r).out.some(x=>x.key==='mend'),'only what could be paid for');
+  for(const x of out){const [name,said]=told(x);assert.ok(name&&said&&!/undefined|NaN/.test(name+said),said);}
+  M.realm(g).aim={to:M.boss(g.map),last:true};assert.ok(!run(g,r).out.some(x=>x.key==='leave'||x.key==='target'),'nobody leaves a boss that has come');
+});
+test('a black hole does less to a boss that is anchored, and it says so',()=>{
+  const hole={...R.me,hull:1,flag:{kind:'flagship',level:4,modules:[{kind:'gravity',level:4}]},front:[{kind:'battleship',level:4,modules:[]}],back:[],wings:[]};
+  const took=pic=>{for(let i=0;i<40;i++){const r=fight(hole,enemyFleet(20,1,{kind:'boss',pic,of:0}),{log:true,seed:i}),e=r.events.find(e=>e.kind==='gravity'&&!e.u.side&&e.dealt);if(e)return e.dealt/(r.marks.filter(m=>m.u===e.to&&m.t<e.end&&(m.dmg||m.mend)).at(-1)?.hp??e.to.hp0);}};
+  assert.ok(Math.abs(took(1)/took(0)-.5)<.01&&Math.abs(took(5)/took(0)-.5)<.01,`${took(0)} ${took(1)} ${took(5)}`);
 });

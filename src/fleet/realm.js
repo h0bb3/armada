@@ -147,6 +147,13 @@ function gain(g,c){
   c.own=true;
   if(!c.taken){c.taken=true;g.battle=Math.min(g.battle+1,(g.map.i+1)*legs-1);g.best=Math.max(g.best,g.battle);}
 }
+// Your fleet jumped out before it was decided. That is a turn gone, and nobody
+// is weaker for it.
+export function left(g){
+  const m=g.map,{to,raid}=m.aim,c=m.cells[to];m.aim=null;for(const x of m.cells)if(x.wait)x.wait--;
+  if(raid){const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);fall(g,r);return [[false,`${c.name} is lost`]];}
+  m.due=true;return [[null,`${c.kind==='boss'?sector(m.i,m.pic).boss:c.name} is as strong as before`]];
+}
 // What came of a battle. Gives what to say about it: [good, text].
 export function fought(g,won){
   const m=g.map,{to,raid,last:came}=m.aim,c=m.cells[to],out=[];g.tries=won?0:g.tries+1;m.aim=null;

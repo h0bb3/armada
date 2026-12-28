@@ -71,7 +71,7 @@ export const cards={
   prism:{type:'module',weapon:'prism',name:'Prism',rarity:3,tag:'{n} every 7 s',n:105,every:7,
     text:'{n} damage every 7 seconds. Double on shields.',
     gives:'Damage',tip:'Bring it when they have shields.'},
-  gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'{n}% of hull, once',n:45,max:75,once:true,
+  gravity:{type:'module',weapon:'gravity',name:'Black hole',rarity:3,tag:'{n}% of hull, once',n:35,max:60,once:true,
     text:'Once per battle: swallows {n}% of what is left of the enemy flagship.',
     gives:'Of the hull',tip:'Goes through shields, and never kills on its own. It is slow: thrusters on the flagship get partly clear.',fact:true},
 
@@ -191,7 +191,7 @@ export const climb=[
   .75,.7,.76,.82,.87,.92,1.08,
   .81,.86,.91,.96,1,1.05,.97,
   1.08,1.14,1.2,1.26,1.32,1.38,1.23,
-  1.55,1.6,1.65,1.75,1.82,1.9,1.93],harder={fight:1,elite:1.12,boss:1};
+  1.5,1.55,1.6,1.7,1.75,1.8,1.8],harder={fight:1,elite:1.12,boss:1};
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
 export const strengthAt=n=>climb[Math.min(n,climb.length-1)];
@@ -206,6 +206,6 @@ export function enemyFleet(n,level,{kind,of,place,hole,pic}=usual(n)){
   level??=levelOf(c.power*strengthAt(n)*harder[kind]);
   const [f,b,w,m=[]]=c.line.split('/').map(t=>side(t,level));
   if(hole&&![{modules:m},...f,...b??[],...w??[]].some(u=>u.modules.some(x=>x.kind==='gravity')))m.push({kind:'gravity'});
-  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,...(boss?{acts:bosses[pic].acts}:{}),big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,pic,sky:{...at.sky,lap:0,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
+  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,...(boss?{acts:bosses[pic].acts,...(bosses[pic].anchor?{anchor:bosses[pic].anchor}:{})}:{}),big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,pic,sky:{...at.sky,lap:0,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
     flag:{kind:'flagship',level,modules:m.map(({kind})=>({kind,level}))},front:f,back:b??[],wings:w??[]};
 }

@@ -56,6 +56,18 @@ Går före äldre rader om sektorer i oändlighet, gummiband och bossar. Tobias 
 - En sparning från före kriget behåller lek, rang och det som var öppet. Den går vidare i akten som svarar mot antalet besegrade bossar, dock högst akt 3, och kartan ritas om (`mend` i `rules.js`). Läs hur långt den kom innan steget ändras, annars försvinner upplåsningarna.
 - `war` i `tools/fleet_check.py` spelar klockan, alla bossidor, nedräkningen, segern och omladdningarna. `JOURNEY` låser `g.route` till `[0,2,4,5]`.
 
+## Egna misstag (t1390)
+
+- Tobias efter nästan hundra spel: "pure grind", Auto och Attack räcker, och en förlust kändes som otur. Målet är att varje förlust ska gå att spåra till ett val.
+- **Auto räcker inte.** `node tools/places.mjs` ställer samma hand på många sätt mot varje fiende: Auto vinner 54 % där en genomtänkt uppställning vinner 78 %. Problemet var alltså att spelet inte visade varför. Rör därför inte `suggest` för att göra Auto sämre.
+- **Vad slaget kostar syns före slaget.** Strecket under skrovsiffran är vad skeppet har kvar i snitt, röd siffra betyder att det faller i minst hälften av slagen (`drawFates`). Det kommer ur samma slag som vinstchansen (`fates` i `wins`) och kostar ingen egen räkning. Skeppens blad och ”Likely to fall” säger det i ord.
+- **Reträtt** (`#flee`, `src/fleet/hindsight.js`): hoppet tar fem sekunder under eld och går att ångra. Skeppen behåller skadorna, draget är förbrukat, ingen fiende blir svagare, och det ger varken skrot eller rang (annars lönar det sig att anfalla och fly). En räd som lämnas tar systemet. En boss som kommit följer efter, så där finns ingen knapp. Slaget har ett frö (`record.seed`), så att det går att räkna om fram till hoppet (`leaveAt`) med samma skott. Reprisen slutar vid hoppet.
+- **Game over säger vilket val det var** (`hindsight`): samma strid räknas om med reparerade skepp (bara om skrotet fanns), andra platser, moduler ur förrådet och andra mål. Bara det som höjer chansen minst sex punkter nämns, störst först. Sedan när reträtten senast var möjlig. Fanns inget bättre val står det så. Hitta aldrig på en orsak.
+- **Black hole** tar 35–60 % i stället för 45–75 %, och Eclipse och Devourer är förankrade (`anchor`) så att den tar hälften där. `node tools/meta.mjs` mäter vad de starkaste flottorna har gemensamt: black hole var med i 78 % av den bästa tiondelen mot 40 % av alla, nu 44 mot 34. Black hole på flaggskeppet med bombare gav 9 % starkare flotta, nu 6. Slagskeppet är fortfarande den starkaste enskilda kortet (88–96 % av den bästa tiondelen).
+- **Mindre pyssel:** från slag 4 står handen redan på brädet (`lineUp`, en gång per hand). Det som är kvar att göra är att flytta.
+- **Mätt efter ändringen** (40 spelare): klok spelare 45 % av krigen på 21,8 slag, samma spelare med Autos uppställning 25 %, bara Auto och högsta siffran 0 %. Slutbossen sänktes till 1,8 i `climb`, eftersom den annars tog två av tre som nådde dit utan den gamla black hole.
+- Klassen `.falls` hör till tidslinjen i reprisen. En skeppssiffra som fick den hamnade ovanför skeppet utan att något prov märkte det.
+
 ## Så hänger det ihop
 
 - Använd arbetskopians egna npm-paket vid bygge. Med en länk från `node_modules` till en annan arbetskopia fick tio oförändrade skript nya filnamn eftersom esbuild räknar in sökvägen. Det gällde även den stora motorn.

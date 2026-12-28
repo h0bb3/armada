@@ -58,6 +58,7 @@ export function muster(fleet,side){
   fleet.front.forEach((s,i)=>s&&add(s,'front',s.slot??spread(fleet.front.length,4,i),i));
   fleet.back.forEach((s,i)=>s&&add(s,'back',s.slot??spread(fleet.back.length,3,i),i));
   fleet.wings.forEach((s,i)=>s&&add(s,'wing',i,i));
+  if(fleet.anchor)units[0].anchor=fleet.anchor;
   // The wings a brood boss has yet to launch (bosses.js).
   const young=fleet.acts?.find(d=>d.key==='brood');
   if(young)for(let i=0;young.from+i*young.every<longest;i++)brood(fleet.flag.level,i).forEach((s,k)=>{const n=fleet.wings.length+2*i+k;add({...s,from:young.from+i*young.every},'wing',n,n);});
@@ -170,7 +171,7 @@ export function strength(fleet,foe){
     // Guns that are slowed by ion, and the big ships that a siege is for.
     const hits=to.units.reduce((n,u)=>n+(u.slows?u.arms.filter(w=>w.kind==='ion'||w.kind==='arc').reduce((n,w)=>n+u.slows*thaw*u.quick/w.every,0):0),0),slowed=1-Math.min(most,hits/4);
     for(const u of o.units)for(const w of u.arms){
-      const k=(1+(w.siege??0)*.5)*(1+gain(u,u.wing?'hangar':'cover')/100),sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg*(1-to.units[0].dodge):w.dmg*k*sly*u.quick/w.every;
+      const k=(1+(w.siege??0)*.5)*(1+gain(u,u.wing?'hangar':'cover')/100),sly=1+u.cloak*(slow(w)?.8:.4),each=w.kind==='gravity'?w.dmg*(1-to.units[0].dodge)*(1-(to.units[0].anchor??0)):w.dmg*k*sly*u.quick/w.every;
       n+=each*(u.wing?(u.kind==='bombers'?1.6*(1+u.bust*22):w.module?1.3:.85)*lives(u.kind):w.kind==='flak'?w.light?0:wings?.5:.14:(worth[w.kind]??1)*(1+(w.kind==='gun'&&o.ion?3:melt[w.kind]??0)*s));
     }
     return n*slowed;
@@ -189,7 +190,10 @@ export function strength(fleet,foe){
 export const spread=(n,size,i)=>(size-n)/2+i;
 const lane=(row,index)=>index-(row==='front'?1.5:1);
 
-export function fight(a,b,{log=false,rng=Math.random}={}){
+// The same number gives the same battle, shot by shot. until: your fleet jumps
+// out then, if it is not decided before (hindsight.js).
+const seeded=s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seeded(seed),until=Infinity}={}){
   const units=[...muster(a,0),...muster(b,1)],sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
   const laws=[a.doctrines,b.doctrines];
   const events=[],marks=[],queue=[],told=[],score=[{},{}],team=[{},{}];
@@ -291,7 +295,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
         chain.forEach((v,hop)=>{from=one(t+hop*.105+.05,dmg,{to:v,e:{t:t+hop*.105,hop,from,until:t+.72}});});
       // It is slow and seen from afar. Thrusters never get a ship all the way out
       // of it, but as much less is swallowed as they dodge of other shots.
-      }else if(kind==='gravity'){const share=dmg/100*(1-to.dodge);one(t+3,to.hp*share,{share});}
+      }else if(kind==='gravity'){const share=dmg/100*(1-to.dodge)*(1-(to.anchor??0));one(t+3,to.hp*share,{share});}
       else one(t+flight[kind](d),dmg);
     }
   }
@@ -414,7 +418,8 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   const doing=key=>deeds.some(d=>d.key===key&&active(d,left()));
   const on=new Map(deeds.map(d=>[d,false]));
   const step=.1;let mend=0;
-  while(!over&&t<longest){
+  const stop=Math.min(longest,until);
+  while(!over&&t<stop-1e-6){
     while(queue.length&&queue[0].at<=t+step){
       const hit=queue.shift();const old=t;t=hit.at;land(hit);t=old;
       if(over)break;
@@ -466,7 +471,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   // A wing that was never launched was never there.
   const end=over?.t??t,there=u=>u.from<=end;
   if(b.acts){sides[1]=sides[1].filter(there);units.splice(0,units.length,...units.filter(there));}
-  return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
+  return {winner:!over&&until<longest?1:winner,...(!over&&until<longest?{fled:true}:{}),...(seed===undefined?{}:{seed}),t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
 }
 // Battle i always has the same luck, so the same two fleets get the same odds.
 // The luck belongs to each shot of each weapon (turn). In one long row of
@@ -497,8 +502,8 @@ export function wins(a,b,from,to,fates){
   for(let i=from;i<to;i++){
     const r=fight(a,b,{rng:dice(i)});won+=r.winner===0;
     if(fates)for(const u of r.sides[0]){
-      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0};
-      f.n++;f.lived+=Math.min(1,u.die/r.t);
+      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0,left:0};
+      f.n++;f.left+=Math.max(0,u.hp)/u.max;f.lived+=Math.min(1,u.die/r.t);
       if(u.die<=r.t){f.fell++;f.at+=u.die;f.flak+=u.by==='flak';}
     }
   }

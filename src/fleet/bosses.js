@@ -7,6 +7,8 @@
 //     from, every  seconds into the battle, and between two of them
 //     below        only when so much of its fleet is left (above: until then). Its
 //                  flagship is reached last, when the battle is as good as decided
+//   anchor so much of a black hole does nothing to its flagship: one on yours and
+//          bombers after it used to beat everything
 //   weak   what answers it, as in threat.js. Measured with tools/bosses.mjs: the
 //          first guesses were wrong for most of them
 const pc=n=>`${Math.round(100*n)}%`;
@@ -38,11 +40,11 @@ const does=(key,more={})=>{const {say,...d}=deeds[key];return {key,...d,...more}
 export const tell=d=>deeds[d.key].say(d);
 export const bosses=[
   {key:'hammer',line:'It breaks the strongest first, and the rest give up by themselves.',acts:[does('hammer')],weak:['medic','bombers']},
-  {key:'eclipse',line:'Nobody has seen its face. There is only a hole where the stars were.',acts:[does('core')],weak:['engines','repair']},
+  {key:'eclipse',line:'Nobody has seen its face. There is only a hole where the stars were.',acts:[does('core')],anchor:.5,weak:['engines','repair']},
   {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['driver','prism']},
   {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','fighters']},
   {key:'executioner',line:'It is patient. It waits until you bleed.',acts:[does('axe')],weak:['cloak','driver']},
-  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],weak:['medic','loader']}
+  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],anchor:.5,weak:['medic','loader']}
 ];
 export const bossAt=pic=>bosses[pic];
 // When a deed is on, for a boss with so much of its fleet left.

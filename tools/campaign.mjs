@@ -14,6 +14,7 @@ import {cards,climb,foes,enemyFleet} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
 import * as W from '../src/fleet/way.js';
+import {charge,leaveAt} from '../src/fleet/hindsight.js';
 import {combosOf} from '../src/fleet/combos.js';
 import {fame,legs,actOf} from '../src/fleet/career.js';
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
@@ -89,6 +90,8 @@ if(isMainThread){
       if(c.flag){g.scrap-=R.price(g,c);g.flag.level++;}else R.upgrade(g,c);
     }
   };
+  // When it looks lost: the flagship is worn down, and theirs is not.
+  const calls=r=>{let us=r.sides[0][0].hp0/r.sides[0][0].max,them=1;for(const m of r.marks){if(m.u===r.sides[0][0])us=m.hp/m.u.max;else if(m.u===r.sides[1][0])them=m.hp/m.u.max;else continue;if(us<.55&&them>us+.15)return m.t+.8;}return null;};
   const power=f=>(f.kind==='boss'?foes[f.pic].boss:foes[f.pic][f.kind+'s'][f.of]).power;
   const chance=(g,e,n=24)=>odds(R.fleet(R.likely(g)),e,n);
   function battle(g,log,kind){
@@ -100,9 +103,13 @@ if(isMainThread){
     // EVEN=1: how strong the same enemy could be for an even fight (climb in cards.js).
     if(process.env.EVEN&&!f.plain){let a=.05,b=30;const at=l=>odds(R.fleet(g),{...enemyFleet(f.n,l,f),hull:e.hull},8);for(let i=0;i<8;i++){const m=Math.sqrt(a*b);if(at(m)>.5)a=m;else b=m;}
       (log.even??=[]).push([process.env.EVEN==='2'?String(Math.floor(f.n/7))+'.'+f.pic+'.'+f.of:f.n,f.kind,(1+.3*(Math.sqrt(a*b)-1))/power(f),(1+.3*(f.level-1))/power(f)]);}
-    const r=fight(R.fleet(g),e),won=!g.battle||r.winner===0,gain=R.spoils(f.n,won,f.kind),size=R.all(g).length;
+    let r=fight(R.fleet(g),e,{log:true,seed:Math.floor(Math.random()*2**32)});
+    // Who plays well leaves a battle that goes badly, a moment after seeing it (hindsight.js).
+    if(smart&&style!=='taps'&&g.battle&&rules.flee!==false&&!M.cornered(g.map)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
+    if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;for(const c of gone)if(R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);M.left(g);spend(g,log);R.deal(g);return false;}
+    const won=!g.battle||r.winner===0,gain=R.spoils(f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
-    if(g.battle&&r.sides[0][0].hp<=0)log.over=true;if(!won&&!log.over)log.fled=(log.fled??0)+1;
+    if(g.battle&&r.sides[0][0].hp<=0)log.over=true;
     const {gone}=R.fallen(g,r.units);log[won?'fellWon':'fellLost']+=gone.length;if(!won)log.lost++;
     // Rebuild what is worth it, the best first.
     if(rules.rebuild!==false)for(const c of [...gone].sort((a,b)=>worthOf(g,b)-worthOf(g,a))){const thin=worthOf(g,c)<mean(R.deck(g).map(c=>worthOf(g,c)))*(style==='thin'?1:.75)&&R.deck(g).length>R.handSize(g);if((!smart||!thin)&&R.rebuildPrice(g,c)<=g.scrap*(smart?.8:1)&&R.rebuild(g,c))log.rebuilt++;}

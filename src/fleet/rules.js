@@ -104,7 +104,7 @@ export function deal(g){
   clearBoard(g);
   for(const c of g.cards.filter(c=>c.lent)){forget(g,c.id);g.cards.splice(g.cards.indexOf(c),1);}
   const all=shuffled([...g.hand,...g.pile,...g.rest]),first=id=>!!g.fresh?.includes(id);
-  g.pile=[...all.filter(first),...all.filter(id=>!first(id))];g.hand=[];g.rest=[];delete g.redrawn;delete g.spent;delete g.docked;delete g.fresh;
+  g.pile=[...all.filter(first),...all.filter(id=>!first(id))];g.hand=[];g.rest=[];delete g.redrawn;delete g.lined;delete g.spent;delete g.docked;delete g.fresh;
   // The one that is pinned is always there.
   if(g.pin&&g.pile.includes(g.pin)){forget(g,g.pin);g.hand.push(g.pin);}
   fill(g);settled(g);
