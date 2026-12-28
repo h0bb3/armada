@@ -161,5 +161,6 @@ test('what fell in the battle can be the one that is lost, and what is held afte
   for(const bad of [{},[null],[{kind:1}],'x',[{kind:'fight',name:'A',how:'won',r:'x'}]]){m.trail=bad;m.from='x';M.placed(m);assert.ok(Array.isArray(m.trail)&&m.from===undefined&&m.trail.every(x=>x.r===undefined));}
 });
 test('scrap that was spent on the way was not there for something else',()=>{
-  const g=R.fresh();g.scrap=16;R.deal(g);g.scrap=5;R.spent(g);g.scrap=21;R.spent(g);assert.equal(g.could.scrap,5);
+  const g=R.fresh();g.scrap=16;R.deal(g);g.scrap=30;R.spent(g);assert.equal(g.could.scrap,16);g.scrap=19;R.spent(g);g.scrap=40;R.spent(g);assert.equal(g.could.scrap,0,'also when more came in than went out');for(const bad of [true,'x',3,null])R.spent({scrap:1,could:bad});
+  const m=M.realm(g);m.trail=[{kind:'fight',name:'A',how:'won'}];M.asks(m,1,'one');M.readied(m,1,.5);M.asks(m,1,'one');assert.equal(m.trail[0].r,.5,'the same deck keeps its number');M.asks(m,1,'two');assert.equal(m.trail[0].r,undefined);
 });

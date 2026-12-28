@@ -105,8 +105,8 @@ export const open=g=>!!g.spent;
 // What could have been done while the deck was open. A game that is lost is
 // looked back on with it (hindsight.js): what came later was nobody's choice.
 const could=g=>({scrap:g.scrap,levels:Object.fromEntries([[0,g.flag.level],...deck(g).map(c=>[c.id,c.level])]),hurt:Object.fromEntries(hurts(g).map(c=>[c.id??0,[c.hurt,repairPrice(g,c)]])),loose:unfitted(g).map(c=>c.id)});
-// What was spent since then was not there to spend on something else as well.
-export function spent(g){if(g.could&&g.scrap<g.could.scrap)g.could.scrap=g.scrap;}
+// What was bought on the way took it, and may have needed that it was all there.
+export function spent(g){const c=g.could;if(!c||typeof c!=='object')return;if(g.scrap<(c.seen??c.scrap))c.scrap=0;c.seen=g.scrap;}
 export function deal(g){
   g.could=could(g);
   clearBoard(g);

@@ -83,7 +83,7 @@ const says={
   places:x=>['The same ships in other places',`would have given ${x.p}%`],
   store:x=>['Modules lay in your store',`On a ship they would have given ${x.p}%`],
   scrap:x=>[`${x.n} scrap was not spent`,x.on==='flag'?`On your flagship it would have given ${x.p}%`:`Upgrades to the ships in this hand would have given ${x.p}%`],
-  away:x=>['A retreat before the battle',`would have cost ${x.name}${x.ship?' and one ship':''}${x.more?', and given one more turn':', for a refit and a new hand'}`],
+  away:x=>['A retreat before the battle',`would have cost ${x.name}${x.ship===false?'':' and one ship'}${x.more!==false?', and given one more turn':', for a refit and a new hand'}`],
   target:x=>[`${x.name} instead`,`would have given ${x.p}%`],
   leave:x=>['A retreat',`was possible until ${clock(x.t)}. Your flagship had ${x.hull}% hull, and would have come home with ${x.home}%`]
 };

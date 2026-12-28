@@ -804,7 +804,7 @@ function verdict(o){
 }
 // The act, turn by turn: what each did to make the deck ready for its boss.
 function path(o){
-  const p=o.path;if(!Array.isArray(p?.turns))return '';
+  const p=o.path;if(!Array.isArray(p?.turns)||!Number.isFinite(p.to)||!p.turns.every(x=>typeof x?.name==='string'&&(x.up===null||Number.isFinite(x.up))))return '';
   const what=x=>x.how==='left'?'Retreat':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
   const top=Math.max(8,...p.turns.map(x=>x.up??0));
   return `<h3>What felled you</h3><p class="met">You met ${o.by} with power <b>${p.to}</b>. An even fight takes 100.${!p.turns[p.least]?'':` Turn ${p.least+1}, ${what(p.turns[p.least]).toLowerCase()} at ${p.turns[p.least].name}, did the least for you.`}</p><ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><span>${what(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':`${x.up<0?'−':'+'}${Math.abs(x.up)}`}</b></li>`).join('')}</ol>`;
@@ -831,7 +831,7 @@ function lookBack(record,then){
 }
 function explain(now,v){
   const was=known;known={...now,v};drawEnd();
-  if(g.over&&g.over.asked===now.key){g.over.chance=v;delete g.over.asked;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);}
+  if(g.over&&g.over.asked===now.key){g.over.chance=v;delete g.over.asked;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);const h=$('#result .hindsight');if(h&&g.over.why)h.innerHTML=choices(g.over);}
   if(was?.of!==now.of||v>was.v||v<2||v>98)return;
   // As the strength is, not as it is written: one level can be less than a point.
   const d=now.raw.map((n,i)=>n/was.raw[i]-1);
@@ -2319,11 +2319,13 @@ let judge=null;const latest=new WeakMap(),judged=new Map(),judging=[];
 function ready(tell){
   if(g.over&&!('path' in g.over))return;
   const m=M.realm(g),n=m.trail?.length??0,hands=R.samples(g),foes=M.trials(g,scale),k=JSON.stringify([hands,foes[0]]);
-  const done=p=>{judged.set(k,p);if(judged.size>80)judged.delete(judged.keys().next().value);if(g.map===m&&latest.get(m)[n]===k){M.readied(m,n,p);if(g.over)wayThere(m);save();}job.tell(p);},job={k,m,n,hands,foes,done:null,tell};job.done=done;
+  const done=p=>{judged.set(k,p);if(judged.size>80)judged.delete(judged.keys().next().value);if(g.map===m&&latest.get(m)[n]===k){M.readied(m,n,p);if(g.over&&'path' in g.over)wayThere(m);save();}job.tell(p);},job={k,m,n,hands,foes,done:null,tell};job.done=done;
   if(!latest.has(m))latest.set(m,{});latest.get(m)[n]=k;
   // Only the last thing that was asked is shown, but every turn is counted.
   for(const j of judging)j.tell=()=>{};if(judge?.busy)judge.busy.tell=()=>{};
   for(let i=judging.length-1;i>=0;i--)if(judging[i].m===m&&judging[i].n===n||judging[i].m!==g.map)judging.splice(i,1);
+  // The page may be closed before the answer comes. Then a changed deck has no number.
+  M.asks(m,n,k);
   if(judged.has(k))return done(judged.get(k));
   tell(null);judging.push(job);
   const here=()=>setTimeout(()=>{const j=judging.pop();if(!j)return;j.done(readiness(j.hands,j.foes));if(judging.length)here();},80);
@@ -2719,7 +2721,7 @@ async function gifts(turned=false){
   };
   const three=el.querySelector('.three'),deck=el.querySelector('.census');
   deck.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openPack(0,deck);};
-  {const b=el.querySelector('.legend');if(b)b.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openCombos(b);};}
+  {const b=el.querySelector('.sums');if(b)b.onclick=e=>{if(three.classList.contains('taken'))return;if(e.detail)once(e,450,true);makeRoom();openCombos(b);};}
   for(const b of el.querySelectorAll('.ahead .who button')){b.onclick=()=>lookAhead(b);press(b,()=>lookAhead(b));}
   el.hidden=false;
   for(const x of list){

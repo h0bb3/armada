@@ -47,7 +47,7 @@ export const gains=(g,kinds)=>{const l=parts(g,kinds);return l.length?`<span cla
 // cards is what each of them would bring.
 export function legend(g,cards){
   const n=R.built(g),l=names.filter(k=>cards.some(x=>parts(g,x).includes(k))).sort((a,b)=>n[b]-n[a]).slice(0,3);if(!l.length)return '';
-  return `<button class="legend" aria-label="Synergies. What each one takes and gives"><span class="top">Synergies: play enough of the cards together${icon('more')}</span>${l.map(k=>{const c=combos[k];return `<span class="syn" style="--c:${c.hue}">${icon(c.icon)}<span><b><u>${c.at[0]} </u>${c.name}</b><s> cards: ${c.brief(c.gives[0])}</s></span><em>${n[k]} in deck</em></span>`;}).join('')}</button>`;
+  return `<button class="sums" aria-label="Synergies. What each one takes and gives"><span class="top">Synergies: play enough of the cards together${icon('more')}</span>${l.map(k=>{const c=combos[k];return `<span class="syn" style="--c:${c.hue}">${icon(c.icon)}<span><b><u>${c.at[0]} </u>${c.name}</b><s> cards: ${c.brief(c.gives[0])}</s></span><em>${n[k]} in deck</em></span>`;}).join('')}</button>`;
 }
 // What a ship and its modules are a part of, for the page about them.
 export const lines=(g,kinds,deck)=>names.filter(k=>kinds.some(x=>combosOf(x).includes(k))).map(k=>{const n=(deck?R.built(g):R.fielded(g))[k];return `<p class="boost combo ${n>=combos[k].at[0]?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span>Part of <b>${combos[k].name}</b><small>${goal(k,n)} on the board: ${combos[k].brief(combos[k].gives[combos[k].at.indexOf(goal(k,n))])}</small></span><em>${deck?`${n} in your deck`:`${n} of ${goal(k,n)} there now`}</em></p>`;});

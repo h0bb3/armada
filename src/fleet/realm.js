@@ -192,6 +192,11 @@ export function left(g){
 // What each turn of the act went to, for the page that says what felled you. r
 // is how ready the deck was after it (ready.js), once somebody has counted.
 const trail=(m,c,how)=>(m.trail??=[]).push({kind:c.kind,name:c.kind==='boss'?sector(m.i,m.pic).boss:c.name,how});
+// The number of another deck than the one that is counted now goes.
+export function asks(m,n,k){
+  const x=n?m.trail?.[n-1]:m;if(!x)return;let h=n;for(let i=0;i<k.length;i++)h=Math.imul(h^k.charCodeAt(i),16777619)>>>0;
+  if(x.of!==h){delete x[n?'r':'from'];x.of=h;}
+}
 export function readied(m,n,p){const t=m.trail??[];if(n>t.length)return;if(n)t[n-1].r=p;else m.from=p;}
 // How many turns are left before the boss comes, seen from the refit as well.
 export const toGo=m=>m.aim?.last?0:Math.max(0,m.left-(m.due?1:0));
