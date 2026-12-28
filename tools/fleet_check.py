@@ -285,7 +285,7 @@ def app(width, height, b, errors):
     p.wait_for_function('navigator.serviceWorker.ready.then(()=>true)', timeout=60000); c.set_offline(True); again(p); p.wait_for_selector('.own .ship')
     assert p.evaluate('[fleetGame.state.battle,fleetGame.state.scrap,fleetGame.state.cards.length]') == [8, 77, 14]
     assert p.evaluate("fetch('art/m-arc.webp').then(r=>r.ok)"); p.evaluate("fleetGame.to('fight',1,.2)"); battle(p); p.screenshot(path=f'review/fleet-offline-{width}.png'); p.locator('#skip').click()
-    p.wait_for_selector('#result:not([hidden])', timeout=60000); c.set_offline(False); again(p); p.wait_for_function('window.fleetGame'); p.evaluate("()=>{const g=fleetGame.state;for(const c of g.cards)delete c.down;g.gifts=null;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_selector('.own .ship')
+    p.wait_for_selector('#result:not([hidden])', timeout=60000); c.set_offline(False); again(p); p.wait_for_function('window.fleetGame'); p.evaluate("()=>{const g=fleetGame.state;for(const c of g.cards)delete c.down;g.gifts=null;delete g.over;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_selector('.own .ship')
     # A new game asks first.
     p.locator('#menu').click(); p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-menu-{width}.png'); p.locator('.again').click(); p.wait_for_timeout(200)
     p.screenshot(path=f'review/fleet-again-{width}.png'); p.locator('.keep').click(); assert p.evaluate('fleetGame.state.cards.length') >= 5

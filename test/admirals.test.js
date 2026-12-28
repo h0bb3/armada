@@ -100,7 +100,7 @@ test('each danger does what it says, and holds on all levels above',()=>{
   }
   for(let i=0;i<40;i++)assert.ok(R.rewards(at(4),1,{kind:'fight',won:1}).picks[0].some(o=>o.kind==='medic'),'the repair ship is certain');
   for(let i=0;i<300;i++)assert.ok(R.rewards(at(4),4,{kind:'fight',won:4}).picks[1].includes('brain'),'and so is the first battle brain');
-  for(let i=0;i<300;i++){const g=at(4);g.seen={brain:true};assert.ok(R.rewards(g,5,{kind:'fight',won:4}).picks[1].includes('cloak'),'and the first cloak');}
+  for(let i=0;i<300;i++){const g=at(4);g.seen=i%2?{brain:true}:{};assert.ok(R.rewards(g,5,{kind:'fight',won:4}).picks[1].includes('cloak'),'and the first cloak');}
   // Black holes
   for(let n=1;n<42;n++)for(const [kind,of] of [['elite',0],['elite',1],['boss',0]]){
     if(kind==='boss'&&n%7!==6)continue;
