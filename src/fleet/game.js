@@ -407,7 +407,7 @@ function openWhy(){
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
     <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
     ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from cards that help each other')}
-    <div class="risk">${risk()}</div><div class="mendable"></div>${danger()}<div class="rivals">${rivals()}</div><div class="costs">${costs()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+    <div class="risk">${risk()}</div><p class="point">${icon('heart')}<span><b>Breaking point</b> At half hull a ship breaks up, rallies or fights on, a third each. A damaged ship breaks up more often. A flagship never does.</span></p><div class="mendable"></div>${danger()}<div class="rivals">${rivals()}</div><div class="costs">${costs()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
   // What the damage costs in this battle: the same fleet with every ship whole.
   const f=R.fleet(g),sound_=s=>s&&{...s,hurt:0},out=el.querySelector('.mendable');
@@ -792,14 +792,14 @@ function risk(){
   if(!g.battle||M.undecided(g)||needed()||excess())return '';
   return `<p class="danger">${icon('hit')}<span>Risk of <b>game over</b></span><em>${known?.key===asked()?100-known.v+'%':'…'}</em></p>`;
 }
-// What the chance was when a game ended, and what kind of day the gunners had.
+// What the chance was when a game ended, and how the breaking points fell.
 // The chance may arrive after the battle, when that was only a result.
 let fought=null;
 function verdict(o){
-  const [us,them]=o.luck??[0,0],out=[];
+  const [us,them]=o.broke??[[0,0],[0,0]],out=[];
   if(o.chance)out.push(`Your win chance was ${o.chance}%${o.chance<50?'':`, so ${100-o.chance} in 100 battles like this end${o.chance===99?'s':''} the game`}.`);
-  const bad=us<-7&&`Your guns did ${-us}% less damage than usual`,good=them>7&&`${bad?'theirs':'Their guns'} did ${them}% more${bad?'':' damage than usual'}`;
-  if(bad||good)out.push(`${[bad,good].filter(Boolean).join(', ')}.`);
+  const n=x=>x||'none';
+  if([...us,...them].some(Boolean))out.push(`At half hull ${n(us[0])} of your ships broke up and ${n(us[1])} rallied. Of theirs ${n(them[0])} broke up and ${n(them[1])} rallied.`);
   return out.join(' ');
 }
 // The act, turn by turn: what each did to make the deck ready for its boss.
@@ -1612,7 +1612,7 @@ function openShip(row,i,back){
   const move=row==='hand'?'<button class="move">Place</button>':card||row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`;
   details({side:0,row,i},u,`<p>${fill(def.text,u.kind,u.level??1)}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hurt?`${Math.round((card?hullOf(kind,level,mods,hull):u.max)*(1-hurt))}<small> of ${card?hullOf(kind,level,mods,hull):u.max}</small>`:card?hullOf(kind,level,mods,hull):u.max}</b>${next?`<i>→ ${Math.round(hullOf(kind,level+1,mods,hull)*(1-hurt))}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
-    ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
+    ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` It breaks up more often. ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
     ${edit||move?`<div class="acts">${edit?upButton(kind,level):''}${move}</div>`:''}
     ${edit&&cards[kind].type==='ship'&&refits.some(l=>l>level&&l<=level+3)?`<p class="soon">${icon('up')}New plating and lights at level ${refits.find(l=>l>level)}</p>`:''}
     ${!card&&(u.wing||!u.side)?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units,undefined,back);drawEnd();
@@ -2236,18 +2236,20 @@ function frame(t,w,eye){
   while(live.at<marks.length&&marks[live.at].t<=t){
     const m=marks[live.at++],u=m.u,quiet=live.jumping;
     const f=live.flags.find(f=>f.u===u),tag=live.tags.get(u);
-    if(f){u.at=m.hp/u.max;bars(f.el,u,m.hp,m.shield);if(m.dmg&&!quiet){f.el.classList.remove('hurt');void f.el.offsetWidth;f.el.classList.add('hurt');}}
+    u.at=m.hp/u.max;
+    if(f){bars(f.el,u,m.hp,m.shield);if(m.dmg&&!quiet){f.el.classList.remove('hurt');void f.el.offsetWidth;f.el.classList.add('hurt');}}
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
       u.gone=true;ships();if(tag)tag.el.hidden=true;
-      if(!quiet&&u.row!=='flag')say(u.side?`Enemy ${cards[u.kind].name.toLowerCase()} destroyed`:`Your ${cards[u.kind].name.toLowerCase()} is knocked out`,u.side?'good':'bad');
+      if(!quiet&&u.row!=='flag'){const name=cards[u.kind].name.toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad');}
     }
+    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${cards[u.kind].name.toLowerCase()} rallies`,u.side?'bad':'good');
     // Only a blow worth looking at gets a number. The bars tell the rest.
     if(quiet||live.pops>3||u.wing)continue;
-    const text=m.found?'found':m.broke&&u.rank>2?'shield down':m.dmg&&(m.crit||m.dmg>=Math.max(20,u.max*.07))?m.dmg:'';
+    const text=m.rallies?`+${m.mend}`:m.breaks?'breaks up':m.found?'found':m.broke&&u.rank>2?'shield down':m.dmg&&(m.crit||m.dmg>=Math.max(20,u.max*.07))?m.dmg:'';
     if(!text)continue;
     if(project(u,eye)){
-      const el=make(`<span class="dmg ${u.side?'onfoe':'onme'} ${m.broke?'soak':''} ${m.dmg>70||m.crit?'big':''}">${text}</span>`);
+      const el=make(`<span class="dmg ${u.side?'onfoe':'onme'} ${m.broke?'soak':''} ${m.rallies?'help':''} ${m.dmg>70||m.crit||m.rallies||m.breaks?'big':''}">${text}</span>`);
       const row=u.pop=t-(u.popAt??-9)<.8?((u.pop??0)+1)%5:0;u.popAt=t;
       el.style.left=V.x+(row%2?17:-17)+'px';el.style.top=V.y+[0,18,-18,36,-36][row]+'px';$('#tags').append(el);live.pops++;
       setTimeout(()=>{el.remove();if(live)live.pops--;},950);
@@ -2360,12 +2362,17 @@ $('#flee').onclick=e=>{
   if(live.out!==undefined){delete live.out;$('#news').replaceChildren();return escape();}
   live.out=stage3d.t-live.w.firstShot+charge;live.told=0;escape();stage3d.hold(false);
 };
+// The escorts are as good as gone, and theirs are not.
+function deserted(){
+  const [ours,theirs]=live.record.sides.map(l=>{const x=l.filter(u=>!u.wing&&u.row!=='flag');return x.length?x.reduce((n,u)=>n+(u.gone?0:u.at??1),0)/x.length:1;});
+  return ours<.15&&theirs>.3;
+}
 function charging(t){
   if(!live.free)return;const b=$('#flee');
   // One picture can pass both the jump and the shot that would have come after it.
   if(live.out<live.record.t&&t>=outAt())return flee();
   if(t>=live.w.finale){live.free=false;return escape();}
-  const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&us<.6&&us<them);
+  const [us,them]=live.flags.map(f=>f.u.at??1);b.classList.toggle('now',live.out===undefined&&(us<.6&&us<them||deserted()));
   if(live.out===undefined)return;
   const left=Math.ceil(outAt()-t);b.style.setProperty('--p',1-Math.max(0,outAt()-t)/charge);
   if(left>0){if(left!==live.told){live.told=left;say(`Jump in ${left} s<small>Costs ${live.price}</small>`);}return;}
@@ -2436,7 +2443,7 @@ function shipReport(record){
     const item=make(`<${tag} class="shipline">
       <span class="identity"><b>${nameOf(u)}</b>Level ${u.level}${seat}</span>
       <span class="contribution">${damage}${repairs}</span>
-      <span class="${lost?'fell':'survived'}">${lost?`Fell at ${at} s`:'Survived'}</span>
+      <span class="${lost?'fell':'survived'}">${lost?`${u.broke==='breaks'?'Broke up':'Fell'} at ${at} s`:u.broke==='rallies'?'Rallied':'Survived'}</span>
       ${film?icon('play'):''}</${tag}>`);
     if(film){
       item.setAttribute('aria-description','Follow in replay');
@@ -2463,7 +2470,7 @@ function book(record){
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
     R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(kind==='boss'){wayThere(g.map);ready(()=>{});}
-    g.over.luck=record.luck.map(x=>Math.round(100*x)-100);if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;lookBack(record);
+    g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k).length));if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;lookBack(record);
     R.settled(g);marks=null;save();
     return record.booked={over:true,won,n,was,xp:was};
   }

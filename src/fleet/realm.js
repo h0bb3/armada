@@ -1,4 +1,4 @@
-import {cards,enemyFleet} from './cards.js';
+import {cards,enemyFleet,lowest} from './cards.js';
 import {legs,sector,actOf,picAt,last} from './career.js';
 import * as R from './rules.js';
 import {faces,hard} from './admirals.js';
@@ -137,11 +137,11 @@ export const might=(m,more=[],less=[])=>{
   return (1-.4*held/all)*.92**(m.worn??0);
 };
 const whole=1.5; // the boss with nothing lost, against the one in cards.js
-const level=(f,k)=>Math.max(.05,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
+const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
 export function settle(g,i){
-  const f=guardAt(g.map,i);if(!f||f.level)return f;
+  const f=guardAt(g.map,i);if(!f||f.level!==undefined)return f;
   if(f.kind!=='fight'&&faces(g,'holes'))f.hole=true;
   f.level=enemyFleet(f.n,undefined,f).flag.level;
   if(f.kind==='elite'&&faces(g,'elites'))f.level=level(f.level,hard.elite);
@@ -269,14 +269,14 @@ export function fought(g,won){
   for(const x of m.cells)if(x.wait)x.wait--;
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);
-    if(won){out.push([true,`${c.name} is safe`]);const f=m.cells[r.from].guard;if(f?.level){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
+    if(won){out.push([true,`${c.name} is safe`]);const f=m.cells[r.from].guard;if(f?.level!==undefined){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
     else{fall(g,r);out.push([false,`${c.name} is lost`]);}
     return out;
   }
   m.due=true;
   if(!won){
     // Whoever beat you is damaged too. That way nobody is stuck.
-    if(chief)m.worn=(m.worn??0)+1;else if(c.guard?.level)c.guard.level=level(c.guard.level,.88);
+    if(chief)m.worn=(m.worn??0)+1;else if(c.guard?.level!==undefined)c.guard.level=level(c.guard.level,.88);
     out.push([null,`${name} still stands`],[true,`${name} is weaker now`]);return out;
   }
   if(chief){

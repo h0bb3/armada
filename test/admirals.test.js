@@ -106,7 +106,7 @@ test('each danger does what it says, and holds on all levels above',()=>{
   for(let i=0;i<300;i++)assert.ok(R.rewards(at(4),4,{kind:'fight',won:4}).picks[1].includes('brain'),'and so is the first battle brain');
   for(let i=0;i<300;i++){const g=at(4);g.seen=i%2?{brain:true}:{};assert.ok(R.rewards(g,5,{kind:'fight',won:4}).picks[1].includes('cloak'),'and the first cloak');}
   // Raids in the first act, half the pay, an older hull, a turn less and stronger bosses.
-  const map=danger=>{const g=at(danger,{maps:0});M.realm(g);return g;};
+  const map=danger=>{const g=at(danger,{maps:0,route:[0,2,4,5]});M.realm(g);return g;};
   const raids=danger=>{let n=0;for(let i=0;i<30;i++){const g=map(danger),m=g.map;for(const c of m.cells)if(c.kind!=='boss'&&c.kind!=='elite'){c.own=true;}m.cells.filter(c=>c.kind==='fight').forEach((c,k)=>{if(k%2)c.own=false;});m.calm=0;m.due=true;M.enemyTurn(g);n+=m.raids.length;}return n;};
   assert.equal(raids(5),0);assert.ok(raids(6)>10);
   const paid=danger=>{const g=map(danger);for(const c of g.map.cells)if(c.kind==='fight')c.own=true;return M.income(g);};assert.ok(paid(7)<paid(6)*.75&&paid(7)>0);

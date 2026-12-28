@@ -16,23 +16,27 @@ const plain=[
   ['cruiser+armour battleship+shield+rail+loader cruiser+armour / cruiser+torpedo+rail medic / / shield armour','battleship+armour+shield+ion cruiser+shield+rail / cruiser+ion+hangar medic / fighters bombers / shield repair'],
   ['cruiser+armour+rail battleship+shield+rail+loader battleship+armour+repair / cruiser+torpedo+rail medic+shield / / shield armour','battleship+armour+shield+ion battleship+shield+arc+rail / cruiser+ion+hangar medic+shield / fighters bombers / shield repair']
 ].map(l=>l.map(t=>line(t)));
-// Every sector in a thread of its own.
+// The first two sectors are both the first act (career.js).
+const time=[0,0,2,3,3,3];
+// Every fleet but the first of the two, which is always beaten. A minute or two.
+const list=foes.flatMap((s,i)=>[...s.fights,...s.elites,s.boss].filter(f=>i>1||f!==s.fights[0]).map(f=>({i,line:f.line,family:f.family})));
 if(isMainThread){
-  const got=await Promise.all(foes.map((_,i)=>new Promise((ok,no)=>new Worker(new URL(import.meta.url),{workerData:i}).on('message',ok).on('error',no))));
+  const threads=Math.min(list.length,+(process.env.THREADS??12));
+  const got=await Promise.all(Array.from({length:threads},(_,k)=>new Promise((ok,no)=>new Worker(new URL(import.meta.url),{workerData:{k,threads}}).on('message',ok).on('error',no))));
   let text=readFileSync('src/fleet/cards.js','utf8');
-  for(const {i,p,line} of got.flat()){
-    const from=`'${line}',`,k=text.indexOf(from)+from.length,was=parseFloat(text.slice(k));
+  for(const {n,p} of got.flat().sort((a,b)=>a.n-b.n)){
+    const {i,line}=list[n],from=`'${line}',`,k=text.indexOf(from)+from.length,was=parseFloat(text.slice(k));
     text=text.slice(0,k)+text.slice(k).replace(/^[\d.]+/,p);console.log(i+1,was,'->',p,line);
   }
   writeFileSync('src/fleet/cards.js',text);
 }else{
-  const i=workerData,s=foes[i],against=plain[Math.min(i,plain.length-1)],out=[];
-  for(const f of [...s.fights,...s.elites,s.boss]){
-    if(!i&&f===s.fights[0])continue; // the first battle is always won
-    const at=p=>{const level=1+(p-1)/.3,e=line(f.line,f.family);for(const u of [e.flag,...e.front,...e.back,...e.wings]){u.level=level;for(const m of u.modules)m.level=level;}
-      return against.reduce((n,a)=>n+odds(a,e,150),0)/against.length;};
-    let a=.3,b=4;for(let k=0;k<13;k++){const m=(a+b)/2;if(at(m)>.5)a=m;else b=m;}
-    out.push({i,p:Math.round(50*(a+b))/100,line:f.line});
-  }
-  parentPort.postMessage(out);
+  const {k,threads}=workerData;
+  parentPort.postMessage(list.map((f,n)=>({f,n})).filter(({n})=>n%threads===k).map(({f,n})=>{
+    const against=plain[time[f.i]],at=(p,runs)=>{const level=1+(p-1)/.3,e=line(f.line,f.family);for(const u of [e.flag,...e.front,...e.back,...e.wings]){u.level=level;for(const m of u.modules)m.level=level;}
+      return against.reduce((n,a)=>n+odds(a,e,runs),0)/against.length;};
+    // Few battles tell where to look, many where it is.
+    let a=.3,b=4;for(let k=0;k<4;k++){const m=(a+b)/2;if(at(m,100)>.5)a=m;else b=m;}
+    a-=.08;b+=.08;for(let k=0;k<6;k++){const m=(a+b)/2;if(at(m,400)>.5)a=m;else b=m;}
+    return {n,p:Math.round(50*(a+b))/100};
+  }));
 }

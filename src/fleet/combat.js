@@ -17,6 +17,14 @@ export const own=family=>['cannon','plasma','ion'][family];
 const back=9,even=.06,longest=140; // seconds
 // Guns and beams, which a mirror hull throws back (bosses.js).
 const thrown=['cannon','plasma','ion','rail','lance','driver','prism'];
+// The breaking point. Hundreds of shots even each other out, so the better fleet
+// used to win nearly every time, and a chance was 1 % or 99 %. What is left to
+// chance is therefore few and large, and seen when it happens: the first time a
+// ship has lost half of the hull it came with it breaks up, or its crew brings
+// that hull back, or it fights on. A ship that came damaged breaks up more often.
+// Never a flagship: nobody loses a game to one throw. (tools/spread.mjs)
+export const breaking={at:.5,each:1/3};
+export const breakOf=(hurt=0)=>({breaks:breaking.each*(1+hurt),rallies:breaking.each*(1-hurt)});
 // A weapon worth waiting for. The others fire all the time.
 export const slow=w=>!!w.module&&(w.once||w.every>2.2);
 
@@ -206,10 +214,10 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
     w.shots=0;rng.turn?.(w.id,0);
     w.next=u.from+(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble:0)+(has(laws[1-u.side],'shadow')?silence:0);
   }
-  // Chance is only there so that two battles are not the same. What decides is who
-  // fights whom, and where they stand: the crews are almost as good every day, a
-  // lucky hit is worth half as much again, and a gun goes round the ships it can
-  // reach instead of drawing one.
+  // Every shot is much like the last, so that it shows who fights whom and where
+  // they stand: the crews are almost as good every day, a lucky hit is worth half as
+  // much again, and a gun goes round the ships it can reach instead of drawing one.
+  // The risk of a battle is in the breaking points of the ships (land).
   const luck=(rng.days??[rng(),rng()]).map(x=>1+even*(2*x-1));
   let t=0,over=null;
   const alive=u=>u.hp>0&&t>=u.from,seen=u=>alive(u)&&!u.hid;
@@ -369,6 +377,13 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
     count(hit,Math.min(dmg,to.hp));
     // What a siege bomb tears off is a share of what the bomb left.
     if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}
+    // What is left when a ship breaks up goes with the shot that did it.
+    let rally=0;
+    if(!to.wing&&to.row!=='flag'&&!to.broke&&to.hp>dmg&&to.hp-dmg<to.hp0*breaking.at){
+      to.broke='holds';rng.turn?.(to.id,1);const x=rng(),{breaks,rallies}=breakOf(to.hurt);
+      if(x<breaks){to.broke='breaks';count(hit,to.hp-dmg);dmg=to.hp;}
+      else if(x>1-rallies){to.broke='rallies';rally=to.hp0-to.hp+dmg;}
+    }
     to.hp-=dmg;e.dealt=dmg;
     // What a mirror hull throws back. It never kills whoever fired.
     if(to.side&&!to.wing&&!hit.by.wing&&thrown.includes(kind)&&doing('mirror')&&alive(hit.by)){
@@ -383,7 +398,8 @@ export function fight(a,b,{log=false,seed,rng=seed===undefined?Math.random:seede
     if(to.hp<=0&&!to.side&&!to.wing&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}
     // The shield it lent to the others goes with it.
     if(to.hp<=0)for(const l of to.out)if(l.kind==='shield'&&alive(l.to)){l.to.shield=Math.min(l.to.shield,cap(l.to));note(l.to,{});}
-    note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind});
+    note(to,{dmg:Math.round(dmg),crit:hit.crit,dead:to.hp<=0,kind,...(to.hp<=0&&to.broke==='breaks'?{breaks:true}:{})});
+    if(rally){to.hp+=rally;note(to,{mend:Math.round(rally),rallies:true});}
   }
   // The medic picks whoever is worst off, welds for a second and moves on.
   const welds=[];

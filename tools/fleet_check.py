@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first point combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -640,7 +640,7 @@ def report(width, height, b, errors):
         expected = p.evaluate("""()=>{const {record,w}=fleetGame.live,side=record.sides[0];
           return side.map((u,i)=>({i,kind:u.kind,score:u.dealt+u.mended,level:u.level,row:u.row,n:u.n,
             damage:u.arms.length?Math.round(u.dealt):null,mended:u.mend||u.weld?Math.round(u.mended):null,
-            fate:isFinite(u.die)?'Fell at '+Math.floor(w.firstShot+u.die)+' s':'Survived'})).sort((a,b)=>b.score-a.score)}""")
+            fate:isFinite(u.die)?(u.broke==='breaks'?'Broke up':'Fell')+' at '+Math.floor(w.firstShot+u.die)+' s':u.broke==='rallies'?'Rallied':'Survived'})).sort((a,b)=>b.score-a.score)}""")
         assert rows.count() == len(expected) == (10 if lost else 5)
         assert p.locator('#result .work').first.is_visible()
         p.locator('.roster').evaluate("e=>e.scrollIntoView({block:'center'})")
@@ -2204,9 +2204,37 @@ def chance(width, height, b, errors):
     p.evaluate(JOURNEY, [9, 500, 1]); p.evaluate(MAP, [3, ['fight'], True]); p.evaluate("()=>{const g=fleetGame.state,m=g.map;m.at=m.raids[0].to;m.due=true;m.raids[0].foe.level=30;g.doctrines=['hold'];fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500)
     p.evaluate("window.lag=1500;document.querySelector('#map .quick').click()"); p.wait_for_selector('#result.over .verdict', state='attached', timeout=20000); assert not p.evaluate('fleetGame.state.over.chance'); p.reload()
     p.wait_for_function("document.querySelector('#result.over .verdict')?.textContent.startsWith('Your win chance was 1%.')", timeout=30000); assert p.evaluate("(o=>o.chance===1&&!('asked' in o))(fleetGame.state.over)")
-    p.evaluate("()=>{Object.assign(fleetGame.state.over,{chance:89,luck:[-22,18]});localStorage.setItem('armada-fleet-deck-1',JSON.stringify(fleetGame.state))}"); p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)"); p.reload(); p.wait_for_selector('#result.over .verdict')
-    said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. Your guns did 22% less damage than usual, theirs did 18% more.', said
+    p.evaluate("()=>{Object.assign(fleetGame.state.over,{chance:89,broke:[[2,0],[1,3]]});localStorage.setItem('armada-fleet-deck-1',JSON.stringify(fleetGame.state))}"); p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)"); p.reload(); p.wait_for_selector('#result.over .verdict')
+    said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. At half hull 2 of your ships broke up and none rallied. Of theirs 1 broke up and 3 rallied.', said
     p.wait_for_timeout(900); p.screenshot(path=f'review/fleet-chance-{width}-over.png'); out = p.evaluate(HIDDEN, '#result .ends button'); assert not out, out; p.close()
+
+
+def point(width, height, b, errors):
+    """At half hull a ship breaks up, rallies or fights on: told on the board, seen in the battle, and counted afterwards."""
+    small = width < 600 or height < 500
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); tap = p.tap if small else p.click
+    shot = lambda name: p.screenshot(path=f'review/fleet-point-{width}-{name}.png')
+    fleet = JOURNEY.replace('fleetGame.to(', 'g.cards[0].hurt=.4;fleetGame.state=g;fleetGame.to(')
+    p.evaluate(fleet, [9, 500, 3]); p.wait_for_timeout(400); tap('#line'); p.wait_for_selector('#sheet .point'); p.wait_for_timeout(300)
+    assert p.locator('#sheet .point').inner_text() == 'Breaking point At half hull a ship breaks up, rallies or fights on, a third each. A damaged ship breaks up more often. A flagship never does.'
+    r = p.locator('#sheet .point').bounding_box(); assert r['x'] >= 0 and r['x']+r['width'] <= width, r; shot('why'); tap('#sheet .x')
+    # The battle until both have happened to ships of yours and of theirs.
+    for _ in range(12):
+        p.evaluate(fleet, [9, 500, 3]); p.evaluate("fleetGame.to('fight',2,2.6)"); battle(p)
+        if p.evaluate("['breaks','rallies'].every(k=>fleetGame.live.record.marks.some(m=>m[k]))"): break
+        p.evaluate('fleetGame.home()'); p.wait_for_timeout(200)
+    else: raise AssertionError('nobody broke up or rallied in twelve battles')
+    p.evaluate('fleetGame.theatre.hold(true)')
+    for key, word in (('breaks', 'breaks up'), ('rallies', 'rallies')):
+        m = p.evaluate("k=>{const m=fleetGame.live.w.marks.find(m=>m[k]);return {t:m.t,side:m.u.side,name:m.u.kind,hp:m.hp,hp0:m.u.hp0}}", key)
+        p.evaluate('t=>{fleetGame.theatre.seek(t-.4)}', m['t']); p.wait_for_timeout(200)
+        p.evaluate('t=>{fleetGame.theatre.seek(t+.05)}', m['t']); p.wait_for_function("w=>document.querySelector('#news').textContent.includes(w)", arg=word, timeout=5000)
+        said = p.locator('#news').inner_text(); assert said.startswith(('Your ', 'Enemy ')[m['side']]), (said, m); shot(key)
+        assert m['hp'] == (0 if key == 'breaks' else m['hp0']), m
+    p.evaluate("()=>{fleetGame.theatre.hold(false);fleetGame.skip();fleetGame.skip()}"); p.wait_for_function("()=>{if(document.querySelector('#result:not([hidden]) details'))return true;const l=document.querySelector('#result.losses:not([hidden]) .leave');l?.click();return false}", polling=700, timeout=60000)
+    p.evaluate("document.querySelector('#result details').open=true"); want = p.evaluate("fleetGame.live.record.sides[0].map(u=>u.broke==='breaks'?'Broke up':u.die<Infinity?'Fell':u.broke==='rallies'?'Rallied':'Survived').sort()")
+    got = sorted(re.sub(r' at \d+ s$', '', x) for x in p.locator('#result .shipline > :nth-child(3)').all_text_contents()); assert got == want, (got, want); p.close()
 
 
 def fair(width, height, b, errors, way='workers'):
@@ -2560,7 +2588,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

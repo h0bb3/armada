@@ -1,4 +1,4 @@
-import {fight,odds} from './combat.js';
+import {fight,odds,wins} from './combat.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
 
@@ -9,7 +9,9 @@ import * as M from './realm.js';
 //   record  the battle that was lost
 // Each step counts a little and gives nothing, so that the page keeps moving.
 export const charge=5; // seconds from the order to retreat until the jump
-const runs=60,clear=.06;
+const runs=300,part=20,clear=.06;
+// A chance, counted a few battles at a time.
+function* count(f,e,n=runs){let won=0;for(let i=0;i<n;i+=part){won+=wins(f,e,i,i+part);yield;}return won/n;}
 const places=f=>[...f.front.map((s,i)=>['front',i,s]),...f.back.map((s,i)=>['back',i,s])];
 // The same ships in other places.
 function mixed(f,rng){
@@ -36,18 +38,18 @@ export function lastCall(record,g){
 // from: when the first shot fell on the clock of the replay. Without it the
 // battle was never seen, and there was no moment to leave it.
 export function* hindsight(g,record,{from,rng=Math.random}={}){
-  const e=R.enemy(g),f=R.fleet(g),had=odds(f,e,runs),out=[];yield;
+  const e=R.enemy(g),f=R.fleet(g),had=yield* count(f,e),out=[];
   const offer=(key,p,more={})=>{if(p>had+clear)out.push({key,p:Math.round(100*p),gain:p-had,...more});};
-  const mend=mendable(g);if(mend){offer('mend',odds(mend.fleet,e,runs),{cost:mend.cost});yield;}
+  const mend=mendable(g);if(mend){offer('mend',yield* count(mend.fleet,e),{cost:mend.cost});}
   if(places(f).filter(x=>x[2]).length>1){
     let best=null,top=had;
-    for(let i=0;i<30;i++){const x=mixed(f,rng),p=odds(x,e,12);if(p>top){top=p;best=x;}yield;}
-    if(best){offer('places',odds(best,e,runs));yield;}
+    for(let i=0;i<30;i++){const x=mixed(f,rng),p=odds(x,e,part);if(p>top){top=p;best=x;}yield;}
+    if(best)offer('places',yield* count(best,e));
   }
   const store=R.unfitted(g).filter(c=>g.could?.loose.includes(c.id)).map(c=>c.id);
   if(store.length){
     const h=structuredClone(g);for(const c of R.unfitted(h).filter(c=>store.includes(c.id))){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind));if(s)R.fit(h,c.id,s);}
-    offer('store',odds(R.fleet(h),e,runs));yield;
+    offer('store',yield* count(R.fleet(h),e));
   }
   // Scrap that was not spent while the deck was open: all on the flagship, or on
   // what stood on the board.
@@ -61,13 +63,13 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
         if(!l.length)break;h.scrap-=R.price(h,l[0]);l[0].level++;spent.add(l[0]);
       }
       // Which ships would come was not known, so the flagship goes first when it is enough.
-      if(h.scrap<purse){const p=odds(R.fleet(h),e,runs);if(!on||best<had+.1&&p>best){best=p;on=flag?'flag':'hand';}}yield;
+      if(h.scrap<purse){const p=yield* count(R.fleet(h),e);if(!on||best<had+.1&&p>best){best=p;on=flag?'flag':'hand';}}
     }
     offer('scrap',best,{n:purse,on});
   }
   if(g.battle&&!M.pressed(g.map)){
     let best=null;
-    for(const i of M.open(g.map)){if(i===g.map.aim?.to||i===M.boss(g.map)||!g.map.cells[i].guard)continue;const p=odds(f,R.enemy({...g,map:{...g.map,aim:{to:i}}}),runs/2);if(!best||p>best.p)best={p,i};yield;}
+    for(const i of M.open(g.map)){if(i===g.map.aim?.to||i===M.boss(g.map)||!g.map.cells[i].guard)continue;const p=yield* count(f,R.enemy({...g,map:{...g.map,aim:{to:i}}}));if(!best||p>best.p)best={p,i};}
     if(best)offer('target',best.p,{name:g.map.cells[best.i].name});
   }
   out.sort((a,b)=>b.gain-a.gain);

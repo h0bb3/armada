@@ -5,7 +5,7 @@ import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds,wins,muster,strength,linked,near,dice,matchups,doomed,catches,place} from '../src/fleet/combat.js';
+import {fight,odds,wins,muster,strength,linked,near,dice,breaking,breakOf,matchups,doomed,catches,place} from '../src/fleet/combat.js';
 import {cards,done,amount,fill,foes,enemyFleet,upgradeCost,suits} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
@@ -63,7 +63,7 @@ test('the first battle is won and the odds follow the fleet',()=>{
   const g=player(0);
   assert.ok(odds(R.fleet(g),enemyFleet(0),200)>.97);
   const weak=player(0);g.battle=weak.battle=4;
-  const later=odds(R.fleet(weak),enemyFleet(5),200);assert.ok(later<.45,`${later}`);
+  const later=odds(R.fleet(weak),enemyFleet(5),200);assert.ok(later<.7,`${later}`);
 });
 test('a battle offers three different ships, and now and then a module as well',()=>{
   for(let n=0;n<40;n++)for(const kind of ['fight','elite','boss']){
@@ -293,7 +293,7 @@ test('what a ship is said to do is what the record says',()=>{
       for(let t=-3;t<r.t+3;t+=.37){
         const s=see(t),{doing:d}=s;assert.ok(d.text,u.kind);seen.add(d.text);
         assert.ok(s.hp>=0&&s.hp<=1.001&&(s.shield===null||s.shield>=0&&s.shield<=1.001));
-        if(t>=u.die){assert.equal(d.text,u.side?'Destroyed':'Knocked out');assert.equal(s.hp,0);assert.ok(s.boosts.every(b=>!b.on));continue;}
+        if(t>=u.die){assert.equal(d.text,u.broke==='breaks'?'Broke up at half hull':u.side?'Destroyed':'Knocked out');assert.equal(s.hp,0);assert.ok(s.boosts.every(b=>!b.on));continue;}
         assert.ok(!(d.wait<=0)&&!Number.isNaN(d.wait));if(d.part!==undefined)assert.ok(d.part>=0&&d.part<=1.001,`${d.text} ${d.part}`);
         // A countdown with a target ends with that very shot.
         if(d.wait&&d.to&&!u.weld){assert.ok(r.events.some(e=>e.u===u&&e.to===d.to&&Math.abs(e.t-t-d.wait)<1e-6));waits.add(d.text);}
@@ -899,7 +899,7 @@ test('a fleet that jumps out has what it had then, and the same battle up to the
       // A twentieth of a second is enough.
       assert.ok(!R.lost(leaveAt(r,end-.05)),'nothing after the jump counts');}
     const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.chief.rest;R.fallen(g,cut.units);const said=M.left(g);
-    assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.chief.rest,before-1,'it costs the turn');assert.ok(was>0);sound(g);
+    assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.chief.rest,before-1,'it costs the turn');assert.ok(Number.isFinite(was));sound(g);
   }
 });
 test('leaving a raid gives the system away',()=>{
@@ -929,4 +929,34 @@ test('a black hole does less to a boss that is anchored, and it says so',()=>{
   const hole={...R.me,hull:1,flag:{kind:'flagship',level:4,modules:[{kind:'gravity',level:4}]},front:[{kind:'battleship',level:4,modules:[]}],back:[],wings:[]};
   const took=pic=>{for(let i=0;i<40;i++){const r=fight(hole,enemyFleet(20,1,{kind:'boss',pic,of:0}),{log:true,seed:i}),e=r.events.find(e=>e.kind==='gravity'&&!e.u.side&&e.dealt);if(e)return e.dealt/(r.marks.filter(m=>m.u===e.to&&m.t<e.end&&(m.dmg||m.mend)).at(-1)?.hp??e.to.hp0);}};
   assert.ok(Math.abs(took(1)/took(0)-.5)<.01&&Math.abs(took(5)/took(0)-.5)<.01,`${took(0)} ${took(1)} ${took(5)}`);
+});
+test('at half hull a ship breaks up, rallies or fights on, once, and a flagship never breaks',()=>{
+  const n={breaks:0,rallies:0,holds:0};
+  for(let k=0;k<150;k++){
+    const r=fight(R.fleet(player(4+k%8)),enemyFleet(4+k%10),{log:true,seed:k});
+    for(const u of r.units){
+      const mine=r.marks.filter(m=>m.u===u),broke=mine.filter(m=>m.breaks),rallied=mine.filter(m=>m.rallies);
+      if(u.wing||u.row==='flag'){assert.equal(u.broke,undefined);continue;}
+      if(u.broke)n[u.broke]++;
+      assert.equal(broke.length,+(u.broke==='breaks'));assert.equal(rallied.length,+(u.broke==='rallies'));
+      if(broke.length)assert.ok(broke[0].dead&&broke[0]===mine.at(-1)&&u.die===broke[0].t);
+      if(rallied.length)assert.ok(Math.abs(rallied[0].hp-u.hp0)<1e-9&&rallied[0].mend>=Math.floor(u.hp0*(1-breaking.at)),'it has the hull it came with again');
+      // Who lies under half without a throw was killed outright.
+      if(!u.broke)assert.ok(u.hp<=0||mine.every(m=>m.hp>=u.hp0*breaking.at-1e-9));
+    }
+  }
+  const all=n.breaks+n.rallies+n.holds;assert.ok(all>400,`${all}`);
+  for(const k in n)assert.ok(Math.abs(n[k]/all-1/3)<.08,`${k} ${n[k]} of ${all}`);
+  assert.ok(breakOf(.5).breaks>breakOf(0).breaks&&breakOf(.5).rallies<breakOf(0).rallies);
+});
+test('a slightly better enemy moves the chance a little, not from sure to hopeless',()=>{
+  // Where a fleet wins half of its battles, a tenth more or less in all it has.
+  let sum=0;const seen=[];
+  for(let k=0;k<4;k++){
+    const f=R.fleet(player(3+k*2)),at=(p,runs=200)=>odds(f,enemyFleet(4+k*2,p),runs);
+    let a=.3,b=40;for(let i=0;i<9;i++){const m=Math.sqrt(a*b);if(at(m,60)>.5)a=m;else b=m;}
+    const mid=Math.sqrt(a*b),power=l=>1+.3*(l-1),level=p=>1+(p-1)/.3,moved=at(level(power(mid)*.9))-at(level(power(mid)*1.1));
+    seen.push(moved.toFixed(2));sum+=moved;
+  }
+  assert.ok(sum/4<.75&&sum/4>.25,seen.join());
 });

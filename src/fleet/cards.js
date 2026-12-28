@@ -153,60 +153,62 @@ export const refits=[6,10,14],refit=level=>refits.filter(l=>level>=l).length;
 const F=(family,light,line,power)=>({family,light,line,power});
 export const foes=[
   {fights:[F(1,'#ff9b60','destroyer',1),
-    F(1,'#ff9b60','destroyer+engines destroyer / destroyer+rail',1.18),
-    F(2,'#ef86e8','cruiser+shield destroyer+rail',1.35),
-    F(1,'#ff7654','cruiser+armour / destroyer+hangar / fighters bombers',1.08)],
-   elites:[F(1,'#ff6d5c','cruiser+armour+rail cruiser+shield+loader / / / torpedo',0.76),
-    F(2,'#ff6d5c','destroyer+shield destroyer+engines / cruiser+cloak+driver / / ion',0.73)],
-   boss:F(2,'#ff7654','destroyer+shield battleship+armour+rail destroyer+flak / / / driver shield',0.68)},
+    F(1,'#ff9b60','destroyer+engines destroyer / destroyer+rail',1.22),
+    F(2,'#ef86e8','cruiser+shield destroyer+rail',1.18),
+    F(1,'#ff7654','cruiser+armour / destroyer+hangar / fighters bombers',1.03)],
+   elites:[F(1,'#ff6d5c','cruiser+armour+rail cruiser+shield+loader / / / torpedo',0.86),
+    F(2,'#ff6d5c','destroyer+shield destroyer+engines / cruiser+cloak+driver / / ion',0.7)],
+   boss:F(2,'#ff7654','destroyer+shield battleship+armour+rail destroyer+flak / / / driver shield',0.59)},
   {fights:[F(1,'#ffb46f','destroyer+ion destroyer',1),
-    F(2,'#a6f279','cruiser+shield / destroyer+prism',1.2),
-    F(1,'#ffb46f','cruiser+flak / destroyer+hangar / fighters bombers',1.05),
-    F(2,'#ef86e8','cruiser+armour cruiser+armour / destroyer+lance',1.1)],
-   elites:[F(1,'#ff6d5c','cruiser+shield+arc cruiser+armour / medic / / torpedo',0.78),
-    F(2,'#ff6d5c','cruiser+shield destroyer+engines / cruiser+cloak+lance / / ion',0.75)],
-   boss:F(1,'#ff7654','cruiser+armour battleship+shield+arc / destroyer+torpedo / fighters / ion shield',0.68)},
-  {fights:[F(1,'#8ff0d2','cruiser+engines+shield cruiser+engines+rail destroyer+flak / cruiser+torpedo+loader destroyer+ion / fighters+decoys / rail shield',1.13),
+    F(2,'#a6f279','cruiser+shield / destroyer+prism',1.08),
+    F(1,'#ffb46f','cruiser+flak / destroyer+hangar / fighters bombers',1.07),
+    F(2,'#ef86e8','cruiser+armour cruiser+armour / destroyer+lance',0.82)],
+   elites:[F(1,'#ff6d5c','cruiser+shield+arc cruiser+armour / medic / / torpedo',0.69),
+    F(2,'#ff6d5c','cruiser+shield destroyer+engines / cruiser+cloak+lance / / ion',0.68)],
+   boss:F(1,'#ff7654','cruiser+armour battleship+shield+arc / destroyer+torpedo / fighters / ion shield',0.56)},
+  {fights:[F(1,'#8ff0d2','cruiser+engines+shield cruiser+engines+rail destroyer+flak / cruiser+torpedo+loader destroyer+ion / fighters+decoys / rail shield',1.09),
     F(1,'#ffb46f','cruiser+armour+engines cruiser+armour+engines cruiser+armour+loader / cruiser+arc+arc / / torpedo loader',1.18),
-    F(2,'#a6f279','battleship+shield+armour+repair cruiser+shield+shield / cruiser+prism+loader medic+shield / / shield ion',1.0),
-    F(1,'#ff9b60','cruiser+flak+armour battleship+armour+flak / cruiser+hangar+swarm destroyer+hangar / fighters bombers+decoys bombers / hangar armour',1.02)],
-   elites:[F(2,'#ff6d5c','battleship+shield+lance+loader cruiser+shield+engines / cruiser+cloak+driver cruiser+cloak+driver / / prism shield',0.79),
-    F(1,'#ff6d5c','battleship+armour+repair+repair cruiser+repair+armour / medic+shield cruiser+swarm+loader medic+engines / / repair torpedo',0.78)],
+    F(2,'#a6f279','battleship+shield+armour+repair cruiser+shield+shield / cruiser+prism+loader medic+shield / / shield ion',0.88),
+    F(1,'#ff9b60','cruiser+flak+armour battleship+armour+flak / cruiser+hangar+swarm destroyer+hangar / fighters bombers+decoys bombers / hangar armour',1.04)],
+   elites:[F(2,'#ff6d5c','battleship+shield+lance+loader cruiser+shield+engines / cruiser+cloak+driver cruiser+cloak+driver / / prism shield',0.85),
+    F(1,'#ff6d5c','battleship+armour+repair+repair cruiser+repair+armour / medic+shield cruiser+swarm+loader medic+engines / / repair torpedo',0.76)],
    boss:F(2,'#ff7654','cruiser+shield+armour battleship+shield+prism+loader battleship+shield+armour / cruiser+cloak+driver medic+shield cruiser+ion+loader / fighters+seekers / swarm shield',0.66)},
-  {fights:[F(1,'#c79bff','cruiser+engines+shield battleship+arc+arc+loader cruiser+engines+shield / cruiser+arc+loader medic / / arc shield',1.02),
-    F(2,'#a6f279','cruiser+shield+prism battleship+shield+shield+armour cruiser+shield+prism / cruiser+prism+cloak cruiser+ion+loader / / prism shield',0.77),
-    F(1,'#ffb46f','battleship+armour+flak+repair cruiser+armour+flak / cruiser+hangar+swarm cruiser+hangar+swarm / fighters+seekers bombers+busters bombers / swarm hangar',0.83),
-    F(2,'#ef86e8','battleship+armour+shield+repair battleship+armour+shield+repair cruiser+shield+armour / cruiser+lance+loader medic+shield / / repair lance',0.75)],
-   elites:[F(2,'#ff6d5c','battleship+shield+cloak+driver battleship+shield+cloak+driver / medic+shield cruiser+lance+loader / / prism ion',0.87),
-    F(1,'#ff6d5c','battleship+armour+repair+engines cruiser+armour+shield / cruiser+gravity+loader medic+shield cruiser+torpedo+loader / bombers+cloak / armour repair',0.69)],
-   boss:F(1,'#ff7654','cruiser+armour+engines battleship+shield+arc+loader battleship+armour+repair+flak / cruiser+swarm+loader medic+shield cruiser+torpedo+loader / bombers+armour / flak shield',0.76)},
-  {fights:[F(2,'#d6e6f5','battleship+armour+shield+rail cruiser+shield+engines cruiser+shield+engines / cruiser+driver+cloak medic+shield / / lance shield',0.95),
-    F(1,'#ffb46f','cruiser+engines+cloak battleship+engines+cloak+driver cruiser+engines+cloak / cruiser+torpedo+cloak cruiser+torpedo+cloak / / driver engines',1.03),
-    F(2,'#a6f279','battleship+shield+prism+loader battleship+shield+prism+loader / cruiser+shield+ion medic+shield cruiser+shield+ion / / prism shield',0.99),
-    F(1,'#ff9b60','cruiser+flak+armour battleship+armour+flak+repair cruiser+flak+armour / cruiser+hangar+swarm cruiser+hangar+hangar / fighters+decoys bombers+cloak bombers+busters / hangar swarm',0.86)],
-   elites:[F(2,'#ff6d5c','battleship+shield+armour+repair battleship+shield+armour+repair cruiser+shield+prism / medic+shield cruiser+lance+loader cruiser+lance+loader / / shield prism',0.77),
-    F(1,'#ff6d5c','battleship+engines+arc+loader battleship+engines+arc+loader / cruiser+swarm+loader medic+engines cruiser+swarm+loader / fighters+seekers bombers+decoys / torpedo engines',0.86)],
-   boss:F(2,'#ff7654','cruiser+shield+armour battleship+shield+lance+loader battleship+shield+armour+repair cruiser+shield+ion / cruiser+cloak+driver medic+shield cruiser+cloak+driver / fighters+cloak / prism shield',0.65)},
-  {fights:[F(1,'#ff9b60','cruiser+arc+shield battleship+arc+arc+loader battleship+armour+shield+repair / cruiser+arc+loader medic+shield / / ion arc',0.84),
+  {fights:[F(1,'#c79bff','cruiser+engines+shield battleship+arc+arc+loader cruiser+engines+shield / cruiser+arc+loader medic / / arc shield',0.98),
+    F(2,'#a6f279','cruiser+shield+prism battleship+shield+shield+armour cruiser+shield+prism / cruiser+prism+cloak cruiser+ion+loader / / prism shield',0.89),
+    F(1,'#ffb46f','battleship+armour+flak+repair cruiser+armour+flak / cruiser+hangar+swarm cruiser+hangar+swarm / fighters+seekers bombers+busters bombers / swarm hangar',0.99),
+    F(2,'#ef86e8','battleship+armour+shield+repair battleship+armour+shield+repair cruiser+shield+armour / cruiser+lance+loader medic+shield / / repair lance',0.72)],
+   elites:[F(2,'#ff6d5c','battleship+shield+cloak+driver battleship+shield+cloak+driver / medic+shield cruiser+lance+loader / / prism ion',1.01),
+    F(1,'#ff6d5c','battleship+armour+repair+engines cruiser+armour+shield / cruiser+gravity+loader medic+shield cruiser+torpedo+loader / bombers+cloak / armour repair',0.97)],
+   boss:F(1,'#ff7654','cruiser+armour+engines battleship+shield+arc+loader battleship+armour+repair+flak / cruiser+swarm+loader medic+shield cruiser+torpedo+loader / bombers+armour / flak shield',0.84)},
+  {fights:[F(2,'#d6e6f5','battleship+armour+shield+rail cruiser+shield+engines cruiser+shield+engines / cruiser+driver+cloak medic+shield / / lance shield',0.9),
+    F(1,'#ffb46f','cruiser+engines+cloak battleship+engines+cloak+driver cruiser+engines+cloak / cruiser+torpedo+cloak cruiser+torpedo+cloak / / driver engines',1.06),
+    F(2,'#a6f279','battleship+shield+prism+loader battleship+shield+prism+loader / cruiser+shield+ion medic+shield cruiser+shield+ion / / prism shield',0.88),
+    F(1,'#ff9b60','cruiser+flak+armour battleship+armour+flak+repair cruiser+flak+armour / cruiser+hangar+swarm cruiser+hangar+hangar / fighters+decoys bombers+cloak bombers+busters / hangar swarm',0.89)],
+   elites:[F(2,'#ff6d5c','battleship+shield+armour+repair battleship+shield+armour+repair cruiser+shield+prism / medic+shield cruiser+lance+loader cruiser+lance+loader / / shield prism',0.69),
+    F(1,'#ff6d5c','battleship+engines+arc+loader battleship+engines+arc+loader / cruiser+swarm+loader medic+engines cruiser+swarm+loader / fighters+seekers bombers+decoys / torpedo engines',0.91)],
+   boss:F(2,'#ff7654','cruiser+shield+armour battleship+shield+lance+loader battleship+shield+armour+repair cruiser+shield+ion / cruiser+cloak+driver medic+shield cruiser+cloak+driver / fighters+cloak / prism shield',0.62)},
+  {fights:[F(1,'#ff9b60','cruiser+arc+shield battleship+arc+arc+loader battleship+armour+shield+repair / cruiser+arc+loader medic+shield / / ion arc',0.82),
     F(2,'#c79bff','battleship+shield+cloak+driver cruiser+shield+cloak battleship+shield+cloak+driver / cruiser+prism+loader medic+shield / / lance shield',0.82),
-    F(1,'#ffb46f','battleship+armour+flak+repair battleship+armour+flak+swarm / cruiser+hangar+swarm medic+shield cruiser+hangar+swarm / fighters+decoys bombers+cloak bombers+busters+engines / swarm hangar',0.82),
+    F(1,'#ffb46f','battleship+armour+flak+repair battleship+armour+flak+swarm / cruiser+hangar+swarm medic+shield cruiser+hangar+swarm / fighters+decoys bombers+cloak bombers+busters+engines / swarm hangar',0.79),
     F(2,'#ef86e8','cruiser+shield+armour battleship+armour+shield+repair battleship+armour+shield+repair cruiser+shield+armour / cruiser+lance+loader medic+repair / / repair shield',0.77)],
-   elites:[F(2,'#ff6d5c','battleship+shield+prism+loader battleship+shield+armour+repair cruiser+shield+prism / cruiser+cloak+driver medic+shield cruiser+cloak+driver / / prism loader',0.75),
-    F(1,'#ff6d5c','battleship+armour+engines+repair battleship+armour+engines+arc cruiser+shield+swarm / cruiser+gravity+loader medic+shield cruiser+torpedo+loader / bombers+busters bombers+decoys / armour repair',0.78)],
-   boss:F(1,'#ff7654','cruiser+armour+shield battleship+shield+arc+loader battleship+armour+repair+flak cruiser+armour+shield / cruiser+swarm+loader medic+shield cruiser+torpedo+loader / bombers+cloak+busters / swarm shield',0.75)}
+   elites:[F(2,'#ff6d5c','battleship+shield+prism+loader battleship+shield+armour+repair cruiser+shield+prism / cruiser+cloak+driver medic+shield cruiser+cloak+driver / / prism loader',0.7),
+    F(1,'#ff6d5c','battleship+armour+engines+repair battleship+armour+engines+arc cruiser+shield+swarm / cruiser+gravity+loader medic+shield cruiser+torpedo+loader / bombers+busters bombers+decoys / armour repair',0.82)],
+   boss:F(1,'#ff7654','cruiser+armour+shield battleship+shield+arc+loader battleship+armour+repair+flak cruiser+armour+shield / cruiser+swarm+loader medic+shield cruiser+torpedo+loader / bombers+cloak+busters / swarm shield',0.72)}
 ];
 // How strong they are at every step of the war, and what an elite has more of.
 // Nothing here looks at the player's deck: a fleet that has been built well has an
 // easier war, and one that has not feels it. Set with tools/campaign.mjs.
 export const climb=[
-  .75,.7,.76,.82,.87,.92,1.08,
-  .81,.86,.91,.96,1,1.05,.97,
-  1.08,1.14,1.2,1.26,1.32,1.38,1.23,
-  1.5,1.55,1.6,1.7,1.75,1.8,1.8],harder={fight:1,elite:1.12,boss:1};
+  .75,.66,.72,.78,.83,.87,1,
+  .73,.79,.86,.92,.98,1.03,.86,
+  1.12,1.18,1.25,1.31,1.38,1.45,1.25,
+  1.45,1.5,1.55,1.6,1.65,1.7,1.65],harder={fight:1,elite:1.12,boss:1};
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
 export const strengthAt=n=>climb[Math.min(n,climb.length-1)];
-export const levelOf=power=>Math.max(.1,Math.round(100*(1+(power-1)/.3))/100);
+// An enemy can be weaker than level 1: at this one it has 43 % of that.
+export const lowest=-.9;
+export const levelOf=power=>Math.max(lowest,Math.round(100*(1+(power-1)/.3))/100);
 // Without a map: the fleets of a sector one after the other.
 export const usual=n=>n%legs===legs-1?{kind:'boss',of:0}:n%legs?{kind:'fight',of:1+(n%legs-1)%3}:{kind:'fight',of:0};
 const side=(text,level)=>(text??'').trim().split(' ').filter(Boolean).map(t=>{const [kind,...m]=t.split('+');return {kind,level,modules:m.map(kind=>({kind,level}))};});

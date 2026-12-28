@@ -30,7 +30,7 @@ export function watch(record,u){
     return {text:was.by?`Found by ${was.by==='arc'?'an arc':'drones'}`:'In sight',wait,part:1-wait/bare};
   }
   function doing(t){
-    if(t>=u.die)return {text:u.side?'Destroyed':'Knocked out'};
+    if(t>=u.die)return {text:u.broke==='breaks'?'Broke up at half hull':u.side?'Destroyed':'Knocked out'};
     if(t>=record.t)return {text:'Holding fire'};
     for(const w of heavy){const e=last(shots.get(w),t);if(e&&t-e.t<.8)return {text:words[w.module][1],to:e.to,part:1};}
     // A repair ship with a weapon welds first.
@@ -58,7 +58,9 @@ export function watch(record,u){
   }
   // What it does to stay in one piece.
   const keeps=!!u.shieldMax||!!u.mend||u.in.some(l=>l.kind==='repair'||l.kind==='medic');
+  const rallied=marks.find(m=>m.rallies)?.t;
   function care(t,hp,shield){
+    if(t>=rallied&&t<rallied+4&&t<u.die)return {text:'The crew rallied',part:1};
     if(!keeps||t>=u.die)return null;
     if(u.shieldMax&&!shield){
       const up=marks.find(m=>m.up&&m.t>t);

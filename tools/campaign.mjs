@@ -8,6 +8,8 @@
 // at the same time. PREFER=ion takes what belongs to that synergy (combos.js)
 // when it can, DOCTRINE=wings begins with that doctrine and takes no other
 // (none: never one). AWAY=.4 is the chance below which the boss that came is fled from. ADMIRAL=iron and DANGER=3 are chosen as when a game begins (admirals.js). RULES='{"rebuild":false}' plays without rebuilding.
+// DUMP=file keeps the games as they were before each battle, for tools/spread.mjs.
+import {writeFileSync} from 'node:fs';
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {fight,odds,dice} from '../src/fleet/combat.js';
 import {cards,climb,foes,enemyFleet} from '../src/fleet/cards.js';
@@ -27,6 +29,7 @@ if(isMainThread){
   const players=+(process.argv[2]??80),style=process.argv[3]??'casual',last=+(process.argv[4]??4),tier=0,threads=+(process.env.THREADS??8),rules=JSON.parse(process.env.RULES??'{}');
   const jobs=Array.from({length:threads},()=>new Promise((ok,no)=>new Worker(new URL(import.meta.url),{workerData:{players:Math.ceil(players/threads),style,last,rules,tier}}).on('message',ok).on('error',no)));
   const got=await Promise.all(jobs);
+  if(process.env.DUMP){writeFileSync(process.env.DUMP,JSON.stringify(got.flat().flatMap(x=>x.states??[])));for(const x of got.flat())delete x.states;}
   const all=got.flat(),pc=l=>`${(100*mean(l)).toFixed(0).padStart(3)}%`;
   // Every battle that was won, of all the games. It tells two ways to play apart sooner than how many cleared a sector.
   {const w=[];for(const x of all){if(!x.i)w.push(0);w[w.length-1]+=x.fights-x.lost;}const m=mean(w),d=Math.sqrt(mean(w.map(x=>(x-m)**2))/w.length);console.log(`wins a game ${m.toFixed(2)} ±${d.toFixed(2)}`);}
@@ -98,12 +101,14 @@ if(isMainThread){
       if(c.flag){g.scrap-=R.price(g,c);g.flag.level++;}else R.upgrade(g,c);
     }
   };
-  // When it looks lost: the flagship is worn down, and theirs is not.
-  const calls=r=>{let us=r.sides[0][0].hp0/r.sides[0][0].max,them=1;for(const m of r.marks){if(m.u===r.sides[0][0])us=m.hp/m.u.max;else if(m.u===r.sides[1][0])them=m.hp/m.u.max;else continue;if(us<.55&&them>us+.15)return m.t+.8;}return null;};
+  // When it looks lost: the flagship is worn down and theirs is not, or it is as good as alone.
+  const calls=r=>{const [us,them]=r.sides.map(l=>l[0]),hp=new Map(r.units.filter(u=>!u.wing).map(u=>[u,u.hp0])),of=u=>hp.get(u)/u.max,rest=l=>{const x=l.filter(u=>!u.wing&&u.row!=='flag');return x.reduce((n,u)=>n+hp.get(u),0)/Math.max(1,x.reduce((n,u)=>n+u.max,0));};
+    for(const m of r.marks){if(!hp.has(m.u))continue;hp.set(m.u,m.hp);if(of(us)<.55&&of(them)>of(us)+.15||rest(r.sides[0])<.15&&rest(r.sides[1])>.3)return m.t+.8;}return null;};
   const power=f=>(f.kind==='boss'?foes[f.pic].boss:foes[f.pic][f.kind+'s'][f.of]).power;
   const chance=(g,e,n=24)=>odds(R.fleet(R.likely(g)),e,n);
   function battle(g,log,kind){
     const e=R.enemy(g),f=M.target(g);
+    if(process.env.DUMP&&g.battle)(log.states??=[]).push({style,g:structuredClone(g)});
     let p=build(g,e);
     // A poor hand goes back once: the weakest of it.
     if(smart&&!g.redrawn&&p<.75&&R.spare(g)){R.redrawHand(g,[...g.hand].sort((a,b)=>worthOf(g,R.card(g,a))-worthOf(g,R.card(g,b))).slice(0,2));p=build(g,e);}
@@ -115,7 +120,7 @@ if(isMainThread){
       (log.even??=[]).push([process.env.EVEN==='2'?String(Math.floor(f.n/7))+'.'+f.pic+'.'+f.of:f.n,f.kind,(1+.3*(Math.sqrt(a*b)-1))/power(f),(1+.3*(f.level-1))/power(f)]);}
     let r=fight(R.fleet(g),e,{log:true,seed:Math.floor(Math.random()*2**32)});
     // Who plays well leaves a battle that goes badly, a moment after seeing it (hindsight.js).
-    if(smart&&style!=='taps'&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
+    if((smart&&style!=='taps'||process.env.LEAVES)&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,x+charge);}
     if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;const cover=R.rearguard(g);M.left(g);R.based(g);for(const c of gone)if(c.id!==cover?.id&&R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);spend(g,log);R.deal(g);return false;}
     const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;
     g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
