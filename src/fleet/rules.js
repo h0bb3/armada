@@ -559,6 +559,8 @@ export function mend(g){
   // Nobody leads a game, or fights at a danger, that is not open.
   if(admiralOf(g)==='home'||!unlocked(g.records,g.admiral))delete g.admiral;g.danger=Number.isInteger(g.danger)?Math.min(openTo(g.records),g.danger):0;if(!(g.danger>0))delete g.danger;
   g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map,!!g.fight);
+  // A Game over that is still being worked out has the map of its battle.
+  if(g.over?.then?.was?.map?.cells)placed(g.over.then.was.map,true);
   for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});

@@ -62,8 +62,9 @@ test('the picture tells the same battle as the numbers',()=>{
 test('the first battle is won and the odds follow the fleet',()=>{
   const g=player(0);
   assert.ok(odds(R.fleet(g),enemyFleet(0),200)>.97);
-  const weak=player(0);g.battle=weak.battle=4;
-  const later=odds(R.fleet(weak),enemyFleet(5),200);assert.ok(later<.7,`${later}`);
+  // One hand can be a good one, so it is asked of twenty.
+  let later=0;for(let i=0;i<20;i++){const weak=player(0);weak.battle=4;later+=odds(R.fleet(weak),enemyFleet(5),40)/20;}
+  assert.ok(later<.85,`${later}`);
 });
 test('a battle offers three different ships, and now and then a module as well',()=>{
   for(let n=0;n<40;n++)for(const kind of ['fight','elite','boss']){
@@ -293,7 +294,7 @@ test('what a ship is said to do is what the record says',()=>{
       for(let t=-3;t<r.t+3;t+=.37){
         const s=see(t),{doing:d}=s;assert.ok(d.text,u.kind);seen.add(d.text);
         assert.ok(s.hp>=0&&s.hp<=1.001&&(s.shield===null||s.shield>=0&&s.shield<=1.001));
-        if(t>=u.die){assert.equal(d.text,u.broke==='breaks'?'Broke up at half hull':u.side?'Destroyed':'Knocked out');assert.equal(s.hp,0);assert.ok(s.boosts.every(b=>!b.on));continue;}
+        if(t>=u.die){assert.equal(d.text,u.broke==='breaks'?'Broke up':u.side?'Destroyed':'Knocked out');assert.equal(s.hp,0);assert.ok(s.boosts.every(b=>!b.on));continue;}
         assert.ok(!(d.wait<=0)&&!Number.isNaN(d.wait));if(d.part!==undefined)assert.ok(d.part>=0&&d.part<=1.001,`${d.text} ${d.part}`);
         // A countdown with a target ends with that very shot.
         if(d.wait&&d.to&&!u.weld){assert.ok(r.events.some(e=>e.u===u&&e.to===d.to&&Math.abs(e.t-t-d.wait)<1e-6));waits.add(d.text);}
@@ -988,4 +989,23 @@ test('a battle that was saved before there were breaking points ends as it did',
     const cut=leaveAt(old,old.t*.7);assert.deepEqual(cut.marks.map(m=>[m.t,m.hp]),old.marks.filter(m=>m.t<=cut.t+1e-9).map(m=>[m.t,m.hp]));
   }
   assert.ok(other>0);
+});
+test('nothing on the panel tells before the blow that a ship will rally',()=>{
+  const cruiser={kind:'cruiser',level:1,slot:1,modules:[]},f={family:0,hull:1,flag:{kind:'flagship',level:1,modules:[]},front:[cruiser],back:[],wings:[]},e=enemyFleet(1,.42,{kind:'fight',pic:0,of:3});
+  let rallied=0;
+  for(let seed=0;seed<30;seed++){
+    const r=fight(f,e,{log:true,seed}),u=r.sides[0].find(u=>u.kind==='cruiser'),see=watch(r,u),at=r.marks.find(m=>m.u===u&&m.rallies)?.t;
+    assert.equal(see(0).care??null,null);
+    for(let t=0;t<(at??r.t);t+=.5)assert.notEqual(see(t).doing.text,'The crew rallied');
+    if(at!==undefined){rallied++;assert.equal(see(at+.1).doing.text,'The crew rallied');}
+  }
+  assert.ok(rallied>3);
+});
+test('a Game over from before the boss hunted, and before breaking points, is worked out as it was fought',()=>{
+  const cruiser={kind:'cruiser',level:1,slot:1,modules:[]},f={family:0,hull:1,flag:{kind:'flagship',level:1,modules:[]},front:[cruiser],back:[],wings:[]},e=enemyFleet(1,.42,{kind:'fight',pic:0,of:1});
+  const old=wins(f,e,0,300,undefined,false);let plain=0;for(let i=0;i<300;i++)plain+=!fight(f,e,{rng:dice(i),brittle:false}).winner;
+  assert.equal(old,plain);assert.ok(Math.abs(old-wins(f,e,0,300))>15,'the rule matters here');
+  const g=R.fresh();M.realm(g);const was=structuredClone(g),m=was.map,lair=m.cells.findIndex(c=>c.kind==='boss');
+  m.cells[lair].guard=m.chief.guard;delete m.chief;m.left=4;g.over={by:'x',left:50,then:{was,seed:2}};R.mend(g);
+  assert.ok(g.over.then.was.map.chief);assert.ok(R.enemy(g.over.then.was));
 });

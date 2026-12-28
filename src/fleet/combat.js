@@ -535,10 +535,10 @@ function name(units){
   }
 }
 // fates keeps count of how it goes for the ships of the first fleet.
-export function wins(a,b,from,to,fates){
+export function wins(a,b,from,to,fates,brittle){
   let won=0;
   for(let i=from;i<to;i++){
-    const r=fight(a,b,{rng:dice(i)});won+=r.winner===0;
+    const r=fight(a,b,{rng:dice(i),brittle});won+=r.winner===0;
     if(fates)for(const u of r.sides[0]){
       const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0,left:0};
       f.n++;f.left+=Math.max(0,u.hp)/u.max;f.lived+=Math.min(1,u.die/r.t);

@@ -29,9 +29,14 @@ export function watch(record,u){
     const was=cloaks.findLast(c=>c.until<=t),wait=Math.max(0,was.until+bare-t);
     return {text:was.by?`Found by ${was.by==='arc'?'an arc':'drones'}`:'In sight',wait,part:1-wait/bare};
   }
+  // Said beside its repairs. A ship without them says it where its guns are, for a
+  // row of its own would tell before the battle that it is going to rally.
+  const keeps=!!u.shieldMax||!!u.mend||u.in.some(l=>l.kind==='repair'||l.kind==='medic');
+  const rallied=marks.find(m=>m.rallies)?.t,cheers=t=>t>=rallied&&t<Math.min(rallied+4,u.die,record.t),rally={text:'The crew rallied',part:1};
   function doing(t){
-    if(t>=u.die)return {text:u.broke==='breaks'?'Broke up at half hull':u.side?'Destroyed':'Knocked out'};
+    if(t>=u.die)return {text:u.broke==='breaks'?'Broke up':u.side?'Destroyed':'Knocked out'};
     if(t>=record.t)return {text:'Holding fire'};
+    if(!keeps&&cheers(t))return rally;
     for(const w of heavy){const e=last(shots.get(w),t);if(e&&t-e.t<.8)return {text:words[w.module][1],to:e.to,part:1};}
     // A repair ship with a weapon welds first.
     if(u.weld){
@@ -57,12 +62,9 @@ export function watch(record,u){
     return {text:t<0?'Closing in':u.weld?'Ready to weld':'Holding fire'};
   }
   // What it does to stay in one piece.
-  const keeps=!!u.shieldMax||!!u.mend||u.in.some(l=>l.kind==='repair'||l.kind==='medic');
-  const rallied=marks.find(m=>m.rallies)?.t;
   function care(t,hp,shield){
-    if(t>=rallied&&t<rallied+4&&t<u.die)return {text:'The crew rallied',part:1};
-    if(!keeps&&rallied!==undefined&&t<u.die)return {text:'No repairs on board',idle:true};
     if(!keeps||t>=u.die)return null;
+    if(cheers(t))return rally;
     if(u.shieldMax&&!shield){
       const up=marks.find(m=>m.up&&m.t>t);
       return up?{text:'Restarting shield',wait:up.t-t,part:Math.max(0,1-(up.t-t)/9)}:{text:'Shield down'};

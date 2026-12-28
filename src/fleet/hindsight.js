@@ -11,7 +11,7 @@ import * as M from './realm.js';
 export const charge=5; // seconds from the order to retreat until the jump
 const runs=200,part=4,tries=12,clear=.06;
 // A chance, counted a few battles at a time.
-function* count(f,e,n=runs){let won=0;for(let i=0;i<n;i+=part){won+=wins(f,e,i,i+part);yield;}return won/n;}
+function* tally(f,e,n=runs,brittle){let won=0;for(let i=0;i<n;i+=part){won+=wins(f,e,i,i+part,undefined,brittle);yield;}return won/n;}
 // The escorts are as good as gone, and theirs are not. ours and theirs are what
 // is left of the hull of each ship. Then, too, it is time to leave.
 export const deserted=(ours,theirs)=>{const left=l=>l.length?l.reduce((n,x)=>n+x,0)/l.length:1;return left(ours)<.15&&left(theirs)>.3;};
@@ -41,6 +41,8 @@ export function lastCall(record,g){
 // from: when the first shot fell on the clock of the replay. Without it the
 // battle was never seen, and there was no moment to leave it.
 export function* hindsight(g,record,{from,rng=Math.random}={}){
+  // A battle from before there were breaking points is counted without them.
+  const count=(f,e,n)=>tally(f,e,n,record.brittle);
   const e=R.enemy(g),f=R.fleet(g),had=yield* count(f,e),out=[];
   const offer=(key,p,more={})=>{if(p>had+clear)out.push({key,p:Math.round(100*p),gain:p-had,...more});};
   const mend=mendable(g);if(mend){offer('mend',yield* count(mend.fleet,e),{cost:mend.cost});}

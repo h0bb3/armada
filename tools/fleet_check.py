@@ -640,7 +640,7 @@ def report(width, height, b, errors):
         expected = p.evaluate("""()=>{const {record,w}=fleetGame.live,side=record.sides[0];
           return side.map((u,i)=>({i,kind:u.kind,score:u.dealt+u.mended,level:u.level,row:u.row,n:u.n,
             damage:u.arms.length?Math.round(u.dealt):null,mended:u.mend||u.weld?Math.round(u.mended):null,
-            fate:isFinite(u.die)?(u.broke==='breaks'?'Broke up':'Fell')+' at '+Math.floor(w.firstShot+u.die)+' s':u.broke==='rallies'?'Rallied':'Survived'})).sort((a,b)=>b.score-a.score)}""")
+            fate:isFinite(u.die)?(u.broke==='breaks'?'Broke up':u.broke==='rallies'?'Rallied, fell':'Fell')+' at '+Math.floor(w.firstShot+u.die)+' s':u.broke==='rallies'?'Rallied':'Survived'})).sort((a,b)=>b.score-a.score)}""")
         assert rows.count() == len(expected) == (10 if lost else 5)
         assert p.locator('#result .work').first.is_visible()
         p.locator('.roster').evaluate("e=>e.scrollIntoView({block:'center'})")
@@ -762,7 +762,7 @@ def follow(width, height, b, errors):
     p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); assert panel.is_visible(); p.locator('#fly').click(); assert panel.is_hidden() and not look(p)['free']
     # A ship that falls lets go of the camera, and so does Skip.
     p.evaluate("()=>{const s=fleetGame.theatre,u=s.world.kills[0];s.fly(false);s.hold(false);fleetGame.live.jumping=true;s.seek(u.die-.6);s.pilot.focus(u)}"); p.wait_for_timeout(1200)
-    if p.locator('#result').is_hidden() and panel.is_visible(): assert p.locator('#focus .main span').text_content() in ('Destroyed', 'Knocked out', 'Broke up at half hull')
+    if p.locator('#result').is_hidden() and panel.is_visible(): assert p.locator('#focus .main span').text_content() in ('Destroyed', 'Knocked out', 'Broke up')
     p.wait_for_function('!fleetGame.theatre.pilot.ship||fleetGame.live.done', timeout=9000)
     if p.locator('#result').is_hidden():
         p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); p.locator('#skip').click(); assert panel.is_hidden()
@@ -2233,7 +2233,7 @@ def point(width, height, b, errors):
         said = p.locator('#news').inner_text(); assert said.startswith(('Your ', 'Enemy ')[m['side']]), (said, m); shot(key)
         assert m['hp'] == (0 if key == 'breaks' else m['hp0']), m
     p.evaluate("()=>{fleetGame.theatre.hold(false);fleetGame.skip();fleetGame.skip()}"); p.wait_for_function("()=>{if(document.querySelector('#result:not([hidden]) details'))return true;const l=document.querySelector('#result.losses:not([hidden]) .leave');l?.click();return false}", polling=700, timeout=60000)
-    p.evaluate("document.querySelector('#result details').open=true"); want = p.evaluate("fleetGame.live.record.sides[0].map(u=>u.broke==='breaks'?'Broke up':u.die<Infinity?'Fell':u.broke==='rallies'?'Rallied':'Survived').sort()")
+    p.evaluate("document.querySelector('#result details').open=true"); want = p.evaluate("fleetGame.live.record.sides[0].map(u=>u.broke==='breaks'?'Broke up':u.die<Infinity?u.broke==='rallies'?'Rallied, fell':'Fell':u.broke==='rallies'?'Rallied':'Survived').sort()")
     got = sorted(re.sub(r' at \d+ s$', '', x) for x in p.locator('#result .shipline > :nth-child(3)').all_text_contents()); assert got == want, (got, want); p.close()
 
 

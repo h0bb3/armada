@@ -820,7 +820,7 @@ function choices(o){
 let looking=null;
 // It is worked out beside the page, and again when that was closed too soon.
 function lookBack(record,then){
-  const o=g.over;if(!then)then=asWas&&{was:asWas,seed:record.seed,from:record.from};if(!then)return;o.then=then;
+  const o=g.over;if(!then)then=asWas&&{was:asWas,seed:record.seed,from:record.from,rule:record.brittle?1:0};if(!then)return;o.then=then;
   const run=looking={},it=hindsight(then.was,record,{from:then.from});
   setTimeout(function part(){
     if(looking!==run||g.over!==o)return;const t0=performance.now();let x;
@@ -2213,9 +2213,10 @@ function project(u,eye,box=root,s=u.ship){
   V.x=(p.x*.5+.5)*W;V.y=(-.5*p.y+.5)*H;
   return p.z<1&&V.x>-30&&V.x<W+30&&V.y>60&&V.y<H-40;
 }
-function say(html,cls=''){
+// Two when both came of the same blow: one ship breaks up, the other rallies.
+function say(html,cls='',both=false){
   const n=make(`<div class="${cls}">${html}</div>`),box=$('#news');box.prepend(n);
-  while(box.children.length>1)box.lastChild.remove();
+  while(box.children.length>1+both)box.lastChild.remove();
   setTimeout(()=>n.remove(),2600);
 }
 // The bars are what the marks up to now have made them. Back in time they
@@ -2232,7 +2233,7 @@ function frame(t,w,eye){
   const marks=w.marks;
   if(live.replay)reel(t);
   if(t<live.t-1e-6)rewind();
-  live.t=t;
+  live.t=t;let told;
   while(live.at<marks.length&&marks[live.at].t<=t){
     const m=marks[live.at++],u=m.u,quiet=live.jumping;
     const f=live.flags.find(f=>f.u===u),tag=live.tags.get(u);
@@ -2241,9 +2242,10 @@ function frame(t,w,eye){
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
       u.gone=true;ships();if(tag)tag.el.hidden=true;
-      if(!quiet&&u.row!=='flag'){const name=cards[u.kind].name.toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up<small>It fell below half hull</small>`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad');}
+      if(!quiet&&u.row!=='flag'){const name=cards[u.kind].name.toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up<small>It fell below half hull</small>`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad',told===m.t);}
     }
-    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${cards[u.kind].name.toLowerCase()} rallies<small>Its crew brought the hull back</small>`,u.side?'bad':'good');
+    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${cards[u.kind].name.toLowerCase()} rallies<small>Its crew brought the hull back</small>`,u.side?'bad':'good',told===m.t);
+    if(m.rallies||m.dead)told=m.t;
     // Only a blow worth looking at gets a number. The bars tell the rest.
     if(quiet||live.pops>3||u.wing)continue;
     const text=m.rallies?`+${m.mend}`:m.breaks?'breaks up':m.found?'found':m.broke&&u.rank>2?'shield down':m.dmg&&(m.crit||m.dmg>=Math.max(20,u.max*.07))?m.dmg:'';
@@ -2438,7 +2440,7 @@ function shipReport(record){
     const item=make(`<${tag} class="shipline">
       <span class="identity"><b>${nameOf(u)}</b>Level ${u.level}${seat}</span>
       <span class="contribution">${damage}${repairs}</span>
-      <span class="${lost?'fell':'survived'}">${lost?`${u.broke==='breaks'?'Broke up':'Fell'} at ${at} s`:u.broke==='rallies'?'Rallied':'Survived'}</span>
+      <span class="${lost?'fell':'survived'}">${lost?`${u.broke==='breaks'?'Broke up':u.broke==='rallies'?'Rallied, fell':'Fell'} at ${at} s`:u.broke==='rallies'?'Rallied':'Survived'}</span>
       ${film?icon('play'):''}</${tag}>`);
     if(film){
       item.setAttribute('aria-description','Follow in replay');
@@ -2465,7 +2467,7 @@ function book(record){
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
     R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(kind==='boss'){wayThere(g.map);ready(()=>{});}
-    g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k).length));if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;lookBack(record);
+    g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k).length));if(record.brittle){if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;}lookBack(record);
     R.settled(g);marks=null;save();
     return record.booked={over:true,won,n,was,xp:was};
   }
@@ -2525,7 +2527,7 @@ function settle(record,e){
 function gameOver(record,e){
   if(g.over.won)return triumph(record);
   if('path' in g.over)ready(()=>{});
-  if(g.over.then&&!looking){const {was,seed}=g.over.then;lookBack(fight(R.fleet(was),R.enemy(was),{log:true,seed}),g.over.then);}
+  if(g.over.then&&!looking){const {was,seed}=g.over.then;lookBack(fight(R.fleet(was),R.enemy(was),{log:true,seed,brittle:!!g.over.then.rule}),g.over.then);}
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
