@@ -913,8 +913,42 @@ def check_ships_filter(browser,url,errors):
             dialog.locator('.fleetSwitch button').first.focus()
             p.set_viewport_size(dict(width=844,height=390))
             p.wait_for_timeout(200)
-            assert p.evaluate("!!document.activeElement.closest('.fleets')")
+            visible="""()=>{const b=document.activeElement,l=b.closest('.fleets ol')?.getBoundingClientRect(),r=b.getBoundingClientRect();
+              return !!l&&r.top>=l.top-1&&r.bottom<=l.bottom+1}"""
+            assert p.evaluate(visible)
+            # A ship far down the list is still in view on the shorter screen.
+            p.set_viewport_size(dict(width=390,height=844))
+            p.wait_for_timeout(200)
+            dialog.locator('.fleetSwitch button').nth(1).focus()
+            p.keyboard.press('End')
+            p.set_viewport_size(dict(width=844,height=390))
+            p.wait_for_timeout(200)
+            assert p.evaluate(visible) and shown.last.evaluate('b=>document.activeElement===b')
             p.keyboard.press('Escape')
+            # Left towards an empty list stays on the ship, and so does a turn.
+            seek(36.5)
+            press(ships);press(button('lost'))
+            shown.first.focus()
+            p.keyboard.press('ArrowLeft')
+            p.set_viewport_size(dict(width=390,height=844))
+            p.wait_for_timeout(200)
+            assert shown.first.is_visible() and shown.first.evaluate('b=>document.activeElement===b')
+            p.keyboard.press('Escape')
+            # A finger held while the dialog is closed and reopened picks nothing.
+            press(ships);press(button('all'))
+            b=p.locator('#fleet0 li button').nth(3).bounding_box()
+            following=p.evaluate('armada.ui.pilot.ship?.id??null')
+            cdp=p.context.new_cdp_session(p)
+            cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=b['x']+60,y=b['y']+20)]))
+            p.keyboard.press('Escape')
+            ships.focus();p.keyboard.press('Enter')
+            assert dialog.is_visible()
+            cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+            p.wait_for_timeout(600)
+            assert dialog.is_visible() and p.evaluate('armada.ui.pilot.ship?.id??null')==following
+            press(p.locator('#fleet0 li button').nth(3))
+            assert dialog.is_hidden()
+            p.set_viewport_size(dict(width=844,height=390))
         # A new battle starts from All.
         p.evaluate("armada.next('kepler')")
         press(ships)

@@ -207,7 +207,7 @@ export function roster(dialog,follow,format,moves){
   }));
   // Narrow screens show one fleet at a time. Count the ships in view.
   const single=matchMedia('(max-width:759px)');
-  let fleets=[],filter='all',pressed=false,release,latest;
+  let fleets=[],filter='all',pressed=false,held=false,stale=false,release,latest;
   // The dialog takes its name from the chosen tab.
   function view(tab){
     dialog.setAttribute('aria-labelledby',tab.id);
@@ -261,8 +261,12 @@ export function roster(dialog,follow,format,moves){
   for(const {button,key} of choices)button.onclick=()=>setFilter(key);
   // The whole list stands still between press and release. A row that goes, or
   // a note that wraps, would slide another ship under the finger.
-  panels.addEventListener('pointerdown',()=>{clearTimeout(release);pressed=true;});
+  panels.addEventListener('pointerdown',()=>{clearTimeout(release);pressed=held=true;stale=false;});
+  // A finger still down when the dialog closes is not a tap in the next one.
+  panels.addEventListener('click',e=>{if(stale&&e.detail)e.stopPropagation();},true);
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{
+    held=false;
+    if(stale)setTimeout(()=>{stale=false;},400);
     if(!pressed)return;
     clearTimeout(release);
     // The click comes after pointerup, on a touch screen up to 300 ms later.
@@ -271,13 +275,13 @@ export function roster(dialog,follow,format,moves){
   // The fleet in focus is the one to keep when the screen turns narrow. The
   // tabs go when it turns wide, and Chrome has dropped their focus by then.
   let tabbed=false;
-  dialog.addEventListener('focusin',e=>{tabbed=switcher.contains(e.target);});
+  dialog.addEventListener('focusin',e=>{tabbed=switcher.contains(e.target)&&e.target.matches(':focus-visible');});
   panels.addEventListener('focusin',e=>choose(fleets.find(g=>g.panel.contains(e.target)).f.side));
   single.addEventListener('change',()=>{
     if(!fleets.length)return;
     count();
-    if(!single.matches&&tabbed)
-      (shown(chosen())[0]?.button??filterButton()).focus({preventScroll:true});
+    if(!single.matches&&tabbed)(shown(chosen())[0]?.button??filterButton()).focus();
+    else if(panels.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'});
   });
   function fleet(f){
     const tab=document.createElement('button'),panel=document.createElement('section');
@@ -361,7 +365,7 @@ export function roster(dialog,follow,format,moves){
     row?.scrollIntoView({block:'center'});
   }
   function clear(){
-    clearTimeout(release);pressed=false;
+    clearTimeout(release);pressed=false;stale||=held;
     stats.clear();fleets=[];panels.replaceChildren();switcher.replaceChildren();
   }
   dialog.addEventListener('close',()=>{if(!dialog.open)clear();});
@@ -373,14 +377,10 @@ export function roster(dialog,follow,format,moves){
     const other=fleets[1-i];
     let row;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
-      choose(1-i);
-      if(e.target===tab)other.tab.focus();
-      else{
-        const across=shown(other);
-        row=across[Math.min(index,across.length-1)];
-        // Its list may be empty. On a narrow screen this one is hidden now.
-        if(!row&&single.matches)other.tab.focus();
-      }
+      const across=shown(other);
+      if(e.target!==tab)row=across[Math.min(index,across.length-1)];
+      // Its list may be empty. Then go to its tab, if there are any.
+      if(!row&&single.matches){choose(1-i);other.tab.focus();}
     }else if(e.key==='ArrowDown')row=rows[index+1];
     else if(e.key==='ArrowUp')row=rows[index-1];
     else if(e.key==='Home')row=rows[0];
