@@ -207,7 +207,7 @@ export function roster(dialog,follow,format,moves){
   }));
   // Narrow screens show one fleet at a time. Count the ships in view.
   const single=matchMedia('(max-width:759px)');
-  let fleets=[],filter='all',pressed=false,release;
+  let fleets=[],filter='all',pressed=false,release,latest;
   // The dialog takes its name from the chosen tab.
   function view(tab){
     dialog.setAttribute('aria-labelledby',tab.id);
@@ -239,10 +239,8 @@ export function roster(dialog,follow,format,moves){
     const seen=single.matches?[chosen()]:fleets;
     for(const {key,count} of choices)write(count,String(seen.reduce((n,g)=>n+(g?.totals[key]??0),0)));
   }
-  // Rows keep their place and number. Only their visibility changes, and not
-  // between press and release, when another ship could slide under the finger.
+  // Rows keep their place and number. Only their visibility changes.
   function sift(){
-    if(pressed)return;
     for(const g of fleets){
       const {rows,none}=g,at=rows.findIndex(r=>r.button===document.activeElement);
       for(const {li,fits} of rows)if(li.hidden===fits[filter])li.hidden=!fits[filter];
@@ -261,12 +259,25 @@ export function roster(dialog,follow,format,moves){
     for(const {list} of fleets)list.scrollTop=0;
   }
   for(const {button,key} of choices)button.onclick=()=>setFilter(key);
+  // The whole list stands still between press and release. A row that goes, or
+  // a note that wraps, would slide another ship under the finger.
   panels.addEventListener('pointerdown',()=>{clearTimeout(release);pressed=true;});
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{
     if(!pressed)return;
     clearTimeout(release);
     // The click comes after pointerup, on a touch screen up to 300 ms later.
-    release=setTimeout(()=>{pressed=false;sift();},400);
+    release=setTimeout(()=>{pressed=false;refresh();},400);
+  });
+  // The fleet in focus is the one to keep when the screen turns narrow. The
+  // tabs go when it turns wide, and Chrome has dropped their focus by then.
+  let tabbed=false;
+  dialog.addEventListener('focusin',e=>{tabbed=switcher.contains(e.target);});
+  panels.addEventListener('focusin',e=>choose(fleets.find(g=>g.panel.contains(e.target)).f.side));
+  single.addEventListener('change',()=>{
+    if(!fleets.length)return;
+    count();
+    if(!single.matches&&tabbed)
+      (shown(chosen())[0]?.button??filterButton()).focus({preventScroll:true});
   });
   function fleet(f){
     const tab=document.createElement('button'),panel=document.createElement('section');
@@ -297,6 +308,11 @@ export function roster(dialog,follow,format,moves){
   function update(t,current){
     write(clock,format(t));
     stats.update(t);
+    latest=[t,current];
+    if(!pressed)refresh();
+  }
+  function refresh(){
+    const [t,current]=latest;
     for(const {f,ships,squads,rows,totals} of fleets){
       let fighters=0,bombers=0;
       for(const {key} of choices)totals[key]=0;
@@ -371,6 +387,8 @@ export function roster(dialog,follow,format,moves){
     else if(e.key==='End')row=rows.at(-1);
     else return;
     e.preventDefault();
+    // From the tab of the fleet that is not on show, too.
+    if(row)choose(row.u.f.side);
     row?.button.focus();
   });
   return {open,update,reset:()=>setFilter('all')};

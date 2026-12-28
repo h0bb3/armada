@@ -877,7 +877,7 @@ def check_ships_filter(browser,url,errors):
             assert shown.nth(i).evaluate('b=>document.activeElement===b')
         p.keyboard.press('ArrowLeft')
         assert p.evaluate("document.activeElement!==document.body && !!document.activeElement.closest('#roster')")
-        # Under a finger the list keeps still: the ship pressed is the one followed.
+        # Under a finger the list keeps still.
         p.keyboard.press('Escape')
         seek(lost[0]-1)
         press(ships);press(button('active'))
@@ -886,7 +886,7 @@ def check_ships_filter(browser,url,errors):
         row.dispatch_event('pointerdown')
         p.evaluate("document.querySelector('#pause').click()")
         p.wait_for_function('t=>armada.stats.t>t+.2',arg=lost[0])
-        assert row.is_visible() and 'Lost' in row.text_content()
+        assert row.is_visible() and 'Active' in row.text_content()
         row.dispatch_event('pointerup')
         p.wait_for_timeout(700)
         assert row.is_hidden()
@@ -898,11 +898,56 @@ def check_ships_filter(browser,url,errors):
         assert dialog.is_hidden()
         p.locator('#followNext').evaluate('b=>b.click()')
         p.wait_for_function("""i=>armada.ui.pilot.ship===[...armada.world.fleets[1].ships].sort((a,b)=>b.rank-a.rank)[i+1]""",arg=lost[1])
+        # Turning the screen keeps the focus on the ship, and off the hidden tabs.
+        if (width,height)==(844,390):
+            seek(106.2)
+            press(ships);press(button('lost'))
+            shown.first.focus()
+            p.set_viewport_size(dict(width=390,height=844))
+            p.wait_for_timeout(200)
+            assert shown.first.is_visible() and shown.first.evaluate('b=>document.activeElement===b')
+            # Arrows also work from the tab of the other fleet.
+            dialog.locator('.fleetSwitch button').first.focus()
+            p.keyboard.press('End')
+            assert p.locator('#fleet0 li:not([hidden]) button').last.evaluate('b=>document.activeElement===b')
+            dialog.locator('.fleetSwitch button').first.focus()
+            p.set_viewport_size(dict(width=844,height=390))
+            p.wait_for_timeout(200)
+            assert p.evaluate("!!document.activeElement.closest('.fleets')")
+            p.keyboard.press('Escape')
         # A new battle starts from All.
         p.evaluate("armada.next('kepler')")
         press(ships)
         assert button('all').get_attribute('aria-pressed')=='true'
         assert p.locator('#shipList li:not([hidden])').count()==p.evaluate('armada.world.ships.length')
+        p.close()
+
+def check_ships_press(browser,url,errors):
+    """A note that wraps during a press must not hand the tap to the row above."""
+    for width,height in [(390,844),(844,390),(1440,900)]:
+        touch=width<1000
+        p=browser.new_page(viewport=dict(width=width,height=height),is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?test&seed=5-0009&t=122.3',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        press(p.locator('#ships'));press(p.locator('[data-filter=active]'))
+        if width<760:press(p.locator('.fleetSwitch button').filter(has_text='Nova'))
+        row=p.locator('.fleets section[aria-label=Nova] button',has_text='Battleship 02')
+        flag=p.locator('.fleets section[aria-label=Nova] button',has_text='Flagship')
+        row.scroll_into_view_if_needed()
+        b=row.bounding_box();x,y=b['x']+b['width']/2,b['y']+7;before=flag.text_content()
+        if touch:
+            cdp=p.context.new_cdp_session(p)
+            cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=x,y=y)]))
+        else:p.mouse.move(x,y);p.mouse.down()
+        p.evaluate('armada.frame(122.55)')
+        assert flag.text_content()==before and row.bounding_box()==b
+        if touch:cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        else:p.mouse.up()
+        p.wait_for_function('armada.ui.pilot.ship')
+        assert p.evaluate("(u=>[u.f.name,u.rank])(armada.ui.pilot.ship)")==['Nova',3]
+        # The note does change at that moment, so the press was a real one.
+        press(p.locator('#ships'))
+        assert flag.text_content()!=before
         p.close()
 
 def check_stats(browser,url,errors):
@@ -2594,7 +2639,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_ships_filter,check_follow_card,check_ship_history,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_ships_filter,check_ships_press,check_follow_card,check_ship_history,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)
