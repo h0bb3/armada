@@ -16,6 +16,19 @@ export function neighborShip(u,step){
   return list[(i+step+list.length)%list.length];
 }
 
+// The same readings as the systems on the follow card. Damage stays until
+// the ship is lost.
+export const wounds=(u,t)=>u.die<=t?[]:Object.values(u.systems??{})
+  .map(z=>({key:z.key,hp:integrity(z,t)})).filter(z=>z.hp<100);
+
+export const filters={
+  all:()=>true,
+  active:(u,t)=>u.die>t,
+  damaged:(u,t)=>wounds(u,t).length>0,
+  lost:(u,t)=>u.die<=t
+};
+const nothing={active:'No active ships',damaged:'No damaged ships',lost:'No lost ships yet'};
+
 const hulls=[
   '',
   'M6 4h7l8 3-8 3H6l2-3Z',
@@ -189,7 +202,12 @@ export function followCard(el,{step,director,format,timeline,jump}){
 export function roster(dialog,follow,format,moves){
   const tabs=[...dialog.querySelectorAll('[role=tab]')],stats=report(dialog.querySelector('#stats'),format,{...moves,follow});
   const clock=dialog.querySelector('time'),switcher=dialog.querySelector('.fleetSwitch'),panels=dialog.querySelector('.fleets');
-  let fleets=[];
+  const choices=[...dialog.querySelectorAll('[data-filter]')].map(button=>({
+    button,key:button.dataset.filter,count:button.querySelector('b')
+  }));
+  // Narrow screens show one fleet at a time. Count the ships in view.
+  const single=matchMedia('(max-width:759px)');
+  let fleets=[],filter='all',pressed=false,release;
   // The dialog takes its name from the chosen tab.
   function view(tab){
     dialog.setAttribute('aria-labelledby',tab.id);
@@ -212,7 +230,44 @@ export function roster(dialog,follow,format,moves){
       tab.setAttribute('aria-pressed',String(f.side===side));
       panel.classList.toggle('chosen',f.side===side);
     }
+    count();
   }
+  const chosen=()=>fleets.find(g=>g.panel.classList.contains('chosen'));
+  const shown=g=>g.rows.filter(r=>!r.li.hidden);
+  const filterButton=()=>choices.find(c=>c.key===filter).button;
+  function count(){
+    const seen=single.matches?[chosen()]:fleets;
+    for(const {key,count} of choices)write(count,String(seen.reduce((n,g)=>n+(g?.totals[key]??0),0)));
+  }
+  // Rows keep their place and number. Only their visibility changes, and not
+  // between press and release, when another ship could slide under the finger.
+  function sift(){
+    if(pressed)return;
+    for(const g of fleets){
+      const {rows,none}=g,at=rows.findIndex(r=>r.button===document.activeElement);
+      for(const {li,fits} of rows)if(li.hidden===fits[filter])li.hidden=!fits[filter];
+      const empty=!rows.some(r=>r.fits[filter]);
+      if(none.hidden===empty)none.hidden=!empty;
+      if(empty)write(none,nothing[filter]);
+      // A hidden row drops its focus. Go to the next ship, or the last one.
+      if(at>=0&&rows[at].li.hidden)
+        (rows.slice(at).find(r=>!r.li.hidden)??shown(g).at(-1)??{button:filterButton()}).button.focus();
+    }
+  }
+  function setFilter(key){
+    filter=key;clearTimeout(release);pressed=false;
+    for(const c of choices)c.button.setAttribute('aria-pressed',String(c.key===key));
+    sift();
+    for(const {list} of fleets)list.scrollTop=0;
+  }
+  for(const {button,key} of choices)button.onclick=()=>setFilter(key);
+  panels.addEventListener('pointerdown',()=>{clearTimeout(release);pressed=true;});
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{
+    if(!pressed)return;
+    clearTimeout(release);
+    // The click comes after pointerup, on a touch screen up to 300 ms later.
+    release=setTimeout(()=>{pressed=false;sift();},400);
+  });
   function fleet(f){
     const tab=document.createElement('button'),panel=document.createElement('section');
     tab.style.setProperty('--f',f.light);
@@ -222,9 +277,9 @@ export function roster(dialog,follow,format,moves){
     tab.setAttribute('aria-controls',panel.id);
     tab.innerHTML=insignia(f);
     tab.onclick=()=>choose(f.side);
-    panel.innerHTML='<h3>'+insignia(f)+'</h3><div class="summary"><span></span><span></span></div><ol></ol>';
+    panel.innerHTML='<h3>'+insignia(f)+'</h3><div class="summary"><span></span><span></span></div><p class="none" hidden></p><ol></ol>';
     switcher.append(tab);panels.append(panel);
-    const list=panel.querySelector('ol'),[ships,squads]=panel.querySelectorAll('.summary span');
+    const list=panel.querySelector('ol'),none=panel.querySelector('.none'),[ships,squads]=panel.querySelectorAll('.summary span');
     const rows=fleetShips(f).map(u=>{
       const li=document.createElement('li'),button=document.createElement('button');
       const name=shipLabel(u);
@@ -233,28 +288,34 @@ export function roster(dialog,follow,format,moves){
       const detail=button.lastElementChild,status=button.querySelector('.status');
       button.onclick=()=>follow(u);
       li.append(button);list.append(li);
-      return {u,button,name,detail,status,systems:Object.values(u.systems??{})};
+      return {u,li,button,name,detail,status,fits:{}};
     });
-    return {f,tab,panel,ships,squads,rows};
+    return {f,tab,panel,list,none,ships,squads,rows,totals:{}};
   }
   // Update in place. A loss can happen while a row has keyboard focus or a
   // finger is scrolling the list, even within the same displayed tenth.
   function update(t,current){
     write(clock,format(t));
     stats.update(t);
-    for(const {f,ships,squads,rows} of fleets){
-      let active=0,fighters=0,bombers=0;
+    for(const {f,ships,squads,rows,totals} of fleets){
+      let fighters=0,bombers=0;
+      for(const {key} of choices)totals[key]=0;
       for(const row of f.squadrons){
         if(!row.members.some(u=>u.die>t))continue;
         if(row.mission==='strike')bombers++;
         else fighters++;
       }
-      for(const {u,button,name,detail,status,systems} of rows){
+      for(const {u,button,name,detail,status,fits} of rows){
         const lost=u.die<=t;
-        if(!lost)active++;
+        for(const {key} of choices){
+          fits[key]=filters[key](u,t);
+          if(fits[key])totals[key]++;
+        }
         const state=lost?'Lost '+format(u.die):'Active';
-        const offline=lost?[]:systems.filter(z=>z.down<=t).map(z=>zones[z.key]);
-        const note=offline.length?offline.join(', ')+' offline':t<u.arrive?'Go to arrival':t>=u.depart?'Replay departure':'';
+        const hurt=wounds(u,t),offline=hurt.filter(z=>!z.hp).map(z=>zones[z.key]);
+        const note=[offline.length&&offline.join(', ')+' offline',
+          ...hurt.filter(z=>z.hp).map(z=>zones[z.key]+' '+z.hp+'%'),
+          t<u.arrive?'Go to arrival':t>=u.depart&&'Replay departure'].filter(Boolean).join(' · ');
         if(status.textContent!==state||detail.textContent!==note){
           write(status,state);write(detail,note);
           button.classList.toggle('lost',lost);
@@ -265,21 +326,26 @@ export function roster(dialog,follow,format,moves){
           else button.removeAttribute('aria-current');
         }
       }
-      write(ships,active+' / '+rows.length+' ships');
+      write(ships,totals.active+' / '+rows.length+' ships');
       write(squads,fighters+' fighter · '+bombers+' bomber squadrons');
     }
+    count();sift();
   }
   function open(w,t,current,marks){
     clear();view(tabs[0]);stats.open(w,t,marks);
     fleets=w.fleets.map(fleet);
     choose(current?.f.side??0);
     update(t,current);
-    const row=dialog.querySelector('[aria-current]')??fleets[0].rows[0].button;
-    row.autofocus=true;
+    // The chosen filter stays for the battle, so any list can be empty.
+    const row=(shown(chosen()).find(r=>r.u===current)??shown(chosen())[0])?.button;
+    const target=row??filterButton();
+    target.autofocus=true;
     dialog.showModal();
-    row.scrollIntoView({block:'center'});
+    target.autofocus=false;
+    row?.scrollIntoView({block:'center'});
   }
   function clear(){
+    clearTimeout(release);pressed=false;
     stats.clear();fleets=[];panels.replaceChildren();switcher.replaceChildren();
   }
   dialog.addEventListener('close',()=>{if(!dialog.open)clear();});
@@ -287,13 +353,18 @@ export function roster(dialog,follow,format,moves){
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     const i=fleets.findIndex(g=>g.panel.contains(e.target)||g.tab===e.target);
     if(i<0)return;
-    const {rows,tab}=fleets[i],index=rows.findIndex(r=>r.button===e.target);
+    const {tab}=fleets[i],rows=shown(fleets[i]),index=rows.findIndex(r=>r.button===e.target);
     const other=fleets[1-i];
     let row;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
       choose(1-i);
       if(e.target===tab)other.tab.focus();
-      else row=other.rows[Math.min(index,other.rows.length-1)];
+      else{
+        const across=shown(other);
+        row=across[Math.min(index,across.length-1)];
+        // Its list may be empty. On a narrow screen this one is hidden now.
+        if(!row&&single.matches)other.tab.focus();
+      }
     }else if(e.key==='ArrowDown')row=rows[index+1];
     else if(e.key==='ArrowUp')row=rows[index-1];
     else if(e.key==='Home')row=rows[0];
@@ -302,5 +373,5 @@ export function roster(dialog,follow,format,moves){
     e.preventDefault();
     row?.button.focus();
   });
-  return {open,update};
+  return {open,update,reset:()=>setFilter('all')};
 }

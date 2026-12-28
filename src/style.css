@@ -160,6 +160,12 @@ dialog input{width:53%}
 .dialogHead button{margin:-6px -9px -6px auto}
 #roster .hint{margin:12px 0 14px;font-size:.90625rem}
 #shipList,#stats{display:flex;flex-direction:column;flex:1;min-height:0}
+.sift{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:10px 0 12px}
+#roster .sift .hint{margin:0}
+.sift .metric{flex:none}
+.sift .metric button{gap:5px;padding-inline:10px}
+.sift b{min-width:2ch;font-weight:600;text-align:left}
+.fleets .none{margin:0;padding:14px 0;color:#becde0;font-size:.875rem}
 .fleets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;min-height:0}
 .fleets section{display:flex;flex-direction:column;min-height:0;min-width:0}
 .fleetSwitch{display:none}
@@ -184,6 +190,8 @@ dialog input{width:53%}
 @media(max-width:759px){
   #roster{max-width:min(94vw,440px);height:90dvh;padding:16px 16px 12px}
   #roster .hint{font-size:.84375rem;margin:10px 0 11px}
+  .sift{flex-direction:column;align-items:stretch;gap:9px;margin:10px 0 9px}
+  .sift .metric button{flex:auto;height:34px;padding-inline:4px}
   .fleets{grid-template-columns:minmax(0,1fr)}
   #roster h3,.fleets section:not(.chosen){display:none}
   .fleetSwitch{display:flex;padding:3px;border-radius:50px;border:1px solid var(--edge);background:#04091675}
@@ -194,6 +202,7 @@ dialog input{width:53%}
 @media(max-height:520px){
   #roster{height:96dvh;padding-block:10px 6px}
   #roster .hint{margin:5px 0 7px}
+  .sift{margin:5px 0 7px}
   .summary{padding-block:5px}
 }
 .tabs,.metric{display:flex;gap:2px;padding:3px;border-radius:50px;border:1px solid var(--edge);background:#04091675}

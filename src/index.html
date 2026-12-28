@@ -172,7 +172,12 @@
     <button id="closeShips" aria-label="Close" data-icon="close"></button>
   </div>
   <div id="shipList" role="tabpanel" aria-labelledby="shipsTab">
-    <p class="hint">Follow a ship or jump to its last 3 seconds.</p>
+    <div class="sift">
+      <p class="hint">Follow a ship or jump to its last 3 seconds.</p>
+      <div class="metric" role="group" aria-label="Filter ships">
+        <button data-filter="all" aria-pressed="true">All <b></b></button><button data-filter="active" aria-pressed="false">Active <b></b></button><button data-filter="damaged" aria-pressed="false">Damaged <b></b></button><button data-filter="lost" aria-pressed="false">Lost <b></b></button>
+      </div>
+    </div>
     <div class="fleetSwitch" role="group" aria-label="Choose fleet"></div>
     <div class="fleets"></div>
   </div>

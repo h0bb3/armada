@@ -791,6 +791,120 @@ def check_ships(browser,url,errors):
         assert p.locator('#shipList li').count()==p.evaluate('armada.world.ships.length')
         p.close()
 
+def check_ships_filter(browser,url,errors):
+    """Filter both fleets by status, live, without moving the dialog or losing focus."""
+    keys=['all','active','damaged','lost']
+    for width,height,locale in [(1440,900,'en-GB'),(390,844,'sv-SE'),(844,390,'sv-SE'),(320,568,'en-GB'),(740,360,'en-GB')]:
+        touch,single=width<1000,width<760
+        p=browser.new_page(viewport=dict(width=width,height=height),locale=locale,is_mobile=touch,has_touch=touch)
+        inspect(p,url+'?bench&seed=arcturus&t=0',errors)
+        press=lambda b:b.tap() if touch else b.click()
+        dialog,ships=p.locator('#roster'),p.locator('#ships')
+        button=lambda key:dialog.locator(f'[data-filter={key}]')
+        def seek(t):
+            p.evaluate("""t=>{const s=document.querySelector('#seek');s.value=t;s.dispatchEvent(new Event('input'))}""",t)
+            p.wait_for_function('t=>Math.abs(armada.stats.t-t)<.06',arg=t)
+        # The visitor's own measure, from the battle rather than the list.
+        expected="""()=>{
+          const {t}=armada.stats,hp=z=>z.hits.reduce((n,h)=>n-(h.end<=t?h.damage:0),100);
+          const is={all:u=>true,active:u=>u.die>t,lost:u=>u.die<=t,
+            damaged:u=>u.die>t&&Object.values(u.systems||{}).some(z=>hp(z)<100)};
+          return armada.world.fleets.map(f=>{
+            const seen=[0,0,0,0,0],rows=[...f.ships].sort((a,b)=>b.rank-a.rank).map(u=>
+              [['','Destroyer','Cruiser','Battleship','Flagship'][u.rank]+(u.rank<4?' '+String(++seen[u.rank]).padStart(2,'0'):''),u]);
+            return Object.fromEntries(Object.entries(is).map(([k,ok])=>[k,rows.filter(([,u])=>ok(u)).map(([name])=>name)]));
+          });
+        }"""
+        def names(side):
+            return p.locator(f'#fleet{side} li:not([hidden]) button>span:first-of-type').all_text_contents()
+        def assert_filter(key,box):
+            want=p.evaluate(expected)
+            for side in (0,1):
+                assert names(side)==want[side][key],(width,key,names(side),want[side][key])
+                none=p.locator(f'#fleet{side} .none')
+                assert none.evaluate('n=>!n.hidden')==(not want[side][key])
+                if not want[side][key]:
+                    assert none.text_content()=={'active':'No active ships','damaged':'No damaged ships','lost':'No lost ships yet'}[key]
+            view=[want[p.evaluate("+document.querySelector('.fleets .chosen').id.at(-1)")]] if single else want
+            for k in keys:
+                assert button(k).text_content().split()==[k.capitalize(),str(sum(len(f[k]) for f in view))],(width,k)
+                assert button(k).get_attribute('aria-pressed')==str(k==key).lower()
+            assert dialog.bounding_box()==box and p.locator('.sift').bounding_box()==bar
+        press(ships)
+        box,bar=dialog.bounding_box(),p.locator('.sift').bounding_box()
+        # Nothing is cut off and the list keeps its room.
+        assert dialog.evaluate("d=>[d,...d.querySelectorAll('.sift,.sift .metric,.sift button')].every(e=>e.scrollWidth<=e.clientWidth+1)")
+        edges=dialog.locator('.sift button').evaluate_all('bs=>bs.map(b=>{const r=b.getBoundingClientRect();return [r.left,r.right,r.top]})')
+        assert all(a[1]<=b[0] and a[2]==b[2] for a,b in zip(edges,edges[1:])) and edges[-1][1]<=box['x']+box['width']
+        assert p.locator('#fleet0 ol').bounding_box()['height']>=100,(width,p.locator('#fleet0 ol').bounding_box())
+        for key in keys:
+            press(button(key));assert_filter(key,box)
+        # The filter stays when the list is reopened, and an empty list still takes focus.
+        p.screenshot(path=f'review/filter-empty-{width}.png')
+        p.keyboard.press('Escape')
+        press(ships)
+        assert button('lost').evaluate('b=>document.activeElement===b')
+        assert_filter('lost',box)
+        p.keyboard.press('Escape')
+        for t in (36.3,62,106.2,p.evaluate('armada.world.end')-3):
+            seek(t)
+            press(ships)
+            for key in keys:
+                press(button(key));assert_filter(key,box)
+                if single:
+                    press(dialog.locator('.fleetSwitch button').nth(1));assert_filter(key,box)
+                    press(dialog.locator('.fleetSwitch button').nth(0))
+                if t==106.2:p.screenshot(path=f'review/filter-{key}-{width}.png')
+            p.keyboard.press('Escape')
+        # A focused ship leaves the list as it is lost. Focus goes to the next one.
+        lost=p.evaluate("""()=>{const f=armada.world.fleets[1],u=f.ships[4];return [u.die,[...f.ships].sort((a,b)=>b.rank-a.rank).indexOf(u)]}""")
+        seek(lost[0]-1.5)
+        press(ships);press(button('active'))
+        if single:press(dialog.locator('.fleetSwitch button').nth(1))
+        row=p.locator('#fleet1 li button').nth(lost[1])
+        row.focus()
+        after=p.evaluate("i=>[...document.querySelectorAll('#fleet1 li')].slice(i+1).find(l=>!l.hidden).textContent",lost[1])
+        p.evaluate("document.querySelector('#pause').click()")
+        p.wait_for_function('t=>armada.stats.t>t+.2',arg=lost[0])
+        assert row.is_hidden() and p.evaluate("document.activeElement.closest('#fleet1 li')?.textContent")==after
+        p.evaluate("document.querySelector('#pause').click()")
+        # Arrows walk the visible rows only.
+        press(button('lost'))
+        shown=p.locator('#fleet1 li:not([hidden]) button')
+        shown.first.focus()
+        for i in range(1,shown.count()):
+            p.keyboard.press('ArrowDown')
+            assert shown.nth(i).evaluate('b=>document.activeElement===b')
+        p.keyboard.press('ArrowLeft')
+        assert p.evaluate("document.activeElement!==document.body && !!document.activeElement.closest('#roster')")
+        # Under a finger the list keeps still: the ship pressed is the one followed.
+        p.keyboard.press('Escape')
+        seek(lost[0]-1)
+        press(ships);press(button('active'))
+        if single:press(dialog.locator('.fleetSwitch button').nth(1))
+        row.scroll_into_view_if_needed()
+        row.dispatch_event('pointerdown')
+        p.evaluate("document.querySelector('#pause').click()")
+        p.wait_for_function('t=>armada.stats.t>t+.2',arg=lost[0])
+        assert row.is_visible() and 'Lost' in row.text_content()
+        row.dispatch_event('pointerup')
+        p.wait_for_timeout(700)
+        assert row.is_hidden()
+        p.evaluate("document.querySelector('#pause').click()")
+        # Follow from a filtered list. Next still steps through the whole fleet.
+        press(button('lost'))
+        press(row)
+        p.wait_for_function('armada.ui.pilot.ship===armada.world.fleets[1].ships[4]')
+        assert dialog.is_hidden()
+        p.locator('#followNext').evaluate('b=>b.click()')
+        p.wait_for_function("""i=>armada.ui.pilot.ship===[...armada.world.fleets[1].ships].sort((a,b)=>b.rank-a.rank)[i+1]""",arg=lost[1])
+        # A new battle starts from All.
+        p.evaluate("armada.next('kepler')")
+        press(ships)
+        assert button('all').get_attribute('aria-pressed')=='true'
+        assert p.locator('#shipList li:not([hidden])').count()==p.evaluate('armada.world.ships.length')
+        p.close()
+
 def check_stats(browser,url,errors):
     """The curve agrees with the battle, and a chosen moment is the one shown."""
     for seed,width,height,locale in [('arcturus',1440,900,'en-GB'),('5-0001',390,844,'sv-SE'),('arcturus',844,390,'sv-SE'),('5-0001',360,640,'en-GB')]:
@@ -2480,7 +2594,7 @@ def main():
     parser.add_argument('--only',help='comma-separated parts, e.g. main,stats,ships')
     args=parser.parse_args()
     parts=[check_director,check_look,check_links,check_moment,check_save_png,check_return,check_battles,check_history,
-        check_fleet_counts,check_ships,check_follow_card,check_ship_history,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
+        check_fleet_counts,check_ships,check_ships_filter,check_follow_card,check_ship_history,check_radar,check_log,check_loop,check_stats,check_stats_fit,check_honours,check_next_hit,check_hit_list,check_hit_note,check_hit_links,check_markers,check_scrubbing]
     names=[f.__name__.removeprefix('check_') for f in parts]
     chosen=args.only.split(',') if args.only else ['main',*names]
     assert set(chosen)<={'main',*names}, 'Parts: main,'+','.join(names)

@@ -796,6 +796,7 @@ export function controls({eye,scene,canvas,touch,renderer,audio,next,back:goBack
     // What it says about a paused battle is about the one that is gone.
     if(!$('pausedInfo').hidden)guide.close();
     if(ships.open)ships.close();
+    list.reset();
     picker.visit(world.seed);
     w=world;records=null;
     const validLoop=initialLoop?clampLoop(initialLoop,w.end):null;
