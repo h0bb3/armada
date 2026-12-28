@@ -42,7 +42,7 @@ export const bosses=[
   {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['driver','prism']},
   {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','fighters']},
   {key:'executioner',line:'It is patient. It waits until you bleed.',acts:[does('axe')],weak:['cloak','driver']},
-  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],weak:['medic','repair']}
+  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],weak:['medic','loader']}
 ];
 export const bossAt=pic=>bosses[pic];
 // When a deed is on, for a boss with so much of its fleet left.

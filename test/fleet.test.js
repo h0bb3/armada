@@ -867,7 +867,7 @@ test('a boss does what it says, no more often and no later than it says',()=>{
   const mine={family:0,hull:1.15,flag:S('flagship',0,'shield','rail'),front:[S('battleship',0,'armour','driver'),S('cruiser',1,'armour','rail')],back:[S('cruiser',0,'prism','arc'),S('medic',1,'repair')],wings:[S('fighters',0,'seekers')]};
   const each=(n,pic,level,see)=>{for(let i=0;i<150;i++){const r=fight(mine,enemyFleet(n,level,{kind:'boss',pic,of:0}),{log:true,rng:dice(i)});see(r,i);}};
   let late=0;
-  each(13,3,1.13,(r,i)=>{for(const e of r.events)assert.ok(r.units.includes(e.to)&&r.units.includes(e.u),`battle ${i}: somebody aims at a wing that is not there`);late+=r.units.some(u=>u.from>r.t-1);if(i%30===3)stage(r);});
+  each(13,3,1.13,(r,i)=>{for(const e of r.events)assert.ok(r.units.includes(e.to)&&r.units.includes(e.u),`battle ${i}: somebody aims at a wing that is not there`);const young=r.units.filter(u=>u.from>0),told=r.deeds.filter(d=>d.key==='brood').length;assert.equal(young.length,2*told,`battle ${i}: what is told is launched`);late+=r.units.some(u=>u.from>r.t-1);if(i%30===3)stage(r);});
   assert.ok(late,'a wing came at the very end');
   let killed=0;
   each(20,4,1.32,(r,i)=>{const at=r.deeds.filter(d=>d.key==='axe').map(d=>d.t);killed+=at.length;at.forEach((t,k)=>assert.ok(!k||t-at[k-1]>6-.11,`battle ${i}: ${at}`));});

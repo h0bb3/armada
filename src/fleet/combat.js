@@ -14,7 +14,7 @@ export const cap=62;
 export const flight={cannon:d=>.45+d/900,plasma:d=>.5+d/830,ion:d=>.45+d/900,rail:()=>.3,lance:()=>.82,missile:d=>1.5+d/370,
   flak:d=>.35+d/1070,bolt:()=>.45,driver:d=>.1+d/2300,prism:()=>1.15,swarm:d=>4.8+d/220,arc:()=>.05};
 export const own=family=>['cannon','plasma','ion'][family];
-const back=9,even=.06;
+const back=9,even=.06,longest=140; // seconds
 // Guns and beams, which a mirror hull throws back (bosses.js).
 const thrown=['cannon','plasma','ion','rail','lance','driver','prism'];
 // A weapon worth waiting for. The others fire all the time.
@@ -60,7 +60,7 @@ export function muster(fleet,side){
   fleet.wings.forEach((s,i)=>s&&add(s,'wing',i,i));
   // The wings a brood boss has yet to launch (bosses.js).
   const young=fleet.acts?.find(d=>d.key==='brood');
-  if(young)for(let i=0;young.from+i*young.every<60;i++)brood(fleet.flag.level,i).forEach((s,k)=>{const n=fleet.wings.length+2*i+k;add({...s,from:young.from+i*young.every},'wing',n,n);});
+  if(young)for(let i=0;young.from+i*young.every<longest;i++)brood(fleet.flag.level,i).forEach((s,k)=>{const n=fleet.wings.length+2*i+k;add({...s,from:young.from+i*young.every},'wing',n,n);});
   if(!fleet.alone)link(units);
   if(fleet.combos&&!fleet.alone)unite(units,fleet);
   for(const u of units)u.shieldMax=u.shield;
@@ -414,7 +414,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   const doing=key=>deeds.some(d=>d.key===key&&active(d,left()));
   const on=new Map(deeds.map(d=>[d,false]));
   const step=.1;let mend=0;
-  while(!over&&t<140){
+  while(!over&&t<longest){
     while(queue.length&&queue[0].at<=t+step){
       const hit=queue.shift();const old=t;t=hit.at;land(hit);t=old;
       if(over)break;
@@ -464,8 +464,7 @@ export function fight(a,b,{log=false,rng=Math.random}={}){
   }
   const winner=over?.winner??(sides[0][0].hp/sides[0][0].max>=sides[1][0].hp/sides[1][0].max?0:1);
   // A wing that was never launched was never there.
-  // One that came at the very end stays when somebody aimed at it.
-  const end=over?.t??t,known=new Set(events.flatMap(e=>[e.u,e.to])),there=u=>u.from<end-1||known.has(u);
+  const end=over?.t??t,there=u=>u.from<=end;
   if(b.acts){sides[1]=sides[1].filter(there);units.splice(0,units.length,...units.filter(there));}
   return {winner,t:over?.t??t,units,sides,events:events.sort((a,b)=>a.t-b.t),marks:marks.sort((a,b)=>a.t-b.t),fleets:[a,b],score,team,welds,luck,...(deeds.length?{deeds:told}:{})};
 }
