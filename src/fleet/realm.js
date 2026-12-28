@@ -15,17 +15,18 @@ import {faces,hard} from './admirals.js';
 //   s the battle that waits first        . nothing, so the way goes around
 // Every second row is moved half a system to the right. Nothing crosses, and
 // what touches is next to each other. There is one kind of map for each act.
-// The boss is a ship on the map like yours. It gathers its fleet for some turns,
-// and then it moves toward your fleet every turn, faster the longer it hunts, and
-// burns what you hold on its way. Where you go decides where it goes, and how soon you meet.
-//   rest   how many turns it stays where it is. There is never time for all of
-//          the map: what to take, and where to lead it, is the choice.
-//   turns  how long an act usually takes. Whoever strikes sooner is paid for it.
+// The boss is a ship on the map like yours, and it moves as you do: anywhere among
+// the systems that are not yours, and into any of yours that touches one of them.
+//   rest   how many turns it gathers its fleet at home.
+//   back   how many turns it then takes its systems back, one a turn. It stays
+//          clear of your fleet. After that it comes for you.
+// It can not reach a system when everything around it is yours. There you are safe,
+// but every turn it takes the one that is closest to you, so that never lasts.
 export const layouts=[
-  {raids:0,rest:4,turns:6,rows:['.B.','fe','?fd','sfy','wH.']},
-  {raids:1,rest:4,turns:7,rows:['.eB.','fwf','tf.d','ef.','?fyf','fH.']},
-  {raids:1,rest:4,turns:7,rows:['.eB.','fef','tfd.','.ff','?fy','fHw.']},
-  {raids:0,rest:1,turns:3,rows:['.B.','dey','tH.']}
+  {raids:0,rest:4,back:3,rows:['.B.','fe','?fd','sfy','wH.']},
+  {raids:1,rest:4,back:3,rows:['.eB.','fwf','tf.d','ef.','?fyf','fH.']},
+  {raids:1,rest:4,back:3,rows:['.eB.','fef','tfd.','.ff','?fy','fHw.']},
+  {raids:0,rest:2,back:1,rows:['.B.','dey','tH.']}
 ];
 export const kinds={H:'home',B:'boss',f:'fight',s:'fight',e:'elite',y:'yard',d:'dock',t:'trade',w:'wreck','?':'event'};
 export const isStop=c=>['yard','dock','trade','wreck','event'].includes(c.kind);
@@ -52,33 +53,40 @@ export function placed(m,begun=false){
   hunter(m,begun);
   let p=0;for(const c of m.cells.filter(c=>c.guard&&c.kind!=='boss').sort((a,b)=>a.n-b.n||a.guard.of-b.guard.of)){c.guard.place??=p;if(++p===6)p++;}
 }
-// The boss on a map from before it could move, or from a save that is broken: it
-// is as many turns away as it was.
+// The boss on a map from before it could move, or before it moved as you do, or from
+// a save that is broken: there are as many turns left before it can reach you.
 function hunter(m,begun){
-  const lair=m.cells.findIndex(c=>c.kind==='boss'),is=n=>Number.isInteger(n)&&n>=0;if(lair<0)return;
-  const h=m.chief&&typeof m.chief==='object'?m.chief:m.chief={};
-  if(!h.guard||typeof h.guard!=='object'||h.guard.kind!=='boss')h.guard=m.cells[lair].guard?.kind==='boss'?m.cells[lair].guard:{n:m.i*legs+legs-1,kind:'boss',of:0,pic:m.pic};
+  const lair=m.cells.findIndex(c=>c.kind==='boss'),is=n=>Number.isInteger(n)&&n>=0&&n<100;if(lair<0)return;
+  const h=m.chief&&typeof m.chief==='object'?m.chief:m.chief={},{rest,back}=layouts[m.i];
+  const n=m.i*legs+legs-1,sound=f=>f?.kind==='boss'&&f.n===n&&(f.level===undefined||f.level>=lowest&&f.level<100)&&(f.pic===undefined||f.pic===m.pic);
+  if(!sound(h.guard))h.guard=sound(m.cells[lair].guard)?m.cells[lair].guard:{n,kind:'boss',of:0,pic:m.pic};
   delete m.cells[lair].guard;
   if(!is(h.at)||!m.cells[h.at])h.at=lair;
-  if(!is(h.hunted))h.hunted=0;
-  if(!is(h.rest)){
-    // With fewer turns left than systems between you it has already set out.
-    const way=m.cells[m.at]?route(m,m.at,h.at):[],n=is(m.left)?Math.max(1,m.left):layouts[m.i].rest+way.length;h.rest=Math.max(0,n-way.length);
+  if(!is(m.turn))m.turn=is(m.left)?Math.max(0,rest+back-1-m.left):0;
+  if(!is(h.rest)||!is(h.hunted)||!h.free){
+    // It used to fly faster the longer it was out.
+    let far=m.cells[m.at]?steps(m,[m.at])[h.at]:1,n=0;while(far>0&&n<20)far-=1+Math.floor(((is(h.hunted)?h.hunted:0)+n++)/4);
+    n=is(m.left)?m.left:is(h.rest)?h.rest+n:rest+back+1;const wait=Math.max(1,n-1);
+    h.rest=Math.max(0,wait-back);h.hunted=Math.max(0,back-wait);h.free=true;
     // A battle that has begun is still against the same enemy in the same place.
     // A target that was only chosen is chosen again, but nobody chose the first.
-    if(m.aim&&!begun&&!m.aim.last&&!m.aim.raid&&(m.i||m.cells.some(c=>c.own&&c.kind!=='home'||c.gone)))m.aim=null;
-    let k=m.aim?.last||m.aim?.to===lair?-1:way.length-n-1;while(k>=0&&way[k]===m.aim?.to)k--;
-    if(k>=0){h.at=way[k];const c=m.cells[h.at];if(c.own&&c.kind!=='home')Object.assign(c,{own:false,gone:true,ash:true});}
+    if(is(m.left)&&m.aim&&!begun&&!m.aim.last&&!m.aim.raid&&(m.i||m.cells.some(c=>c.own&&c.kind!=='home'||c.gone)))m.aim=null;
   }
-  if(!is(m.turn))m.turn=is(m.left)?Math.max(0,layouts[m.i].turns-m.left):0;
   delete m.left;
-  if(m.aim?.last){h.at=m.aim.to=m.at;h.rest=0;}
+  if(m.aim?.last){h.at=m.aim.to=m.at;h.rest=0;h.hunted=Math.max(h.hunted,back);}
+  // It could fly over your home once. It is never in a system of yours but to fight,
+  // so whoever only chose it there chooses again, and a battle is still fought there.
+  else if(m.cells[h.at].own&&!(begun&&m.aim?.to===h.at)){if(m.aim&&!m.aim.raid&&m.aim.to===h.at)m.aim=null;h.at=lair;}
 }
 export function makeMap(i,pic=picAt(null,i)){
   const plan=layouts[i],flip=i>0&&Math.random()<.5;
   const call=shuffled(names),cells=[];
-  plan.rows.forEach((row,r)=>[...(flip?[...row].reverse().join(''):row)].forEach((k,c)=>{if(k!=='.')cells.push({r,c,kind:kinds[k],first:k==='s'});}));
-  const m={i,pic,turn:0,cells,calm:2,raids:[],aim:null,news:[]},home=cells.findIndex(c=>c.kind==='home'),boss=cells.findIndex(c=>c.kind==='boss'),far=steps(m,[home]);
+  // Mirrored for real: every second row lies half a system to the right, so to turn
+  // the words around would change what touches what.
+  const wide=Math.max(...plan.rows.map((row,r)=>row.length-1+r%2));
+  plan.rows.forEach((row,r)=>[...row].forEach((k,x)=>{if(k!=='.')cells.push({r,c:flip?wide-r%2-x:x,kind:kinds[k],first:k==='s'});}));
+  cells.sort((a,b)=>a.r-b.r||a.c-b.c);
+  const m={i,pic,turn:0,cells,calm:1,raids:[],aim:null,news:[]},home=cells.findIndex(c=>c.kind==='home'),boss=cells.findIndex(c=>c.kind==='boss'),far=steps(m,[home]);
   const fights=shuffled([1,2,3]),elites=shuffled([0,1]),next=l=>{l.push(l.shift());return l.at(-1);};
   cells.forEach((c,k)=>{
     c.name=c.kind==='home'?'Home':call[k];c.own=c.kind==='home';
@@ -89,7 +97,7 @@ export function makeMap(i,pic=picAt(null,i)){
     if(c.kind==='elite')c.guard={n:c.n,kind:'elite',of:next(elites),pic};
     delete c.first;
   });
-  m.chief={at:boss,rest:plan.rest,hunted:0,guard:{n:cells[boss].n,kind:'boss',of:0,pic}};
+  m.chief={at:boss,rest:plan.rest,hunted:0,free:true,guard:{n:cells[boss].n,kind:'boss',of:0,pic}};
   placed(m);
   m.at=home;
   return m;
@@ -154,55 +162,71 @@ export function guardOf(g,i){
   return f?.kind==='boss'?{...f,level:level(f.level,whole*might(g.map)*(faces(g,'crown')?hard.boss:1))}:f;
 }
 // ---- the boss on its way --------------------------------------------------
-// The systems it goes through to one of them, without the one it is in. Of two
-// ways that are as short it takes the one that is not yours.
-export function route(m,to=m.at,from=boss(m)){
-  const d=steps(m,[to]),out=[];let at=from;
-  while(d[at]>0){at=near(m,at).filter(k=>d[k]===d[at]-1).sort((a,b)=>!!m.cells[a].own-!!m.cells[b].own||a-b)[0];out.push(at);}
-  return out;
+// It gathers its fleet, takes back what was its, and then hunts yours.
+export const stage=m=>m.chief.rest?'gather':m.chief.hunted<layouts[m.i].back?'retake':'hunt';
+// How many turns it leaves your fleet alone, wherever that is.
+export const peace=m=>m.chief.rest+Math.max(0,layouts[m.i].back-m.chief.hunted);
+// What lies around a system and is not yours, or falls before the next hand.
+const held=(m,i)=>m.cells[i].own&&!m.cells[i].falls;
+export const gaps=(m,i)=>near(m,i).filter(k=>!held(m,k));
+// Safe: the boss can not get at a fleet there, whenever it hunts. Something of yours
+// has to be in the way: Home is never taken, so it alone does not stop anybody.
+export const safe=(m,i)=>held(m,i)&&!stride(m,new Set(mine(m).filter(k=>held(m,k))),i,{at:boss(m),rest:0,hunted:layouts[m.i].back}).met;
+// One turn of it, with these systems yours and your fleet in one of them. took: what
+// it takes back. met: it is upon your fleet.
+function stride(m,own,to,{at,rest,hunted}){
+  if(rest)return {at,rest:rest-1,hunted,took:null,met:false};
+  const hunt=hunted>=layouts[m.i].back,open=i=>near(m,i).some(k=>!own.has(k)),by=steps(m,[at]),to_=hunt?steps(m,[to]):by;
+  // Taking back it begins with what is closest to it, hunting with what is closest to you.
+  const took=hunt&&open(to)?null:[...own].filter(i=>i!==to&&m.cells[i].kind!=='home'&&open(i)).sort((a,b)=>to_[a]-to_[b]||by[a]-by[b]||weight(m.cells[b])-weight(m.cells[a])||a-b)[0]??null;
+  // With nothing left to take on the way there is nothing left to hide behind.
+  const met=hunt&&took===null;
+  return {at:met?to:took??at,rest:0,hunted:hunted+1,took,met};
 }
-// How many systems it moves in a turn, after so many turns of hunting. Your fleet
-// flies between your systems for nothing, so at one pace it could be led back and
-// forth for ever. Sooner or later it crosses the whole map in a turn.
-export const pace=(m,more=0)=>1+Math.floor(((m.chief.hunted??0)+more)/4);
-const needs=(m,far,more=0)=>{let n=0;while(far>0)far-=pace(m,more+n++);return n;};
-// Its next move when your fleet ends the turn in a system: where it is then, what
-// it burns, and how many turns away it is. None: it has reached you.
+// What it does when your fleet ends the turn in a system, which is yours by then,
+// and how many turns after that one your fleet could stay there. None: it is met.
 export function march(m,to=m.at){
-  const {at,rest,hunted}=m.chief,way=route(m,to);
-  if(rest)return {at,rest:rest-1,hunted,burns:[],away:rest-1+needs(m,way.length)};
-  const now=way.slice(0,pace(m));
-  return {at:now.at(-1)??at,rest:0,hunted:hunted+1,burns:now.filter(i=>i!==to&&m.cells[i].own&&m.cells[i].kind!=='home'),away:needs(m,way.length-now.length,1)};
+  const own=new Set(mine(m)),raids=m.raids.filter(r=>r.to!==to&&r.from!==to&&!own.has(r.from));own.add(to);for(const r of raids)own.delete(r.to);
+  const first=stride(m,own,to,m.chief);let away=0;
+  for(let x=first;!x.met;x=stride(m,own,to,x)){own.delete(x.took);away++;}
+  return {...first,away};
 }
 // How many turns away it is, for a fleet that stays where it is. Seen from the
 // refit the turn is already used.
-export const toGo=m=>m.aim?.last?0:m.due?march(m).away:m.chief.rest+needs(m,route(m).length);
+export const toGo=m=>m.aim?.last||boss(m)===m.at?0:march(m).away+(m.due?0:1);
+// The way it takes to a system: through what is not yours, as you go through yours.
+export function route(m,to,from=boss(m)){
+  let d=steps(m,[to],i=>!m.cells[i].own);if(d[from]===Infinity)d=steps(m,[to]);
+  const out=[];for(let at=from;d[at]>0;out.push(at))at=near(m,at).filter(k=>d[k]===d[at]-1)[0];
+  return out;
+}
 // What it burns can not be taken back.
 function burn(m,i){const c=m.cells[i];Object.assign(c,{own:false,gone:true});delete c.guard;m.raids=m.raids.filter(r=>r.to!==i&&r.from!==i);(m.fell??=[]).push(i);}
 // The map as it is after its next move, for whoever plans ahead. Raiders strike
 // then: what nobody guards still stands there, but it counts for nothing any more.
 export function ahead(m){
   const falls=i=>m.due&&i!==m.at&&m.raids.some(r=>r.to===i&&!m.cells[r.from].own);
-  const n=m.due?march(m):{...m.chief,burns:[]};
-  return {...m,due:false,aim:null,turn:m.turn+(m.due?1:0),chief:{...m.chief,at:n.at,rest:n.rest,hunted:n.hunted},cells:m.cells.map((c,i)=>n.burns.includes(i)?{...c,own:false,gone:true,ash:true}:c.own&&falls(i)?{...c,falls:true}:c),
-    raids:m.raids.filter(r=>!m.cells[r.from].own&&m.cells[r.to].own&&!n.burns.includes(r.to))};
+  const n=m.due?march(m):{...m.chief,took:null};
+  return {...m,due:false,aim:null,turn:m.turn+(m.due?1:0),chief:{...m.chief,at:n.at,rest:n.rest,hunted:n.hunted},cells:m.cells.map((c,i)=>n.took===i?{...c,own:false}:c.own&&falls(i)?{...c,falls:true}:c),
+    raids:m.raids.filter(r=>!m.cells[r.from].own&&m.cells[r.to].own)};
 }
 // ---- raids ----------------------------------------------------------------
 // An arrow from a system of theirs to one of yours. It strikes after the next
-// order. Whoever stands there defends it, and an empty system is lost.
+// order. Whoever stands there defends it, and an empty system is lost. Once the boss
+// has set out it takes systems itself, and nobody else does.
 export const raidOn=(m,i)=>m.raids.find(r=>r.to===i);
 export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
 export const guarded=(g,i)=>g.map.at===i;
 const raider=(c,pic)=>{const f={pic,n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3),place:24+Math.floor(Math.random()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
   const m=g.map,bold=faces(g,'raids'),most=bold&&m.i<last?1:layouts[m.i].raids;
-  if(!most||m.raids.length||toGo(m)<2)return;
-  if(m.calm-->0||mine(m).length<4)return;
+  if(!most||m.raids.length||!m.chief.rest)return;
+  if(m.calm-->0||mine(m).length<3)return;
   const ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))));
   // Rather where nobody stands, or where the player would miss it.
   const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+Math.random()*2;
   for(const w of ways.sort((a,b)=>worth(b)-worth(a)))if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from],m.pic)});
-  m.calm=bold?1:2;
+  m.calm=bold?0:2;
 }
 // ---- orders ---------------------------------------------------------------
 export const undecided=g=>!!g.battle&&!realm(g).aim;
@@ -237,7 +261,7 @@ export function ground(g){
 export const escape=g=>!!g.battle&&!!g.map?.aim&&!R.holds(g,'hold')&&(!cornered(g.map)||ground(g)!==null);
 // Where the fleet would be after a retreat, and how far behind it the boss.
 export function refuge(g){
-  const h={...g,map:structuredClone(g.map)};left(h);return {to:h.map.at,away:h.map.due?march(h.map).away:toGo(h.map)};
+  const h={...g,map:structuredClone(g.map)};left(h);return {to:h.map.at,away:h.map.due?march(h.map).away:toGo(h.map),safe:safe(h.map,h.map.at)};
 }
 // Your fleet got away, before the battle or out of it. Nobody is weaker for it.
 // The boss that had come takes the system and burns it, and is right behind you.
@@ -246,13 +270,16 @@ export function left(g){
   m.aim=null;trail(m,to,'left');
   if(raid){const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);fall(g,r);out.push([false,`${c.name} is lost`]);return out;}
   if(came){
-    burn(m,lost);m.chief.at=lost;m.raids=[];m.due=false;if(m.at===lost)m.at=retreat(m,lost);
+    burn(m,lost);m.chief.at=lost;m.raids=[];m.due=false;if(m.at===lost||!safe(m,m.at)&&mine(m).some(i=>safe(m,i)))m.at=retreat(m,lost);
     const n=toGo(m);out.push([false,`${m.cells[lost].name} is burned`],[null,`${name} is ${n} ${n===1?'turn':'turns'} behind you`]);return out;
   }
+  astray(m);
   if(lost!==null){m.raids=m.raids.filter(r=>r.to!==lost);fall(g,{to:lost,foe:raider(c,m.pic)});}
   out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is lost`]);m.due=true;
   return out;
 }
+// In an old save the boss could be met over a system that is yours. It does not stay.
+function astray(m){if(m.cells[m.chief.at].own)m.chief.at=lair(m);}
 const called=(m,i)=>i===boss(m)?sector(m.i,m.pic).boss:m.cells[i].name;
 // What each turn of the act went to, for the page that says what felled you. r
 // is how ready the deck was after it (ready.js), once somebody has counted.
@@ -276,7 +303,7 @@ export function fought(g,won){
   m.due=true;
   if(!won){
     // Whoever beat you is damaged too. That way nobody is stuck.
-    if(chief)m.worn=(m.worn??0)+1;else if(c.guard?.level!==undefined)c.guard.level=level(c.guard.level,.88);
+    if(chief){m.worn=(m.worn??0)+1;astray(m);}else if(c.guard?.level!==undefined)c.guard.level=level(c.guard.level,.88);
     out.push([null,`${name} still stands`],[true,`${name} is weaker now`]);return out;
   }
   if(chief){
@@ -291,27 +318,23 @@ export function fought(g,won){
   if(raidFrom(m,to))out.push([true,`No raid on ${m.cells[raidFrom(m,to).to].name}`]);
   return out;
 }
-function retreat(m,from){const d=steps(m,[from]);return mine(m).filter(i=>i!==from).sort((a,b)=>d[a]-d[b])[0]??home(m);}
+// To the nearest of yours, and rather to one the boss can not reach.
+function retreat(m,from){const d=steps(m,[from]);return mine(m).filter(i=>i!==from).sort((a,b)=>safe(m,b)-safe(m,a)||d[a]-d[b])[0]??home(m);}
 function fall(g,r){const m=g.map,c=m.cells[r.to];c.own=false;const {raid,hull,...f}=r.foe;c.guard={...f,level:level(f.level,.9)};(m.fell??=[]).push(r.to);if(m.at===r.to)m.at=retreat(m,r.to);}
 // The enemy's turn, once the order is carried out. True when a raid meets
 // your fleet and has to be fought. Called again after it.
 export function enemyTurn(g){
   const m=realm(g);if(!m.due)return false;
   m.raids=m.raids.filter(r=>!m.cells[r.from].own&&m.cells[r.to].own);
-  // Your own battle first. Then the way of the boss is settled before anything
-  // falls, so that a raid never changes what was told of it, and what it burns
-  // is not there for raiders to take.
+  // Your own battle first. Then the boss is settled before anything falls, so that
+  // what was told of it is what happens.
   const here=m.raids.find(r=>guarded(g,r.to));if(here){m.aim={to:here.to,raid:true};return true;}
-  const n=march(m),was=pace(m);
-  for(const r of m.raids){
-    m.raids=m.raids.filter(x=>x!==r);if(n.burns.includes(r.to))continue;
-    fall(g,r);m.news.push(`${m.cells[r.to].name} was raided and lost`);
-  }
-  m.due=false;m.turn++;Object.assign(m.chief,{at:n.at,rest:n.rest,hunted:n.hunted});
-  for(const i of n.burns){m.cells[i].ash=true;burn(m,i);}
-  if(n.burns.length)m.news.push(`${called(m,n.at)} burned ${n.burns.map(i=>m.cells[i].name).join(' and ')}`);
-  if(!n.away){m.raids=[];m.aim={to:m.at,last:true};return true;}
-  if(pace(m)>was)m.news.push(`${called(m,n.at)} picks up speed`);
+  const n=march(m),was=stage(m),who=sector(m.i,m.pic).boss;
+  for(const r of m.raids){fall(g,r);m.news.push(`${m.cells[r.to].name} was raided and lost`);}
+  m.raids=[];m.due=false;m.turn++;Object.assign(m.chief,{at:n.at,rest:n.rest,hunted:n.hunted});
+  if(n.met){m.aim={to:m.at,last:true};return true;}
+  if(n.took!==null){fall(g,{to:n.took,foe:raider(m.cells[n.took],m.pic)});m.news.push(`${who} took ${m.cells[n.took].name} back${stage(m)!==was?' and hunts you now':''}`);}
+  else if(stage(m)!==was)m.news.push(stage(m)==='hunt'?`${who} hunts you now`:`${who} sets out`);
   plan(g);
   return false;
 }
@@ -319,5 +342,5 @@ export function enemyTurn(g){
 export const cornered=m=>!!m?.aim?.last;
 // Somebody attacks, and the battle can not be left for the map.
 export const pressed=m=>!!(m?.aim?.raid||m?.aim?.last);
-// Whoever goes to the boss before the act has taken its time is paid for it.
-export const early=m=>Math.max(0,layouts[m.i].turns-1-m.turn)*pay({kind:'fight',n:m.i*legs+legs-1})*2;
+// Whoever goes to the boss before it comes for them is paid for it.
+export const early=m=>Math.max(0,layouts[m.i].rest+layouts[m.i].back-1-m.turn)*pay({kind:'fight',n:m.i*legs+legs-1})*2;

@@ -15,7 +15,7 @@ export function dossier(g,act,left,here,off,going=''){
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="chief-title"><div class="top"><h2 id="chief-title">${s.boss}</h2><span>${s.act}</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0"><div class="face">${portrait(pic)}<p class="motto">${b.line}</p></div>${deedList(pic)}
     <p class="weakto"><span>Bring</span>${b.weak.map(k=>`<i>${sign(k)}<b>${nameOf(k)}</b></i>`).join('')}</p>
-    ${left===undefined?'':`<p class="clock">${here?`It has caught you. Beat it to go on${off?', or retreat':''}.`:left?`It is ${left} ${left===1?'turn':'turns'} away. ${going} It burns what it passes and gets faster the longer it hunts. Every system you take makes it weaker.`:'It reaches you next.'} At power 100 it is an even fight.</p>`}
+    ${left===undefined?'':`<p class="clock">${here?`It has caught you. Beat it to go on${off?', or retreat':''}.`:left?`${going} It can not reach you where everything around you is yours. Every system you hold makes it weaker.`:'It reaches you next.'} At power 100 it is an even fight.</p>`}
     <h3>The war</h3>${war(g,act)}</div></div>`;
 }
 // The whole war in a line: what is won, where you are and who is still to come.

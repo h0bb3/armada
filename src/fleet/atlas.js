@@ -12,12 +12,19 @@ import {last as end} from './career.js';
 // are no lines. A tap on a system tells what it would lead to, and the button does
 // it. realm.js has the rules and game.js opens the map.
 const turns=n=>`${n} ${n===1?'turn':'turns'}`;
-// How far away the boss is, in the same words everywhere.
-export const comes=(m,name)=>{const n=M.toGo(m);return n?`${name} is ${turns(n)} away`:`${name} reaches you next`;};
-// How it moves, and when it begins to.
-export const speed=m=>`${['one system','two systems','three systems','four systems'][M.pace(m)-1]??`${M.pace(m)} systems`} a turn`;
-export const sets=m=>`It sets out ${m.chief.rest>1?`in ${turns(m.chief.rest)}`:'after your next turn'}`;
-export const going=m=>m.chief.rest?`${sets(m)}, then hunts you, ${speed(m)}.`:`It hunts you, ${speed(m)}.`;
+// What the boss is about, in the same words everywhere. Seen from the refit it is
+// what it will be about when the next hand is dealt.
+const then=m=>m.due?M.ahead(m):m;
+export const comes=(m,name)=>{
+  const n=M.toGo(m),x=then(m),what=M.stage(x);
+  return !n?`${name} reaches you next`:what==='gather'?`${name} sets out in ${turns(x.chief.rest)}`:what==='retake'?`${name} hunts you in ${turns(M.peace(x))}`:`${name} is ${turns(n)} away`;
+};
+export const going=m=>{
+  const x=then(m),what=M.stage(x);
+  return what==='gather'?`It gathers its fleet and sets out in ${turns(x.chief.rest)}. Then it takes back one system of yours a turn, and ${turns(M.peace(x)-x.chief.rest)} later it hunts you.`
+    :what==='retake'?`It takes back one system of yours a turn, and stays clear of your fleet. In ${turns(M.peace(x))} it hunts you.`
+    :'It hunts you, and takes the system closest to you every turn you hide from it.';
+};
 export const places={
   home:{icon:'home',name:'Home',text:'Your base. It can not be taken.'},
   fight:{icon:'hit',name:'Battle',text:'A ship for your deck.'},
@@ -53,7 +60,7 @@ export function show(el,g,ui,peek=false,look=false){
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
-  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${came?`${s.boss} has caught you`:comes(m,s.boss)}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}</header>
+  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${(came?`${s.boss} has caught you`:comes(m,s.boss)).replace(/^The /,'<u>The </u>')}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}</header>
     <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
@@ -63,20 +70,37 @@ export function show(el,g,ui,peek=false,look=false){
   const free=i=>i!==null&&M.open(m).includes(i);
   // What the boss does when your fleet ends the turn in a system.
   const hunts=(to,more=[],less=[])=>{
-    const n=M.march(m,to),by=change(more,less.filter(i=>!n.burns.includes(i))),by_=by?`${Math.abs(by)}% ${by<0?'weaker':'stronger'}`:'';
-    return (!n.away||n.burns.length||by>0?bad:by<0?good:flat)(`${n.away?`${s.boss}: ${by_?`${by_}, `:''}${turns(n.away)} away`:`${s.boss} catches you there${by_?`, ${by_}`:''}`}${n.burns.length?`. Burns ${n.burns.map(i=>at(i).name).join(' and ')}`:''}`);
+    const n=M.march(m,to),by=change(more,n.took===null?less:[...less,n.took]),by_=by?`${Math.abs(by)}% ${by<0?'weaker':'stronger'}`:'';
+    return (n.met||n.took!==null||by>0?bad:by<0?good:flat)(n.met?`${s.boss} attacks you there${by_?`, ${by_}`:''}`:n.took!==null?`${s.boss} takes back ${at(n.took).name}${by_?`, ${by_}`:''}`:`${s.boss}${by_?`: ${by_}`:''}${m.chief.rest?`${by_?', ':' '}sets out ${n.rest?`in ${turns(n.rest)}`:'next'}`:by_?'':' finds nothing to take back'}`);
+  };
+  // Whether the boss can get at your fleet in a system of yours, and what would keep it out.
+  const shelter=i=>{
+    const l=M.gaps(m,i),never=l.find(k=>at(k).gone||at(k).kind==='boss');
+    return M.safe(m,i)?`<p class="plus">${icon('shield')}<span>${M.stage(m)==='hunt'?`Safe for ${turns(M.march(m,i).away)}, behind what you hold`:'Safe: everything around it is yours'}</span></p>`:!l.length?bad(`Not safe: Home alone does not stop ${s.boss}`):never!==undefined?flat(`Never safe: ${at(never).gone?`${at(never).name} next to it is burned`:`it lies next to the lair`}`):flat(`Safe once you hold ${l.map(k=>at(k).name).join(', ').replace(/, ([^,]*)$/,' and $1')} too`);
+  };
+  // Where it can not reach your fleet, for the longest time first and then the closest.
+  const way=M.steps(m,[m.at]),havens=()=>M.mine(m).filter(i=>M.march(m,i).away).sort((a,b)=>M.march(m,b).away-M.march(m,a).away||way[a]-way[b]);
+  // What to do about it, now that it is this far.
+  const advice=()=>{
+    const what=M.stage(m),hide=havens(),first=free(chief)?'strike first':'';
+    return what==='gather'?`It sets out in ${turns(m.chief.rest)} to take its systems back, and then hunts you.`
+      :what==='retake'?`It takes back a system every turn. ${free(chief)?'Strike first, or get':'Get'} a safe place ready.`
+      :hide.includes(m.at)?`You are safe here for ${turns(M.toGo(m)-1)}. Wait for a better hand${first?`, or ${first}`:''}.`
+      :hide.length?`Not safe here. ${at(hide[0]).name} is, for ${turns(M.march(m,hide[0]).away)}. Go there${first?`, ${first}`:''} or let it come.`
+      :`Nothing of yours is safe any more. ${first?'Strike first':'Go where you like'}, or let it come.`;
   };
 
   function tiles(){
-    const open=M.open(m);
+    // The one that is advised says its name, and glows.
+    const open=M.open(m),hide=pending||M.stage(m)!=='hunt'?[]:havens(),haven=hide.length&&!hide.includes(m.at)?hide[0]:null;
     cells.innerHTML=m.cells.map((c,i)=>{
       // Where the boss is there is nothing else to see, and its lair is empty then.
       const is=i===chief,foe=foeAt(i),t=is?places.boss:places[c.kind],near=open.includes(i),raid=c.own&&M.raidOn(m,i),special=is||c.kind!=='fight',mine=c.own&&!is;
-      const caught=!pending&&!is&&(c.own||near)&&!M.march(m,i).away;
-      const state=is?`${came?'it has caught you':near?'in reach':'out of reach'}`:c.gone?'burned':c.own?`yours, pays ${M.pay(c,g)} a battle${raid?', raiders strike here next':''}`:c.kind==='boss'?'empty':near?foe?'in reach':'in reach, nobody guards it':'out of reach';
-      return `<button class="hex ${is?'boss':c.kind==='boss'?'lair':c.kind==='home'?'base':c.kind} ${mine?'ours':c.gone&&!is?'gone':near?'open':'far'} ${foe?'held':''} ${caught?'caught':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${is?s.boss:c.name}, ${is?t.name:c.kind==='boss'?`the lair of ${s.boss}`:t.name}${foe?`, ${threatOf(foe).name}`:''}, ${state}${caught?`, ${s.boss} catches you there`:''}"><i class="tile"></i>${
+      const caught=!pending&&!is&&(c.own||near)&&M.march(m,i).met,safe=mine&&!pending&&M.safe(m,i);
+      const state=is?`${came?'it has caught you':near?'in reach':'out of reach'}`:c.gone?'burned':c.own?`yours, ${safe?'safe, ':''}pays ${M.pay(c,g)} a battle${raid?', raiders strike here next':''}`:c.kind==='boss'?'empty':near?foe?'in reach':'in reach, nobody guards it':'out of reach';
+      return `<button class="hex ${is?'boss':c.kind==='boss'?'lair':c.kind==='home'?'base':c.kind} ${mine?'ours':c.gone&&!is?'gone':near?'open':'far'} ${foe?'held':''} ${caught?'caught':''} ${safe?'safe':''} ${i===haven?'haven':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${is?s.boss:c.name}, ${is?t.name:c.kind==='boss'?`the lair of ${s.boss}`:t.name}${foe?`, ${threatOf(foe).name}`:''}, ${state}${caught?`, ${s.boss} attacks you there`:''}"><i class="tile"></i>${
         is?`<span class="type">${icon(threatOf(foe).icon)}</span>`:mine&&!special?'':foe&&!mine?`${special?icon(t.icon):''}<span class="type">${icon(threatOf(foe).icon)}</span>`:icon(t.icon)}${
-        mine?`<span class="yield">${scrap}${M.pay(c,g)}</span>`:near?foe?pending?'':'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}${caught&&!mine?`<s>${icon('boss')}</s>`:''}</button>`;
+        mine?`<span class="yield">${i===haven?c.name:scrap+M.pay(c,g)+(safe?icon('shield'):'')}</span>`:near?foe?pending?'':'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}${caught&&!mine?`<s>${icon('boss')}</s>`:''}</button>`;
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
@@ -92,11 +116,14 @@ export function show(el,g,ui,peek=false,look=false){
     const mine=()=>put('.token.now',m.at,.55),its=()=>put('.token.chief',chief,-.55),moved=seen&&!ui.still;last={i:m.i,cells:m.cells,at:m.at,chief};
     if(moved){setTimeout(mine,60);setTimeout(its,700);}else{mine();its();}
   }
-  // The way the boss takes to where your fleet would be: its next step, and the rest.
+  // Where the boss goes when your fleet ends the turn in a system, and how it gets there.
   function trace(to){
-    const el=cells.querySelector('.trace'),way=[chief,...M.route(m,to)];if(way.length<2||pending)return el.replaceChildren();
+    const el=cells.querySelector('.trace'),n=pending?null:M.march(m,to),goal=n?.met?to:n?.took??null;
+    for(const b of cells.querySelectorAll('.hex'))b.classList.toggle('prey',+b.dataset.i===goal);
+    if(goal===null)return el.replaceChildren();
+    const way=[chief,...M.route(m,goal)];
     const mid=(a,b,k)=>{const p=spot(at(a)),q=spot(at(b));return `--x:${p[0]+(q[0]-p[0])*k-x0};--y:${p[1]+(q[1]-p[1])*k};--turn:${Math.atan2((q[1]-p[1])*1.155,q[0]-p[0]).toFixed(3)}rad`;};
-    el.innerHTML=way.slice(1).map((b,k)=>`<i class="${k<M.pace(m)&&!m.chief.rest?'step':''}" style="${mid(way[k],b,.5)}"></i>`).join('');
+    el.innerHTML=way.slice(1).map((b,k)=>`<i class="${k===way.length-2?'step':''}" style="${mid(way[k],b,.5)}"></i>`).join('');
   }
   // ---- chances --------------------------------------------------------------
   // For this very hand: as it stands on the board, or as Auto would play it.
@@ -140,11 +167,11 @@ export function show(el,g,ui,peek=false,look=false){
   // Who waits there, ship by ship, so that the refit can be made for it.
   const crowd=f=>{if(!look)return '';const e=R.met(f);return `<div class="crowd" role="img" aria-label="${[e.flag,...e.front,...e.back,...e.wings].map(u=>[cards[u.kind].name,...u.modules.map(c=>cards[c.kind].name)].join(' with ')).join('. ')}">${[e.flag,...e.front,...e.back,...e.wings].map(u=>`<span class="${u.kind}">${vessel(u.kind,{side:1,family:e.family,light:e.light,level:u.level})}<em>${u.modules.map(c=>icon(c.kind)).join('')}</em></span>`).join('')}</div>`;};
   // Why a system falls: the fleet leaves it, or was not there.
-  const gone=(all,to=sel)=>{const {burns}=M.march(m,to),l=all.filter(r=>!burns.includes(r.to));return !l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${m.at===l[0].to?' when you leave it':'. Nobody is there'}`);};
+  const gone=(all,to=sel)=>{const l=all;return !l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall. Nobody stays there`:`${at(l[0].to).name} falls${m.at===l[0].to?' when you leave it':'. Nobody is there'}`);};
   // What there is to fight with next, so that a place can be chosen for it.
   const held=()=>`<div class="held" aria-label="Your flagship and your hand"><span title="Flagship" class="lead">${vessel('flagship',{level:g.flag.level,hurt:g.flag.hurt})}${plate(g.flag)}</span>${g.hand.map(id=>R.card(g,id)).map(c=>`<span title="${cards[c.kind].name}">${vessel(c.kind,{level:c.level,id:c.id,hurt:c.hurt})}${plate(c)}${c.level>1?`<u class="lv">${c.level}</u>`:''}</span>`).join('')}</div>`;
   function panel(){
-    let html,go=null,act,extra='';
+    let html,go=null,act,extra='';const deal=()=>{M.trade(g,sel);ui.save();ui.visit();};
     for(const b of cells.querySelectorAll('.hex'))b.classList.toggle('on',+b.dataset.i===sel);
     const ready=!!R.all(g).length,mineBtn='<button class="fleet">My hand</button>';
     if(pending){
@@ -156,18 +183,18 @@ export function show(el,g,ui,peek=false,look=false){
     }else if(look&&sel===null){
       const r=m.raids[0],n=M.toGo(m);
       html=r?ask1(icon('hit','warn'),`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`,strikes(m.raids))
-        :ask1(icon(n?'fly':'boss',n?'':'warn'),n?'Plan ahead':`${s.boss} reaches you next`,n?`After this refit ${s.boss} is ${turns(n)} away. Tap a system to see what waits there, and where ${s.boss} goes then.`:'Get the deck ready for it.');
+        :ask1(icon(n?'fly':'boss',n?'':'warn'),n?'Plan ahead':`${s.boss} reaches you next`,n?`After this refit ${comes(m,s.boss)}. Tap a system to see what waits there.`:'Get the deck ready for it.');
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length&&M.toGo(m)>1?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,`${m.chief.rest?`${sets(m)}, then hunts you`:`It hunts you, ${speed(m)},`} and burns what it passes.`)
-        :news.length?ask1(icon('down','warn'),news.join('. '),fell.some(i=>!at(i).gone)?'Tap it to take it back.':fell.length?'What is burned can not be taken back.':`It moves ${speed(m)} now.`)
-        :ask1(icon('fly'),M.toGo(m)===1?`${s.boss} is 1 turn away`:'Where to?',M.toGo(m)===1?`${[...M.mine(m),...M.open(m)].some(i=>i!==chief&&M.march(m,i).away)?`Get away${free(chief)?', strike first':''}`:`It is too fast to get away from. ${free(chief)?'Strike first':'Go where you like'}`} or let it come.`:`${s.boss} is ${turns(M.toGo(m))} away. ${m.chief.rest?`${sets(m)}.`:'Where you go, it follows.'}`);
+        :M.mine(m).length<3&&!news.length&&m.chief.rest?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,advice())
+        :news.length?ask1(icon('down','warn'),news.join('. '),advice())
+        :ask1(icon(M.stage(m)==='hunt'?'boss':'fly',M.stage(m)==='hunt'?'warn':''),M.stage(m)==='hunt'?`${s.boss} hunts you`:'Where to?',advice());
       html+=held();
     }else{
       const c=at(sel),is=sel===chief,t=places[is?'boss':c.kind],pays=`+${M.pay(c,g)} scrap a battle`;
-      if(!is&&c.gone)html=ask1(icon('down','warn'),`${c.name} is burned`,`${s.boss} has been here. It can not be taken back.`);
-      else if(!is&&c.kind==='boss')html=ask1(icon('boss'),`The lair of ${s.boss}`,'Empty. It is out hunting your fleet.');
+      if(!is&&c.gone)html=ask1(icon('down','warn'),`${c.name} is burned`,`${s.boss} burned it when you got away. It can not be taken back.`);
+      else if(!is&&c.kind==='boss')html=ask1(icon('boss'),`The lair of ${s.boss}`,`Empty. It is out to ${M.stage(m)==='hunt'?'get your fleet':'take its systems back'}.`);
       else if(!is&&c.own){
         const r=M.raidOn(m,sel),now=M.guarded(g,sel);
         const perk=c.kind==='yard'?good('Rebuilding a ship costs half while you hold it'):c.kind==='dock'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'battle':'battles'}`):'';
@@ -178,13 +205,14 @@ export function show(el,g,ui,peek=false,look=false){
           if(now){go='Wait for them';act=()=>{M.wait(g);ui.save();ui.again();};}
           else{go='Fly here <small>free</small>';act=()=>{M.move(g,sel);ui.sound('power');ui.save();tiles();panel();};}
         }else{
-          html=ask1(c.kind==='fight'?vessel('flagship'):icon(t.icon),`${c.name}${c.kind==='fight'||c.kind==='home'?'':`, ${t.name.toLowerCase()}`}`,c.kind==='home'?t.text:'')+good(pays)+perk;
-          if(M.trades(c)){go='Trade';act=()=>{M.trade(g,sel);ui.save();ui.visit();};}
-          else{if(!look)html+=gone(m.raids.filter(r=>r.to!==sel))+hunts(sel,[],m.raids.map(r=>r.to));go='Wait here <small>one turn</small>';act=()=>{M.wait(g,sel);ui.sound('power');ui.save();ui.again();};}
+          html=ask1(c.kind==='fight'?vessel('flagship'):icon(t.icon),`${c.name}${c.kind==='fight'||c.kind==='home'?'':`, ${t.name.toLowerCase()}`}`,'')+good(c.kind==='home'?`${pays}. It can not be taken`:pays)+perk;
+          // A trader is a place to wait in as well.
+          if(M.trades(c)&&M.stage(m)!=='hunt'){go='Trade';act=deal;}
+          else{if(M.trades(c)){extra='<button class="deal">Trade</button>';html+=flat('Trade first, that takes no turn');}html+=shelter(sel);if(!look)html+=gone(m.raids.filter(r=>r.to!==sel))+hunts(sel,[],m.raids.map(r=>r.to));go='Wait here <small>new hand</small>';act=()=>{M.wait(g,sel);ui.sound('power');ui.rest();};}
         }
       }else if(!free(sel)){
         const f=foeAt(sel);
-        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null)+(f?type(f)+crowd(f):'')+(!is?flat('Take a system next to it first'):M.toGo(m)?flat(m.chief.rest?`${sets(m)}, then hunts you, ${speed(m)}`:`${turns(M.toGo(m))} away. It hunts you, ${speed(m)}`):'');
+        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null)+(f?type(f)+crowd(f):'')+(!is?flat('Take a system next to it first'):flat(`Take a system next to it first${M.stage(m)==='hunt'?'':`. ${m.chief.rest?'Sets out':'Hunts you'} in ${turns(m.chief.rest||M.peace(m))}`}`));
       }else{
         const f=M.guardOf(G,sel),stops=M.raidFrom(m,sel),lost=falls(sel);
         html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0)
@@ -203,10 +231,11 @@ export function show(el,g,ui,peek=false,look=false){
       }
     }
     if(look){go=null;if(sel===chief&&!M.toGo(m))html+=bad('It reaches you right after this refit');extra='<button class="next">Back to Refit</button>';}
-    trace(!pending&&sel!==null&&sel!==chief&&(at(sel).own||free(sel))?sel:m.at);
-    choice.innerHTML=html;both.innerHTML=look?extra:(pending?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
+    trace(sel!==null&&sel!==chief&&(at(sel).own||free(sel))?sel:m.at);
+    choice.innerHTML=html;both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
+    on('.deal',e=>{ui.guard(e);deal();});
     if(look)on('.both .next',e=>{ui.guard(e);ui.back();});
     // Off to the cards, against the one that was looked at.
     on('.fleet',()=>ui.leave());
@@ -225,11 +254,13 @@ export function show(el,g,ui,peek=false,look=false){
   el.onkeydown=e=>{if(e.key==='Escape'&&!pending){e.preventDefault();if(sel===null)look?ui.back():ui.leave();else{sel=null;panel();}}};
   tiles();panel();
   // A large map begins where the fleet is, or where the arrow points, with the
-  // boss in the picture as well when there is room for both.
-  const tile=i=>cells.querySelector(`.hex[data-i="${i}"]`),eye=tile(sel??m.raids[0]?.to??m.at),foe=tile(chief),room=field.clientHeight;
+  // boss in the picture as well when there is room for both. The place that is
+  // advised goes before the boss.
+  const tile=i=>cells.querySelector(`.hex[data-i="${i}"]`),eye=tile(sel??m.raids[0]?.to??m.at),haven=cells.querySelector('.haven'),room=field.clientHeight;
   if(eye&&field.scrollHeight>room+2){
-    const pad=cells.offsetTop-field.offsetTop,high=Math.min(eye.offsetTop,foe.offsetTop),low=Math.max(eye.offsetTop,foe.offsetTop)+eye.offsetHeight;
-    field.scrollTop=low-high+16<=room?high+pad-Math.max(12,(room-low+high)/2):eye.offsetTop+eye.offsetHeight/2-room*.55;
+    const pad=cells.offsetTop-field.offsetTop,span=l=>{const y=l.map(e=>e.offsetTop);return [Math.min(...y),Math.max(...y)+eye.offsetHeight];};
+    const [high,low]=[[eye,haven,tile(chief)],[eye,haven??tile(chief)],[haven??eye]].map(l=>span(l.filter(Boolean))).find(([a,b],k)=>k===2&&haven||b-a+16<=room)??[0,Infinity];
+    field.scrollTop=low<Infinity?high+pad-Math.max(12,(room-low+high)/2):eye.offsetTop+eye.offsetHeight/2-room*.55;
   }
   // Whoever goes to the cards goes against the one that is looked at.
   return {enter,get at(){return sel;},set(){if(!pending&&free(sel)&&foeAt(sel))M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};

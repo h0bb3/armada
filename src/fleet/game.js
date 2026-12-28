@@ -1881,7 +1881,7 @@ function openOrders(from,back){
 
 // Who waits at the end of the act.
 function openChief(from){
-  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g),atlas.going(M.ahead(m)));
+  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g),atlas.going(m));
   el.querySelector('.x').onclick=()=>uncover(from?.isConnected?from:$('#menu'));
   cover(from);
 }
@@ -2308,7 +2308,7 @@ function openAway(from){
   if(!M.escape(g))return;
   const el=$('#sheet'),m=M.realm(g),i=M.ground(g),came=M.cornered(m),name=came?sectorIn(g,g.battle).boss:'';closeSheet();el.className='pack away';
   const to=came&&M.refuge(g),n=R.crew(g).length;
-  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${to?`You fly to ${m.cells[to.to].name}, with ${name} ${to.away} ${to.away===1?'turn':'turns'} behind you`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
+  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${to?`You fly to ${m.cells[to.to].name}, ${to.safe?`where ${name} can not reach you yet`:`with ${name} right behind you`}`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
   el.querySelector('.stay').onclick=e=>{if(e.detail)once(e,650,true);uncover(from?.isConnected?from:$('#go'));};
   el.querySelector('.next').onclick=e=>{if(e.detail)once(e,650,true);withdraw();};
   cover(from);
@@ -2628,6 +2628,8 @@ function chart(peek=false){
     settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     again(){shut();openMap(true);},
+    // A turn that was waited: the deck is open, and then there is another hand.
+    rest(){R.regroup(g);marks=null;lastOdds=null;save();shut();onto();},
     // The chance of a fleet against somebody, as long as the map is open.
     chance(foe,tell,fleet){const mine=run;if(R.over(g))return tell(-R.over(g));chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
     forget(){run++;}},peek);
