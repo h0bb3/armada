@@ -1954,6 +1954,7 @@ def refit(width, height, b, errors, calm=False):
     game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); shot = lambda n: p.screenshot(path=f'review/fleet-refit-{width}-{n}.png')
     def tap(q): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(120)
     def seen(q): assert not p.evaluate(HIDDEN, q), (width, q, p.evaluate(HIDDEN, q))
+    text = lambda q: p.locator(q).first.inner_text()
     ship = lambda i: f'#build .tile .card[data-id="{i}"]'; mods = lambda i: game(f'R.card(g,{i}).modules.map(m=>R.card(g,m).kind)')
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:4,best:4,xp:500,scrap:200});g.seen={install:1,shop:1,hold:1,map:2};R.give(g,'battleship',2,['shield','torpedo']);R.give(g,'cruiser',2,['rail','armour']);R.give(g,'flak',1);R.deal(g);fleetGame.state=g;fleetGame.to('fight',1,.2)}"""); p.wait_for_timeout(500)
@@ -1968,6 +1969,25 @@ def refit(width, height, b, errors, calm=False):
     assert 'shuffled and locked' in p.locator('#build .tell').inner_text() and p.locator('#build .raise.hint').count() == 1, p.locator('#build').inner_html()[:1800]; seen('#build .next,#build .menu'); shot('open')
     # Nothing else is a way out: no swipe, no arrow, no reload, no menu.
     p.keyboard.press('ArrowRight'); p.wait_for_timeout(400); assert p.locator('#build').is_visible() and game('!!g.spent')
+    # The map can be looked at to plan ahead (t1420). Nothing is ordered, and the refit is as it was, also the module in hand.
+    if p.locator('#build [data-loose]').count(): tap('#build [data-loose]')
+    p.wait_for_function("/\\d/.test(document.querySelector('#build .coming em').textContent)", timeout=30000)
+    p.evaluate("()=>{document.querySelector('#build .scroll').scrollTop=90}"); same = lambda: p.evaluate("()=>{const {away,news,could,map,...g}=fleetGame.state,{trail,from,of,...m}=map;return JSON.stringify([g,m,document.querySelector('#build .scroll').scrollTop,document.querySelectorAll('#build .held').length],(k,v)=>k==='guard'?{...v,level:0}:v)}"); was = same(); seen('#build .glance,#build .next')
+    clock = game('fleetGame.M.toGo(g.map)'); tap('#build .glance'); p.wait_for_timeout(700); assert p.locator('#map .hex').count() == game('g.map.cells.length') and p.locator('#build').is_hidden() and p.locator('#pages').is_hidden(); seen('#map .next,#map .menu,#map .chief'); shot('look')
+    assert text('#map .both') == 'Back to Refit' and p.locator('#map .both button').count() == 1 and p.locator('#map .choice .held').count() == 0 and (f'comes in {clock} turn' if clock else 'comes next') in text('#map .act'), text('#map .act')
+    p.wait_for_function("/^\\d+$/.test(document.querySelector('#map .chief em').textContent)", timeout=30000)
+    for i in range(p.locator('#map .hex').count()):
+        tap(f'#map .hex[data-i="{i}"]'); assert text('#map .both') == 'Back to Refit' and len(text('#map .choice')) > 8 and (p.locator('#map .crowd').count() == 1) == (p.locator('#map .threat').count() == 1) == (p.locator('#map [data-chance]').count() == 1) and 'undefined' not in text('#map .choice'), text('#map .choice')
+        if p.locator('#map .threat').count(): p.wait_for_function("/\\d%$/.test(document.querySelector('#map [data-chance]').textContent)", timeout=30000); shot('look-boss' if p.locator('#map .hex.boss.on').count() else 'look-system'); seen('#map .next'); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1&&(innerWidth>innerHeight&&innerHeight<=500||e.getBoundingClientRect().top>=document.querySelector('#map .field').getBoundingClientRect().bottom-1))(document.querySelector('#map .choice'))"), (width, text('#map .choice'))
+    p.wait_for_function("(l=>l.length&&l.every(e=>/%$/.test(e.textContent)))([...document.querySelectorAll('#map .hex.open.held .chance')])", timeout=30000); shot('look-all')
+    tap('#map .chief'); assert p.locator('#sheet.chieftain').is_visible(); tap('#sheet .x'); assert p.locator('#map').is_visible() and game('!!g.spent')
+    p.wait_for_timeout(700); tap('#map .next'); assert p.locator('#map').is_hidden() and p.locator('#build').is_visible() and p.locator('#build').evaluate('e=>!e.inert'); now = same(); assert now == was, (next(now[max(0,i-150):i+60]+' <> '+was[max(0,i-20):i+60] for i in range(len(now)) if now[:i+1] != was[:i+1]), 'the refit is as it was left')
+    # A double tap on Map does not close it again, and one on Back does not shuffle.
+    for q, closed in (('#build .glance', False), ('#map .next', True)):
+        p.wait_for_timeout(800); r = p.locator(q).bounding_box()
+        for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); p.wait_for_timeout(110)
+        p.wait_for_timeout(300); assert p.locator('#map').is_hidden() == closed and game('!!g.spent'), (width, q)
+    p.wait_for_timeout(700); p.keyboard.press('Enter'); p.wait_for_timeout(300); assert p.locator('#map').is_visible(); p.keyboard.press('Escape'); p.wait_for_timeout(200); assert p.locator('#map').is_hidden() and p.evaluate("document.activeElement.matches('#build .glance')") and game('!!g.spent')
     p.reload(); p.wait_for_selector('#build:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(600)
     tap('#build .menu'); assert p.locator('#sheet .menu').is_visible() and p.locator('#sheet .chart').count() == 0; p.wait_for_timeout(300); shot('menu'); tap('#sheet .x'); assert p.locator('#build').is_visible() and p.evaluate("document.activeElement.matches('#build .menu')")
     for q in ('.guide', '.log'):

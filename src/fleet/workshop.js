@@ -44,7 +44,7 @@ export function page(g,face,{held=null,undo=false,raided=false,lie=[],view='card
       ${open?`<div class="views"><p><span class="coarse">Hold a ship to move it</span><span class="fine">Drag a ship to move it</span></p><div role="group" aria-label="View">${[['cards','Cards'],['list','List']].map(([v,t])=>`<button data-view="${v}" aria-pressed="${v===view}">${t}</button>`).join('')}</div></div><div class="tiles as-${view}">${laid(others).map(tile).join('')}</div>`:`<h3>Flagship and this hand</h3><div class="tiles">${laid(hand).map(tile).join('')}</div>
       ${others.length?`<h3>Not in this hand<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}`}
       ${open&&p<Infinity?`<div class="deals"><button class="star">${star}<span><b>One more command</b><small>${n} → ${n+1}. Play more of each hand, for good</small></span><b class="due ${p>g.scrap?'poor':''}">${scrap}${p}</b></button></div>`:''}</div>
-    <footer><button class="next">${open?`${icon('loader')}Shuffle and deal`:raided?'Meet the raiders':'To the map'}</button></footer>`;
+    <footer>${open&&coming?`<button class="glance" aria-label="Look at the map">${icon('chart')}Map</button>`:''}<button class="next">${open?`${icon('loader')}Shuffle and deal`:raided?'Meet the raiders':'To the map'}</button></footer>`;
 }
 // What the last battles left. Whoever is not in the next one mends by itself.
 function damage(g){

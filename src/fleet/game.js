@@ -643,7 +643,7 @@ function kept(){
   if(g.was?.fit){R.settled(g);drawUndo();}
   for(const c of R.loose(g))fresh.delete(c.id);
 }
-const clearPage=p=>{const el=[$('#build'),$('#map')][p];if(el){el.hidden=true;el.innerHTML='';}};
+const clearPage=p=>{const el=[$('#build'),$('#map')][p];if(el){el.hidden=true;el.innerHTML='';}if(p===1){el.className='';$('#build').inert=false;}};
 let heavens3d=null,overhead=null; // the living sky, and which one it is
 function drawTop(){
   drawUndo();
@@ -694,7 +694,7 @@ function dismiss(){
 function share(){
   for(const w of crew)if(!w.job){
     for(let i=jobs.length;i--;)if(!jobs[i].goes())jobs.splice(i,1);
-    const j=jobs.find(j=>j.next<battles);if(!j)return;
+    const j=jobs.find(j=>j.next<j.most);if(!j)return;
     w.job=j;w.postMessage({a:j.a,b:j.b,from:j.next,to:j.next+=50});
   }
 }
@@ -702,7 +702,7 @@ function tally(j,{won,fates}){
   j.won+=won;j.n+=50;
   if(j.n===early&&j.soon&&j.goes())j.soon(chanceOf(j));
   for(const [k,f] of Object.entries(fates)){const t=j.fates[k]??={};for(const x in f)t[x]=(t[x]??0)+f[x];}
-  if(j.n<battles)return;
+  if(j.n<j.most)return;
   const i=jobs.indexOf(j);if(i>=0)jobs.splice(i,1);
   if(j.goes())j.tell(chanceOf(j),j.fates);
 }
@@ -712,12 +712,12 @@ function onDeck(j){
   requestAnimationFrame(()=>setTimeout(function part(){
     if(!j.goes())return;
     const t0=performance.now();
-    while(j.n<battles&&performance.now()-t0<24){const fates={};tally(j,{won:wins(j.a,j.b,j.n,j.n+50,fates),fates});}
-    if(j.n<battles)setTimeout(part,0);
+    while(j.n<j.most&&performance.now()-t0<24){const fates={};tally(j,{won:wins(j.a,j.b,j.n,j.n+50,fates),fates});}
+    if(j.n<j.most)setTimeout(part,0);
   }));
 }
-function chance(b,goes,tell,a=R.fleet(g),soon){
-  const j={a,b,goes,tell,soon,next:0,n:0,won:0,fates:{}};hire();
+function chance(b,goes,tell,a=R.fleet(g),soon,most=battles){
+  const j={a,b,goes,tell,soon,most,next:0,n:0,won:0,fates:{}};hire();
   if(!crew.length)return onDeck(j);
   jobs.push(j);share();
 }
@@ -995,6 +995,7 @@ function drawBuild(){
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle();else turn(shutIn(0,1)?2:1);});
+  on('.glance',(b,e)=>{if(e.detail)once(e,650,true);glance();});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)??$('#build .menu')).focus({preventScroll:true});}});
@@ -2587,6 +2588,19 @@ function openMap(arrive=false){
   if(arrive){const el=$('#map');el.inert=true;setTimeout(()=>{el.inert=false;},400);}
 }
 function shut(){fitting=null;if(at===0){kept();save();}clearPage(0);clearPage(1);at=2;busy=false;$('#yard').inert=false;drawPages();}
+// The map from the refit, only to be looked at. The refit stays open below it, and
+// nothing is chosen or has happened when it is closed again.
+function glance(){
+  const el=$('#map'),deck=$('#build');if(!R.open(g)||at!==0||!el.hidden)return;
+  let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';sound('place');
+  atlas.show(el,g,{still:true,sound,ready,save(){},forget(){run++;},
+    // As many battles as for one hand, shared by some hands of the deck.
+    chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0;for(const a of hands)chance(b,()=>mine===run&&!el.hidden,p=>{sum+=p;if(++n===hands.length)tell(sum/n);},a,undefined,150);},
+    guard(e){if(e.detail)once(e,650,true);},
+    orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
+    chief(b,e){if(e.detail)once(e,650,true);openChief(b);},
+    back(){clearPage(1);since=performance.now();drawBuild();$('#build .glance')?.focus({preventScroll:true});}},true,true);
+}
 // The map as it is now. peek: it is only pulled in, and may go back again.
 // eyed is the place that was chosen when the deck was looked at in between.
 let atlasNow=null,eyed=null;
