@@ -5,7 +5,7 @@ import {cost} from './way.js';
 import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
 import {admirals,admiralOf,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {found,tidy} from './finds.js';
-import {placed,hunt,target,realm,guardOf,income} from './realm.js';
+import {placed,hunt,target,realm,guardOf,income,boss} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -455,7 +455,7 @@ export const met=f=>{const e=enemyFleet(f.n,f.level,f);return {...e,name:f.raid?
 // The one the fleet is heading for, or the boss of the sector.
 export function enemy(g){
   const m=realm(g),f=target(g);
-  return met(f??guardOf(g,m.cells.findIndex(c=>c.kind==='boss')));
+  return met(f??guardOf(g,boss(m)));
 }
 const draw=(list,n,rng,not=[])=>{
   const out=[],last=list.filter(k=>not.includes(k[0]));list=list.filter(k=>!not.includes(k[0]));
@@ -558,7 +558,7 @@ export function mend(g){
   if('open' in g.records&&!(Number.isInteger(g.records.open)&&g.records.open>0&&g.records.open<=levels))delete g.records.open;
   // Nobody leads a game, or fights at a danger, that is not open.
   if(admiralOf(g)==='home'||!unlocked(g.records,g.admiral))delete g.admiral;g.danger=Number.isInteger(g.danger)?Math.min(openTo(g.records),g.danger):0;if(!(g.danger>0))delete g.danger;
-  g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map);
+  g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map,!!g.fight);
   for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});

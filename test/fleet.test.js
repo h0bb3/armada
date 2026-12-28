@@ -898,8 +898,8 @@ test('a fleet that jumps out has what it had then, and the same battle up to the
     if(R.lost(r)){const x=lastCall(r,g),end=r.sides[0][0].die;if(x){left++;const out=leaveAt(r,x.t+charge);assert.ok(out.fled&&!R.lost(out)&&x.t+charge<=end);const h=structuredClone(g);R.fallen(h,out.units);assert.equal(x.home,1-(h.flag.hurt??0),'as the result says it');}
       // A twentieth of a second is enough.
       assert.ok(!R.lost(leaveAt(r,end-.05)),'nothing after the jump counts');}
-    const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.left;R.fallen(g,cut.units);const said=M.left(g);
-    assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.left,before-1,'it costs the turn');assert.ok(was>0);sound(g);
+    const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.chief.rest;R.fallen(g,cut.units);const said=M.left(g);
+    assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.chief.rest,before-1,'it costs the turn');assert.ok(was>0);sound(g);
   }
 });
 test('leaving a raid gives the system away',()=>{

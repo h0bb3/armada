@@ -32,7 +32,7 @@ export const dangers=[
   {key:'raids',name:'Bold raiders',icon:'fly',text:'Raids begin in the first act and come more often'},
   {key:'poor',name:'Poor systems',icon:'home',text:'Your systems pay half, but at least 1 each'},
   {key:'scars',name:'Old hull',icon:'armour',text:`Your flagship has ${Math.round(100-100*hard.hull)}% less hull`},
-  {key:'clock',name:'Short notice',icon:'event',text:'One turn less in each of the three acts'},
+  {key:'clock',name:'Short notice',icon:'event',text:'In the three acts the boss sets out one turn sooner'},
   {key:'crown',name:'Crowned bosses',icon:'boss',text:`Bosses are ${Math.round(100*hard.boss-100)}% stronger`}
 ];
 export const levels=dangers.length;

@@ -111,7 +111,7 @@ test('each danger does what it says, and holds on all levels above',()=>{
   assert.equal(raids(5),0);assert.ok(raids(6)>10);
   const paid=danger=>{const g=map(danger);for(const c of g.map.cells)if(c.kind==='fight')c.own=true;return M.income(g);};assert.ok(paid(7)<paid(6)*.75&&paid(7)>0);
   near(R.grown(at(8)).hull/R.grown(at(7)).hull,hard.hull);
-  for(const act of [0,1,2,3])assert.equal(M.realm(at(9,{battle:act*7,best:act*7})).left,M.layouts[act].turns-(act<3));
+  for(const act of [0,1,2,3])assert.equal(M.realm(at(9,{battle:act*7,best:act*7})).chief.rest,M.layouts[act].rest-(act<3));
   const chief=danger=>{const g=map(danger);return power(M.guardOf(g,M.boss(g.map)).level);};assert.ok(Math.abs(chief(10)/chief(9)-hard.boss)<.02);
   // Black holes
   for(let n=1;n<42;n++)for(const [kind,of] of [['elite',0],['elite',1],['boss',0]]){

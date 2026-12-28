@@ -805,7 +805,7 @@ function verdict(o){
 // The act, turn by turn: what each did to make the deck ready for its boss.
 function path(o){
   const p=o.path;if(!Array.isArray(p?.turns)||!Number.isFinite(p.to)||!p.turns.every(x=>typeof x?.name==='string'&&(x.up===null||Number.isFinite(x.up))))return '';
-  const what=x=>x.how==='left'?'Retreat':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
+  const what=x=>x.how==='left'?'Retreat':x.how==='waited'?'Waited':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
   const top=Math.max(8,...p.turns.map(x=>x.up??0));
   return `<h3>What felled you</h3><p class="met">You met ${o.by} with power <b>${p.to}</b>. An even fight takes 100.${!p.turns[p.least]?'':` Turn ${p.least+1}, ${what(p.turns[p.least]).toLowerCase()} at ${p.turns[p.least].name}, did the least for you.`}</p><ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><span>${what(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':`${x.up<0?'−':'+'}${Math.abs(x.up)}`}</b></li>`).join('')}</ol>`;
 }
@@ -1881,7 +1881,7 @@ function openOrders(from,back){
 
 // Who waits at the end of the act.
 function openChief(from){
-  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g));
+  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g),atlas.going(M.ahead(m)));
   el.querySelector('.x').onclick=()=>uncover(from?.isConnected?from:$('#menu'));
   cover(from);
 }
@@ -2301,8 +2301,8 @@ const bill=()=>{const i=g.battle?M.ground(g):null;return [i===null?'':g.map.cell
 function openAway(from){
   if(!M.escape(g))return;
   const el=$('#sheet'),m=M.realm(g),i=M.ground(g),came=M.cornered(m),name=came?sectorIn(g,g.battle).boss:'';closeSheet();el.className='pack away';
-  const last=came&&!M.respite(g),n=R.crew(g).length;
-  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${last?`But there is nowhere left to go, so ${name} follows`:came?`Then you have one more turn before ${name} is back`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
+  const to=came&&M.refuge(g),n=R.crew(g).length;
+  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${to?`You fly to ${m.cells[to.to].name}, with ${name} ${to.away} ${to.away===1?'turn':'turns'} behind you`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
   el.querySelector('.stay').onclick=e=>{if(e.detail)once(e,650,true);uncover(from?.isConnected?from:$('#go'));};
   el.querySelector('.next').onclick=e=>{if(e.detail)once(e,650,true);withdraw();};
   cover(from);
@@ -2319,7 +2319,7 @@ function withdraw(){
 let judge=null;const latest=new WeakMap(),judged=new Map(),judging=[];
 function ready(tell){
   if(g.over&&!('path' in g.over))return;
-  const m=M.realm(g),n=m.trail?.length??0,hands=R.samples(g),foes=M.trials(g,scale),k=JSON.stringify([hands,foes[0]]);
+  const m=M.realm(g),n=m.trail?.length??0,hands=R.samples(g),foes=M.trials({...g,map:M.ahead(m)},scale),k=JSON.stringify([hands,foes[0]]);
   const done=p=>{judged.set(k,p);if(judged.size>80)judged.delete(judged.keys().next().value);if(g.map===m&&latest.get(m)[n]===k){M.readied(m,n,p);if(g.over&&'path' in g.over)wayThere(m);save();}job.tell(p);},job={k,m,n,hands,foes,done:null,tell};job.done=done;
   if(!latest.has(m))latest.set(m,{});latest.get(m)[n]=k;
   // Only the last thing that was asked is shown, but every turn is counted.
@@ -2877,8 +2877,8 @@ setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.registe
 window.fleetGame={get state(){return g;},set state(v){g=v;delete g.fight;if($('#hud').hidden){begun++;starfield.run(false);$('#jump').hidden=true;$('#yard').classList.remove('leaving');}save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
   // For the checks: the fleet is heading for a battle of this kind, or has come
   // to a place without one.
-  to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>g.map.cells[i].kind!=='boss'))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>m.cells[i].kind!=='boss')??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];
+  to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>i!==M.boss(g.map)))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>i!==M.boss(m))??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];
     if(['yard','dock','trade','wreck','event'].includes(kind)){Object.assign(c,{kind,used:false});delete c.guard;M.land(g,i);save();home();visit();return;}
-    if(kind!=='boss')c.n=g.battle;Object.assign(c,{kind,guard:{n:c.n,kind,of:kind==='boss'?0:of,level}});M.aim(g,i);save();home();},
+    if(kind==='boss')Object.assign(m.chief.guard,{level});else{c.n=g.battle;Object.assign(c,{kind,guard:{n:c.n,kind,of,level}});}M.aim(g,i);save();home();},
   sail(){if(g.battle&&(M.undecided(g)||!g.map.aim.raid&&M.target(g).n!==g.battle))this.to(g.battle%7===6?'boss':'fight');},M,R:{...R,typeOf:k=>cards[k].type},map:()=>{shut();openMap();},build:()=>{shut();openBuild();},get page(){return at;},
   odds:()=>odds(R.fleet(g),R.enemy(g),200)};

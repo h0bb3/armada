@@ -67,13 +67,13 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   }
   if(g.battle&&!M.pressed(g.map)){
     let best=null;
-    for(const i of M.open(g.map)){if(i===g.map.aim?.to||!g.map.cells[i].guard||g.map.cells[i].kind==='boss')continue;const p=odds(f,R.enemy({...g,map:{...g.map,aim:{to:i}}}),runs/2);if(!best||p>best.p)best={p,i};yield;}
+    for(const i of M.open(g.map)){if(i===g.map.aim?.to||i===M.boss(g.map)||!g.map.cells[i].guard)continue;const p=odds(f,R.enemy({...g,map:{...g.map,aim:{to:i}}}),runs/2);if(!best||p>best.p)best={p,i};yield;}
     if(best)offer('target',best.p,{name:g.map.cells[best.i].name});
   }
   out.sort((a,b)=>b.gain-a.gain);
   // Nobody has to meet a boss that is too strong. That was a choice as well.
   const away=M.cornered(g.map)&&had<.5&&M.escape(g);
-  if(away)out.splice(2,9,{key:'away',name:g.map.cells[M.ground(g)].name,more:M.respite(g),ship:R.crew(g).length>0});
+  if(away)out.splice(2,9,{key:'away',name:g.map.cells[M.ground(g)].name,ship:R.crew(g).length>0});
   if(!away&&from!==undefined&&M.escape(g)){const x=lastCall(record,g);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
   return {had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
@@ -83,7 +83,7 @@ const says={
   places:x=>['The same ships in other places',`would have given ${x.p}%`],
   store:x=>['Modules lay in your store',`On a ship they would have given ${x.p}%`],
   scrap:x=>[`${x.n} scrap was not spent`,x.on==='flag'?`On your flagship it would have given ${x.p}%`:`Upgrades to the ships in this hand would have given ${x.p}%`],
-  away:x=>['A retreat before the battle',`would have cost ${x.name}${x.ship===false?'':' and one ship'}${x.more!==false?', and given one more turn':', for a refit and a new hand'}`],
+  away:x=>['A retreat before the battle',`would have cost ${x.name}${x.ship===false?'':' and one ship'}, for a refit, a new hand and another turn`],
   target:x=>[`${x.name} instead`,`would have given ${x.p}%`],
   leave:x=>['A retreat',`was possible until ${clock(x.t)}. Your flagship had ${x.hull}% hull, and would have come home with ${x.home}%`]
 };

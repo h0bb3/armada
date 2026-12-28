@@ -19,6 +19,8 @@ import {readiness,scale} from '../src/fleet/ready.js';
 import {combosOf} from '../src/fleet/combos.js';
 import {bosses} from '../src/fleet/bosses.js';
 import {fame,legs,actOf} from '../src/fleet/career.js';
+// REST=3,3,3,1: how long each boss gathers its fleet, to try other paces.
+if(process.env.REST)process.env.REST.split(',').forEach((n,i)=>M.layouts[i].rest=+n);
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:NaN;
 if(isMainThread){
@@ -39,7 +41,7 @@ if(isMainThread){
     const at=all.filter(x=>x.i===i);if(!at.length)break;
     const of=k=>at.flatMap(x=>x.first[k]??[]),m=k=>mean(at.map(x=>x[k])).toFixed(1);
     const sum=k=>at.reduce((n,x)=>n+(x[k==='away0'?'away':k]??0),0),won=sum('fights')-sum('lost');
-    console.log(`${i+1} runs left ${at.length}/${all.filter(x=>!x.i).length} away ${(sum('away0')/at.length).toFixed(1)} withdrew ${at.reduce((n,x)=>n+(x.fled??0),0)} done ${pc(at.map(x=>+x.done))}  first try: early ${pc(of('early'))} late ${pc(of('late'))} elite ${pc(of('elite'))} raid ${pc(of('raid'))} boss ${pc(of('boss'))}  boss tries ${m('tries')} (max ${Math.max(...at.map(x=>x.tries))})  battles ${m('fights')} lost ${m('lost')} fell ${m('fell')} held ${m('held')}/${m('size')}`);
+    console.log(`${i+1} runs left ${at.length}/${all.filter(x=>!x.i).length} away ${(sum('away0')/at.length).toFixed(1)} withdrew ${at.reduce((n,x)=>n+(x.fled??0),0)} done ${pc(at.map(x=>+x.done))}  first try: early ${pc(of('early'))} late ${pc(of('late'))} elite ${pc(of('elite'))} raid ${pc(of('raid'))} boss ${pc(of('boss'))}  boss tries ${m('tries')} (max ${Math.max(...at.map(x=>x.tries))})  turns ${m('turns')} (max ${Math.max(...at.map(x=>x.turns))}) struck ${(sum('struck')/at.length).toFixed(1)}  battles ${m('fights')} lost ${m('lost')} fell ${m('fell')} held ${m('held')}/${m('size')}`);
     console.log(`    played ${(sum('played')/sum('fights')).toFixed(1)}  fallen a win ${(sum('fellWon')/won).toFixed(2)} a loss ${(sum('fellLost')/Math.max(1,sum('lost'))).toFixed(2)}  rebuilt ${m('rebuilt')} mended ${m('mended')} for ${m('mendCost')}, hurt after a battle ${(100*sum('hurt')/sum('fights')).toFixed(0)}% flag ${(100*sum('flagHurt')/sum('fights')).toFixed(0)}% passed ${m('passed')} retired ${m('retired')} reserves ${m('lent')}  deck ${m('deck')} (thinnest ${Math.min(...at.map(x=>x.thin))}, mean ${m('thin')})  level ${m('level')} flag ${m('flag')} modules ${m('mods')}  scrap ${m('scrap')} income ${m('income')} command ${m('command')} might ${m('might')}`);
   }
 }else{
@@ -142,17 +144,21 @@ if(isMainThread){
       const d=R.deck(g);log.thin=Math.min(log.thin,d.length);
       log.turns++;Object.assign(log,{might:100*M.might(m),held:M.mine(m).length,scrap:g.scrap,income:M.income(g),deck:d.length,level:mean(d.map(c=>c.level)),flag:g.flag.level,mods:mean(d.map(c=>c.modules.length)),command:R.command(g),retired:g.retired??0});
       // LOOK=1: turn by turn, the chance against the boss and how strong a boss would be even.
-      if(process.env.LOOK){(log.look??=[]).push([m.left,chance(g,R.met(M.guardOf(g,M.boss(m))),24),readiness(R.samples(g),M.trials(g,scale)),g.scrap]);}
+      if(process.env.LOOK){(log.look??=[]).push([M.toGo(m),chance(g,R.met(M.guardOf(g,M.boss(m))),24),readiness(R.samples(g),M.trials(g,scale)),g.scrap]);}
       let to=m.aim?.to;
       if(to===undefined){
         const l=M.open(m),boss=M.boss(m);
-        if(!smart){to=pick(l);if(style==='taps'){const at=l.map(k=>[m.cells[k].guard?chance(g,R.met(M.guardOf(g,k)),40):.8,k]);to=at.sort((a,b)=>b[0]-a[0])[0][1];}}
+        if(!smart){to=pick(l);if(l.length&&style==='taps'){const at=l.map(k=>[M.guardAt(m,k)?chance(g,R.met(M.guardOf(g,k)),40):.8,k]);to=at.sort((a,b)=>b[0]-a[0])[0][1];}}
         else{
-          const of=l.map(k=>({k,c:m.cells[k],p:m.cells[k].guard?chance(g,R.met(M.guardOf(g,k)),40):1}));
-          const safe=rules.over===false?1:4,worth=x=>x.p**safe*(x.k===boss?x.p>.95&&m.left<4?1.1:.3:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
-          to=of.sort((a,b)=>worth(b)-worth(a))[0].k;
+          const of=l.map(k=>({k,c:m.cells[k],p:M.guardAt(m,k)?chance(g,R.met(M.guardOf(g,k)),40):1}));
+          // Where the boss would catch the fleet is no place to go for a deck that
+          // is not ready for it, and what it would burn is not worth much.
+          const ready=chance(g,R.met(M.guardOf(g,boss)),40),keen=+(process.env.KEEN??.25),run=k=>{if(k===boss||ready>.6)return 1;const n=M.march(m,k);return (n.away?1:1-keen*3)*(1+keen*Math.min(3,n.away)/3)*(n.burns.length?.95:1);};
+          const safe=rules.over===false?1:4,worth=x=>x.p**safe*run(x.k)*(x.k===boss?x.p>+(process.env.STRIKE??.8)&&M.toGo(m)<4?1.3:.3:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
+          to=of.sort((a,b)=>worth(b)-worth(a))[0]?.k;
         }
-        if(m.cells[to].guard)M.aim(g,to);
+        if(to===undefined){M.wait(g);continue;}
+        if(M.guardAt(m,to))M.aim(g,to);
         else{
           if(M.land(g,to)){const s=W.arrive(g);
             if(s.kind==='yard'){if(style==='thin'&&R.canRetire(g))R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0],true);else{const c=pick(W.better(g));if(c)c.level++;}}
@@ -169,8 +175,8 @@ if(isMainThread){
           continue;
         }
       }
-      const c=m.cells[to],kind=seen.has(to)||c.guard.plain?null:c.kind==='fight'?c.n%legs<3?'early':'late':c.kind;seen.add(to);
-      if(c.kind==='boss')log.tries++;
+      const c=m.cells[to],chief=to===M.boss(m),kind=chief?'boss':seen.has(to)||c.guard.plain?null:c.kind==='fight'?c.n%legs<3?'early':'late':c.kind;if(!chief)seen.add(to);
+      if(chief){log.tries++;log.struck=(log.struck??0)+1;}
       battle(g,log,kind);if(log.over&&rules.over!==false){log.at=kind??c.kind;break;}
       if(g.map!==m||g.won){log.done=true;break;}
     }

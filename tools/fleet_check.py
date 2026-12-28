@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -1134,7 +1134,7 @@ def journey(width, height, b, errors):
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.locator('#map').is_hidden(), 'a new player begins with the ship'
     p.evaluate(JOURNEY, [13, 1390, 9]); p.wait_for_timeout(500)
     assert text('#nr') == 'Act 2 of 3' and text('#foe') == 'The Warden' and 'Shield relay' in text('#deed'); shot('boss')
-    tap('.where'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(400); assert 'Jade Reach' in text('#map h2') and 'Act 2 of 3' in text('#map .act') and 'The Warden comes in' in text('#map .act') and 'The Warden' in text('.choice'); seen('#map .menu,#map .both button'); shot('map')
+    tap('.where'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(400); assert 'Jade Reach' in text('#map h2') and 'Act 2 of 3' in text('#map .act') and 'The Warden is ' in text('#map .act') and 'The Warden' in text('.choice'); seen('#map .menu,#map .both button'); shot('map')
     p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden'); assert p.evaluate("!document.querySelector('#yard').inert"); p.evaluate("fleetGame.to('boss',0,.3)")
     tap('#menu'); tap('#sheet .chart'); p.wait_for_selector('#map:not([hidden])'); tap('#map .menu'); assert p.locator('#map').is_hidden() and p.locator('#sheet .chart').is_visible(); tap('#sheet .x'); p.evaluate("fleetGame.to('boss',0,.3)")
     big = p.evaluate("()=>{const r=q=>document.querySelector(q).getBoundingClientRect().height;return r('.foe [data-seat=flag] .vessel')/r('.foe [data-seat=front] .vessel')}"); assert big > 1.3, ('a boss is large', big)
@@ -1187,20 +1187,20 @@ def leaving(width, height, b, errors):
     p.evaluate("()=>{const {state:g,R}=fleetGame;g.map.cells[g.map.aim.to].guard.level=1.2;fleetGame.state=g}"); p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)
     # Leaving takes five seconds of the battle, can be taken back, and costs the turn.
-    had = game('[g.map.left,g.scrap,g.xp,g.map.aim.to,g.map.cells[g.map.aim.to].guard.level]'); battle(p); p.wait_for_selector('#flee:not([hidden])'); ready(); assert text('#flee') == 'Retreat'
+    had = game('[M.toGo(g.map),g.scrap,g.xp,g.map.aim.to,g.map.cells[g.map.aim.to].guard.level]'); battle(p); p.wait_for_selector('#flee:not([hidden])'); ready(); assert text('#flee') == 'Retreat'
     p.wait_for_function('fleetGame.theatre.t>fleetGame.theatre.world.firstShot+1', timeout=60000); tap('#hold', 300); ready(); shot('held'); tap('#hold', 200)
     p.evaluate("()=>{const b=document.querySelector('#flee');b.click();b.click()}"); assert text('#flee') == 'Stay', 'two quick taps are one'; p.wait_for_timeout(500); tap('#flee', 500); assert text('#flee') == 'Retreat' and p.evaluate('fleetGame.live.out===undefined'); tap('#flee', 900); shot('charging')
     # Closed in the middle of it, the same battle goes on with the drive as far as it was.
     was = p.evaluate('[fleetGame.live.out,fleetGame.state.fight.seed,fleetGame.theatre.t]'); p.reload(); p.wait_for_function('window.fleetGame?.live&&fleetGame.theatre?.world', timeout=90000); assert p.evaluate('fleetGame.live.record.seed') == was[1]; p.wait_for_function('t=>fleetGame.live?.cut||fleetGame.theatre.t>=t-.1&&fleetGame.live.out!==undefined', arg=was[2], timeout=60000); assert p.evaluate('fleetGame.live.out') == was[0]
     p.wait_for_selector('#jump:not([hidden])', timeout=60000); shot('jump'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(500); assert text('#result h1') == 'Retreat' and p.locator('#result .gain').count() == 0; seen('#result .next,#result .again'); shot('away')
-    now = game('[g.map.left,g.scrap,g.xp,g.map.cells[%d].guard.level,g.map.due,g.spent,!!g.over]' % had[3]); assert now[1:4] == [had[1], had[2], had[4]] and now[4] and now[5] and not now[6], (had, now)
+    now = game('[M.toGo(g.map),g.scrap,g.xp,g.map.cells[%d].guard.level,g.map.due,g.spent,!!g.over]' % had[3]); assert now[1:4] == [had[1], had[2], had[4]] and now[4] and now[5] and not now[6], (had, now)
     tap('#result .again', 1200); assert abs(float(p.locator('#reel input').get_attribute('max')) - p.evaluate('fleetGame.live.left')) < .1 and p.locator('#flee').is_hidden(); tap('#done', 900)
     tap('#result .next', 900); settle(p); assert game('!g.over&&!g.gifts')
     # Skipping while the drive loads is leaving. A boss that has come follows.
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)
     battle(p); tap('#flee', 200); tap('#skip', 300); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); assert text('#result h1') == 'Retreat'
-    p.evaluate(JOURNEY, [13, 900, 9]); p.wait_for_timeout(300); p.evaluate("()=>{const {state:g,M}=fleetGame;M.realm(g).left=0;g.map.aim={to:M.boss(g.map),last:true};fleetGame.state=g}"); p.evaluate("()=>{const g=fleetGame.state;fleetGame.attack()}"); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible() == game('M.escape(g)'), 'the same rule everywhere'; p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    p.evaluate(JOURNEY, [13, 900, 9]); p.wait_for_timeout(300); p.evaluate("()=>{const {state:g,M}=fleetGame;const m=M.realm(g);m.chief.at=m.at;m.chief.rest=0;m.aim={to:m.at,last:true};fleetGame.state=g}"); p.evaluate("()=>{const g=fleetGame.state;fleetGame.attack()}"); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible() == game('M.escape(g)'), 'the same rule everywhere'; p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     # The loss of the graphics does not take the retreat back.
     p.evaluate(JOURNEY, [9, 900, 3]); p.wait_for_timeout(400)
     if p.locator('#map').is_visible(): ashore(p)
@@ -1227,7 +1227,7 @@ def leaving(width, height, b, errors):
 STAND = """([left,came,mine])=>{const {R,M}=fleetGame,g=R.fresh();Object.assign(g,{battle:5,best:5,xp:300,scrap:90,run:{wins:4,fights:4,kills:14}});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5,redraw:1};
 for(const [k,l,m] of [['cruiser',1,[]],['bombers',2,['engines']],['medic',2,['loader']],['cruiser',1,[]],['destroyer',2,[]]])R.give(g,k,l,m);const m=M.realm(g);for(const c of m.cells)if(!['home','boss','elite'].includes(c.kind)&&mine-->0){c.own=true;c.taken=true;delete c.guard;}
 m.from=.4;m.trail=[['fight','Rook','won',.48],['fight','Mira','won',.55],['yard','Tarn','took',.57],['fight','Halo','won',.63],['event','Vesta','took',.7]].map(([kind,name,how,r])=>({kind,name,how,r}));
-m.left=left;m.at=Math.max(0,m.cells.findIndex(c=>c.own&&c.kind!=='home'));m.due=true;if(came){R.deal(g);M.enemyTurn(g);R.auto(g);}else R.regroup(g);localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g));fleetGame.state=g}"""
+m.at=m.cells.findIndex(c=>c.own&&c.kind!=='home');if(m.at<0)m.at=M.home(m);m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own);m.chief.rest=left-1;m.due=true;if(came){R.deal(g);M.enemyTurn(g);R.auto(g);}else R.regroup(g);localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g));fleetGame.state=g}"""
 
 
 def choice(width, height, b, errors):
@@ -1242,17 +1242,17 @@ def choice(width, height, b, errors):
     power = lambda q: p.wait_for_function("q=>/^\\d+/.test(document.querySelector(q)?.textContent??'')&&parseInt(document.querySelector(q).textContent)", arg=q, timeout=60000).json_value()
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     # The refit before the boss says that it is the last one, and the number follows what is bought.
-    stand(3, False, 5); assert 'comes in 2 turns' in text('.coming'); stand(1, False, 5); assert 'comes next' in text('.coming') and 'last refit' in text('.coming'); seen('.coming'); assert not cut('.coming b,.coming small'); was = power('.coming em'); shot('refit')
+    stand(3, False, 5); assert 'is 2 turns away' in text('.coming'); stand(1, False, 5); assert 'reaches you next' in text('.coming') and 'last refit' in text('.coming'); seen('.coming'); assert not cut('.coming b,.coming small'); was = power('.coming em'); shot('refit')
     tap('#build .raise[data-id="0"]', 300); p.wait_for_function("was=>parseInt(document.querySelector('.coming em')?.textContent)>was", arg=was, timeout=60000); assert abs(game('g.map.trail.at(-1).r')*100-power('.coming em')) < 1
-    tap('.coming'); assert 'It comes for you next' in text('#sheet .clock'); tap('#sheet .x')
+    tap('.coming'); assert 'It reaches you next' in text('#sheet .clock'); tap('#sheet .x')
     # When it has come there are two ways on, on the map and beside the board.
     stand(1, True, 5); assert 'or retreat for' in text('.choice') and text('#map .off') == 'Retreat'; seen('#map .both button'); shot('came')
-    had = game('[M.ground(g),R.deck(g).length,g.map.cells[M.ground(g)].name]'); tap('#map .off'); said = text('#sheet'); assert f'You lose {had[2]}' in said and 'You lose one ship' in said and 'one more turn' in said, said; seen('#sheet .ends button'); shot('price')
+    had = game('[M.ground(g),R.deck(g).length,g.map.cells[M.ground(g)].name]'); tap('#map .off'); said = text('#sheet'); assert f'You lose {had[2]}' in said and 'You lose one ship' in said and '1 turn behind you' in said, said; seen('#sheet .ends button'); shot('price')
     tap('#sheet .stay'); assert p.locator('#sheet').is_hidden() and game('R.deck(g).length') == had[1]; tap('#pages [data-p="2"]', 1200); seen('#away,#go'); assert 'Retreat' in text('#away') and had[2] in p.locator('#away').get_attribute('aria-label'); assert not cut('#away,#go'); shot('board')
     tap('#away'); p.keyboard.press('Escape'); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and not p.locator('#yard').evaluate('e=>e.inert'), (p.locator('#sheet').get_attribute('class'), p.locator('#sheet').is_hidden()); tap('#away'); tap('#sheet .next', 900)
-    assert text('#result h1') == 'Retreat' and f'{had[2]} is lost' in text('#result') and 'Covered the retreat' in text('#result'); seen('#result .next'); shot('away')
-    assert game('[R.deck(g).length,!!g.map.cells[%d].gone,g.map.left,!!g.map.aim,!!g.over]' % had[0]) == [had[1]-1, True, 1, False, False]
-    tap('#result .next', 1200); assert p.locator('#build.open').is_visible() and 'comes in 1 turn' in text('.coming'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700); assert game('g.map.cells[%d].gone' % had[0]), 'burned is burned'
+    assert text('#result h1') == 'Retreat' and f'{had[2]} is burned' in text('#result') and '1 turn behind you' in text('#result') and 'Covered the retreat' in text('#result'); seen('#result .next'); shot('away')
+    assert game('[R.deck(g).length,!!g.map.cells[%d].gone,M.toGo(g.map),!!g.map.aim,!!g.over]' % had[0]) == [had[1]-1, True, 1, False, False]
+    tap('#result .next', 1200); assert p.locator('#build.open').is_visible() and 'is 1 turn away' in text('.coming'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700); assert game('g.map.cells[%d].gone' % had[0]), 'burned is burned'
     # At home there is nothing left to give, and that is said.
     stand(1, True, 0); assert p.locator('#map .off').count() == 0 and 'nowhere left to retreat' in text('.choice'), text('.choice'); tap('#pages [data-p="2"]', 1200); assert p.locator('#away').is_hidden()
     # Lost to it: how ready the fleet was, turn by turn, and what would have helped.
@@ -1273,21 +1273,21 @@ def war(width, height, b, errors):
     assert game('g.route.length') == 4 and game('g.route[3]') == 5, 'the war is settled when it begins'
     # The map says which act it is, how long there is and who waits. A tap tells what the boss does.
     p.evaluate(JOURNEY, [2, 300, 3]); p.evaluate("()=>{const g=fleetGame.state;delete g.map;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(700)
-    assert text('.act b') == 'Act 1 of 3' and text('.act span') == 'The Hammer comes in 6 turns' and 'Power' in text('.chief'); seen('.act b,.act span,.plan .chief,.plan .chief small,.plan .chief em,#map .menu'); assert not cut('.plan .chief,.plan .chief b,.act'), cut('.plan .chief,.plan .chief b,.act'); shot('map')
+    assert text('.act b') == 'Act 1 of 3' and text('.act span') == f'The Hammer is {game("fleetGame.M.toGo(g.map)")} turns away' and 'Power' in text('.chief'); seen('.act b,.act span,.plan .chief,.plan .chief small,.plan .chief em,#map .menu'); assert not cut('.plan .chief,.plan .chief b,.act'), cut('.plan .chief,.plan .chief b,.act'); shot('map')
     for who in range(6):
-        p.evaluate("w=>{const g=fleetGame.state;g.battle=[2,2,9,9,16,21][w];g.route=[w<2?w:0,w===3?3:2,4,5];delete g.map;fleetGame.state=g;fleetGame.map()}", who); p.wait_for_timeout(350); name = text('.act span').split(' comes')[0]; assert not cut('.plan .chief,.plan .chief b'), name; seen('.plan .chief small,.plan .chief em')
+        p.evaluate("w=>{const g=fleetGame.state;g.battle=[2,2,9,9,16,21][w];g.route=[w<2?w:0,w===3?3:2,4,5];delete g.map;fleetGame.state=g;fleetGame.map()}", who); p.wait_for_timeout(350); name = text('.act span').split(' is ')[0]; assert not cut('.plan .chief,.plan .chief b'), name; seen('.plan .chief small,.plan .chief em')
         tap('.plan .chief'); assert text('#chief-title') == name and p.locator('#sheet .deeds li').count() == (4 if who == 5 else 2 if who == 1 else 1) and p.locator('#sheet .war li').count() == 4 and p.locator('#sheet .war .now').count() == 1 and 'undefined' not in text('#sheet .panel') and 'NaN' not in text('#sheet .panel'), name
         assert not cut('#sheet .deeds *,#sheet .war b,#sheet .weakto i'), cut('#sheet .deeds *,#sheet .war b,#sheet .weakto i'); shot(f'boss{who}'); p.keyboard.press('Escape'); p.wait_for_timeout(150); assert p.locator('#sheet').is_hidden() and p.locator('#map').is_visible()
     # Two taps where the button is open the page once and leave it open.
     r = p.locator('.plan .chief').bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2
     for _ in range(2): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(110)
     p.wait_for_timeout(500); assert p.locator('#sheet').is_visible(); tap('#sheet .x')
-    # The turns run out, and then it comes, also for the one who closes the game.
-    p.evaluate(JOURNEY, [3, 300, 4]); p.evaluate(MAP, [2, ['fight'], False, 0, 0]); p.evaluate("()=>{const g=fleetGame.state;g.map.left=2;g.map.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert text('.act span') == 'The Hammer comes in 1 turn' and 'This is your last turn. Then The Hammer comes' in text('.choice'), text('.choice'); shot('last')
-    p.evaluate("()=>{const g=fleetGame.state;g.map.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert text('.act span') == 'The Hammer is here' and 'The Hammer is here' in text('.ask') and text('#map .next') == 'Defend'; seen('#map .both button'); shot('came')
+    # It is next to the fleet, and then it is there, also for the one who closes the game.
+    p.evaluate(JOURNEY, [3, 300, 4]); p.evaluate(MAP, [2, ['fight'], False, 0, 0]); p.evaluate("()=>{const g=fleetGame.state;const m=g.map,M=fleetGame.M;m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own);m.chief.rest=1;m.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert text('.act span') == 'The Hammer is 1 turn away' and 'The Hammer is 1 turn away' in text('.choice'), text('.choice'); shot('last')
+    p.evaluate("()=>{const g=fleetGame.state;g.map.due=true;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); assert text('.act span') == 'The Hammer has caught you' and 'The Hammer has caught you' in text('.ask') and text('#map .next') == 'Defend'; seen('#map .both button'); shot('came')
     p.reload(); p.wait_for_selector('#map:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500); assert text('#map .next') == 'Defend', 'it does not go away'; tap('#pages [data-p="2"]', 1200); assert p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live') and text('#go') == 'Defend' and game('g.map.aim.last'); tap('#pages [data-p="0"]', 900); assert text('#build .next') == 'To the map'; tap('#build .next', 900); assert text('#map .next') == 'Defend' and game('g.map.aim.last') and p.locator('#map .hex.on').count() == 1, 'nothing gets lost on the way'; tap('#pages [data-p="2"]', 1200)
     # On the board the deed has a name and the same page, and in the battle a clock.
-    assert text('#foe') == 'The Hammer' and 'Hammer blow' in text('#deed'); shot('board'); seen('#deed'); tap('#deed'); assert text('#chief-title') == 'The Hammer' and 'It has come for you' in text('#sheet .clock') and 'First after 9 s' in text('#sheet .deeds'); tap('#sheet .x')
+    assert text('#foe') == 'The Hammer' and 'Hammer blow' in text('#deed'); shot('board'); seen('#deed'); tap('#deed'); assert text('#chief-title') == 'The Hammer' and 'It has caught you' in text('#sheet .clock') and 'First after 9 s' in text('#sheet .deeds'); tap('#sheet .x')
     p.evaluate("()=>{const g=fleetGame.state;for(const c of [g.flag,...g.cards])c.level=12;g.battle=g.best=6;fleetGame.state=g;fleetGame.to('boss',0,4)}"); battle(p); due = p.evaluate("fleetGame.live.record.deeds.find(d=>d.key==='hammer')?.t"); assert due
     p.wait_for_function("!document.querySelector('#omen').hidden&&/ s$/.test(document.querySelector('#omen').textContent)", timeout=60000); shot('omen')
     # It takes no taps, so it is only measured: inside, and clear of the bars and the buttons.
@@ -1308,6 +1308,57 @@ if(!e.dataset.on)return [e.dataset.kind,0,0];const d=e.getContext('2d').getImage
 SHIPS = """()=>{const g=fleetGame.state;let id=0;g.cards=[];const c=(kind,hurt)=>{g.cards.push({id:++id,kind,level:1,...(hurt?{hurt,fix:5}:{})});return {id,modules:[]}};
 g.front=[c('battleship'),c('cruiser',.5),c('destroyer',.25),c('destroyer')];g.back=[c('medic'),null,null];g.wings=[c('fighters'),c('bombers')];for(const k of ['battleship','cruiser','medic','destroyer','fighters','bombers'])c(k);
 g.uid=id;g.seen={map:2};Object.assign(g,{battle:7,best:14,scrap:99,xp:700,extra:1,gifts:null});fleetGame.state=g;fleetGame.sail()}"""
+
+
+def chase(width, height, b, errors):
+    """The boss moves over the map: the way it takes, how far it is, what it burns, and the one who runs, strikes or is caught."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    shot = lambda name: p.screenshot(path=f'review/fleet-chase-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, wait=500): e = p.locator(q).first; (e.tap if small else e.click)(); p.wait_for_timeout(wait)
+    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    def on(i):
+        p.wait_for_function("!document.querySelector('#map').inert"); e = p.locator(f'#map .hex[data-i="{i}"]'); e.scroll_into_view_if_needed(); was = e.bounding_box(); tap(f'#map .hex[data-i="{i}"]', 300); now = e.bounding_box(); assert abs(was['y']-now['y']) < 2 and abs(was['width']-now['width']) < 1, (width, i, was, now); assert p.locator('.hex.on').get_attribute('data-i') == str(i); seen('#map .both button,#map .choice p'); return text('.choice')
+    # The ship is where the rules say, and so is the end of its way.
+    def stands():
+        p.wait_for_function("""()=>{const m=fleetGame.state.map,M=fleetGame.M,mid=e=>{const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width]},h=mid(document.querySelector(`.hex[data-i="${M.boss(m)}"]`)),t=mid(document.querySelector('.token.chief'));return Math.abs(h[0]-t[0])<(M.cornered(m)?h[2]*.45:3)&&Math.abs(h[1]-t[1])<h[2]*.25}""", timeout=8000)
+        assert p.locator('.hex.boss').count() == 1 and p.locator('.hex.boss').get_attribute('data-i') == str(game('M.boss(g.map)'))
+    clock = lambda: text('.act span'); far = lambda n: f'{n} turn{"" if n == 1 else "s"} away'; told = lambda i: game(f'M.march(g.map,{i})')
+    def put(at, chief, rest=0, hunted=0): p.evaluate("([at,chief,rest,hunted])=>{const g=fleetGame.state,m=g.map;m.at=at;m.aim=null;m.due=false;m.raids=[];Object.assign(m.chief,{at:chief,rest,hunted});fleetGame.state=g;fleetGame.map()}", [at, chief, rest, hunted]); p.wait_for_timeout(500); stands()
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # From the first map on it stands in its lair, and says when it sets out.
+    p.evaluate(JOURNEY, [2, 300, 4]); p.evaluate(MAP, [1, ['fight', 'event'], False, 0, 0]); p.evaluate("()=>{const g=fleetGame.state;g.map.chief.rest=2;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands()
+    n = game('M.toGo(g.map)'); assert far(n) in clock() and 'It sets out in 2 turns, then hunts you' in text('.choice') and p.locator('.trace i').count() == n-2 and not p.locator('.trace .step').count(), (clock(), text('.choice')); seen('.act span'); assert p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('.token')].every(e=>{const r=e.getBoundingClientRect();return r.top>=f.top&&r.bottom<=f.bottom})})()"), 'both ships are in the picture'; shot('lair')
+    assert 'It sets out in 2 turns, then hunts you, one system a turn' in on(game('M.boss(g.map)')); tap('.plan .chief'); assert far(n) in text('#sheet .clock') and 'It sets out in 2 turns' in text('#sheet .clock'); tap('#sheet .x')
+    # The way is drawn to the place that is looked at, and the panel says how far it is from there.
+    for i in game('M.open(g.map).filter(i=>i!==M.boss(g.map))'): said = on(i); assert far(told(i)['away']) in said and p.locator('.trace i').count() == game(f'M.route(g.map,{i}).length'), said
+    # To wait is a turn. What was told is what happens, step by step, until it is next door.
+    for k in range(12):
+        at = game('g.map.at'); want = told(at); 
+        if not want['away']: break
+        said = on(at); assert 'Wait here' in text('#map .next') and far(want['away']) in said, said; tap('#map .next', 1700); stands(); assert [game('M.boss(g.map)'), game('g.map.chief.rest')] == [want['at'], want['rest']] and far(want['away']) in clock(), (want, clock()); shot(f'step{k}') if k in (2, 3) else None
+        if not want['rest']: assert p.locator('.trace .step').count() == 1
+    assert k >= 3 and 'is 1 turn away' in text('.choice') and 'Get away' in text('.choice') and p.locator('.hex.lair').count() == 1; shot('next'); assert 'Empty' in on(game('M.lair(g.map)'))
+    # Where it would catch the fleet is marked, on the map and in words.
+    marked = sorted(int(x) for x in p.evaluate("[...document.querySelectorAll('.hex.caught')].map(e=>e.dataset.i)")); assert marked == game('g.map.cells.map((c,i)=>i).filter(i=>i!==M.boss(g.map)&&(g.map.cells[i].own||M.open(g.map).includes(i))&&!M.march(g.map,i).away)') and marked
+    assert 'catches you there' in on(marked[0]) and p.locator('.choice .minus').count(); shot('caught')
+    # Struck first: it is met where it stands, for its own chance.
+    i = game('M.boss(g.map)')
+    if p.locator('.hex.boss.open').count(): said = on(i); p.wait_for_function("/\\d+%/.test(document.querySelector('.ask .chance').textContent)"); assert 'The Hammer' in said and 'the act is won' in said; shot('strike'); tap('#map .fleet', 900); assert text('#foe') == 'The Hammer' and text('#go') == 'Attack'; tap('.where', 900)
+    # The longer it hunts the faster it is. That is told when it happens, and drawn.
+    lair, home = game('M.lair(g.map)'), game('M.home(g.map)'); put(home, lair, 0, 3); on(home); assert p.locator('.trace .step').count() == 1; tap('#map .next', 1700); stands(); assert 'picks up speed' in text('.choice') and 'two systems a turn' in text('.choice') and p.locator('.trace .step').count() == 2, text('.choice'); shot('faster')
+    want = told(home); on(home); tap('.plan .chief'); assert 'two systems a turn' in text('#sheet .clock'); tap('#sheet .x'); tap('#map .next', 1700); stands(); assert game('M.boss(g.map)') == want['at']
+    # It burns what it passes, says so before and after, and the refit shows the map as it will be.
+    p.evaluate(MAP, [6, ["fight"], False, 1, 1]); way = p.evaluate("""()=>{const g=fleetGame.state,M=fleetGame.M,m=g.map;for(const c of M.mine(m))for(const to of M.mine(m))for(const n of M.near(m,to))if(m.cells[c].kind!=='home'&&c!==to&&!m.cells[n].own&&M.route(m,c,n)[0]===to&&m.cells[to].kind!=='home')return [c,n,to];return null}"""); assert way, 'nothing to burn on this map'
+    put(way[0], way[1]); name = game(f'g.map.cells[{way[2]}].name'); said = on(way[0]); assert f'Burns {name}' in said, said; shot('burns')
+    p.evaluate("()=>{const {state:g,R}=fleetGame;g.map.due=true;R.regroup(g);fleetGame.state=g;document.querySelector('#map').hidden=true;fleetGame.build()}"); p.wait_for_timeout(700); assert far(game('M.toGo(g.map)')) in text('.coming'), text('.coming')
+    tap('#build .glance', 800); assert p.locator('#map .hex.boss').get_attribute('data-i') == str(way[2]) and p.locator('.token.chief').count() == 1 and game('M.boss(g.map)') == way[1], 'only looked ahead'; p.wait_for_function("[...document.querySelectorAll('.hex.open.held .chance')].every(e=>/^\\d+%$/.test(e.textContent))", timeout=40000); shot('look'); tap('#map .next', 700)
+    p.evaluate("()=>{const {state:g,R}=fleetGame;delete g.spent;R.deal(g);fleetGame.state=g;document.querySelector('#build').hidden=true;fleetGame.map()}"); p.wait_for_timeout(1500); stands(); assert f'burned {name}' in text('.choice') and 'can not be taken back' in text('.choice'), text('.choice'); assert p.locator(f'.hex[data-i="{way[2]}"]').get_attribute('class').split()[1] == 'boss' and not game(f'g.map.cells[{way[2]}].own'); shot('burned')
+    # Closed and opened again, it is where it was.
+    was = game('[M.boss(g.map),g.map.at,M.toGo(g.map)]'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
+    if p.locator('#map').is_hidden(): p.evaluate('fleetGame.map()'); p.wait_for_timeout(500)
+    stands(); assert game('[M.boss(g.map),g.map.at,M.toGo(g.map)]') == was
+    p.close()
 
 
 def dock(width, height, way, b, errors):
@@ -1355,9 +1406,9 @@ def dock(width, height, way, b, errors):
 
 # A map with everything on it: h is home, and around it what the list says. The
 # fleet stands on the first system that is held.
-MAP = """([own,around,raid,i=1,tier=1,sourceLevel])=>{const g=fleetGame.state,M=fleetGame.M;delete g.map;g.maps=tier;const m=M.realm(g);
-for(let k=0;k<own;k++){const x=M.open(m).filter(x=>m.cells[x].kind!=='boss')[0],c=m.cells[x];Object.assign(c,{own:true,used:true,taken:true,kind:'fight'});delete c.guard;m.at=x}
-M.open(m).filter(x=>m.cells[x].kind!=='boss').forEach((x,k)=>{const c=m.cells[x],kind=around[k%around.length];c.kind=kind;c.used=false;c.guard=['fight','elite'].includes(kind)?{n:c.n,kind,of:0}:undefined});
+MAP = """([own,around,raid,i=1,tier=1,sourceLevel])=>{const g=fleetGame.state,M=fleetGame.M;delete g.map;g.maps=tier;const m=M.realm(g);m.chief.rest=9;
+for(let k=0;k<own;k++){const x=M.open(m).filter(x=>x!==M.boss(m))[0],c=m.cells[x];Object.assign(c,{own:true,used:true,taken:true,kind:'fight'});delete c.guard;m.at=x}
+M.open(m).filter(x=>x!==M.boss(m)).forEach((x,k)=>{const c=m.cells[x],kind=around[k%around.length];c.kind=kind;c.used=false;c.guard=['fight','elite'].includes(kind)?{n:c.n,kind,of:0}:undefined});
 if(raid){const to=M.mine(m).filter(i=>i!==M.home(m)).find(i=>M.near(m,i).some(k=>m.cells[k].guard)),from=M.near(m,to).find(k=>m.cells[k].guard);m.at=M.home(m);m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:.4,hull:.8,plain:true,raid:true}}]}
 if(sourceLevel)m.cells[m.raids[0].from].guard.level=sourceLevel;
 m.calm=99;g.scrap=80;fleetGame.state=g;fleetGame.map()}"""
@@ -1435,10 +1486,10 @@ def atlas(width, height, b, errors):
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate(JOURNEY, [9, 500, 4]); p.evaluate(MAP, [2, ['fight', 'elite', 'yard'], False]); p.wait_for_timeout(300)
     # Nothing is chosen for the player, and every enemy in reach says how likely it is.
-    assert p.locator('.hex.on').count() == 0 and p.locator('#map .both .next').count() == 0 and p.locator('.token').count() == 1
+    assert p.locator('.hex.on').count() == 0 and p.locator('#map .both .next').count() == 0 and p.locator('.token.now').count() == 1 and p.locator('.token.chief').count() == 1
     p.wait_for_function("[...document.querySelectorAll('.hex.open.held .chance')].every(e=>/^\\d+%$/.test(e.textContent))", timeout=20000); shot('map')
     assert p.evaluate("[...document.querySelectorAll('.hex')].every(b=>b.scrollWidth<=b.clientWidth+1)"), 'every word fits its system'
-    assert 'next to it first' in on('.far:not(.boss)') and p.locator('#map .both .next').count() == 0; assert 'next to it first' in on('.boss') and 'Shield relay' in text('.choice'), text('.choice')
+    assert 'next to it first' in on('.far:not(.boss)') and p.locator('#map .both .next').count() == 0; assert 'then hunts you, one system a turn' in on('.boss') and 'Shield relay' in text('.choice') and p.locator('#map .both .next').count() == 0, text('.choice')
     # The map and the board name the same chance, and a double tap does not begin the battle.
     said = on('.elite.open'); assert 'A better ship and a module' in said and '% weaker' in said; p.wait_for_function("/\\d+%/.test(document.querySelector('.ask .chance').textContent)"); shot('elite')
     odds = text('.ask .chance').split()[-1]; assert odds == text('.hex.on .chance'); q = p.locator('#map .fleet').bounding_box(); at = (q['x']+q['width']/2, q['y']+q['height']/2)
@@ -1455,7 +1506,7 @@ def atlas(width, height, b, errors):
     p.evaluate("()=>{document.querySelector('#map').hidden=true;const g=fleetGame.state;for(const k of ['rail','ion'])g.cards.push({id:++g.uid,kind:k,level:1});g.scrap=400;fleetGame.to('trade')}"); panel(); shot('trade'); n, scrap = game('[g.cards.length,g.scrap]'); tap('.buy:not(.poor) >> nth=0'); p.wait_for_timeout(450); assert game('g.cards.length') > n and game('g.scrap') < scrap and p.locator('.buy.sold').count() == 1 # a ship brings its modules
     n, scrap = game('[g.cards.length,g.scrap]'); p.locator('.sell').first.scroll_into_view_if_needed(); tap('.sell >> nth=0'); p.wait_for_timeout(450); assert game('g.cards.length') == n-1 and game('g.scrap') > scrap
     p.reload(); panel(); assert p.locator('.buy.sold').count() == 1; tap('#result .next'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(500)
-    assert 'trader' in on('.trade.ours'); tap('#map .next'); panel(); tap('#result .next'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(500); assert 'New goods in 3 battles' in on('.trade.ours') and p.locator('#map .next').count() == 0
+    assert 'trader' in on('.trade.ours'); tap('#map .next'); panel(); tap('#result .next'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(500); assert 'New goods in 3 battles' in on('.trade.ours') and 'Wait here' in text('#map .next')
     # Every gamble says its odds and what came of it, once.
     for k in range(8):
         p.evaluate("()=>{document.querySelector('#map').hidden=true;const g=fleetGame.state;g.scrap=80;fleetGame.to('event')}"); p.evaluate("k=>{const g=fleetGame.state;g.map.stop={cell:0,kind:'event',event:k};localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g))}", k); p.reload(); panel()
@@ -1475,7 +1526,7 @@ def atlas(width, height, b, errors):
     onward(); assert game(f'g.map.cells[{to}].own') and p.locator('.arrow').count() == 0
     # Nobody comes, and it is gone. What the panel says of the boss is what it becomes.
     p.evaluate(JOURNEY, [9, 500, 6]); p.evaluate(MAP, [3, ['fight', 'event'], True]); p.wait_for_timeout(300); to, source = game('[g.map.raids[0].to,g.map.raids[0].from]'); p.evaluate("i=>{const m=fleetGame.state.map;m.at=fleetGame.M.home(m)}", to)
-    said = on('.event.open'); assert 'falls. Nobody is there' in said; m = re.search(r'gets (\d+)% (weaker|stronger)', said); want = game('fleetGame.M.might(g.map)')*(1+(int(m[1])*(1 if m[2] == 'stronger' else -1) if m else 0)/100)
+    said = on('.event.open'); assert 'falls. Nobody is there' in said; m = re.search(r'(\d+)% (weaker|stronger)', said); want = game('fleetGame.M.might(g.map)')*(1+(int(m[1])*(1 if m[2] == 'stronger' else -1) if m else 0)/100)
     tap('#map .next'); panel(); tap('.deals button:not([disabled]) >> nth=1'); p.wait_for_selector('#result .next:not([disabled])'); p.wait_for_timeout(400); onward(); assert not game(f'g.map.cells[{to}].own') and abs(game('fleetGame.M.might(g.map)')-want) < .012, (game('fleetGame.M.might(g.map)'), want); shot('fell')
     # Two raids: to wait for one is to lose the other, and to leave a place is said to be that.
     p.evaluate(JOURNEY, [16, 3000, 9]); p.evaluate(MAP, [5, ['fight', 'event'], False, 2, 2]); p.evaluate("""()=>{const g=fleetGame.state,M=fleetGame.M,m=g.map,to=M.mine(m).filter(i=>i!==M.home(m)&&M.near(m,i).some(k=>m.cells[k].guard)).slice(0,2);
@@ -1489,7 +1540,7 @@ def atlas(width, height, b, errors):
     # The largest map is whole on a phone. What the hand is shows under it.
     p.evaluate(JOURNEY, [16, 5000, 9]); p.evaluate(MAP, [6, ['fight', 'elite'], False, 2, 2]); p.wait_for_timeout(500); shot('large')
     if height == 844: assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('.field'))"), 'the largest map is whole on a phone'
-    assert p.locator('.token').count() == 1 and p.locator('.hex').count() == game('g.map.cells.length') and p.locator('.choice .held > span:not(.lead)').count() == game('g.hand.length')
+    assert p.locator('.token.now').count() == 1 and p.locator('.hex').count() == game('g.map.cells.length') and p.locator('.choice .held > span:not(.lead)').count() == game('g.hand.length')
     tap('#map .fleet'); p.wait_for_selector('#map', state='hidden'); p.wait_for_timeout(300); seen('#pages button'); assert text('#pages [aria-current]') == 'Battle'; shot('board')
     p.close()
 
@@ -1973,14 +2024,14 @@ def refit(width, height, b, errors, calm=False):
     if p.locator('#build [data-loose]').count(): tap('#build [data-loose]')
     p.wait_for_function("/\\d/.test(document.querySelector('#build .coming em').textContent)", timeout=30000)
     p.evaluate("()=>{document.querySelector('#build .scroll').scrollTop=90}"); same = lambda: p.evaluate("()=>{const {away,news,could,map,...g}=fleetGame.state,{trail,from,of,...m}=map;return JSON.stringify([g,m,document.querySelector('#build .scroll').scrollTop,document.querySelectorAll('#build .held').length],(k,v)=>k==='guard'?{...v,level:0}:v)}"); was = same(); seen('#build .glance,#build .next')
-    clock = game('fleetGame.M.toGo(g.map)'); tap('#build .glance'); p.wait_for_timeout(700); assert p.locator('#map .hex').count() == game('g.map.cells.length') and p.locator('#build').is_hidden() and p.locator('#pages').is_hidden(); seen('#map .next,#map .menu,#map .chief'); shot('look')
-    assert text('#map .both') == 'Back to Refit' and p.locator('#map .both button').count() == 1 and p.locator('#map .choice .held').count() == 0 and (f'comes in {clock} turn' if clock else 'comes next') in text('#map .act'), text('#map .act')
+    clock = game('fleetGame.M.toGo(g.map)'); tap('#build .glance'); p.wait_for_timeout(700); assert p.locator('#map .hex').count() == game('g.map.cells.length') and p.locator('#build').is_hidden() and p.locator('#pages').is_hidden(); seen('#map .next,#map .menu,#map .plan .chief'); shot('look')
+    assert text('#map .both') == 'Back to Refit' and p.locator('#map .both button').count() == 1 and p.locator('#map .choice .held').count() == 0 and (f'is {clock} turn' if clock else 'reaches you next') in text('#map .act'), text('#map .act')
     p.wait_for_function("/^\\d+$/.test(document.querySelector('#map .chief em').textContent)", timeout=30000)
     for i in range(p.locator('#map .hex').count()):
         tap(f'#map .hex[data-i="{i}"]'); assert text('#map .both') == 'Back to Refit' and len(text('#map .choice')) > 8 and (p.locator('#map .crowd').count() == 1) == (p.locator('#map .threat').count() == 1) == (p.locator('#map [data-chance]').count() == 1) and 'undefined' not in text('#map .choice'), text('#map .choice')
         if p.locator('#map .threat').count(): p.wait_for_function("/\\d%$/.test(document.querySelector('#map [data-chance]').textContent)", timeout=30000); shot('look-boss' if p.locator('#map .hex.boss.on').count() else 'look-system'); seen('#map .next'); assert p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1&&(innerWidth>innerHeight&&innerHeight<=500||e.getBoundingClientRect().top>=document.querySelector('#map .field').getBoundingClientRect().bottom-1))(document.querySelector('#map .choice'))"), (width, text('#map .choice'))
     p.wait_for_function("(l=>l.length&&l.every(e=>/%$/.test(e.textContent)))([...document.querySelectorAll('#map .hex.open.held .chance')])", timeout=30000); shot('look-all')
-    tap('#map .chief'); assert p.locator('#sheet.chieftain').is_visible(); tap('#sheet .x'); assert p.locator('#map').is_visible() and game('!!g.spent')
+    tap('#map .plan .chief'); assert p.locator('#sheet.chieftain').is_visible(); tap('#sheet .x'); assert p.locator('#map').is_visible() and game('!!g.spent')
     p.wait_for_timeout(700); tap('#map .next'); assert p.locator('#map').is_hidden() and p.locator('#build').is_visible() and p.locator('#build').evaluate('e=>!e.inert'); now = same(); assert now == was, (next(now[max(0,i-150):i+60]+' <> '+was[max(0,i-20):i+60] for i in range(len(now)) if now[:i+1] != was[:i+1]), 'the refit is as it was left')
     # A double tap on Map does not close it again, and one on Back does not shuffle.
     for q, closed in (('#build .glance', False), ('#map .next', True)):
@@ -2349,7 +2400,7 @@ def wear(width, height, b, errors):
     game('(g.scrap=90)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(500); cost = game('R.repairSum(g)'); tap('.mendall'); assert game('R.hurts(g).length') == 0 and game('g.scrap') == 90-cost and p.locator('#build :is(.damage,.mend,.plate)').count() == 0
     # The map: every enemy has its type, and the panel says what it is and what to bring.
     p.evaluate(setup); p.evaluate("()=>{fleetGame.M.realm(fleetGame.state);fleetGame.map()}"); p.wait_for_selector('.hex'); p.wait_for_timeout(1200); shot('map')
-    assert p.evaluate("()=>{const c=fleetGame.M.realm(fleetGame.state).cells;return document.querySelectorAll('.hex .type').length===c.filter(c=>c.guard&&!c.own).length}"); assert '69%' in p.locator('#map .state').inner_text(); assert p.locator('.choice .held .plate').count() >= 1 or small and height < 700
+    assert p.evaluate("()=>{const M=fleetGame.M,m=M.realm(fleetGame.state);return document.querySelectorAll('.hex .type').length===m.cells.filter((c,i)=>M.guardAt(m,i)&&(!c.own||i===M.boss(m))).length}"); assert '69%' in p.locator('#map .state').inner_text(); assert p.locator('.choice .held .plate').count() >= 1 or small and height < 700
     assert not cut('#map .state')
     # Skull, type and chance are whole in the smallest system, and so is every word.
     p.evaluate("()=>{const {R,M}=fleetGame,g=fleetGame.state,m=M.realm(g);let k=0;for(const i of M.open(m))if(m.cells[i].guard){if(k++%2){m.cells[i].kind='dock';m.cells[i].used=true;}else{m.cells[i].kind='elite';Object.assign(m.cells[i].guard,{kind:'elite',of:m.cells[i].guard.of%2});}}fleetGame.state=g;fleetGame.map()}"); p.wait_for_function("[...document.querySelectorAll('.hex.open .chance')].every(e=>e.textContent!=='…')", timeout=60000); shot('elite')
@@ -2524,6 +2575,7 @@ if __name__ == '__main__':
                  ahead=[partial(ahead, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  war=[partial(war, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 chase=[partial(chase, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  choice=[partial(choice, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  leaving=[partial(leaving, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  atlas=[partial(atlas, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
