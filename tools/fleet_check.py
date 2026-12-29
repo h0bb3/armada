@@ -57,7 +57,7 @@ def stroke(p, a, b, wait, stall=900, up=True):
     def rest():
         while not all(x.done() for x in sent): p.wait_for_timeout(20)
         for x in sent: x.result()
-    def let(): send('touchEnd', None, wait+1); rest(); cdp.detach()
+    def let(): send('touchEnd', None, wait+.15); rest(); cdp.detach()
     if up: let()
     else: rest()
     p.wait_for_function('window.stalled'); return let
