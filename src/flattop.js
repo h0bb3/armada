@@ -115,7 +115,7 @@ export function flattop(yard,f,r){
   }
   // Torpedo cells on the outside of each bow, clear of the hangars.
   const cell=new T.Color(0xff9f45).multiplyScalar(2.4);
-  yard.ramp=[.402,-.004,.232];
+  yard.ramp=[.402,-.004,.24];
   both(s=>{
     box(.366,-.004,s*.219,.066,.04,.036,mark,.5);
     for(let c=0;c<3;c++)box(.3995,-.004+(c-1)*.0115,s*.222,.004,.007,.012,cell);

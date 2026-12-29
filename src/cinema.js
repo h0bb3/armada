@@ -265,10 +265,12 @@ function gameTimeline(w,rand){
   // Your repair ship at work, close up, once or twice in a battle.
   for(const e of w.welds??[])if(!e.to.f.side&&e.to.die>e.t+4.4&&e.from.die>e.t+4.4)cuts.push({start:e.t-.5,end:e.t+3.3,shot:'weld',side:0,weld:e,first:!cuts.some(c=>c.weld)});
   // Your wings leave their carrier, once, as the ships close in.
-  const wing=w.fleets[0].squadrons.find(s=>isFlattop(s.home)&&s.launch<w.firstShot&&s.launch+3.2<=endStart&&s.home.die>s.launch+3.2
-    &&!w.kills.some(u=>u.rank>=3&&u.die-2.75<s.launch+3.2));let open=begin;
-  if(wing){
-    const start=w.boss?5.9:wing.launch-.35;open=wing.launch+3.2;
+  // It makes way for a large ship that falls, and is left out when that comes
+  // before they can be seen.
+  const wing=w.fleets[0].squadrons.find(s=>isFlattop(s.home)&&s.launch<w.firstShot);let open=begin;
+  const over=wing?Math.min(wing.launch+3.2,endStart,wing.home.die,...w.kills.filter(u=>u.rank>=3).map(u=>u.die-2.75)):0;
+  if(wing&&over>wing.launch+1.7){
+    const start=w.boss?5.9:wing.launch-.35;open=over;
     if(w.boss)segments.pop();else segments[0].end=start;
     segments.push({start,end:open,shot:'launch',side:0,ship:wing.home});
   }

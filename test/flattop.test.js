@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Color,Quaternion,Ray} from 'three';
 import {vec,course,fly,random} from '../src/world.js';
 import {cannon,design} from '../src/hulls.js';
+import {dronePosition,droneTime,needleBorn,needlePosition,needles} from '../src/arsenal.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {sweep} from '../src/nozzles.js';
 import {slip,styleOf} from '../src/styles.js';
@@ -49,11 +50,11 @@ test('its guns clear the decks and each other, and its jets come in pairs',()=>{
   }
 });
 const ship=(kind,...mods)=>({id:++n,kind,level:3,modules:mods.map(kind=>({kind,level:3}))});let n=0;
-const battle=({hurt=0,at=2,mods=['shield'],seed=1}={})=>{
+const battle=({hurt=0,at=2,mods=['shield'],seed=1,field=seed}={})=>{
   const none=[null,null,null],front=[null,ship('cruiser'),null,null];front[at]={...ship('carrier',...mods),hurt};
   const mine={name:'A',light:'#86c6f4',family:0,flag:ship('flagship'),front,back:none,wings:[ship('fighters'),ship('bombers')]};
   const theirs={name:'B',light:'#ff9b60',family:1,flag:ship('flagship'),front:[null,ship('cruiser'),ship('cruiser'),null],back:none,wings:[ship('fighters'),null]};
-  const w=stage(fight(mine,theirs,{log:true,seed}),'5-flattop'+seed);w.host=w.ships.find(u=>u.medic==='carrier');return w;
+  const w=stage(fight(mine,theirs,{log:true,seed}),'5-flattop'+field);w.host=w.ships.find(u=>u.medic==='carrier');return w;
 };
 const still=u=>({...u,pos:vec(),rot:new Quaternion(),vel:vec()});
 // The plating of the ship as it stands, bent or not, in lengths of the ship.
@@ -70,10 +71,10 @@ const through=(faces,a,b)=>{
 const inside=(place,p)=>p.sub(place.pos).applyQuaternion(place.rot.clone().invert()).divideScalar(place.length);
 
 test('its wings fly out between the hangars and touch nothing, also when it is bent',()=>{
-  const m=hull(3,'carrier','5-flattop1');let bent=0;
+  let bent=0;const ways=new Set();
   for(const [hurt,ids] of [[0,1],[.5,8]])for(let i=0;i<ids;i++){
-    const w=battle({hurt}),place=still(w.host);let seen=0;
-    // The way a hull bends follows from the ship. Every way is tried.
+    // Every battle bends its hull in a way of its own.
+    const w=battle({hurt,field:i+1}),m=hull(3,'carrier','5-flattop'+(i+1)),place=still(w.host);let seen=0;if(hurt)ways.add(w.host.dent);
     assert.equal(w.fleets[0].squadrons.length,2);course(place,w.fleets[0].squadrons[0].launch);bent=Math.max(bent,place.strain??0);
     const faces=plating(m,place);
     for(const row of w.fleets[0].squadrons){
@@ -96,7 +97,7 @@ test('its wings fly out between the hangars and touch nothing, also when it is b
     }
     assert.ok(seen>=12,'left the slip: '+seen);
   }
-  assert.ok(bent>.05,'no bent hull was tried');
+  assert.ok(bent>.05&&ways.size>3,`bent ${bent} in ${ways.size} ways`);
 });
 const equip=w=>{
   for(const f of w.fleets){
@@ -126,6 +127,24 @@ test('its own torpedoes and heavy guns clear its plating',()=>{
     }
   }
   assert.ok(shots.missile&&shots.driver,JSON.stringify(shots));
+});
+test('its drones and needles rise clear of its plating',()=>{
+  const seen={swarm:0,shard:0};
+  for(const seed of [1,2]){
+    const w=battle({seed,at:seed+1,mods:['swarm','shard']}),place=still(w.host);equip(w);prepareFire(w,0);
+    for(const e of w.events.filter(e=>e.gun===w.host&&e.kind in seen&&fired(e)).slice(0,4)){
+      course(place,e.t);const faces=plating(w.host.model,place),end=strikePoint(e,vec()).clone();seen[e.kind]++;
+      for(let k=0;k<(e.kind==='shard'?needles:12);k++){
+        const born=e.kind==='shard'?needleBorn(e,k):droneTime(e,k)[0];let last=null;
+        for(let t=born;t<Math.min(born+1.2,e.end-.1);t+=.03){
+          const at=e.kind==='shard'?needlePosition(e,e.hit.launch,t,k,vec()):dronePosition(e,e.hit.launch,end,t,k,vec());
+          course(place,t);const p=inside(place,at.clone());if(p.length()>1.2)break;
+          if(last)assert.ok(!through(faces,last,p),`${e.kind} ${k} at ${(t-born).toFixed(2)} s: ${last.toArray().map(n=>n.toFixed(3))}`);last=p.clone();
+        }
+      }
+    }
+  }
+  assert.ok(seen.swarm&&seen.shard,JSON.stringify(seen));
 });
 test('its shield closes round all of it, and a hit lies on the shield of a bent ship',()=>{
   const w=battle(),{host}=w;equip(w);prepareFire(w,0);
