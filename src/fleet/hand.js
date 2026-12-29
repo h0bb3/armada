@@ -11,49 +11,55 @@ export const above=touch=>touch?34:0;
 // id: the finger that has hold of something. dragged: what comes next is no tap.
 // stop() puts back what is on its way. The rest is set by the game. ended() is
 // told when the hand is empty again, shown(e) where the finger was that opened something.
-// from: what the last finger came down on. meant: a click that was put right.
-export const hand={id:null,from:null,meant:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
+// meant: a click that was put right.
+export const hand={id:null,meant:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
 const buzz=ms=>navigator.vibrate?.(ms);
 
 // What a hold opens takes nothing while the finger is still down.
 const rested=()=>{hand.dragged=false;hand.root.classList.remove('landing');};
 // It comes up under the finger, which must not press anything there when it lets go.
 function show(open){hand.opening();hand.dragged=true;hand.root.classList.add('landing');open();}
-function bring(open,e){hand.opening();after=true;open();hand.shown(e);}
-// A finger that is up already may still send a click, which goes nowhere. The next
-// press counts at once: a quick tap on the cross did nothing.
-let after=false;
-// The page may also move under a finger that rests: the click then goes to what
-// lies there now, which nobody pressed.
-let down={x:0,y:0,at:null,on:false};
+function bring(open,e){hand.opening();pressOf(e).after=true;open();hand.shown(e);}
+// Every press by its own number: a busy page hears of the next one before the
+// click of the first. from: what it came down on, at x and y and the time t.
+// after: its click goes nowhere, and only that one: a quick tap on the cross did
+// nothing. The page may also move under a finger that rests, and the click then
+// goes to what lies there now, which nobody pressed.
+const presses=new Map();
+let latest={t:0,x:0,y:0,from:null,at:null,on:false,after:false};
+export const pressOf=e=>presses.get(e?.pointerId)??latest;
 // Drawn again since, a button is the same one when it stands for the same thing.
 export const stands=({id,dataset:d})=>[id,d.side,d.seat,d.i,d.id,d.loose,d.mod].join();
 // Nothing has moved, and still the click went a few points beside the finger: Chrome
 // takes whole points, and guesses that a neighbour was meant. on: when
 // the finger was lifted, it was where it came down, and so was what lay there.
 const lies=el=>el.closest?.('button')?middle(el.getBoundingClientRect()):null;
-const aside=e=>down.on&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<16;
-const other=e=>{
-  const was=hand.from?.closest?.('button'),b=e.target.closest?.('button');if(!was||was===b||b?.contains(was))return null;
-  if(!b)return aside(e)?was:null;
+const aside=(e,down)=>down.on&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<16;
+const other=(e,down)=>{
+  const was=down.from?.closest?.('button'),b=e.target.closest?.('button');if(!was||was===b||b?.contains(was))return null;
+  if(!b)return aside(e,down)?was:null;
   return was.isConnected||stands(was)!==stands(b)?was:null;
 };
-globalThis.addEventListener?.('pointerdown',e=>{after=false;hand.from=e.target;down={x:e.clientX,y:e.clientY,at:lies(e.target),on:false};},true);
-globalThis.addEventListener?.('pointerup',e=>{const at=e.pointerType==='touch'&&down.at&&hand.from.isConnected&&lies(hand.from);down.on=!!at&&Math.hypot(at.x-down.at.x,at.y-down.at.y)<8&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<8;},true);
-globalThis.addEventListener?.('click',e=>{
+const early=(k,f)=>globalThis.addEventListener?.(k,f,true);
+early('pointerdown',e=>{
+  latest={t:e.timeStamp,x:e.clientX,y:e.clientY,from:e.target,at:lies(e.target),on:false,after:false};
+  presses.delete(e.pointerId);presses.set(e.pointerId,latest);if(presses.size>6)presses.delete(presses.keys().next().value);
+});
+early('pointerup',e=>{const down=pressOf(e),at=e.pointerType==='touch'&&down.at&&down.from.isConnected&&lies(down.from);down.on=!!at&&Math.hypot(at.x-down.at.x,at.y-down.at.y)<8&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<8;});
+early('click',e=>{
   if(!e.detail||e===hand.meant)return;
-  const was=other(e);if(!after&&!was)return;
-  const stays=!after&&aside(e);
-  after=false;e.stopImmediatePropagation();e.preventDefault();
+  const down=pressOf(e),was=other(e,down);if(!down.after&&!was)return;
+  const stays=!down.after&&aside(e,down);
+  down.after=false;e.stopImmediatePropagation();e.preventDefault();
   // The one under the finger gets it, as far as it takes any. It is the same tap,
   // from the same moment, to whoever counts how long ago the last one was.
   if(!stays||was.disabled)return;
   hand.meant=new MouseEvent('click',{bubbles:true,cancelable:true,detail:e.detail,clientX:down.x,clientY:down.y});
-  Object.defineProperty(hand.meant,'timeStamp',{value:e.timeStamp});was.dispatchEvent(hand.meant);hand.meant=null;
-},true);
+  for(const k of ['timeStamp','pointerId'])Object.defineProperty(hand.meant,k,{value:e[k]});was.dispatchEvent(hand.meant);hand.meant=null;
+});
 // The end of a drag is no tap. Let go by a key, the button is still down, and
 // what comes when it is let up is no tap either.
-function spent(e){const ends=['pointerup','pointercancel'],over=()=>{for(const k of ends)removeEventListener(k,over);after=true;setTimeout(()=>{hand.dragged=false;},0);};if(e)over();else for(const k of ends)addEventListener(k,over);}
+function spent(e){const ends=['pointerup','pointercancel'],over=e=>{for(const k of ends)removeEventListener(k,over);pressOf(e).after=true;setTimeout(()=>{hand.dragged=false;},0);};if(e)over(e);else for(const k of ends)addEventListener(k,over);}
 const noTap=el=>{el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('click',e=>{if(hand.dragged){e.stopImmediatePropagation();e.preventDefault();}},true);};
 // Another button inside it answers for itself.
 const inside=(el,e)=>{const b=e.target.closest('button');return b&&b!==el&&el.contains(b);};
@@ -87,7 +93,7 @@ export function press(el,open){
       if(!on&&!hand.dragged&&e?.type==='pointerup'&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!hand.away(el))up();
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
       // The click of that finger may come yet, and goes nowhere. The next press counts at once.
-      if(on){rested();if(e?.type==='pointerup'){after=true;hand.shown(e);}}
+      if(on){rested();if(e?.type==='pointerup'){pressOf(e).after=true;hand.shown(e);}}
     };
     addEventListener('pointerdown',again,true);addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
   });
@@ -113,7 +119,7 @@ export function carry(el,take,{open,hold=0}={}){
     const g=take(e);if(!g)return;
     rested();hand.dragged=false;
     const id=hand.id=e.pointerId,touch=e.pointerType!=='mouse',far=slop(touch),x=e.clientX,y=e.clientY,t0=e.timeStamp;
-    let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,way=0,swung=0,rolls=false,timer=0,due=performance.now()+hold;
+    let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,way=0,swung=0,rolls=false,loose=false,timer=0,due=performance.now()+hold;
     const place=()=>{ghost.style.transform=`translate(${at.x+(g.dx??0)}px,${at.y+(g.dy??-above(touch))}px)`;};
     const stale=e=>{if(e.target===g.list)fresh=true;};
     const under=()=>{fresh=false;const now=g.over(at)??null;if(now!==over&&now&&touch)buzz(6);over=now;};
@@ -137,15 +143,18 @@ export function carry(el,take,{open,hold=0}={}){
       try{hand.root.setPointerCapture(id);}catch{}
       place();if(stirred)under();frame=requestAnimationFrame(tick);
     };
+    // It lay a little aside and nothing scrolled. Now it goes out of the row after all.
+    const leaves=e=>{const dx=e.clientX-x,dy=e.clientY-y;if(Math.hypot(dx,dy)<far||g.along({...stirred,dx,dy},e))return false;rolls=false;return loose=true;};
     const move=e=>{
-      if(e.pointerId!==id||rolls)return;
+      if(e.pointerId!==id)return;
+      if(rolls&&!leaves(e))return;
       // The same point again is no news: what is lit stays.
       const same=e.clientX===at.x&&e.clientY===at.y,dy=e.clientY-at.y;if(dy){way=dy;swung=performance.now();}at={x:e.clientX,y:e.clientY};
       const set=stirred??=off(id,far)??null;
       if(!ghost){
         if(!set)return;went=true;
         if(hold&&touch?set.rest<hold:false)return end();
-        if(touch&&set.rest<HOLD&&g.along){const a=g.along(set,e);if(a==='stop'){rolls=true;clearTimeout(timer);el.classList.remove('lifted');return;}if(a){clearTimeout(timer);el.classList.remove('lifted');hand.dragged=true;return;}}
+        if(touch&&set.rest<HOLD&&g.along&&!loose){const a=g.along(set,e);if(a==='stop'){clearTimeout(timer);el.classList.remove('lifted');if(!leaves(e)){rolls=true;return;}}else if(a){clearTimeout(timer);el.classList.remove('lifted');hand.dragged=true;return;}}
         lift();if(!ghost)return;
       }
       e.preventDefault();if(!same){place();fresh=true;}

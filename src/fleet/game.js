@@ -14,7 +14,7 @@ import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
-import {stands,hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow,canRoll} from './hand.js';
+import {stands,pressOf,hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow,canRoll} from './hand.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -551,7 +551,7 @@ function reroll(c,b,e){
   if(busy||grip.id!==null)return;
   // It cannot be taken back, so the finger must have come down on this very ship,
   // also when the board was drawn again since.
-  if(e.detail){const at=grip.from?.closest?.('.seat,.card');if(!at||+(at.dataset.card??at.dataset.id)!==c.id)return;}
+  if(e.detail){const at=pressOf(e).from?.closest?.('.seat,.card');if(!at||+(at.dataset.card??at.dataset.id)!==c.id)return;}
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
   // The second tap of a double tap is not for the ship that lies there then.
   if(e.detail)once(e,450,true);
@@ -1003,7 +1003,7 @@ function apply(what,row,i,from,held){
   if(held){there.classList.add('set');nestle(there.querySelector('.vessel'),held);}
 }
 // When a button moves or a sheet closes, the next tap can land on something else.
-let tapped={until:0},pressed=0;
+let tapped={until:0};
 // A 3D frame may delay delivery. Compare when the taps happened.
 const tapTime=(e,down)=>live||down?e.timeStamp:performance.now();
 const once=(e,ms=450,down=false)=>{tapped={x:e.clientX,y:e.clientY,down,until:tapTime(e,down)+ms};};
@@ -1011,7 +1011,7 @@ function skipRepeat(e){
   // A press the game makes by itself is not a finger, and does not end the wait.
   if(e.type==='click'&&!e.isTrusted&&e!==grip.meant)return;
   // After a hold it counts when the finger came down, however late the page hears of it.
-  if((tapped.opened&&e.type==='click'?pressed:tapTime(e,tapped.down))>=tapped.until)return;
+  if((tapped.opened&&e.type==='click'?pressOf(e).t:tapTime(e,tapped.down))>=tapped.until)return;
   // Closing what a hold opened is never by mistake, and after that nothing lies there.
   if(tapped.opened&&(e.target.closest('.x')||tapped.sheet&&!e.target.closest('#sheet')))return;
   const point=e.changedTouches?.[0]??e;
@@ -1023,14 +1023,27 @@ root.addEventListener('click',skipRepeat,true);
 // Two taps at once on the same spot are for the same thing. When the first one
 // brought something else there, a price under a ship or the next page under
 // Continue, the second presses nothing. The finger counts when it came down, and
-// the first tap when its answer was there to be seen.
-let last={t:-1e9,x:0,y:0,on:null,key:''};
+// before the answer to the first tap was there to be seen it is always too soon.
+// What lay beside it and still does is another thing that was meant.
+let last={until:0,x:0,y:0,on:null,key:'',beside:[]};
+const forgive=()=>{last.until=0;};
+for(const k of ['wheel','pointercancel','keydown'])root.addEventListener(k,forgive,{capture:true,passive:true});
 const keyOf=b=>/[^,]/.test(stands(b))?stands(b):b.className+(b.getAttribute('aria-label')??b.textContent);
+const buttonAt=(x,y)=>document.elementFromPoint(x,y)?.closest('button');
+const around=[0,1,2,3,4,5,6,7].flatMap(i=>[9,19].map(r=>[r*Math.cos(i*Math.PI/4),r*Math.sin(i*Math.PI/4)]));
+function besides(x,y){
+  const l=new Map();for(const [dx,dy] of around){const b=buttonAt(x+dx,y+dy);if(b)l.set(b,b.getBoundingClientRect());}
+  return [...l].map(([b,r])=>({key:keyOf(b),x:r.x,y:r.y}));
+}
 root.addEventListener('click',e=>{
-  if(!e.detail||live||!e.isTrusted&&e!==grip.meant)return;
-  const on=e.target.closest('button')??e.target,key=keyOf(on);
-  if(pressed<last.t+350&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')){e.stopImmediatePropagation();e.preventDefault();return;}
-  const now=last={t:e.timeStamp,x:e.clientX,y:e.clientY,on,key};setTimeout(()=>{now.t=performance.now();},0);
+  // In a battle nothing moves but the ships, and its buttons are tapped fast.
+  if(!e.detail||live&&$('#result').hidden||!e.isTrusted&&e!==grip.meant)return;
+  const on=e.target.closest('button')??e.target,key=keyOf(on),x=e.clientX,y=e.clientY;
+  if(pressOf(e).t<last.until&&Math.hypot(x-last.x,y-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')){
+    const r=on.getBoundingClientRect();
+    if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
+  }
+  const now=last={until:e.timeStamp+380,x,y,on,key,beside:besides(x,y)};setTimeout(()=>{if(now.until)now.until=Math.max(now.until,performance.now()+100);},0);
 },true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
@@ -1040,7 +1053,6 @@ root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.close
 // that matter was never complete, so there it is all of them but the cross. The
 // prices in the rows of Refit have their own rule, since beside them is the ship.
 const dear='#result button,.visit button,#sheet button:not(.x,.frame),#build button.star,button.next,button.quick,#go';
-let missed=null;
 // What has just come up takes nothing for a moment. The finger counts when it came
 // down: on a busy page the button was awake again before the page heard of the tap.
 const wakes=new WeakMap();
@@ -1049,10 +1061,10 @@ function doze(list,ms,then){
   setTimeout(()=>{for(const b of l)b.disabled=false;then?.();},ms);
 }
 root.addEventListener('pointerdown',e=>{
-  missed=null;pressed=e.timeStamp;const b=e.target.closest?.(dear);if(!b)return;
-  const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-1||x>r.right+1||y<r.top-1||y>r.bottom+1)missed=b;
+  const b=e.target.closest?.(dear);if(!b)return;
+  const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-1||x>r.right+1||y<r.top-1||y>r.bottom+1)pressOf(e).missed=b;
 },true);
-root.addEventListener('click',e=>{if(e.detail&&(missed?.contains(e.target)||pressed<wakes.get(e.target.closest?.('button')))){e.stopImmediatePropagation();e.preventDefault();}},true);
+root.addEventListener('click',e=>{const press=pressOf(e);if(e.detail&&(press.missed?.contains(e.target)||press.t<wakes.get(e.target.closest?.('button')))){e.stopImmediatePropagation();e.preventDefault();}},true);
 root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
 // ---- building the deck ----------------------------------------------------
 // The module that is on its way to a ship, and whether the last one can still be
