@@ -1041,8 +1041,9 @@ root.addEventListener('click',e=>{
   // In a battle nothing moves but the ships, and its buttons are tapped fast.
   if(!e.detail||live&&$('#result').hidden||!e.isTrusted&&e!==grip.meant)return;
   const on=e.target.closest('button')??e.target,key=keyOf(on),x=e.clientX,y=e.clientY;
-  // One card after another is taken from the same spot of the hand. That costs nothing.
-  const hand=!!on.closest('#hand'),next=hand&&last.hand&&!rolling;
+  // One card after another is taken from the same spot of the hand, as long as
+  // this only takes it: the first wing flies at one tap, and a swap is no taking.
+  const hand=!!on.closest('#hand')&&!rolling,c=hand&&R.card(g,+on.dataset.id),next=c&&last.hand&&chosen?.card?.id!==c.id&&!flies(c);
   if(pressOf(e).t<last.until&&Math.hypot(x-last.x,y-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')&&!next){
     const r=on.getBoundingClientRect();
     if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
@@ -1312,15 +1313,17 @@ function fly(c,from,target){
   ghost.animate([{transform:`translate(${x}px,${y}px) scale(.8)`,opacity:.9},{transform:`translate(${X}px,${Y}px) scale(1)`,opacity:1,offset:.85},{transform:`translate(${X}px,${Y}px) scale(1.15)`,opacity:0}],
     {duration:270,easing:'cubic-bezier(.2,.7,.3,1)'}).onfinish=()=>ghost.remove();
 }
+// Where the first wing flies makes no difference.
+const flies=c=>cards[c.kind].type==='wing'&&!g.wings.some(Boolean)&&R.affordable(g,c);
 function tapCard(c,b){
-  if(busy)return;
+  // A busy page may hear of this tap after the one before it has placed the card.
+  if(busy||!R.hand(g).includes(c))return;
   closeSheet();unpick();
-  const def=cards[c.kind];
   const held=chosen?.card?.id===c.id;chosen=null;mark();
   const hold=()=>{chosen={card:c};for(const x of root.querySelectorAll('.card'))x.classList.toggle('held',c.id===+x.dataset.id);mark();coach();};
-  // Where the first wing flies makes no difference. Where a ship stands does,
-  // and which wing it relieves. A second tap takes the place that is glowing.
-  const seat=R.affordable(g,c)&&(held||def.type==='wing'&&!g.wings.some(Boolean))&&bestSeat({card:c});
+  // Where a ship stands does, and which wing it relieves. A second tap takes the
+  // place that is glowing.
+  const seat=(flies(c)||held&&R.affordable(g,c))&&bestSeat({card:c});
   if(seat)return apply({card:c},seat.row,seat.i);
   if(held){change();return;}
   hold();
@@ -1795,8 +1798,9 @@ function inspectFoe(at){
 // On the page of the deck only the button that was just used waits.
 let quiet=0,quietAt=null;
 const wary=(it=null)=>{quiet=performance.now()+350;quietAt=it;};
-// By when the finger was there: a slow phone hands over the second tap late.
-const tooSoon=e=>e.timeStamp<quiet;
+// By when the finger came down: a slow phone hands over the second tap late, and
+// it may rest there longer than the first one did.
+const tooSoon=e=>(e.detail?pressOf(e).t:e.timeStamp)<quiet;
 const refitted=(kind,level)=>cards[kind].type==='ship'&&refits.includes(level);
 // ---- the codex ------------------------------------------------------------
 function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true});}
