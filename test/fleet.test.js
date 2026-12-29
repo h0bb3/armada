@@ -14,7 +14,7 @@ import {watch} from '../src/fleet/watch.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd,course,onHull} from '../src/world.js';
 import {charge,hindsight,lastCall,leaveAt,mendable,stand,told} from '../src/fleet/hindsight.js';
-import {lessons,movesOf} from '../src/fleet/lesson.js';
+import {lessons,movesOf,turns} from '../src/fleet/lesson.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {kinds} from '../src/fleet/workshop.js';
@@ -952,6 +952,17 @@ test('what looks certain is not, and a module that does nothing is not advised',
   const brain=R.give(g,'brain',1);g.could={scrap:0,loose:[brain.id],hurt:{},levels:{}};const m=M.realm(g);M.aim(g,M.open(m).find(i=>m.cells[i].guard));
   const run=()=>{const it=hindsight(g,fight(R.fleet(g),R.enemy(g),{log:true,seed:1}),{from:7,rng:()=>.4});for(;;){const x=it.next();if(x.done)return x.value;}};
   const {had,out}=run();assert.ok(had>=1&&had<=99,had);for(const x of out){assert.ok(!(x.p>99),x.p);for(const [id] of x.put?.map?.(p=>[p[1]])??[])assert.notEqual(id,0,'a brain does nothing on the flagship');}
+  assert.ok(!out.some(x=>x.key==='store'),'a brain changes no battle that is fought already');
+});
+test('a turn before a boss says what it did, and guesses no cause',()=>{
+  const html=turns({to:80,least:1,turns:[{kind:'fight',name:'Tarn',how:'won',up:8},{kind:'fight',name:'Quill',how:'waited',up:-4},{kind:'yard',name:'Ash',how:'came',up:null},{kind:'event',name:'Fenn',how:'came',up:0}]});
+  assert.equal(html.match(/<details/g).length,4);assert.match(html,/8 higher/);assert.match(html,/4 lower/);assert.ok(!/undefined|NaN|because|gave/.test(html));
+});
+test('a game that is over still knows which battle it lost',()=>{
+  const g=player(12),m=M.realm(g),i=M.open(m).find(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');M.aim(g,i);
+  // From before the boss moved as it does now, where an aim that was only chosen is chosen again.
+  delete m.chief.free;m.left=5;const old=structuredClone(g);g.over={n:12,by:R.enemy(g).name,left:9};
+  assert.ok(!R.mend(old).map.aim,'chosen again');assert.equal(R.mend(g).map.aim.to,i);
 });
 test('a black hole does less to a boss that is anchored, and it says so',()=>{
   const hole={...R.me,hull:1,flag:{kind:'flagship',level:4,modules:[{kind:'gravity',level:4}]},front:[{kind:'battleship',level:4,modules:[]}],back:[],wings:[]};

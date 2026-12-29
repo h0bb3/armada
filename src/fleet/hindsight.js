@@ -85,7 +85,8 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
       offer('places',p,{put:standing(x),falls:places(f).filter(s=>s[2]).map(([row,i,s])=>[s.id,fell(fates,row,i),fell(now,...to.get(s.id))])});
     }
   }
-  const store=R.unfitted(g).filter(c=>g.could?.loose.includes(c.id)).map(c=>c.id);
+  // A brain only takes command, and the fleet stood where it stood.
+  const store=R.unfitted(g).filter(c=>c.kind!=='brain'&&g.could?.loose.includes(c.id)).map(c=>c.id);
   if(store.length){
     const h=structuredClone(g),put=[];for(const c of R.unfitted(h).filter(c=>store.includes(c.id))){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind)&&!R.idle(h,s,c,true));if(s){R.fit(h,c.id,s);put.push([c.id,s.id??0]);}}
     offer('store',yield* count(R.fleet(h),e),{put});

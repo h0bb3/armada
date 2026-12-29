@@ -2129,12 +2129,13 @@ const gone=th=>th.renderer.getContext().isContextLost();
 async function screen(record,{u,item,what,then}={}){
   const run=++begun,e=R.enemy(g),j=$('#jump'),bar=j.querySelector('.load i'),t0=performance.now();
   if(live)makeRoom();
+  if(stage3d&&gone(stage3d))renew();
   j.querySelector('small').textContent=what?'What if':label(e);j.querySelector('b').textContent=what??e.name;j.querySelector('.face').innerHTML='';j.classList.remove('boss');
   bar.style.transform='scaleX(.04)';j.hidden=false;starfield.run(true);$('#result').inert=true;
   const back=()=>{starfield.run(false);j.hidden=true;$('#result').inert=false;};
   try{
-    const th=await theatre();if(!here||run!==begun)return back();
-    await hear(th);$('#space').hidden=false;await wait(60);th.onlost=()=>{};
+    const th=await theatre();th.onlost=()=>{};if(!here||run!==begun)return back();
+    await hear(th);$('#space').hidden=false;await wait(60);
     const w=await th.load(record,x=>{bar.style.transform=`scaleX(${.1+.9*x})`;});
     await wait(Math.max(0,700-(performance.now()-t0)));if(run!==begun)return back();
     // The graphics can go while it is loading. Then the next try begins with new ones.
@@ -2159,7 +2160,9 @@ function tryOut(key){
 }
 // Back from such a battle. Behind the page is the fleet, as when the game is opened.
 function untry(){
-  const {then}=live.trial;hush();stage3d?.hold(false);makeRoom();tune('yard');
+  const {then}=live.trial;hush();stage3d?.hold(false);makeRoom();
+  // Without a battle on it, a canvas that is lost is only a canvas.
+  if(stage3d)stage3d.onlost=()=>renew();tune('yard');
   $('#coach').hidden=true;$('#yard').inert=true;$('#result').hidden=false;then();
 }
 let live=null,speed=1,asWas=null;

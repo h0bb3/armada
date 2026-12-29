@@ -91,7 +91,7 @@ function target(g,x,had){
   if(!list.length)list.push('Your ships suit that enemy better.');
   return `<p><b>${c.name} is a system on the map</b>, not a ship or a card. It was open to you in the same turn. You chose ${chief?`the boss, ${here.name}`:from?`${from.name}, held by ${here.name}`:here.name}.</p>
     <div class="versus">${side(here,chief?'The boss':from?.name??here.name,chief?'Boss':from?kind(from):'Battle',had,'was')}${side(there,c.name,kind(c),x.p,'better')}</div>
-    <table><thead><tr><th>Their strength</th><td>${chief?'Boss':from?.name??''}</td><td>${c.name}</td></tr></thead><tbody>${row('Firepower',0,'about, a second')}${row('Protection',1,'hull, shields, repairs and dodging')}</tbody></table>
+    <table><thead><tr><th>Their strength</th><td>${chief?'Boss':from?.name??''}</td><td>${c.name}</td></tr></thead><tbody>${row('Firepower',0,'roughly, damage a second')}${row('Protection',1,'hull, shields, repairs and dodging')}</tbody></table>
     ${why(list)}${how('Tap each open system on the map before you attack. Your win chance stands on it.')}`;
 }
 
@@ -108,7 +108,7 @@ function spare(g,x,had){
   return `<p>You had ${x.n} scrap when the hand was dealt, and kept it. Scrap does nothing in a battle, and a game that is over takes it with it.</p>
     ${list.length?`<h4>What it would have bought</h4><ul class="bought">${list.map(line).join('')}</ul>${x.n>cost?`<p class="rest">${x.n-cost} scrap would still be left.</p>`:''}`:''}
     ${why([flag?'Your flagship is in every battle, and the game ends when it falls. So it is never wasted there.':'These are the ships you were dealt. You could not know that then, so spend on the flagship when you are unsure.',`With these levels you win ${x.p} of 100 such battles, not ${had}.`])}
-    ${how(`Spend it in Refit, the page that opens after every battle. Tap the Upgrade button under a ship, the one with ${icon('up')}${scrap} and the price.`)}`;
+    ${how(`Spend it in Refit, the page that opens after every battle. Tap Upgrade under a ship, the button with an arrow and a price.`)}`;
 }
 function mend(g,x,had){
   const list=(x.ids??[]).map(id=>[shipOf(g,id),g.could?.hurt?.[id]]).filter(([c,h])=>c.kind&&h),one=list.length===1;
@@ -118,7 +118,7 @@ function mend(g,x,had){
   return `<p>${one?`Your ${low(list[0][0].kind)} was`:'Some of your ships were'} damaged when the battle began. You had the scrap to repair ${one?'it':'them'}.</p>
     <ul class="bought">${list.map(line).join('')}</ul>
     ${why([`A damaged ship begins with less hull${worst?`, and its guns are up to ${Math.round(100-100*weak(worst))}% weaker`:''}.`,...(list.some(([c])=>c.id)?['Escorts that are damaged also break up more often in the battle.']:[]),`Repaired, you win ${x.p} of 100 such battles, not ${had}.`])}
-    ${how(`In Refit, the page that opens after every battle, tap the Repair button under ${one?'that ship':'each of these ships'}, the one with ${icon('wrench')} and the price.`)}`;
+    ${how(`In Refit, the page that opens after every battle, tap Repair under ${one?'that ship':'each of these ships'}, the button with a wrench and a price.`)}`;
 }
 function store(g,x,had){
   const list=(x.put??[]).map(([m,s])=>[R.card(g,m),shipOf(g,s)]).filter(([m,s])=>m&&s.kind);
@@ -148,13 +148,13 @@ export function lesson(g,x,had,more={}){
   return all[x.key](g,x,had,x.key==='places'?more.tried:more);
 }
 export function lessons(g,o,more){
-  const had=o.chance??o.why.had;
-  return `<ul class="advice">${o.why.out.map(x=>{if(x.p>99)x={...x,p:99};const [name,text]=told(x,had);return `<li><details name="advice" data-key="${x.key}"><summary>${icon(signs[x.key])}<span><b>${name}</b><small>${text}</small></span>${icon('down','chev')}</summary><div class="lesson">${lesson(g,x,had,more)}</div></details></li>`;}).join('')}</ul>`;
+  const sure=p=>Math.max(1,Math.min(99,p)),had=sure(o.chance??o.why.had);
+  return `<ul class="advice">${o.why.out.map(x=>{if(x.p!==undefined)x={...x,p:sure(x.p)};const [name,text]=told(x,had);return `<li><details name="advice" data-key="${x.key}"><summary>${icon(signs[x.key])}<span><b>${name}</b><small>${text}</small></span>${icon('down','chev')}</summary><div class="lesson">${lesson(g,x,had,more)}</div></details></li>`;}).join('')}</ul>`;
 }
 // The turns before a boss, each with what it did. Power is how ready the fleet is.
 export const turnName=x=>x.how==='left'?'Retreat':x.how==='waited'?'Waited':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
 export function turns(p){
   const top=Math.max(8,...p.turns.map(x=>x.up??0)),n=x=>`${x.up<0?'−':'+'}${Math.abs(x.up)}`;
-  const text=(x,i)=>`${turnName(x)}${x.name?` at ${x.name}`:''}. ${x.up===null?'Your power was not counted before the next turn began.':x.up>0?`Your power was ${x.up} higher when the turn was over, with the cards it gave and what you built and upgraded.`:x.up<0?`Your power was ${-x.up} lower when the turn was over. Lost ships, damage and new hands do that.`:'Your power was the same when the turn was over.'}${p.least===i?' That did the least for you of all your turns.':''}`;
+  const text=(x,i)=>`${turnName(x)}${x.name?` at ${x.name}`:''}. ${x.up===null?'Your power was not counted before the next turn began.':x.up?`Your power was ${Math.abs(x.up)} ${x.up>0?'higher':'lower'} when the turn was over.`:'Your power was the same when the turn was over.'}${p.least===i?' That did the least for you of all your turns.':''} Power is your fleet against the boss: cards, levels and damage count, and so do the systems each of you holds.`;
   return `<ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><details name="advice" data-key="turn-${i}"><summary><s>${i+1}</s><span>${turnName(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':n(x)}</b>${icon('down','chev')}</summary><p>${text(x,i)}</p></details></li>`).join('')}</ol>`;
 }
