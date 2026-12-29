@@ -1,3 +1,5 @@
+import {aboard,count,names,tier} from './combos.js';
+
 // Where the admiral is going and how far they have come: the sectors with their
 // bosses, the ranks with the flagship that grows, and the records. No pictures
 // here either.
@@ -61,6 +63,11 @@ export function log(g,n,r){
   const hit=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg).map(m=>m.dmg)),fallen=mine.filter(u=>u.hp<=0).length,old={...g.records},rec=g.records;
   rec.streak=won?(old.streak??0)+1:0;rec.kills=(old.kills??0)+foes;rec.fights=(old.fights??0)+1;rec.wins=(old.wins??0)+won;
   const run=g.run??={fights:0,wins:0,kills:0};run.fights++;run.wins+=won;run.kills+=foes;
+  // Count a synergy once per battle, before casualties change the board.
+  if(r.fleets?.[0]){
+    const active=count(aboard(r.fleets[0])),styles=run.styles??={};
+    for(const k of names)if(tier(k,active[k]))styles[k]=(styles[k]??0)+1;
+  }
   const beaten=[],best=(key,v,better)=>{if(old[key]===undefined||better(v,old[key])){rec[key]=v;if(old[key]!==undefined&&n>1)beaten.push({key,v,was:old[key]});}};
   if(won)best('fast',Math.round(r.t*10)/10,(a,b)=>a<b);
   if(hit)best('hit',hit,(a,b)=>a>b);
@@ -69,6 +76,21 @@ export function log(g,n,r){
   s.fights++;s.kills+=foes;s.fallen+=fallen;
   for(const [k,v] of Object.entries(r.score[0])){s.score[k]=Math.round((s.score[k]??0)+v);(run.score??={})[k]=Math.round((run.score[k]??0)+v);}
   return {beaten,whole:won&&mine.length>0&&!fallen};
+}
+
+// Each save keeps its own last twelve. Only Records reads both.
+export const warLimit=12;
+export const recentWars=(own,daily)=>[...(own?.history??[]),...(daily?.history??[])].sort((a,b)=>b.at-a.at).slice(0,warLimit);
+const top=(scores,known)=>Object.keys(scores??{}).filter(k=>known(k)&&scores[k]>0).sort((a,b)=>scores[b]-scores[a])[0];
+export function finishWar(g,n,won,admiral,cards){
+  // Prefer a regular synergy to a one-off. As in Daily, look for a card
+  // other than the flagship, which is in every battle.
+  const run=g.run??{},synergy=top(run.styles,k=>names.includes(k)&&run.styles[k]*3>=run.fights);
+  const card=top(run.score,k=>k!=='flagship'&&Object.hasOwn(cards,k))??(run.score?.flagship>0?'flagship':null);
+  const style=g.blueprint?{kind:'blueprint',key:g.blueprint}:synergy?{kind:'synergy',key:synergy}:card?{kind:'card',key:card}:null;
+  const row={at:Date.now(),won,admiral,...(g.daily?{daily:g.daily}:{danger:g.danger??0}),reached:Math.max(n,g.best),
+    fights:run.fights??0,wins:run.wins??0,kills:run.kills??0,bosses:g.maps??0,rank:rankOf(g.xp),style};
+  g.records.history=[row,...(g.records.history??[])].slice(0,warLimit);
 }
 
 // Read-only career snapshot for the Records sheet. Never mutates g.

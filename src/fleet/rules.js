@@ -1,11 +1,11 @@
 import {dice} from './combat.js';
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
-import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last} from './career.js';
+import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last,ranks,finishWar,warLimit} from './career.js';
 import {cost} from './way.js';
-import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,count,combosOf} from './combos.js';
+import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,count,combosOf,combos} from './combos.js';
 import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {found,tidy} from './finds.js';
-import {luck,mixed as shuffled,plan,isDay} from './daily.js';
+import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
 import {branches,blueprints} from './tree.js';
 import {placed,owed,hunt,target,realm,guardOf,income,boss} from './realm.js';
 
@@ -54,16 +54,22 @@ const lean=(g,kind)=>g.blueprint&&combosOf(kind).includes(g.blueprint)?1.8:1;
 // The flagship is lost, and with it the game. What is kept is what was done, how
 // the game is set, and which hints have been read.
 export const lost=r=>r.sides[0][0].hp<=0;
+// Abandoned games still count in the lifetime totals, never in Recent wars.
+function countGame(g){
+  const rec=g.records,was=rec.far;
+  rec.games=(rec.games??0)+1;rec.far=Math.max(was??0,g.best);
+  return was;
+}
 // won: the last boss has fallen, and that is the end as well.
 export function end(g,n,by,left,won=false){
-  const rec=g.records,was=rec.far,run=g.run??{};
-  rec.games=(rec.games??0)+1;rec.far=Math.max(was??0,g.best);
+  if(g.over)return g.over;
+  const was=countGame(g),run=g.run??{};
+  finishWar(g,n,won,admiralOf(g),cards);
   return g.over={n,...(won?{won}:{}),by,left,best:g.best,maps:g.maps??0,wins:run.wins??0,kills:run.kills??0,deck:deck(g).length,xp:g.xp,record:was!==undefined&&g.best>was,was};
 }
 export function anew(g,who={admiral:admiralOf(g),danger:g.danger??0}){
   const seen={...g.seen};for(const k of firsts)delete seen[k];
-  // One that is given up counts for the records as well.
-  if(!g.over&&g.battle)end(g,g.battle);
+  if(!g.over&&g.battle)countGame(g);
   if(who.blueprint&&!blueprints(g.records).includes(who.blueprint))who={...who,blueprint:undefined};
   return {...fresh(who),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
 }
@@ -615,6 +621,24 @@ export function pass(g){const got=passPay(g);g.scrap+=got;return got;}
 // What a battle brings home.
 export const earns=(g,n,won,kind)=>Math.round(spoils(n,won,kind)*(holds(g,'raider')?1.5:1));
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
+const natural=n=>Number.isSafeInteger(n)&&n>=0;
+function validWar(w,daily){
+  if(!w||typeof w.won!=='boolean'||typeof w.admiral!=='string'||!Object.hasOwn(admirals,w.admiral))return false;
+  if(![w.at,w.reached,w.fights,w.wins,w.kills,w.bosses,w.rank].every(natural)||!Number.isFinite(new Date(w.at).getTime())||w.reached>=legs*acts.length||
+    w.wins>w.fights||w.bosses>acts.length||w.rank>=ranks.length)return false;
+  if(daily){
+    if('danger' in w||!isDay(w.daily)||today(Date.parse(w.daily))!==w.daily)return false;
+  }else if('daily' in w||!natural(w.danger)||w.danger>levels)return false;
+  return true;
+}
+// An old card can disappear without taking its war with it.
+function warStyle(s){
+  if(!s||typeof s.key!=='string')return null;
+  if(s.kind==='card'&&Object.hasOwn(cards,s.key))return s;
+  if((s.kind==='synergy'||s.kind==='blueprint')&&Object.hasOwn(combos,s.key))return s;
+  return null;
+}
+
 // A saved fleet may only hold what the rules allow. Anything else goes back
 // to the deck.
 export function mend(g){
@@ -631,6 +655,11 @@ export function mend(g){
   if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // Everything is open in a daily run, and only there has a game dangers of its own.
   if(isDay(g.daily)){g.records.all=true;if(!Array.isArray(g.twists)||dangers.filter(d=>g.twists.includes(d.key)).length!==2)g.twists=plan(g.daily).twists;}else{delete g.daily;delete g.twists;delete g.records.all;}
+  if('history' in g.records){
+    const rows=g.records.history;
+    g.records.history=Array.isArray(rows)?rows.filter(w=>validWar(w,g.daily)).slice(0,warLimit).map(w=>({...w,style:warStyle(w.style)})):[];
+  }
+  if(g.run?.styles!==undefined)g.run.styles=Object.fromEntries(Object.entries(g.run.styles??{}).filter(([k,n])=>Object.hasOwn(combos,k)&&natural(n)));
   // A boss that fell before there were levels counts as well.
   if(!('beat' in g.records)&&far>=legs)g.records.beat={home:0};
   for(const key of ['beat','won'])if(key in g.records)g.records[key]=Object.fromEntries(Object.entries(g.records[key]??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));
