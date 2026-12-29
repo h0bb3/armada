@@ -898,12 +898,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-height:760px){#map.look .choice{min-height:176px}#map.look .basis,#map.look .choice .plus~.plus{display:none}.crowd .vessel{height:24px}}
 @media(orientation:landscape) and (max-height:500px){#map.look .choice{min-height:0}.crowd{margin-top:4px}.crowd .vessel{height:20px}.crowd span{padding:1px}#map.look .both{margin-top:5px}#fleet #map.look .both .next{height:46px;min-height:0}#map.look .choice:has(.crowd)>p:not(.plus,.minus){display:none}#map.look .weakto b{font-size:12px}#map.look .threat{margin-top:3px;padding-block:3px}}
 @media(orientation:landscape) and (max-height:350px){.crowd{display:none}}
-/* The boss on its way over the map: the ship, the way it takes and where it would catch you. */
-.token.chief{top:calc(var(--h)*(var(--y) + .36));width:calc(var(--w)*.58);height:calc(var(--w)*.58);z-index:2;transition-duration:.9s;filter:drop-shadow(0 0 5px #ff4a38) drop-shadow(0 2px 4px #000)}
-.trace i{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:9px;height:9px;margin:-4.500px 0 0 -4.500px;border-radius:50%;background:#ff8a78;border:1.500px solid #2a0c12;z-index:2;pointer-events:none}
-.trace .step{width:calc(var(--w)*.34);height:calc(var(--w)*.3);margin:calc(var(--w)*-.15) 0 0 calc(var(--w)*-.17);border:0;border-radius:0;background:#ff4a38;clip-path:polygon(0 0,100% 50%,0 100%,28% 50%);rotate:var(--turn);animation:strike .8s infinite alternate ease-in-out}
+/* The boss on its way over the map: the ship, and its next move with the way it takes. The arrow comes when the ship has arrived. */
+.token.chief{top:calc(var(--h)*(var(--y) + .36));width:calc(var(--w)*.58);height:calc(var(--w)*.58);z-index:3;transition:left .4s linear,top .4s linear;filter:drop-shadow(0 0 5px #ff4a38) drop-shadow(0 2px 4px #000)}
+.trace i{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:11px;height:11px;margin:-5.500px 0 0 -5.500px;border-radius:50%;background:#ff8a78;border:1.500px solid #2a0c12;z-index:2;pointer-events:none;opacity:0;animation:told .3s var(--wait,0s) forwards}@keyframes told{to{opacity:1}}
+.trace .step{width:calc(var(--w)*.4);height:calc(var(--w)*.35);margin:calc(var(--w)*-.175) 0 0 calc(var(--w)*-.2);border:0;border-radius:0;background:#ff4a38;clip-path:polygon(0 28%,45% 28%,45% 0,100% 50%,45% 100%,45% 72%,0 72%);rotate:var(--turn);z-index:4;animation:told .3s var(--wait,0s) forwards,strike .8s infinite alternate ease-in-out}
+#map.playing :is(.hex,button){pointer-events:none}
 .hex.safe .tile{background:#6fe3a4}.hex .yield .i[data-i],.hex.safe .yield .i:last-child{width:15px;height:15px;color:#8ff0b8}.hex.haven .tile{animation:haven .8s infinite alternate}.hex.haven .yield{font-size:12.500px;color:#d9ffe9}@keyframes haven{to{background:#d9ffe9;box-shadow:0 0 0 2px #d9ffe9}}.hex.prey .tile{animation:alarm .8s infinite alternate}.hex.ours.prey .tile{background:#ff5a4a}
-.hex.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2a8c),#1f0d1a}.hex.ours.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2aa0),#163a75}.hex>s{position:absolute;top:9%;text-decoration:none;color:#ff8a78}.hex>s .i{display:block;width:14px;height:14px}
+.hex.prey .tile::after{background:radial-gradient(#0000 45%,#ff3b2a8c),#1f0d1a}.hex.ours.prey .tile::after{background:radial-gradient(#0000 45%,#ff3b2aa0),#163a75}
 @media(max-height:690px){#map .choice>p{font-size:13.500px;line-height:18px;margin-top:4px}}
 @media(orientation:landscape) and (max-height:520px){#map .ask b{font-size:16px;line-height:18px}#map .ask span{font-size:14px;line-height:17px;margin-top:1px}}
 
@@ -950,6 +951,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=400b01efee"></script>
+<script type="module" src="./fleet.js?v=ffed301fe4"></script>
 </body>
 </html>
