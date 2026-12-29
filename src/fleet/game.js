@@ -1339,10 +1339,13 @@ function press(el,open,loose=false){
     // Heard before the drag and the pager, which ask whether the ship is loose.
     const move=e=>{
       if(on||lifted?.id===id||e.pointerId!==id)return;
-      // What is loose goes along sooner.
-      const touch=e.pointerType!=='mouse',near=loose&&touch&&off(id,6),went=near?.rest>=450?near:off(id,12);if(!went)return;
-      if(!touch||went.rest<450)return end();
+      const far=off(id,12);
+      if(far&&(e.pointerType==='mouse'||far.rest<450))return end();
+      // Held first. What is loose goes along sooner.
+      if(loose?e.pointerType==='mouse'||!points(e).some(p=>p.timeStamp-e0>=450&&Math.hypot(p.clientX-x,p.clientY-y)>=6):!far)return;
       if(dragged||gone()){take(id);return end();}
+      // A module or a card goes with the finger that moves: whoever drags it has it.
+      if(!loose&&finger===id)return end();
       if(loose)free();else{closeSheet();up();}
     };
     // A finger whose end was never told must not leave the sheet dead. A second

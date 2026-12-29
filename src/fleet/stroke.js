@@ -2,7 +2,7 @@
 // late and all at once, and before its own timers have said that a ship was
 // held. So whoever asks where a finger set off, and how long it had rested
 // there, gets the answer from the points it went through, and all get the same.
-const edges=[5,6,10,12];
+const edges=[5,10,12];
 // Without the points the last one has to do.
 export const points=e=>{const l=e.getCoalescedEvents?.();return l?.length?l:[e];};
 export const begin=e=>({x:e.clientX,y:e.clientY,t:e.timeStamp,off:{},taken:false});

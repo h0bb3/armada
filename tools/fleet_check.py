@@ -46,6 +46,12 @@ def busy(p, q, kind, after, ms):
     p.locator(q).first.evaluate("(e,[kind,after,ms])=>e.addEventListener(kind,()=>setTimeout(()=>{const t=performance.now();while(performance.now()-t<ms);},after),{once:true,capture:true})", [kind, after, ms])
 
 
+def batch(p, q, a, pts):
+    """A finger goes down at a, and the page hears of the rest in one movement: pts are (x, y, ms after it went down). Up at the last one."""
+    p.evaluate("""([q,a,pts])=>{const el=document.querySelector(q),t=performance.now(),at=(k,x,y,ms)=>{const e=new PointerEvent(k,{bubbles:true,cancelable:true,composed:true,pointerId:77,pointerType:'touch',isPrimary:true,button:k==='pointermove'?-1:0,clientX:a[0]+x,clientY:a[1]+y});Object.defineProperty(e,'timeStamp',{value:t+ms});return e;};
+      el.dispatchEvent(at('pointerdown',0,0,0));const l=pts.map(p=>at('pointermove',...p)),e=at('pointermove',...pts.at(-1));Object.defineProperty(e,'getCoalescedEvents',{value:()=>l});el.dispatchEvent(e);el.dispatchEvent(at('pointerup',...pts.at(-1)));}""", [q, list(a), [list(k) for k in pts]])
+
+
 def stroke(p, a, b, wait, stall=900, up=True):
     """A finger goes down at a, rests there for wait seconds and goes to b, all while the page is too busy to hear of it. When it did what is what
     the events say, and nobody waits for an answer, so the browser hands them over in one, as on a slow phone. Without up it stays down; call what comes back."""
@@ -1113,6 +1119,8 @@ def module(width, height, b, errors):
         tap('#sheet .x'); p.wait_for_timeout(500); busy(p, flak, 'pointerdown', 390, 500); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; t = now_()
         for k, dy, d in (('touchStart', 0, 0), ('touchMove', 11, .1)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}], 'timestamp': t+d}); p.wait_for_timeout(100)
         p.wait_for_timeout(400); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.6}); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and fleet() == had
+        # On its way before it had been held for long enough, all of it in one movement: it goes along, and opens nothing.
+        batch(p, flak, (x, y), [(0, 11, 180), (0, 20, 470), (0, 30, 520)]); landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 0 and fleet() == had, 'a module on its way'
         # Nor when the finger then stays there.
         for k, dy in (('touchStart', 0), ('touchMove', 11)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}); p.wait_for_timeout(60)
         lifted(p); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1; far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); assert p.locator('#sheet').is_hidden() and fleet() == had; hold(flak); shows('Flak')
@@ -1794,6 +1802,8 @@ def pages(width, height, b, errors):
         finger('up'); landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == now_there and page() == 2, 'there and back'
         # Held and moved while the page hangs. The flagship opens as it would have, and ten pixels carry a ship that was held.
         q = at('.own .seat[data-seat=flag]'); stroke(p, q, (q[0]+(150 if q[0] < width-170 else -150), q[1]), .6); rest(); p.wait_for_timeout(500); assert page() == 2 and p.locator('#sheet').is_visible(), 'the flagship, held on a busy page'; tap('#sheet .x'); p.wait_for_timeout(300)
+        # It shook early, came back, and was carried after it had been held.
+        batch(p, f'.own .seat[data-seat={ships[row[0]][0]}][data-i="{ships[row[0]][1]}"]', here, [(7, 0, 90), (1, 0, 155), (10, 0, 610), (3, 0, 655)]); landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and page() == 2 and fleet() == now_there, 'it shook early'
         stroke(p, left, (left[0]+10, left[1]), .6); landed(p); rest(); p.wait_for_timeout(400); assert page() == 2 and p.locator('#sheet').is_hidden() and fleet() == now_there, 'ten pixels'
         # And when it hangs on the way.
         finger('down', *there); p.wait_for_selector('.own .lifted'); to((here[0]+there[0])/2, there[1], 3); p.evaluate("()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<600);},0)}"); to(*here, 4); finger('up'); landed(p); rest()
