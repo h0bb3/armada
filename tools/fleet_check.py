@@ -46,12 +46,38 @@ def busy(p, q, kind, after, ms):
     p.locator(q).first.evaluate("(e,[kind,after,ms])=>e.addEventListener(kind,()=>setTimeout(()=>{const t=performance.now();while(performance.now()-t<ms);},after),{once:true,capture:true})", [kind, after, ms])
 
 
+def batch(p, q, a, pts):
+    """A finger goes down at a, and the page hears of the rest in one movement: pts are (x, y, ms after it went down). Up at the last one. Says whether something was carried until then."""
+    return p.evaluate("""([q,a,pts])=>{const el=document.querySelector(q),t=performance.now(),at=(k,x,y,ms)=>{const e=new PointerEvent(k,{bubbles:true,cancelable:true,composed:true,pointerId:77,pointerType:'touch',isPrimary:true,button:k==='pointermove'?-1:0,clientX:a[0]+x,clientY:a[1]+y});Object.defineProperty(e,'timeStamp',{value:t+ms});return e;};
+      el.dispatchEvent(at('pointerdown',0,0,0));const l=pts.map(p=>at('pointermove',...p)),e=at('pointermove',...pts.at(-1));Object.defineProperty(e,'getCoalescedEvents',{value:()=>l});el.dispatchEvent(e);const on=document.querySelector('#fleet').matches('.hauling,.carrying');el.dispatchEvent(at('pointerup',...pts.at(-1)));return on;}""", [q, list(a), [list(k) for k in pts]])
+
+
+def stroke(p, a, b, wait, stall=900, up=True):
+    """A finger goes down at a, rests there for wait seconds and goes to b, all while the page is too busy to hear of it. When it did what is what
+    the events say, and nobody waits for an answer, so the browser hands them over in one, as on a slow phone. Without up it stays down; call what comes back.
+    With no stall it is a stroke like any other, only never slower than it says."""
+    cdp = p.context.new_cdp_session(p); t = now_(); sent = []
+    def send(kind, at, d): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': at[0], 'y': at[1], 'id': 1}] if at else [], 'timestamp': t+d}, 60000)))
+    p.evaluate("ms=>{window.stalled=0;addEventListener('pointerdown',()=>setTimeout(()=>{const t=performance.now();while(performance.now()-t<ms);window.stalled=1;},30),{once:true,capture:true})}", stall)
+    send('touchStart', a, 0)
+    if stall: p.wait_for_timeout(150)
+    for k in range(1, 9): send('touchMove', (a[0]+(b[0]-a[0])*k/8, a[1]+(b[1]-a[1])*k/8), wait+k*.016); p.wait_for_timeout(8)
+    def rest():
+        while not all(x.done() for x in sent): p.wait_for_timeout(20)
+        for x in sent: x.result()
+    def let(): send('touchEnd', None, wait+.15); rest(); cdp.detach()
+    if up: let()
+    else: rest()
+    p.wait_for_function('window.stalled'); return let
+
+
 def skips(p, act):
     """The shuffle is over because of what was done now, and not by itself: that takes seconds more. The page measures."""
     p.evaluate("""()=>{const w=window.skipped={},note=e=>{w.at??=e.timeStamp;};for(const k of ['click','keydown'])addEventListener(k,note,{once:true,capture:true});
       const look=()=>{const e=document.querySelector('.shuffling');if(e?.matches('.lands'))w.lands??=performance.now();if(e)requestAnimationFrame(look);else w.gone=performance.now();};look();}""")
     assert p.locator('.shuffling:not(.lands)').count() == 1, 'there is nothing to skip'
-    act(); dealt(p); t = p.evaluate('window.skipped'); assert 0 <= t['gone']-t['at'] < 1500 and t.get('lands', t['at']) >= t['at'], ('it ended by itself', t); return t
+    act(); dealt(p); p.wait_for_function('window.skipped.gone'); t = p.evaluate('window.skipped'); # By itself it lays the hand down first, two seconds after it was there.
+    assert 0 <= t['gone']-t['at'] < 2300 and 0 <= t.get('lands', t['at'])-t['at'] < 1000, ('it ended by itself', t); return t
 
 
 def lifted(p):
@@ -1096,6 +1122,10 @@ def module(width, height, b, errors):
         tap('#sheet .x'); p.wait_for_timeout(500); busy(p, flak, 'pointerdown', 390, 500); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; t = now_()
         for k, dy, d in (('touchStart', 0, 0), ('touchMove', 11, .1)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}], 'timestamp': t+d}); p.wait_for_timeout(100)
         p.wait_for_timeout(400); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.6}); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and fleet() == had
+        # On its way before it had been held for long enough, all of it in one movement: it goes along, and opens nothing.
+        # And there and back within a few pixels.
+        for way in ([(0, 11, 180), (0, 20, 470), (0, 30, 520)], [(0, 11, 180), (0, 8, 255), (0, 9, 550)]): assert batch(p, flak, (x, y), way), way; landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == had, way
+        landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 0 and fleet() == had, 'a module on its way'
         # Nor when the finger then stays there.
         for k, dy in (('touchStart', 0), ('touchMove', 11)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}); p.wait_for_timeout(60)
         lifted(p); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1; far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); assert p.locator('#sheet').is_hidden() and fleet() == had; hold(flak); shows('Flak')
@@ -1188,7 +1218,13 @@ def journey(width, height, b, errors):
     small = min(width, height) < 700
     p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
     tap = p.tap if small else p.click; shot = lambda name: p.screenshot(path=f'review/fleet-journey-{width}-{name}.png'); text = lambda q: p.locator(q).first.text_content()
-    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    def seen(q):
+        # What is still on its way gets a moment, what stays covered does not pass.
+        for _ in range(20):
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(100)
+        raise AssertionError((width, 'outside or covered', out))
     def outcome():
         for _ in range(3):
             if p.locator('#result .next').count(): break
@@ -1747,8 +1783,40 @@ def pages(width, height, b, errors):
         # A quick stroke turns the page wherever it begins, also on a ship, and takes nothing along.
         x, y = at(first); swipe(max(x-20, 40), y, 170); assert page() == 1 and fleet() == had and p.locator('.own .looked,.ghost').count() == 0; tap('#pages [data-p="2"]'); rest()
         x, y = at('.zone.foe'); swipe(x+40, y, -140); assert page() == 2, 'nothing behind the last one'
+        # On a page that hangs the same holds: what the finger did counts, not when the page heard of it.
+        x, y = at(first); stroke(p, (max(x-20, 40), y), (max(x-20, 40)+90, y), .1); rest(); assert page() == 1 and fleet() == had and p.locator('.own .looked,.ghost').count() == 0, ('a quick stroke', page()); tap('#pages [data-p="2"]'); rest()
+        ships = p.locator('.own .seat.ship:not([data-seat=flag])').evaluate_all("l=>l.map(e=>[e.dataset.seat,e.dataset.i,e.dataset.card])"); row = [k for k, s in enumerate(ships) if s[0] == ships[0][0]]; assert len(row) > 1, ships
+        here, there = (at(f'.own .seat[data-seat={s[0]}][data-i="{s[1]}"]') for s in (ships[row[0]], ships[row[-1]])); on = lambda s: p.locator(f'.own .seat[data-seat={s[0]}][data-i="{s[1]}"]').get_attribute('data-card')
+        let = stroke(p, here, there, .6, up=False); assert not p.locator('#fleet.sliding').count(), 'a ship that was held does not turn the page'; p.wait_for_selector('.ghost', state='attached'); let(); landed(p); rest()
+        assert page() == 2 and on(ships[row[-1]]) == ships[row[0]][2] and fleet() != had and p.locator('.ghost,.carrying,.lifted').count() == 0 and p.locator('#sheet').is_hidden(), ('held on a busy page', page(), ships)
+        # Far away before it had been held for long enough, but on its way until after that: still a quick stroke.
+        now_there, left = fleet(), min(here, there); stroke(p, left, (left[0]+90, left[1]), .37); rest(); assert page() == 1 and fleet() == now_there and p.locator('.ghost,.lifted').count() == 0, 'over the limit on its way'; tap('#pages [data-p="2"]'); rest()
+        # A second finger beside it changes nothing for the ship that is held.
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': there[0], 'y': there[1], 'id': 1}]}); p.wait_for_selector('.own .lifted'); two = {'x': width/2, 'y': 200, 'id': 2}
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': there[0], 'y': there[1], 'id': 1}, two]}); p.wait_for_timeout(60); assert p.locator('.own .lifted').count() == 1, 'a second finger'
+        for k in range(1, 6): cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': there[0]+(here[0]-there[0])*k/5, 'y': there[1], 'id': 1}, two]}); p.wait_for_timeout(20)
+        assert p.locator('.ghost').count() == 1 and page() == 2 and p.locator('#fleet.sliding').count() == 0; cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel', 'touchPoints': []}); landed(p); rest(); assert fleet() == now_there and page() == 2 and p.locator('.lifted').count() == 0
+        # The screen changes while a finger rests on a ship, before it has come loose: that finger turns no page.
+        finger('down', *left); p.wait_for_timeout(90); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(600); to(left[0]+150, left[1]); finger('up'); rest(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(300); assert page() == 2 and fleet() == now_there, 'the screen changed'
+        if p.locator('#sheet').is_visible(): tap('#sheet .x'); p.wait_for_timeout(300)
+        # Nor does one that opened the view of a ship and moves on from there.
+        q = at('.own .seat[data-seat=flag]'); finger('down', *q); p.wait_for_selector('#sheet.full'); to(q[0]+(150 if q[0] < width-170 else -150), q[1]); finger('up'); rest(); p.wait_for_timeout(400); assert page() == 2 and p.locator('#sheet').is_visible(), 'held until it opened'; tap('#sheet .x'); p.wait_for_timeout(300)
+        # A ship that is loose, there and back in one: it was carried, and opens nothing.
+        x, y = left; p.evaluate("addEventListener('pointerdown',e=>{window.touching=e.pointerId},{once:true,capture:true})"); finger('down', x, y); p.wait_for_selector('.own .lifted')
+        p.evaluate("([x,y])=>{const at=d=>new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerId:window.touching,pointerType:'touch',isPrimary:true,clientX:x+d,clientY:y}),l=[20,40,3].map(at),e=at(3);Object.defineProperty(e,'getCoalescedEvents',{value:()=>l});document.querySelector('.own .lifted').dispatchEvent(e)}", [x, y])
+        finger('up'); landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == now_there and page() == 2, 'there and back'
+        # Held and moved while the page hangs. The flagship opens as it would have, and ten pixels carry a ship that was held.
+        q = at('.own .seat[data-seat=flag]'); stroke(p, q, (q[0]+(150 if q[0] < width-170 else -150), q[1]), .6); rest(); p.wait_for_timeout(500); assert page() == 2 and p.locator('#sheet').is_visible(), 'the flagship, held on a busy page'; tap('#sheet .x'); p.wait_for_timeout(300)
+        # It shook early, came back, and was carried after it had been held.
+        assert batch(p, f'.own .seat[data-seat={ships[row[0]][0]}][data-i="{ships[row[0]][1]}"]', here, [(7, 0, 90), (1, 0, 155), (10, 0, 610), (3, 0, 655)]); landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and page() == 2 and fleet() == now_there, 'it shook early'
+        stroke(p, left, (left[0]+10, left[1]), .6); landed(p); rest(); p.wait_for_timeout(400); assert page() == 2 and p.locator('#sheet').is_hidden() and fleet() == now_there, 'ten pixels'
+        # And when it hangs on the way.
+        finger('down', *there); p.wait_for_selector('.own .lifted'); to((here[0]+there[0])/2, there[1], 3); p.evaluate("()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<600);},0)}"); to(*here, 4); finger('up'); landed(p); rest()
+        assert page() == 2 and on(ships[row[0]]) == ships[row[0]][2] and p.locator('.ghost,.carrying,.lifted').count() == 0 and p.locator('#sheet').is_hidden(), ('it hangs on the way', page()); had = fleet()
         # In the view of a ship a finger turns the ship.
-        tap(first); p.wait_for_timeout(150); tap(first); p.wait_for_timeout(500); shot('ship'); swipe(width*.3, height*.25, 140); assert page() == 2 and p.locator('#sheet.full').is_visible(), (page(), p.locator('#sheet').get_attribute('class')); tap('#sheet .x'); p.wait_for_timeout(100)
+        tap(first); p.wait_for_timeout(150); tap(first); p.wait_for_timeout(500); shot('ship'); swipe(width*.3, height*.25, 140); assert page() == 2 and p.locator('#sheet.full').is_visible(), (page(), p.locator('#sheet').get_attribute('class')); tap('#sheet .x'); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden()
+        # The tap that comes right after the turn counts, every time.
+        for _ in range(5): tap(first); p.wait_for_timeout(150); tap(first); p.wait_for_selector('#sheet.full'); p.wait_for_timeout(450); swipe(width*.3, height*.25, 140); tap('#sheet .x'); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden(), 'the cross after a turn'
         # The screen is turned while a ship is held over another: nothing is moved.
         q = at(first); finger('down', *q); p.wait_for_timeout(620); to(*at('.own .seat.ship:not([data-seat=flag]) >> nth=1')); p.wait_for_timeout(100); assert p.locator('.ghost').count() == 1
         p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(200); finger('up'); p.wait_for_timeout(200); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(300)
@@ -2051,8 +2119,17 @@ def lay(width, height, b, errors, calm=False):
         was = ids(); carry(0, 1); now = ids(); assert now == [was[1], was[0]]+was[2:] and game('g.order') == now and not sheet() and p.locator('.aloft,.vacant,.hauling').count() == 0, (width, view, was, now)
         # Escape puts it back, and so does nothing else than a drop.
         carry(1, 0, 'stay'); shot('lift-'+view); assert p.locator('.aloft').count() == 1 and ids() == was; p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(300); landed(p); assert (ids() == now, p.locator('.aloft').count(), sheet(), game('g.order') == now) == (True, 0, False, True), (width, view, ids(), now, sheet())
+        if small:
+            # The browser may take the finger away after that. Then the next tap is a tap.
+            carry(1, 0, 'stay'); p.keyboard.press('Escape'); cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); other = 'list' if view == 'cards' else 'cards'
+            tap(f'[data-view={other}]'); assert p.locator(f'.tiles.as-{other}').count() == 1, 'the tap after a finger that was taken away'; tap(f'[data-view={view}]'); assert ids() == now
         # A finger that is not held first scrolls.
-        if small: y0 = top(); (x, y) = spot(1); finger('down', x, y); [(finger('move', x, y-12*k), p.wait_for_timeout(16)) for k in range(1, 9)]; finger('up'); p.wait_for_timeout(300); assert ids() == now and top() > y0+20 and not sheet(), (width, view, y0, top())
+        if small: y0 = top(); (x, y) = spot(1); stroke(p, (x, y), (x, y-96), .01, stall=0); p.wait_for_timeout(300); assert ids() == now and top() > y0+20 and not sheet(), (width, view, y0, top())
+        if small:
+            # The same on a page that hangs: a quick stroke takes nothing along, and a ship that was held goes to the next place, from where it was taken.
+            p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); x, y = spot(0); y0 = top(); p.evaluate("()=>{window.hauled=0;const f=document.querySelector('#fleet');new MutationObserver(()=>{if(f.matches('.hauling'))window.hauled++}).observe(f,{attributes:true,attributeFilter:['class']})}"); stroke(p, (x, y), (x, y-100), .1); p.wait_for_timeout(400); assert top() > y0+20 and not p.evaluate('window.hauled') and ids() == now and p.locator('.aloft').count() == 0 and not sheet(), (width, view, 'a quick stroke')
+            spot(1); here, there = spot(0), spot(1); there = there[0]+p.locator('#build .tiles .tile .card').nth(1).bounding_box()['width']*.25, there[1]; y0 = top(); let = stroke(p, here, there, .45, up=False); lifted(p); assert height > 500 or top() == y0 > 60, ('the list stays when they trade places', view, y0, top()); p.wait_for_function("x=>{const r=document.querySelector('.aloft .card').getBoundingClientRect();return Math.abs(r.x+r.width/2-x)<14}", arg=there[0]); r = p.locator('.aloft .card').bounding_box(); assert abs(r['x']+r['width']/2-there[0]) < 14 and r['y'] < there[1] < r['y']+r['height'], ('it hangs under the finger', r, there); let(); landed(p); assert ids() == [now[1], now[0]]+now[2:] and not sheet(), (width, view, ids(), now)
+            p.evaluate("(ids=>{const g=fleetGame.state;fleetGame.R.lay(g,ids);fleetGame.home();fleetGame.build()})", now); p.wait_for_timeout(500); assert ids() == now
         q = p.locator('#build .tiles .tile .card').nth(2); one = int(q.get_attribute('data-id')); q.focus(); p.keyboard.press('Alt+ArrowLeft'); p.wait_for_timeout(250); assert ids()[1] == one and game('g.order') == ids() and p.evaluate("+document.activeElement.dataset.id") == one
     was = ids(); p.reload(); p.wait_for_selector('#build.open .tiles.as-list'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert ids() == was; p.wait_for_timeout(700)
     game("R.give(g,'destroyer',1)"); p.evaluate('fleetGame.home();fleetGame.build()'); p.wait_for_timeout(600); assert ids()[:-1] == was and len(ids()) == len(was)+1, 'a new ship comes last'
@@ -2065,6 +2142,19 @@ def lay(width, height, b, errors, calm=False):
     if calm: assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent')
     else:
         p.wait_for_function('window.backs'); assert p.evaluate('window.backs') == [n, True, True]; there, long = p.evaluate('window.held'); assert there and long >= 1500, ('the hand stays up to be read', there, long); dealt(p); assert p.locator('#map .choice .held > span:not(.lead)').count() == game('g.hand.length')
+        # The page hangs before the first picture. It says that the hand is there when the last card has come to rest, not before.
+        p.evaluate(fleet); p.wait_for_timeout(900)
+        p.evaluate("""()=>{window.turning=null;let hung=false;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;if(!hung){hung=true;requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);});}
+          if(e.querySelector('small')?.textContent==='Tap to go on'){o.disconnect();requestAnimationFrame(()=>{const a=document.querySelector('.flyer').getAnimations()[0];window.turning=a.effect.getTiming().duration-2400-a.currentTime;});}});o.observe(document.body,{subtree:true,childList:true,characterData:true});}"""); tap('#build .next', 60)
+        p.wait_for_function('window.turning!==null'); assert p.evaluate('window.turning') < 60, ('cards still turn, ms', p.evaluate('window.turning')); dealt(p)
+        # A tap soon after such a hang goes past it all the same: what counts is how long ago it was asked for.
+        p.evaluate(fleet); p.wait_for_timeout(900)
+        p.evaluate("""()=>{window.gone=null;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;o.disconnect();requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);});document.querySelector('.flyer').getAnimations()[0].ready.then(()=>setTimeout(()=>{e.click();window.gone=e.getAnimations().length>0;},60));});o.observe(document.body,{subtree:true,childList:true});}"""); tap('#build .next', 60)
+        p.wait_for_function('window.gone!==null'); assert p.evaluate('window.gone'), 'a tap after a hang'; dealt(p)
+        # Half a second after the button is no double tap, however long the page took to begin. By itself it ends after five seconds.
+        p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box()
+        p.evaluate("()=>{window.took=0;addEventListener('click',()=>{const t=performance.now();while(performance.now()-t<300);const o=new MutationObserver(()=>{if(!document.querySelector('.shuffling')){o.disconnect();window.took=performance.now()-t;}});setTimeout(()=>o.observe(document.body,{subtree:true,childList:true}),0);},{once:true,capture:true});}")
+        repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 500); dealt(p); p.wait_for_function('window.took'); assert p.evaluate('window.took') < 4000, ('the second tap goes past it', p.evaluate('window.took'))
         # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
         p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); busy(p, '#build .next', 'click', 0, 600); repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 120); p.wait_for_timeout(500); assert p.locator('.shuffling').count() == 1, 'the second tap of two skips nothing'
         p.wait_for_timeout(200); skips(p, hit); assert p.locator('#map').is_visible() and not game('g.spent') and not sheet() and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert"), width
@@ -2085,8 +2175,12 @@ def haul(width, height, view, b, errors):
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate("""()=>{const {R}=fleetGame,g=R.fresh();g.view='VIEW';Object.assign(g,{battle:9,best:9,xp:900,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',3,['shield','rail']);R.give(g,'cruiser',2,['ion','armour']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',2);for(const k of ['brain','armour','loader','hangar','torpedo','flak','cloak','engines','lance','swarm','repair','driver','arc'])R.give(g,k,k==='flak'?2:1);R.deal(g);g.spent=true;fleetGame.state=g;fleetGame.build()}""".replace('VIEW', view)); p.wait_for_timeout(700)
     cdp = p.context.new_cdp_session(p) if small else None
-    def finger(kind, x=0, y=0):
-        if small: cdp.send('Input.dispatchTouchEvent', {'type': {'down': 'touchStart', 'move': 'touchMove', 'up': 'touchEnd', 'gone': 'touchCancel'}[kind], 'touchPoints': [] if kind in ('up', 'gone') else [{'x': x, 'y': y, 'id': 1}]})
+    sent = []
+    def finger(kind, x=0, y=0, heard=False):
+        # Nobody waits for an answer: on a busy computer the finger would rest long enough to be a hold.
+        if small:
+            sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': {'down': 'touchStart', 'move': 'touchMove', 'up': 'touchEnd', 'gone': 'touchCancel'}[kind], 'touchPoints': [] if kind in ('up', 'gone') else [{'x': x, 'y': y, 'id': 1}]}, 60000))); p.wait_for_timeout(1)
+            while (kind in ('up', 'gone') or heard) and sent: p.wait_for_timeout(5); sent[:] = [k for k in sent if not k.done() or k.result() is None]
         elif kind == 'move': p.mouse.move(x, y)
         elif kind == 'down': p.mouse.move(x, y); p.mouse.down()
         else: p.mouse.up()
@@ -2101,13 +2195,18 @@ def haul(width, height, view, b, errors):
         if isinstance(to, str): at(a, low=20, high=10); at(to, low=106, high=20)  # where it is dropped the list must not roll by itself
         x, y = at(a, low=20, high=10); X, Y = at(to, False) if isinstance(to, str) else to; Y += 34 if small else 0; finger('down', x, y)
         for i in range(1, 7): finger('move', x if i < 3 else x+(X-x)*(i-2)/4, y+(Y-y)*i/6); p.wait_for_timeout(16)
-        lifted(p); p.wait_for_timeout(60); out = look() if look else None; finger(end); p.wait_for_selector('.hauling', state='detached'); p.wait_for_timeout(120); return out
+        lifted(p)
+        while sent and not all(k.done() for k in sent): p.wait_for_timeout(5)
+        p.wait_for_timeout(60); out = look() if look else None; finger(end); p.wait_for_selector('.hauling', state='detached'); p.wait_for_timeout(120); return out
     one = lambda k: game(f"g.cards.find(c=>c.kind==='{k}'&&c.modules?.length).id"); on = lambda i: game(f"({i}?R.card(g,{i}):g.flag).modules.map(m=>R.card(g,m).kind)"); loose = lambda: game('R.loose(g).map(c=>c.kind)')
     lying = lambda k: '#build [data-loose="%s"]' % game(f"R.loose(g).find(c=>c.kind==='{k}').id"); tile = lambda i: f'#build .tile[data-id="{i}"] .card'; slot = lambda i, n=0: f'#build .tile[data-id="{i}"] [data-mod] >> nth={n}'
     big, mid, medic = one('battleship'), one('cruiser'), one('medic'); every = lambda: game("g.cards.map(c=>c.id).sort().join()"); had = every(); shot('store')
     # Escape stops a drag from the first, before anything has the focus.
-    x, y = at(slot(big)); finger('down', x, y); finger('move', x-12, y+12); finger('move', x-20, y+20); lifted(p); p.keyboard.press('Escape'); assert p.locator('.hauling').count() == 0; finger('up'); p.wait_for_timeout(350); landed(p); assert on(big) == ['shield', 'rail'] and p.locator('#build .held,.ghost').count() == 0
+    x, y = at(slot(big)); finger('down', x, y); finger('move', x-12, y+12, heard=True); finger('move', x-20, y+20, heard=True); lifted(p); p.keyboard.press('Escape'); assert p.locator('.hauling').count() == 0; finger('up'); p.wait_for_timeout(350); landed(p); assert on(big) == ['shield', 'rail'] and p.locator('#build .held,.ghost').count() == 0
     room = p.locator('#build .tray').bounding_box()['height']; assert p.locator('#build [data-loose]').count() == 13 and room < height*.5, room
+    if small:
+        # Down first and then far to the side, all heard of in one: no scroll of the store.
+        q = lying('loader'); x, y = at(q); assert p.locator('#build .rolls').count() == 1 and batch(p, q, (x, y), [(0, 11, 180), (90, 25, 300)]), 'out of a store that scrolls'; landed(p); p.wait_for_timeout(250); assert p.locator('#build [data-loose]').count() == 13 and p.locator('#sheet').is_hidden()
     # From the store to a ship: it says before it lands what it would do there.
     says = lambda i: lambda: (shot(f'over-{i}'), p.locator(f'#build .tile[data-id="{i}"] .gives').inner_text(), p.locator('.tile.over').count())[1:]
     assert carry(lying('brain'), tile(0), says(0)) == ('No effect', 1) and on(0) == ['brain'] and 'does nothing here. The flagship takes no command' in said(), (width, on(0), said())
@@ -2136,15 +2235,15 @@ def haul(width, height, view, b, errors):
     p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and state() == was, width; p.keyboard.press('Escape'); assert p.locator('#build .held').count() == 0
     carry(slot(big, 1), '#build .tray h3'); press(slot(big, 0)); press('#build .undo'); assert on(big)[1] == 'brain' and p.locator('#build .held').count() == 0
     if not small:
-        was = state(); x, y = at(slot(big, 0)); finger('down', x, y); finger('move', x+20, y+20); X, Y = at(tile(0)); finger('move', X, Y); lifted(p); p.keyboard.press('Escape'); p.wait_for_timeout(50); finger('up'); p.wait_for_timeout(400); landed(p); assert state() == was and p.locator('.ghost,.hauling').count() == 0 and p.locator('#sheet').is_hidden()
+        was = state(); x, y = at(slot(big, 0)); finger('down', x, y); finger('move', x+20, y+20, heard=True); X, Y = at(tile(0)); finger('move', X, Y, heard=True); lifted(p); p.keyboard.press('Escape'); p.wait_for_timeout(50); finger('up'); p.wait_for_timeout(400); landed(p); assert state() == was and p.locator('.ghost,.hauling').count() == 0 and p.locator('#sheet').is_hidden()
     p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state,m=g.cards.find(c=>c.kind==='medic'),s=R.seatFor(g,m.id);for(const id of [...m.modules])R.move(g,R.card(g,id),null);const r=R.give(g,'rail',4);R.fit(g,r.id,s);while(R.free(g,s)>0)R.fit(g,R.give(g,'armour',1).id,s);fleetGame.build()}"); p.wait_for_timeout(500)
     p.locator(lying('loader')).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.locator(slot(medic)).evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(150)
     told = carry(lying('loader'), slot(medic, 0), lambda: (shot('promise'), p.locator(f'#build .tile[data-id="{medic}"] .gives').inner_text())[1]); assert told == 'No effect' and 'does nothing here' in said(), (width, told, said(), on(medic)); p.locator('#build .undo').click(); p.wait_for_timeout(150)
     # Which one makes room decides what it says, also for one that has no number, and a ship that is left says what it said.
     p.evaluate("()=>{const {R}=fleetGame,g=fleetGame.state,s=R.seatFor(g,g.cards.find(c=>c.kind==='battleship').id);for(const id of [...s.modules])R.move(g,R.card(g,id),null);for(const k of ['engines','shield'])R.fit(g,R.give(g,k,k==='engines'?9:1).id,s);while(R.free(g,s)>0)R.fit(g,R.give(g,'engines',9).id,s);fleetGame.build()}"); p.wait_for_timeout(500)
     here = lambda q: p.evaluate("q=>document.querySelector(q)?.textContent??''", q); gives = f'#build .tile[data-id="{big}"] .gives'; p.evaluate("document.querySelector('#build .scroll').scrollTop=0")
-    spare = '#build [data-loose="%s"]' % game("R.loose(g).find(c=>c.kind==='engines').id"); p.locator(spare).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.wait_for_timeout(100); x, y = at(spare); finger('down', x, y); finger('move', x, y+12); finger('move', x, y+24); p.wait_for_timeout(60); first = here(gives)
-    X, Y = at(slot(big, 1)); finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); over = here(gives); shot('thrusters'); X, Y = at('#build .tray h3'); Y -= 34 if small else 0; finger('move', X, Y+(34 if small else 0)); p.wait_for_timeout(60); left = here(gives); p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(350); assert (first, over, left) == ('+10% dodge', 'Wolf pack', '+10% dodge'), (width, first, over, left)
+    spare = '#build [data-loose="%s"]' % game("R.loose(g).find(c=>c.kind==='engines').id"); p.locator(spare).evaluate("e=>e.scrollIntoView({inline:'center',block:'nearest'})"); p.wait_for_timeout(100); x, y = at(spare); finger('down', x, y); finger('move', x, y+12, heard=True); finger('move', x, y+24, heard=True); p.wait_for_timeout(60); first = here(gives)
+    X, Y = at(slot(big, 1)); finger('move', X, Y+(34 if small else 0), heard=True); p.wait_for_timeout(60); over = here(gives); shot('thrusters'); X, Y = at('#build .tray h3'); Y -= 34 if small else 0; finger('move', X, Y+(34 if small else 0), heard=True); p.wait_for_timeout(60); left = here(gives); p.keyboard.press('Escape'); finger('up'); p.wait_for_timeout(350); assert (first, over, left) == ('+10% dodge', 'Wolf pack', '+10% dodge'), (width, first, over, left)
     # The ships stay where they are when the store gets smaller.
     p.evaluate("document.querySelector('#build .scroll').scrollTop=0;document.querySelector('#build .lying').scrollLeft=0"); p.wait_for_timeout(100); top = p.locator(tile(0)).bounding_box()['y']
     for c in game('R.loose(g).map(c=>c.id)')[:6]: p.evaluate("id=>{const g=fleetGame.state,c=g.cards.find(c=>c.id===id);fleetGame.R.breakUp(g,c)}", c)
@@ -2156,15 +2255,15 @@ def haul(width, height, view, b, errors):
     assert len(on(0)) == quick >= 2 and p.locator('#sheet').is_hidden(), (width, on(0)); shot('many')
     # A ship below the edge comes into sight while the module is held there.
     p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); p.wait_for_timeout(100); q = p.locator('#build .lying').bounding_box(); x, y = at(slot(0)); finger('down', x, y); low, start = p.evaluate("(e=>[e.getBoundingClientRect().bottom-14,e.scrollTop])(document.querySelector('#build .scroll'))")
-    for i in range(1, 6): finger('move', x, y+(low-y)*i/5); p.wait_for_timeout(16)
-    p.wait_for_timeout(900); far = p.evaluate("(e=>[e.scrollTop,e.scrollHeight-e.clientHeight])(document.querySelector('#build .scroll'))"); finger('move', *at('#build .plan h2')); p.wait_for_timeout(40); finger('up'); p.wait_for_timeout(300); assert far[0]-start > min(60, far[1]-start-2) and (not small or far[1]-start > 20), (width, start, far)
+    for i in range(1, 6): finger('move', x, y+(low-y)*i/5, heard=True); p.wait_for_timeout(16)
+    p.wait_for_timeout(900); far = p.evaluate("(e=>[e.scrollTop,e.scrollHeight-e.clientHeight])(document.querySelector('#build .scroll'))"); finger('move', *at('#build .plan h2'), heard=True); p.wait_for_timeout(40); finger('up'); p.wait_for_timeout(300); assert far[0]-start > min(60, far[1]-start-2) and (not small or far[1]-start > 20), (width, start, far)
     # A tap does the same: a module on a ship is taken up, and goes to another or off.
     p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); first = on(0)[0]
     press(slot(0)); assert p.locator('.slot.held').count() == 1 and p.locator('#build .lay').is_visible(); press('#build .lay'); assert first in loose() and first not in on(0) and p.locator('.held').count() == 0, (width, on(0))
     # A store that is wider than the screen still follows the finger, and moves nothing.
     if small:
         p.evaluate("document.querySelector('#build .lying').scrollLeft=0"); x, y = at('#build .lying'); was = game('JSON.stringify([g.flag,g.cards])'); finger('down', x+100, y)
-        for i in range(1, 9): finger('move', x+100-22*i, y); p.wait_for_timeout(16)
+        for i in range(1, 9): finger('move', x+100-22*i, y, heard=True); p.wait_for_timeout(16)
         finger('up'); p.wait_for_timeout(500); assert p.evaluate("document.querySelector('#build .lying').scrollLeft") > 60 and game('JSON.stringify([g.flag,g.cards])') == was
     # What a ship carries in vain is told in its sheet too. Nothing was lost on the way, also after a reload.
     p.locator(tile(medic)).evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(100); press(tile(medic)); assert 'No effect. The repair ship has nothing to fire' in p.locator('#sheet .nothing').inner_text(); shot('sheet'); p.keyboard.press('Escape'); p.wait_for_timeout(300)
@@ -2616,6 +2715,13 @@ def wear(width, height, b, errors):
     left = game("Math.round(100*(1-g.flag.hurt))"); full = p.evaluate("()=>{const e=document.querySelector('.own .seat[data-seat=flag] .hp');return [parseInt(e.textContent),getComputedStyle(e).getPropertyValue('--p').trim()]}"); assert full[1] == f'{left}%', full
     tap('#line', 600); p.wait_for_function("()=>/\\d%/.test(document.querySelector('.mendable em')?.textContent)", timeout=15000); shot('why'); tap('#sheet .x')
     # A dock mends all of them for nothing.
+    if small and height > 600:
+        # With many ships to mend the page is long, and a finger scrolls it.
+        keep = p.evaluate("()=>{const g=fleetGame.state,was=JSON.stringify(g);for(let i=0;i<13;i++){const id=fleetGame.R.give(g,'cruiser',2);Object.assign(g.cards.find(c=>c.id===(id?.id??id)),{hurt:.5,fix:10});}return was}"); p.evaluate("fleetGame.to('dock')"); p.wait_for_timeout(700)
+        far = p.context.new_cdp_session(p); long = "[...document.querySelectorAll('.visit .panel,.visit')].find(e=>e.scrollHeight>e.clientHeight+20)"; assert p.evaluate('!!'+long), 'the page is long'
+        for k in range(9): far.send('Input.dispatchTouchEvent', {'type': 'touchMove' if k else 'touchStart', 'touchPoints': [{'x': width/2, 'y': height*.6-20*k, 'id': 1}]}); p.wait_for_timeout(16)
+        far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); p.wait_for_timeout(300); assert p.evaluate(long+'.scrollTop') > 60, 'the dock scrolls'
+        p.evaluate("was=>{fleetGame.state=JSON.parse(was);fleetGame.home()}", keep); p.wait_for_timeout(300)
     p.evaluate("fleetGame.to('dock')"); p.wait_for_timeout(700); shot('dock'); seen('.visit .deals button'); assert p.locator('.visit .shelf .plate').count() == game('R.hurts(g).length'); tap('.visit .mendall', 900); assert game('R.hurts(g).length') == 0
     # A wreck, door by door, until it goes off. What was found stays.
     p.evaluate("()=>{fleetGame.to('wreck');window.was=Math.random;Math.random=()=>.3}"); p.wait_for_timeout(700); shot('wreck'); n = game('g.cards.length'); seen('.visit .search,.visit .next'); tap('.visit .search', 700); tap('.visit .search', 700); shot('wreck-found'); assert game('g.cards.length') == n+1; seen('.visit .next')
