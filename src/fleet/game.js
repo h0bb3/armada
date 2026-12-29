@@ -1311,13 +1311,17 @@ let lifted=null;
 // After a hold the page takes nothing for a moment. A new press ends that.
 let resting=0;
 const rested=()=>{clearTimeout(resting);if(resting){resting=0;dragged=false;root.classList.remove('landing');}};
+// How long a finger had rested when it set off, by its own clock. A page that
+// was busy hears of the stroke before its own timer has said that it was held.
+// Then only the first point far away tells it from a stroke that began at once.
+const waited=(down,e,far)=>{const i=e.getCoalescedEvents?.().find(p=>Math.hypot(p.clientX-down.clientX,p.clientY-down.clientY)>=far);return i?i.timeStamp-down.timeStamp:0;};
 // Held still for a moment: everything about the ship or the module. It comes up under the
 // finger, which must not press anything there when it lets go.
 // With loose it comes loose first, as an icon on a phone: it can be carried from
 // there, and opens when the finger leaves it where it is.
 function press(el,open,loose=false){
   el.addEventListener('pointerdown',e=>{
-    const prize=under()&&!!el.closest('#result,#sheet,#build'),inner=e.target.closest('button');
+    const first=e,prize=under()&&!!el.closest('#result,#sheet,#build'),inner=e.target.closest('button');
     if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
     rested();const id=e.pointerId,x=e.clientX,y=e.clientY,e0=e.timeStamp;let on=false,over=false,due=performance.now()+450;
     // Late means that the page was busy, and that the finger may have moved
@@ -1329,12 +1333,17 @@ function press(el,open,loose=false){
       if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
       if(dragged||gone())return end();
       closeSheet();
-      if(loose&&e.pointerType!=='mouse'){lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);return;}
+      if(loose&&e.pointerType!=='mouse')return free();
       up();
     };
+    const free=()=>{clearTimeout(timer);lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);};
     const up=()=>{on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
     let timer=setTimeout(held,450);
-    const move=e=>{if(!on&&lifted?.id!==id&&e.pointerId===id&&Math.hypot(e.clientX-x,e.clientY-y)>=12)end();};
+    // Heard before the drag and the pager, which ask whether the ship is loose.
+    const move=e=>{
+      if(on||lifted?.id===id||e.pointerId!==id||Math.hypot(e.clientX-x,e.clientY-y)<12)return;
+      if(loose&&e.pointerType!=='mouse'&&!dragged&&!gone()&&waited(first,e,12)>=450)free();else end();
+    };
     // A finger whose end was never told must not leave the sheet dead.
     const again=()=>end();
     const end=e=>{
@@ -1342,10 +1351,10 @@ function press(el,open,loose=false){
       // It was held for long enough, but the page was too busy to see it before the finger left. A drag has begun after five pixels, and is none.
       if(!on&&!dragged&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
       if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
-      clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+      clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move,true);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
       if(on){clearTimeout(resting);resting=setTimeout(rested,350);}
     };
-    addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+    addEventListener('pointermove',move,true);addEventListener('pointerup',end);addEventListener('pointercancel',end);
   });
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
@@ -1439,16 +1448,16 @@ function arrange(el){
   });
   el.addEventListener('pointerdown',e=>{
     if(e.button||finger!==null||!e.isPrimary||fitting||!$('#sheet').hidden||e.target.closest('[data-mod],.raise,.mend'))return;
-    const pid=finger=e.pointerId,touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY,list=$('#build .scroll'),tiles=el.parentElement,before=laid();
+    const first=e,pid=finger=e.pointerId,touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY,list=$('#build .scroll'),tiles=el.parentElement,before=laid();
     let ghost=null,at={x,y},frame=0,edge=0,due=performance.now()+320,timer=0;dragged=false;
     const lift=()=>{
       // On a busy page the finger may have moved without anyone knowing yet.
       if(performance.now()-due>60){due=Infinity;timer=setTimeout(lift,50);return;}
-      if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return stop();
+      clearTimeout(timer);if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return stop();
       hush();dragged=true;if(touch)navigator.vibrate?.(12);
       try{root.setPointerCapture(pid);}catch{}
       const r=el.getBoundingClientRect();ghost=make(`<div class="${tiles.className} aloft"></div>`);const twin=el.cloneNode(true);twin.style.width=r.width+'px';ghost.append(twin);
-      ghost.home=[r.left-at.x,r.top-at.y];$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');shift();frame=requestAnimationFrame(roll);
+      ghost.home=[r.left-x,r.top-y];$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');shift();frame=requestAnimationFrame(roll);
     };
     // The place under the finger. The others are where they will be, also while they glide.
     const shift=()=>{
@@ -1470,8 +1479,8 @@ function arrange(el){
       if(e.pointerId!==pid)return;at={x:e.clientX,y:e.clientY};
       if(ghost){e.preventDefault();return shift();}
       if(Math.hypot(at.x-x,at.y-y)<(touch?10:5))return;
-      if(touch)return stop();
-      due=Infinity;lift();
+      if(touch&&waited(first,e,10)<320)return stop();
+      e.preventDefault();due=Infinity;lift();
     };
     // A page that may be scrolled is not while a ship is on its way.
     const keep=e=>{if(ghost&&e.cancelable)e.preventDefault();};
