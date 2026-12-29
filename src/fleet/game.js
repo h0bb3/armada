@@ -1324,7 +1324,7 @@ function press(el,open,loose=false){
     const gone=()=>busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected;
     const held=()=>{
       if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
-      if(gone())return end();
+      if(dragged||gone())return end();
       closeSheet();
       if(loose&&e.pointerType!=='mouse'){lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);return;}
       up();

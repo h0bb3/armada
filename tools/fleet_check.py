@@ -1085,7 +1085,10 @@ def module(width, height, b, errors):
         # Dragged a little way meanwhile it was no hold.
         tap('#sheet .x'); p.wait_for_timeout(500); busy(p, flak, 'pointerdown', 390, 500); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; t = now_()
         for k, dy, d in (('touchStart', 0, 0), ('touchMove', 11, .1)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}], 'timestamp': t+d}); p.wait_for_timeout(100)
-        p.wait_for_timeout(400); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.6}); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and fleet() == had; hold(flak); shows('Flak')
+        p.wait_for_timeout(400); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.6}); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and fleet() == had
+        # Nor when the finger then stays there.
+        for k, dy in (('touchStart', 0), ('touchMove', 11)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}); p.wait_for_timeout(60)
+        lifted(p); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1; far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); assert p.locator('#sheet').is_hidden() and fleet() == had; hold(flak); shows('Flak')
     if small:
         # On a phone that is turned the camera stands as far away as when the card is opened there.
         away = lambda: p.evaluate("()=>{const T=fleetGame.theatre,u=T.world.ships.find(u=>!u.f.side&&u.pos.y>-1e3),e=T.eye;return e.position.distanceTo(u.pos)}")
@@ -1197,8 +1200,8 @@ def journey(width, height, b, errors):
     assert text('#result h1') == 'Act 2 won' and p.locator('#result .war .done').count() == 2 and 'Executioner' in text('#result .war .now') and 'Captain' in text('#result .rank') and '550 / 550' in text('#result .rank') and p.locator('#result .feats span').count() and '1battle' in text('.tour'), text('#result')
     if height > 600:
         seen('#result .feats span')
-        # Five at once is the most a hand can bring.
-        p.evaluate("()=>{const l=document.querySelector('#result .learnts');for(let i=0;i<2;i++)l.append(l.children[i].cloneNode(true))}"); shot('five'); seen('#result .feats span,#result .learnt'); p.evaluate("()=>{const l=document.querySelector('#result .learnts');l.lastChild.remove();l.lastChild.remove()}")
+        # All six at once is the most a hand can bring.
+        p.evaluate("()=>{const l=document.querySelector('#result .learnts');for(let i=0;i<3;i++)l.append(l.children[i].cloneNode(true))}"); shot('six'); seen('#result .feats span,#result .learnt'); p.evaluate("()=>{const l=document.querySelector('#result .learnts');for(let i=0;i<3;i++)l.lastChild.remove()}")
     seen('#result .ends button')
     fill = p.evaluate("document.querySelector('.rank .bar i').offsetWidth/document.querySelector('.rank .bar').offsetWidth"); assert fill > .98, ('the old rank is full', fill)
     tap('#result .next'); p.wait_for_selector('#result.promo .next:not([disabled])'); p.wait_for_timeout(1700); shot('promoted'); assert text('#result h1') == 'Commodore'; seen('#result .next,#result li,#result .grown .vessel')
@@ -2051,7 +2054,7 @@ def lay(width, height, b, errors, calm=False):
         o.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});setTimeout(()=>ok([false,0]),30000);});}"""); tap('#build .next', 60)
     if calm: assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent')
     else:
-        p.wait_for_function('window.backs'); assert p.evaluate('window.backs') == [n, True, True]; there, long = p.evaluate('window.held'); assert there and long > 1200, ('the hand stays up to be read', there, long); dealt(p); assert p.locator('#map .choice .held > span:not(.lead)').count() == game('g.hand.length')
+        p.wait_for_function('window.backs'); assert p.evaluate('window.backs') == [n, True, True]; there, long = p.evaluate('window.held'); assert there and long >= 1500, ('the hand stays up to be read', there, long); dealt(p); assert p.locator('#map .choice .held > span:not(.lead)').count() == game('g.hand.length')
         # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
         p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); busy(p, '#build .next', 'click', 0, 600); repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 120); p.wait_for_timeout(500); assert p.locator('.shuffling').count() == 1, 'the second tap of two skips nothing'
         p.wait_for_timeout(200); skips(p, hit); assert p.locator('#map').is_visible() and not game('g.spent') and not sheet() and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert"), width
