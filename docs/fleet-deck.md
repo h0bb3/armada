@@ -105,6 +105,8 @@ En upprepad körning skiljer upp till tio procentenheter (bossen 87 % och 32 %).
 
 Den nya versionen har en egen nyckel (`armada-fleet-deck-1`) och börjar om från början, eftersom en gammal flotta på 30 kort med fria moduler inte går att översätta rättvist. Den gamla flottan ligger orörd i `armada-fleet-1` och öppnas på `/fleet/v1/`. Länken finns i menyn och visas första gången för den som har en gammal sparning.
 
+Dagens krig (Daily run) har en egen nyckel, `armada-fleet-daily-1`, och rör aldrig det egna kriget.
+
 ## Borta
 
 Flotta 2 och 3 och allt som flyttar skepp mellan dem, loadouts, skadade skepp och reparationer, sammanslagning av kort, verkstadens ”bygg valfritt kort”, att skrota skepp mot betalning och att sälja skepp.

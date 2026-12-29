@@ -37,7 +37,8 @@ export const dangers=[
 ];
 export const levels=dangers.length;
 export const dangerOf=g=>g?.danger??0;
-export const faces=(g,key)=>dangers.findIndex(d=>d.key===key)<dangerOf(g);
+// A daily run has some of them without a level (daily.js).
+export const faces=(g,key)=>dangers.findIndex(d=>d.key===key)<dangerOf(g)||!!g?.twists?.includes(key);
 export const admiralOf=g=>typeof g?.admiral==='string'&&Object.hasOwn(admirals,g.admiral)?g.admiral:'home';
 // ---- what has been won ----------------------------------------------------
 // records.beat has the highest danger at which each admiral has beaten a boss, and
@@ -47,7 +48,7 @@ export const admiralOf=g=>typeof g?.admiral==='string'&&Object.hasOwn(admirals,g
 const at=(o,who)=>o?.[who]??-1,most=o=>Math.max(-1,...Object.keys(admirals).map(k=>at(o,k)));
 export const wonAt=(rec,who)=>at(rec?.won,who);
 export const openTo=rec=>Math.min(levels,Math.max(rec?.open??0,most(rec?.won)+1));
-export const free=(rec,who)=>({boss:()=>most(rec?.beat)>=0,war:()=>most(rec?.won)>=0||(rec?.open??0)>1})[admirals[who].after]?.()??true;
+export const free=(rec,who)=>rec?.all===true||(({boss:()=>most(rec?.beat)>=0,war:()=>most(rec?.won)>=0||(rec?.open??0)>1})[admirals[who].after]?.()??true);
 // A boss has fallen, and with the last one the war is won. Gives what that opened,
 // for the screen that tells of it.
 export function bossFell(g,war=false,boss){

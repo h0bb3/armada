@@ -21,7 +21,8 @@ const by=new Map(finds.map(f=>[f.key,f]));
 const topWon=rec=>Math.max(-1,...Object.values(rec?.won??{}));
 const has=(rec,f)=>f.boss?rec?.felled?.[f.boss]>0:topWon(rec)>=f.danger;
 // True for everything that is not on the list.
-export const found=(rec,key)=>{const f=by.get(key);return !f||has(rec,f);};
+// rec.all: in a daily run everything is there, for everybody the same (daily.js).
+export const found=(rec,key)=>{const f=by.get(key);return !f||rec?.all===true||has(rec,f);};
 export const nameOf=f=>f.type==='card'?cards[f.key].name:f.type==='doctrine'?doctrines[f.key].name:hues.find(h=>h.key===f.key).name;
 export const bossName=key=>sectors[bosses.findIndex(b=>b.key===key)].boss;
 export const needs=f=>f.boss?`Beat ${bossName(f.boss)}`:`Win the war on Danger ${f.danger}`;

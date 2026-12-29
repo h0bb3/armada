@@ -866,3 +866,18 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .hex.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2a8c),#1f0d1a}.hex.ours.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2aa0),#163a75}.hex>s{position:absolute;top:9%;text-decoration:none;color:#ff8a78}.hex>s .i{display:block;width:14px;height:14px}
 @media(max-height:690px){#map .choice>p{font-size:13.500px;line-height:18px;margin-top:4px}}
 @media(orientation:landscape) and (max-height:520px){#map .ask b{font-size:16px;line-height:18px}#map .ask span{font-size:14px;line-height:17px;margin-top:1px}}
+
+/* ---- the daily run ---- */
+#fleet .setup .line.daily{display:flex;align-items:center;gap:13px;width:100%;min-height:52px;margin-top:10px;padding:0 14px;border-radius:13px;background:#1b2f5c;box-shadow:inset 0 0 0 1.5px #86c6f466;text-align:left;color:#eef4ff}.setup .daily .i{width:24px;height:24px;color:var(--gold)}.setup .daily span{flex:1;min-width:0;display:grid}.setup .daily b{font-size:16px;line-height:20px}.setup .daily small{font-size:13px;color:#b5c4e0}.setup .daily em{font-style:normal;font-size:14px;color:#dbe6fb;text-align:right}
+.menu .daily em{max-width:45%;text-align:right}
+.leads{display:flex;align-items:center;gap:12px;margin-top:8px}.leads .vessel{flex:none;width:92px;height:62px}.leads .motto{margin:0!important;font-size:15px!important;color:#c8d5ee!important}.leads .motto b{display:block;font-size:20px;color:#fff}.daily-sheet .law-card{margin:8px 0 0}
+.daily-sheet .same{margin:9px 2px 0!important;color:#c3d0ea!important}.daily-sheet .perils li{padding:8px 11px}
+.besttoday,.daily-end{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 0;padding:7px 7px 7px 13px;border-radius:13px;background:#2b2410;box-shadow:inset 0 0 0 1.5px #ffd77a66;text-align:left}.besttoday>span{display:grid;min-width:0}.besttoday small{font-size:13px;color:#e9dcb8}.besttoday b{font-size:16px}
+.daily-end~.verdict{margin-top:9px!important}.daily-end p{display:flex;align-items:center;gap:8px;margin:0!important;color:#fff!important;font-size:15px}.daily-end p .i{flex:none;width:20px;height:20px;color:var(--gold)}
+#fleet .copy{flex:none;display:flex;align-items:center;justify-content:center;gap:7px;min-width:136px;height:44px;padding:0 13px;border-radius:12px;background:#ffd77a;color:#231a04;font-size:15px;font-weight:700;white-space:nowrap}.copy .i{width:18px;height:18px}#fleet .copy.done{background:#8fe8b0}
+#fleet .by-hand{display:block;box-sizing:border-box;width:100%;margin:8px 0 0;padding:9px 11px;border-radius:12px;border:1.5px solid #86c6f4;background:#081022;color:#eef4ff;font:14px/19px inherit;font-family:inherit;resize:none;user-select:text;-webkit-user-select:text;touch-action:auto}
+.row-days{display:flex;align-items:center;gap:7px;margin:9px 2px 0!important;color:#ffe9bd!important}.row-days .i{width:18px;height:18px;color:var(--gold)}
+#fleet .restart{min-height:44px;margin:6px 0 0;padding:0 2px;background:none;color:#ffcabd;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+#fleet .daily-sheet .go .acts :is(.own,.resume):not(.next){flex:1;height:54px;border-radius:16px;background:#24365f;font-weight:700;font-size:16px}
+#fleet .peril.today{background:#1b2f5cd9;box-shadow:inset 0 0 0 1px #86c6f480;color:#dbeaff}.peril.today .i{color:var(--gold)}
+@media(orientation:landscape) and (max-height:500px){#fleet .setup .pages>.line.daily{grid-column:1/-1;min-height:44px}#fleet .daily-sheet .go .acts :is(.own,.resume):not(.next){height:44px;min-height:44px}}
