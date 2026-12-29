@@ -1412,7 +1412,12 @@ def choice(width, height, b, errors):
     p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
     shot = lambda name: p.screenshot(path=f'review/fleet-choice-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
     def tap(q, wait=600): e = p.locator(q).first; (e.tap if small else e.click)(); p.wait_for_timeout(wait)
-    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    def seen(q):
+        for _ in range(20): # the page may still be gliding in
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(100)
+        assert not out, (width, 'outside or covered', out)
     cut = lambda q: p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)", q)
     def stand(*how): p.evaluate(STAND, list(how)); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     power = lambda q: p.wait_for_function("q=>/^\\d+/.test(document.querySelector(q)?.textContent??'')&&parseInt(document.querySelector(q).textContent)", arg=q, timeout=60000).json_value()
