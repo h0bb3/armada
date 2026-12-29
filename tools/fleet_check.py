@@ -1701,17 +1701,17 @@ def stuck(width, height, b, errors):
       m.at=h;m.aim=null;m.calm=99;Object.assign(m.chief,{at:y,rest:0,hunted:3,path:[M.lair(m)]});fleetGame.state=g}""")
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(900)
     assert 'is 2 turns away' in p.locator('.act span').text_content() and game('M.stranded(g)')
-    def told(): assert 'Wait here' in text('#map .both .next') and ('comes for you here' in text('.choice') or 'burned. It is 2 turns from you' in text('.choice') or 'on its way to you' in text('.choice')), (width, text('.choice'), text('#map .both')); seen('#map .both button,#map .choice p')
+    def told(what='comes for you here'): assert 'Wait here' in text('#map .both .next') and what in text('.choice'), (width, text('.choice'), text('#map .both')); seen('#map .both button,#map .choice p')
     told(); shot('opened'); tile = p.locator('.hex.base').bounding_box(); tall = p.locator('#map .choice').bounding_box()['height'] if width != 844 else 999
     # Whatever is tapped, and also after a look at the hand. The map stays where it is.
-    for q in ('.hex.boss', '.hex.gone', '.hex.far:not(.boss):not(.gone)'):
-        tap(f'#map {q}'); told(); now = p.locator('.hex.base').bounding_box(); assert abs(now['width']-tile['width']) < 1 and p.locator('#map .choice').bounding_box()['height'] <= tall+.5, (width, q, tile, now); shot(q.split('.')[2].split(':')[0])
+    for q in ('.hex.boss', '.hex.gone', '.hex.far.held:not(.boss)'):
+        tap(f'#map {q}'); told('no way there now' if 'held' in q else 'burned. It is 2 turns from you' if 'boss' in q else 'comes for you here'); now = p.locator('.hex.base').bounding_box(); assert abs(now['width']-tile['width']) < 1 and p.locator('#map .choice').bounding_box()['height'] <= tall+.5, (width, q, tile, now); shot(q.split('.')[2].split(':')[0])
         if q == '.hex.boss': assert 'The way there is burned' in text('.choice') and 'first' not in text('.choice'), text('.choice')
-    tap('#map .hex.on'); assert p.locator('#map .hex.on').count() == 0; told(); shot('none')
+    tap('#map .hex.on'); assert p.locator('#map .hex.on').count() == 0; told('on its way to you'); shot('none')
     tap('#map .hex.boss'); tap('#map .fleet', 900); tap('.where', 900); told()
     # From the refit the same map is only looked at, and closed again, also when the boss has caught you.
     n = game('M.march(g.map)'); tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600)
-    tap('#build .glance'); tap('#map .hex.boss'); assert text('#map .both') == 'Back to Refit'; seen('#map .both button'); shot('look'); p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden')
+    tap('#build .glance'); tap('#map .hex.boss'); shot('look'); assert text('#map .both') == 'Back to Refit'; seen('#map .both button'); p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden'); p.wait_for_timeout(700)
     # It was one tap, and the war goes on.
     tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(700)
     assert game('M.boss(g.map)') == n['at'] and game('M.orders(g).map(o=>o.what)') == ['attack', 'wait'] and p.locator('.hex.boss.open').count() == 1; shot('next')
