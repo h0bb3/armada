@@ -65,6 +65,42 @@ function wars(g,book,cards){
   }).join('')}</ol>`;
 }
 
+// Everything that is kept, as a file or as text, and the way back from one
+// (backup.js). game.js does what the buttons say.
+export const backup=()=>`<section class="rec-block backup">
+  <h3>Save backup</h3>
+  <p class="backup-say">Your game is kept in this browser only. A backup brings it to another device.</p>
+  <div class="backup-acts">
+    <button class="save-out">${icon('install')}<span>Export save</span></button>
+    <button class="save-copy">${icon('copy')}<span>Copy save</span></button>
+    <button class="save-in" aria-expanded="false" aria-controls="backup-in">${icon('upload')}<span>Import save</span></button>
+  </div>
+  <div class="backup-in" id="backup-in" hidden>
+    <button class="save-file">Choose a backup file</button>
+    <label for="backup-text">Or paste the text of a backup</label>
+    <textarea id="backup-text" class="by-hand save-text" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+    <button class="save-read" disabled>Read the pasted text</button>
+  </div>
+  <p class="backup-no" role="alert" hidden></p>
+</section>`;
+// What a backup holds beside what is here now, before the one takes the place of
+// the other. A number that is lower in the backup is marked: that much would be lost.
+export function backupAsk({summary:s,at},now){
+  const when=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(at);
+  const of=(a,b)=>`${a} of ${b}`,rows=[
+    ['Games',x=>x.games,x=>x.games],['Battles won',x=>of(x.wins,x.fights),x=>x.wins],['Rank',x=>x.rank,x=>x.xp],
+    ['Codex',x=>of(x.found,x.finds),x=>x.found],['Tech tree',x=>of(x.steps,x.whole),x=>x.steps],['Cores',x=>x.cores,x=>x.cores],
+    ['Daily runs',x=>x.days,x=>x.days],['War',x=>x.war]];
+  return `<div class="backup-ask" role="group" aria-labelledby="backup-ask">
+    <h4 id="backup-ask">Restore this backup?</h4>
+    <p class="backup-when">Saved ${when}</p>
+    <table><thead><tr><td></td><th scope="col">Backup</th><th scope="col">Here now</th></tr></thead>
+      <tbody>${rows.map(([name,say,n])=>`<tr><th scope="row">${name}</th><td${n&&n(s)<n(now)?' class="fewer"':''}>${say(s)}</td><td>${say(now)}</td></tr>`).join('')}</tbody></table>
+    <p class="backup-warn">${icon('hit')}It replaces the game in this browser.</p>
+    <div class="backup-acts two"><button class="save-no">Cancel</button><button class="save-yes">Restore this backup</button></div>
+  </div>`;
+}
+
 export function recordsSheet(g,cards,book){
   const s=summary(g),dash='—',slots=cards.flagship.slots+s.extraSlots,any=s.fights>0;
   const stats=[
@@ -123,6 +159,7 @@ export function recordsSheet(g,cards,book){
           <div class="dmg-bar"><i style="width:${(100*v/peak).toFixed(1)}%"></i></div>
         </li>`).join('')}</ol>`:`<p class="rec-empty">${secAny?'No damage recorded in this sector yet.':'No battles fought in this sector yet.'}</p>`}
       </section>
+      ${backup()}
     </div>
   </div>`;
 }

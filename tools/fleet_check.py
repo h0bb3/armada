@@ -1,13 +1,14 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
-   Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
+   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records backup history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
+   Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only.
+   JOBS=1 runs one browser at a time (four without it)."""
 import json, math
 from capture import launch, sync_playwright
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from time import monotonic, time as now_
-import re, sys
+import os, re, sys
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/fleet/'
 PROBE = """()=>{const s=fleetGame.theatre,e=s.eye;return {t:s.t,paused:s.paused,free:s.free,mode:s.mode,
@@ -571,8 +572,7 @@ def records(width, height, b, errors):
     if can_scroll:
         p.keyboard.press('PageDown'); assert scroll() > 0, (width, 'PageDown on pages')
         p.keyboard.press('Home'); assert scroll() == 0
-    p.keyboard.press('Tab'); assert p.locator('.records .back:focus').count()
-    p.keyboard.press('Tab'); assert p.locator('.records .x:focus').count()
+    for q in ('.save-out', '.save-copy', '.save-in', '.records .back', '.records .x'): p.keyboard.press('Tab'); assert p.locator(q+':focus').count(), (width, q)
     p.keyboard.press('Escape'); assert p.locator('.menu .log:focus').count()
     p.keyboard.press('Escape'); assert p.locator('#menu:focus').count()
 
@@ -3610,6 +3610,156 @@ def daily(width, height, part, b, errors):
     assert mine()['cards'] == was['cards'] and mine()['records'] == was['records']
 
 
+def backup(width, height, b, errors):
+    """Save backup in Records: everything goes out of one browser as a file and as text, into another one, and back again. What is damaged changes nothing."""
+    small = min(width, height) < 700; DAY = '2026-12-29'; OWN, RUN, V1, OLD = 'armada-fleet-deck-1', 'armada-fleet-daily-1', 'armada-fleet-1', '{"v":1,"fleet":"of the first version"}'
+    def device(zone=None):
+        cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, accept_downloads=True, **({'timezone_id': zone} if zone else {})); cx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        p.clock.set_fixed_time(DAY+'T10:00:00Z'); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+        # The saved game of the first version lies beside the two, and nobody touches it.
+        p.evaluate('([k,v])=>localStorage.setItem(k,v)', [V1, OLD]); return p
+    p = device(); loads = []
+    def use(page):
+        nonlocal p; p = page
+    shot = lambda name: p.screenshot(path=f'review/fleet-backup-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    kept = lambda key: p.evaluate('k=>localStorage.getItem(k)', key); own = lambda: {k: v for k, v in json.loads(kept(OWN)).items() if k not in ('away', 'news', 'seen')}
+    def tap(q, ms=750): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    def seen(q):
+        for _ in range(8): # the page may still be gliding in
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(250)
+        shot('hidden'); raise AssertionError((width, 'outside or covered', out))
+    def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('textarea')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
+    def back(): p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
+    def twice(q, gap=200):
+        e = p.locator(q).first; e.scroll_into_view_if_needed(); r = e.bounding_box(); hit = p.touchscreen.tap if small else p.mouse.click; at = r['x']+r['width']/2, r['y']+r['height']/2
+        assert e.evaluate('(b,xy)=>b.contains(document.elementFromPoint(...xy))', at), (width, q); hit(*at); p.wait_for_timeout(gap); hit(*at); p.wait_for_timeout(750)
+    def records():
+        if p.locator('#map').is_visible(): p.evaluate('fleetGame.sail()'); p.wait_for_timeout(200)
+        p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"); p.wait_for_timeout(750); tap('#sheet .log'); p.wait_for_selector('.records .backup')
+        p.locator('#sheet .panel').evaluate('e=>Promise.all(e.getAnimations().map(a=>a.finished))'); p.locator('.records .backup').scroll_into_view_if_needed(); p.wait_for_timeout(250)
+    alert = lambda: text('.backup-no') if p.locator('.backup-no:not([hidden])').count() else ''
+    def offer(words, by='text'):
+        """A backup is handed over, as a file or as text."""
+        if p.locator('.backup-in').is_hidden(): tap('.save-in')
+        if by == 'file':
+            path = Path(f'review/fleet-backup-{width}-in.json'); path.write_text(words)
+            with p.expect_file_chooser() as fc: tap('.save-file', 100)
+            fc.value.set_files(str(path)); p.wait_for_timeout(700)
+        elif by == 'paste':
+            # Pasted whole, it is read without another press.
+            p.evaluate('t=>navigator.clipboard.writeText(t)', words); p.locator('.save-text').focus(); p.keyboard.press('Control+V'); p.wait_for_timeout(700)
+        else: p.locator('.save-text').fill(words); p.wait_for_timeout(700); assert p.locator('.save-read').is_enabled(); tap('.save-read')
+    table = lambda: p.locator('.backup-ask tbody tr').evaluate_all("l=>l.map(r=>[...r.children].map(c=>c.textContent))")
+    # ---- the first device: a career in the player's own war, and two days of daily runs ----
+    p.evaluate(JOURNEY, [9, 1200, 3])
+    p.evaluate("""()=>{const g=fleetGame.state;Object.assign(g.records,{fights:31,wins:24,kills:80,games:3,far:16,won:{home:3},beat:{home:3},felled:{hammer:2,eclipse:1},light:'jade',tree:{cores:37,at:{pack:3,wall:2}},someday:{kept:[1,2],word:'yes'}});fleetGame.state=g;fleetGame.to('fight')}""")
+    best = lambda won, at: {'won': won, 'best': at, 'maps': at//7, 'wins': at+1, 'kills': 3*at, 'ship': 'cruiser', 'module': 'rail', 'try': 1, 'admiral': 'home', 'twists': []}
+    p.evaluate('([k,v])=>localStorage.setItem(k,v)', [RUN, json.dumps({'v': 1, 'on': False, 'game': None, 'days': {'2026-12-27': {'tries': 2, 'best': best(False, 9)}, '2026-12-28': {'tries': 1, 'best': best(True, 27)}}})]); back()
+    was, days = own(), kept(RUN); rank = p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--me')")
+    assert was['battle'] == 9 and was['records']['tree'] == {'cores': 37, 'at': {'pack': 3, 'wall': 2}} and was['records']['someday'] == {'kept': [1, 2], 'word': 'yes'} and rank.strip() == '#6fe6b4', (was['records'], rank)
+    records(); rank = text('.records .ladder li[aria-current=step] b')
+    # It is the last thing in the records, whole and within reach.
+    assert p.evaluate("document.querySelector('.records .pages').lastElementChild.matches('.backup')") and text('.backup h3') == 'Save backup'
+    assert [text(q) for q in ('.save-out', '.save-copy', '.save-in')] == ['Export save', 'Copy save', 'Import save'] and p.locator('.backup-in').is_hidden() and not alert()
+    seen('.backup h3,.backup .backup-say,.save-out,.save-copy,.save-in'); cut('.backup,.backup *'); shot('section')
+    sizes = p.locator('.backup-acts button').evaluate_all('l=>l.map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height]})'); assert all(w >= 90 and h >= 44 for w, h in sizes), (width, sizes)
+    # ---- out: a file named after the day, with both saved games as they are ----
+    p.on('download', lambda d: loads.append(d))
+    with p.expect_download() as d: tap('.save-out', 300)
+    assert d.value.suggested_filename == f'armada-fleet-backup-{DAY}.json' and 'Downloading armada-fleet-backup-' in text('#toast')
+    file1 = Path(d.value.path()).read_text(); one = json.loads(file1)
+    assert list(one) == ['format', 'v', 'exportedAt', 'campaign', 'daily'] and one['format'] == 'armada-fleet-backup' and one['v'] == 1 and one['exportedAt'] == DAY+'T10:00:00.000Z', list(one)
+    assert one['campaign'] == json.loads(kept(OWN)) and one['daily'] == json.loads(kept(RUN)) and own() == was and kept(RUN) == days and kept(V1) == OLD
+    # Two taps are one file.
+    p.wait_for_timeout(800); n = len(loads); twice('.save-out'); assert len(loads) == n+1, (width, 'downloads', len(loads)-n)
+    # As text: the same, on the clipboard.
+    p.wait_for_timeout(800); tap('.save-copy', 300); assert text('.save-copy') == 'Copied' and 'Copied' in text('#toast'); assert json.loads(p.evaluate('navigator.clipboard.readText()')) == one; shot('copied')
+    # Where the clipboard is shut the text lies marked on the page.
+    p.wait_for_timeout(2400); assert text('.save-copy') == 'Copy save'
+    p.evaluate("()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'))}"); tap('.save-copy', 400); seen('.backup>.by-hand')
+    assert p.evaluate("(()=>{const t=document.querySelector('.backup>.by-hand');return document.activeElement===t&&t.readOnly&&t.value.slice(t.selectionStart,t.selectionEnd)})()") == file1; shot('by-hand')
+    # ---- the keyboard: Tab through the buttons, arrows between them, and the text keeps its own keys ----
+    p.locator('.records .x').focus(); order = []
+    for _ in range(6): p.keyboard.press('Tab'); order.append(p.evaluate("document.activeElement.className.split(' ').find(c=>/^(pages|save-|by-hand|back|x$)/.test(c))"))
+    assert order == ['pages', 'save-out', 'save-copy', 'save-in', 'by-hand', 'back'], order
+    p.locator('.save-out').focus(); seen('.save-out'); steps = []
+    for k in ('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'): p.keyboard.press(k); steps.append(p.evaluate('document.activeElement.classList[0]'))
+    assert steps == ['save-copy', 'save-in', 'save-out', 'save-in'], steps
+    p.keyboard.press('Enter'); p.wait_for_timeout(300); assert p.locator('.save-file:focus').count() and p.locator('.save-in').get_attribute('aria-expanded') == 'true' and p.locator('.save-read').is_disabled()
+    seen('.save-file,.save-text,.save-read'); cut('.backup,.backup *:not(textarea)'); shot('import')
+    p.keyboard.press('Tab'); assert p.locator('.save-text:focus').count(); p.keyboard.type('ab c'); p.wait_for_timeout(250); y = p.locator('.records .pages').evaluate('e=>e.scrollTop')
+    # Home in the records goes to the top of the page. In the text it goes to the start of the line, and the page only follows the caret.
+    for k in ('ArrowUp', 'Home', 'PageUp'): p.keyboard.press(k)
+    assert y < 100 or p.locator('.records .pages').evaluate('e=>e.scrollTop') > y-100, (width, 'the page took the keys of the text', y, p.locator('.records .pages').evaluate('e=>e.scrollTop'))
+    for k in ('ArrowDown', 'End', 'ArrowLeft'): p.keyboard.press(k)
+    p.keyboard.type('!'); assert p.locator('.save-text').input_value() == 'ab !c' and p.locator('#sheet.records').count(), (width, p.locator('.save-text').input_value())
+    p.keyboard.press('Tab'); assert p.locator('.save-read:focus').count(); p.keyboard.press('Shift+Tab'); p.keyboard.press('Shift+Tab'); assert p.locator('.save-file:focus').count()
+    p.keyboard.press('Escape'); assert p.locator('.menu .log:focus').count(); p.keyboard.press('Escape'); assert p.locator('#menu:focus').count(); p.wait_for_timeout(700)
+    # ---- in: what is damaged, or something else, is refused in plain words and nothing is written ----
+    records(); choosers = []; p.on('filechooser', lambda c: choosers.append(c))
+    twice('.save-in'); assert p.locator('.backup-in').is_visible() and not choosers, (width, 'a double tap went on to the file', len(choosers))
+    def spoilt(f): x = json.loads(file1); f(x); return json.dumps(x)
+    def put(x, path, v):
+        for k in path[:-1]: x = x[k]
+        x[path[-1]] = v
+    for words, why, by in ((file1[:len(file1)//2], 'This can not be read. The backup may be cut off or changed.', 'file'), ('{"nonsense":1}', 'This is not an Armada Fleet backup.', 'text'),
+                           (kept(OWN), 'This is not an Armada Fleet backup.', 'file'), (spoilt(lambda x: put(x, ['v'], 2)), 'This backup is from a newer version of the game. Update the game, then try again.', 'text'),
+                           (spoilt(lambda x: put(x, ['campaign', 'over'], {'by': '<img src=x onerror=alert(1)>'})), 'This backup has been changed by hand and can not be used.', 'file'),
+                           (spoilt(lambda x: put(x, ['campaign', 'cards'], 'none')), 'The saved game in this backup is damaged.', 'text'), (spoilt(lambda x: put(x, ['daily', 'days', 'some day'], {'tries': 1})), 'The daily runs in this backup are damaged.', 'file')):
+        offer(words, by); assert alert() == why+' Your game is untouched.', (width, by, alert()); assert not p.locator('.backup-ask').count() and own() == was and kept(RUN) == days and kept(V1) == OLD
+    assert p.locator('.backup-no').get_attribute('role') == 'alert'; seen('.backup-no'); cut('.backup-no'); shot('refused')
+    # The next press takes the words away.
+    p.locator('.save-text').fill(''); assert p.locator('.save-read').is_disabled(); tap('.save-in'); assert not alert() and p.locator('.backup-in').is_hidden()
+    # ---- the daily run is the game that is played: that comes along too ----
+    tap('.records .back'); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.daily') == DAY and json.loads(kept(RUN))['on']
+    records(); tap('.save-copy', 300); text2 = p.evaluate('navigator.clipboard.readText()'); two = json.loads(text2)
+    assert two['daily']['on'] and two['daily']['game']['daily'] == DAY and len(two['daily']['days']) == 3 and {k: v for k, v in two['campaign'].items() if k not in ('away', 'news', 'seen')} == was
+    first = p
+    # ---- another device, a day ahead by its own clock, where nothing has been played ----
+    use(device('Pacific/Kiritimati')); assert game('g.battle') == 0 and not kept(RUN); new = own()
+    records(); offer(file1, 'file')
+    # Nothing is written before the player has seen what it holds beside what is here.
+    assert text('.backup-ask h4') == 'Restore this backup?' and text('.backup-when') == 'Saved 30 Dec 2026, 00:00' and 'replaces the game in this browser' in text('.backup-warn')
+    assert table() == [['Games', '4', '0'], ['Battles won', '24 of 31', '0 of 0'], ['Rank', rank, 'Ensign'], ['Codex', '5 of 16', '0 of 16'], ['Tech tree', '5 of 18', '0 of 18'], ['Cores', '37', '0'], ['Daily runs', '2', '0'], ['War', 'Act 2, step 3 of 7', 'A new war']], table()
+    assert not p.locator('.backup-ask .fewer').count() and p.locator('.save-no:focus').count() and [text('.save-no'), text('.save-yes')] == ['Cancel', 'Restore this backup'] and own() == new and not kept(RUN)
+    seen('.save-no,.save-yes'); cut('.backup-ask,.backup-ask *'); shot('ask')
+    box = p.locator('.backup-ask').bounding_box(); room = p.locator('.records .pages').bounding_box(); assert box['height'] <= room['height'] or height < 500, (width, 'the question does not fit', box['height'], room['height'])
+    # Escape is no, and so is Cancel, also twice.
+    p.keyboard.press('Escape'); assert p.locator('#sheet.records').count() and not p.locator('.backup-ask').count() and p.locator('.save-in:focus').count() and p.locator('.backup-in').is_hidden() and own() == new
+    offer(file1, 'file'); p.wait_for_timeout(700); twice('.save-no'); assert not p.locator('.backup-ask').count() and p.locator('.backup-in').is_hidden() and not alert() and own() == new, (width, 'Cancel twice')
+    # The question comes up under the finger: a second tap is not a yes.
+    p.wait_for_timeout(700); tap('.save-in'); p.locator('.save-text').fill(file1); p.wait_for_timeout(700); twice('.save-read'); assert p.locator('.backup-ask').count() and own() == new and not kept(RUN), (width, 'a double tap restored')
+    p.locator('.save-no').focus(); p.keyboard.press('ArrowRight'); assert p.locator('.save-yes:focus').count(); p.keyboard.press('ArrowLeft'); assert p.locator('.save-no:focus').count()
+    # Yes: the page begins again with everything the first device had.
+    p.evaluate('window.before=1'); tap('.save-yes', 300); p.wait_for_function('!window.before&&window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(300)
+    assert text('#toast') == 'Backup restored.' and p.locator('#toast.on').count(); shot('restored'); p.wait_for_timeout(500)
+    assert own() == was and json.loads(kept(RUN)) == json.loads(days) and kept(V1) == OLD and game('g.battle') == 9 and not game('!!g.daily'), {k: (v, was.get(k)) for k, v in own().items() if v != was.get(k)}
+    assert game('g.records.someday') == {'kept': [1, 2], 'word': 'yes'} and game('g.records.tree') == {'cores': 37, 'at': {'pack': 3, 'wall': 2}} and game('g.records.felled') == {'hammer': 2, 'eclipse': 1}
+    assert p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--me')").strip() == '#6fe6b4' and p.locator('#go[aria-disabled=false]').count()
+    # It was said once.
+    back(); assert not p.locator('#toast.on').count() and own() == was
+    # ---- played on, and then an older backup: what would be lost is marked ----
+    p.evaluate("()=>{const g=fleetGame.state;g.records.wins=30;g.records.fights=40;g.records.tree.cores=50;fleetGame.state=g}"); ahead = own()
+    records()
+    with p.expect_download() as d: tap('.save-out', 300)
+    assert d.value.suggested_filename == 'armada-fleet-backup-2026-12-30.json', d.value.suggested_filename
+    offer(text2, 'text' if small else 'paste'); assert p.locator('.backup-ask').count(), alert()
+    assert p.locator('.backup-ask tr:has(.fewer) th').all_text_contents() == ['Battles won', 'Cores'] and table()[1] == ['Battles won', '24 of 31', '30 of 40'] and table()[5] == ['Cores', '37', '50'], table()
+    seen('.save-no,.save-yes'); shot('fewer')
+    # A browser that keeps nothing says so, and the game goes on as it was.
+    p.evaluate("()=>{window.before=1;window.put=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')}}"); p.wait_for_timeout(700); tap('.save-yes')
+    assert p.evaluate('window.before') == 1 and alert() == 'This browser can not save here, so the backup was not restored.' and not p.locator('.backup-ask').count() and p.locator('.save-in:focus').count() and own() == ahead
+    seen('.backup-no'); shot('full'); p.evaluate('()=>{Storage.prototype.setItem=window.put}')
+    # With room for it, the daily run that was played there is the game here as well.
+    offer(text2, 'text'); p.wait_for_timeout(700); tap('.save-yes', 300); p.wait_for_function('!window.before&&window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(800)
+    assert game('g.daily') == DAY and json.loads(kept(RUN)) == two['daily'] | {'game': json.loads(kept(RUN))['game']} and own() == was and kept(V1) == OLD, 'the daily run'
+    assert {k: v for k, v in json.loads(kept(RUN))['game'].items() if k not in ('away', 'news', 'seen')} == {k: v for k, v in two['daily']['game'].items() if k not in ('away', 'news', 'seen')}
+    p.context.close(); first.context.close()
+
+
 def techtree(width, height, part, b, errors):
     """The tech tree. pages: each way to play is explained and leads to its steps. forge: cores are earned in battle, and what is forged is there in the next war. over: from Game over and back. daily: a daily run has none of it."""
     small = min(width, height) < 700
@@ -3729,6 +3879,7 @@ if __name__ == '__main__':
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
                  history=[partial(history, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  records=[partial(records, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 backup=[partial(backup, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
@@ -3751,5 +3902,5 @@ if __name__ == '__main__':
                  sky=[partial(sky, *phone_, 'live'), partial(sky, *desk_, 'live'), partial(sky, *phone_, 'still')],
                  music=[partial(music, *size) for size in (phone_, (360, 640), desk_)])
     chosen = sys.argv[2:] or list(parts)
-    with ThreadPoolExecutor(4) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
+    with ThreadPoolExecutor(int(os.environ.get('JOBS', 4))) as ex: list(ex.map(run, [f for name in chosen for part, _, width in [name.partition(':')] for f in parts[part] if not width or f.args[0] == int(width)]))
     print(', '.join(chosen), 'passed on desktop and phone.')

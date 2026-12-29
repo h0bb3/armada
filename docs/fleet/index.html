@@ -397,6 +397,30 @@ footer{display:flex;gap:9px}#go{flex:1}
 @media(max-width:429px){.ladder .slot-rank .hull-step{display:none}}
 @media(max-width:375px){.records .pages{padding-inline:9px}.ladder{gap:5px}.ladder li{padding:5px 6px;gap:5px}.ladder .badge{width:21px;height:21px}.ladder b{font-size:12.5px}.ladder small{font-size:11px}}
 @media(min-width:640px){.stat-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}}
+/* ---- a backup of it all, last in the records ---- */
+.records .backup-say{margin:0 0 9px;font-size:13px;line-height:1.35;color:var(--soft)}
+.backup-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.backup-acts.two{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);margin-top:10px}
+#fleet .backup button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:54px;padding:5px 6px;border-radius:12px;background:#1a3055;color:#d7ecff;font-size:13.5px;font-weight:700;line-height:1.15;text-align:center}
+#fleet .backup button .i{width:19px;height:19px;flex:none}#fleet .backup button:disabled{opacity:.45;cursor:default}
+#fleet .backup .save-copy.done{background:#8fe8b0;color:#04200f}#fleet .backup .save-in[aria-expanded=true]{box-shadow:inset 0 0 0 1.5px #86c6f4}
+.backup-in{display:grid;gap:8px;margin-top:8px;padding:10px;border-radius:12px;background:#101b38;border:1px solid #86c6f42b}.backup-in[hidden]{display:none}
+.backup-in label{font-size:13px;color:var(--soft)}#fleet .backup-in .by-hand{margin:0;font:12px/16px ui-monospace,monospace;word-break:break-all}#fleet .backup>.by-hand{font:12px/16px ui-monospace,monospace;word-break:break-all}
+#fleet .backup-in button{min-height:46px;flex-direction:row}
+.records .backup-no{margin:9px 0 0;padding:9px 12px;border-radius:11px;background:#3a1a1e;border:1px solid #ff7a6b80;color:#ffd9d3;font-size:13.5px;line-height:1.35}
+.backup-ask{padding:11px 12px 12px;border-radius:14px;background:#101b38;border:1.5px solid #86c6f470}
+.records .backup-ask h4{margin:0;font-size:16px;color:#fff;font-weight:700}.records .backup-when{margin:2px 0 8px;font-size:13px;color:var(--soft)}
+.backup-ask table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;font-variant-numeric:tabular-nums}
+.backup-ask thead th{padding:0 6px 4px;font-size:12px;font-weight:600;color:var(--soft);text-align:left}.backup-ask thead td{width:31%}
+.backup-ask tbody th{padding:5px 6px 5px 0;font-weight:600;color:#b5c4e0;text-align:left;vertical-align:top}
+.backup-ask tbody td{padding:5px 6px;color:#fff;font-weight:700;vertical-align:top;overflow-wrap:anywhere}.backup-ask tbody td+td{color:#c8d5ee;font-weight:600}
+.backup-ask tbody tr{border-top:1px solid #ffffff14}.backup-ask td.fewer{color:#ffb46f}
+.records .backup-warn{display:flex;align-items:center;gap:7px;margin:9px 0 0;font-size:13.5px;color:#ffd9d3}.backup-warn .i{flex:none;color:#ff9d8f}
+#fleet .backup .save-yes{background:linear-gradient(#ffb066,#f0702f);color:#2b0f02;font-size:15px;font-weight:800}#fleet .backup .save-no{background:#223359;font-size:15px}
+@media(min-width:640px){#fleet .backup button{flex-direction:row;gap:8px;min-height:46px;font-size:14.5px}.backup-ask{max-width:520px}}
+/* A phone on its side: the numbers beside the question, so that both are seen at once. */
+@media(orientation:landscape) and (max-height:500px){.backup-ask{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto;column-gap:16px;max-width:none;padding:8px 12px 10px}
+.backup-ask table{grid-area:1/1/5/2;align-self:start;font-size:13px}.backup-ask tbody th,.backup-ask tbody td{padding-block:3px}.backup-ask>:not(table){grid-column:2}
+.records .backup-warn{align-self:end;align-items:flex-start}.backup-acts.two{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:700px){#sheet.records{align-items:center;padding:0 14px}.records .panel{border-radius:20px;max-height:calc(100% - 36px)}.records .pages{padding-inline:18px}.ladder{gap:8px}.ladder li{padding:7px 10px;gap:9px}.ladder .badge{width:26px;height:26px}.ladder b{font-size:14px}}
 .crown .x.back{display:flex;align-items:center;gap:3px;width:auto;border-radius:24px;padding:0 15px 0 9px!important;font-weight:700!important}.crown .back .i{font-size:21px}
 .reference .role{font-size:18px;color:var(--ink)}.specs{margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
@@ -998,6 +1022,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=f292594204"></script>
+<script type="module" src="./fleet.js?v=cfcc08ae62"></script>
 </body>
 </html>

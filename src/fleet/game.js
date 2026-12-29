@@ -10,7 +10,7 @@ import * as chief from './chief.js';
 import {deeds,bossAt} from './bosses.js';
 import {finds,found,needs,needOf,tally as foundOf,lightOf} from './finds.js';
 import {plain,sector,sectorIn,actOf,last as lastAct,ranks,rankOf,progress,fame,log} from './career.js';
-import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js';
+import {promotion,rankLine,reached,records,recordsSheet,tour,backup,backupAsk} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
@@ -30,6 +30,7 @@ import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,ownBy,men
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 import * as D from './daily.js';
+import * as B from './backup.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
 const root=document.getElementById('fleet');
@@ -38,10 +39,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // The fleet of the version before this one is under a key of its own, and that
 // version still plays it (v1/).
-const key='armada-fleet-deck-1',before1='armada-fleet-1';
+const key=B.keys.campaign,before1='armada-fleet-1';
 // The daily run lies under a key of its own (daily.js). campaign is the player's
 // own war, and g is what is played now: that one or the run in the diary.
-const dayKey='armada-fleet-daily-1';
+const dayKey=B.keys.daily;
+// A saved game is put right when it is read, also the one of a backup.
+const mended=x=>{const m=R.mend(x);if(m.was?.fit&&!R.open(m))R.settled(m);return m;};
 let campaign=null,diary=null,g=load();
 function load(){
   campaign=loadOwn();diary=loadDaily();
@@ -49,14 +52,14 @@ function load(){
   lit(diary.game);return diary.game;
 }
 function loadDaily(){
-  try{const s=localStorage.getItem(dayKey);if(s)return D.read(s,x=>{const m=R.mend(x);if(m.was?.fit&&!R.open(m))R.settled(m);return m;});}
+  try{const s=localStorage.getItem(dayKey);if(s)return D.read(s,mended);}
   catch{try{localStorage.setItem(dayKey+'-broken',localStorage.getItem(dayKey));}catch{}}
   return D.empty();
 }
 // The lights are won and chosen in the player's own war, and shine in both.
 function lit(run){const {light}=campaign.records;if(light)run.records.light=light;else delete run.records.light;}
 function loadOwn(){
-  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit&&!R.open(m))R.settled(m);return m;}}
+  try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1)return mended(s);}
   // What can not be read is put aside, not written over.
   catch{try{localStorage.setItem(key+'-broken',localStorage.getItem(key));}catch{}}
   return R.fresh();
@@ -1561,7 +1564,8 @@ addEventListener('keydown',e=>{
   if(e.key!=='Tab'&&e.key!=='Escape')return;
   if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x,button.stay').click();return;}
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
-  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"]')],i=list.indexOf(document.activeElement);
+  // Only what is there to be seen, and the text of a backup with the buttons.
+  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"],.backup textarea')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
@@ -1865,6 +1869,68 @@ function openRecords(){
       more.setAttribute('aria-expanded',all);more.textContent=all?'Show fewer':label;
     };
   }
+  keepsake(panel);
+}
+// ---- a backup of it all (backup.js) ---------------------------------------
+// Both saved games as a file or as text, and the way back from one. What is read is
+// put right as a saved game is when the page loads. Nothing is written before the
+// player has seen what it holds beside what is here, and said yes.
+const restoredKey='armada-fleet-restored';
+function keepsake(panel){
+  const box=panel.querySelector('.backup'),q=k=>box.querySelector(k),no=q('.backup-no');let asking=false;
+  // As it is now: what was done since the last time it was saved is in it.
+  const text=()=>{save();return B.write(B.pack(campaign,diary));};
+  const say=why=>{no.textContent=why?`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
+  // The buttons again, as they were before anything was read.
+  const again=why=>{const n=make(backup());box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
+  q('.save-out').onclick=e=>{
+    if(tooSoon(e))return;wary();say();
+    const name=B.fileName(),url=URL.createObjectURL(new Blob([text()],{type:'application/json'})),a=document.createElement('a');
+    a.href=url;a.download=name;a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    toast(`Downloading ${name}`);
+  };
+  q('.save-copy').onclick=e=>{if(tooSoon(e))return;wary();say();copyResult(q('.save-copy'),text(),{label:'Copy save',after:q('.backup-acts'),name:'Your backup, to copy',rows:4,done:'Copied. Paste it somewhere safe.'});};
+  const into=q('.backup-in'),open=q('.save-in'),area=q('.save-text'),read=q('.save-read'),file=make('<input type="file" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true">');
+  // The rows below come up under the finger when the page scrolls to show them.
+  open.onclick=e=>{
+    if(e.detail)once(e,450,true);say();into.hidden=!into.hidden;open.setAttribute('aria-expanded',!into.hidden);
+    if(!into.hidden){q('.save-file').focus({preventScroll:true});into.scrollIntoView({block:'nearest'});}
+  };
+  box.append(file);
+  q('.save-file').onclick=e=>{if(tooSoon(e))return;wary();say();file.value='';file.click();};
+  file.onchange=async()=>{
+    const f=file.files[0];if(!f)return;if(f.size>4*B.limit)return say(B.errors.large);
+    let t;try{t=await f.text();}catch{return say(B.errors.text);}
+    if(box.isConnected&&!asking)check(t);
+  };
+  area.oninput=()=>{read.disabled=!area.value.trim();};
+  // A backup that is pasted whole is read at once.
+  area.onpaste=()=>setTimeout(()=>{if(box.isConnected&&!asking&&area.value.trim())check(area.value);});
+  read.onclick=e=>{if(tooSoon(e))return;wary();check(area.value);};
+  function check(t){
+    let got;try{got=B.unpack(t,{mend:mended,read:D.read});}catch{got={ok:false,error:B.errors.game};}
+    if(!got.ok)return say(got.error);
+    asking=true;const view=make(backupAsk(got,B.describe(campaign,diary)));box.replaceChildren(view);
+    const yes=view.querySelector('.save-yes'),back=view.querySelector('.save-no');
+    // It came up where the finger was: the one that can not be undone waits.
+    doze([yes],650);back.focus({preventScroll:true});view.scrollIntoView({block:'nearest'});view.querySelector('.backup-acts').scrollIntoView({block:'nearest'});
+    back.onclick=e=>{if(e.detail)once(e,450,true);again();};
+    yes.onclick=e=>{
+      if(tooSoon(e))return;wary();
+      let r;try{r=B.restore(localStorage,got);}catch{r={ok:false,error:B.errors.store};}
+      if(!r.ok)return again(r.error);
+      // The page begins again with what was restored, and writes nothing on its way out.
+      here=false;try{sessionStorage.setItem(restoredKey,'1');}catch{}
+      location.reload();
+    };
+  }
+  box.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&asking){e.preventDefault();e.stopPropagation();return again();}
+    // The arrows and the keys of the page belong to the text while it is written.
+    if(e.target.matches('textarea')){if(e.key!=='Tab'&&e.key!=='Escape')e.stopPropagation();return;}
+    const d={ArrowLeft:-1,ArrowRight:1}[e.key],row=d&&e.target.closest('.backup-acts');
+    if(row){const l=[...row.querySelectorAll('button:not([disabled])')];e.preventDefault();l[(l.indexOf(e.target)+d+l.length)%l.length].focus();}
+  });
 }
 
 // ---- the menu, the app and a new beginning --------------------------------
@@ -2011,15 +2077,16 @@ function openDaily(from){
   show();cover(from);
 }
 // Where a page may not write to the clipboard the words are shown, and marked.
-async function copyResult(b,text){
+// The same for a backup (keepsake), with its own words.
+async function copyResult(b,text,{label='Copy result',after:at=b.closest('.daily-end,.besttoday'),name='Your result, to copy',rows=7,done='Copied. Paste it wherever you like.'}={}){
   let ok=true;try{await navigator.clipboard.writeText(text);}catch{ok=false;}
   if(!b.isConnected)return;
-  if(ok){const s=b.querySelector('span');s.textContent='Copied';b.classList.add('done');pop(b);toast('Copied. Paste it wherever you like.');setTimeout(()=>{s.textContent='Copy result';b.classList.remove('done');},2200);return;}
-  const at=b.closest('.daily-end,.besttoday');let t=at.nextElementSibling;
-  if(!t?.matches('.by-hand')){t=make('<textarea class="by-hand" readonly rows="7" aria-label="Your result, to copy"></textarea>');at.after(t);}
+  if(ok){const s=b.querySelector('span');s.textContent='Copied';b.classList.add('done');pop(b);toast(done);setTimeout(()=>{s.textContent=label;b.classList.remove('done');},2200);return;}
+  let t=at.nextElementSibling;
+  if(!t?.matches('.by-hand')){t=make(`<textarea class="by-hand" readonly rows="${rows}" aria-label="${name}"></textarea>`);at.after(t);}
   t.value=text;t.focus();t.select();t.setSelectionRange(0,text.length);t.scrollIntoView({block:'nearest'});
   let old=false;try{old=document.execCommand('copy');}catch{}
-  toast(old?'Copied. Paste it wherever you like.':'Copy the marked text.');
+  toast(old?done:'Copy the marked text.');
 }
 const dailyEnd=el=>{const b=el.querySelector('.daily-end .copy');if(b)b.onclick=()=>copyResult(b,D.share(g.daily,D.resultOf(g,cards),cards));};
 // What was chosen, while the game goes on.
@@ -3077,6 +3144,8 @@ function redraw(){drawFoes();drawOwn();showPick();}
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 claim();
 safely(()=>{paint();welcome();});
+// The page is new after a backup was restored (keepsake), so it says what happened.
+try{if(sessionStorage.getItem(restoredKey)){sessionStorage.removeItem(restoredKey);setTimeout(()=>toast('Backup restored.'),500);}}catch{}
 // Whoever played the first version hears once what became of it.
 if(!g.battle&&!g.seen.old&&(()=>{try{return !!localStorage.getItem(before1);}catch{}})()){
   const el=$('#sheet');
