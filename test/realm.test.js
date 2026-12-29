@@ -47,7 +47,7 @@ test('the boss gathers, takes its systems back, and then burns them, one step a 
     for(;;n++){
       assert.ok(n<=rest+back+4*m.cells.length,'nobody hides for ever');
       const told=M.goal(m),l=spots(m),way=M.route(m),to=l[Math.floor(Math.random()*l.length)],said=M.march(m,to),what=M.stage(m),had=M.mine(m),was=M.boss(m);
-      if(what==='gather')assert.equal(told,null);else{assert.ok(M.near(m,was).includes(told),'one step');const by=M.steps(m,[was],i=>!m.cells[i].own&&i!==M.home(m));assert.ok(had.includes(way.at(-1)),'it goes for what is yours');assert.equal(way.length,way.at(-1)===m.at?by[m.at]:Math.min(...had.filter(i=>i!==M.home(m)&&(what==='hunt'||i!==m.at)).map(i=>by[i])),'the closest of them');if(what==='retake')assert.ok(told!==m.at||!had.some(i=>i!==M.home(m)&&i!==m.at&&by[i]<Infinity),'it leaves the fleet alone for now');}
+      if(what==='gather')assert.equal(told,null);else{assert.ok(M.near(m,was).includes(told),'one step');const by=M.steps(m,[was],i=>!m.cells[i].own&&i!==M.home(m));assert.ok(had.includes(way.at(-1)),'it goes for what is yours');const on=what==='retake'&&had.includes(m.chief.prey)&&by[m.chief.prey]<Infinity;if(on)assert.equal(way.at(-1),m.chief.prey,'it goes on to the one it set out for');else assert.equal(way.length,way.at(-1)===m.at?by[m.at]:Math.min(...had.filter(i=>i!==M.home(m)&&(what==='hunt'||i!==m.at)).map(i=>by[i])),'the closest of them');if(what==='retake'&&!on)assert.ok(told!==m.at||!had.some(i=>i!==M.home(m)&&i!==m.at&&by[i]<Infinity),'it leaves the fleet alone for now');}
       assert.equal(said.met,told!==null&&told===to,'it meets whoever is where the arrow points, and nobody else');
       if(told!==null&&(had.includes(told)||M.open(m).includes(told)))assert.ok(M.march(m,told).met,'whoever goes there meets it');
       const pays=g.scrap;M.wait(g,to);assert.equal(m.at,to);assert.equal(M.cornered(m),said.met,'what the panel says is what happens');
@@ -85,6 +85,39 @@ test('whoever has just taken a system stands there, sees the arrow, and can stil
     for(let n=0;!M.cornered(m);n++){assert.ok(n<80);const l=M.mine(m).filter(i=>!M.march(m,i).met);M.wait(g,l[0]??m.at);}
   }
   assert.ok(danced>50);
+});
+test('no way of flying to and fro keeps the boss busy for ever',()=>{
+  // Everything a fleet can do without taking anything, to the end.
+  for(let k=0;k<60;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.35));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=Math.floor(Math.random()*(M.layouts[m.i].back+1));
+    const open=new Set(),done=new Set();let most=0;
+    const go=(g,deep)=>{
+      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,M.mine(m)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key))return;
+      open.add(key);most=Math.max(most,deep);
+      for(const to of M.mine(m)){const h={...g,map:structuredClone(m)};M.wait(h,to);if(!M.pressed(h.map))go(h,deep+1);}
+      open.delete(key);done.add(key);
+    };
+    go(g,0);assert.ok(most<40);
+  }
+});
+test('a turn the enemy had left in an old save is taken, once and without pay',()=>{
+  for(const [rest,hunted] of [[2,0],[0,1],[0,9]]){
+    const g=player(1),m=M.realm(g);hold(m,...m.cells.keys().filter(i=>M.near(m,M.home(m)).includes(i)));m.at=M.home(m);Object.assign(m.chief,{rest,hunted});m.due=true;
+    const h=structuredClone(g),told=M.goal(m),had=g.scrap;R.mend(h);
+    assert.equal(h.map.turn,m.turn+1);assert.equal(h.scrap,had);assert.ok(!('due' in h.map));if(rest)assert.equal(h.map.chief.rest,rest-1);else assert.equal(M.boss(h.map),told);saved(h);
+  }
+});
+test('a fleet that gives way at Home sends the boss back to where it came from, and never further',()=>{
+  let n=0;
+  for(let k=0;k<300;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.4));m.at=M.home(m);m.chief.rest=0;m.chief.hunted=9;
+    for(let i=0;i<30&&!M.cornered(m);i++)M.wait(g,M.home(m));
+    if(M.boss(m)!==M.home(m)||M.ground(g)===null)continue;
+    const lost=M.ground(g),from=m.chief.from,would=M.refuge(g);M.left(g);n++;
+    assert.ok(m.cells[lost].gone);assert.equal(M.boss(m),from);assert.ok(M.near(m,M.home(m)).includes(M.boss(m)),'one step');assert.deepEqual([m.at,M.toGo(m)],[would.to,would.away]);
+    const past=[...m.chief.path,M.boss(m)];assert.ok(past.slice(1).every((b,i)=>M.near(m,past[i]).includes(b)),'its trail hangs together');saved(g);
+  }
+  assert.ok(n>5,'it happens: '+n);
 });
 test('home left empty is nobody to meet',()=>{
   const g=player(1),m=M.realm(g),h=M.home(m);m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,h).find(i=>m.cells[i].kind!=='event');assert.equal(M.goal(m),h);const to=M.open(m).find(i=>i!==M.boss(m)),was=M.boss(m);

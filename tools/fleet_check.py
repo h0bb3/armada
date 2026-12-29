@@ -1568,8 +1568,11 @@ def chase(width, height, b, errors):
         if p.locator('#result .next').count() and p.locator('#result .next').is_visible(): break
         p.evaluate('fleetGame.skip()'); p.wait_for_timeout(900)
     p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(700); assert f'burned {name(here)}' in text('#result .after') and 'is yours' in text('#result .after'), text('#result'); shot('told')
+    # Both moves are seen on the map before the prize and the refit.
+    tap('#result .next:not([disabled])', 1200)
+    if p.locator('#result.promo:not([hidden])').count(): p.wait_for_selector('#result.promo .next:not([disabled])'); tap('#result .next', 1200)
+    assert p.locator('#map.playing').is_visible() and p.locator('#result').is_hidden() and f'burned {name(here)}' in text('.choice'), text('.choice'); shot('after'); p.wait_for_selector('#map', state='hidden', timeout=9000); p.wait_for_timeout(500); assert p.evaluate("!document.querySelector('#build').hidden||!document.querySelector('#result').hidden"), 'and it goes on by itself'
     for _ in range(12):
-        shot('on')
         if p.locator('#build.open').is_visible(): break
         if p.locator('#result.losses:not([hidden])').count(): settle(p); continue
         if p.get_by_role('button', name='None of them').count(): p.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='None of them').click()"); p.wait_for_timeout(1000); continue
@@ -1594,6 +1597,11 @@ def chase(width, height, b, errors):
     p.evaluate('fleetGame.map()'); p.wait_for_timeout(500); assert wait(l[0])['met'] and 'has caught you' in clock() and text('#map .both .next') in ('Defend', 'Play my hand'); seen('#map .both button'); shot('met')
     # Whoever goes for another page while the ships fly comes to what the order led to, and does not get past it.
     p.evaluate(MAP, [1, ['wreck'], False, 0, 0]); p.wait_for_timeout(400); on(game('M.open(g.map).find(i=>i!==M.boss(g.map))')); tap('#map .next', 700); p.evaluate("document.querySelector('#pages button').click()"); p.wait_for_timeout(700); assert game('g.map.stop.kind') == 'wreck' and p.locator('#map').is_hidden() and p.locator('#result.visit .search').is_visible(), 'the wreck is searched first'; shot('wreck'); p.evaluate("()=>{const {state:g,R}=fleetGame;delete g.map.stop;R.regroup(g);R.settled?.(g);fleetGame.state=g}"); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 300, 4])
+    # The refit shows the map also to whoever has been caught.
+    l = put(5, 1, 0, 3); p.evaluate(BESIDE, False); p.wait_for_timeout(500); on(game('g.map.at')); tap('#map .next', 700); p.mouse.click(5, 5) if not small else p.touchscreen.tap(5, 5); p.wait_for_selector('#build.open:not([hidden])', timeout=3000); p.wait_for_timeout(700); assert 'has caught you' in text('.coming')
+    tap('#build .glance', 900); assert 'has caught you' in text('.choice') and text('#map .both') == 'Back to Refit'; p.wait_for_function("/\\d+%/.test(document.querySelector('.ask .chance').textContent)", timeout=40000); seen('#map .both button'); shot('caught'); tap('#map .next', 700); assert p.locator('#build.open').is_visible(); p.evaluate("()=>{const {state:g,R}=fleetGame;g.map.aim=null;R.deal(g);fleetGame.state=g}"); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 300, 4])
+    # A look at the hand does not leave the arrow outside the picture.
+    l = put(6, 0, 0, 1); on(l[0]); tap('#map .fleet', 900); tap('.where', 900); assert p.locator('#map').is_visible(); pictured(); shot('back')
     # The refit shows the same map, to plan ahead.
     l = put(5, 1, 0, 1); n = told(l[1]); on(l[1]); tap('#map .next', 700); p.mouse.click(5, 5) if not small else p.touchscreen.tap(5, 5); p.wait_for_selector('#build.open:not([hidden])', timeout=3000); p.wait_for_timeout(700); assert about() in text('.coming'), text('.coming')
     tap('#build .glance', 800); assert p.locator('#map .hex.boss').get_attribute('data-i') == str(n['at']); stands(); drawn(); p.wait_for_function("[...document.querySelectorAll('.hex.open.held .chance')].every(e=>/^\\d+%$/.test(e.textContent))", timeout=40000); shot('look'); tap('#map .next', 700)

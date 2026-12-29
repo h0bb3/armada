@@ -42,6 +42,8 @@ const percent=p=>`${Math.round(100*p)}%`,mood=p=>p<.4?'low':p<.65?'mid':'high';
 const known=new Map();
 let last=null; // where the fleets stood when the map was last seen
 
+// Whether the enemy has moved since the map was seen, as it does after a battle.
+export const stirred=m=>!!m&&last?.cells===m.cells&&last.turn!==m.turn&&(last.chief!==M.boss(m)||!!m.fell?.length);
 // peek: it is only pulled in from the side, and what is new stays new until enter().
 // look: from the refit, to plan ahead. There are no orders, and nothing is changed.
 // There is no hand yet, so the chances are those of the whole deck, over some hands
@@ -112,7 +114,7 @@ export function show(el,g,ui,peek=false,look=false){
   // next arrow shows once it is there. Gives how long that takes.
   function fly(){
     const boss=chief(),put=(q,i,side)=>{const b=cells.querySelector(q);if(!b)return;const [x,y]=spot(at(i));b.style.setProperty('--x',x-x0);b.style.setProperty('--y',y);b.style.setProperty('--side',m.at===boss&&i===boss?side:0);};
-    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,at:m.at,chief:boss};let t=0;
+    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,turn:m.turn,at:m.at,chief:boss};let t=0;
     if(was&&was.at!==m.at){setTimeout(put,60,'.token.now',m.at,.55);t=700;}else put('.token.now',m.at,.55);
     if(was&&was.chief!==boss){setTimeout(put,t+100,'.token.chief',boss,-.55);t+=900;}else put('.token.chief',boss,-.55);
     trace(t);took=t;
@@ -217,7 +219,8 @@ export function show(el,g,ui,peek=false,look=false){
         const perk=c.kind==='yard'?good('Rebuilding a ship costs half while you hold it'):c.kind==='dock'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'turn':'turns'}`):'';
         if(r){
           // To wait for one is to let the others do as they please.
-          html=ask1(face(r.foe),`Raiders strike ${c.name} next`,'',0)+(look?type(r.foe)+crowd(r.foe):'')+(now?good('Your fleet is there, and meets them'):look?bad('Nobody is there'):flat(`Fly there to meet them, or ${s.boss} grows ${change([],[sel])}% stronger`));
+          // They are met with the next hand, so there is no chance to tell for this one.
+          html=ask1(face(r.foe),`Raiders strike ${c.name} next`,look?'':'You meet them with your next hand.',look?0:null)+(look?type(r.foe)+crowd(r.foe):'')+(now?good('Your fleet is there, and meets them'):look?bad('Nobody is there'):flat(`Fly there to meet them, or ${s.boss} grows ${change([],[sel])}% stronger`));
           if(!look)html+=gone(m.raids.filter(x=>x!==r))+hunts(sel);
           go=now?'Wait for them':'Fly there <small>one turn</small>';act=order(()=>M.wait(g,sel));
         }else{
@@ -267,14 +270,15 @@ export function show(el,g,ui,peek=false,look=false){
   }
   el.tabIndex=-1;el.querySelector('.menu').onclick=e=>{if(!look)return ui.menu();ui.guard(e);ui.back();};el.querySelector('.chief').onclick=e=>ui.chief(e.currentTarget,e);{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
   el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}if(e.key==='Escape'&&!pending){e.preventDefault();if(sel===null)look?ui.back():ui.leave();else{sel=null;panel();}}};
-  tiles();panel();
+  // The battle before it was the order: what both sides did is seen first.
+  if(ui.stirred){panel();play(ui.stirred);}else{tiles();panel();}
   // A large map begins where the fleet is, or where the arrow points, with the
   // boss in the picture as well when there is room for both. The place that is
-  // advised goes before the boss, and the boss with its arrow before the fleet.
+  // advised goes before the boss, and the boss with its arrow before all else.
   const tile=i=>cells.querySelector(`.hex[data-i="${i}"]`),next=M.goal(m),eye=tile(sel??m.raids[0]?.to??m.at),haven=cells.querySelector('.haven'),room=field.clientHeight;
-  if(eye&&field.scrollHeight>room+2){
+  if(!playing&&eye&&field.scrollHeight>room+2){
     const pad=cells.offsetTop-field.offsetTop,span=l=>{const y=l.map(e=>e.offsetTop);return [Math.min(...y),Math.max(...y)+eye.offsetHeight];};
-    const [high,low]=[[eye,haven,tile(chief()),tile(next??chief())],haven||next===null||sel!==null?[eye,haven??tile(chief())]:[tile(chief()),tile(next)],[haven??eye]].map(l=>span(l.filter(Boolean))).find(([a,b],k)=>k===2&&haven||b-a+16<=room)??[0,Infinity];
+    const [high,low]=[[eye,haven,tile(chief()),tile(next??chief())],haven||next===null?[eye,haven??tile(chief())]:[tile(chief()),tile(next)],[haven??eye]].map(l=>span(l.filter(Boolean))).find(([a,b],k)=>k===2&&haven||b-a+16<=room)??[0,Infinity];
     field.scrollTop=low<Infinity?high+pad-Math.max(12,(room-low+high)/2):eye.offsetTop+eye.offsetHeight/2-room*.55;
   }
   // Whoever goes to the cards goes against the one that is looked at.

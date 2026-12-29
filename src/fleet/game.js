@@ -2830,6 +2830,8 @@ const unseen=()=>M.undecided(g)||raided();
 // After a battle: the ships that fell, then the prize, then the refit, and from
 // there the next hand and the map.
 const onto=()=>{
+  // What the enemy did in this round is seen before anything else comes.
+  if(!still&&g.battle&&atlas.stirred(g.map)){home();hush();return chart(true,true);}
   if(R.down(g).length)return losses();
   if(g.gifts)return gifts();
   if(R.open(g)){if(g.battle)return overhaul();R.deal(g);marks=null;save();}
@@ -2852,7 +2854,7 @@ function shut(){fitting=null;if(at===0){kept();save();}clearPage(0);clearPage(1)
 function glance(){
   const el=$('#map'),deck=$('#build');if(!R.open(g)||at!==0||!el.hidden)return;
   let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';sound('place');
-  atlas.show(el,g,{still:true,sound,ready,save(){},forget(){run++;},
+  atlas.show(el,g,{still:true,sound,ready,bill,save(){},forget(){run++;},
     // As many battles as for one hand, shared by some hands of the deck.
     chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0;for(const a of hands)chance(b,()=>mine===run&&!el.hidden,p=>{sum+=p;if(++n===hands.length)tell(sum/n);},a,undefined,150);},
     guard(e){if(e.detail)once(e,650,true);},
@@ -2863,7 +2865,7 @@ function glance(){
 // The map as it is now. peek: it is only pulled in, and may go back again.
 // eyed is the place that was chosen when the deck was looked at in between.
 let atlasNow=null,eyed=null;
-function chart(peek=false){
+function chart(peek=false,stirred=false){
   const el=$('#map');busy=true;$('#coach').hidden=true;$('#yard').inert=true;el.hidden=false;if(!peek)at=1;
   let run=0;
   atlasNow=atlas.show(el,g,{eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
@@ -2882,7 +2884,7 @@ function chart(peek=false){
     // The round is over: the deck is open, and then there is another hand. The map
     // shows first what both sides did.
     turned(){R.regroup(g);marks=null;lastOdds=null;save();},
-    rest(){shut();onto();},
+    rest(){shut();onto();},stirred:stirred&&(()=>{shut();onto();}),
     // The chance of a fleet against somebody, as long as the map is open.
     chance(foe,tell,fleet){const mine=run;if(R.over(g))return tell(-R.over(g));chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
     forget(){run++;}},peek);
