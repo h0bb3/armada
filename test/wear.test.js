@@ -12,7 +12,7 @@ function player(n){
   const g=R.fresh();
   for(let i=0;i<n;i++){const w=R.rewards(g,i);for(const l of w.picks){const x=l[Math.floor(Math.random()*l.length)];if(x.kind)R.give(g,x.kind,x.level,x.mods);else R.give(g,x,w.level);}g.battle=g.best=i+1;}
   R.deal(g);R.auto(g);
-  for(const c of R.loose(g)){const s=[...R.all(g),g.flag].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
+  for(const c of R.kit(g)){const s=R.onBoard(g,c.kind).find(s=>R.pays(g,c,s));if(s)R.fit(g,c.id,s);}
   return g;
 }
 // Every ship is in one place, and every module in one ship or loose.
@@ -22,10 +22,13 @@ function sound(g){
   const mods=[...g.flag.modules,...g.cards.flatMap(c=>c.modules??[]),...R.loose(g).map(c=>c.id)];
   assert.equal(new Set(mods).size,mods.length);assert.equal(mods.length,g.cards.filter(c=>!c.modules).length);
   assert.ok(R.all(g).every(s=>g.hand.includes(s.id)&&s.modules===R.card(g,s.id).modules),'what is on the board is from the hand');
-  const text=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(text))),text,'what is saved is what comes back');
+  const text=JSON.stringify(g),was=JSON.parse(text),now=JSON.parse(JSON.stringify(R.mend(JSON.parse(text))));
+  for(const k of new Set([...Object.keys(was),...Object.keys(now)]))assert.deepEqual(now[k],was[k],`what is saved is what comes back: ${k}`);
 }
 // A ship of a given kind in the hand and on the board.
-const put=(g,kind,row,i,level=1,mods=[])=>{const c=R.give(g,kind,level,mods);g.pile=g.pile.filter(id=>id!==c.id);g.hand.push(c.id);R.place(g,c.id,row,i);return c;};
+const put=(g,kind,row,i,level=1,mods=[])=>{const c=R.give(g,kind,level);g.pile=g.pile.filter(id=>id!==c.id);g.hand.push(c.id);R.place(g,c.id,row,i);for(const k of mods)R.fit(g,dealt(g,k,level).id,g[row][i]);return c;};
+// A module card that was dealt for this battle. What is on board already stays dealt.
+const dealt=(g,kind,level=1)=>{const m=R.give(g,kind,level),kit=g.kit??[],on=kit.filter(id=>R.holder(g,id));g.kit=[...on,m.id,...kit.filter(id=>!on.includes(id))].slice(0,R.kitSize(g));return m;};
 test('damage stays after a battle, is mended for scrap or by a rest, and never costs more than a new ship',()=>{
   const g=R.fresh();g.best=6;const a=put(g,'cruiser','front',1,3),b=put(g,'cruiser','front',2),rest=g.cards.find(c=>c.kind==='destroyer');rest.hurt=.5;
   const fly=put(g,'fighters','wings',0),l=muster(R.fleet(g),0),of=c=>l.find(u=>u.spec.id===c.id);

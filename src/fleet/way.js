@@ -48,7 +48,7 @@ export function buy(g,i){
   g.scrap-=p;x.sold=true;return R.give(g,x.kind,x.level,x.mods);
 }
 export const wanted=g=>R.loose(g).filter(c=>!c.made);
-export function sell(g,c){if(c.made)return;g.scrap+=offer(c);g.cards.splice(g.cards.indexOf(c),1);R.settled(g);}
+export function sell(g,c){if(c.made)return;g.scrap+=offer(c);R.discard(g,c);}
 // A ship that is lost out there leaves its modules, as in a battle. It is never
 // the best one, and never so many that a hand could not be filled.
 const lose=g=>{
@@ -124,7 +124,7 @@ export const events=[
     {label:'Hand over a ship',sure:()=>'One ship two levels up, but it comes back with half its hull',win:g=>{const c=rand(g,twice(g).filter(c=>cards[c.kind].type==='ship'));c.level+=2;delete c.hurt;R.batter(g,.5,[c]);return {card:c,say:'It works. It also smokes.'};}},
     {label:'Buy their notes',sure:()=>'+60 to your rank',win:()=>({xp:60,say:'Most of it is about what not to do.'})}]},
   {title:'Floating workshop',text:'An old barge full of tools. She takes parts, not money.',when:g=>R.loose(g).length>0&&R.hurts(g).length>0,options:[
-    {label:'Trade a loose module',sure:()=>'Every ship is mended, for one of your loose modules',can:g=>R.loose(g).length>0,win:g=>{const c=R.loose(g).sort((a,b)=>cost(a.kind,a.level)-cost(b.kind,b.level))[0];g.cards.splice(g.cards.indexOf(c),1);R.mendAll(g);R.settled(g);return {say:`Your ${name(c)} is on her wall now, and not a plate is bent.`};}},
+    {label:'Trade a loose module',sure:()=>'Every ship is mended, for one of your loose modules',can:g=>R.loose(g).length>0,win:g=>{const c=R.loose(g).sort((a,b)=>cost(a.kind,a.level)-cost(b.kind,b.level))[0];R.discard(g,c);R.mendAll(g);R.settled(g);return {say:`Your ${name(c)} is on her wall now, and not a plate is bent.`};}},
     {label:'Fly on',sure:g=>`+${Math.round(pay(g)*.2)} scrap`,win:g=>({scrap:Math.round(pay(g)*.2),say:'She waves with a wrench.'})}]},
   {title:'Last stand',text:'A small station holds out against raiders. They ask for one day of your guns.',options:[
     {label:'Stand with them',sure:g=>bears(g,.25)?`A ship joins you, but ${hull(.25)} on your flagship`:tired,can:g=>bears(g,.25),win:g=>{R.batter(g,.25,[g.flag]);return {card:find(g,'ship',1),say:'They fly your colours now.'};}},

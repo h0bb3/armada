@@ -170,13 +170,13 @@ export function redrawHand(g,ids){
   const got=ids.map(()=>next(g));
   ids.forEach((id,i)=>{
     const at=Object.keys(seats).map(row=>[row,g[row].findIndex(s=>s?.id===id)]).find(([,n])=>n>=0);
-    takeOff(g,id);g.hand[g.hand.indexOf(id)]=got[i];
-    if(at&&rowsFor(card(g,got[i]).kind).includes(at[0]))place(g,got[i],...at);
+    g.hand[g.hand.indexOf(id)]=got[i];
+    if(at&&rowsFor(card(g,got[i]).kind).includes(at[0]))trade(g,got[i],...at);else takeOff(g,id);
   });
   g.rest.push(...ids);g.redrawn=[...g.redrawn??[],...got];settled(g);
   return got;
 }
-const takeOff=(g,id)=>{for(const row of Object.keys(seats))g[row]=g[row].map(s=>s?.id===id?null:s);};
+const takeOff=(g,id)=>{for(const row of Object.keys(seats))g[row].forEach((s,i)=>{if(s?.id===id)lift(g,row,i);});};
 export const canPin=g=>pinAt(rank(g));
 export function pin(g,c){if(!canPin(g)||c.lent)return;if(g.pin===c.id)delete g.pin;else g.pin=c.id;}
 // A ship may leave the deck for good, for a fee that rises every time. Its
@@ -399,13 +399,15 @@ export function gain(g,seat,c,out=null){
 }
 // One that nobody needs is worth a little.
 export const partsOf=c=>c.made?0:Math.round(cost(c.kind,c.level)*.3);
-export function breakUp(g,c){const got=partsOf(c);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);return got;}
+// A module card that is gone is not dealt any more either.
+export function discard(g,c){g.cards.splice(g.cards.indexOf(c),1);for(const k of ['kit','fresh'])if(g[k])g[k]=g[k].filter(id=>id!==c.id);settled(g);}
+export function breakUp(g,c){const got=partsOf(c);discard(g,c);g.scrap+=got;return got;}
 // Gone for good. What it carried is loose again.
 export function scrapped(g,c){
   takeOff(g,c.id);forget(g,c.id);if(g.pin===c.id)delete g.pin;
   for(const s of [g.flag,...g.cards])if(s.modules)s.modules=s.modules.filter(id=>id!==c.id);
   for(const s of all(g))s.modules=card(g,s.id).modules;
-  g.cards.splice(g.cards.indexOf(c),1);settled(g);
+  discard(g,c);
 }
 // A fair way to play a hand: what the command is best spent on, the tough ones
 // in front and the others behind them. The map counts its chances with it, and
@@ -677,14 +679,14 @@ export function mend(g){
   for(const c of g.cards)if(isShip(c)&&!c.down&&!at.has(c.id))g.rest.push(c.id);
   if(g.pin&&!card(g,g.pin))delete g.pin;
   if(g.order)lay(g,Array.isArray(g.order)?g.order:[]);if(g.view!=='list'&&g.view!=='cards')delete g.view;
-  if(g.fresh)g.fresh=Array.isArray(g.fresh)?g.fresh.filter(id=>at.has(id)):undefined;
+  if(g.fresh)g.fresh=Array.isArray(g.fresh)?g.fresh.filter(id=>at.has(id)||card(g,id)&&!isShip(card(g,id))):undefined;
   const on=new Set();
   for(const r of Object.keys(seats))g[r]=Array.from({length:seats[r]},(_,i)=>{
     const id=g[r]?.[i]?.id;if(!g.hand.includes(id)||on.has(id)||!rowsFor(card(g,id).kind).includes(r))return null;
     on.add(id);return seatFor(g,id);});
   // Modules lie on what is on the board, and only those that were dealt.
-  g.kit=(Array.isArray(g.kit)?g.kit:[]).filter((id,i,l)=>l.indexOf(id)===i&&card(g,id)&&!isShip(card(g,id))).slice(0,kitSize(g));
-  if(!g.spent&&!g.kit.length&&modules(g).length)supply(g);
+  const dealt=Array.isArray(g.kit);g.kit=(dealt?g.kit:[]).filter((id,i,l)=>l.indexOf(id)===i&&card(g,id)&&!isShip(card(g,id))).slice(0,kitSize(g));
+  if(!g.spent&&!dealt)supply(g);
   {const out=new Set(all(g).map(s=>s.id));for(const c of g.cards)if(isShip(c)&&!out.has(c.id))c.modules.splice(0);for(const s of [g.flag,...g.cards])if(s.modules)s.modules.splice(0,s.modules.length,...s.modules.filter(id=>g.kit.includes(id)));}
   // A step back is only worth keeping when it is about the same cards.
   if(g.was&&!(g.was.fits&&g.was.flag))settled(g);
