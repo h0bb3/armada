@@ -2139,7 +2139,7 @@ def grip(width, height, b, errors):
         board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,6),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(900)
         a, c = mid('#hand .card:nth-of-type(2)'), mid('.own .seat[data-seat=front][data-i="1"]'); finger('down', *a); p.wait_for_timeout(150); finger('move', a[0]-13, a[1]); p.wait_for_timeout(500); go((a[0]-13, a[1]), (c[0], c[1]+34), 9); p.wait_for_timeout(60); finger('up'); calm()
         if not game('R.all(g).length'): return 'the ship stayed in the hand'
-        board(); game("(R.give(g,'armour',1),g.kit=[g.cards.at(-1).id],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(500); a = mid('#kit .chip'); c = mid('.own .seat[data-seat=flag]'); finger('down', *a); p.wait_for_timeout(150); finger('move', a[0]-13, a[1]); p.wait_for_timeout(500); go((a[0]-13, a[1]), (c[0], c[1]+34), 9); p.wait_for_timeout(80); finger('up'); calm()
+        board(); game("(R.give(g,'armour',1),g.kit=[g.cards.at(-1).id],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(500); a = mid('#kit .chip'); c = mid('.own .seat[data-seat=flag]'); finger('down', *a); p.wait_for_timeout(150); finger('move', a[0]-13, a[1]); p.wait_for_timeout(500); go((a[0]-13, a[1]), (c[0], c[1]+16), 9); p.wait_for_timeout(80); finger('up'); calm()
         return not game('g.flag.modules.length') and 'the module stayed in its row'
     def spoils():
         # Continue after a victory, tapped twice: the prizes that come up are not changed for others.
@@ -2717,7 +2717,9 @@ def haul(width, height, b, errors):
     cut = p.evaluate("[document.querySelector('#kit').scrollWidth-document.querySelector('#kit').clientWidth,...[...document.querySelectorAll('#kit .chip b')].map(b=>b.scrollWidth-b.clientWidth)]"); assert max(cut) <= 0 and len(cut) == 7, (width, cut)
     # In the battle they are there, and afterwards the pile has them all and no ship has any.
     battle(p); assert p.evaluate("(l=>l.map(u=>u.modules.map(m=>m.kind)))(fleetGame.theatre.world.ships.filter(u=>!u.f.side).map(u=>u.unit.spec)).flat().sort()") == ['brain', 'rail'], width
-    p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result:not([hidden])', timeout=60000); p.wait_for_timeout(600); assert game('R.modules(g).length') == 6 and not game('[g.flag,...g.cards].some(c=>c.modules?.length)') and not p.locator('.ghost').count(), width; p.close()
+    p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result:not([hidden])', timeout=60000); p.wait_for_timeout(600); assert game('R.modules(g).length') == 6 and not p.locator('.ghost').count(), width
+    # A game that is lost keeps its last battle as it stood.
+    assert game('!!g.over') or not game('[g.flag,...g.cards].some(c=>c.modules?.length)'), width; p.close()
 
 
 def refit(width, height, b, errors, calm=False):
