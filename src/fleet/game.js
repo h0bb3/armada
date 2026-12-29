@@ -1009,9 +1009,9 @@ const tapTime=(e,down)=>live||down?e.timeStamp:performance.now();
 const once=(e,ms=450,down=false)=>{tapped={x:e.clientX,y:e.clientY,down,until:tapTime(e,down)+ms};};
 function skipRepeat(e){
   // A press the game makes by itself is not a finger, and does not end the wait.
-  if(e.type==='click'&&!e.isTrusted)return;
+  if(e.type==='click'&&!e.isTrusted&&e!==grip.meant)return;
   // After a hold it counts when the finger came down, however late the page hears of it.
-  if((tapped.opened&&e.type==='click'?pressed:tapTime(e,tapped.down))>=tapped.until)return;
+  if((e===grip.meant||tapped.opened&&e.type==='click'?pressed:tapTime(e,tapped.down))>=tapped.until)return;
   // Closing what a hold opened is never by mistake, and after that nothing lies there.
   if(tapped.opened&&(e.target.closest('.x')||tapped.sheet&&!e.target.closest('#sheet')))return;
   const point=e.changedTouches?.[0]??e;
@@ -1179,7 +1179,10 @@ function mount(c,id,out=null,{e,drop=false}={}){
 // Off its ship and into the store.
 function shelve(c){
   const seat=R.holder(g,c.id);if(!seat)return;
-  tried();R.move(g,c,null);fitting=null;sound('place');rebuiltAt(seat.id??0);
+  // Its ship stays where it is, but not behind a store that has grown over it.
+  const id=seat.id??0,over=()=>Math.max(0,$('#build .tray').getBoundingClientRect().bottom-tileOf(id).getBoundingClientRect().top),was=over();
+  tried();R.move(g,c,null);fitting=null;sound('place');rebuiltAt(id);
+  $('#build .scroll').scrollTop-=Math.max(0,over()-was);
   sight($(`#build [data-loose="${c.id}"]`));$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
   toast(`${cards[c.kind].name} is off.`);
 }

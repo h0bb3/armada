@@ -11,8 +11,8 @@ export const above=touch=>touch?34:0;
 // id: the finger that has hold of something. dragged: what comes next is no tap.
 // stop() puts back what is on its way. The rest is set by the game. ended() is
 // told when the hand is empty again, shown(e) where the finger was that opened something.
-// from: what the last finger came down on.
-export const hand={id:null,from:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
+// from: what the last finger came down on. meant: a click that was put right.
+export const hand={id:null,from:null,meant:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
 const buzz=ms=>navigator.vibrate?.(ms);
 
 // What a hold opens takes nothing while the finger is still down.
@@ -25,9 +25,29 @@ function bring(open,e){hand.opening();after=true;open();hand.shown(e);}
 let after=false;
 // The page may also move under a finger that rests: the click then goes to what
 // lies there now, which nobody pressed.
-const other=e=>{const was=hand.from?.isConnected&&hand.from.closest?.('button'),b=e.target.closest?.('button');return !!was&&!!b&&was!==b&&!b.contains(was);};
-globalThis.addEventListener?.('pointerdown',e=>{after=false;hand.from=e.target;},true);
-globalThis.addEventListener?.('click',e=>{if(e.detail&&(after||other(e))){after=false;e.stopImmediatePropagation();e.preventDefault();}},true);
+let down={x:0,y:0,at:null,on:false};
+// Drawn again since, a button is the same one when it stands for the same thing.
+const stands=({id,dataset:d})=>[id,d.seat,d.i,d.id,d.loose,d.mod].join();
+// Nothing has moved, and still the click went a few points beside the finger: Chrome
+// takes whole points, and guesses that a neighbour was meant. on: when
+// the finger was lifted, what it came down on was still where it had been.
+const lies=el=>el.closest?.('button')?middle(el.getBoundingClientRect()):null;
+const aside=e=>down.on&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<16;
+const other=e=>{
+  const was=hand.from?.closest?.('button'),b=e.target.closest?.('button');if(!was||was===b||b?.contains(was))return null;
+  if(!b)return aside(e)?was:null;
+  return was.isConnected||stands(was)!==stands(b)?was:null;
+};
+globalThis.addEventListener?.('pointerdown',e=>{after=false;hand.from=e.target;down={x:e.clientX,y:e.clientY,at:lies(e.target),on:false};},true);
+globalThis.addEventListener?.('pointerup',e=>{const at=e.pointerType==='touch'&&down.at&&hand.from.isConnected&&lies(hand.from);down.on=!!at&&Math.hypot(at.x-down.at.x,at.y-down.at.y)<8;},true);
+globalThis.addEventListener?.('click',e=>{
+  if(!e.detail||e===hand.meant)return;
+  const was=other(e);if(!after&&!was)return;
+  const stays=!after&&aside(e);
+  after=false;e.stopImmediatePropagation();e.preventDefault();
+  // The one under the finger gets it.
+  if(stays){hand.meant=new MouseEvent('click',{bubbles:true,cancelable:true,detail:e.detail,clientX:down.x,clientY:down.y});was.dispatchEvent(hand.meant);hand.meant=null;}
+},true);
 // The end of a drag is no tap. Let go by a key, the button is still down, and
 // what comes when it is let up is no tap either.
 function spent(e){const ends=['pointerup','pointercancel'],over=()=>{for(const k of ends)removeEventListener(k,over);after=true;setTimeout(()=>{hand.dragged=false;},0);};if(e)over();else for(const k of ends)addEventListener(k,over);}
