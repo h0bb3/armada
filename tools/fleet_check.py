@@ -1430,7 +1430,7 @@ def choice(width, height, b, errors):
     # Lost to it: how ready the fleet was, turn by turn, and what would have helped.
     # That battle can be won as well. Then it is fought again.
     for _ in range(12):
-        stand(1, True, 5); p.evaluate("()=>{const g=fleetGame.state;g.could={...g.could,scrap:90};fleetGame.state=g}"); tap('#pages [data-p="2"]', 1200); tap('#go'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible(); p.evaluate('fleetGame.skip()'); p.wait_for_function("document.querySelector('#result:not([hidden]) h1')", timeout=60000)
+        stand(1, True, 5); p.evaluate("()=>{const g=fleetGame.state;g.could={...g.could,scrap:90};const {M}=fleetGame;M.settle(g,M.boss(g.map)).level+=.5;fleetGame.state=g}"); tap('#pages [data-p="2"]', 1200); tap('#go'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); assert p.locator('#flee').is_visible(); p.evaluate('fleetGame.skip()'); p.wait_for_function("document.querySelector('#result:not([hidden]) h1')", timeout=60000)
         if game('!!g.over'): break
     p.wait_for_selector('.hindsight li:not(.turn)', timeout=60000); why = text('.hindsight')
     assert 'with power ' in why and 'Turn 3, shipyard at Tarn, did the least' in why and p.locator('.turns li').count() == 5 and p.locator('.turns .least').count() == 1 and 'A retreat before the battle' in why and 'No other choice' not in why and 'undefined' not in why, why; p.wait_for_timeout(600); shot('over'); seen('#result .next')

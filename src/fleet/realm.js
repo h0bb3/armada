@@ -323,7 +323,8 @@ export function left(g){
     else{fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))},told.to);}
   }
   out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is ${burned?'burned':'lost'}`]);
-  return out.concat(turn(g,told,true,given));
+  const more=turn(g,told,true,given);if(lost!==null)m.news.unshift(out.at(-1)[1]);
+  return out.concat(more);
 }
 // A boss that came and was not beaten falls back to where it came from. In an old
 // save it could be met over a system that is yours.
