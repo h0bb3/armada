@@ -43,9 +43,9 @@ const known=new Map();
 let last=null; // where the fleets stood when the map was last seen
 
 // One more with every order, also with a retreat, which is no turn of its own.
-const round=m=>m.turn+(m.trail?.length??0);
+const given=m=>m.turn+(m.trail?.length??0);
 // Whether the enemy has moved since the map was seen, as it does after a battle.
-export const stirred=m=>!!m&&last?.cells===m.cells&&last.round!==round(m)&&(last.chief!==M.boss(m)||!!m.fell?.length);
+export const stirred=m=>!!m&&last?.cells===m.cells&&last.given!==given(m)&&(last.chief!==M.boss(m)||!!m.fell?.length);
 // peek: it is only pulled in from the side, and what is new stays new until enter().
 // look: from the refit, to plan ahead. There are no orders, and nothing is changed.
 // There is no hand yet, so the chances are those of the whole deck, over some hands
@@ -116,7 +116,7 @@ export function show(el,g,ui,peek=false,look=false){
   // next arrow shows once it is there. Gives how long that takes.
   function fly(){
     const boss=chief(),put=(q,i,side)=>{const b=cells.querySelector(q);if(!b)return;const [x,y]=spot(at(i));b.style.setProperty('--x',x-x0);b.style.setProperty('--y',y);b.style.setProperty('--side',m.at===boss&&i===boss?side:0);};
-    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,round:round(m),at:m.at,chief:boss};let t=0;
+    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,given:given(m),at:m.at,chief:boss};let t=0;
     if(was&&was.at!==m.at){setTimeout(put,60,'.token.now',m.at,.55);t=700;}else put('.token.now',m.at,.55);
     if(was&&was.chief!==boss){setTimeout(put,t+100,'.token.chief',boss,-.55);t+=900;}else put('.token.chief',boss,-.55);
     trace(t);took=t;
