@@ -1185,7 +1185,7 @@ def module(width, height, b, errors):
     assert 'Cruiser' in p.locator('#sheet h2').text_content() and card.count() == 0; p.wait_for_selector('#sheet .view.gone3d', state='attached', timeout=30000)
     hold('#sheet .mod:nth-child(2)'); shows('Mass driver', 'ship'); p.keyboard.press('Escape'); p.wait_for_timeout(80); assert 'Cruiser' in p.locator('#sheet h2').text_content() and fleet() == had; tap('#sheet .x')
     # In the refit, where it can be upgraded or scrapped too.
-    build(p); hold('#build [data-loose]'); assert card.count() == 1 and p.locator('#sheet .melt').count() == 1; tap('#sheet .x'); p.wait_for_timeout(450); assert p.locator('#build').is_visible(); board(p)
+    build(p); hold(f'#build [data-loose="{game_card(p, "flak")}"]'); assert card.count() == 1 and p.locator('#sheet .melt').count() == 1; tap('#sheet .x'); p.wait_for_timeout(450); assert p.locator('#build').is_visible(); board(p)
     # On an enemy ship.
     foe = '.zone.foe [data-seat=front]'; tap(foe); tap(foe); hold('#sheet .mod'); assert 'Enemy module' in p.locator('.crown').text_content(); shows('Shield'); assert p.locator('.rungs').count() == 0 and 'L1' not in p.locator('#sheet h2').text_content(); tap('#sheet .x'); p.wait_for_timeout(400); assert 'Enemy' in p.locator('.crown').text_content() and card.count() == 0; tap('#sheet .x')
     # Among the prizes: looking takes nothing, a tap still does.
