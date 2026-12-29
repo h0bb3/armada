@@ -34,6 +34,7 @@ export const picAt=(g,act)=>g?.route?.[act]??plain[Math.min(last,act)];
 export const sector=(i,pic=plain[Math.min(last,i)])=>({...sectors[pic],i,from:i*legs,title:sectors[pic].name,act:i<last?`Act ${i+1} of ${last}`:'The last battle',pic});
 export const sectorIn=(g,n)=>sector(actOf(n),picAt(g,actOf(n)));
 export const isBoss=n=>n%legs===legs-1;
+export const farthest=n=>actOf(n)===last?'The last battle':`Act ${actOf(n)+1}, step ${n%legs+1} of ${legs}`;
 
 // Every battle makes a name, a lost one too. A rank makes the flagship larger
 // and tougher, and two of them give it another place for a module.
@@ -66,7 +67,7 @@ export function log(g,n,r){
   if(won)best('run',rec.streak,(a,b)=>a>b&&a>2);
   const s=g.tour?.i===sectorOf(n)?g.tour:g.tour={i:sectorOf(n),from:n,fights:0,kills:0,fallen:0,score:{}};
   s.fights++;s.kills+=foes;s.fallen+=fallen;
-  for(const [k,v] of Object.entries(r.score[0]))s.score[k]=Math.round((s.score[k]??0)+v);
+  for(const [k,v] of Object.entries(r.score[0])){s.score[k]=Math.round((s.score[k]??0)+v);(run.score??={})[k]=Math.round((run.score[k]??0)+v);}
   return {beaten,whole:won&&mine.length>0&&!fallen};
 }
 

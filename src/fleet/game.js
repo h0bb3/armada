@@ -26,6 +26,7 @@ import {admirals,admiralOf,dangerOf,bossFell} from './admirals.js';
 import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,gunsBy} from './combos.js';
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
+import * as D from './daily.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
 const root=document.getElementById('fleet');
@@ -35,8 +36,23 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // The fleet of the version before this one is under a key of its own, and that
 // version still plays it (v1/).
 const key='armada-fleet-deck-1',before1='armada-fleet-1';
-let g=load();
+// The daily run lies under a key of its own (daily.js). campaign is the player's
+// own war, and g is what is played now: that one or the run in the diary.
+const dayKey='armada-fleet-daily-1';
+let campaign=null,diary=null,g=load();
 function load(){
+  campaign=loadOwn();diary=loadDaily();
+  if(!diary.on)return campaign;
+  lit(diary.game);return diary.game;
+}
+function loadDaily(){
+  try{const s=localStorage.getItem(dayKey);if(s)return D.read(s,x=>{const m=R.mend(x);if(m.was?.fit&&!R.open(m))R.settled(m);return m;});}
+  catch{try{localStorage.setItem(dayKey+'-broken',localStorage.getItem(dayKey));}catch{}}
+  return D.empty();
+}
+// The lights are won and chosen in the player's own war, and shine in both.
+function lit(run){const {light}=campaign.records;if(light)run.records.light=light;else delete run.records.light;}
+function loadOwn(){
   try{const s=JSON.parse(localStorage.getItem(key));if(s?.v===1){const m=R.mend(s);if(m.was?.fit&&!R.open(m))R.settled(m);return m;}}
   // What can not be read is put aside, not written over.
   catch{try{localStorage.setItem(key+'-broken',localStorage.getItem(key));}catch{}}
@@ -48,7 +64,28 @@ let here=true;
 function save(){
   if(!here)return;
   g.away=Date.now();g.news=[...fresh];R.spent(g);
-  try{localStorage.setItem(key,JSON.stringify(g));}catch{}
+  if(g.daily){diary.game=g;diary.on=true;return saveDaily();}
+  campaign=g;saveOwn();
+  if(diary.on){diary.on=false;saveDaily();}
+}
+const saveOwn=()=>{if(here)try{localStorage.setItem(key,JSON.stringify(campaign));}catch{}};
+// That it can not be kept is said once, each time the daily run is taken up.
+let unkept=false;
+function saveDaily(){
+  if(!here)return;
+  try{localStorage.setItem(dayKey,JSON.stringify(diary));unkept=false;}
+  catch{if(diary.on&&!unkept){unkept=true;setTimeout(()=>toast('This browser can not save. Your run is lost if you close the page.'));}}
+}
+// A daily run that can not be shown is put aside, and the player's own war is there again.
+function safely(show){
+  try{show();}
+  catch(e){
+    if(!g.daily)throw e;
+    try{localStorage.setItem(dayKey+'-broken',JSON.stringify(g));}catch{}
+    diary.game=null;diary.on=false;
+    try{localStorage.setItem(dayKey,JSON.stringify(diary));}catch{throw e;}
+    here=false;console.warn(e);location.reload();
+  }
 }
 const lock=(options,got=()=>{})=>navigator.locks.request(key,options,l=>{if(!l)return false;got();return new Promise(()=>{});});
 function elsewhere(){
@@ -68,7 +105,7 @@ async function claim(){
   }catch(e){return stolen(e);}
   // A window that is just closing gets a moment to let go.
   here=false;
-  lock({signal:AbortSignal.timeout(500)},()=>{here=true;g=load();fresh=new Set(g.news);home();welcome();}).catch(()=>elsewhere());
+  lock({signal:AbortSignal.timeout(500)},()=>{here=true;g=load();fresh=new Set(g.news);safely(()=>{home();welcome();});}).catch(()=>elsewhere());
 }
 
 // Only what is done to the fleet is heard, never a tap that just looks around.
@@ -1578,7 +1615,7 @@ function undock(){
   if(!busy||under())stage3d?.stop();
 }
 function crown(kind,level,label,pay,reference){
-  return `<div class="crown"><div><small>${reference?found(g.records,kind)?`Level ${level}`:`${needOf(kind)} to find it`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2>${kind==='flagship'?'':`<button class="frame r${cards[kind].rarity}" aria-label="${guide.rarity(kind)}. What the frame means"><i></i>${guide.rarity(kind)}</button>`}</div>
+  return `<div class="crown"><div><small>${reference?found(campaign.records,kind)?`Level ${level}`:`${needOf(kind)} to find it`:label}</small><h2>${cards[kind].name}${reference?'':levelMark(level)}</h2>${kind==='flagship'?'':`<button class="frame r${cards[kind].rarity}" aria-label="${guide.rarity(kind)}. What the frame means"><i></i>${guide.rarity(kind)}</button>`}</div>
     ${pay&&!reference?`<div class="purse">${scrap}<b>${g.scrap}</b></div>`:''}
     ${reference?`<button class="x back" aria-label="Back to Codex">${icon('back')}Codex</button>`:`<button class="x round" aria-label="Close">${icon('close')}</button>`}</div>`;
 }
@@ -1797,11 +1834,11 @@ $('#sheet').addEventListener('click',e=>{
   if(e.detail&&e.target.matches('#sheet.swap'))once(e,650,true);
   // Two crosses after one another are meant, when they are not a double tap.
   if(e.detail&&e.target.closest('.x'))once(e,350,true);
-  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.menu .helm,.menu .again,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
+  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.menu .helm,.menu .again,.menu .daily,.menu .own,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
   if(outside)e.target.querySelector('.x,button.stay').click();
 },true);
 function openCodex(){
-  const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture,g.records)),pages=panel.querySelector('.pages');
+  const el=$('#sheet'),levels=guide.collection(g),panel=make(guide.catalogue(levels,cardPicture,campaign.records)),pages=panel.querySelector('.pages');
   // Keep the original buttons and their canvases while the theatre is in use.
   function show(entry,y){
     el.className='codex';el.replaceChildren(panel);opened();$('#yard').inert=true;
@@ -1814,8 +1851,8 @@ function openCodex(){
   panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.guide').focus();};
   // Tried on at once: the ships behind the page and in it take the colour.
   for(const b of panel.querySelectorAll('.lamps button'))b.onclick=e=>{
-    if(e.detail)once(e,300);const f=finds.find(f=>f.key===b.dataset.hue);if(f&&!found(g.records,f.key))return toast(`${needs(f)} for these`);
-    const y=pages.scrollTop;if(f)g.records.light=f.key;else delete g.records.light;save();paint();draw();sound('power');openCodex();
+    if(e.detail)once(e,300);const f=finds.find(f=>f.key===b.dataset.hue);if(f&&!found(campaign.records,f.key))return toast(`${needs(f)} for these`);
+    const y=pages.scrollTop;if(f)campaign.records.light=f.key;else delete campaign.records.light;if(g.daily){lit(g);saveOwn();}save();paint();draw();sound('power');openCodex();
     const now=$('#sheet .pages');now.parentElement.classList.add('stay');now.scrollTop=y;$(`#sheet [data-hue="${b.dataset.hue}"]`).focus({preventScroll:true});
   };
   for(const entry of panel.querySelectorAll('button[data-kind]'))entry.onclick=()=>{
@@ -1827,7 +1864,7 @@ function openCodex(){
   show();
 }
 function openRecords(){
-  const el=$('#sheet'),panel=make(recordsSheet(g,cards));
+  const el=$('#sheet'),panel=make(recordsSheet(campaign,cards,diary));
   el.className='records';el.replaceChildren(panel);opened();$('#yard').inert=true;$('#pages').inert=true;
   panel.querySelector('.x').onclick=closeCodex;
   panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.log').focus();};
@@ -1849,19 +1886,20 @@ function openMenu(){
   g.seen.install=true;save();drawInstall();
   const el=$('#sheet'),apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const how=installer?'Its own icon, full screen, also without a connection':apple?'Tap Share, then Add to Home Screen. The app begins a fleet of its own.':'Open the browser menu and choose Install or Add to Home screen';
-  const m=M.realm(g),fights=g.records.fights??0,wins=g.records.wins??0;
-  el.className='';el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${sector(m.i,m.pic).title}</h2>
+  const m=M.realm(g),{fights=0,wins=0}=campaign.records;
+  el.className='';el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${g.daily?`Daily run, ${D.short(g.daily)}`:sector(m.i,m.pic).title}</h2>
     ${chief.war(g,m.i)}
     ${rankLine(g.xp)}
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
-    <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>${foundOf(g.records).join(' of ')} found</em></button>
+    <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>${foundOf(campaign.records).join(' of ')} found</em></button>
     <button class="line combine">${icon('link')}<span><b>Synergies</b></span><em>${g.doctrines.length?`${g.doctrines.length} doctrine${g.doctrines.length>1?'s':''}`:'What goes together'}</em></button>
-    <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${helm.levelName(dangerOf(g))}</em></button>
+    <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${g.daily?'What is different':helm.levelName(dangerOf(g))}</em></button>
+    ${helm.dailyLine(diary)}
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
-    <button class="line again">${icon('loader')}<span><b>New game</b></span></button>
+    ${g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
@@ -1871,7 +1909,8 @@ function openMenu(){
   el.querySelector('.helm').onclick=()=>openOrders(from(),openMenu);
   el.querySelector('.combine').onclick=()=>openCombos(from(),openMenu);
   if(installer)el.querySelector('.get').onclick=install;
-  el.querySelector('.again').onclick=()=>askAgain(from());
+  const again=el.querySelector('.again');if(again)again.onclick=()=>askAgain(from());else el.querySelector('.own').onclick=()=>switchTo(campaign);
+  el.querySelector('.daily').onclick=()=>openDaily(from());
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
 // Who leads the next fleet, and at which danger. A fleet that still flies is lost
@@ -1881,7 +1920,8 @@ function askAgain(from){
   const el=$('#sheet'),pick={admiral:admiralOf(g),danger:dangerOf(g)},losing=!g.over;
   closeSheet();el.className='pack setup';
   const draw=(focus,y=0)=>{
-    el.innerHTML=helm.choose(g.records,pick,losing);
+    el.innerHTML=helm.choose(g.records,pick,losing,diary);
+    el.querySelector('.daily').onclick=e=>{if(e.detail)once(e,650,true);openDaily(from);};
     el.querySelector('.pages').scrollTop=y;
     const set=(key,v)=>()=>{const at=el.querySelector('.pages').scrollTop;pick[key]=v;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-${key==='admiral'?'who':'level'}="${v}"]`:null,at);};
     for(const b of el.querySelectorAll('[data-who]'))b.onclick=set('admiral',b.dataset.who);
@@ -1895,6 +1935,57 @@ function askAgain(from){
   };
   draw();cover(from);
 }
+// ---- the daily run --------------------------------------------------------
+// Both games are kept. The one that is left waits as it was.
+function switchTo(to){
+  // A run that was given up is not kept.
+  if(!g.daily||g===diary.game)save();const from=g;
+  // Its pages are closed before the other one is there, which has not left any.
+  clearPage(0);clearPage(1);at=2;busy=false;rolling=false;rolled=reason='';lieAt.clear();swapped.clear();g=to;
+  for(const k of ['sound','music','view'])if(from[k]===undefined)delete g[k];else g[k]=from[k];
+  if(g.daily)lit(g);
+  begun++;asWas=null;eyed=null;marks=chosen=fitting=null;recent.clear();fresh=new Set(g.news);
+  // It is this one now, also if the page is closed at once.
+  if(g.daily)diary.game=g;diary.on=!!g.daily;unkept=false;saveDaily();
+  safely(()=>{closeSheet();home();if(!g.over)tune();welcome();});
+}
+// The run that is given up counts as far as it came.
+function startDaily(day){
+  const run=diary.game;if(run&&!run.over&&run.battle)D.score(diary,run,cards);
+  // One that is begun again before the first battle was won is still the same try.
+  const again=run?.daily===day&&!run.over&&!run.battle,tries=Math.max(1,(diary.days[day]?.tries??0)+(again?0:1));(diary.days[day]??={}).tries=tries;
+  const n=R.fresh({daily:day});n.try=tries;n.seen={...campaign.seen,install:true};for(const k of [...R.firsts,'events'])delete n.seen[k];
+  diary.game=n;switchTo(n);save();
+}
+function openDaily(from){
+  const since=performance.now(),el=$('#sheet'),done=!!g.over;let sure=false;
+  closeSheet();el.className='pack setup daily-sheet';
+  const show=()=>{
+    const day=D.today(),run=diary.game;el.innerHTML=helm.daily(diary,{here:!!g.daily,sure},day);
+    const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=e=>{if(e.detail)once(e,650,true);f(b);};};
+    const back=()=>{closeSheet();if(done)$('#yard').inert=true;else coach();from?.isConnected&&from.focus({preventScroll:true});};
+    on('.x',back);on('.keep',()=>sure?(sure=false,show(),(el.querySelector('.restart')??el.querySelector('.x')).focus({preventScroll:true})):back());on('.own',()=>switchTo(campaign));
+    on('.resume',()=>g===run?back():switchTo(run));// Past midnight it is another war than the one on the page.
+    const over=()=>{if(day===D.today())return false;sure=false;show();toast('A new day has begun. This is its war.');el.querySelector('.x').focus({preventScroll:true});return true;};
+    on('.start',()=>{if(!over())startDaily(day);});on('.restart',()=>{if(over())return;sure=true;show();el.querySelector('.keep').focus({preventScroll:true});});
+    const copy=el.querySelector('.copy');if(copy)copy.onclick=()=>copyResult(copy,D.share(day,diary.days[day].best,cards));
+    // The page comes up under the finger that asked for it.
+    const next=el.querySelector('.acts .next'),left=650-(performance.now()-since);if(left>0){next.disabled=true;setTimeout(()=>{next.disabled=false;},left);}
+  };
+  show();cover(from);
+}
+// Where a page may not write to the clipboard the words are shown, and marked.
+async function copyResult(b,text){
+  let ok=true;try{await navigator.clipboard.writeText(text);}catch{ok=false;}
+  if(!b.isConnected)return;
+  if(ok){const s=b.querySelector('span');s.textContent='Copied';b.classList.add('done');pop(b);toast('Copied. Paste it wherever you like.');setTimeout(()=>{s.textContent='Copy result';b.classList.remove('done');},2200);return;}
+  const at=b.closest('.daily-end,.besttoday');let t=at.nextElementSibling;
+  if(!t?.matches('.by-hand')){t=make('<textarea class="by-hand" readonly rows="7" aria-label="Your result, to copy"></textarea>');at.after(t);}
+  t.value=text;t.focus();t.select();t.setSelectionRange(0,text.length);t.scrollIntoView({block:'nearest'});
+  let old=false;try{old=document.execCommand('copy');}catch{}
+  toast(old?'Copied. Paste it wherever you like.':'Copy the marked text.');
+}
+const dailyEnd=el=>{const b=el.querySelector('.daily-end .copy');if(b)b.onclick=()=>copyResult(b,D.share(g.daily,D.resultOf(g,cards),cards));};
 // What was chosen, while the game goes on.
 function openOrders(from,back){
   const el=$('#sheet');closeSheet();el.className='pack orders';el.innerHTML=helm.orders(g);
@@ -1997,9 +2088,9 @@ async function attack(tap,had){
   const e=R.enemy(g),mine=R.fleet(g);
   fought=asked();
   asWas=structuredClone(g);
-  let record=fight(mine,e,{log:true,seed:had?.seed??seed(),brittle:!had||!!had.rule});record.at={...M.target(g)};
+  let record=fight(mine,e,{log:true,seed:had?.seed??seed(0),brittle:!had||!!had.rule});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
-  if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true,seed:seed()});
+  if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true,seed:seed(i+1)});
   record.from=had?.from;g.fight={...had,seed:record.seed,...(record.brittle?{rule:1}:{})};save();
   const j=$('#jump');j.querySelector('small').textContent=label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
@@ -2072,7 +2163,8 @@ function untry(){
   $('#coach').hidden=true;$('#yard').inert=true;$('#result').hidden=false;then();
 }
 let live=null,speed=1,asWas=null;
-const seed=()=>Math.floor(Math.random()*2**32);
+// In a daily run the same fleet in the same battle has the same luck.
+const seed=(i=0)=>Math.floor(D.luck(g,'battle',g.map?.i,g.map?.turn,g.map?.aim?.to,g.run?.fights,i)()*2**32);
 // What a battle came to: as far as it was fought when the fleet jumped out of it.
 function cameTo(record,out){if(!(out<record.t))return record;const cut=leaveAt(record,Math.max(0,out));cut.at=record.at;cut.from=record.from;return cut;}
 function show(w,record,e){
@@ -2527,6 +2619,7 @@ function homecoming({gone,saved,all=[],hurt=0,flag=0,cover}){
     (all.length?`<p class="eased">${icon('wrench')}Your salvage crews rebuilt ${all.length===1?`the ${cards[all[0].kind].name.toLowerCase()}`:`${all.length} ships`}.</p>`:'')+
     (hurt?`<p class="eased hull">${icon('heart')}${hurt===1?flag?'':'One ship is damaged.':`${hurt} ships are damaged.`}${flag?` Your flagship has ${hullLeft({hurt:flag})}% hull left.`:''}</p>`:'');
 }
+function scored(){if(!g.daily)return;const s=D.score(diary,g,cards);g.over.record=!!s.was&&s.best;}
 // The outcome counts from the moment it shows, also if the page is closed while
 // the flagship is still coming apart.
 function book(record){
@@ -2538,7 +2631,7 @@ function book(record){
   if(!won&&g.battle&&R.lost(record)){
     R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(kind==='boss'){wayThere(g.map);ready(()=>{});}
     g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k).length));if(record.brittle){if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;}lookBack(record);
-    R.settled(g);marks=null;save();
+    R.settled(g);marks=null;scored();save();
     return record.booked={over:true,won,n,was,xp:was};
   }
   if(!fled)g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
@@ -2549,10 +2642,10 @@ function book(record){
   worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
   if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
   const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won);if(fled)R.based(g);
-  const opened=boss&&won?bossFell(g,!!g.won,bossAt(at.pic??plain[actOf(n)]).key):null;if(opened)R.feature(g,opened.finds);
+  const opened=boss&&won?bossFell(g,!!g.won,bossAt(at.pic??plain[actOf(n)]).key):null;if(opened&&g.daily)Object.assign(opened,{level:null,admirals:[],finds:[]});if(opened)R.feature(g,opened.finds);
   // The last boss has fallen. The war is won, and with it the game.
   if(g.won){
-    R.end(g,n,record.fleets[1].name,0,true);Object.assign(g.over,{opened,gain:g.xp-was});delete g.gifts;save();
+    R.end(g,n,record.fleets[1].name,0,true);Object.assign(g.over,{opened,gain:g.xp-was});delete g.gifts;scored();save();
     return record.booked={over:true,won,n,was,xp:g.xp};
   }
   save();
@@ -2593,6 +2686,7 @@ function settle(record,e){
   // A finger on its way to another button must not take this one.
   const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
 }
+const dayEnd=()=>g.daily?helm.verdict(diary,g.daily):'';
 // The flagship is gone. record is the battle, when it has just been fought.
 function gameOver(record,e){
   if(g.over.won)return triumph(record);
@@ -2608,8 +2702,8 @@ function gameOver(record,e){
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
-  el.innerHTML=`<div class="panel"><small>${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
-  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
+  el.innerHTML=`<div class="panel"><small>${g.daily?`${at.act}, `:''}${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p>${dayEnd()}<p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${reached(o,!!g.daily)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts(g.daily?'Continue':'New game')}</div>`;
+  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);g.daily?openDaily(next):askAgain(next);};dailyEnd(el);
   if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>live?replay():screen(record);
   el.hidden=false;
@@ -2621,8 +2715,8 @@ function triumph(record){
   $('#hud').classList.add('over');$('#hud').inert=true;$('#coach').hidden=true;
   el.className='won cleared over triumph';el.style.setProperty('--hue',at.hue);
   const xp=o.xp,was=xp-(o.gain??0);
-  el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${reached(o)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts('New game')}</div>`;
-  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
+  el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${dayEnd()}${reached(o,!!g.daily)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts(g.daily?'Continue':'New game')}</div>`;
+  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);g.daily?openDaily(next):askAgain(next);};dailyEnd(el);
   if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
   el.hidden=false;fillRank(el,was,xp);
@@ -2799,7 +2893,8 @@ function creed(){
   for(const b of el.querySelectorAll('.creeds button'))b.onclick=e=>go(b,b.dataset.k,e);
   const none=el.querySelector('.pass');none.onclick=e=>go(none,null,e);
 }
-async function gifts(turned=false){
+// Not async: what goes wrong here has to reach safely().
+function gifts(turned=false){
   if(g.gifts.doctrines)return creed();
   const el=$('#result'),{picks,level}=g.gifts;R.suited(g);for(const k of R.firsts)if(picks[0].includes(k))g.seen[k]=true;save();
   const list=picks[0],ships=typeof list[0]==='object',then=picks.length>1,more=then&&typeof picks[1][0]==='object',sooner=R.moduleIn(g);busy=true;
@@ -2925,7 +3020,7 @@ addEventListener('resize',()=>{
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 claim();
-paint();welcome();
+safely(()=>{paint();welcome();});
 // Whoever played the first version hears once what became of it.
 if(!g.battle&&!g.seen.old&&(()=>{try{return !!localStorage.getItem(before1);}catch{}})()){
   const el=$('#sheet');

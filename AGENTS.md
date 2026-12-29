@@ -5,7 +5,7 @@ Den här grenen, `fleet`, är spelet Armada Fleet: man bygger sin flotta av kort
 - Bygg med `npm run build`. Det skriver bara `docs/fleet/`. Pages läser `/docs` på `main`, så ett nytt bygge publiceras genom att i en arbetskopia av `main` köra `git checkout origin/fleet -- docs/fleet`, committa och pusha. Rör inget annat där. Adress: https://h0bb3.github.io/armada/fleet/
 - Sidan räknas av GoatCounter sedan 2026-12-28 (t1442, Tobias: ”Vore ju bra att ha denna statistik som ett underlag”): en taggrad sist i `<head>` i `src/fleet/index.html`, samma räknare som Loggen (h0bb3.goatcounter.com). Inga kakor och ingen personspårning. Sökvägen är fast (`/armada/fleet/`) och versionen låst med `integrity`. `sw.js` rör den inte, och utan nät saknas den bara. `v1/` är fryst och räknas inte. Lägg inte till någon annan telemetri.
 - `npm test` kör bara spelets prov. Filmens prov följer med från `main` men hör inte till spelet.
-- Slagen är slumpade. Frön och reproducerbara slag är inget krav (Tobias 24 december 2026).
+- Slagen är slumpade. Frön och reproducerbara slag är inget krav (Tobias 24 december 2026). Undantaget är dagens krig, se nedan.
 - Texten i spelet är på engelska. Inga textväggar: en sak i taget, det som ska tryckas på lyser, och varje tryck syns direkt. Första slaget vinns alltid.
 - **Snabbväg för små Fleet-justeringar (m174, 2026-12-27):** När Tobias spelar aktivt och ber om små UI-justeringar (layout, text, markeringar, UI-detaljer) gör arbetaren ändring, snabbt prov på mobil (390×844) och dator, och publicerar direkt utan eget Codex/Opus-granskningsvarv. Större regel-, balans- eller beräkningsändringar (som vinstchansen) granskas som förut av en annan modellfamilj. Oberoende önskemål körs parallellt av två agenter i egna worktrees i stället för i en kö, och annat bakgrundsarbete hålls nere medan han spelar. (Skäl: Tobias tyckte mindre uppgraderingar tog för lång tid i kö.)
 
@@ -133,6 +133,23 @@ Går före äldre rader som säger att det finns fem faror eller att inget låse
 - En trasig sparning får aldrig kasta fel i `mend`: då börjar spelet om från noll och skriver över allt. Kontrollera varje post för sig.
 - Plasma ring och Needles använder motorns egna effekter och ljud (`vortex` och `shard`), så inga nya ljud har lagts till. Carrier är det kinetiska varvets hangarfartyg i slagskeppets storlek (`'carrier'` där reparationsskeppet har `true`).
 - `finds` i `tools/fleet_check.py` och `test/finds.test.js` provar alltihop.
+
+## Dagens krig (Daily run)
+
+Ett krig per datum i UTC, likadant för alla, vid sidan av det egna kriget (t1451, 29 december 2026). Reglerna ligger i `src/fleet/daily.js`, sidan i `commission.js` (`daily`) och knapparna i `game.js` (`openDaily`, `switchTo`). Stridsbalansen, skadorna och bossens jakt är desamma som i det vanliga spelet.
+
+- Datumet ger amiral (alla fyra, även låsta), två av de tio farorna (`g.twists`, utan farans nivå), akter, kartor, händer, belöningar, handlare, händelser, räder och skott. Alla kort är med för alla (`records.all`), annars hade det spelaren låst upp ändrat vad som erbjuds.
+- **Ny slump i reglerna ska gå genom `luck(g, 'vad', …)`** och aldrig direkt genom `Math.random`. I det vanliga spelet är den `Math.random`. I dagens krig får varje fråga ett eget frö av datum, namn och plats (akt, tur, system, segrar), så att det man gör på ett ställe inte flyttar slumpen på ett annat. Ge varje fråga ett eget namn. En gemensam ström hade gett två spelare olika krig så fort den ena tittade på något extra.
+- Slagets frö är akt, tur, system och antal slag. Samma flotta i samma slag får samma skott, även efter en omladdning. Det går alltså inte att ladda om till ett bättre utfall. Fler försök samma dag är tillåtna och räknas (`Try 2`), och dagens bästa sparas. Det valde agenten, inte Tobias.
+- Slumpen får inte bero på i vilken ordning en lista råkar ligga: `deal` sorterar korten innan de blandas.
+- Sparningen heter `armada-fleet-daily-1` (`on`, `game`, `days`) och det egna kriget ligger orört i `armada-fleet-deck-1`. `campaign` i `game.js` är alltid det egna kriget, `diary` är dagboken och `g` det som spelas nu. Rekord, upplåsningar och ljus läses från `campaign.records`, eftersom dagens krig har egna records för varje försök. Ljud, musik och vy följer med vid bytet.
+- `switchTo` stänger det ena krigets sidor innan det andra tar vid. Annars kör `shut` `kept()` och `save()` på fel krig, och det rensade Ångra och inkomsten i Refit (Codex 29 december 2026). Nytt läge för skärmen som gäller ett krig (som `lieAt`) ska nollas där.
+- Räderna i det vanliga kriget väger vägarna vid varje jämförelse, i dagens krig en gång per väg. Antalet jämförelser i `sort` skiljer sig mellan webbläsare. En enda väg för båda hade ändrat vart räderna går (5,0 mot 2,8 % mot ett bevakat varv).
+- Går dagens krig inte att visa lägger `safely` det åt sidan (`armada-fleet-daily-1-broken`) och laddar om till det egna kriget. Validera inte fält för fält.
+- Dagens krig ger ingen inkomst för tiden man är borta. Ett krig som påbörjats före midnatt får spelas klart och räknas på sitt eget datum.
+- Resultatet att kopiera (`share`) säger hur långt man kom och med vad, men inga namn på bossar eller platser. Går det inte att skriva till urklipp visas texten markerad.
+- Ändras kort, faror, amiraler eller kartor så ändras också dagens krig vid publiceringen. Ett pågående krig ligger sparat, så bara det som inte dragits än blir annorlunda. Publicera helst inte sådant mitt på dagen om många spelar.
+- `test/daily.test.js` spelar hela kriget två gånger för sex datum och jämför allt. `daily` i `tools/fleet_check.py` har fem delar per storlek (`begin`, `end`, `days`, `swap`, `broken`).
 
 ## Så hänger det ihop
 

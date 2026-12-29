@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first point combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first daily point combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -2664,6 +2664,129 @@ def finds(width, height, b, errors):
     cx.close()
 
 
+def daily(width, height, part, b, errors):
+    """The war of the day. begin: the same for two players, and each game waits while the other is played. end: a result to copy, and another try. days: the war is won, and what the next days bring."""
+    small = min(width, height) < 700; DAY = '2026-12-29'
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); cx.grant_permissions(['clipboard-read', 'clipboard-write'])
+    p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    shot = lambda name: p.screenshot(path=f'review/fleet-daily-{width}-{name}.png'); game = lambda js, p=p: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    kept = lambda key: p.evaluate('k=>JSON.parse(localStorage.getItem(k))', key); OWN, RUN = 'armada-fleet-deck-1', 'armada-fleet-daily-1'
+    def tap(q, ms=750): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    def seen(q):
+        for _ in range(8): # the page may still be gliding in
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(250)
+        p.screenshot(path=f'review/fleet-daily-{width}-hidden.png'); raise AssertionError((width, 'outside or covered', out))
+    def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
+    def back(day=DAY): p.clock.set_fixed_time(day+'T10:00:00Z'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
+    def outcome(): p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(900)
+    def menu():
+        if p.locator('#map').is_visible(): p.evaluate('fleetGame.sail()'); p.wait_for_timeout(200)
+        tap('#menu')
+    p.clock.set_fixed_time(DAY+'T10:00:00Z'); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # A war of the player's own, some way in, with its own lights and without sound.
+    p.evaluate(JOURNEY, [6, 300, 9]); p.evaluate("()=>{const g=fleetGame.state;g.records.won={home:3};g.records.light='jade';g.sound=false;fleetGame.state=g;fleetGame.to('fight')}"); back()
+    mine = lambda: {k: v for k, v in kept(OWN).items() if k not in ('away', 'news', 'seen')}
+    was = mine(); assert not was['sound'] and was['battle'] == 6
+    who = '[g.admiral,g.twists,g.route,g.hand.map(i=>R.card(g,i).kind),g.cards.map(c=>c.kind)]'
+    if part == 'begin':
+        # From the menu, and from the page of a new game.
+        menu(); assert 'Daily run' in text('.menu .daily') and text('.menu .daily em') == 'New'; p.locator('.menu .daily').scroll_into_view_if_needed(); shot('menu'); seen('.menu .daily'); cut('.menu .line *')
+        tap('.menu .again'); seen('.setup .daily,.setup .go button'); cut('.setup .daily *'); shot('new-game'); tap('.setup .daily')
+        assert text('#daily-title') == 'Daily run' and 'Tuesday 29 December' in text('.setup .top span').replace(',', '') and p.locator('.perils li').count() == 2 and not p.locator('.copy').count()
+        seen('.daily-sheet .go button,.daily-sheet .x'); cut('.daily-sheet *'); shot('sheet'); tap('.daily-sheet .start', 1200)
+        assert game('g.daily') == DAY and game('g.battle') == 0 and game('g.records.light') == 'jade' and not game('g.sound') and mine() == was and kept(RUN)['on']
+        first = game(who); shot('board')
+        # Closed in the middle of the lesson, it goes on. The first battle is won.
+        back(); assert game('g.daily') == DAY; battle(p); seed = game('g.fight.seed'); outcome(); shot('won')
+        # Somebody else, somewhere else, who has nothing.
+        cy = b.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Pacific/Kiritimati'); q = cy.new_page(); q.clock.set_fixed_time(DAY+'T12:00:00Z'); q.goto(URL); q.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+        q.click('#menu'); q.wait_for_timeout(700); q.click('.menu .daily'); q.wait_for_timeout(900); q.click('.daily-sheet .start'); q.wait_for_timeout(900)
+        assert game(who, q) == first; q.evaluate("()=>{const g=fleetGame.state,s=g.cards.find(c=>c.kind==='cruiser'||c.kind==='destroyer');if(!g.front.some(Boolean))g.front[1]={id:s.id,modules:[]};fleetGame.state=g;fleetGame.attack()}"); q.wait_for_function('fleetGame.state.fight')
+        assert game('g.fight.seed', q) == seed; cy.close()
+        # Away to the player's own war and back again: each waits as it was left.
+        back(); at = kept(RUN)['game']; p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;for(const c of fleetGame.R.down(g))fleetGame.R.letGo(g,c);fleetGame.state=g;}"); at = game('g.battle')
+        menu(); assert text('.menu .daily em') == 'Under way' and text('.menu h2') == 'Daily run, 29 Dec'; tap('.menu .own', 1200)
+        assert not game('!!g.daily') and game('g.battle') == 6 and mine()['cards'] == was['cards'] and mine()['route'] == was['route'] and mine()['records'] == was['records'] and not kept(RUN)['on']; back(); assert not game('!!g.daily')
+        menu(); tap('.menu .daily'); assert text('.daily-sheet .next') == 'Continue'; seen('.daily-sheet .go button'); shot('under-way'); tap('.daily-sheet .next', 1200); assert game('g.daily') == DAY and game('g.battle') == at
+        # On the map it says which war this is.
+        p.evaluate('fleetGame.map()'); p.wait_for_timeout(700); seen('#map .peril.today'); shot('map'); tap('#map .peril.today'); assert p.locator('.orders .perils li').count() == 2 and 'Daily run' in text('.orders h3'); cut('.orders *'); shot('orders'); tap('.orders .x')
+        cx.close(); return
+    if part == 'end':
+        p.evaluate('document.querySelector("#menu").click()'); p.wait_for_timeout(750); tap('.menu .daily'); tap('.daily-sheet .start', 1200); first = game(who)
+        # The flagship is lost: the result is kept, and can be copied.
+        lose = """()=>{const g=fleetGame.state,{R}=fleetGame;g.gifts=null;delete g.spent;g.best=g.battle=9;g.maps=1;delete g.map;g.run={fights:9,wins:8,kills:30,score:{ion:300,cruiser:200}};fleetGame.state=g;fleetGame.to('fight',1,60)}"""
+        p.evaluate(lose); battle(p); outcome(); p.wait_for_selector('.daily-end .copy'); assert text('#result h1') == 'Game over' and text('#result .next') == 'Continue'
+        seen('.daily-end .copy,#result .ends .next'); cut('.daily-end,.daily-end *'); shot('over'); tap('.daily-end .copy', 300); assert text('.daily-end .copy') == 'Copied'; words = p.evaluate('navigator.clipboard.readText()'); shot('copied')
+        assert words.startswith('Armada Fleet Daily 2026-12-29\n🟩🟥⬛⬛ Act 2, step 3 of 7\n') and '8 battles won, 1 boss beaten' in words and 'Key cards: ' in words and '/fleet/' in words, words
+        assert mine()['records'] == was['records'] and kept(RUN)['days'][DAY]['best']['best'] == 9
+        # Where the clipboard is shut the words lie marked on the page.
+        back(); p.evaluate("()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'))}"); tap('.daily-end .copy', 400); seen('.by-hand')
+        assert p.evaluate("(()=>{const t=document.querySelector('.by-hand');return document.activeElement===t&&t.value.slice(t.selectionStart,t.selectionEnd)})()") == words; shot('by-hand')
+        # Another try the same day. A poorer one does not take the place of the best.
+        tap('#result .next'); assert 'Act 2, step 3' in text('.besttoday') and text('.daily-sheet .next') == 'Play again' and text('.daily-sheet .own') == 'Your own war'; seen('.daily-sheet .go button'); cut('.daily-sheet *'); shot('again')
+        tap('.daily-sheet .next', 1200); assert game(who) == first and game('g.try') == 2
+        p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;g.battle=g.best=1;delete g.map;fleetGame.state=g;fleetGame.sail()}"); menu(); tap('.menu .daily'); tap('.restart'); assert 'ends here' in text('.daily-sheet .go') and text('.daily-sheet .next') == 'Start over'; seen('.daily-sheet .go button'); shot('sure')
+        tap('.daily-sheet .keep'); assert text('.daily-sheet .next') == 'Continue'; tap('.restart'); tap('.daily-sheet .next', 1200); assert game('g.try') == 3 and game('g.battle') == 0 and kept(RUN)['days'][DAY]['best']['best'] == 9
+        cx.close(); return
+    press = lambda: (p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"), p.wait_for_timeout(750))
+    if part == 'broken':
+        tap('#menu'); tap('.menu .daily'); tap('.daily-sheet .start', 1200)
+        # A run that can not be shown is put aside, at the start and when it is taken up. The own war and the days stay.
+        whole = p.evaluate(f"localStorage.getItem('{RUN}')")
+        x = json.loads(whole); torn = {**x['game']['map']} if x['game'].get('map') else p.evaluate("()=>{const {R,M}=fleetGame,g=structuredClone(fleetGame.state);g.battle=g.best=1;delete g.map;return M.realm(g)}"); torn.pop('raids')
+        for bad, on in (({'map': {'i': 0}}, True), ({'battle': 1, 'best': 1, 'map': torn, 'gifts': {'picks': [['armour', 'shield']], 'level': 1}}, True), ({'over': {}}, True), ({'map': {'i': 0}}, False)):
+            x = json.loads(whole); x['game'].update(bad); x['on'] = on; x['days'][DAY]['best'] = None
+            p.evaluate("([k,v])=>{localStorage.setItem(k,v);Storage.prototype.setItem=()=>{}}", [RUN, json.dumps(x)]); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500)
+            if not on: press(); tap('.menu .daily'); tap('.daily-sheet .next', 1500); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+            assert not game('!!g.daily') and game('g.battle') == 6 and kept(RUN)['game'] is None and DAY in kept(RUN)['days'], bad
+        p.evaluate("([k,v])=>{localStorage.setItem(k,v);Storage.prototype.setItem=()=>{}}", [RUN, whole]); back(); assert game('g.daily') == DAY
+        cx.close(); return
+    if part == 'swap':
+        lie = lambda: p.evaluate("[...document.querySelectorAll('#hand [data-id]')].map(b=>b.dataset.id)")
+        # A module was just fitted on a ship of the player's own war, and can be taken off again.
+        p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;g.gifts=null;g.spent=true;g.scrap=50;g.order=null;const c=R.give(g,'shield',1),s=g.cards.find(c=>c.kind==='cruiser');R.remember(g);g.was.fit=true;R.fit(g,c.id,{id:s.id,modules:s.modules});fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(500)
+        assert mine()['was']['fit']; press(); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.daily') == DAY
+        # Begun again before the first battle it is still the first try, and there is no result to speak of.
+        press(); tap('.menu .daily'); tap('.restart'); assert 'counts' not in text('.daily-sheet .go')
+        p.keyboard.press('Enter'); assert p.evaluate("document.activeElement.matches('.restart')"), 'focus is lost'; tap('.restart'); tap('.daily-sheet .start', 1200); assert game('g.try') == 1
+        # Six hours in the deck of the daily run take nothing from the other war.
+        p.evaluate("()=>{const g=fleetGame.state;g.spent=true;fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(500); p.clock.set_fixed_time(DAY+'T16:00:00Z')
+        press(); tap('.menu .daily'); tap('.daily-sheet .own', 1200); assert not game('!!g.daily') and game('g.was?.fit') and game('g.scrap') > 50, (game('g.was'), game('g.scrap')); shot('refit-waited')
+        # What was dealt anew in one war does not move the cards of the other.
+        p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;delete g.was;for(const k of ['destroyer','destroyer','medic','cruiser','bombers','fighters'])R.give(g,k,2);R.deal(g);g.redrawn=[];for(const r of ['front','back','wings'])g[r]=g[r].map(()=>null);g.map=null;delete g.map;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(500); tap('#redraw')
+        for _ in range(9):
+            if not p.locator('#hand .roll').count(): break
+            p.locator('#hand .roll').first.click(); p.wait_for_timeout(600)
+        assert game('g.redrawn.length') > 2
+        press(); tap('.menu .daily'); tap('.daily-sheet .next', 1200); there = lie(); assert len(there) > 2; back(); assert lie() == there
+        # Past midnight the page shows the new day before anything begins.
+        p.clock.set_fixed_time(DAY+'T23:59:58Z'); press(); tap('.menu .daily'); tap('.restart'); p.clock.set_fixed_time('2026-12-30T00:00:02Z')
+        tap('.daily-sheet .start'); assert 'Wednesday 30 December' in text('.setup .top span').replace(',', '') and game('g.daily') == DAY; shot('midnight')
+        # Where nothing can be kept, that is said.
+        p.evaluate("()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='armada-fleet-daily-1')throw new DOMException('full','QuotaExceededError');return set.call(this,k,v);}}")
+        tap('.daily-sheet .start', 500); assert game('g.daily') == '2026-12-30' and 'can not save' in text('#toast')
+        press(); tap('.menu .own', 1200); assert not game('!!g.daily'); p.locator('#result .next').is_visible() and tap('#result .next'); press(); tap('.menu .daily'); tap('.daily-sheet .next', 500); assert game('g.daily') and 'can not save' in text('#toast')
+        cx.close(); return
+    # days: the war is won, in a third try.
+    p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;localStorage.setItem('armada-fleet-daily-1',JSON.stringify({v:1,on:false,game:null,days:{'2026-12-29':{tries:2,best:{won:false,best:9,maps:1,wins:8,kills:30,ship:'cruiser',module:'ion',try:1,admiral:'home',twists:[]}}}}))}"); back()
+    p.evaluate('document.querySelector("#menu").click()'); p.wait_for_timeout(750); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.try') == 3
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.best=g.battle=27;g.maps=3;delete g.map;for(const c of [g.flag,...g.cards])c.level=60;fleetGame.state=g;fleetGame.to('boss',0,.05)}"); battle(p); outcome()
+    assert text('#result h1') == 'The war is won' and not p.locator('.unlocked').count(), text('#result'); seen('.daily-end .copy,#result .ends .next'); cut('.daily-end *'); shot('triumph')
+    tap('.daily-end .copy', 300); assert 'The war is won' in p.evaluate('navigator.clipboard.readText()') and 'Try 3' in p.evaluate('navigator.clipboard.readText()')
+    assert mine()['records'] == was['records'] and kept(RUN)['days'][DAY]['best']['won']
+    # The next day there is another one, and the records know of both.
+    back('2026-12-30'); tap('#result .next'); assert '30 December' in text('.daily-sheet .top span') and not p.locator('.besttoday').count(); tap('.daily-sheet .start', 1200); assert game('g.daily') == '2026-12-30' and game('g.try') == 1
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;g.battle=g.best=1;delete g.map;fleetGame.state=g;fleetGame.sail()}"); back('2026-12-31'); assert game('g.daily') == '2026-12-30', 'a run may be finished the day after'
+    menu(); tap('.menu .daily'); assert 'ends here' in text('.daily-sheet .go') and '31 December' in text('.daily-sheet .top span'); shot('day-after'); tap('.daily-sheet .own', 1200); shot('own-waited')
+    # The systems of the player's own war have paid while it waited.
+    assert text('#result h1') == 'Welcome back'; tap('#result .next', 900); menu(); tap('.menu .daily')
+    assert text('.daily-sheet .resume') == 'Finish 30 Dec'; tap('.daily-sheet .keep,.daily-sheet .x'); menu(); tap('.menu .log'); assert text('[data-daily] dd') == '1'; p.locator('[data-daily]').scroll_into_view_if_needed(); cut('[data-daily] *'); shot('records'); tap('.records .x')
+    assert mine()['cards'] == was['cards'] and mine()['records'] == was['records']
+    cx.close()
+
+
 class Browser:
     """A browser whose pages know the deck."""
     def __init__(self, b): self.b = b
@@ -2681,7 +2804,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

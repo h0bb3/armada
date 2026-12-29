@@ -2,6 +2,7 @@ import {cards,enemyFleet,lowest} from './cards.js';
 import {legs,sector,actOf,picAt,last} from './career.js';
 import * as R from './rules.js';
 import {faces,hard} from './admirals.js';
+import {luck,mixed as shuffled} from './daily.js';
 
 // The map of an act: systems that touch each other, a home and a boss. An attack
 // ends the turn, and then the enemy does what its arrow says. Moving between
@@ -31,7 +32,6 @@ export const layouts=[
 export const kinds={H:'home',B:'boss',f:'fight',s:'fight',e:'elite',y:'yard',d:'dock',t:'trade',w:'wreck','?':'event'};
 export const isStop=c=>['yard','dock','trade','wreck','event'].includes(c.kind);
 const names=['Mira','Tarn','Rook','Halo','Orin','Vesta','Kolm','Nadir','Pell','Dune','Ivo','Skarn','Lumen','Oxide','Brim','Cass','Fenn','Garnet','Hollow','Juno','Kestrel','Lodestar','Marrow','Quill','Ridge','Sable','Thorn','Umber','Wick','Yarrow'];
-const rand=l=>l[Math.floor(Math.random()*l.length)],shuffled=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 export const near=(m,i)=>{
   const a=m.cells[i],odd=a.r%2;
   return m.cells.flatMap((b,k)=>b.r===a.r&&Math.abs(b.c-a.c)===1||Math.abs(b.r-a.r)===1&&(b.c===a.c||b.c===a.c+(odd?1:-1))?[k]:[]);
@@ -78,16 +78,16 @@ function hunter(m,begun){
   // so whoever only chose it there chooses again, and a battle is still fought there.
   else if(m.cells[h.at].own&&!(begun&&m.aim?.to===h.at)){if(m.aim&&!m.aim.raid&&m.aim.to===h.at)m.aim=null;h.at=lair;}
 }
-export function makeMap(i,pic=picAt(null,i)){
-  const plan=layouts[i],flip=i>0&&Math.random()<.5;
-  const call=shuffled(names),cells=[];
+export function makeMap(i,pic=picAt(null,i),rng=Math.random){
+  const plan=layouts[i],flip=i>0&&rng()<.5;
+  const call=shuffled(names,rng),cells=[];
   // Mirrored for real: every second row lies half a system to the right, so to turn
   // the words around would change what touches what.
   const wide=Math.max(...plan.rows.map((row,r)=>row.length-1+r%2));
   plan.rows.forEach((row,r)=>[...row].forEach((k,x)=>{if(k!=='.')cells.push({r,c:flip?wide-r%2-x:x,kind:kinds[k],first:k==='s'});}));
   cells.sort((a,b)=>a.r-b.r||a.c-b.c);
   const m={i,pic,turn:0,cells,calm:1,raids:[],aim:null,news:[]},home=cells.findIndex(c=>c.kind==='home'),boss=cells.findIndex(c=>c.kind==='boss'),far=steps(m,[home]);
-  const fights=shuffled([1,2,3]),elites=shuffled([0,1]),next=l=>{l.push(l.shift());return l.at(-1);};
+  const fights=shuffled([1,2,3],rng),elites=shuffled([0,1],rng),next=l=>{l.push(l.shift());return l.at(-1);};
   cells.forEach((c,k)=>{
     c.name=c.kind==='home'?'Home':call[k];c.own=c.kind==='home';
     // The further from home, the later in the sector the enemy is taken from.
@@ -116,7 +116,7 @@ export function hunt(m){
 export function realm(g){
   const i=actOf(g.battle);
   if(g.map?.i!==i){
-    g.map=makeMap(i,picAt(g,i));if(R.holds(g,'hunters'))hunt(g.map);
+    g.map=makeMap(i,picAt(g,i),luck(g,'map',i));if(R.holds(g,'hunters'))hunt(g.map);
     // The first battle of all needs no map.
     if(faces(g,'clock')&&i<last){g.map.chief.rest--;g.map.turn++;}
     if(!g.battle)g.map.aim={to:g.map.cells.findIndex(c=>c.guard?.n===0)};
@@ -217,15 +217,18 @@ export function ahead(m){
 export const raidOn=(m,i)=>m.raids.find(r=>r.to===i);
 export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
 export const guarded=(g,i)=>g.map.at===i;
-const raider=(c,pic)=>{const f={pic,n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(Math.random()*3),place:24+Math.floor(Math.random()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
+const raider=(c,pic,rng=Math.random)=>{const f={pic,n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(rng()*3),place:24+Math.floor(rng()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
   const m=g.map,bold=faces(g,'raids'),most=bold&&m.i<last?1:layouts[m.i].raids;
   if(!most||m.raids.length||!m.chief.rest)return;
   if(m.calm-->0||mine(m).length<3)return;
-  const ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))));
+  const rng=luck(g,'raids',m.i,m.turn),ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))),rng);
   // Rather where nobody stands, or where the player would miss it.
-  const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+Math.random()*2;
-  for(const w of ways.sort((a,b)=>worth(b)-worth(a)))if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from],m.pic)});
+  const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+rng()*2;
+  // How often a list is compared while it is sorted differs between browsers, so in
+  // a daily run each way is weighed once.
+  const order=g.daily?ways.map(w=>[worth(w),w]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):ways.sort((a,b)=>worth(b)-worth(a));
+  for(const w of order)if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from],m.pic,rng)});
   m.calm=bold?0:2;
 }
 // ---- orders ---------------------------------------------------------------
@@ -241,7 +244,7 @@ export function land(g,to){const m=g.map;move(g,to);m.due=true;const c=m.cells[t
 // A trader who is held has new goods after some battles. That costs no order.
 export const restock=3;
 export const trades=c=>c.own&&c.kind==='trade'&&c.used&&!(c.wait>0);
-export function trade(g,i){g.map.stop={cell:i,kind:'trade'};g.map.cells[i].wait=restock;}
+export function trade(g,i){const c=g.map.cells[i];g.map.stop={cell:i,kind:'trade'};c.wait=restock;c.again=(c.again??0)+1;}
 function gain(g,c){
   c.own=true;
   if(!c.taken){c.taken=true;g.battle=Math.min(g.battle+1,(g.map.i+1)*legs-1);g.best=Math.max(g.best,g.battle);}
@@ -274,7 +277,7 @@ export function left(g){
     const n=toGo(m);out.push([false,`${m.cells[lost].name} is burned`],[null,`${name} is ${n} ${n===1?'turn':'turns'} behind you`]);return out;
   }
   astray(m);
-  if(lost!==null){m.raids=m.raids.filter(r=>r.to!==lost);fall(g,{to:lost,foe:raider(c,m.pic)});}
+  if(lost!==null){m.raids=m.raids.filter(r=>r.to!==lost);fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))});}
   out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is lost`]);m.due=true;
   return out;
 }
@@ -333,7 +336,7 @@ export function enemyTurn(g){
   for(const r of m.raids){fall(g,r);m.news.push(`${m.cells[r.to].name} was raided and lost`);}
   m.raids=[];m.due=false;m.turn++;Object.assign(m.chief,{at:n.at,rest:n.rest,hunted:n.hunted});
   if(n.met){m.aim={to:m.at,last:true};return true;}
-  if(n.took!==null){fall(g,{to:n.took,foe:raider(m.cells[n.took],m.pic)});m.news.push(`${who} took ${m.cells[n.took].name} back${stage(m)!==was?' and hunts you now':''}`);}
+  if(n.took!==null){fall(g,{to:n.took,foe:raider(m.cells[n.took],m.pic,luck(g,'taken',m.i,n.took))});m.news.push(`${who} took ${m.cells[n.took].name} back${stage(m)!==was?' and hunts you now':''}`);}
   else if(stage(m)!==was)m.news.push(stage(m)==='hunt'?`${who} hunts you now`:`${who} sets out`);
   plan(g);
   return false;
