@@ -972,4 +972,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .chip.held{border-color:#fff!important;background:#24447a!important;box-shadow:0 0 0 1.5px #fff;z-index:1}
 .fitting .can .mods .empty{display:block}.fitting .can .offer{justify-content:flex-start;padding-top:26px}
 .own .offer .none{color:#ffb39f}.cost.mod{left:auto;right:4px}
+/* As tall as Attack beside it, or the board jumps when it goes */
+@media(max-height:690px){#auto{height:48px}}
 @media(max-height:690px) and (orientation:portrait){#kit{height:48px}.chip{height:44px;grid-template-rows:23px 15px}}

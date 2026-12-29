@@ -304,7 +304,7 @@ function offer(what,row,i){
   return out.slice(0,3);
 }
 // What the last change did, in a sentence.
-let reason='',before=new Set(),glowing,stood={};
+let reason='',before=new Set(),glowing,stood={},gained=false;
 function sentence(list){
   if(!list.length)return '';
   const kind=['medic','shield','repair','hangar','cover'].find(k=>list.some(l=>l.kind===k)),of=list.filter(l=>l.kind===kind);
@@ -324,7 +324,8 @@ function newLinks(row,i){
   before=new Set(list.map(linkKey));
   clearTimeout(glowing);previewing=false;
   reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
-  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0));stood=n;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
+  gained=fresh.length>0;
+  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0));stood=n;gained||=!!k;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
   if(u?.wing)aim(u.kind);
   drawLinks(own,units,new Set(fresh.map(linkKey)));
   glow();
@@ -651,7 +652,8 @@ function outfit(c,row,i,held){
   const seat=seatAt(row,i),out=roomFor(c,seat);remember();R.move(g,c,seat,out);
   chosen=null;sound('fit');change(row,i);
   const no=R.idle(g,seat,c,true),name=cards[c.kind].name,off=out&&!R.holder(g,out.id);
-  reason=no?`${name} does nothing here. ${no}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:reason||`${name} is on the ${holderName(c)}`;mark();
+  // What the neighbours do is only news when the module changed it.
+  reason=no?`${name} does nothing here. ${no}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:gained&&reason||`${name} is on the ${holderName(c)}`;mark();
   const there=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);there.classList.add('landed');if(held)there.classList.add('set');
 }
 function drawHand(){
