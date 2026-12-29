@@ -891,6 +891,24 @@ test('what a weapon, a brain and thrusters are said to give is what they give',(
   g.doctrines=['wolves'];const n=R.gain(g,t,e).n,was=of(d).dodge;R.fit(g,e.id,t);assert.ok(Math.abs(of(d).dodge-was-n/100)<1e-9);assert.ok(n<amount('engines',5));R.unfit(g,t,e.id);
   g.doctrines=[];assert.equal(R.gain(g,t,b).n,1);R.fit(g,b.id,t);assert.equal(R.gain(g,t,b).n,1);
 });
+test('and that is so in either row, with every doctrine and with what the ships do together',()=>{
+  const of=(g,c)=>muster(R.fleet(g),0).find(u=>u.spec.id===c.id),hits=u=>u.arms.reduce((n,w)=>n+(w.light||!w.every?0:w.dmg/w.every),0)*u.quick;
+  for(const laws of [[],['ranks'],['wolves'],['ranks','wolves']]){
+    const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);g.doctrines=laws;const l=[put(g,'cruiser','front',1),put(g,'cruiser','back',1),...[0,2,3].map(i=>put(g,'destroyer','front',i))];l[1].hurt=.3;
+    for(const c of l)for(const k of ['rail','armour','engines']){const s=R.seatFor(g,c.id),m=R.give(g,k),n=R.gain(g,s,m).n,was=of(g,c);if(R.free(g,s)<=0)continue;R.fit(g,m.id,s);const is=of(g,c);
+      assert.equal(n,k==='rail'?Math.round(hits(is)-hits(was)):k==='armour'?is.hp-was.hp:Math.round(100*(is.dodge-was.dodge)),[laws,c.kind,k].join());R.unfit(g,s,m.id);}
+  }
+});
+test('Auto puts the brain back first, so that what it pays for stays',()=>{
+  const g=R.fresh();g.best=g.battle=4;g.cards=[];g.hand=[];g.pile=[];g.rest=[];g.flag.modules=[];R.clearBoard(g);
+  for(const k of ['battleship','battleship','cruiser','destroyer','destroyer'])g.hand.push(R.give(g,k).id);g.pile=[];const h=R.give(g,'gravity'),b=R.give(g,'brain');g.kit=[h.id,b.id];
+  R.place(g,g.hand[0],'front',0);R.fit(g,b.id,g.front[0]);R.fit(g,h.id,g.flag);R.auto(g,false);
+  const on=R.holder(g,b.id);if(on)assert.ok(g.flag.modules.includes(h.id)||!R.pays(g,h,g.flag),'what there is command for stays');assert.equal(R.over(g),0);sound(g);
+});
+test('a game from before the module cards that is over can be watched again as it was',()=>{
+  const g=R.fresh();g.best=g.battle=4;R.clearBoard(g);const c=put(g,'battleship','front',1);c.modules.push(...['armour','rail','loader'].map(k=>R.give(g,k).id));R.end(g,4,'x',50);delete g.kit;
+  let h=JSON.parse(JSON.stringify(g));const was=JSON.stringify(R.fleet(g));for(let i=0;i<3;i++){h=R.mend(JSON.parse(JSON.stringify(h)));assert.equal(JSON.stringify(R.fleet(h)),was);}
+});
 test('a module goes on a ship of the board, when it was dealt and there is command for it',()=>{
   const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);const a=put(g,'battleship','front',1),b=put(g,'fighters','wings',0),m=dealt(g,'armour');
   assert.ok(R.kit(g).includes(m));assert.deepEqual(R.onBoard(g,'decoys').map(s=>s.id),[b.id],'only a wing carries those');

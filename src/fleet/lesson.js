@@ -128,7 +128,7 @@ function store(g,x,had){
   // What such a module is good for is on the page of its way to play (tree.js).
   const style=list.flatMap(([m])=>combosOf(m.kind))[0],n=p=>Math.abs(p-had);
   return `<p>You were dealt these module cards, and the command for them. Other choices would have done more against this enemy.</p>
-    <ul class="bought">${list.map(([m,s])=>row(m,low(s.kind),fill(cards[m.kind].text,m.kind,m.level))).join('')}${off.map(m=>row(m,'left out','Its command goes to the others.')).join('')}</ul>
+    <ul class="bought">${list.map(([m,s])=>row(m,low(s.kind),fill(cards[m.kind].text,m.kind,m.level))).join('')}${off.map(m=>row(m,'left out',m.kind==='brain'?'It did not help here.':'Its command goes to the others.')).join('')}</ul>
     ${why([`Fitted like this you win ${x.p} of 100 such battles, not ${had}.`,...worth.sort((a,b)=>b[1]-a[1]).map(([m,p])=>`Without your ${low(m.kind)}: ${p}%. ${n(p)<4?'It hardly mattered here.':p<had?'It was worth its command.':'It was in the way.'}`)])}
     ${how('Put a module card on a ship on the Battle page and see what the win chance does. It is free until you attack.')}${style?toStyle(style):''}`;
 }

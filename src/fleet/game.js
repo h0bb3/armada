@@ -2738,7 +2738,7 @@ function chart(peek=false,stirred=false){
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},
     // Into the battle that was chosen, with the pictures or without them.
     fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;coach();},
-    settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
+    settle(){shut();if(!R.all(g).length)R.auto(g,false);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     // The round is over: the deck is open, and then there is another hand. The map
     // shows first what both sides did.

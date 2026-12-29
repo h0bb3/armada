@@ -1,4 +1,4 @@
-import {dice} from './combat.js';
+import {dice,muster} from './combat.js';
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last,ranks,finishWar,warLimit} from './career.js';
 import {cost} from './way.js';
@@ -387,23 +387,28 @@ export function idle(g,seat,c,board=false,out=null){
   if(c.kind==='engines')return before.reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)>=70?'It cannot dodge more than it does':'';
   return '';
 }
+// A ship as the battle would begin with it, carrying these modules. Its doctrines,
+// its row and what the others do for it count, so that nothing said here is a guess.
+function begins(g,seat,mods){
+  const f=fleet(g),id=seat===g.flag?undefined:seat.id,modules=mods.map(m=>({kind:m.kind,level:m.level}));
+  let spec=id===undefined?f.flag:[...f.front,...f.back,...f.wings].find(s=>s?.id===id);
+  // A ship that is not on the board stands in the first row that takes it.
+  if(!spec){const c=card(g,id);spec={kind:c.kind,level:c.level,hurt:c.hurt??0,id};f[rowsFor(c.kind)[0]]=[spec];}
+  spec.modules=modules;const u=muster(f,0).find(u=>u.spec===spec);
+  return {u,hits:u.arms.reduce((n,w)=>n+(w.light||w.kind==='gravity'||!w.every?0:w.dmg/w.every),0)*u.quick};
+}
 // What it gives there, for those that give more on one ship than on another.
 export function gain(g,seat,c,out=null){
-  // A damaged ship gets less of it until it is mended.
-  const kind=kindOf(g,seat),{level,hurt=0}=seat===g.flag?g.flag:card(g,seat.id),s=shipStats(kind,level),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),n=amount(c.kind,c.level);
+  const i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),{weapon,once}=cards[c.kind];
   if(c.kind==='brain'){
-    const left=Math.max(0,(seat===g.flag?0:costIn(g,kind))-(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0)),less=Math.min(n,left);
+    const left=Math.max(0,(seat===g.flag?0:costIn(g,kindOf(g,seat)))-(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0)),less=Math.min(amount('brain',c.level),left);
     return {n:less,text:`−${less} command`};
   }
-  if(c.kind==='armour'){
-    const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=Math.round((hull(plate+n)-hull(plate))*(1-hurt));
-    return {n:more,text:`+${more} hull`};}
-  if(c.kind==='engines'){const had=Math.min(70,100*dodgeBy(g.doctrines,kind)+(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
-  const arm=module=>armBy(g.doctrines,kind,module),{weapon,every,once}=cards[c.kind];
-  if(c.kind==='loader'||weapon&&!once){const linked=1+on.reduce((n,m)=>n+(m.kind==='packlink'?amount(m.kind,m.level):0),0)/100*Math.max(1,all(g).filter(s=>card(g,s.id).kind==='destroyer').length),k=linked*gunsBy(g.doctrines,kind)*weak(hurt);
-    // A weapon fires as fast as the loaders beside it make it.
-    const quick=1+on.reduce((n,m)=>n+(m.kind==='loader'?amount(m.kind,m.level):0),0)/100,more=Math.round(weapon?n/every*arm(c.kind)*quick*k:(s.dps*arm()+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every*arm(m.kind):0),0))*k*n/100);return {n:more,text:`+${more} dmg/s`};}
-  return {n:0,text:''};
+  if(!['armour','engines','loader'].includes(c.kind)&&(!weapon||once))return {n:0,text:''};
+  const bare=on.filter(m=>m!==c),was=begins(g,seat,bare),is=begins(g,seat,[...bare,c]);
+  if(c.kind==='armour'){const more=is.u.hp-was.u.hp;return {n:more,text:`+${more} hull`};}
+  if(c.kind==='engines'){const more=Math.round(100*(is.u.dodge-was.u.dodge));return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
+  const more=Math.round(is.hits-was.hits);return {n:more,text:`+${more} dmg/s`};
 }
 // One that nobody needs is worth a little.
 export const partsOf=c=>c.made?0:Math.round(cost(c.kind,c.level)*.3);
@@ -464,9 +469,10 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[]){
 }
 // Without the modules the crew leaves command for them: who gets which is yours.
 // What you have fitted stays on the ships that are still there, as far as it is paid for.
-// A brain in the row saves nothing yet, so they do not count on it.
+// A brain in the row saves nothing yet, so they do not count on it. One on a ship
+// goes back first, since it may be what pays for the others.
 export function auto(g,dressed=true){
-  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),x=suggest(g,g.hand,dressed?g.kit:kinds),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id]));clearBoard(g);
+  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),x=suggest(g,g.hand,dressed?g.kit:kinds),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id])).sort((a,b)=>(card(g,b[1]).kind==='brain')-(card(g,a[1]).kind==='brain'));clearBoard(g);
   for(const r of Object.keys(seats))g[r]=x[r].map(s=>s&&seatFor(g,s.id));
   if(dressed)for(const [s,to] of [[x.flag,g.flag],...Object.keys(seats).flatMap(r=>x[r].map((s,i)=>[s,g[r][i]]))])if(s)to.modules.push(...s.modules);
   for(const [on,id] of had){const s=on?all(g).find(s=>s.id===on):g.flag;if(s&&room(g,s,card(g,id).kind)&&pays(g,card(g,id),s))fit(g,id,s);}
@@ -726,8 +732,9 @@ export function mend(g){
   // were cards they stayed on their ships. A battle that had begun is fought like
   // that, also when it is over the command, and otherwise all of them go to the pile.
   const out=new Set(all(g).map(s=>s.id)),dealt=Array.isArray(g.kit);for(const c of g.cards)if(isShip(c)&&!out.has(c.id))c.modules.splice(0);
-  if(dealt)g.kit=g.kit.filter((id,i,l)=>l.indexOf(id)===i&&card(g,id)&&!isShip(card(g,id))).slice(0,g.fight?.old?99:kitSize(g));
-  else if(g.fight){g.fight.old=1;g.kit=[g.flag,...all(g)].flatMap(s=>s.modules);settled(g);}
+  if(dealt)g.kit=g.kit.filter((id,i,l)=>l.indexOf(id)===i&&card(g,id)&&!isShip(card(g,id))).slice(0,g.fight?.old||g.over?.old?99:kitSize(g));
+  // The same goes for a game that ended: its last battle can be watched again.
+  else if(g.fight||g.over){(g.fight??g.over).old=1;g.kit=[g.flag,...all(g)].flatMap(s=>s.modules);settled(g);}
   else{bare(g);settled(g);if(g.spent)g.kit=[];else supply(g);}
   for(const s of [g.flag,...g.cards])if(s.modules)s.modules.splice(0,s.modules.length,...s.modules.filter(id=>g.kit.includes(id)));
   // A step back is only worth keeping when it is about the same cards.
