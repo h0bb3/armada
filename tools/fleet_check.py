@@ -2273,6 +2273,8 @@ def grip(width, height, b, errors):
         # What is meant counts, also when the first finger lay there a little.
         game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(900); two(mid('#build .tile[data-id="0"] .raise'), .45, .2, .04)
         if game('g.flag.level') != 3: return 'the second price that was meant was not paid'
+        n = game('R.starPrice(g)'); game(f'(g.scrap={n}*9,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(900); p.locator('#build .deals .star').evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(300); was = game('g.bought??0'); two(mid('#build .deals .star'), .45, .2, .04)
+        if game('g.bought??0') != was+2: return f'command was asked for twice, and {game("g.bought??0")-was} came'
         if not small: return None
         # The page stands still, and hears of both taps on a held ship when it is placed already.
         board(); game("(R.clearBoard(g),g.hand=['cruiser','destroyer'].map(k=>g.cards.find(c=>c.kind===k).id),g.rest=[],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); at = mid('#hand .card'); tap('#hand .card'); p.wait_for_timeout(600); n = game('R.all(g).length')

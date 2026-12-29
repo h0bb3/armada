@@ -1048,7 +1048,7 @@ root.addEventListener('click',e=>{
     const r=on.getBoundingClientRect();
     if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
   }
-  const now=last={until:e.timeStamp+380,x,y,on,key,hand,beside:besides(x,y)},end=pressOf(e).t+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
+  const now=last={until:pressOf(e).t+380,x,y,on,key,hand,beside:besides(x,y)},end=pressOf(e).t+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
 },true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
