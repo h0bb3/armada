@@ -76,7 +76,8 @@ def skips(p, act):
     p.evaluate("""()=>{const w=window.skipped={},note=e=>{w.at??=e.timeStamp;};for(const k of ['click','keydown'])addEventListener(k,note,{once:true,capture:true});
       const look=()=>{const e=document.querySelector('.shuffling');if(e?.matches('.lands'))w.lands??=performance.now();if(e)requestAnimationFrame(look);else w.gone=performance.now();};look();}""")
     assert p.locator('.shuffling:not(.lands)').count() == 1, 'there is nothing to skip'
-    act(); dealt(p); p.wait_for_function('window.skipped.gone'); t = p.evaluate('window.skipped'); assert 0 <= t['gone']-t['at'] < 1500 and t.get('lands', t['at']) >= t['at'], ('it ended by itself', t); return t
+    act(); dealt(p); p.wait_for_function('window.skipped.gone'); t = p.evaluate('window.skipped'); # By itself it lays the hand down first, two seconds after it was there.
+    assert 0 <= t['gone']-t['at'] < 2300 and 0 <= t.get('lands', t['at'])-t['at'] < 1000, ('it ended by itself', t); return t
 
 
 def lifted(p):
@@ -2151,8 +2152,8 @@ def lay(width, height, b, errors, calm=False):
         p.evaluate("""()=>{window.gone=null;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;o.disconnect();requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);});document.querySelector('.flyer').getAnimations()[0].ready.then(()=>setTimeout(()=>{e.click();window.gone=e.getAnimations().length>0;},60));});o.observe(document.body,{subtree:true,childList:true});}"""); tap('#build .next', 60)
         p.wait_for_function('window.gone!==null'); assert p.evaluate('window.gone'), 'a tap after a hang'; dealt(p)
         # Half a second after the button is no double tap, however long the page took to begin. By itself it ends after five seconds.
-        p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); busy(p, '#build .next', 'click', 0, 300)
-        p.evaluate("()=>{window.took=0;addEventListener('click',()=>{const t=performance.now(),o=new MutationObserver(()=>{if(!document.querySelector('.shuffling')){o.disconnect();window.took=performance.now()-t;}});setTimeout(()=>o.observe(document.body,{subtree:true,childList:true}),0);},{once:true,capture:true});}")
+        p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box()
+        p.evaluate("()=>{window.took=0;addEventListener('click',()=>{const t=performance.now();while(performance.now()-t<300);const o=new MutationObserver(()=>{if(!document.querySelector('.shuffling')){o.disconnect();window.took=performance.now()-t;}});setTimeout(()=>o.observe(document.body,{subtree:true,childList:true}),0);},{once:true,capture:true});}")
         repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 500); dealt(p); p.wait_for_function('window.took'); assert p.evaluate('window.took') < 4000, ('the second tap goes past it', p.evaluate('window.took'))
         # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
         p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); busy(p, '#build .next', 'click', 0, 600); repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 120); p.wait_for_timeout(500); assert p.locator('.shuffling').count() == 1, 'the second tap of two skips nothing'
