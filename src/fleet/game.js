@@ -2152,7 +2152,9 @@ async function screen(record,{u,item,what,then}={}){
 // had, and then with any.
 function tryOut(key){
   const o=g.over,x=o?.why?.out.find(x=>x.key===key);if(!x?.put)return;
-  const record=fight(stand(R.fleet(g),x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?seed():o.why.seed??seed()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
+  // Not seed(): in a daily run that is the same for everybody, and every time.
+  const any=()=>Math.floor(Math.random()*2**32);
+  const record=fight(stand(R.fleet(g),x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?any():o.why.seed??any()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
   screen(record,{what:'Your ships in other places',then(){
     refought[key]=record.winner?`That one was lost as well. They had ${them}% hull left. With ${x.p}% to win, ${100-x.p} in 100 still go wrong.`:`That one was won. Your flagship had ${us}% hull left.`;
     drawChoices();const b=$(`#result details[data-key="${key}"]`);if(b){b.open=true;b.querySelector('.tryout').focus({preventScroll:true});b.querySelector('.outcome').scrollIntoView({block:'center'});}
