@@ -1011,8 +1011,9 @@ const once=(e,ms=450,down=false)=>{tapped={x:e.clientX,y:e.clientY,down,until:ta
 function skipRepeat(e){
   // A press the game makes by itself is not a finger, and does not end the wait.
   if(e.type==='click'&&!e.isTrusted&&e!==grip.meant)return;
-  // After a hold it counts when the finger came down, however late the page hears of it.
-  if((tapped.opened&&e.type==='click'?pressOf(e).t:tapTime(e,tapped.down))>=tapped.until)return;
+  // It counts when the finger came down, however long it stayed and however late
+  // the page hears of it. A key has no finger.
+  if((e.type==='click'&&e.detail?pressOf(e).t:tapTime(e,tapped.down))>=tapped.until)return;
   // Closing what a hold opened is never by mistake, and after that nothing lies there.
   if(tapped.opened&&(e.target.closest('.x')||tapped.sheet&&!e.target.closest('#sheet')))return;
   const point=e.changedTouches?.[0]??e;

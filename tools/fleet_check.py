@@ -2250,8 +2250,8 @@ def grip(width, height, b, errors):
         return p.locator('#redraw').get_attribute('aria-pressed') == 'true' and 'Done was not heard'
     def doubled():
         # Two quick taps on one spot of the hand, or on one price. A hold makes the second one longer than the first.
-        def two(at, gap, first=.03, second=.05):
-            t0 = t = now_(); stamped('down', *at, t); p.wait_for_timeout(max(0, (t+first-now_())*1000)); stamped('up', *at, max(now_(), t+first)); p.wait_for_timeout(max(0, (t0+gap-now_())*1000)); t = max(now_(), t0+gap); stamped('down', *at, t); p.wait_for_timeout(second*1000); stamped('up', *at, max(now_(), t+second)); p.wait_for_timeout(500); return t-t0
+        def two(at, gap, first=.03, second=.05, off=0):
+            t0 = t = now_(); stamped('down', *at, t); p.wait_for_timeout(max(0, (t+first-now_())*1000)); stamped('up', *at, max(now_(), t+first)); p.wait_for_timeout(max(0, (t0+gap-now_())*1000)); at = (at[0]+off, at[1]); t = max(now_(), t0+gap); stamped('down', *at, t); p.wait_for_timeout(second*1000); stamped('up', *at, max(now_(), t+second)); p.wait_for_timeout(500); return t-t0
         sheds = lambda: p.keyboard.press('Escape')
         # A ship is placed by them, and the wing that comes to lie there stays in the hand.
         sheds(); game('(fleetGame.state=R.fresh(),fleetGame.sail(),1)'); p.wait_for_timeout(700); at = mid('#hand .card:nth-child(3)')
@@ -2267,6 +2267,12 @@ def grip(width, height, b, errors):
         tap('#redraw'); p.wait_for_timeout(700); n = game('R.all(g).length'); took = two(mid('#hand .card'), .34, .03, .18)
         if game('g.redrawn.length') != 5: return 'the last ship was not swapped'
         if took < .37 and (game('R.all(g).length') != n or p.locator('#hand .held').count()): return 'what came for the last ship was taken at once'
+        # Done, and the second finger lies a little beside it, and longer.
+        board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); c = box('#redraw'); tap('#redraw'); p.wait_for_timeout(900); a = box('#redraw'); x, off = (a[0]+4, min(0, c[2]-4-a[0]-4)) # Redraw is narrower than Done
+        if p.locator('#redraw').get_attribute('aria-pressed') != 'true': return 'Redraw did not open'
+        took = two((x, (a[1]+a[3])/2), .33, .025, .28, off)
+        if off <= -29: return f'nothing to test: {a}, {c}'
+        if took < .4 and p.locator('#redraw').get_attribute('aria-pressed') == 'true': return 'Done tapped twice opened Redraw again'
         # A price is paid once, also when the second finger rests a little longer.
         deck('list'); game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); price = game('R.price(g,g.flag)'); took = two(mid('#build .tile[data-id="0"] .raise'), .27, .025, .13)
         if took < .33 and game('g.scrap') != 300-price: return f'one costs {price}, and {300-game("g.scrap")} was paid'
