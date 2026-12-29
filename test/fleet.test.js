@@ -925,7 +925,7 @@ test('when it is over the game says which choice it was',t=>{
   const hit=structuredClone(g);R.batter(hit,.2);assert.equal(mendable(hit).fleet.flag.hurt,.2);assert.equal(mendable(g).fleet.flag.hurt,0);
   const seen=hindsight(g,r);let x;do x=seen.next();while(!x.done);assert.ok(!x.value.out.some(x=>x.key==='leave'),'a battle nobody saw can not be left');
   for(const x of out){const [name,said]=told(x);assert.ok(name&&said&&!/undefined|NaN/.test(name+said),said);}
-  M.realm(g).aim={to:M.boss(g.map),last:true};{const c=M.realm(g).cells.find(c=>!c.own&&c.kind!=='boss');c.own=true;delete c.guard;const out=run(g,r).out,x=out.find(x=>x.key==='away');assert.ok(x&&!out.some(x=>x.key==='target'||x.key==='leave')&&/retreat/i.test(told(x)[0])&&x.ship&&/burned|refit/.test(lessons(g,{by:'Wolf pack',why:{v:2,had:1,out:[x]}},{tried:{},price:'one ship'})),'the boss could be left as well');g.scrap=60;g.could={...g.could,scrap:60};assert.ok(!run(g,r).out.some(x=>/undefined|NaN/.test(told(x).join(''))));}
+  M.realm(g).aim={to:M.boss(g.map),last:true};{const c=M.realm(g).cells.find(c=>!c.own&&c.kind!=='boss');c.own=true;delete c.guard;const out=run(g,r).out,x=out.find(x=>x.key==='away');assert.ok(x&&!out.some(x=>x.key==='target'||x.key==='leave')&&/retreat/i.test(told(x)[0])&&x.ship&&/cost you one ship\. The game/.test(lessons(g,{by:'Wolf pack',why:{v:2,had:1,out:[x]}},{tried:{},loss:{ship:true}})),'the boss could be left as well');g.scrap=60;g.could={...g.could,scrap:60};assert.ok(!run(g,r).out.some(x=>/undefined|NaN/.test(told(x).join(''))));}
 });
 test('every line about a lost battle is explained, and explaining changes nothing',()=>{
   const g=R.fresh();g.battle=g.best=8;g.extra=9;g.cards=[];g.hand=[];g.pile=[];g.rest=[];for(const [k,l,m] of [['battleship',2,['armour']],['medic',2,[]],['cruiser',3,['shield']],['destroyer',2,[]],['cruiser',2,[]],['bombers',2,[]]])R.give(g,k,l,m);R.deal(g);R.clearBoard(g);
@@ -939,11 +939,19 @@ test('every line about a lost battle is explained, and explaining changes nothin
   const falls=[b,d,c0,c1,x].map((i,n)=>[i,95-n,40+n*10]);
   const out=[{key:'places',p:87,put,falls},{key:'target',p:91,name:m.cells[open[1]].name,to:open[1]},{key:'scrap',p:77,n:86,on:'flag',bought:[[0,1,3,44]]},{key:'scrap',p:77,n:86,on:'hand',bought:[[c0,3,4,30],[b,2,3,20]]},{key:'mend',p:70,cost:25,ids:[0,b]},{key:'store',p:66,put:[[spare.id,x]]},{key:'away',p:0},{key:'leave',t:41,hull:55,home:25}];
   const text=JSON.stringify(g);
-  for(const a of out)for(const tried of [{},{places:'That one was won.'}]){const html=lessons(g,{by:'Wolf pack',why:{v:2,seed:1,had:13,out:[a]}},{tried,price:20});
+  for(const a of out)for(const tried of [{},{places:'That one was won.'}]){const html=lessons(g,{by:'Wolf pack',why:{v:2,seed:1,had:13,out:[a]}},{tried,loss:{name:'Quill',came:true,ship:true}});
     assert.ok(!/undefined|NaN|null|\[object/.test(html),a.key+': '+html.match(/.{40}(undefined|NaN|null|\[object).{20}/)?.[0]);assert.ok(/<details[^>]*data-key="/.test(html)&&/class="how"/.test(html),a.key);assert.ok(!/stands behind ,|hits 0%/.test(html));}
-  const page=a=>lessons(g,{by:'Wolf pack',why:{v:2,seed:1,had:13,out:[a]}},{tried:{},price:20});
+  const page=a=>lessons(g,{by:'Wolf pack',why:{v:2,seed:1,had:13,out:[a]}},{tried:{},loss:{}});
   assert.equal(page(out[0]).match(/class="head"/g).length,3);assert.match(page(out[0]),/class="tryout"/);assert.match(page(out[1]),/is a system on the map/);assert.match(page(out[2]),/42 scrap would still be left/);
-  assert.equal(JSON.stringify(g),text);
+  // Repaired is as well as it could have been: a storm after the deck was closed is still there.
+  g.flag.hurt=.65;g.could={...g.could,hurt:{0:[.5,7]},more:{0:.15}};const mend=page({key:'mend',p:70,cost:7,ids:[0]});assert.match(mend,/35% hull → 85%/);assert.ok(!/break up/.test(mend),'a flagship never breaks up');
+  delete g.flag.hurt;assert.equal(JSON.stringify({...g,could:0}),JSON.stringify({...JSON.parse(text),could:0}));
+});
+test('what looks certain is not, and a module that does nothing is not advised',()=>{
+  const g=player(6);g.flag.level=30;for(const c of g.cards)if(c.level)c.level=1;g.flag.modules=[];for(const s of [...g.front,...g.back].filter(Boolean))s.modules=[];g.wings=[null,null];
+  const brain=R.give(g,'brain',1);g.could={scrap:0,loose:[brain.id],hurt:{},levels:{}};const m=M.realm(g);M.aim(g,M.open(m).find(i=>m.cells[i].guard));
+  const run=()=>{const it=hindsight(g,fight(R.fleet(g),R.enemy(g),{log:true,seed:1}),{from:7,rng:()=>.4});for(;;){const x=it.next();if(x.done)return x.value;}};
+  const {had,out}=run();assert.ok(had>=1&&had<=99,had);for(const x of out){assert.ok(!(x.p>99),x.p);for(const [id] of x.put?.map?.(p=>[p[1]])??[])assert.notEqual(id,0,'a brain does nothing on the flagship');}
 });
 test('a black hole does less to a boss that is anchored, and it says so',()=>{
   const hole={...R.me,hull:1,flag:{kind:'flagship',level:4,modules:[{kind:'gravity',level:4}]},front:[{kind:'battleship',level:4,modules:[]}],back:[],wings:[]};

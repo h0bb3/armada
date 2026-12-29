@@ -9,6 +9,8 @@ import * as M from './realm.js';
 //   record  the battle that was lost
 // Each step counts a little and gives nothing, so that the page keeps moving.
 export const charge=5; // seconds from the order to retreat until the jump
+// Two hundred battles never prove that the next one is won, or lost.
+const sure=p=>Math.max(1,Math.min(99,Math.round(100*p)));
 const runs=200,part=4,tries=12,few=40,clear=.06;
 // A chance, counted a few battles at a time.
 function* tally(f,e,n=runs,brittle,fates){let won=0;for(let i=0;i<n;i+=part){won+=wins(f,e,i,i+part,fates,brittle);yield;}return won/n;}
@@ -69,7 +71,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   // A battle from before there were breaking points is counted without them.
   const count=(f,e,n,fates)=>tally(f,e,n,record.brittle,fates);
   const e=R.enemy(g),f=R.fleet(g),fates={},had=yield* count(f,e,runs,fates),out=[];
-  const offer=(key,p,more={})=>{if(p>had+clear)out.push({key,p:Math.round(100*p),gain:p-had,...more});};
+  const offer=(key,p,more={})=>{if(p>had+clear)out.push({key,p:sure(p),gain:p-had,...more});};
   const mend=mendable(g);if(mend){offer('mend',yield* count(mend.fleet,e),{cost:mend.cost,ids:mend.ids});}
   if(places(f).filter(x=>x[2]).length>1){
     let best=null,top=had;
@@ -79,13 +81,13 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
       // the same luck again. What is said is counted in full.
       let now={},x=yield* trimmed(f,best,yield* count(best,e,few),x=>count(x,e,few)),p=yield* count(x,e,runs,now);
       if(p<=had+clear)p=yield* count(x=best,e,runs,now={});
-      const fell=(fates,row,i)=>{const n=fates[row+i];return n?Math.round(100*n.fell/n.n):0;},to=new Map(places(x).filter(s=>s[2]).map(([row,i,s])=>[s.id,[row,i]]));
+      const fell=(fates,row,i)=>{const n=fates[row+i];return n?sure(n.fell/n.n):0;},to=new Map(places(x).filter(s=>s[2]).map(([row,i,s])=>[s.id,[row,i]]));
       offer('places',p,{put:standing(x),falls:places(f).filter(s=>s[2]).map(([row,i,s])=>[s.id,fell(fates,row,i),fell(now,...to.get(s.id))])});
     }
   }
   const store=R.unfitted(g).filter(c=>g.could?.loose.includes(c.id)).map(c=>c.id);
   if(store.length){
-    const h=structuredClone(g),put=[];for(const c of R.unfitted(h).filter(c=>store.includes(c.id))){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind));if(s){R.fit(h,c.id,s);put.push([c.id,s.id??0]);}}
+    const h=structuredClone(g),put=[];for(const c of R.unfitted(h).filter(c=>store.includes(c.id))){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind)&&!R.idle(h,s,c,true));if(s){R.fit(h,c.id,s);put.push([c.id,s.id??0]);}}
     offer('store',yield* count(R.fleet(h),e),{put});
   }
   // Scrap that was not spent while the deck was open: all on the flagship, or on
@@ -114,7 +116,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
   const away=M.cornered(g.map)&&had<.5&&M.escape(g);
   if(away)out.splice(2,9,{key:'away',name:g.map.cells[M.ground(g)].name,ship:R.crew(g).length>0});
   if(!away&&from!==undefined&&M.escape(g)){const x=lastCall(record,g,from);if(x)out.push({key:'leave',t:from+x.t,hull:Math.round(100*x.hull),home:Math.round(100*x.home)});}
-  return {v:2,seed:record.seed,...(record.brittle?{}:{solid:1}),had:Math.round(100*had),out:out.slice(0,3).map(({gain,...x})=>x)};
+  return {v:2,seed:record.seed,...(record.brittle?{}:{solid:1}),had:sure(had),out:out.slice(0,3).map(({gain,...x})=>x)};
 }
 export const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 // What each of them is called, and what it would have done for the chance. had is

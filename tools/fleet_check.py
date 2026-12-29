@@ -1223,7 +1223,7 @@ def leaving(width, height, b, errors):
     if p.locator('#map').is_visible(): ashore(p)
     p.evaluate("()=>{const g=fleetGame.state;for(const c of g.cards)if(c.modules)c.hurt=.9;g.flag.hurt=.95;g.scrap=4000;g.could={scrap:4000,loose:[],hurt:Object.fromEntries([[0,[.95,60]],...g.cards.filter(c=>c.modules).map(c=>[c.id,[.9,30]])])};g.map.cells[g.map.aim.to].guard.level=1.6;fleetGame.state=g}"); p.wait_for_timeout(500); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_timeout(300); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result.over .next:not([disabled])', timeout=60000)
     p.evaluate("()=>{const g=fleetGame.state;if(g.over.why)g.over.kept=1}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
-    p.wait_for_selector('.hindsight li', timeout=60000); why = text('.hindsight'); assert 'What cost you the battle' in why and 'undefined' not in why and 'NaN' not in why and 'scrap' in why, why; p.wait_for_timeout(300); shot('over'); seen('#result .next')
+    p.wait_for_selector('.hindsight li', timeout=60000); why = text('.hindsight'); assert 'What cost you the battle' in why and 'undefined' not in why and 'NaN' not in why and 'Repairs before the battle' in why, why; p.wait_for_timeout(300); shot('over'); seen('#result .next')
     assert p.evaluate("(()=>{const e=document.querySelector('#result .panel');return e.scrollWidth<=e.clientWidth+1})()"), 'nothing is wider than the page'
     p.reload(); p.wait_for_selector('.hindsight li', timeout=60000); assert text('.hindsight') == why; cx.close()
 
@@ -1254,7 +1254,8 @@ def over(width, height, b, errors):
         assert p.evaluate("[...document.querySelectorAll('.advice [open]')].map(d=>d.dataset.key).join()") == k, 'one at a time'
         words = text(row); assert said[k].lower() in words.lower() and 'Next time' in words and not any(x in words for x in ('undefined', 'NaN', 'null')), words
         wide = p.evaluate("""q=>{const d=document.querySelector(q),r=d.getBoundingClientRect(),p=document.querySelector('#result .panel');return [p.scrollWidth<=p.clientWidth+1,...[...d.querySelectorAll('*')].filter(e=>{const b=e.getBoundingClientRect();return b.width&&!e.closest('svg')&&(b.left<r.left-1||b.right>r.right+1)}).map(e=>e.outerHTML.slice(0,90))]}""", row); assert wide == [True], (k, wide)
-        top = p.evaluate("q=>document.querySelector(q).getBoundingClientRect().top-document.querySelector('#result .panel').getBoundingClientRect().top", row+' summary'); assert -2 <= top < height*.75, (k, top)
+        # It glides there, and has to end there.
+        p.wait_for_function("([q,h])=>{const t=document.querySelector(q).getBoundingClientRect().top-document.querySelector('#result .panel').getBoundingClientRect().top;return t>=-2&&t<h*.75}", arg=[row+' summary', height], timeout=5000)
         assert p.evaluate("q=>document.querySelector(q).getBoundingClientRect().height", row+' summary') >= 48
     # A double tap opens the row, and does not close it or touch what comes under the finger.
     tap('.advice details[data-key=target] summary') ; p.wait_for_timeout(700); row = p.locator('.advice details[data-key=target] summary'); row.scroll_into_view_if_needed(); p.wait_for_timeout(200); q = row.bounding_box(); x, y = q['x']+60, q['y']+q['height']/2; opened = p.locator('.advice details[data-key=target]').evaluate('d=>d.open')
@@ -1275,6 +1276,18 @@ def over(width, height, b, errors):
     first = text('.outcome'); p.wait_for_timeout(700); p.locator('.tryout').focus(); p.keyboard.press('Enter'); watch(); p.keyboard.press('Escape') ; p.wait_for_timeout(300); tap('#done') if p.locator('#done').is_visible() else None; p.wait_for_timeout(600); assert text('.outcome') and state() == before, first
     # From before the lines were explained: it is looked back on again.
     p.evaluate("()=>{const g=fleetGame.state;g.over.why={had:13,out:[{key:'places',p:87},{key:'leave',t:41,hull:55,home:25}]};fleetGame.state=g}"); back(); p.wait_for_function('fleetGame.state.over.why?.v===2', timeout=60000); assert 'undefined' not in text('.hindsight') and p.locator('.advice details[data-key=leave]').count() == 1
+    # When its battle can not be found any more, the old lines stand as they are.
+    p.evaluate("()=>{const g=fleetGame.state;g.over.by='Nobody';g.over.why={had:13,out:[{key:'places',p:87},{key:'target',p:91,name:'Hollow'},{key:'leave',t:41,hull:55,home:25}]};fleetGame.state=g}"); back(); p.wait_for_timeout(1500); assert not p.evaluate('fleetGame.state.over.why.v') and p.locator('.advice details').count() == 3 and p.locator('.tryout').count() == 0
+    tap('.advice details[data-key=target] summary'); p.wait_for_timeout(500); assert 'Hollow is a system on the map' in text('.advice details[data-key=target]') and 'You chose' not in text('.hindsight')
+    # The graphics go while the battle is loading. The page comes back, and the next try works.
+    p.evaluate(LOST); back(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); tap('.advice details[data-key=places] summary'); p.wait_for_timeout(700)
+    p.evaluate("document.querySelector('.tryout').addEventListener('click',()=>setTimeout(()=>document.querySelector('#space').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(),20),{once:true})")
+    tap('.tryout'); p.wait_for_function("!document.querySelector('#jump').hidden", timeout=5000); p.wait_for_function("document.querySelector('#jump').hidden", timeout=60000); assert not p.evaluate('!!fleetGame.live') and p.locator('#result').is_visible() and not p.locator('#result').evaluate('e=>e.inert')
+    p.wait_for_timeout(700); tap('.tryout'); watch(); tap('#done'); p.wait_for_timeout(800); assert text('.outcome').startswith('That one was ')
+    # What has the focus is never behind New game.
+    p.locator('.advice summary').first.focus()
+    for _ in range(p.locator('#result button, #result summary').count()-1):
+        p.keyboard.press('Tab'); p.wait_for_timeout(60); bad = p.evaluate("(()=>{const e=document.activeElement,r=e.getBoundingClientRect(),f=document.querySelector('#result .ends').getBoundingClientRect();return e.closest('.advice')&&r.bottom>f.top+1?e.outerHTML.slice(0,120):''})()"); assert not bad, bad
     p.wait_for_timeout(700); tap('#result .next'); p.wait_for_timeout(900); tap('#sheet .over'); p.wait_for_timeout(900); assert not p.evaluate('!!fleetGame.state.over'); cx.close()
 
 

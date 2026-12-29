@@ -12,7 +12,7 @@ import * as M from './realm.js';
 // what you could have done, why that is better and where it is done. Pictures
 // and numbers come from the game as it still stands, with the lost battle in it.
 //   g      the game that is over      o      g.over
-//   price  what a retreat costs, in words
+//   loss   what a retreat costs: {name, came, ship}, the system, if a boss burns it, and if a ship stays
 //   tried  how the battles went that were fought again, by the key of the line
 const low=kind=>cards[kind].name.toLowerCase();
 const signs={mend:'wrench',places:'swap',store:'loader',target:'hit',leave:'retreat',scrap:'gem',away:'retreat'};
@@ -37,9 +37,9 @@ function arrow([x,y],[u,v],n){
 function board(f,title,p,mark,nr,lines=''){
   const cell=(row,s,i)=>{
     const [x,y]=seat(row,i),n=s&&nr.has(s.id);
-    return `<span class="post ${s?n?'moved':'':'empty'}" style="left:${100*x/wide}%;top:${100*y/high}%">${s?`${pic(s)}<small>${cards[s.kind].name}</small>`:''}</span>`;
+    return `<span class="post ${s?n?'moved':'':'empty'}" style="left:${100*x/wide}%;top:${100*y/high}%">${s?pic(s):''}</span>`;
   };
-  return `<figure class="stand ${mark}"><figcaption><span>${title}</span><b>${p}%</b></figcaption><div class="lineup" role="img" aria-label="${title}: ${['front','back'].map(row=>`${row} ${f[row].map(s=>s?low(s.kind):'empty').join(', ')}`).join('. ')}"><i>Front</i><i>Back</i><div class="plot">${['front','back'].map(row=>f[row].map((s,i)=>cell(row,s,i)).join('')).join('')}<svg viewBox="0 0 ${wide} ${high}" aria-hidden="true">${lines}${['front','back'].flatMap(row=>f[row].map((s,i)=>{const n=s&&nr.get(s.id),[x,y]=seat(row,i);return n?`<g class="tag"><circle cx="${x-34}" cy="${y-32}" r="12"/><text x="${x-34}" y="${y-27}">${n}</text></g>`:'';})).join('')}</svg></div></div></figure>`;
+  return `<figure class="stand ${mark}"><figcaption><span>${title}</span><b>${p}%</b></figcaption><div class="lineup" role="img" aria-label="${title}: ${['front','back'].map(row=>`${row} ${f[row].map(s=>s?low(s.kind):'empty').join(', ')}`).join('. ')}"><i>Front</i><i>Back</i><div class="plot">${['front','back'].map(row=>f[row].map((s,i)=>cell(row,s,i)).join('')).join('')}<svg viewBox="0 0 ${wide} ${high}" aria-hidden="true">${lines}${['front','back'].flatMap(row=>f[row].map((s,i)=>{const n=s&&nr.get(s.id),[x,y]=seat(row,i);return (s?`<text class="name" x="${x}" y="${y+40}">${cards[s.kind].name}</text>`:'')+(n?`<g class="tag"><circle cx="${x-34}" cy="${y-32}" r="12"/><text x="${x-34}" y="${y-27}">${n}</text></g>`:'');})).join('')}</svg></div></div></figure>`;
 }
 export function movesOf(f,x){
   const at=f=>new Map(['front','back'].flatMap(row=>f[row].flatMap((s,i)=>s?[[s.id,[row,i]]]:[]))),a=at(f),b=at(x);
@@ -67,11 +67,11 @@ function others(g,x,had,tried){
   if(more)list.push(`The price: ${name(more[0])} falls in ${more[2]} of 100 battles, not in ${more[1]}.`);
   if(!list.length)list.push('The first shots land on other ships, so your guns last longer.');
   const t=tried?.places;
-  return `<p>You had the right ships, but not in the best places. The front takes the hits, and the back is safe while the front stands. The arrows show who should have moved.</p>
+  return `<p>You had the right ships, but not in the best places. The front takes most of the hits while it stands. Bombers and some heavy weapons go past it. The arrows show who should have moved.</p>
     <div class="stands">${board(f,'How you stood',had,'was',nr,moves.map((m,i)=>arrow(seat(...m.from),seat(...m.to),i+1)).join(''))}${board(y,'Better',x.p,'better',nr)}</div>
     <ol class="moves">${moves.map(m=>`<li><s class="nr">${nr.get(m.id)}</s><span><b>${cards[shipOf(g,m.id).kind].name}</b> ${where(...m.from)} → <b>${where(...m.to)}</b></span></li>`).join('')}</ol>
     ${why(list)}
-    <button class="tryout" data-key="places">${icon('play')}<span><b>${t?'Watch another battle':'Watch the battle this way'}</b><small>${t?'With other luck':'With the luck you had. It does not count'}</small></span></button>${t?`<p class="outcome" role="status">${t}</p>`:''}
+    <button class="tryout" data-key="places">${icon('play')}<span><b>${t?'Watch another battle':'Watch the battle this way'}</b><small>${t?'With other luck. It does not count':g.over?.why?.seed===undefined?'It does not count':'With the luck you had. It does not count'}</small></span></button>${t?`<p class="outcome" role="status">${t}</p>`:''}
     ${how('Tap a ship on the Battle page and then another place, and see what the win chance does. It is free.')}`;
 }
 
@@ -84,14 +84,14 @@ function target(g,x,had){
   const side=(e,name,kind,p,cls)=>`<figure class="${cls}"><figcaption><small>${cls==='was'?'You attacked':'Also open'}</small><b>${name}</b><em>${p}%</em></figcaption><div class="who">${crew(e).map(u=>vessel(u.kind,{side:1,family:e.family,light:e.light,level:u.level,cls:`k${cards[u.kind].rank??0}`})).join('')}</div><p>${e.name}<small>${kind}</small></p></figure>`;
   const kind=c=>c.kind==='fight'?'Battle':places[c.kind]?.name??'Battle',row=(name,i,text)=>`<tr><th>${name}<small>${text}</small></th><td>${a[i]}</td><td class="${b[i]<a[i]?'plus':''}">${b[i]}</td></tr>`;
   const list=[],less=(i,t)=>{if(b[i]<a[i]*.93)list.push(t(Math.round(100-100*b[i]/a[i])));};
-  less(0,n=>`${there.name} at ${c.name} shoot ${n}% less at your ships.`);less(1,n=>`They are ${n}% easier to sink.`);
+  less(0,n=>`${there.name} at ${c.name} shoot ${n}% less at your ships.`);less(1,n=>`They have about ${n}% less protection.`);
   const bad=e=>matchups(f,e).filter(m=>!m.good).map(m=>m.text),good=e=>matchups(f,e).filter(m=>m.good).map(m=>m.text),seen=[bad(here),good(here)];
   for(const t of bad(here).filter(t=>!bad(there).includes(t)).slice(0,1))list.push(`You did not have to meet this: ${t[0].toLowerCase()+t.slice(1)}.`);
   for(const t of good(there).filter(t=>!seen[1].includes(t)).slice(0,1))list.push(`There, ${t[0].toLowerCase()+t.slice(1)}.`);
   if(!list.length)list.push('Your ships suit that enemy better.');
   return `<p><b>${c.name} is a system on the map</b>, not a ship or a card. It was open to you in the same turn. You chose ${chief?`the boss, ${here.name}`:from?`${from.name}, held by ${here.name}`:here.name}.</p>
     <div class="versus">${side(here,chief?'The boss':from?.name??here.name,chief?'Boss':from?kind(from):'Battle',had,'was')}${side(there,c.name,kind(c),x.p,'better')}</div>
-    <table><thead><tr><th>Their strength</th><td>${chief?'Boss':from?.name??''}</td><td>${c.name}</td></tr></thead><tbody>${row('Firepower',0,'damage a second')}${row('Protection',1,'hull and shields')}</tbody></table>
+    <table><thead><tr><th>Their strength</th><td>${chief?'Boss':from?.name??''}</td><td>${c.name}</td></tr></thead><tbody>${row('Firepower',0,'about, a second')}${row('Protection',1,'hull, shields, repairs and dodging')}</tbody></table>
     ${why(list)}${how('Tap each open system on the map before you attack. Your win chance stands on it.')}`;
 }
 
@@ -103,20 +103,22 @@ function spare(g,x,had){
   const a=muster(f,0),b=muster(better,0),unit=(l,id)=>l.find(u=>(u.spec.id??0)===id),guns=u=>u.arms.filter(w=>w.kind==='gun'||w.wing).reduce((n,w)=>n+w.dmg/w.every,0);
   const line=([id,from,to,n])=>{
     const c=shipOf(g,id),u=unit(a,id),v=unit(b,id);
-    return `<li>${pic({...c,hurt:0,level:to})}<span><b>${cards[c.kind].name} level ${from} → ${to}</b>${u&&v?`<small>Hull ${u.max} → ${v.max}${guns(u)?`<br>Guns ${Math.round(guns(u))} → ${Math.round(guns(v))} a second`:u.weld?`<br>Mends ${Math.round(u.weld/u.per)} → ${Math.round(v.weld/v.per)} a second`:''}</small>`:''}</span><em>${scrap}${n}</em></li>`;
+    return `<li>${pic({...c,hurt:0,level:to})}<span><b>${cards[c.kind].name} level ${from} → ${to}</b>${u&&v?`<small>Hull ${Math.round(u.hp0)} → ${Math.round(v.hp0)}${guns(u)?`<br>Guns ${Math.round(guns(u))} → ${Math.round(guns(v))} a second`:u.weld?`<br>Mends ${Math.round(u.weld/u.per)} → ${Math.round(v.weld/v.per)} a second`:''}</small>`:''}</span><em>${scrap}${n}</em></li>`;
   };
   return `<p>You had ${x.n} scrap when the hand was dealt, and kept it. Scrap does nothing in a battle, and a game that is over takes it with it.</p>
     ${list.length?`<h4>What it would have bought</h4><ul class="bought">${list.map(line).join('')}</ul>${x.n>cost?`<p class="rest">${x.n-cost} scrap would still be left.</p>`:''}`:''}
     ${why([flag?'Your flagship is in every battle, and the game ends when it falls. So it is never wasted there.':'These are the ships you were dealt. You could not know that then, so spend on the flagship when you are unsure.',`With these levels you win ${x.p} of 100 such battles, not ${had}.`])}
-    ${how(`Spend it in Refit, the page that opens after every battle. The button with ${icon('up')}${scrap} under a ship upgrades it.`)}`;
+    ${how(`Spend it in Refit, the page that opens after every battle. Tap the Upgrade button under a ship, the one with ${icon('up')}${scrap} and the price.`)}`;
 }
 function mend(g,x,had){
-  const list=(x.ids??[]).map(id=>[shipOf(g,id),g.could?.hurt?.[id]]).filter(([c,h])=>c.kind&&h);
-  const worst=Math.max(0,...list.map(([,h])=>h[0]));
-  return `<p>${list.length===1?`Your ${low(list[0][0].kind)} was`:'Some of your ships were'} damaged when the battle began. You had the scrap to repair ${list.length===1?'it':'them'}.</p>
-    <ul class="bought">${list.map(([c,[hurt,cost]])=>`<li>${pic({...c,hurt})}<span><b>${cards[c.kind].name}</b><small>${hullLeft({hurt})}% hull → 100%</small></span><em>${scrap}${cost}</em></li>`).join('')}</ul>
-    ${why([`A damaged ship begins with less hull${worst?`, and its guns are up to ${Math.round(100-100*weak(worst))}% weaker`:''}.`,'It also breaks up more often in the battle.',`Repaired, you win ${x.p} of 100 such battles, not ${had}.`])}
-    ${how('Tap Repair all in Refit, the page that opens after every battle.')}`;
+  const list=(x.ids??[]).map(id=>[shipOf(g,id),g.could?.hurt?.[id]]).filter(([c,h])=>c.kind&&h),one=list.length===1;
+  // What came after the deck was closed, like a storm, would have hit it all the same.
+  const line=([c,[,cost]])=>`<li>${pic(c)}<span><b>${cards[c.kind].name}</b><small>${hullLeft(c)}% hull → ${hullLeft({hurt:Math.min(c.hurt??0,g.could.more?.[c.id]??0)})}%</small></span><em>${scrap}${cost}</em></li>`;
+  const worst=Math.max(0,...list.map(([c])=>c.hurt??0));
+  return `<p>${one?`Your ${low(list[0][0].kind)} was`:'Some of your ships were'} damaged when the battle began. You had the scrap to repair ${one?'it':'them'}.</p>
+    <ul class="bought">${list.map(line).join('')}</ul>
+    ${why([`A damaged ship begins with less hull${worst?`, and its guns are up to ${Math.round(100-100*weak(worst))}% weaker`:''}.`,...(list.some(([c])=>c.id)?['Escorts that are damaged also break up more often in the battle.']:[]),`Repaired, you win ${x.p} of 100 such battles, not ${had}.`])}
+    ${how(`In Refit, the page that opens after every battle, tap the Repair button under ${one?'that ship':'each of these ships'}, the one with ${icon('wrench')} and the price.`)}`;
 }
 function store(g,x,had){
   const list=(x.put??[]).map(([m,s])=>[R.card(g,m),shipOf(g,s)]).filter(([m,s])=>m&&s.kind);
@@ -127,25 +129,32 @@ function store(g,x,had){
 }
 
 // ---- getting away ---------------------------------------------------------
-const goes=price=>`It would have cost you ${price}, but not the game.`;
-function away(g,x,had,price){
+const goes=(l={})=>`It would have cost you ${[l.name&&`${l.name}, one of your systems${l.came?', which the boss burns for good':''}`,l.ship&&'one ship'].filter(Boolean).join(l.name?', and ':'')||'the turn'}. The game would have gone on.`;
+function away(g,x,had,loss){
   return `<p>You met the boss with a ${had}% chance to win. You did not have to. A boss that has reached you can still be left before the first shot.</p>
-    ${why([goes(price),'You get a refit, a new hand and another turn before it reaches you again.'])}
-    ${how('When a boss has come and your chance is low, tap Retreat on the map or beside Attack.')}`;
+    ${why([goes(loss),'You get a refit, a new hand and another turn before it reaches you again.'])}
+    ${how('When a boss has come and your chance is low, tap Retreat beside Defend, or on the map.')}`;
 }
-function leave(g,x,had,price){
+function leave(g,x,had,loss){
   return `<p>You fought until your flagship fell. The Retreat button in the battle takes the fleet home, also when it goes badly.</p>
     <ol class="when"><li><b>${clock(x.t)}</b><span>Last moment to tap Retreat. Your flagship had ${x.hull}% hull.</span></li><li><b>${clock(x.t+charge)}</b><span>The fleet jumps. The flagship comes home with ${x.home}%.</span></li></ol>
-    ${why([goes(price)])}
+    ${why([goes(loss)])}
     ${how(`The jump takes ${charge} seconds and they go on shooting, so do not wait for the last moment. The button lights up when it is time.`)}`;
 }
-const all={places:others,target,scrap:spare,mend,store,away:(g,x,had,{price})=>away(g,x,had,price),leave:(g,x,had,{price})=>leave(g,x,had,price)};
+const all={places:others,target,scrap:spare,mend,store,away:(g,x,had,{loss})=>away(g,x,had,loss),leave:(g,x,had,{loss})=>leave(g,x,had,loss)};
 export function lesson(g,x,had,more={}){
   // Advice from before it was explained has only its name and its number.
-  if(x.key==='places'&&!x.put)return '<p>You had the right ships, but not in the best places. The front takes the hits, and the back is safe while the front stands.</p>';
+  if(x.key==='places'&&!x.put)return '<p>You had the right ships, but not in the best places. The front takes most of the hits while it stands. Bombers and some heavy weapons go past it.</p>';
   return all[x.key](g,x,had,x.key==='places'?more.tried:more);
 }
 export function lessons(g,o,more){
   const had=o.chance??o.why.had;
-  return `<ul class="advice">${o.why.out.map(x=>{const [name,text]=told(x,had);return `<li><details name="advice" data-key="${x.key}"><summary>${icon(signs[x.key])}<span><b>${name}</b><small>${text}</small></span>${icon('down','chev')}</summary><div class="lesson">${lesson(g,x,had,more)}</div></details></li>`;}).join('')}</ul>`;
+  return `<ul class="advice">${o.why.out.map(x=>{if(x.p>99)x={...x,p:99};const [name,text]=told(x,had);return `<li><details name="advice" data-key="${x.key}"><summary>${icon(signs[x.key])}<span><b>${name}</b><small>${text}</small></span>${icon('down','chev')}</summary><div class="lesson">${lesson(g,x,had,more)}</div></details></li>`;}).join('')}</ul>`;
+}
+// The turns before a boss, each with what it did. Power is how ready the fleet is.
+export const turnName=x=>x.how==='left'?'Retreat':x.how==='waited'?'Waited':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
+export function turns(p){
+  const top=Math.max(8,...p.turns.map(x=>x.up??0)),n=x=>`${x.up<0?'−':'+'}${Math.abs(x.up)}`;
+  const text=(x,i)=>`${turnName(x)}${x.name?` at ${x.name}`:''}. ${x.up===null?'Your power was not counted before the next turn began.':x.up>0?`Your power was ${x.up} higher when the turn was over, with the cards it gave and what you built and upgraded.`:x.up<0?`Your power was ${-x.up} lower when the turn was over. Lost ships, damage and new hands do that.`:'Your power was the same when the turn was over.'}${p.least===i?' That did the least for you of all your turns.':''}`;
+  return `<ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><details name="advice" data-key="turn-${i}"><summary><s>${i+1}</s><span>${turnName(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':n(x)}</b>${icon('down','chev')}</summary><p>${text(x,i)}</p></details></li>`).join('')}</ol>`;
 }
