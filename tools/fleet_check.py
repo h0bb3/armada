@@ -1762,10 +1762,10 @@ def taps(width, height, b, errors, calm=False):
         p.set_viewport_size({'width': 1300, 'height': 390}); p.wait_for_timeout(200); wide = p.evaluate("(e=>e.matches('.rolls')===(e.scrollWidth>e.clientWidth+2))(document.querySelector('#build .lying'))"); p.set_viewport_size({'width': 390, 'height': 844}); p.wait_for_timeout(200); assert wide and p.locator('#build .lying.rolls').count() == 1; p.set_viewport_size({'width': width, 'height': height})
     else: assert not p.evaluate(HIDDEN, '#build [data-loose]'), 'every module can be reached with a mouse'
     p.close()
-    # A new module is new after a reload as well, and one that was fitted stays.
+    # A new module is new after a reload as well, and one that was fitted stays. Not a battle brain: it does nothing on a cheap ship.
     p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     def reload(): p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(400)
-    ready(); p.evaluate("()=>{const g=fleetGame.state;g.taught=true;g.gifts=fleetGame.R.rewards(g,16,{kind:'elite',won:4});g.spent=true;g.map.aim=null;fleetGame.state=g}"); reload(); p.wait_for_selector('#result.gifts:not([hidden]) .card.big')
+    ready(); p.evaluate("()=>{const g=fleetGame.state;g.taught=true;g.gifts=fleetGame.R.rewards(g,16,{kind:'elite',won:4});g.gifts.picks=g.gifts.picks.map(l=>l.filter(k=>(k.kind??k)!=='brain'));g.spent=true;g.map.aim=null;fleetGame.state=g}"); reload(); p.wait_for_selector('#result.gifts:not([hidden]) .card.big')
     while p.locator('#result.gifts:not([hidden]) .card.big').count():
         p.wait_for_timeout(700); tap('#result.gifts:not([hidden]) .card.big'); p.wait_for_timeout(700)
         if p.locator('#result.gifts:not([hidden]) .card.big.taken').count(): p.wait_for_timeout(500)

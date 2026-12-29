@@ -3079,6 +3079,8 @@ addEventListener('resize',()=>{
   {const d=$('#build .damage');notice=0;if(d){d.style.removeProperty('min-height');notice=d.offsetHeight;}}
   // The screen was turned: what lay under the finger is somewhere else now.
   if(wide!==innerWidth){wide=innerWidth;letGo?.();}
+  // A daily run that can not be shown is on its way out (safely).
+  if(!here)return;
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 claim();
