@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first daily point combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -318,10 +318,10 @@ def codex(width, height, b, errors):
     state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
     start = state()
     assert p.locator('.codex h3').all_text_contents() == ['Ships & wings', 'Modules', 'Doctrines', 'Admirals', 'Bosses', 'Fleet lights']
-    assert p.locator('.codex .glyph').count() == 24
+    assert p.locator('.codex .glyph').count() == 30
     entries = p.locator('.codex [data-kind].card').evaluate_all("""list=>list.map(b=>[b.dataset.kind,b.querySelector('.name').textContent,
         b.querySelector('.owned')?.textContent,b.querySelector('.rarity').textContent])""")
-    assert len(entries) == len(set(k for k, *_ in entries)) == 32
+    assert len(entries) == len(set(k for k, *_ in entries)) == 38
     assert {k: badge for k, _, badge, _ in entries if badge} == {'flagship':'L3', 'destroyer':'L1', 'cruiser':'L6', 'fighters':'L1', 'shield':'L4'}
     assert p.evaluate("""()=>[...document.querySelectorAll('.codex .pages,.codex .card,.codex .name')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
     p.screenshot(path=f'review/fleet-codex-{width}.png')
@@ -337,10 +337,12 @@ def codex(width, height, b, errors):
         else: p.keyboard.press('Enter')
         p.wait_for_selector('#space.ready', timeout=60000)
         assert p.locator('#sheet h2').text_content() == name
-        if locked := rarity.startswith('Beat'): level = rarity+' to find it'; rarity = {'carrier':'Uncommon', 'plating':'Uncommon', 'vortex':'Rare', 'shard':'Rare'}[kind]
+        locked = rarity == 'Tech tree' or rarity.startswith('Beat')
+        if rarity == 'Tech tree': level = 'Tech tree to find it'; rarity = 'Uncommon'
+        elif rarity.startswith('Beat'): level = rarity+' to find it'; rarity = {'carrier':'Uncommon', 'plating':'Uncommon', 'vortex':'Rare', 'shard':'Rare'}[kind]
         else: level = 'Level '+(badge[1:] if badge else '1')
         assert (p.locator('.crown .frame').inner_text() if p.locator('.crown .frame').count() else 'Unique', p.locator('.crown small').text_content()) == (rarity, level)
-        assert p.locator('#sheet button:not(.frame)').count() == 1 and p.locator('#sheet .back:focus').count()
+        assert p.locator('#sheet button:not(.frame):not(.boost)').count() == 1 and p.locator('#sheet .back:focus').count()
         assert p.locator('#sheet .when').text_content()
         assert p.locator('.about').evaluate('e=>e.scrollHeight<=e.clientHeight+1 && e.scrollWidth<=e.clientWidth+1'), (width, kind)
         if i < 8:
@@ -2642,7 +2644,7 @@ def finds(width, height, b, errors):
     # The Codex counts, and says of each thing what it takes.
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.records.won={home:3};g.records.beat={home:3};fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(500); assert text('#sheet .guide em') == '4 of 16 found'; tap('#sheet .guide', 900)
-    assert p.locator('.codex .card.unfound').count() == 3 and p.locator('.all-laws .unfound').count() == 2 and p.locator('.trophies li').count() == 6 and p.locator('.trophies .beaten').count() == 1 and p.locator('.lamps .unfound').count() == 7
+    assert p.locator('.codex .card.unfound').count() == 9 and p.locator('.all-laws .unfound').count() == 8 and p.locator('.trophies li').count() == 6 and p.locator('.trophies .beaten').count() == 1 and p.locator('.lamps .unfound').count() == 7
     assert not cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *'), cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *')
     assert not p.evaluate("[...document.querySelectorAll('div.unfound')].filter(e=>{const a=e.querySelector('em').getBoundingClientRect(),b=e.querySelector('.law-card').getBoundingClientRect(),c=e.querySelector('.bad').getBoundingClientRect();return a.bottom>b.bottom||a.top<c.bottom-1}).length")
     tap('.codex .card[data-kind=vortex]', 1200); assert text('.crown small') == 'Beat The Eclipse to find it' and p.locator('.does').count(); shot('locked'); tap('.crown .back', 700)
@@ -2784,6 +2786,71 @@ def daily(width, height, part, b, errors):
     assert text('#result h1') == 'Welcome back'; tap('#result .next', 900); menu(); tap('.menu .daily')
     assert text('.daily-sheet .resume') == 'Finish 30 Dec'; tap('.daily-sheet .keep,.daily-sheet .x'); menu(); tap('.menu .log'); assert text('[data-daily] dd') == '1'; p.locator('[data-daily]').scroll_into_view_if_needed(); cut('[data-daily] *'); shot('records'); tap('.records .x')
     assert mine()['cards'] == was['cards'] and mine()['records'] == was['records']
+
+
+def techtree(width, height, part, b, errors):
+    """The tech tree. pages: each way to play is explained and leads to its steps. forge: cores are earned in battle, and what is forged is there in the next war. over: from Game over and back. daily: a daily run has none of it."""
+    small = min(width, height) < 700
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    shot = lambda name: p.screenshot(path=f'review/fleet-tree-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, ms=720): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    def tidy(q):
+        out = p.evaluate("""q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline').map(e=>e.className+' '+e.textContent.slice(0,60))""", q); assert not out, (width, 'cut off', out)
+        out = p.evaluate("""()=>{const e=document.querySelector('#sheet .pages');return e.scrollWidth-e.clientWidth}"""); assert out <= 1, (width, 'sideways', out)
+        out = p.evaluate("""q=>[...document.querySelectorAll(q)].filter(e=>e.childNodes.length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<13).map(e=>e.textContent)""", q); assert not out, (width, 'small text', out)
+        out = p.evaluate("""()=>{const t=document.querySelector('#sheet .top'),l=[...t.children].map(e=>e.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return l.some((r,i)=>i&&r.left<l[i-1].right-1)}"""); assert not out, (width, 'the bar overlaps')
+    ready = lambda: (p.wait_for_function('window.fleetGame?.theatre', timeout=60000), p.wait_for_timeout(500))
+    p.goto(URL); ready()
+    if part == 'pages':
+        # A new player: six ways to play, nothing found, and nothing to reset.
+        tap('#menu'); assert '0 of 18' in text('.menu .grow') and not p.locator('.menu .wipe').count(); tap('.menu .grow'); shot('tree')
+        assert p.locator('.limb').count() == 6 and not p.locator('.nodes .t-done').count(); tidy('.limb *')
+        for k in ('pack', 'carrier', 'ion', 'wall', 'siege', 'crew'):
+            tap(f'.limb[data-style={k}]'); tidy('.techtree .pages *'); shot(k)
+            assert not p.locator('.tiers .on').count() and '0 on the board now' in text('.techtree .note'), 'only what is on the board counts'
+            assert p.locator('.path li').count() == 3 and p.locator('.how li').count() == 3 and p.locator('.example .nr').count() >= 2
+            tap('.forge', 200); assert 'more cores' in p.locator('#toast').text_content() and not game('g.records.tree?.cores'); tap('.techtree .back')
+            assert p.evaluate(f"document.activeElement.dataset.style==='{k}'"), k
+        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible(); tap('.menu .x')
+    if part == 'forge':
+        # A battle that is won with a synergy at work finds its module, once, and pays.
+        p.evaluate(JOURNEY, [3, 300, 9]); p.evaluate("""()=>{const g=fleetGame.state,{R}=fleetGame;let id=0;const c=(kind,...modules)=>{g.cards.push({id:++id,kind,level:9,modules});return id;};g.cards=[];delete g.records.tree;
+          const l=[c('destroyer'),c('destroyer'),c('destroyer'),c('battleship')];g.uid=id;g.flag={level:9,modules:[]};g.front=[...l.map(id=>({id,modules:[]}))];g.back=[null,null,null];g.wings=[null,null];g.hand=l;g.pile=[];g.rest=[];R.mend(g);fleetGame.state=g;fleetGame.to('elite',1,.2)}""")
+        battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(900); shot('found')
+        assert 'Wolf pack worked' in text('.learnt') and '+3 cores' in text('.mint'); assert game("g.records.tree") == {'cores': 3, 'at': {'pack': 1}} and game("g.cards.filter(c=>c.kind==='packlink').length") == 1
+        assert p.locator('.learnt').bounding_box()['height'] < 90; tap('.learnt'); assert 'Wolf pack' in text('.techtree h2') and p.locator('.path .t-done').count() == 1; tap('.techtree .x'); assert p.locator('#result .next').is_visible()
+        # Forged: the steps come in order, and a new game may begin with a blueprint.
+        p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;delete g.map;g.records.tree.cores=41;fleetGame.state=g}"); p.reload(); ready(); p.evaluate("()=>{const g=fleetGame.state;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(700); assert '41' in text('.menu .grow em'); tap('.menu .grow'); tap('.limb[data-style=pack]')
+        tap('.forge'); assert game('g.records.tree') == {'cores': 26, 'at': {'pack': 2}}; shot('forged')
+        b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
+        p.evaluate("()=>{const g=fleetGame.state;g.records.tree.cores=90}")
+        if small: p.touchscreen.tap(x, y); p.touchscreen.tap(x, y)
+        else: p.mouse.dblclick(x, y)
+        p.wait_for_timeout(600); assert game('g.records.tree') == {'cores': 65, 'at': {'pack': 3}}, game('g.records.tree'); assert 'everything' in text('.all-done')
+        tap('.techtree .back'); tap('.techtree .x'); tap('.menu .again'); assert p.locator('[data-plan]').count() == 2; tap('[data-plan=pack]'); assert 'Target link' in text('.plans p'); tidy('.plans *'); shot('setup')
+        tap('.to-tree'); tap('.techtree .x'); assert p.locator('[data-plan=pack][aria-pressed=true]').count() == 1; p.wait_for_timeout(700); tap('.setup .over', 900)
+        assert game('g.blueprint') == 'pack' and game("g.cards.filter(c=>c.kind==='packlink').length") == 1 and game('g.records.tree.cores') == 65
+        # From the synergies to the page and back to where one was.
+        tap('#menu'); tap('.menu .combine'); p.evaluate("document.querySelector('#sheet .pages').scrollTop=150"); q = '.combos section:nth-child(2) .to-style'; name = text(q); tap(q); assert text('.techtree h2') in name; shot('from'); tap('.techtree .x')
+        assert p.locator('#sheet.combos').count() and p.locator(f'{q}:focus').count(); tap('.combos .x'); assert p.locator('.menu .grow').is_visible()
+        # Reset asks once, and then it is empty. What the deck has stays.
+        tap('.menu .wipe'); assert 'gone for good' in text('.menu .wipe') and game('g.records.tree.cores') == 65; tap('.menu .wipe', 900); assert game('g.records.tree') == {'cores': 0, 'at': {}} and not p.locator('.menu .wipe').count() and game("g.cards.some(c=>c.kind==='packlink')")
+        p.reload(); ready(); assert game('g.records.tree') == {'cores': 0, 'at': {}}
+    if part == 'over':
+        # When the war is lost, the tree is one tap away and leads back.
+        p.evaluate("""()=>{const g=fleetGame.state,{R}=fleetGame;Object.assign(g,{battle:4,best:4});g.run.cores=12;g.records.tree={cores:12,at:{pack:1}};R.end(g,4,'Storm coven',35);fleetGame.state=g}"""); p.reload(); p.wait_for_selector('#result.over', timeout=60000); p.wait_for_timeout(1000); shot('over')
+        assert '+12 cores' in text('.harvest'); tap('.harvest'); assert p.locator('.limb').count() == 6; tap('.limb[data-style=ion]'); tap('.forge'); tap('.techtree .back'); tap('.techtree .x'); assert p.locator('#result.over .next').is_visible() and not p.locator('#sheet').is_visible()
+        assert 'You have 2.' in text('.harvest') and not p.locator('.harvest.ready').count() and p.locator('.harvest:focus').count(), text('.harvest')
+    if part == 'daily':
+        # A daily run brings nothing home. The tree in its menu is the player's own.
+        p.evaluate("()=>{const g=fleetGame.R.fresh();g.records.tree={cores:12,at:{pack:1}};fleetGame.state=g}"); p.reload(); ready(); tap('#menu')
+        p.locator('.menu .grow').scroll_into_view_if_needed(); box = p.locator('.menu .grow').bounding_box(); x, y = box['x']+box['width']/2, box['y']+box['height']/2
+        if small: p.touchscreen.tap(x, y); p.wait_for_timeout(220); p.touchscreen.tap(x, y)
+        else: p.mouse.click(x, y); p.wait_for_timeout(220); p.mouse.click(x, y)
+        p.wait_for_timeout(600); assert p.locator('.limb').count() == 6, 'a second tap went on to a branch'; tap('.techtree .x'); tap('.menu .daily'); tap('.daily-sheet .start', 1500); ready()
+        assert game('g.daily') and not game('g.records.tree'); tap('#menu'); assert '12' in text('.menu .grow em') and not p.locator('.menu .wipe').count(); tap('.menu .grow'); tap('.limb[data-style=pack]'); assert p.locator('.path .t-done').count() == 1; tap('.techtree .back'); tap('.limb[data-style=ion]'); tap('.forge')
+        assert not game('g.records.tree') and p.evaluate("JSON.parse(localStorage.getItem('armada-fleet-deck-1')).records.tree") == {'cores': 2, 'at': {'pack': 1, 'ion': 1}}
+        tap('.techtree .back'); tap('.techtree .x'); tap('.menu .x'); battle(p); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(700); assert not p.locator('.mint,.learnt').count() and not game('g.run.cores') and not game('g.records.tree')
     cx.close()
 
 
@@ -2804,7 +2871,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

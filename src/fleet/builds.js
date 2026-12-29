@@ -3,6 +3,7 @@ import {cards} from './cards.js';
 import {icon} from './icons.js';
 import * as R from './rules.js';
 import {found,needOf} from './finds.js';
+import {how} from './treeview.js';
 
 // Synergies and doctrines on the screen. Only pictures here: combos.js says what
 // they do and rules.js counts the cards.
@@ -50,7 +51,7 @@ export function legend(g,cards){
   return `<button class="sums" aria-label="Synergies. What each one takes and gives"><span class="top">Synergies: play enough of the cards together${icon('more')}</span>${l.map(k=>{const c=combos[k];return `<span class="syn" style="--c:${c.hue}">${icon(c.icon)}<span><b><u>${c.at[0]} </u>${c.name}</b><s> cards: ${c.brief(c.gives[0])}</s></span><em>${n[k]} in deck</em></span>`;}).join('')}</button>`;
 }
 // What a ship and its modules are a part of, for the page about them.
-export const lines=(g,kinds,deck)=>names.filter(k=>kinds.some(x=>combosOf(x).includes(k))).map(k=>{const n=(deck?R.built(g):R.fielded(g))[k];return `<p class="boost combo ${n>=combos[k].at[0]?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span>Part of <b>${combos[k].name}</b><small>${goal(k,n)} on the board: ${combos[k].brief(combos[k].gives[combos[k].at.indexOf(goal(k,n))])}</small></span><em>${deck?`${n} in your deck`:`${n} of ${goal(k,n)} there now`}</em></p>`;});
+export const lines=(g,kinds,deck)=>names.filter(k=>kinds.some(x=>combosOf(x).includes(k))).map(k=>{const n=(deck?R.built(g):R.fielded(g))[k];return `<button class="boost combo ${n>=combos[k].at[0]?'on':''}" data-style="${k}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span>Part of <b>${combos[k].name}</b><small>${goal(k,n)} on the board: ${combos[k].brief(combos[k].gives[combos[k].at.indexOf(goal(k,n))])}</small></span><em>${deck?`${n} in your deck`:`${n} of ${goal(k,n)} there now`}</em>${icon('more')}</button>`;});
 // In this battle.
 export function now(g){
   const n=R.fielded(g),l=begun(n);
@@ -61,7 +62,7 @@ export function sheet(g){
   const deck=R.built(g),here=R.open(g)?null:R.fielded(g);
   const one=k=>{const c=combos[k],n=deck[k];return `<section class="${n>=c.at[0]?'on':''}" style="--c:${c.hue}"><h3>${icon(c.icon)}${c.name}<b>${n} in your deck${here?`, ${here[k]} on the board`:''}</b></h3>
     ${c.at.map((a,i)=>`<p class="${here&&tier(k,here[k])===i+1?'now':''}"><b>${a}</b><span>${c.say(c.gives[i])}</span></p>`).join('')}
-    <small>${c.of.map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}${found(g.records,x)?'':` (${needOf(x)})`}</i>`).join('')}</small></section>`;};
+    <small>${c.of.map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}${found(g.records,x)?'':` (${g.daily?'not in a daily run':needOf(x)})`}</i>`).join('')}</small>${how(k)}</section>`;};
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="combos-title"><div class="top"><h2 id="combos-title">Synergies</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0">${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}<p>Cards that help each other. A synergy works in a battle when enough of its cards are on the board: ships, the modules they carry and what is on your flagship. Cards that wait in the deck do not count.</p>
     <div class="sets">${[...names].sort((a,b)=>deck[b]/combos[b].at[0]-deck[a]/combos[a].at[0]).map(one).join('')}</div></div></div>`;

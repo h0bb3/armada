@@ -5,6 +5,8 @@ import {icon,scrap} from './icons.js';
 import {vessel,hullLeft} from './vessels.js';
 import {places} from './atlas.js';
 import * as R from './rules.js';
+import {combosOf} from './combos.js';
+import {how as toStyle} from './treeview.js';
 import * as M from './realm.js';
 
 // The page that says it is over names what would have helped (hindsight.js). Here
@@ -122,10 +124,12 @@ function mend(g,x,had){
 }
 function store(g,x,had){
   const list=(x.put??[]).map(([m,s])=>[R.card(g,m),shipOf(g,s)]).filter(([m,s])=>m&&s.kind);
+  // What such a module is good for is on the page of its way to play (tree.js).
+  const style=list.flatMap(([m])=>combosOf(m.kind))[0];
   return `<p>A module only works on a ship. ${list.length===1?'This one was':'These were'} yours, but lay in the store while there were free slots.</p>
     <ul class="bought">${list.map(([m,s])=>`<li><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s><span><b>${cards[m.kind].name} → ${low(s.kind)}</b><small>${fill(cards[m.kind].text,m.kind,m.level)}</small></span></li>`).join('')}</ul>
     ${why([`With ${list.length===1?'it':'them'} on board you win ${x.p} of 100 such battles, not ${had}.`])}
-    ${how('Drag a module to a ship in Refit, the page that opens after every battle. It is free.')}`;
+    ${how('Drag a module to a ship in Refit, the page that opens after every battle. It is free.')}${style?toStyle(style):''}`;
 }
 
 // ---- getting away ---------------------------------------------------------

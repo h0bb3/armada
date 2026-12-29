@@ -3,7 +3,7 @@ import {sizeAt} from './career.js';
 import {muster} from './combat.js';
 import {icon,star} from './icons.js';
 import {flagSlots,me,rank,costIn,grown} from './rules.js';
-import {gunsBy} from './combos.js';
+import {ownBy} from './combos.js';
 import {kinds} from './workshop.js';
 import {doctrines} from './combos.js';
 import {bosses} from './bosses.js';
@@ -55,7 +55,7 @@ export function specimen(g,kind,level){
   const units=muster(fleet,0),u=units.find(v=>v.kind===kind);
   const slots=kind==='flagship'?flagSlots(g):c.slots??0;
   // What the doctrines change is part of what the ship is worth here.
-  return {fleet,units,u,slots,cost:costIn(g,kind),guns:gunsBy(g.doctrines,kind)};
+  return {fleet,units,u,slots,cost:costIn(g,kind),guns:ownBy(g.doctrines,kind)};
 }
 
 const tactics={

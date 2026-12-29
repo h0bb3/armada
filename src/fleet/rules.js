@@ -2,10 +2,11 @@ import {dice} from './combat.js';
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last} from './career.js';
 import {cost} from './way.js';
-import {power,doctrines,has,dearer,freed,hullBy,gunsBy,count} from './combos.js';
+import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,count,combosOf} from './combos.js';
 import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay} from './daily.js';
+import {branches,blueprints} from './tree.js';
 import {placed,hunt,target,realm,guardOf,income,boss} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
@@ -27,7 +28,8 @@ export const starter=admirals.home.deck;
 const isShip=c=>cards[c.kind].type!=='module';
 // who leads it (admirals.js) and at which danger. Without either it is the fleet
 // that everybody begins with. daily: the war of that date, which has its own of both.
-export function fresh({admiral='home',danger=0,daily}={}){
+// blueprint: the way to play it leans to (tree.js).
+export function fresh({admiral='home',danger=0,daily,blueprint}={}){
   const of=daily&&plan(daily);if(of){admiral=of.admiral;danger=0;}
   const g={v:1,battle:0,best:0,xp:0,records:{beat:{}},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[],doctrines:[],route:draft(luck({daily},'route')),...(of?{daily,twists:of.twists,records:{beat:{},all:true}}:{})};
@@ -35,8 +37,21 @@ export function fresh({admiral='home',danger=0,daily}={}){
   if(admiral!=='home')g.admiral=admiral;if(danger)g.danger=danger;
   for(const x of [...deck].reverse()){const [kind,...mods]=x.split('+');give(g,kind,1,mods);}
   g.flag.modules=flag.map(kind=>give(g,kind).id);if(rule)g.doctrines.push(rule);
+  if(blueprint&&!of)forged(g,blueprint);
   fill(g);delete g.fresh;return g;
 }
+// Begins with the module of that way to play, on a ship that can use it. A deck that
+// has none gets one in the place of a destroyer or a cruiser. From then on the
+// prizes lean that way (lean). It is no gift: the first
+// prize brings no module then, and nobody pays for this one as scrap (made).
+function forged(g,k){
+  g.blueprint=k;const {module}=branches[k],need=k==='carrier'?['fighters','bombers']:cards[module].on==='destroyer'?['destroyer']:[];
+  for(const kind of need)if(!g.cards.some(c=>c.kind===kind)){const c=['destroyer','cruiser'].map(x=>g.cards.findLast(c=>c.kind===x&&!c.modules.length)).find(Boolean);if(c)c.kind=kind;}
+  const m=give(g,module),c=g.cards.filter(c=>isShip(c)&&suits(module,c.kind)&&(cards[c.kind].slots??0)>c.modules.length).sort((a,b)=>cards[b.kind].hp-cards[a.kind].hp)[0];
+  m.made=true;if(c)c.modules.push(m.id);
+}
+// How much more often the cards of the blueprint are among the prizes.
+const lean=(g,kind)=>g.blueprint&&combosOf(kind).includes(g.blueprint)?1.8:1;
 // The flagship is lost, and with it the game. What is kept is what was done, how
 // the game is set, and which hints have been read.
 export const lost=r=>r.sides[0][0].hp<=0;
@@ -50,6 +65,7 @@ export function anew(g,who={admiral:admiralOf(g),danger:g.danger??0}){
   const seen={...g.seen};for(const k of firsts)delete seen[k];
   // One that is given up counts for the records as well.
   if(!g.over&&g.battle)end(g,g.battle);
+  if(who.blueprint&&!blueprints(g.records).includes(who.blueprint))who={...who,blueprint:undefined};
   return {...fresh(who),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
 }
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
@@ -76,7 +92,7 @@ export const holds=(g,k)=>has(g.doctrines,k);
 // are any left. g.taught: the first elite has had its say, whatever was chosen.
 export function teach(g,kind,rng=luck(g,'creed',g.best)){
   if(kind!=='boss'&&(kind!=='elite'||g.taught))return null;
-  const l=draw(Object.keys(doctrines).filter(k=>!doctrines[k].own&&found(g.records,k)&&!holds(g,k)).map(k=>[k,1]),3,rng);return l.length?l:null;
+  const l=draw(Object.keys(doctrines).filter(k=>!doctrines[k].own&&found(g.records,k)&&!holds(g,k)).map(k=>[k,g.blueprint&&branches[g.blueprint].doctrine===k?3:1]),3,rng);return l.length?l:null;
 }
 // k is null for none of them. It counts from now: for the elite that was just
 // beaten, for a hand that is already dealt and for the bosses to come.
@@ -283,7 +299,7 @@ export const unfitted=g=>loose(g).filter(c=>homes(g,c.kind).length);
 // Whether there is anything at all to put it on.
 // A carrier is for whoever has wings to put on it.
 const winged=g=>!!g.cards?.some(c=>cards[c.kind].type==='wing');
-export const useful=(g,kind)=>!found(g.records,kind)?false:kind==='carrier'?winged(g):kind==='hangar'?useful(g,'decoys'):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>!c.lent&&!c.down&&suits(kind,c.kind));
+export const useful=(g,kind)=>!found(g.records,kind)?false:kind==='carrier'?winged(g):kind==='hangar'?useful(g,'decoys'):kind==='pathfinder'?['fighters','bombers'].every(k=>g.cards?.some(c=>c.kind===k&&!c.lent&&!c.down)):cards[kind].type!=='module'||!cards[kind].on||cards[kind].on==='any'||!!g.cards?.some(c=>!c.lent&&!c.down&&suits(kind,c.kind));
 export function rowsFor(kind){return cards[kind].type==='wing'?['wings']:['front','back'];}
 export function firstSeat(g,kind){
   for(const row of rowsFor(kind)){
@@ -324,6 +340,8 @@ export function idle(g,seat,c,board=false,out=null){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
   if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
+  // It counts for Carriers, with or without bombers.
+  if(c.kind==='pathfinder'){const n=fielded(g).carrier;return !board||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')||power('carrier',n)>power('carrier',n-1)?'':'No bombers on the board';}
   if(c.kind==='loader')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
   // Thrusters count for the Wolf pack, whatever ship they are on. How many
   // destroyers will be on the board the deck cannot tell.
@@ -346,11 +364,11 @@ export function gain(g,seat,c,out=null){
     const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=Math.round((hull(plate+n)-hull(plate))*(1-hurt));
     return {n:more,text:`+${more} hull`};}
   if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
-  if(c.kind==='loader'){const more=Math.round((s.dps+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every:0),0))*gunsBy(g.doctrines,kind)*weak(hurt)*n/100);return {n:more,text:`+${more} damage/s`};}
+  if(c.kind==='loader'){const arm=module=>armBy(g.doctrines,kind,module),linked=1+on.reduce((n,m)=>n+(m.kind==='packlink'?amount(m.kind,m.level):0),0)/100*Math.max(1,all(g).filter(s=>card(g,s.id).kind==='destroyer').length),more=Math.round((s.dps*arm()+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every*arm(m.kind):0),0))*linked*gunsBy(g.doctrines,kind)*weak(hurt)*n/100);return {n:more,text:`+${more} damage/s`};}
   return {n:0,text:''};
 }
 // One that nobody needs is worth a little.
-export const partsOf=c=>Math.round(cost(c.kind,c.level)*.3);
+export const partsOf=c=>c.made?0:Math.round(cost(c.kind,c.level)*.3);
 export function breakUp(g,c){const got=partsOf(c);g.cards.splice(g.cards.indexOf(c),1);g.scrap+=got;settled(g);return got;}
 // Gone for good. What it carried is loose again.
 export function scrapped(g,c){
@@ -364,7 +382,7 @@ export function scrapped(g,c){
 // it is what Auto does. Where the ships stand can always be done better.
 const strong=(g,c)=>{const mods=c.modules.map(id=>card(g,id));
   return ({destroyer:1,cruiser:2.1,battleship:4.5,carrier:3.2,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0))*(1-.7*(c.hurt??0));};
-const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*(1-(c.hurt??0))*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'?amount('shield',m.level):0),0);
+const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*(1-(c.hurt??0))*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'||m.kind==='reflector'?amount(m.kind,m.level):0),0);
 export function suggest(g,ids=g.hand){
   const list=ids.map(id=>card(g,id)).filter(Boolean),most=command(g),wing=c=>cards[c.kind].type==='wing';
   let best=[],top=-1;
@@ -480,8 +498,8 @@ export function offer(g,kind,n,level,rng=Math.random,lucky=0){
   const slots=cards[kind].slots??0,mods=[];
   const chance=Math.min(.9,.25+.07*n+lucky);
   while(mods.length<slots&&rng()<chance*(mods.length?.45:1)){
-    const list=Object.keys(cards).filter(k=>cards[k].type==='module'&&found(g.records,k)&&suits(k,kind)&&!mods.includes(k)&&(n>=4||cards[k].rarity<3)&&(k!=='hangar'||useful(g,k))&&k!=='brain');
-    mods.push(draw(list.map(k=>[k,[0,3,2.4,1][cards[k].rarity]*(cards[k].on&&cards[k].on!=='any'?2:1)]),1,rng)[0]);
+    const list=Object.keys(cards).filter(k=>cards[k].type==='module'&&found(g.records,k)&&suits(k,kind)&&!mods.includes(k)&&(n>=4||cards[k].rarity<3)&&(!['hangar','pathfinder'].includes(k)||useful(g,k))&&k!=='brain');
+    mods.push(draw(list.map(k=>[k,[0,3,2.4,1][cards[k].rarity]*(cards[k].on&&cards[k].on!=='any'?2:1)*lean(g,k)]),1,rng)[0]);
   }
   return {kind,level,mods};
 }
@@ -496,12 +514,12 @@ const fewer=(l,medic)=>{const i=l.findLastIndex(x=>!firsts.includes(x)&&!(medic&
 export function rewards(g,at,{kind=usual(at).kind,won=at,rng=luck(g,'prize',at,won,kind),not}={}){
   const boss=kind==='boss',elite=kind==='elite',level=cardLevel(at)+(elite?1:0),n=won;
   const kinds=n===0&&!not?['cruiser','destroyer','bombers']:
-    draw([['destroyer',n<4?2:1],['cruiser',4],['fighters',2],['bombers',n>=2?2.5:1],['medic',n>=1?2.5:0],['battleship',n>=4?4:n>=1?2.5:0],['carrier',n>=2&&useful(g,'carrier')?1.5:0]].filter(k=>k[1]),3,rng,not?.map(o=>o.kind));
+    draw([['destroyer',n<4?2:1],['cruiser',4],['fighters',2],['bombers',n>=2?2.5:1],['medic',n>=1?2.5:0],['battleship',n>=4?4:n>=1?2.5:0],['carrier',n>=2&&useful(g,'carrier')?1.5:0]].map(([k,w])=>[k,w*lean(g,k)]).filter(k=>k[1]),3,rng,not?.map(o=>o.kind));
   // The repair ship is on offer once the first ships have been lost.
   if(n===1&&!not&&!kinds.includes('medic'))kinds[2]='medic';
   // What is common comes better equipped.
   const ships=kinds.map(k=>offer(g,k,n,level,rng,(cards[k].rarity===1?.25:0)+(elite||boss?.2:0)));
-  if(n===0&&!not){ships[0].mods=['armour'];ships[1].mods=['rail'];ships[2].mods=[];}
+  if(n===0&&!not){ships[0].mods=g.blueprint?[]:['armour'];ships[1].mods=g.blueprint?[]:['rail'];ships[2].mods=[];}
   if(faces(g,'few'))fewer(ships,n===1);
   const first=[ships],taught=teach(g,kind,rng),more=taught?{doctrines:taught}:{};
   if(elite&&holds(g,'hunters'))first.push(second(g,{won:n,level,at,picks:first},rng));
@@ -509,7 +527,7 @@ export function rewards(g,at,{kind=usual(at).kind,won=at,rng=luck(g,'prize',at,w
   const wings=g.cards?.some(c=>cards[c.kind].type==='wing'),rare=n>=4;
   const modules=n===1?['shield','ion','torpedo']:
     boss||elite?draw([['swarm',1],['prism',1],['gravity',1],['brain',1],['cloak',1],...['vortex','shard'].filter(k=>found(g.records,k)).map(k=>[k,1]),...(elite?[['loader',1],['repair',1],['lance',1],['driver',1],['arc',1]]:[])],3,rng):
-    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&useful(g,k)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]]),3,rng);
+    draw(Object.keys(cards).filter(k=>cards[k].type==='module'&&useful(g,k)&&(rare||cards[k].rarity<3)).map(k=>[k,[0,n<5?4:2,3,1.6][cards[k].rarity]*lean(g,k)]),3,rng);
   if(faces(g,'few'))fewer(modules);
   // Each of these shows itself once: command is short, the first enemy that has
   // one comes, and whoever has a wing gets to see that it carries modules too.
@@ -560,9 +578,12 @@ export function mend(g){
   // nothing about this one.
   if(before){const n=Math.max(-1,...Object.values(g.records.beat??{}))+1;if(n)g.records.open=Math.min(levels,n);delete g.records.far;}
   if('open' in g.records&&!(Number.isInteger(g.records.open)&&g.records.open>0&&g.records.open<=levels))delete g.records.open;
+  // A war goes on as it began, also when the tree has been reset since.
+  if(g.daily||typeof g.blueprint!=='string'||!Object.hasOwn(branches,g.blueprint))delete g.blueprint;
   // Nobody leads a game, or fights at a danger, that is not open.
   if(admiralOf(g)==='home'||!unlocked(g.records,g.admiral))delete g.admiral;g.danger=Number.isInteger(g.danger)?Math.min(openTo(g.records),g.danger):0;if(!(g.danger>0))delete g.danger;
   if(g.twists!==undefined)g.twists=dangers.map(d=>d.key).filter(k=>Array.isArray(g.twists)&&g.twists.includes(k));
+  if(g.run){const {cores,found:l}=g.run;if(!(Number.isInteger(cores)&&cores>0))delete g.run.cores;if(Array.isArray(l))g.run.found=l.filter(k=>typeof k==='string'&&Object.hasOwn(branches,k));else delete g.run.found;}
   g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map,!!(g.fight||g.over));
   // The page that says it is over explains the battle that was lost, so its aim stands.
   if(g.over?.then?.was?.map?.cells)placed(g.over.then.was.map,true);

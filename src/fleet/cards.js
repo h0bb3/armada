@@ -95,11 +95,34 @@ export const cards={
     gives:'Damage',tip:'Gives fighters a punch when there are no bombers to hunt.'},
   busters:{type:'module',on:'bombers',name:'Siege bombs',rarity:2,tag:'+{n}% of hull',n:3,step:1,max:9,
     text:'Every bomb also tears off {n}% of the hull that is left.',
-    gives:'Of the hull, per bomb',tip:'Best against a flagship or battleship with a lot of armour.',fact:true}
+    gives:'Of the hull, per bomb',tip:'Best against a flagship or battleship with a lot of armour.',fact:true},
+
+  // One for each way to play. They come with the tech tree (tree.js).
+  packlink:{type:'module',on:'destroyer',name:'Target link',rarity:2,tag:'+{n}% a destroyer',n:30,step:8,max:110,
+    text:'Hits {n}% harder for every destroyer in the battle, itself too.',
+    gives:'Damage per destroyer',tip:'With four destroyers in the battle it counts four times.',fact:true},
+  pathfinder:{type:'module',on:'fighters',name:'Pathfinders',rarity:2,tag:'bombers hit +{n}%',n:25,
+    text:'While these fighters fly, your bombers hit {n}% harder.',
+    gives:'Bomber damage',tip:'Bring bombers, and keep the fighters alive. It always counts for Carriers.'},
+  stasis:{type:'module',weapon:'ion',name:'Stasis beam',rarity:2,tag:'{n}, and stops guns',n:20,every:5,
+    text:'{n} damage every 5 seconds, four times that against shields. The target holds its fire for 2 seconds.',
+    gives:'Damage',tip:'A big gun that is stopped fires late. Several beams keep a ship quiet.',fact:true},
+  reflector:{type:'module',name:'Mirror shield',rarity:2,tag:'+{n} shield, hits back',n:130,
+    text:'Soaks up {n}. The damage it stops is saved up and fired back as a beam at a ship that shoots at it.',
+    gives:'Shield',tip:'Put it where they shoot, with shields beside it. Shields that refill give it more to throw back.',fact:true},
+  longshot:{type:'module',weapon:'missile',name:'Long torpedo',rarity:2,tag:'{n} every 10 s',n:45,every:10,
+    text:'{n} damage every 10 seconds, past shields and past the front, at flagships and battleships.',
+    gives:'Damage',tip:'The front does not stop it. It reaches the flagship from the first shot.',fact:true},
+  control:{type:'module',name:'Rescue crew',rarity:2,tag:'+{n}% at half hull',n:35,step:5,max:60,
+    text:'Once, when half the hull it began with is gone, the crew brings back {n}% of a full hull. It never breaks up then.',
+    gives:'Hull brought back',tip:'Best on a big ship in the front, and on the flagship. One hit that destroys the ship is too much for it.',fact:true}
 };
+// How long the guns are quiet after a stasis beam, and how much a mirror shield
+// throws back of what it soaked up.
+export const quiet=2,mirrored=1;
 // What a module goes on: ships unless it says otherwise, wings, one kind of
 // wing, or any of them.
-export const goesOn=module=>({any:'Ships and wings',wing:'Fighters and bombers',fighters:'Fighters only',bombers:'Bombers only'})[cards[module].on]??'Ships';
+export const goesOn=module=>({any:'Ships and wings',wing:'Fighters and bombers',fighters:'Fighters only',bombers:'Bombers only',destroyer:'Destroyers only'})[cards[module].on]??'Ships';
 export const suits=(module,kind)=>{const {on='ship'}=cards[module];return on==='any'||on===kind||on===cards[kind].type;};
 export const grow=level=>1+.3*(level-1);
 export function amount(kind,level=1){

@@ -1,6 +1,6 @@
-import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders} from './cards.js';
+import {cards,amount,grow,shipStats,shared,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders,quiet,mirrored} from './cards.js';
 import {active,brood} from './bosses.js';
-import {combos,most,thaw,count,power,aboard,has,silence,hullBy,gunsBy} from './combos.js';
+import {combos,most,thaw,count,power,aboard,has,silence,hullBy,gunsBy,armBy,shieldBy,mendBy,dodgeBy} from './combos.js';
 
 // The battle itself. It knows nothing about pictures: it decides who fires at
 // whom, when it lands and what it costs. The stage then flies exactly these
@@ -35,14 +35,14 @@ export function muster(fleet,side){
     const sum=kind=>mods.filter(m=>m.kind===kind).reduce((n,m)=>n+amount(kind,m.level),0);
     const u={side,row,index,n,kind:spec.kind,level:spec.level,spec,rank:c.rank??0,wing:c.type==='wing',
       hp:Math.round(s.hp*(1+sum('armour')/100)*(row==='flag'?fleet.hull??1:1)*hullBy(laws,spec.kind)*(spec.frail??1)),
-      shield:sum('shield'),dodge:Math.min(.7,sum('engines')/100),mend:sum('repair'),quick:1+sum('loader')/100,
-      cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,hid:null,ambush:-1,bare:0,
+      shield:Math.round((sum('shield')+sum('reflector'))*shieldBy(laws)),dodge:Math.min(.7,sum('engines')/100+dodgeBy(laws,spec.kind)),mend:Math.round(sum('repair')*mendBy(laws)),quick:1+sum('loader')/100,
+      cloak:sum('cloak')/100,decoys:sum('decoys'),bust:sum('busters')/100,packs:sum('packlink')/100,paths:sum('pathfinder'),throws:!!sum('reflector'),held:0,control:sum('control')/100,hid:null,ambush:-1,bare:0,
       guard:row==='front'&&has(laws,'ranks')?.8:row==='flag'&&has(laws,'hold')?.75:1,plate:sum('plating'),from:spec.from??0,ice:[],arms:[],in:[],out:[],die:Infinity,pending:0,back:Infinity};
     // A damaged ship starts with less hull, which can still be mended.
     u.max=u.hp;u.hurt=spec.hurt??0;u.hp=u.hp0=Math.round(u.max*(1-u.hurt));u.own=u.shield;
-    u.weld=(c.weld??0)*grow(spec.level??1)*weak(u.hurt);u.per=c.per;u.job=null;
-    u.gives={shield:mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+shared('shield',m.level),0),
-      repair:mods.filter(m=>m.kind==='repair').reduce((n,m)=>n+shared('repair',m.level),0),hangar:sum('hangar')+(c.deck?amount('hangar',spec.level):0)};
+    u.weld=(c.weld??0)*grow(spec.level??1)*weak(u.hurt)*mendBy(laws);u.per=c.per;u.job=null;
+    u.gives={shield:mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+Math.round(shared('shield',m.level)*shieldBy(laws)),0),
+      repair:mods.filter(m=>m.kind==='repair').reduce((n,m)=>n+Math.round(shared('repair',m.level)*mendBy(laws)),0),hangar:sum('hangar')+(c.deck?amount('hangar',spec.level):0)};
     u.x=row==='wing'?-140:spot[row].x;u.z=row==='flag'||row==='wing'?0:lane(row,index)*spot[row].step;
     if(u.wing){
       u.craft=c.craft;u.each=u.hp/c.craft;
@@ -59,7 +59,7 @@ export function muster(fleet,side){
     }
     const k=gunsBy(laws,spec.kind)*(row==='back'&&has(laws,'ranks')?.8:1);
     // A black hole takes its share of a ship, whoever fires it.
-    if(k!==1)for(const w of u.arms)if(w.kind!=='gravity')w.dmg*=k;
+    for(const w of u.arms)if(w.kind!=='gravity')w.dmg*=k*armBy(laws,spec.kind,w.module);
     units.push(u);
   };
   add(fleet.flag,'flag',0);
@@ -71,6 +71,8 @@ export function muster(fleet,side){
   const young=fleet.acts?.find(d=>d.key==='brood');
   if(young)for(let i=0;young.from+i*young.every<longest;i++)brood(fleet.flag.level,i).forEach((s,k)=>{const n=fleet.wings.length+2*i+k;add({...s,from:young.from+i*young.every},'wing',n,n);});
   if(!fleet.alone)link(units);
+  // Every destroyer that is there when the battle begins helps the others to aim.
+  if(!fleet.alone){const n=units.filter(u=>u.kind==='destroyer').length;for(const u of units)if(u.packs)for(const w of u.arms)if(w.kind!=='gravity')w.dmg*=1+u.packs*n;}
   if(fleet.combos&&!fleet.alone)unite(units,fleet);
   for(const u of units)u.shieldMax=u.shield;
   return units;
@@ -86,7 +88,7 @@ function unite(units,fleet){
       for(const w of u.arms)w.dmg*=1+carrier;
     }
     if(u.kind==='destroyer')u.quick*=1+on('pack');
-    if(crew&&!u.wing)u.mend+=Math.round(u.max*crew*10)/10;
+    if(crew&&!u.wing)u.mend+=Math.round(u.max*crew*mendBy(fleet.doctrines)*10)/10;
     if(siege)for(const w of u.arms)if(combos.siege.of.includes(w.module)||w.wing&&u.kind==='bombers')w.siege=siege;
   }
 }
@@ -103,6 +105,8 @@ export function near(a,b){
 function link(units){
   const join=(kind,from,to,n)=>{const l={kind,from,to,n};from.out.push(l);to.in.push(l);return l;};
   for(const u of units){
+    // Pathfinders do for bombers what a hangar does, for as long as they fly.
+    if(u.paths)for(const v of units)if(v.kind==='bombers')join('hangar',u,v,u.paths);
     if(u.wing)continue;
     for(const kind of ['shield','repair'])if(u.gives[kind])for(const v of units)if(near(u,v)){
       join(kind,u,v,u.gives[kind]);if(kind==='shield')v.shield+=u.gives.shield;
@@ -167,7 +171,7 @@ export function strength(fleet,foe){
       for(const w of u.arms)if(w.kind==='flak')o.flak+=w.dmg*(1+gain(u,'cover')/100)*u.quick/w.every;else if(u.kind==='fighters')o.hunters+=w.dmg/w.every;
       if(u.wing){o.wing[u.kind]+=u.hp/(1-u.dodge)*(u.cloak?1.6:1)+u.decoys*6*grow(u.level);continue;}
       const k=1/(1-u.dodge)*(u.cloak?1.1:1)/u.guard/(1-Math.min(.45,u.plate/(26*grow(u.level))));
-      o.hull+=u.hp*stand[u.row]*k;o.shield+=u.shield*k*(.85+8*(u.regen??0));o.mend+=(u.mend+gain(u,'repair'))*k;
+      o.hull+=(u.hp+u.max*u.control*.7)*stand[u.row]*k;o.shield+=u.shield*k*(.85+8*(u.regen??0));o.mend+=(u.mend+gain(u,'repair'))*k;
       if(u.out.some(l=>l.kind==='medic'))o.weld+=u.weld/u.per*(1+gain(u,'cover')/100);
     }
     return o;
@@ -262,7 +266,9 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
       const deep=sides[1-side].filter(v=>!v.wing&&alive(v));
       to=turn(ready(deep.filter(v=>v.row==='back').length?deep.filter(v=>v.row==='back'):deep.filter(v=>v.row==='flag')),u,w);
     }else{
-      const list=ready(line(side,finders.includes(w.kind)));
+      // A long torpedo goes past the front, at whatever is big.
+      const big=w.module==='longshot'?sides[1-side].filter(v=>v.rank>=3&&seen(v)):[];
+      const list=ready(big.length?big:line(side,finders.includes(w.kind)));
       if(!list.length)return .5;
       to=w.kind==='lance'?list.reduce((a,b)=>b.hp+b.shield<a.hp+a.shield?b:a):turn(list,u,w);
     }
@@ -325,6 +331,13 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(log)hit.by.dealt+=n;
     if(hit.plus&&!what)helped(hit.by,hit.by.wing?'hangar':'cover',n*hit.plus);
     const a=hit.event.arm,by=what??a.deed??a.module??hit.by.kind,o=score[hit.by.side];o[by]=(o[by]??0)+n;}
+  // A mirror shield throws back a part of what it soaked up, at a ship that has
+  // just fired at it. What wings have fired waits for the next ship.
+  function reflect(u,n,by){
+    u.held+=n*mirrored;if(by.wing||!alive(by)||u.hid||t<(u.flash??0)||u.held<1)return;
+    u.flash=t+1.2;const arm=u.glass??={kind:'lance',module:'reflector',every:0,shots:0},e={u,to:by,kind:'lance',t,arm,end:t+flight.lance(),miss:false},hit={at:e.end,by:u,to:by,kind:'lance',plus:0,dmg:u.held,miss:false,crit:false,event:e};
+    e.hit=hit;u.held=0;push(hit);if(log)events.push(e);
+  }
   function land(hit){
     const {to,kind}=hit;
     to.pending-=hit.dmg;
@@ -359,6 +372,8 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
       to.ice.push({t,chill:Math.min(most,icy(to,t).chill+hit.by.slows)});
       to.arms.forEach((w,i)=>{if(left[i])w.next=loadedAt(to,t,left[i]);});
     }
+    // A stasis beam stops the guns, but several at once do not add up.
+    if(hit.event.arm.module==='stasis'){const from=Math.max(t,to.still??0),until=t+quiet;if(until>from)for(const w of to.arms)if(w.next<Infinity)w.next=Math.max(w.next,from)+until-from;to.still=until;}
     if(kind==='shard')dmg*=2-to.hp/to.max;
     if(has(laws[hit.by.side],'quarter')&&!hit.bite)dmg*=to.hp<to.max/2?1.35:.9;
     const e=hit.event;
@@ -367,7 +382,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
       if(all)helped(to,'shield',soak*(1-to.own/all));
       to.shield-=soak;dmg-=soak/k;
       if(to.shield<1){to.shield=0;to.back=t+back;}
-      count(hit,soak/k);
+      count(hit,soak/k);if(to.throws)reflect(to,soak/k,hit.by);
       e.field={before:before/to.shieldMax,after:to.shield/to.shieldMax,broke:!to.shield};
       note(to,{soak:Math.round(soak),broke:!to.shield});
       if(dmg<.5)return;
@@ -386,7 +401,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     }
     if(to.hp<=0){e.kill=true;fell(to,hit.event.arm.kind);}
     note(to,{dmg:Math.round(shot),crit:hit.crit,dead:to.hp<=0,kind,...(fate==='breaks'?{breaks:true}:{})});
-    if(fate==='rallies')rally(to);
+    if(fate==='rallies'||fate==='saved')rally(to,fate==='saved');
     // What a mirror hull throws back, of the shot and not of what broke up. It never
     // kills whoever fired, but it can be what breaks the ship. By now the hull that
     // was hit has rallied: its boss must not change phase for a moment's damage.
@@ -396,17 +411,20 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
         const u=hit.by,fate=strain(u,n),all=fate==='breaks'?u.hp:n;
         u.hp-=all;score[1].mirror=(score[1].mirror??0)+all;if(u.hp<=0)fell(u,'mirror');
         note(u,{dmg:Math.round(n),deed:'mirror',kind:'prism',dead:u.hp<=0,...(fate==='breaks'?{breaks:true}:{})});
-        if(fate==='rallies')rally(u);
+        if(fate==='rallies'||fate==='saved')rally(u,fate==='saved');
       }
     }
   }
   // What this much damage does to a ship at its breaking point. Once for each ship.
   function strain(u,dmg){
-    if(!brittle||u.wing||u.row==='flag'||u.broke||u.hp<=dmg||u.hp-dmg>=u.hp0*breaking.at)return;
+    if(u.wing||u.broke||u.hp<=dmg||u.hp-dmg>=u.hp0*breaking.at)return;
+    // A rescue crew leaves nothing to chance, and does it on a flagship too.
+    if(u.control)return u.broke='saved';
+    if(!brittle||u.row==='flag')return;
     rng.turn?.(u.id,1);const x=rng(),{breaks,rallies}=breakOf(u.hurt);
     return u.broke=x<breaks?'breaks':x>1-rallies?'rallies':'holds';
   }
-  function rally(u){const n=u.hp0-u.hp;u.hp=u.hp0;note(u,{mend:Math.round(n),rallies:true});}
+  function rally(u,saved){const to=saved?Math.min(u.max,u.hp+u.max*u.control):u.hp0,n=to-u.hp;u.hp=to;if(saved)helped(u,'control',n);note(u,{mend:Math.round(n),rallies:true});}
   function fell(u,by){
     u.hp=0;u.die=t;u.by=by;if(u.row==='flag')over??={winner:1-u.side,t};
     if(!u.side&&!u.wing&&alive(chief)&&doing('frenzy')){const n=Math.min(chief.max-chief.hp,chief.max*deeds.find(d=>d.key==='frenzy').feast);if(n>0){chief.hp+=n;note(chief,{mend:Math.round(n),deed:'frenzy'});}}

@@ -151,6 +151,25 @@ Ett krig per datum i UTC, likadant för alla, vid sidan av det egna kriget (t145
 - Ändras kort, faror, amiraler eller kartor så ändras också dagens krig vid publiceringen. Ett pågående krig ligger sparat, så bara det som inte dragits än blir annorlunda. Publicera helst inte sådant mitt på dagen om många spelar.
 - `test/daily.test.js` spelar hela kriget två gånger för sex datum och jämför allt. `daily` i `tools/fleet_check.py` har fem delar per storlek (`begin`, `end`, `days`, `swap`, `broken`).
 
+## Teknikträdet (t1461)
+
+Tobias 29 december 2026: «some kind of permanent tech tree you either discover or forge for the modules […] Maybe this can be the area to explain how the different paths of play work i.e. Wolf Pack». Han förstod inte Wolf pack, så trädet är också uppslagsverket.
+
+- `src/fleet/tree.js` är reglerna och texterna om varje spelstil, `treeview.js` bilderna, `openTree` och `study` i `game.js` kopplingen. En gren per synergi i `combos`, med tre steg i fast ordning: en modul, en ritning och en doktrin. En ny synergi behöver en gren, annars faller `test/tree.test.js`.
+- Upptäck: modulen hittas när ett slag vinns med synergin igång, och läggs då i förrådet. Smid: kärnor (`cores`) för vilket steg som helst i tur och ordning, 10, 15 och 25. Kärnor kommer från vunna slag och behålls när kriget förloras. Ett krig ger i snitt 45, hela trädet kostar 300.
+- Trädet ligger i `g.records.tree` och följer därför med genom `anew`. `opened` i `tree.js` svarar åt `found` i `finds.js`, så belöningar, handlare och Codex behöver ingen egen fråga. Dagens krig har `records.all` (`shut` i `tree.js`) och får ingenting ur trädet: inga kort, ritningar eller kärnor. Trädet i dess meny är spelarens eget (`campaign.records`) och sparas där.
+- Modulen från en upptäckt ges en gång per krig (`g.run.found`). Annars gick det att nollställa trädet och hitta samma modul gång på gång (Codex 29 december 2026).
+- **Trädet ger fler val, inte mer styrka.** Mät varje ny modul och doktrin med `node tools/finds.mjs 4 <namn>` mot de vanliga (en doktrin i sin egen lek: `in:static`). Doktrinerna är svaga i en blandad lek och bra i sin egen. `TREE=full` och `BLUEPRINT=pack` till `tools/campaign.mjs` spelar krig med fullt träd: NUMMER.
+- En jaktgrupp som gjorde andra vingar svårare att träffa mätte 0,0 och byttes mot `pathfinder`. `longshot` går förbi fronten och är därför stark mot flottor som gömmer flaggskeppet: 60 i skada gav 11,6 procent starkare fiende, 45 ger 9,9, i nivå med jonkanonen (8,3) och motorerna (9,9).
+- En ritning (`g.blueprint`) byter ett skepp mot ett som passar när det behövs, lägger modulen på det och gör grenens kort 1,8 gånger så vanliga (`lean`). Antalet skepp är alltid detsamma. Den är ett byte och ingen gåva: första belöningen kommer då utan modul, och ritningens egen modul ger inget scrap (`made`). Annars var varje ritning värd 3–8 scrap för den som skrotade modulen direkt (Codex 29 december 2026). Sidan New game räknar skeppen ur `fresh`, så att den visar det som verkligen blir.
+- Nivåerna på sidan om en spelstil lyser bara för det som ligger på brädet, aldrig för leken. Det var skillnaden mellan lek och bräde som Tobias inte förstod.
+- Siffran för egna vapen i skeppets detaljer läses ur `muster`, så att modul, doktrin och synergi räknas som i slaget. Kort och Codex använder `ownBy` i `combos.js`. En ny doktrin som ändrar skada hör hemma i `gunsBy` eller `armBy`, inte i skärmarna.
+- Knappen `.to-style` med `data-style` leder från vilken text som helst till sidan om spelstilen och tillbaka till just den texten. Använd `how(k)` i `treeview.js`.
+- Exemplet på varje sida räknar korten med siffror på skeppen och modulerna. Det får bara visa kort som en ny spelare kan få, och provet kontrollerar att det räcker till synergin.
+- Efter en boss är segerskärmen full på 360 px. Kärnorna står därför bara som ett tal uppe i hörnet där, annars tog de en egen rad.
+- Klassnamnen `next`, `ready`, `coming`, `taken` och `pay` hade redan stilar i `fleet.css` och gav orange plattor i trädet. Stegen heter därför `t-done`, `t-next`, `t-able` och `t-far`. `.x` är `position:absolute!important`.
+- `tree` i `tools/fleet_check.py` spelar hela vägen: upptäckt, smide, dubbeltryck, ny ritning, nollställning, Game over och dagens krig. Den har fyra delar per storlek (`pages`, `forge`, `over`, `daily`).
+
 ## Så hänger det ihop
 
 - Använd arbetskopians egna npm-paket vid bygge. Med en länk från `node_modules` till en annan arbetskopia fick tio oförändrade skript nya filnamn eftersom esbuild räknar in sökvägen. Det gällde även den stora motorn.

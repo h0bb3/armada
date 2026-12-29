@@ -21,9 +21,11 @@ import * as guide from './codex.js';
 import * as pack from './pack.js';
 import * as builds from './builds.js';
 import {readiness,scale} from './ready.js';
+import * as T from './tree.js';
+import * as tree from './treeview.js';
 import * as helm from './commission.js';
 import {admirals,admiralOf,dangerOf,bossFell} from './admirals.js';
-import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,gunsBy} from './combos.js';
+import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,ownBy,mendBy,shieldBy} from './combos.js';
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 import * as D from './daily.js';
@@ -173,12 +175,12 @@ function hullOf(kind,level,mods,hull=1){
   return Math.round(shipStats(kind,level).hp*(1+plate/100)*hull);
 }
 // What a ship of mine is worth under the doctrines.
-const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullBy(g.doctrines,kind)),dps:every?Math.round(s.dmg/every*gunsBy(g.doctrines,kind)):0};};
-const shieldOf=mods=>mods.filter(m=>m.kind==='shield').reduce((n,m)=>n+amount('shield',m.level),0);
+const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullBy(g.doctrines,kind)),dps:every?Math.round(s.dmg/every*ownBy(g.doctrines,kind)):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines))}:{})};};
+const shieldOf=(mods,k=1)=>Math.round(mods.filter(m=>m.kind==='shield'||m.kind==='reflector').reduce((n,m)=>n+amount(m.kind,m.level),0)*k);
 const numbers=(hp,shield,hurt=0)=>`<span class="hp" ${hurt?`data-hurt="${hurt>.55?'low':hurt>.25?'mid':'high'}" style="--p:${hullLeft({hurt})}%"`:''}>${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,id=0,hurt=0}={}){
   const c=cards[kind];
-  return `${vessel(kind,{side,family,light,id,big,level,hurt,cls:`k${c.rank??0}`})}${numbers(Math.round(hullOf(kind,level,mods,side?hull:hull*hullBy(g.doctrines,kind))*(1-hurt)),shieldOf(mods),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,id,big,level,hurt,cls:`k${c.rank??0}`})}${numbers(Math.round(hullOf(kind,level,mods,side?hull:hull*hullBy(g.doctrines,kind))*(1-hurt)),shieldOf(mods,side?1:shieldBy(g.doctrines)),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -230,7 +232,7 @@ function drawOwn(){
 const place=u=>(u.wing?'wings':u.row)+u.n;
 const nameOf=u=>cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
-const linkIcon={shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak',plating:'plating'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
+const linkIcon={shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak',plating:'plating',control:'control'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
 // Everything of one kind that a ship gets.
 const total=(u,kind)=>u.in.filter(l=>l.kind===kind).reduce((n,l)=>n+l.n,0);
@@ -307,6 +309,9 @@ function sentence(list){
   if(kind==='cover')return of[0].to.weld?`Cover: the repair ship mends ${total(of[0].to,'cover')}% more`:`Cover: +${total(of[0].to,'cover')}% damage for the ship behind`;
   if(kind==='medic')return of.length>1?`Repair ship: mends the worst hurt of ${of.length}`:'The repair ship looks after it';
   const to=new Set(of.map(l=>l.to)),from=new Set(of.map(l=>l.from)),one=[...to][0],sum=of.filter(l=>l.to===one).reduce((n,l)=>n+l.n,0);
+  // Pathfinders do it for the bombers only, and what a hangar gives comes on top.
+  const paths=kind==='hangar'?of.find(l=>l.from.wing)?.to:null;
+  if(paths)return `${of.some(l=>l.to===paths&&!l.from.wing)?'Hangar and Pathfinders':'Pathfinders'}: +${of.reduce((n,l)=>n+(l.to===paths?l.n:0),0)}% damage for your bombers`;
   if(kind==='hangar')return `Hangar: +${sum}% damage for your wings`;
   const unit=kind==='shield'?'shield':'hull/s';
   if(to.size===1)return from.size>1?`+${sum} ${unit} from ${from.size} neighbours`:`+${sum} ${unit} for the ship next to it`;
@@ -331,7 +336,7 @@ function aim(kind){
   if(!kind)return;
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
-    const good=kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'||kind==='carrier'?u.wing&&'shoots it':
+    const good=kind==='longshot'?u.rank>=3&&'target':kind==='stasis'?u.shield&&'×4 shield':kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'||kind==='carrier'?u.wing&&'shoots it':
       kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&(u.dodge?`${Math.round(u.dodge*100)}% less`:'target'):kind==='engines'?u.arms.some(w=>w.kind==='gravity')&&'black hole':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
@@ -507,9 +512,11 @@ function openPack(y=0,from=$('#pack')){
   cover(from);pages.scrollTop=y;
 }
 // Every synergy and what it takes, and the doctrines that hold.
+// Opens the page of the synergies again, where it was opened from.
+let regroup=null;
 function openCombos(from,back){
   const el=$('#sheet');closeSheet();unpick();if(chosen){chosen=null;change();}
-  el.className='pack combos';el.innerHTML=builds.sheet(g);
+  el.className='pack combos';el.innerHTML=builds.sheet(g);regroup=()=>openCombos(from,back);
   el.querySelector('.x').onclick=()=>{if(!back)return uncover(from?.isConnected?from:$('#build .builds')??$('#menu'));closeSheet();back();};
   cover(from);
 }
@@ -604,7 +611,7 @@ function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,len
   return `${cardPicture(kind,level,id,hurt)}${plate({hurt})}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
-    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*gunsBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
+    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*ownBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'With':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
 const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
@@ -1620,6 +1627,7 @@ function crown(kind,level,label,pay,reference){
     ${reference?`<button class="x back" aria-label="Back to Codex">${icon('back')}Codex</button>`:`<button class="x round" aria-label="Close">${icon('close')}</button>`}</div>`;
 }
 function details(at,u,html,units=unitsOf(at.side),reference,back){
+  reopen=null;
   const leads=back,el=$('#sheet'),e=R.enemy(g),before=el.querySelector('.about')?.scrollTop,looks=[at.side,at.row,at.i,u.kind,refit(u.level??1),Math.round(100*(u.hurt??0)),g.battle].join();
   el.className=reference?'full reference':leads?'full leads':'full';el.style.setProperty('--light',at.side?e.light:R.me.light);
   el.innerHTML=`<div class="view ${docked?.looks===looks&&$('#space').classList.contains('ready')?'old':''}">${vessel(u.kind,{side:at.side,id:u.spec.id,level:u.level,hurt:u.hurt,...(at.side?{family:e.family,light:e.light}:{})})}</div>
@@ -1665,17 +1673,19 @@ function alone(id){
 function openShip(row,i,back){
   const edit=page()===0&&R.open(g);
   const card=row==='hand'||row==='deck',seat=card?R.seatFor(g,i):seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind],own=c??g.flag,hurt=own.hurt??0,fix=edit?R.repairPrice(g,own):0;
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),team=def.type==='wing'&&!card?builds.lift(g):0,hull=(row==='flag'?R.grown(g).hull:1)*hullBy(g.doctrines,kind)*(1+team),lit=!card&&kind==='destroyer'?builds.rush(g):0;
-  s.dps=Math.round((def.every?s.dmg/def.every:0)*gunsBy(g.doctrines,kind)*(1+team)*(1+lit)*(row==='back'&&R.holds(g,'ranks')?.8:1)*weak(hurt));if(s.mend)s.mend=Math.round(s.mend*weak(hurt));
-  if(next){next.dps=Math.round((def.every?next.dmg/def.every:0)*gunsBy(g.doctrines,kind)*weak(hurt));if(next.mend)next.mend=Math.round(next.mend*weak(hurt));}
-  const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),team=def.type==='wing'&&!card?builds.lift(g):0,hull=(row==='flag'?R.grown(g).hull:1)*hullBy(g.doctrines,kind)*(1+team);
+  const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),gun=u.arms.find(w=>w.kind==='gun'||w.wing),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
+  // What its own guns do in this battle, or alone when it is only a card, and what
+  // one level more makes of that. The battle counts with the same (muster).
+  const share=next&&s.dmg?next.dmg/s.dmg:1;s.dps=gun?Math.round(gun.dmg/gun.every*u.quick):0;if(next)next.dps=gun?Math.round(gun.dmg/gun.every*u.quick*share):0;
+  if(s.mend){s.mend=Math.round(s.mend*weak(hurt));if(next)next.mend=Math.round(next.mend*weak(hurt));}
   const move=row==='hand'?'<button class="move">Place</button>':card||row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`;
   details({side:0,row,i},u,`<p>${fill(def.text,u.kind,u.level??1)}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hurt?`${Math.round((card?hullOf(kind,level,mods,hull):u.max)*(1-hurt))}<small> of ${card?hullOf(kind,level,mods,hull):u.max}</small>`:card?hullOf(kind,level,mods,hull):u.max}</b>${next?`<i>→ ${Math.round(hullOf(kind,level+1,mods,hull)*(1-hurt))}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
     ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` It breaks up more often. ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
     ${edit||move?`<div class="acts">${edit?upButton(kind,level):''}${move}</div>`:''}
     ${edit&&cards[kind].type==='ship'&&refits.some(l=>l>level&&l<=level+3)?`<p class="soon">${icon('up')}New plating and lights at level ${refits.find(l=>l>level)}</p>`:''}
-    ${!card&&(u.wing||!u.side)?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units,undefined,back);drawEnd();
+    ${!card&&(u.wing||!u.side)?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units,undefined,back);reopen=()=>openShip(row,i,back);drawEnd();
   if(row==='hand')opener=root.querySelector(`#hand [data-id="${i}"]`);
   {const b=el.querySelector('.fix');if(b)b.onclick=e=>{if(tooSoon(e))return;if(!R.repair(g,own)){pop(purse());return refuse(b,`You need ${fix-g.scrap} more scrap. Every battle pays some.`);}wary();if(e.detail)once(e,650,true);stale=true;sound('power');save();here();};}
   const list=el.querySelector('.fitted-list');
@@ -1707,7 +1717,9 @@ function openShip(row,i,back){
 // ---- looking at a module --------------------------------------------------
 // Held still, a module opens a card that says what it does and shows it doing
 // it. back is where it was opened from.
+let reopen=null;
 function openModule(card,{foe=false,back,reference=false,deck=false}={}){
+  reopen=()=>openModule(card,{foe,back,reference,deck});
   const {kind,level=1}=card,mine=!foe&&page()===0&&R.open(g)&&card.id&&g.cards.includes(card),idle=mine&&R.loose(g).includes(card);
   const c=cards[kind],el=$('#sheet'),say=text=>foe?text.replace('the enemy flagship','your flagship').replace(/\bYour\b/,'Their'):text;
   // What is saved is a plain number, and only what a player can reach has steps:
@@ -1834,7 +1846,7 @@ $('#sheet').addEventListener('click',e=>{
   if(e.detail&&e.target.matches('#sheet.swap'))once(e,650,true);
   // Two crosses after one another are meant, when they are not a double tap.
   if(e.detail&&e.target.closest('.x'))once(e,350,true);
-  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.menu .helm,.menu .again,.menu .daily,.menu .own,.codex .top button,.records .top button,.crown .back')))once(e,650,true);
+  else if(e.detail&&(outside||e.target.closest('.keep,.cancel,.menu .chart,.menu .guide,.menu .log,.menu .helm,.menu .again,.menu .daily,.menu .own,.menu .grow,.codex .top button,.records .top button,.crown .back,.techtree .back')))once(e,650,true);
   if(outside)e.target.querySelector('.x,button.stay').click();
 },true);
 function openCodex(){
@@ -1893,6 +1905,7 @@ function openMenu(){
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>${foundOf(campaign.records).join(' of ')} found</em></button>
     <button class="line combine">${icon('link')}<span><b>Synergies</b></span><em>${g.doctrines.length?`${g.doctrines.length} doctrine${g.doctrines.length>1?'s':''}`:'What goes together'}</em></button>
+    <button class="line grow">${icon('branch')}<span><b>Tech tree</b></span><em>${T.affords(campaign.records)?`<i class="able">${tree.core}${T.cores(campaign.records)}</i>`:`${T.taken(campaign.records)} of ${T.whole}`}</em></button>
     <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${g.daily?'What is different':helm.levelName(dangerOf(g))}</em></button>
     ${helm.dailyLine(diary)}
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
@@ -1900,6 +1913,7 @@ function openMenu(){
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     ${g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
+    ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to nothing found and no cores</small></span></button>`:''}
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
@@ -1911,13 +1925,47 @@ function openMenu(){
   if(installer)el.querySelector('.get').onclick=install;
   const again=el.querySelector('.again');if(again)again.onclick=()=>askAgain(from());else el.querySelector('.own').onclick=()=>switchTo(campaign);
   el.querySelector('.daily').onclick=()=>openDaily(from());
+  el.querySelector('.grow').onclick=()=>openTree(from(),{back:openMenu});
+  // Gone for good, so it asks once. What the deck has stays in it.
+  const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
+    if(tooSoon(e))return;
+    if(!wipe.classList.contains('sure')){wary();wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} steps and ${T.cores(g.records)} cores are gone for good`;return;}
+    if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;save();sound('power');openMenu();toast('The tech tree is empty again.');};
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
+// The tech tree, or the page of one way to play in it. back is what was open before.
+function openTree(from,{style,back}={}){
+  // The tree is the player's own, also when a daily run is what is played now.
+  const el=$('#sheet'),{records:rec}=campaign,keep=()=>{if(g.daily)saveOwn();save();for(const b of root.querySelectorAll('.harvest'))b.replaceWith(make(tree.harvest(g)));};closeSheet();unpick();if(chosen){chosen=null;change();}
+  const away=()=>{if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  const show=(k,y=0)=>{
+    el.className='pack techtree'+(k?' style':'');el.innerHTML=k?tree.page(g,rec,k):tree.overview(g,rec);const pages=el.querySelector('.pages');pages.scrollTop=y;
+    el.querySelector('.x').onclick=()=>k&&!style?(show(null,down),el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
+    for(const b of el.querySelectorAll('.limb'))b.onclick=e=>{if(e.detail)once(e,450,true);down=pages.scrollTop;show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});};
+    const forge=el.querySelector('.forge');if(forge)forge.onclick=e=>{
+      if(tooSoon(e))return;const n=T.next(rec,k),short=n.price-T.cores(rec);
+      if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
+      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
+      const done=el.querySelectorAll('.path li')[n.step-1];done.classList.add('won');done.scrollIntoView({block:'nearest'});pop(el.querySelector('.cores'));(el.querySelector('.forge')??el.querySelector('.x')).focus({preventScroll:true});
+      toast(`${T.nameAt(k,n.step)}: yours from now on.`);};
+  };
+  let down=0;show(style);cover(from);
+}
+// From any text about a way to play to its page, and back to the text again.
+root.addEventListener('click',e=>{
+  const b=e.target.closest('.to-style,.harvest,.boost[data-style]');if(!b||tooSoon(e))return;
+  if(e.detail)once(e,650,true);const el=$('#sheet'),{style}=b.dataset;
+  if(!b.closest('#sheet'))return openTree(b,{style});
+  // What lay there is put back as it was, with all its buttons.
+  const cls=el.className,was=[...el.childNodes],y=el.querySelector('.pages,.about')?.scrollTop,from=opener,again=el.matches('.combos')&&regroup;
+  const open=docked?reopen:again,shut=open&&(()=>{open();const p=el.querySelector('.pages,.about');if(p)p.scrollTop=y;el.querySelector(`[data-style="${style}"]`)?.focus({preventScroll:true});});
+  openTree(from,{style,back:shut||(()=>{el.className=cls;el.replaceChildren(...was);el.querySelector('.gone3d')?.classList.remove('gone3d');cover(from);opener=from;el.firstElementChild?.classList.add('stay');const p=el.querySelector('.pages');if(p)p.scrollTop=y;b.focus({preventScroll:true});})});
+});
 // Who leads the next fleet, and at which danger. A fleet that still flies is lost
 // with it, and that is said here.
-function askAgain(from){
+function askAgain(from,was){
   const since=performance.now();
-  const el=$('#sheet'),pick={admiral:admiralOf(g),danger:dangerOf(g)},losing=!g.over;
+  const el=$('#sheet'),pick=was??{admiral:admiralOf(g),danger:dangerOf(g),blueprint:T.blueprints(g.records).find(k=>k===g.blueprint)},losing=!g.over;
   closeSheet();el.className='pack setup';
   const draw=(focus,y=0)=>{
     el.innerHTML=helm.choose(g.records,pick,losing,diary);
@@ -1925,6 +1973,8 @@ function askAgain(from){
     el.querySelector('.pages').scrollTop=y;
     const set=(key,v)=>()=>{const at=el.querySelector('.pages').scrollTop;pick[key]=v;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-${key==='admiral'?'who':'level'}="${v}"]`:null,at);};
     for(const b of el.querySelectorAll('[data-who]'))b.onclick=set('admiral',b.dataset.who);
+    for(const b of el.querySelectorAll('[data-plan]'))b.onclick=()=>{const at=el.querySelector('.pages').scrollTop;pick.blueprint=b.dataset.plan||undefined;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-plan="${b.dataset.plan}"]`:null,at);};
+    el.querySelector('.to-tree').onclick=e=>{if(e.detail)once(e,650,true);const y=el.querySelector('.pages').scrollTop;openTree(from,{back(){askAgain(from,pick);el.querySelector('.pages').scrollTop=y;}});};
     for(const b of el.querySelectorAll('[data-level]'))b.onclick=set('danger',+b.dataset.level);
     const back=()=>{closeSheet();if(losing)coach();else $('#yard').inert=true;from?.isConnected&&from.focus({preventScroll:true});};
     el.querySelector('.x').onclick=el.querySelector('.keep').onclick=back;
@@ -2586,7 +2636,7 @@ function work(score){
 const report=(title,score)=>`<div class="work"><small>${title}</small><div>${work(score)}</div></div>`;
 // What the ships did for each other.
 function together(team){
-  const text={shield:'shared shield used',medic:'hull mended by the repair ship',repair:'hull mended',cover:'damage from cover',hangar:'damage from the hangar',plating:'damage stopped by plating'};
+  const text={shield:'shared shield used',medic:'hull mended by the repair ship',repair:'hull mended',cover:'damage from cover',hangar:'damage from hangars and pathfinders',plating:'damage stopped by plating',control:'hull brought back by the rescue crew'};
   const list=Object.entries(team).filter(x=>x[1]>=1);
   return list.length?`<div class="work team"><small>Your synergies added</small><div>${list.map(([k,n])=>`<span class="${k}">${icon(linkIcon[k])}<b>${Math.round(n)}</b>${text[k]}</span>`).join('')}</div></div>`:'';
 }
@@ -2600,14 +2650,14 @@ function shipReport(record){
   el.innerHTML=`<h3>Your fleet${live?'<span>Follow in replay</span>':''}</h3>`;
   for(const u of [...record.sides[0]].sort((a,b)=>value(b)-value(a))){
     const film=!!live&&!!seenOf(u),tag=film?'button':'div',row={front:'Front',back:'Back',wing:'Wing'}[u.row],seat=row?` · ${row} ${u.n+1}`:'';
-    const damage=u.arms.length?`<span><b>${Math.round(u.dealt)}</b> damage</span>`:'';
+    const damage=u.arms.length||u.dealt>=1?`<span><b>${Math.round(u.dealt)}</b> damage</span>`:'';
     const repairs=u.weld||u.mend?`<span class="mended"><b>${Math.round(u.mended)}</b> mended</span>`:'';
     // The replay clock includes the approach. Show the second on that clock.
     const lost=Number.isFinite(u.die),at=Math.floor((record.from??0)+u.die);
     const item=make(`<${tag} class="shipline">
       <span class="identity"><b>${nameOf(u)}</b>Level ${u.level}${seat}</span>
       <span class="contribution">${damage}${repairs}</span>
-      <span class="${lost?'fell':'survived'}">${lost?`${u.broke==='breaks'?'Broke up':u.broke==='rallies'?'Rallied, fell':'Fell'} at ${at} s`:u.broke==='rallies'?'Rallied':'Survived'}</span>
+      <span class="${lost?'fell':'survived'}">${lost?`${u.broke==='breaks'?'Broke up':u.broke==='rallies'||u.broke==='saved'?'Rallied, fell':'Fell'} at ${at} s`:u.broke==='rallies'||u.broke==='saved'?'Rallied':'Survived'}</span>
       ${film?icon('play'):''}</${tag}>`);
     if(film){
       item.setAttribute('aria-description','Follow in replay');
@@ -2625,17 +2675,24 @@ function homecoming({gone,saved,all=[],hurt=0,flag=0,cover}){
     (hurt?`<p class="eased hull">${icon('heart')}${hurt===1?flag?'':'One ship is damaged.':`${hurt} ships are damaged.`}${flag?` Your flagship has ${hullLeft({hurt:flag})}% hull left.`:''}</p>`:'');
 }
 function scored(){if(!g.daily)return;const s=D.score(diary,g,cards);g.over.record=!!s.was&&s.best;}
+// What a battle that was won does for the tech tree. The board is still as it was fought.
+function study(kind){
+  const cores=T.earn(g.records,kind,dangerOf(g)),styles=T.discover(g.records,R.fielded(g)),had=g.run.found??=[],given=styles.filter(k=>!had.includes(k));
+  // Each of them once in a war, also when the tree is reset in the middle of it.
+  g.run.cores=(g.run.cores??0)+cores;had.push(...given);for(const k of given)R.give(g,T.branches[k].module,R.cardLevel(g.best));
+  return {cores,styles,given};
+}
 // The outcome counts from the moment it shows, also if the page is closed while
 // the flagship is still coming apart.
 function book(record){
   if(record.booked)return record.booked;
   delete g.fight;
   const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.earns(g,n,won,kind),paid=g.battle&&!fled?M.income(g):0,had=R.command(g),was=g.xp,foe=record.sides[1][0];
-  const {beaten,whole}=log(g,n,record);
+  const {beaten,whole}=log(g,n,record),learnt=won&&!g.daily?study(kind):null;
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
     R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(kind==='boss'){wayThere(g.map);ready(()=>{});}
-    g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k).length));if(record.brittle){if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;}lookBack(record);
+    g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k||k==='rallies'&&u.broke==='saved').length));if(record.brittle){if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;}lookBack(record);
     R.settled(g);marks=null;scored();save();
     return record.booked={over:true,won,n,was,xp:was};
   }
@@ -2651,10 +2708,10 @@ function book(record){
   // The last boss has fallen. The war is won, and with it the game.
   if(g.won){
     R.end(g,n,record.fleets[1].name,0,true);Object.assign(g.over,{opened,gain:g.xp-was});delete g.gifts;scored();save();
-    return record.booked={over:true,won,n,was,xp:g.xp};
+    return record.booked={over:true,won,n,was,xp:g.xp,learnt};
   }
   save();
-  return record.booked={opened,lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
+  return record.booked={learnt,opened,lines,paid,boss:boss&&won,won,gain,worn,n,was,xp:g.xp,beaten,whole,tour:g.tour,promoted:R.command(g)>had};
 }
 // The battle's own end, once: a few bars for how it went, and then the calm.
 function ending(record,wait=0){
@@ -2669,14 +2726,14 @@ function settle(record,e){
     finish();
   }
   stage3d?.pilot.clear();
-  const {over,opened,lines,paid,boss:all,won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
+  const {over,learnt,opened,lines,paid,boss:all,won,gain,worn,promoted,n,was,xp,beaten,whole,tour:trip}=book(record),risen=rankOf(xp)>rankOf(was);
   if(over)return gameOver(record,e);
   const el=$('#result');$('#hud').classList.add('over');$('#hud').inert=true;
   const after=lines.length&&n?`<div class="after">${atlas.told(lines)}</div>`:'',share=paid?` <span>+${paid} from your systems</span>`:'';
   if(won){
     const at=sectorIn(g,n);
     el.className=all?'won cleared':'won';el.style.setProperty('--hue',at.hue);
-    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.act.replace(/ of.*/,'')} won</h1>${chief.war(g,actOf(n)+1)}`:'<h1>Victory</h1>'}${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share} ${promoted?`<span>${star}+1 command</span>`:''}</p>${helm.opened(opened)}${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Continue')}</div>`;
+    el.innerHTML=`<div class="panel">${all?`<small>${at.boss} is destroyed</small><h1>${at.act.replace(/ of.*/,'')} won</h1>${chief.war(g,actOf(n)+1)}`:'<h1>Victory</h1>'}${after}<p class="gain">${scrap}<b>+${gain}</b> scrap${share} ${promoted?`<span>${star}+1 command</span>`:''}${tree.paid(learnt,all)}</p>${helm.opened(opened)}${tree.learnt(learnt)}${all?tour(trip,cards):''}${rankLine(xp,was)}${records(beaten,whole&&n>0)}${homecoming(worn)}${more(report('Your damage',record.score[0])+together(record.team[0]))}${acts('Continue')}</div>`;
     const then=onto;
     el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),then):then();
   }else{
@@ -2707,7 +2764,7 @@ function gameOver(record,e){
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
-  el.innerHTML=`<div class="panel"><small>${g.daily?`${at.act}, `:''}${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p>${dayEnd()}<p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${reached(o,!!g.daily)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts(g.daily?'Continue':'New game')}</div>`;
+  el.innerHTML=`<div class="panel"><small>${g.daily?`${at.act}, `:''}${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p>${dayEnd()}<p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${tree.harvest(g)}${reached(o,!!g.daily)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts(g.daily?'Continue':'New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);g.daily?openDaily(next):askAgain(next);};dailyEnd(el);
   if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>live?replay():screen(record);
@@ -2720,7 +2777,7 @@ function triumph(record){
   $('#hud').classList.add('over');$('#hud').inert=true;$('#coach').hidden=true;
   el.className='won cleared over triumph';el.style.setProperty('--hue',at.hue);
   const xp=o.xp,was=xp-(o.gain??0);
-  el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${dayEnd()}${reached(o,!!g.daily)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts(g.daily?'Continue':'New game')}</div>`;
+  el.innerHTML=`<div class="panel"><small>${o.by} is destroyed${dangerOf(g)?` on ${helm.levelName(dangerOf(g))}`:''}</small><h1>The war is won</h1>${chief.war(g,lastAct,true)}${dayEnd()}${tree.harvest(g)}${reached(o,!!g.daily)}${helm.opened(o.opened)}${rankLine(xp,was)}${record?more(report('Your damage',record.score[0])+together(record.team[0])):''}${acts(g.daily?'Continue':'New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);g.daily?openDaily(next):askAgain(next);};dailyEnd(el);
   if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>replay();
@@ -2828,7 +2885,7 @@ function visit(){
         for(const b of el.querySelectorAll('.shelf .card'))b.onclick=()=>{const c=ships[+b.dataset.i];R.retire(g,c,true);sound('power');toast(`${cards[c.kind].name} retired. ${R.deck(g).length} ships in your deck.`);leave();};});
     },
     trade(){
-      const spare=R.loose(g),read=c=>()=>toast(`${cards[c.kind].name}: ${fill(cards[c.kind].text,c.kind,c.level)}`),y=el.querySelector('.panel')?.scrollTop??0;
+      const spare=W.wanted(g),read=c=>()=>toast(`${cards[c.kind].name}: ${fill(cards[c.kind].text,c.kind,c.level)}`),y=el.querySelector('.panel')?.scrollTop??0;
       put(stops.trader(s.stock,spare,g.scrap,cardFace),'trade');el.querySelector('.panel').scrollTop=y;
       for(const b of el.querySelectorAll('.buy')){const x=s.stock[+b.dataset.i];press(b,read(x));b.onclick=()=>{
         const c=W.buy(g,+b.dataset.i);if(!c){toast(`You need ${W.priced(x)-g.scrap} more scrap.`);return;}

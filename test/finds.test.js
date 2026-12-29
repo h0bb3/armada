@@ -8,6 +8,7 @@ import {bossFell,levels} from '../src/fleet/admirals.js';
 import {bosses} from '../src/fleet/bosses.js';
 import {cards,enemyFleet} from '../src/fleet/cards.js';
 import {doctrines} from '../src/fleet/combos.js';
+import {nodeOf} from '../src/fleet/tree.js';
 import {fight,muster,dice} from '../src/fleet/combat.js';
 
 const ship=(kind,modules=[],level=3)=>({kind,level,modules:modules.map(kind=>({kind,level}))});
@@ -18,7 +19,7 @@ test('every boss and every danger opens one thing, once, and nothing else is loc
   assert.deepEqual(finds.filter(f=>f.boss).map(f=>f.boss).sort(),bosses.map(b=>b.key).sort());
   assert.deepEqual(finds.filter(f=>f.danger).map(f=>f.danger),Array.from({length:levels},(_,i)=>i+1));
   for(const f of finds){assert.ok(nameOf(f)&&needs(f)&&!found({},f.key)&&found(all(),f.key),f.key);}
-  for(const k of [...Object.keys(cards),...Object.keys(doctrines)])assert.equal(found({},k),!finds.some(f=>f.key===k),k);
+  for(const k of [...Object.keys(cards),...Object.keys(doctrines)])assert.equal(found({},k),!nodeOf(k)&&!finds.some(f=>f.key===k),k);
   const g=R.fresh();for(const b of bosses){assert.deepEqual(bossFell(g,false,b.key).finds,[givenBy(b.key).key]);assert.deepEqual(bossFell(g,false,b.key).finds,[]);assert.equal(g.records.felled[b.key],2);}
   // Whoever wins higher up has what the levels below give as well.
   g.danger=3;assert.deepEqual(bossFell(g,true,'devourer').finds,[1,2,3].map(n=>givenAt(n).key));assert.deepEqual(tally(all()),[finds.length,finds.length]);

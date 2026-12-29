@@ -178,6 +178,47 @@ const scenes={
     every(2.4,1.7,8,t=>{const dmg=28+(hp-28)*n/100;hp-=dmg;shot(wing,b,'missile',t,dmg,{flight:1.8});});
     return {from:-1.6,length:12};
   },
+  // The more of them there are, the harder the one with the link hits.
+  packlink({n,mod,side,shot,labels}){
+    const [a,b,c]=side(0,[['destroyer',mod('packlink'),-55,0],['destroyer',[],-75,-46],['destroyer',[],-75,46]]),[d]=side(1,[['cruiser',[],70]]);
+    labels.push([a,'Target link','with']);
+    every(.6,1.45,8.6,t=>shot(a,d,'cannon',t,9*(1+3*n/100)));
+    every(1.1,1.45,8.6,t=>{shot(b,d,'cannon',t,9);shot(c,d,'cannon',t+.3,9);});
+    return {length:10,on:[a,b,c,d]};
+  },
+  pathfinder({n,mod,side,shot,labels}){
+    const list=side(0,[['cruiser',[],-85,24]],[['fighters',mod('pathfinder')],['bombers']]),[f,b]=list.filter(u=>u.wing),[d]=side(1,[['battleship',[],85]]);
+    labels.push([f,'Pathfinders','with'],[b,'Bombers','me']);
+    every(2.6,.5,9,t=>shot(f,d,'bolt',t,5));
+    every(2.6,1.7,8,t=>shot(b,d,'missile',t,28*(1+n/100),{flight:1.8}));
+    return {from:-1.6,length:12};
+  },
+  // The target fires until the beam comes, and then it is quiet for a while.
+  stasis({n,mod,side,shot}){
+    const [a]=side(0,[['cruiser',mod('stasis'),-80]]),[b]=side(1,[['battleship',[],80]]);
+    for(const t of [2,7])shot(a,b,'ion',t,n);
+    for(const t of [.4,1.2,2,4.9,5.7,6.5,7.1,9.8])shot(b,a,'plasma',t,16);
+    return {length:11.4};
+  },
+  reflector({mod,side,shot,labels}){
+    const [a]=side(0,[['cruiser',mod('reflector'),-75]]),[b]=side(1,[['battleship',[],85]]);
+    labels.push([a,'Mirror shield','with']);
+    for(const t of [.8,3.4,6]){const e=shot(b,a,'plasma',t,40);shot(a,b,'lance',e.end+.05,40);}
+    return {length:9};
+  },
+  // Past the shields and past the front, at the big one behind it.
+  longshot({n,mod,side,shot}){
+    const [a]=side(0,[['cruiser',mod('longshot'),-95]]),list=side(1,[['cruiser',mod('shield'),35,-34],['cruiser',mod('shield'),35,38],['battleship',[],125]]);
+    shot(a,list[2],'missile',.6,n);
+    return {length:cards.longshot.every,far:1.05};
+  },
+  // It falls below half, and the crew brings a part of it back.
+  control({n,mod,side,shot,labels}){
+    const [a]=side(0,[['cruiser',mod('control'),-70,0,.8]]),[b]=side(1,[['battleship',[],85]]);
+    labels.push([a,'Rescue crew','with']);let last;
+    for(const t of [.8,2.4,4])last=shot(b,a,'plasma',t,a.max*.14);
+    return {length:9,mends:[{t:last.end+.5,u:a,n:a.max*n/100}]};
+  },
   brain({mod,side}){
     side(0,[['battleship',mod('brain'),0]]);
     return {length:14,turn:true,net:true,yaw:-.7};

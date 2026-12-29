@@ -17,7 +17,7 @@ const rand=(g,l)=>l[Math.floor(lot(g,'which')()*l.length)];
 // What a new card costs, and what one brings here. The shipbreaker pays less.
 const levelAt=n=>R.cardLevel(n);
 export const cost=(kind,level)=>Math.round(dearer([0,18,28,40][cards[kind].rarity],1.45,level));
-// He takes loose modules. Nobody buys a ship: whoever wants one gone pays for it.
+// He takes loose modules, but not the one a blueprint began with (rules.js). Nobody buys a ship: whoever wants one gone pays for it.
 export const offer=c=>Math.round(cost(c.kind,c.level)*.5);
 // What a ship costs with what is on board.
 export const priced=x=>cost(x.kind,x.level)+(x.mods??[]).reduce((n,k)=>n+Math.round(cost(k,x.level)*.6),0);
@@ -47,7 +47,8 @@ export function buy(g,i){
   if(!p||g.scrap<p)return null;
   g.scrap-=p;x.sold=true;return R.give(g,x.kind,x.level,x.mods);
 }
-export function sell(g,c){g.scrap+=offer(c);g.cards.splice(g.cards.indexOf(c),1);R.settled(g);}
+export const wanted=g=>R.loose(g).filter(c=>!c.made);
+export function sell(g,c){if(c.made)return;g.scrap+=offer(c);g.cards.splice(g.cards.indexOf(c),1);R.settled(g);}
 // A ship that is lost out there leaves its modules, as in a battle. It is never
 // the best one, and never so many that a hand could not be filled.
 const lose=g=>{

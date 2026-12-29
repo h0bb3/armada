@@ -8,6 +8,8 @@
 // at the same time. PREFER=ion takes what belongs to that synergy (combos.js)
 // when it can, DOCTRINE=wings begins with that doctrine and takes no other
 // (none: never one). AWAY=.4 is the chance below which the boss that came is fled from. ADMIRAL=iron and DANGER=3 are chosen as when a game begins (admirals.js). RULES='{"rebuild":false}' plays without rebuilding.
+// TREE=full plays with everything in the tech tree (tree.js), and BLUEPRINT=pack
+// begins with that blueprint.
 // DUMP=file keeps the games as they were before each battle, for tools/spread.mjs.
 import {writeFileSync} from 'node:fs';
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
@@ -19,6 +21,7 @@ import * as W from '../src/fleet/way.js';
 import {charge,deserted,leaveAt} from '../src/fleet/hindsight.js';
 import {readiness,scale} from '../src/fleet/ready.js';
 import {combosOf} from '../src/fleet/combos.js';
+import {worth as coresFor,branches} from '../src/fleet/tree.js';
 import {bosses} from '../src/fleet/bosses.js';
 import {fame,legs,actOf} from '../src/fleet/career.js';
 // REST=3,3,3,1 and BACK=3,3,3,1: how long each boss gathers its fleet and takes
@@ -33,7 +36,7 @@ if(isMainThread){
   if(process.env.DUMP){writeFileSync(process.env.DUMP,JSON.stringify(got.flat().flatMap(x=>x.states??[])));for(const x of got.flat())delete x.states;}
   const all=got.flat(),pc=l=>`${(100*mean(l)).toFixed(0).padStart(3)}%`;
   // Every battle that was won, of all the games. It tells two ways to play apart sooner than how many cleared a sector.
-  {const w=[];for(const x of all){if(!x.i)w.push(0);w[w.length-1]+=x.fights-x.lost;}const m=mean(w),d=Math.sqrt(mean(w.map(x=>(x-m)**2))/w.length);console.log(`wins a game ${m.toFixed(2)} ±${d.toFixed(2)}`);}
+  {const w=[];for(const x of all){if(!x.i)w.push(0);w[w.length-1]+=x.fights-x.lost;}const m=mean(w),d=Math.sqrt(mean(w.map(x=>(x-m)**2))/w.length);const c=[];for(const x of all){if(!x.i)c.push(0);c[c.length-1]+=x.cores??0;}c.sort((a,b)=>a-b);console.log(`wins a game ${m.toFixed(2)} ±${d.toFixed(2)}  cores a game ${mean(c).toFixed(0)}, half of them under ${c[c.length>>1]}`);}
   {const n=all.filter(x=>!x.i).length,won=all.filter(x=>x.i===3&&x.done),runs=[];for(const x of all){if(!x.i)runs.push([]);runs.at(-1).push(x);}
     const full=runs.filter(r=>r.at(-1).i===3&&r.at(-1).done).map(r=>r.reduce((k,x)=>k+x.fights,0));
     console.log(`WAR won ${(100*won.length/n).toFixed(0)}%  got through act ${[0,1,2,3].map(i=>(100*all.filter(x=>x.i===i&&x.done).length/Math.max(1,all.filter(x=>x.i===i).length)).toFixed(0)).join(' ')}  battles in a won war ${mean(full).toFixed(1)}, an act ${[0,1,2,3].map(i=>mean(all.filter(x=>x.i===i&&x.done).map(x=>x.fights)).toFixed(1)).join(' ')}  lost to ${Object.entries(all.reduce((o,x)=>{if(x.over)o[x.i+1+(x.at??'')]=(o[x.i+1+(x.at??'')]??0)+1;return o;},{})).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+':'+v).join(' ')}`);}
@@ -136,6 +139,7 @@ if(isMainThread){
     // Rebuild what is worth it, the best first.
     if(rules.rebuild!==false)for(const c of [...gone].sort((a,b)=>worthOf(g,b)-worthOf(g,a))){const thin=worthOf(g,c)<mean(R.deck(g).map(c=>worthOf(g,c)))*(style==='thin'?1:.75)&&R.deck(g).length>R.handSize(g);if((!smart||!thin)&&R.rebuildPrice(g,c)<=g.scrap*(smart?.8:1)&&R.rebuild(g,c))log.rebuilt++;}
     R.salvaged(g);
+    if(won)log.cores=(log.cores??0)+coresFor(f.plain?'fight':f.kind,g.danger);
     if(won&&!f.plain){
       g.wins=(g.wins??-1)+1;const w=g.gifts=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of R.firsts)if(w.picks.at(-1)?.includes(k))g.seen[k]=true;
       if(w.doctrines&&!doctrine){R.adopt(g,pick(w.doctrines));if(w.kind==='elite')g.taught=true;}
@@ -199,7 +203,7 @@ if(isMainThread){
     out.push(log);return log.done;
   }
   {
-    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0)});if(process.env.FOUND!=='none'){g.records.felled=Object.fromEntries(bosses.map(b=>[b.key,1]));g.records.won={home:+(process.env.DANGER??0)-1};}g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
+    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0),blueprint:process.env.BLUEPRINT});if(process.env.TREE==='full')g.records.tree={cores:0,at:Object.fromEntries(Object.keys(branches).map(k=>[k,3]))};if(process.env.FOUND!=='none'){g.records.felled=Object.fromEntries(bosses.map(b=>[b.key,1]));g.records.won={home:+(process.env.DANGER??0)-1};}g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

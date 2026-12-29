@@ -7,6 +7,7 @@ import {slow} from './combat.js';
 const words={rail:['Charging rail gun','Firing rail gun'],ion:['','Firing ion cannon'],torpedo:['Loading torpedoes','Torpedoes away'],flak:['','Firing flak'],
   lance:['Charging lance','Firing lance'],driver:['Charging mass driver','Firing mass driver'],arc:['Charging arc','Firing arc'],swarm:['Preparing drones','Drones away'],
   vortex:['Charging plasma ring','Plasma ring away'],shard:['Loading needles','Needles away'],
+  stasis:['Charging stasis beam','Firing stasis beam'],longshot:['Loading long torpedo','Long torpedo away'],
   prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away'],seekers:['Loading missiles','Missiles away']};
 const kinds=['shield','medic','repair','cover','hangar'];
 const giver=(l,t)=>l.from.die>t?l.from:undefined;

@@ -2,6 +2,7 @@ import {cards} from './cards.js';
 import {doctrines} from './combos.js';
 import {bosses} from './bosses.js';
 import {sectors} from './career.js';
+import * as tree from './tree.js';
 
 // What the wars open. Every boss gives something the first time it falls, on any
 // danger, and every danger the first time the war is won there. Nothing that was
@@ -20,13 +21,14 @@ export const finds=[
 const by=new Map(finds.map(f=>[f.key,f]));
 const topWon=rec=>Math.max(-1,...Object.values(rec?.won??{}));
 const has=(rec,f)=>f.boss?rec?.felled?.[f.boss]>0:topWon(rec)>=f.danger;
-// True for everything that is not on the list.
-// rec.all: in a daily run everything is there, for everybody the same (daily.js).
-export const found=(rec,key)=>{const f=by.get(key);return !f||rec?.all===true||has(rec,f);};
+// True for everything that is neither on the list nor in the tech tree.
+// rec.all: in a daily run everything on the list is there, for everybody the same
+// (daily.js), and nothing of the tree.
+export const found=(rec,key)=>{if(tree.nodeOf(key))return tree.opened(rec,key);const f=by.get(key);return !f||rec?.all===true||has(rec,f);};
 export const nameOf=f=>f.type==='card'?cards[f.key].name:f.type==='doctrine'?doctrines[f.key].name:hues.find(h=>h.key===f.key).name;
 export const bossName=key=>sectors[bosses.findIndex(b=>b.key===key)].boss;
 export const needs=f=>f.boss?`Beat ${bossName(f.boss)}`:`Win the war on Danger ${f.danger}`;
-export const needOf=key=>by.has(key)?needs(by.get(key)):'';
+export const needOf=key=>tree.nodeOf(key)?'Tech tree':by.has(key)?needs(by.get(key)):'';
 export const givenBy=boss=>finds.find(f=>f.boss===boss);
 export const givenAt=danger=>finds.find(f=>f.danger===danger);
 export const tally=rec=>[finds.filter(f=>has(rec,f)).length,finds.length];
@@ -43,5 +45,6 @@ export const lightOf=rec=>{const h=hues.find(h=>h.key===rec?.light);return h&&fo
 export function tidy(rec){
   if('felled' in rec&&(!rec.felled||typeof rec.felled!=='object'||Array.isArray(rec.felled)))delete rec.felled;
   if(rec.felled)rec.felled=Object.fromEntries(Object.entries(rec.felled).filter(([k,n])=>bosses.some(b=>b.key===k)&&Number.isInteger(n)&&n>0));
+  tree.tidy(rec);
   if('light' in rec&&lightOf(rec)===plainLight)delete rec.light;
 }
