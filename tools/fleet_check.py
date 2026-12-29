@@ -975,7 +975,7 @@ def hand(width, height, b, errors):
     if p.locator('#hand .held').count(): p.keyboard.press('Escape'); p.wait_for_timeout(100)
     assert p.locator('#hand .held').count() == 0
     # A ship that goes back to the hand leaves its module among the cards of this battle, and Undo puts both back.
-    loose = lambda: p.evaluate('fleetGame.R.kit(fleetGame.state).length'); assert loose() == 1; q = '.own [data-seat=front][data-i="1"]'; details(tap, q); p.wait_for_timeout(500); tap('#sheet .acts .off'); p.wait_for_timeout(300); assert loose() == 2 and p.locator('#kit .chip.on').count() == 0 and p.locator('#hand .aboard .empty').count(); p.wait_for_timeout(500); tap('#undo'); p.wait_for_timeout(300); assert loose() == 1 and p.locator('#kit .chip.on').count() == 1
+    loose = lambda: p.evaluate('fleetGame.R.kit(fleetGame.state).length'); assert loose() == 1; q = '.own [data-seat=front][data-i="1"]'; details(tap, q); p.wait_for_timeout(500); tap('#sheet .acts .off'); p.wait_for_timeout(300); assert loose() == 2 and p.locator('#kit .chip.on').count() == 0 and p.locator('#hand .aboard .empty').count(), (loose(), p.locator('#kit').inner_html(), p.locator('#hand').inner_html()[:1500]); p.wait_for_timeout(500); tap('#undo'); p.wait_for_timeout(300); assert loose() == 1 and p.locator('#kit .chip.on').count() == 1
     q = '.own [data-seat=front][data-i="1"]'; x, y = at(q); tx, ty = at('.own [data-seat=back][data-i="1"]')
     if small:
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
@@ -1035,7 +1035,7 @@ def swap(width, height, b, errors):
     # On a full ship it says Swap, and the last one makes room. That one is a card again, and Undo puts it back.
     n = used(); tap(rail); p.wait_for_timeout(200); assert 'Swap' in p.locator(ship+' .offer').text_content(); p.screenshot(path=f'review/fleet-swap-{width}-held.png'); tap(ship); p.wait_for_timeout(300)
     assert mods() == ['brain', 'armour', 'rail'] and used() == n and 'for repair crew' in p.locator('#title').text_content() and p.locator('#sheet').is_hidden() and p.locator('#kit .chip:not(.on)').count() == 1, (mods(), used(), n, p.locator('#title').text_content()); p.screenshot(path=f'review/fleet-swap-{width}-done.png')
-    p.wait_for_timeout(400); tap('#undo'); assert mods() == ['brain', 'armour', 'repair'] and fleet().split(',"was"')[0][:200] == had.split(',"was"')[0][:200]
+    p.wait_for_timeout(400); tap('#undo'); assert mods() == ['brain', 'armour', 'repair'] and json.loads(fleet())[:4] == json.loads(had)[:4], (mods(), had, fleet())
     # By hand it is the same, from the row and from ship to ship. The page of the ship takes one off.
     p.wait_for_timeout(300); drag(rail, ship); p.wait_for_timeout(300); assert mods() == ['brain', 'armour', 'rail']; drag(rail, '.own [data-seat=front][data-i="0"]'); p.wait_for_timeout(300); assert mods() == ['brain', 'armour'] and mods('front', 0) == ['rail'], (mods(), mods('front', 0))
     details(tap, ship); p.wait_for_timeout(700); p.locator('#sheet .unfit').last.scroll_into_view_if_needed(); p.wait_for_timeout(200); r = p.locator('#sheet .unfit').last.bounding_box(); (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); p.wait_for_timeout(400); assert mods() == ['brain'] and p.locator('#sheet').is_hidden() and 'Armour is off' in p.locator('#title').text_content(), (mods(), p.locator('#title').text_content())
@@ -2125,7 +2125,47 @@ def grip(width, height, b, errors):
         tap('#redraw'); p.wait_for_timeout(900); was = game('g.hand.join()'); a, c = mid('#redraw'), mid('#hand .card:nth-of-type(2)'); t = hang(300); told('touchStart', a, t); told('touchEnd', a, t+.05); told('touchStart', c, t+.225); p.wait_for_timeout(335); told('touchEnd', c, now_()); heard()
         if game('g.hand.join()') != was: return 'a ship was swapped after Done'
         return p.locator('#redraw').get_attribute('aria-pressed') == 'true' and 'Done was not heard'
-    for f in (lower, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, edge, strip, close, trader, modified, drift, foe, again, unsteady, quick, aside, spoils, queued): check(f.__name__, f)
+    def doubled():
+        # Two quick taps on one spot of the hand, or on one price. A hold makes the second one longer than the first.
+        def two(at, gap, first=.03, second=.05, off=0):
+            t0 = t = now_(); stamped('down', *at, t); p.wait_for_timeout(max(0, (t+first-now_())*1000)); stamped('up', *at, max(now_(), t+first)); p.wait_for_timeout(max(0, (t0+gap-now_())*1000)); at = (at[0]+off, at[1]); t = max(now_(), t0+gap); stamped('down', *at, t); p.wait_for_timeout(second*1000); stamped('up', *at, max(now_(), t+second)); p.wait_for_timeout(500); return t-t0
+        sheds = lambda: p.keyboard.press('Escape')
+        # A ship is placed by them, and the wing that comes to lie there stays in the hand.
+        sheds(); game('(fleetGame.state=R.fresh(),fleetGame.sail(),1)'); p.wait_for_timeout(700); at = mid('#hand .card:nth-child(3)')
+        for _ in range(2): stamped('down', *at, now_()); stamped('up', *at, now_()+.03); p.wait_for_timeout(650)
+        if game('R.all(g).length') != 1: return 'the ship was not placed by two slow taps'
+        stamped('down', *at, now_()); stamped('up', *at, now_()+.03); p.wait_for_timeout(600)
+        took = two(at, .13)
+        if took < .3 and game('g.wings.some(Boolean)'): return 'a double tap on a ship sent a wing too'
+        # The last swap: what came for the ship stays in the hand.
+        sheds(); game("""(()=>{const f=R.fresh(),l=[10,1,2,4,5];Object.assign(f,{battle:2,best:2,xp:900,scrap:400});f.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5,redraw:1};
+          f.hand=l;f.rest=[6,7,8,9];f.redrawn=[1,2,4,5];f.pile=[3,...f.cards.filter(c=>c.modules&&![...l,3,6,7,8,9].includes(c.id)).map(c=>c.id)];for(const [id,r,i] of [[1,'front',1],[2,'front',2],[4,'front',3],[5,'back',1]])R.place(f,id,r,i);fleetGame.state=f;fleetGame.to('fight',1,.2);return 1})()"""); p.wait_for_timeout(700)
+        if not p.locator('#redraw').is_visible(): return 'nothing to swap'
+        tap('#redraw'); p.wait_for_timeout(700); n = game('R.all(g).length'); took = two(mid('#hand .card'), .34, .03, .18)
+        if game('g.redrawn.length') != 5: return 'the last ship was not swapped'
+        if took < .37 and (game('R.all(g).length') != n or p.locator('#hand .held').count()): return 'what came for the last ship was taken at once'
+        # Done, and the second finger lies a little beside it, and longer.
+        board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); c = box('#redraw'); tap('#redraw'); p.wait_for_timeout(900); a = box('#redraw'); x, off = (a[0]+4, min(0, c[2]-4-a[0]-4)) # Redraw is narrower than Done
+        if p.locator('#redraw').get_attribute('aria-pressed') != 'true': return 'Redraw did not open'
+        took = two((x, (a[1]+a[3])/2), .33, .025, .28, off)
+        if off <= -29: return f'nothing to test: {a}, {c}'
+        if took < .4 and p.locator('#redraw').get_attribute('aria-pressed') == 'true': return 'Done tapped twice opened Redraw again'
+        # A price is paid once, also when the second finger rests a little longer.
+        deck('list'); game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); price = game('R.price(g,g.flag)'); took = two(mid('#build .tile[data-id="0"] .raise'), .27, .025, .13)
+        if took < .33 and game('g.scrap') != 300-price: return f'one costs {price}, and {300-game("g.scrap")} was paid'
+        # What is meant counts, also when the first finger lay there a little.
+        game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(900); two(mid('#build .tile[data-id="0"] .raise'), .45, .2, .04)
+        if game('g.flag.level') != 3: return 'the second price that was meant was not paid'
+        n = game('R.starPrice(g)'); game(f'(g.scrap={n}*9,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(900); p.locator('#build .deals .star').evaluate("e=>e.scrollIntoView({block:'center'})"); p.wait_for_timeout(300); was = game('g.bought??0'); two(mid('#build .deals .star'), .45, .2, .04)
+        if game('g.bought??0') != was+2: return f'command was asked for twice, and {game("g.bought??0")-was} came'
+        if not small: return None
+        # The page stands still, and hears of both taps on a held ship when it is placed already.
+        board(); game("(R.clearBoard(g),g.hand=['cruiser','destroyer'].map(k=>g.cards.find(c=>c.kind===k).id),g.rest=[],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); at = mid('#hand .card'); tap('#hand .card'); p.wait_for_timeout(600); n = game('R.all(g).length')
+        told = lambda kind, t: sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': at[0], 'y': at[1], 'id': 1}] if kind == 'touchStart' else [], 'timestamp': t}, 60000)))
+        p.evaluate("()=>{setTimeout(()=>{const t=performance.now()+260;while(performance.now()<t);},0)}"); p.wait_for_timeout(20); t = now_(); told('touchStart', t); told('touchEnd', t+.03); told('touchStart', t+.105); told('touchEnd', t+.135); p.wait_for_timeout(1000); sent.clear()
+        if game('R.all(g).length') != n+1: return f'{game("R.all(g).length")-n} ships came for one'
+        return p.locator('#more').is_visible() and not p.locator('#hand .held').count() and 'a ship that stands there is still held'
+    for f in (lower, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, edge, strip, close, trader, modified, drift, foe, again, unsteady, quick, aside, spoils, queued, doubled): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""
@@ -2674,7 +2714,7 @@ def refit(width, height, b, errors, calm=False):
     mid = game("R.deck(g).find(c=>c.kind==='cruiser').id"); paid = game('g.scrap'); assert not game("[g.flag,...R.deck(g)].some(c=>c.modules.length)") and p.locator('#build [data-loose]').count() == game('R.modules(g).length') and p.locator('#build [data-loose] .cost.mod').count() == game('R.modules(g).length'), width
     tap(ship(mid)); p.wait_for_timeout(700); assert 'in a battle' in p.locator('#sheet .spare').inner_text() and p.locator('#sheet .unfit').count() == 0; shot('ship'); tap('#sheet .x'); p.wait_for_timeout(300)
     # A module nobody needs is scrap, when that is said twice.
-    p.wait_for_timeout(300); spare = p.locator('#build [data-loose]').first; r = spare.bounding_box(); n = int(spare.get_attribute('data-loose')); gain = game(f'R.partsOf(R.card(g,{n}))')
+    p.wait_for_timeout(300); spare = p.locator('#build [data-loose]').first; spare.evaluate("e=>e.scrollIntoView({block:'center',inline:'nearest'})"); p.wait_for_timeout(200); r = spare.bounding_box(); n = int(spare.get_attribute('data-loose')); gain = game(f'R.partsOf(R.card(g,{n}))')
     if small:
         cdp = p.context.new_cdp_session(p); cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': r['x']+30, 'y': r['y']+30}]}); p.wait_for_timeout(800); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     else: p.mouse.move(r['x']+30, r['y']+30); p.mouse.down(); p.wait_for_timeout(800); p.mouse.up()
