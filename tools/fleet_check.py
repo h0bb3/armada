@@ -2618,7 +2618,7 @@ def haul(width, height, b, errors):
     on = lambda k: game(f"({ids[k]}?R.card(g,{ids[k]}):g.flag).modules.map(i=>R.card(g,i).kind)"); mid = lambda q: (lambda r: (r['x']+r['width']/2, r['y']+r['height']/2))(p.locator(q).first.bounding_box())
     said = lambda k: p.locator(seat(k)+' .offer').inner_text().replace('\n', ' ') if p.locator(seat(k)+' .offer').count() else ''
     def carry(k, to, look=None, end='up', steps=6, wait=12, busy_=0):
-        p.locator(card(k)).evaluate("e=>e.scrollIntoView({block:'nearest',inline:'nearest'})"); a, z = mid(card(k)), mid(to) if isinstance(to, str) else to; finger('down', *a)
+        q = card(k) if k in m else k; p.locator(q).first.evaluate("e=>e.scrollIntoView({block:'nearest',inline:'nearest'})"); a, z = mid(q), mid(to) if isinstance(to, str) else to; finger('down', *a)
         if busy_: p.evaluate("n=>{setTimeout(()=>{const t=performance.now()+n;while(performance.now()<t);},0)}", busy_)
         for i in range(1, steps+1): finger('move', a[0]+(z[0]-a[0])*i/steps, a[1]+(z[1]-a[1])*i/steps); wait and p.wait_for_timeout(wait)
         out = None
