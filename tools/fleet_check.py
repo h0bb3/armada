@@ -2709,7 +2709,7 @@ def refit(width, height, b, errors, calm=False):
         p.wait_for_timeout(800); r = p.locator(q).bounding_box()
         repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 110)
         p.wait_for_timeout(300); assert p.locator('#map').is_hidden() == closed and game('!!g.spent'), (width, q)
-    p.wait_for_timeout(700); p.keyboard.press('Enter'); p.wait_for_timeout(300); assert p.locator('#map').is_visible(); p.keyboard.press('Escape'); p.wait_for_timeout(200); assert p.locator('#map').is_hidden() and p.evaluate("document.activeElement.matches('#build .glance')") and game('!!g.spent')
+    p.wait_for_timeout(700); assert p.evaluate("document.activeElement.matches('#build .glance')"), p.evaluate("document.activeElement.outerHTML.slice(0,200)"); p.keyboard.press('Enter'); p.wait_for_timeout(300); assert p.locator('#map').is_visible(), 'Enter opens the map'; p.keyboard.press('Escape'); p.wait_for_timeout(200); assert p.locator('#map').is_hidden() and p.evaluate("document.activeElement.matches('#build .glance')") and game('!!g.spent')
     p.reload(); p.wait_for_selector('#build:not([hidden])'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(600)
     tap('#build .menu'); assert p.locator('#sheet .menu').is_visible() and p.locator('#sheet .chart').count() == 0; p.wait_for_timeout(300); shot('menu'); tap('#sheet .x'); assert p.locator('#build').is_visible() and p.evaluate("document.activeElement.matches('#build .menu')")
     for q in ('.guide', '.log'):

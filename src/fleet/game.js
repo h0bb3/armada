@@ -2566,12 +2566,12 @@ function study(kind){
 // the flagship is still coming apart.
 function book(record){
   if(record.booked)return record.booked;
-  delete g.fight;
+  const old=g.fight?.old;delete g.fight;
   const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.earns(g,n,won,kind),had=R.command(g),was=g.xp,foe=record.sides[1][0];
   const {beaten,whole}=log(g,n,record),learnt=won&&!g.daily?study(kind):null;
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
-    R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(kind==='boss'){wayThere(g.map);ready(()=>{});}
+    R.end(g,n,record.fleets[1].name,Math.max(1,Math.round(100*foe.hp/foe.max)));if(old)g.over.old=1;if(kind==='boss'){wayThere(g.map);ready(()=>{});}
     g.over.broke=record.sides.map(l=>['breaks','rallies'].map(k=>l.filter(u=>u.broke===k||k==='rallies'&&u.broke==='saved').length));if(record.brittle){if(known?.key===fought)g.over.chance=known.v;else g.over.asked=fought;}lookBack(record);
     R.settled(g);marks=null;scored();save();
     return record.booked={over:true,won,n,was,xp:was};

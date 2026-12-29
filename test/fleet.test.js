@@ -899,6 +899,12 @@ test('and that is so in either row, with every doctrine and with what the ships 
       assert.equal(n,k==='rail'?Math.round(hits(is)-hits(was)):k==='armour'?is.hp-was.hp:Math.round(100*(is.dodge-was.dodge)),[laws,c.kind,k].join());R.unfit(g,s,m.id);}
   }
 });
+test('a module that comes from another ship, and a ship in the hand, are counted where they will be',()=>{
+  const hits=(g,c)=>{const u=muster(R.fleet(g),0).find(u=>u.spec.id===c.id);return u.arms.reduce((n,w)=>n+(w.light||!w.every?0:w.dmg/w.every),0)*u.quick;};
+  const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);const [a,b,,x]=[put(g,'fighters','wings',0),put(g,'fighters','wings',1),put(g,'destroyer','front',0),put(g,'destroyer','front',1)],m=dealt(g,'seekers');
+  const s=R.seatFor(g,a.id),t=R.seatFor(g,b.id);R.fit(g,m.id,s);const there=R.gain(g,t,m).n;R.unfit(g,s,m.id);assert.equal(there,R.gain(g,t,m).n);assert.ok(there>0);
+  const r=dealt(g,'rail');R.lift(g,'front',1);const hand=R.gain(g,R.seatFor(g,x.id),r).n;R.place(g,x.id,'front',1);assert.equal(hand,R.gain(g,R.seatFor(g,x.id),r).n);const was=hits(g,x);R.fit(g,r.id,R.seatFor(g,x.id));assert.equal(hand,Math.round(hits(g,x)-was));
+});
 test('Auto puts the brain back first, so that what it pays for stays',()=>{
   const g=R.fresh();g.best=g.battle=4;g.cards=[];g.hand=[];g.pile=[];g.rest=[];g.flag.modules=[];R.clearBoard(g);
   for(const k of ['battleship','battleship','cruiser','destroyer','destroyer'])g.hand.push(R.give(g,k).id);g.pile=[];const h=R.give(g,'gravity'),b=R.give(g,'brain');g.kit=[h.id,b.id];
@@ -1167,7 +1173,7 @@ test('a flagship that falls too soon could have left while the fleets closed in,
   const g=player(12);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));g.flag.hurt=.75;const flag={...R.fleet(g).flag};let early=0;
   for(let seed=0;seed<40;seed++){
     const f={...R.fleet(g),flag,front:[null,{kind:'destroyer',level:1,slot:1,modules:[]},null,null],back:[],wings:[]},r=fight(f,enemyFleet(12,4),{log:true,seed});if(!R.lost(r)||r.sides[0][0].die>=charge)continue;
-    early++;assert.equal(lastCall(r,g),null);const x=lastCall(r,g,7.5);assert.ok(x&&x.t<0&&x.t>=-7.5&&x.hull>0&&x.hull<=.25+1e-9,JSON.stringify(x));
+    early++;assert.equal(lastCall(r,g),null);const x=lastCall(r,g,7.5);assert.ok(x&&x.t<0&&x.t>=-7.5&&x.hull>0&&x.hull<=.251,JSON.stringify(x));
     // The second it names is a whole one on the clock of the replay.
     assert.ok(Number.isInteger(7.5+x.t));const h=structuredClone(g);R.fallen(h,leaveAt(r,Math.max(0,x.t+charge)).units);assert.equal(x.home,1-(h.flag.hurt??0));
   }

@@ -135,6 +135,8 @@ export function carry(el,take,{open,hold=0}={}){
       if((edge||=performance.now())+160<performance.now()){g.list.scrollTop+=v*long;under();}
     };
     addEventListener('scroll',stale,{capture:true,passive:true});
+    // The bar of the browser came or went: other places lie under the finger now.
+    const moved=()=>{fresh=true;};addEventListener('resize',moved);
     const lift=()=>{
       clearTimeout(timer);
       hand.dragged=true;const now=g.lift();if(!now){hand.dragged=went=false;return end();}
@@ -164,7 +166,7 @@ export function carry(el,take,{open,hold=0}={}){
     const end=e=>{
       if(e&&e.pointerId!==id||hand.stop!==halt)return;
       hand.id=hand.stop=null;clearTimeout(timer);cancelAnimationFrame(frame);el.classList.remove('lifted');
-      removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);el.removeEventListener('touchmove',keep);removeEventListener('scroll',stale,{capture:true});
+      removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);el.removeEventListener('touchmove',keep);removeEventListener('scroll',stale,{capture:true});removeEventListener('resize',moved);
       const up=e?.type==='pointerup',long=up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<far&&!hand.away(el);
       if(!ghost){
         // The browser scrolls by itself, or it was too little for that. After a

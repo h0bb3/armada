@@ -389,11 +389,13 @@ export function idle(g,seat,c,board=false,out=null){
 }
 // A ship as the battle would begin with it, carrying these modules. Its doctrines,
 // its row and what the others do for it count, so that nothing said here is a guess.
-function begins(g,seat,mods){
-  const f=fleet(g),id=seat===g.flag?undefined:seat.id,modules=mods.map(m=>({kind:m.kind,level:m.level}));
+function begins(g,seat,mods,c){
+  // The card in question is no longer on the ship it comes from.
+  const less=s=>s&&{...s,modules:s.modules.filter(id=>id!==c.id)},h={...g,flag:less(g.flag)};for(const r of Object.keys(seats))h[r]=g[r].map(less);
+  const f=fleet(h),id=seat===g.flag?undefined:seat.id,modules=mods.map(m=>({kind:m.kind,level:m.level}));
   let spec=id===undefined?f.flag:[...f.front,...f.back,...f.wings].find(s=>s?.id===id);
-  // A ship that is not on the board stands in the first row that takes it.
-  if(!spec){const c=card(g,id);spec={kind:c.kind,level:c.level,hurt:c.hurt??0,id};f[rowsFor(c.kind)[0]]=[spec];}
+  // A ship that is not on the board joins the first row that takes it.
+  if(!spec){const s=card(g,id);spec={kind:s.kind,level:s.level,hurt:s.hurt??0,id};const l=f[rowsFor(s.kind)[0]],i=Math.max(0,l.indexOf(null));spec.slot=i;l[i]=spec;}
   spec.modules=modules;const u=muster(f,0).find(u=>u.spec===spec);
   return {u,hits:u.arms.reduce((n,w)=>n+(w.light||w.kind==='gravity'||!w.every?0:w.dmg/w.every),0)*u.quick};
 }
@@ -405,7 +407,7 @@ export function gain(g,seat,c,out=null){
     return {n:less,text:`−${less} command`};
   }
   if(!['armour','engines','loader'].includes(c.kind)&&(!weapon||once))return {n:0,text:''};
-  const bare=on.filter(m=>m!==c),was=begins(g,seat,bare),is=begins(g,seat,[...bare,c]);
+  const bare=on.filter(m=>m!==c),was=begins(g,seat,bare,c),is=begins(g,seat,[...bare,c],c);
   if(c.kind==='armour'){const more=is.u.hp-was.u.hp;return {n:more,text:`+${more} hull`};}
   if(c.kind==='engines'){const more=Math.round(100*(is.u.dodge-was.u.dodge));return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
   const more=Math.round(is.hits-was.hits);return {n:more,text:`+${more} dmg/s`};
