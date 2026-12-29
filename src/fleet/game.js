@@ -14,7 +14,7 @@ import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
-import {hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow,canRoll} from './hand.js';
+import {stands,hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow,canRoll} from './hand.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -1020,6 +1020,18 @@ function skipRepeat(e){
   else if(live||tapped.down)tapped.until=0;
 }
 root.addEventListener('click',skipRepeat,true);
+// Two taps at once on the same spot are for the same thing. When the first one
+// brought something else there, a price under a ship or the next page under
+// Continue, the second presses nothing. The finger counts when it came down, and
+// the first tap when its answer was there to be seen.
+let last={t:-1e9,x:0,y:0,on:null,key:''};
+const keyOf=b=>/[^,]/.test(stands(b))?stands(b):b.className+(b.getAttribute('aria-label')??b.textContent);
+root.addEventListener('click',e=>{
+  if(!e.detail||live||!e.isTrusted&&e!==grip.meant)return;
+  const on=e.target.closest('button')??e.target,key=keyOf(on);
+  if(pressed<last.t+350&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')){e.stopImmediatePropagation();e.preventDefault();return;}
+  const now=last={t:e.timeStamp,x:e.clientX,y:e.clientY,on,key};setTimeout(()=>{now.t=performance.now();},0);
+},true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
 // The camera, replay slider and sheet backdrop act before a click is sent.
@@ -1130,12 +1142,11 @@ const short=(b,p)=>{pop($('#build .purse'));refuse(b,`You need ${p-g.scrap} more
 const tops=()=>new Map([...document.querySelectorAll('#build .tile')].map(t=>[t.dataset.id,t.getBoundingClientRect().top]));
 function shifted(was){const now=tops();return [...was].some(([id,y])=>now.has(id)&&Math.abs(now.get(id)-y)>2);}
 function rebuilt(was=tops()){save();drawPages();drawBuild();if(shifted(was))moved=performance.now()+650;}
-// The same, with this ship where it was, or less far down. The row of modules
-// above may be gone.
-function rebuiltAt(id,less=()=>0){
-  const y=tileOf(id).getBoundingClientRect().top,was=tops();rebuilt(was);
-  $('#build .scroll').scrollTop+=tileOf(id).getBoundingClientRect().top-y;
-  $('#build .scroll').scrollTop-=less();
+// The same, with this ship where it was. The row of modules above may be gone, or
+// have grown: the ship is not left behind it.
+function rebuiltAt(id){
+  const top=()=>tileOf(id).getBoundingClientRect().top,over=()=>Math.max(0,$('#build .tray').getBoundingClientRect().bottom-top()),y=top(),had=over(),was=tops();rebuilt(was);
+  const now=$('#build .scroll');now.scrollTop+=top()-y;now.scrollTop-=Math.max(0,over()-had);
   moved=shifted(was)?performance.now()+650:0;
 }
 // After a battle the deck is open, until it is shuffled.
@@ -1188,9 +1199,7 @@ function mount(c,id,out=null,{e,drop=false}={}){
 // Off its ship and into the store.
 function shelve(c){
   const seat=R.holder(g,c.id);if(!seat)return;
-  // Its ship stays where it is, but not behind a store that has grown over it.
-  const id=seat.id??0,over=()=>Math.max(0,$('#build .tray').getBoundingClientRect().bottom-tileOf(id).getBoundingClientRect().top),was=over();
-  tried();R.move(g,c,null);fitting=null;sound('place');rebuiltAt(id,()=>Math.max(0,over()-was));
+  tried();R.move(g,c,null);fitting=null;sound('place');rebuiltAt(seat.id??0);
   sight($(`#build [data-loose="${c.id}"]`));$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
   toast(`${cards[c.kind].name} is off.`);
 }

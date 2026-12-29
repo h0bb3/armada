@@ -27,7 +27,7 @@ let after=false;
 // lies there now, which nobody pressed.
 let down={x:0,y:0,at:null,on:false};
 // Drawn again since, a button is the same one when it stands for the same thing.
-const stands=({id,dataset:d})=>[id,d.side,d.seat,d.i,d.id,d.loose,d.mod].join();
+export const stands=({id,dataset:d})=>[id,d.side,d.seat,d.i,d.id,d.loose,d.mod].join();
 // Nothing has moved, and still the click went a few points beside the finger: Chrome
 // takes whole points, and guesses that a neighbour was meant. on: when
 // the finger was lifted, it was where it came down, and so was what lay there.
@@ -113,7 +113,7 @@ export function carry(el,take,{open,hold=0}={}){
     const g=take(e);if(!g)return;
     rested();hand.dragged=false;
     const id=hand.id=e.pointerId,touch=e.pointerType!=='mouse',far=slop(touch),x=e.clientX,y=e.clientY,t0=e.timeStamp;
-    let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,way=0,swung=0,timer=0,due=performance.now()+hold;
+    let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,way=0,swung=0,rolls=false,timer=0,due=performance.now()+hold;
     const place=()=>{ghost.style.transform=`translate(${at.x+(g.dx??0)}px,${at.y+(g.dy??-above(touch))}px)`;};
     const stale=e=>{if(e.target===g.list)fresh=true;};
     const under=()=>{fresh=false;const now=g.over(at)??null;if(now!==over&&now&&touch)buzz(6);over=now;};
@@ -138,14 +138,14 @@ export function carry(el,take,{open,hold=0}={}){
       place();if(stirred)under();frame=requestAnimationFrame(tick);
     };
     const move=e=>{
-      if(e.pointerId!==id)return;
+      if(e.pointerId!==id||rolls)return;
       // The same point again is no news: what is lit stays.
       const same=e.clientX===at.x&&e.clientY===at.y,dy=e.clientY-at.y;if(dy){way=dy;swung=performance.now();}at={x:e.clientX,y:e.clientY};
       const set=stirred??=off(id,far)??null;
       if(!ghost){
         if(!set)return;went=true;
         if(hold&&touch?set.rest<hold:false)return end();
-        if(touch&&set.rest<HOLD&&g.along){const a=g.along(set,e);if(a==='stop')return end();if(a){clearTimeout(timer);el.classList.remove('lifted');hand.dragged=true;return;}}
+        if(touch&&set.rest<HOLD&&g.along){const a=g.along(set,e);if(a==='stop'){rolls=true;clearTimeout(timer);el.classList.remove('lifted');return;}if(a){clearTimeout(timer);el.classList.remove('lifted');hand.dragged=true;return;}}
         lift();if(!ghost)return;
       }
       e.preventDefault();if(!same){place();fresh=true;}
@@ -158,6 +158,9 @@ export function carry(el,take,{open,hold=0}={}){
       removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);el.removeEventListener('touchmove',keep);removeEventListener('scroll',stale,{capture:true});
       const up=e?.type==='pointerup',long=up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<far&&!hand.away(el);
       if(!ghost){
+        // The browser scrolls by itself, or it was too little for that. After a
+        // long while it was a hold on a hand that is not quite still.
+        if(rolls){hand.ended();if(up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<18&&!hand.away(el))bring(open,e);return;}
         hand.ended();if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
         // It was held, and stayed where it was.
         if(long)bring(open,e);
