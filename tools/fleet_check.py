@@ -645,6 +645,11 @@ def replay(width, height, b, errors):
     p.locator('#hold').click(); still(p); to(finale*.9); half = p.evaluate(bars); a = still(p)
     to(2); start = p.evaluate(bars); assert start != at_end and '"1"' in start and look(p)['t'] < 3
     to(finale*.9); assert p.evaluate(bars) == half, 'the same moment, the same bars'
+    if width < 700 or height < 500:
+        # A finger draws the timeline too.
+        t = look(p)['t']; c = p.context.new_cdp_session(p); y = track['y']+track['height']/2; x = track['x']+11+(track['width']-22)*t/most
+        for k in range(9): c.send('Input.dispatchTouchEvent', {'type': 'touchMove' if k else 'touchStart', 'touchPoints': [{'x': x-(x-track['x']-30)*k/8, 'y': y, 'id': 1}]}); p.wait_for_timeout(20)
+        c.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); p.wait_for_timeout(200); assert look(p)['t'] < t*.4, ('a finger on the timeline', t, look(p)['t']); to(finale*.9)
     p.locator('#fly').click(); assert look(p)['free']; fits(p)
     over = p.evaluate("""()=>{const e=document.querySelector('#toast'),was=e.textContent;e.textContent='Drag to look, stick to fly. Tap a ship to follow it.';const t=e.getBoundingClientRect();
       const out=[...document.querySelectorAll('#reel,#steer:not([hidden]) #stick,#steer:not([hidden]) button')].filter(b=>{const r=b.getBoundingClientRect();return r.width&&r.right>t.left&&r.left<t.right&&r.bottom>t.top&&r.top<t.bottom}).map(b=>[b.id||b.className,b.getBoundingClientRect().top,t.top,t.bottom]);e.textContent=was;return out}""")
@@ -1742,6 +1747,93 @@ def atlas(width, height, b, errors):
     p.close()
 
 
+def grip(width, height, b, errors):
+    """What a hand must be able to rely on: the place that is lit gets it, what cannot be seen gets nothing, and what was only held stays."""
+    small = min(width, height) < 700; bad = []
+    p = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small).new_page(); p.set_default_timeout(15000); p.on('pageerror', lambda e: errors.append(str(e)))
+    game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); cdp = p.context.new_cdp_session(p); sent = []; held = []
+    def finger(kind, x=0, y=0):
+        # Nobody waits for an answer: on a busy page the finger would rest long enough to be a hold.
+        if kind == 'up' and not held: return
+        held[:] = [1] if kind != 'up' else []
+        if small:
+            sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': {'down': 'touchStart', 'move': 'touchMove', 'up': 'touchEnd'}[kind], 'touchPoints': [] if kind == 'up' else [{'x': x, 'y': y, 'id': 1}]}, 60000))); p.wait_for_timeout(1)
+            while kind == 'up' and sent: p.wait_for_timeout(5); sent[:] = [k for k in sent if not k.done()]
+        elif kind == 'up': p.mouse.up()
+        else: p.mouse.move(x, y); kind == 'down' and p.mouse.down()
+    def go(a, c, n=7, ms=12):
+        for k in range(1, n+1): finger('move', a[0]+(c[0]-a[0])*k/n, a[1]+(c[1]-a[1])*k/n); p.wait_for_timeout(ms)
+    box = lambda q: p.evaluate("q=>{const r=(typeof q==='string'?document.querySelector(q):q).getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]}", q)
+    mid = lambda q: (lambda r: ((r[0]+r[2])/2, (r[1]+r[3])/2))(box(q))
+    calm = lambda: (landed(p), p.wait_for_timeout(350))
+    tap = lambda q: (p.touchscreen.tap if small else p.mouse.click)(*mid(q))
+    start = p.url; p.goto('about:blank'); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    def deck(view='cards', loose=('brain', 'armour', 'loader', 'hangar', 'torpedo', 'flak', 'cloak', 'engines', 'lance', 'swarm', 'repair', 'driver', 'arc'), opened=True):
+        p.evaluate("""([view,loose,opened])=>{const {R}=fleetGame,g=R.fresh();g.view=view;Object.assign(g,{battle:9,best:9,xp:900,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',3,['shield','rail']);R.give(g,'cruiser',2,['ion','armour']);R.give(g,'medic',2,['loader']);R.give(g,'bombers',2);for(const k of loose)R.give(g,k,1);R.deal(g);if(opened)g.spent=true;fleetGame.state=g;fleetGame.build()}""", [view, list(loose), opened]); p.wait_for_timeout(600); p.wait_for_function("!document.querySelector('#build .scroll').inert")
+    def board(hand=None):
+        p.evaluate("""hand=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:9,best:9,xp:900,scrap:60});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',3);R.give(g,'fighters',2);R.deal(g);const of=k=>g.cards.find(c=>c.kind===k).id,l=g.cards.filter(c=>c.modules&&!['fighters','bombers'].includes(c.kind)).map(c=>c.id);
+          g.hand=hand?[of(hand),l[0]]:l.slice(0,4);g.pile=[];g.rest=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id);R.clearBoard(g);R.place(g,l[0],'front',1);if(!hand){R.place(g,l[1],'back',1);}fleetGame.state=g;fleetGame.sail()}""", hand); p.wait_for_timeout(500)
+    fits_ = lambda: game("JSON.stringify([g.flag.modules,...g.cards.filter(c=>c.modules).map(c=>c.modules)])")
+    def check(name, f):
+        try: said = f()
+        except Exception as e: said = f'{type(e).__name__} {str(e)[:160]}'
+        if said: bad.append((name, said)); p.screenshot(path=f'review/fleet-grip-{width}-{len(bad)}.png')
+        try: finger('up')
+        except Exception: pass
+        p.wait_for_timeout(250); p.keyboard.press('Escape'); p.wait_for_timeout(100)
+        if p.locator('#sheet').count() and p.locator('#sheet').is_visible(): p.keyboard.press('Escape')
+        if p.url.split('#')[0] != URL.split('#')[0]: p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+
+    def hidden():
+        # The part of a ship behind the footer takes nothing.
+        deck('list'); up = 34 if small else 0
+        found = p.evaluate("""up=>{const l=document.querySelector('#build .scroll'),end=l.getBoundingClientRect().bottom,t=[...document.querySelectorAll('#build .tile')].filter(t=>+t.dataset.id).at(-4),r=t.getBoundingClientRect();l.scrollTop+=r.top-end-8;const q=t.getBoundingClientRect();return [q.left+q.width/2,q.top+16+up,q.top-end]}""", up); p.wait_for_timeout(120)
+        if found[2] < 2 or found[1] > height-2: return None
+        was = fits_(); a = mid('#build [data-loose]'); finger('down', *a); go(a, (a[0], a[1]+40)); finger('move', found[0], found[1]); p.wait_for_timeout(40); finger('up'); calm()
+        lit = fits_() != was; return lit and 'a ship out of sight took it'
+    def wheel():
+        if small: return None
+        deck('list'); a = mid('#build [data-loose]'); tile = '#build .tile[data-id="0"]'; finger('down', *a); go(a, mid(tile)); lifted(p); p.wait_for_timeout(60); p.mouse.wheel(0, 83); p.wait_for_timeout(300)
+        lit = p.evaluate("document.querySelector('#build .tile.over')?.dataset.id??null"); had = game("R.loose(g).length"); id_ = p.evaluate("document.querySelector('.gone[data-loose]')?.dataset.loose"); finger('up'); calm()
+        got = game(f"R.holder(g,{id_})"); got = None if got is None else str(got.get('id', 0)); return got != lit and f'lit {lit}, got {got}, loose {had}'
+    def lower():
+        # The bar of the browser comes and goes while a ship is over its place.
+        board(); a = mid('.own .seat[data-seat=front][data-i="1"]'); r = box('.own .seat[data-seat=front][data-i="2"]'); c = ((r[0]+r[2])/2, r[3]-4); n = game('g.front[1].id'); finger('down', *a); go(a, c); p.wait_for_selector('.own .seat.over'); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(250)
+        lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return got != ['front', 2] and f'lit {lit}, got {got}'
+    def left():
+        # Out of the store to the side where it has no more: it goes along, and the browser stays where it is.
+        deck(); p.evaluate("document.querySelector('#build .lying').scrollLeft=0"); a = mid('#build [data-loose]'); finger('down', *a); go(a, (min(width-20, a[0]+280), a[1]+150), 9)
+        try: p.wait_for_selector('.ghost.haul', timeout=4000, state='attached')
+        except Exception: return 'the browser went back' if p.url.split('#')[0] != URL.split('#')[0] else 'it was not taken along'
+        finger('up'); calm(); return p.url.split('#')[0] != URL.split('#')[0] and 'the browser went back'
+    def alone():
+        # The only card there is, at a slant to its place.
+        board('fighters'); a = mid('#hand .card'); c = mid('.own .seat[data-seat=wings][data-i="1"]'); finger('down', *a); go(a, c, 9); finger('up'); calm(); return not game('g.wings[1]') and 'the card stayed in the hand'
+    def still_():
+        for view in ('list', 'cards'):
+            deck(view); order = "[...document.querySelectorAll('#build .scroll .tile')].map(t=>+t.dataset.id)"; q = '#build .tile[data-id="0"] .card'; p.locator(q).evaluate("e=>{const l=document.querySelector('#build .scroll');l.scrollTop+=e.getBoundingClientRect().bottom-l.getBoundingClientRect().bottom+4}"); p.wait_for_timeout(150)
+            was = p.evaluate(order); top = p.evaluate("document.querySelector('#build .scroll').scrollTop"); a = mid(q); finger('down', *a); p.wait_for_timeout(1200); now_ = p.evaluate(order); y = p.evaluate("document.querySelector('#build .scroll').scrollTop"); finger('up'); p.wait_for_timeout(400)
+            if now_ != was or y != top: return f'{view}: a finger that lay still moved it, {top} to {y}'
+            if not p.locator('#sheet').is_visible(): return f'{view}: nothing opened'
+            tap('#sheet .x'); p.wait_for_timeout(200)
+            if p.evaluate(order) != was: return f'{view}: the order changed'
+    def locked():
+        # The store can be looked through also when the deck is locked.
+        if not small: return None
+        deck(loose=['armour', 'rail', 'flak', 'ion', 'lance', 'arc']*4, opened=False); r = box('#build .lying'); more = p.evaluate("(e=>e.scrollWidth-e.clientWidth)(document.querySelector('#build .lying'))")
+        if more < 60: return None
+        a = (min(r[2], width)-30, r[1]+35); finger('down', *a); go(a, (a[0]-150, a[1]), 10); finger('up'); p.wait_for_timeout(500); return p.evaluate("document.querySelector('#build .lying').scrollLeft") < 60 and 'the store stands still'
+    def escape():
+        deck()
+        for q in ('#build [data-loose]', '#build .tile:not([data-id="0"]) .card'):
+            finger('down', *mid(q)); p.wait_for_timeout(500); p.keyboard.press('Escape'); p.wait_for_timeout(60); up = p.locator('.lifted,.ghost').count(); finger('up'); p.wait_for_timeout(350)
+            if up or p.locator('#sheet').is_visible() or p.locator('#build .held').count(): return f'{q}: still lifted {up}, open {p.locator("#sheet").is_visible()}'
+    def cross():
+        deck(); board(); finger('down', *mid('.own .seat[data-seat=front][data-i="1"]')); p.wait_for_timeout(600); finger('up'); p.wait_for_selector('#sheet .x'); p.wait_for_timeout(60)
+        if not p.locator('#sheet').is_visible(): return 'closed by the finger that opened it'
+        tap('#sheet .x'); p.wait_for_timeout(150); return p.locator('#sheet').is_visible() and 'the first tap on the cross did nothing'
+    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, cross): check(f.__name__, f)
+    p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""
     small = min(width, height) < 700
@@ -1772,10 +1864,10 @@ def pages(width, height, b, errors):
             for x, y in spots:
                 for dx in (190, -190):
                     x0 = min(max(x-dx/2, 12), width-12); finger('down', x0, y); to(min(max(x0+dx, 4), width-4), y, 5); assert p.locator('#fleet.sliding').count() == 0, (n, dx); finger('up'); p.wait_for_timeout(120); assert page() == n and p.locator('#sheet').is_hidden(), ('a stroke turned the page', n, dx, page())
-        f = p.locator('#map .field').bounding_box(); x, y = f['x']+f['width']*.75, f['y']+f['height']*.3; swipe(x, y, 0, 140); assert page() == 1, 'up and down scrolls'
+        f = p.locator('#map .field').bounding_box(); x, y = f['x']+f['width']*.75, f['y']+f['height']*.3; scrolled = "(e=>[e.scrollTop,e.scrollHeight-e.clientHeight])(document.querySelector('#map .field'))"; was = p.evaluate(scrolled); swipe(x, y, 0, 140 if was[0] > was[1]/2 else -140); far = abs(p.evaluate(scrolled)[0]-was[0]); assert page() == 1 and far >= min(50, was[1]/2-1), ('up and down scrolls', was, far)
         stays(1, (width/2, y), (width/2, height-20), (width/2, 24)); assert p.locator('.hex.elite.on').count() == 1, 'the target is still chosen'
         tap('#pages [data-p="0"]'); rest(); assert page() == 0 and p.locator('#build .tile').count() > 3, page(); shot('deck')
-        q = at('#build .tile .card >> nth=1'); swipe(q[0], q[1], 0, -160); assert page() == 0 and p.locator('#sheet').is_hidden() and p.evaluate("document.querySelector('#build .scroll').scrollTop") >= 0
+        q = at('#build .tile .card >> nth=1'); more = p.evaluate("(e=>e.scrollHeight-e.clientHeight)(document.querySelector('#build .scroll'))"); swipe(q[0], q[1], 0, -160); assert page() == 0 and p.locator('#sheet').is_hidden() and p.evaluate("document.querySelector('#build .scroll').scrollTop") >= min(60, more-1), more
         stays(0, (width/2, height*.5), (width/2, height-20)); tap('#pages [data-p="1"]'); rest(); assert page() == 1 and p.locator('.hex.elite.on').count() == 1, 'the target is still chosen'
         tap('#pages [data-p="2"]'); rest()
     else: p.keyboard.press('ArrowRight'); rest()
@@ -3079,6 +3171,7 @@ if __name__ == '__main__':
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
+                 grip=[partial(grip, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  hand=[partial(hand, *size) for size in (phone_, (360, 640), (844, 390), desk_)], cloak=[partial(cloak, *size) for size in (phone_, (844, 390), desk_)],
                  shop=[partial(shop, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  wings=[partial(wings, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

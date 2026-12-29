@@ -14,7 +14,7 @@ import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
-import {hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow} from './hand.js';
+import {hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow,canRoll} from './hand.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -1315,7 +1315,7 @@ function haul(el,c,open){
     // The picture floats above the finger, and where the picture is it lands.
     const spot=at=>{
       const find=y=>document.elementFromPoint(at.x,y)?.closest('#build .tile,#build .tray'),hit=touch&&find(at.y-above(touch))||find(at.y);
-      const near=!hit&&nearest(document.querySelectorAll('#build .tile.can'),{x:at.x,y:at.y-above(touch)},over?.to);
+      const near=!hit&&nearest(document.querySelectorAll('#build .tile.can'),{x:at.x,y:at.y-above(touch)},over?.to,{top:tray.getBoundingClientRect().bottom,bottom:list.getBoundingClientRect().bottom});
       const to=hit===tray?lying?null:tray:hit?hit.classList.contains('can')?hit:null:near||null,taken=to&&to!==tray&&to.querySelector('.full')?[...to.querySelectorAll('[data-mod]')]:[];
       // The one it had makes room until another is clearly nearer.
       const away=b=>{const r=b.getBoundingClientRect();return Math.abs(r.left+r.width/2-at.x)-(b===over?.out?6:0);},out=taken.sort((a,b)=>away(a)-away(b))[0]??null;
@@ -1330,7 +1330,7 @@ function haul(el,c,open){
     return {
       list,over:spot,
       // Along a long store is a scroll, out of it is a module on its way.
-      along:went=>lying&&el.closest('.rolls')&&Math.abs(went.dx)>Math.abs(went.dy)*1.4?'stop':null,
+      along(went){const row=lying&&el.closest('.rolls');return row&&Math.abs(went.dx)>Math.abs(went.dy)*1.4&&canRoll(row,went.dx)?'stop':null;},
       lift(){
         if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return null;
         fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
@@ -1370,7 +1370,7 @@ function glide(change,but){
   if(!still)all.forEach((t,i)=>{for(const a of t.getAnimations())if(a.id==='glide')a.cancel();const r=t.getBoundingClientRect(),x=was[i].left-r.left,y=was[i].top-r.top;if(t!==but&&(x||y))t.animate([{transform:`translate(${x}px,${y}px)`},{transform:'none'}],{duration:190,easing:'cubic-bezier(.2,.7,.3,1)',id:'glide'});});
 }
 function arrange(el){
-  const id=+el.dataset.id;
+  const id=+el.dataset.id,open=()=>openShip(id?'deck':'flag',id,()=>{drawBuild();tileOf(id)?.focus({preventScroll:true});});
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.querySelector('.card').addEventListener('keydown',e=>{
     if(!e.altKey||!e.key.startsWith('Arrow'))return;
@@ -1414,7 +1414,7 @@ function arrange(el){
         const r=el.getBoundingClientRect(),down=()=>{ghost.remove();el.classList.remove('vacant');};
         if(still)down();else ghost.animate([{},{transform:`translate(${r.left}px,${r.top}px)`}],{duration:140,easing:'ease-out',fill:'forwards'}).onfinish=down;
       }};
-  },{hold:320});
+  },{open,hold:320});
 }
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
 const beside=edge=>berths.getBoundingClientRect().right<=edge+1;
@@ -1427,7 +1427,7 @@ function drag(el,what,open){
       along(went,e){
         if(!what.card||!along&&Math.abs(went.dx)<=Math.abs(went.dy)*1.4)return null;
         const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
-        if(!beside(edge))return 'stop';
+        if(!beside(edge))return canRoll(hand,went.dx)?'stop':null;
         // On a phone on its side the ships are beside the hand, so the card
         // leaves it sideways. The hand moves until the finger is out of it.
         if(hand.scrollWidth<=hand.clientWidth||e.clientX<=edge-24)return null;
@@ -1498,7 +1498,7 @@ addEventListener('keydown',e=>{
 addEventListener('keydown',e=>{
   if(e.key==='Escape'&&rolling&&!e.defaultPrevented){e.preventDefault();roll(false);$('#redraw').focus({preventScroll:true});return;}
   if(e.key!=='Escape'||e.defaultPrevented||!$('#sheet').hidden)return;
-  if(root.matches('.hauling,.carrying')){e.preventDefault();return grip.stop?.();}
+  if(grip.stop){e.preventDefault();return grip.stop();}
   if(page()!==0)return;
   if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
 });
@@ -2983,7 +2983,9 @@ addEventListener('resize',()=>{
   if(wide!==innerWidth){wide=innerWidth;grip.stop?.();}
   // A daily run that can not be shown is on its way out (safely).
   if(!here)return;
-  turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});
+  turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){if(grip.id===null)redraw();else grip.ended=()=>{grip.ended=()=>{};if(!$('#yard').hidden&&!busy)redraw();};}coach();room();});
+// Not under a ship on its way: the place it is over would be gone.
+function redraw(){drawFoes();drawOwn();showPick();}
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 claim();
 safely(()=>{paint();welcome();});
