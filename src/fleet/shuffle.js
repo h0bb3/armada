@@ -76,7 +76,8 @@ export function shuffle(root,{cards,hand,ready,land,sound}){
         f.animate(r?[{transform:from},{transform:at(r.left-box.left+r.width/2,r.top-box.top+r.height/2,Math.max(.3,r.width/W),0,360),opacity:1,offset:.8},{transform:at(r.left-box.left+r.width/2,r.top-box.top+r.height/2,Math.max(.3,r.width/W),0,360),opacity:0}]:[{transform:from},{transform:from,opacity:0}],{duration:290,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
       }
     };
-    timers.push(setTimeout(()=>{const t=el.querySelector('small');t.textContent='Tap to go on';el.setAttribute('aria-label','Your hand. Go on');},out),setTimeout(lay,rest),setTimeout(finish,end));
+    // The time to read it counts from when it is there, also on a page that was busy.
+    timers.push(setTimeout(()=>{const t=el.querySelector('small');t.textContent='Tap to go on';el.setAttribute('aria-label','Your hand. Go on');timers.push(setTimeout(lay,rest-out),setTimeout(finish,end-out));},out));
   });
 }
 // Paper on paper, made here from noise: a card that turns, the pack that slides

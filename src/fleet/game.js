@@ -1396,12 +1396,11 @@ function haul(el,c){
     };
     const move=e=>{
       if(e.pointerId!==id)return;
-      const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
-        if(Math.hypot(dx,dy)<(touch?10:5))return;
+        const went=off(id,touch?10:5);if(!went)return;
         if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return stop();
         // Along a long store is a scroll, out of it is a module on its way.
-        if(lying&&touch&&el.closest('.rolls')&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
+        if(lying&&touch&&el.closest('.rolls')&&Math.abs(went.dx)>Math.abs(went.dy)*1.4)return stop();
         dragged=true;fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
         try{root.setPointerCapture(id);}catch{}
         light(c,true);el.classList.add('gone');root.classList.add('hauling');
