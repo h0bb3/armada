@@ -85,7 +85,8 @@ export const deck=g=>g.cards.filter(c=>isShip(c)&&!c.lent&&!c.down);
 // (g.kit), and they are put on the ships of the board there. They take command
 // from the same as the ships, and go back to the pile when it is fought.
 export const modules=g=>g.cards.filter(c=>!isShip(c));
-export const kitSize=g=>3+Math.min(2,g.maps??0);
+
+export const kitSize=g=>4+Math.min(2,g.maps??0);
 export const modCost=kind=>kind==='brain'?0:cards[kind].rarity>2?2:1;
 const bare=g=>{for(const s of [g.flag,...g.cards])s.modules?.splice(0);};
 export function supply(g,rng=luck(g,'kit',g.deals??0)){
@@ -281,7 +282,7 @@ export function letGo(g,c){const got=worth(c);g.scrap+=got;scrapped(g,c);return 
 export const salvaged=g=>down(g).reduce((n,c)=>n+letGo(g,c),0);
 // ---- the fleet -------------------------------------------------------------
 // Two steps of four let you command one more, until a full hand can be played.
-export const command=g=>5+(holds(g,'heavy')?4:0)+Math.min(Math.ceil(g.best/2),15)+(g.extra??0);
+export const command=g=>5+(g.battle?3:0)+(holds(g,'heavy')?4:0)+Math.min(Math.ceil(g.best/2),15)+(g.extra??0);
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const costIn=(g,kind)=>freed(g.doctrines,kind)?0:cards[kind].cost+dearer(g.doctrines,kind);
@@ -478,7 +479,7 @@ export function hands(g,n){
 export function layout(g){
   return {flag:[...g.flag.modules],...Object.fromEntries(Object.keys(seats).map(r=>[r,g[r].map(s=>s&&s.id)])),fits:Object.fromEntries(g.cards.filter(isShip).map(c=>[c.id,[...c.modules]]))};
 }
-function arrange(g,to){
+export function arrange(g,to){
   g.flag.modules=[...to.flag];
   for(const c of g.cards)if(isShip(c)&&to.fits[c.id])c.modules=[...to.fits[c.id]];
   for(const r of Object.keys(seats))g[r]=to[r].map(id=>id&&g.hand.includes(id)?seatFor(g,id):null);

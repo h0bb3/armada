@@ -61,16 +61,14 @@ if(isMainThread){
     for(const id of shuffle(g.hand)){const c=R.card(g,id);if(!R.affordable(g,c))continue;
       const free=R.rowsFor(c.kind).flatMap(row=>g[row].map((s,i)=>s?null:{row,i})).filter(Boolean);
       if(free.length){const s=wild?pick(free):R.firstSeat(g,c.kind);R.place(g,id,s.row,s.i);}}
+    if(process.env.MODULES!=='none')equip(g,wild);
   };
-  // Loose modules go on what is there to stay: the flagship first, then the best.
-  // Modules move freely in a refit, and who plays well puts them on the best ships.
-  const equip=g=>{if(smart)for(const c of R.deck(g))c.modules=[];for(const c of R.loose(g).sort((a,b)=>b.level-a.level)){
-    const seats=[...(R.room(g,g.flag,c.kind)?[g.flag]:[]),...R.deck(g).map(x=>R.seatFor(g,x.id)).filter(s=>R.room(g,s,c.kind)).sort((a,b)=>worthOf(g,R.card(g,b.id))-worthOf(g,R.card(g,a.id)))];
-    if(seats.length)R.fit(g,c.id,smart?seats[0]:pick(seats));}};
+  // The module cards of this battle go on ships of the board, in some order.
+  const equip=(g,wild)=>{for(const c of shuffle(R.kit(g))){const seats=R.onBoard(g,c.kind).filter(s=>R.pays(g,c,s)&&!R.idle(g,s,c,true));if(seats.length&&!(wild&&Math.random()<.15))R.fit(g,c.id,pick(seats));}};
   // A carrier is worth its price to whoever has the wings for it.
   const costOf=(g,c)=>c.kind==='carrier'&&R.deck(g).filter(x=>cards[x.kind].type==='wing').length<3?1.8:cards[c.kind].cost;
   const worthOf=(g,c)=>costOf(g,c)*(1+.3*(c.level-1))+.6*c.modules.length+(c.kind==='medic'?.5:0);
-  const snap=g=>Object.fromEntries(['front','back','wings'].map(r=>[r,g[r].map(s=>s&&s.id)])),put=(g,x)=>{for(const r in x)g[r]=x[r].map(id=>id&&R.seatFor(g,id));};
+  const snap=R.layout,put=R.arrange;
   // How well a fleet does: that it wins, and then what is left of it.
   const looks=8,value=(f,e)=>{let n=0;for(let i=0;i<looks;i++){const r=fight(f,e,{rng:dice(i)}),l=r.sides[0].filter(u=>!u.wing);
     n+=(r.winner===0)+.35*l[0].hp/l[0].max+.25*mean(l.slice(1).map(u=>u.hp/u.max).concat(l.length>1?[]:0));}return n/looks;};
@@ -79,7 +77,7 @@ if(isMainThread){
     if(style==='auto'||style==='taps'){R.auto(g);return odds(R.fleet(g),e,24);}
     if(!smart){fill(g);return odds(R.fleet(g),e,24);}
     R.auto(g);let best=snap(g),top=value(R.fleet(g),e);
-    for(let i=0;i<14;i++){fill(g,true);const o=value(R.fleet(g),e);if(o>top){top=o;best=snap(g);}}
+    for(let i=0;i<20;i++){fill(g,true);const o=value(R.fleet(g),e);if(o>top){top=o;best=snap(g);}}
     put(g,best);return odds(R.fleet(g),e,24);
   };
   // What a thinner, a hoarder and a player in between do with a ship they are shown.
@@ -92,14 +90,14 @@ if(isMainThread){
       if(smart&&c!==g.flag&&c.hurt<.25)continue;const p=R.repairPrice(g,c);if(R.repair(g,c)){log.mended++;log.mendCost+=p;}}};
   const spend=(g,log)=>{
     if(log){log.hurt+=mean([g.flag,...R.deck(g).filter(c=>cards[c.kind].type==='ship')].map(c=>c.hurt??0));log.flagHurt+=g.flag.hurt??0;}
-    mend(g,log??{mended:0,mendCost:0});equip(g);
+    mend(g,log??{mended:0,mendCost:0});
     if(style==='thin')for(let k=0;k<2&&R.canRetire(g)&&R.deck(g).length>R.handSize(g)+1&&R.retirePrice(g)<=g.scrap;k++)R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0]);
     if(style==='smart'&&R.deck(g).length>R.handSize(g)+4&&R.retirePrice(g)<=g.scrap*.6)R.retire(g,R.deck(g).sort((a,b)=>worthOf(g,a)-worthOf(g,b))[0]);
     if(R.canPin(g)&&smart&&!g.pin){const c=R.deck(g).sort((a,b)=>worthOf(g,b)-worthOf(g,a))[0];if(c&&style!=='nopin')g.pin=c.id;}
     for(let k=0;k<20;k++){
       if(g.battle>2&&Math.random()<.3&&R.starPrice(g)<=g.scrap){R.buyStar(g);continue;}
-      const f={...g.flag,kind:'flagship',flag:true},ships=R.deck(g),all=[f,...ships,...ships.flatMap(c=>c.modules).map(id=>R.card(g,id)),...g.flag.modules.map(id=>R.card(g,id))].filter(c=>R.price(g,c)<=g.scrap);
-      const mine=style==='flag'?all.filter(c=>c.flag||g.flag.modules.includes(c.id)):all;
+      const f={...g.flag,kind:'flagship',flag:true},ships=R.deck(g),all=[f,...ships,...R.modules(g)].flat().filter(c=>R.price(g,c)<=g.scrap);
+      const mine=style==='flag'?all.filter(c=>c.flag):all;
       if(!mine.length)break;
       const c=pick(mine);
       if(c.flag){g.scrap-=R.price(g,c);g.flag.level++;}else R.upgrade(g,c);
@@ -158,7 +156,7 @@ if(isMainThread){
       if(M.pressed(m)){const boss=M.cornered(m);if(boss){log.tries++;log.came++;log.chose+=could;}else log.raids++;battle(g,log,boss?'boss':'raid');if(log.over&&rules.over!==false){log.at=boss?'boss':'raid';break;}if(g.map!==m||g.won){log.done=true;break;}continue;}
       log.fell+=(m.fell??[]).length;m.fell=[];
       const d=R.deck(g);log.thin=Math.min(log.thin,d.length);
-      log.turns++;Object.assign(log,{might:100*M.might(m),held:M.mine(m).length,scrap:g.scrap,income:M.income(g),deck:d.length,level:mean(d.map(c=>c.level)),flag:g.flag.level,mods:mean(d.map(c=>c.modules.length)),command:R.command(g),retired:g.retired??0});
+      log.turns++;Object.assign(log,{might:100*M.might(m),held:M.mine(m).length,scrap:g.scrap,income:M.income(g),deck:d.length,level:mean(d.map(c=>c.level)),flag:g.flag.level,mods:R.modules(g).length,command:R.command(g),retired:g.retired??0});
       // LOOK=1: turn by turn, the chance against the boss and how strong a boss would be even.
       if(process.env.LOOK){(log.look??=[]).push([M.toGo(m),chance(g,R.met(M.guardOf(g,M.boss(m))),24),readiness(R.samples(g),M.trials(g,scale)),g.scrap]);}
       let to=m.aim?.to;

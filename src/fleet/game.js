@@ -216,7 +216,7 @@ function drawOwn(){
     for(const [r,i] of cells){
       const seat=r==='flag'?g.flag:g[r][i],c=r==='flag'?{kind:'flagship',level:g.flag.level}:seat&&R.card(g,seat.id);
       const mods=seat?seat.modules.map(id=>R.card(g,id)):[];
-      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),id:c.id,hurt:(r==='flag'?g.flag:c).hurt,...(r==='flag'?R.grown(g):{})})}${r==='flag'?'':price(seat)}</button>`:
+      const b=make(c?`<button class="seat ship" aria-label="${cards[c.kind].name}${r==='flag'?'':`, ${R.costOf(g,seat)} command`}">${shipFace(c.kind,c.level,mods,0,{slots:R.sockets(g,seat),id:c.id,hurt:(r==='flag'?g.flag:c).hurt,...(r==='flag'?R.grown(g):{})})}${r==='flag'?R.flagCost(g)?`<span class="price">${star}${R.flagCost(g)}</span>`:'':price(seat)}</button>`:
         `<button class="seat empty" aria-label="Empty ${r==='wings'?'wing':r} place">${r==='wings'?`<span>${icon('craft')}</span>`:''}</button>`);
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
@@ -638,6 +638,7 @@ function tapChip(c){
   // Once more takes it off its ship.
   if(held){if(R.holder(g,c.id))return unload(c);return change();}
   chosen={mod:c};for(const x of root.querySelectorAll('.card,.chip'))x.classList.toggle('held',+x.dataset.kit===c.id);mark();coach();
+  const b=$(`#kit [data-kit="${c.id}"]`);b?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function unload(c){remember();const n=cards[c.kind].name,on=holderName(c);R.move(g,c,null);chosen=null;sound('place');change();reason=`${n} is off the ${on}`;mark();}
 // What makes room on a full ship: the one asked for, or the first that would do.
@@ -744,7 +745,7 @@ const nextShip=()=>stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]).find(c=>c.m
 const needed=()=>R.all(g).length?null:nextShip();
 const excess=()=>R.over(g);
 const tooMuch=n=>`${n} command too much`;
-const tooMany=()=>`${tooMuch(R.over(g))}. Swap a ship or take one off`;
+const tooMany=()=>`${tooMuch(R.over(g))}. Take off a module or a ship`;
 let meterRun=0;
 // The chance, from 1200 battles. The map and the board ask in the same way, so
 // that they never disagree. Up to four workers share the battles. Without them
@@ -988,7 +989,7 @@ function mark(){
   else if(rolling)$('#title').innerHTML=rolled||'Tap a ship to swap it. Free, once each';
   else if(rolled&&reason===rolled)$('#title').innerHTML=rolled;
   {const over=!!R.over(g);$('#title').classList.toggle('told',!chosen&&!over&&!!reason);$('#title').classList.toggle('warned',!chosen&&!picked&&(over||!reason&&!needed()&&!!warning()));}
-  own.classList.toggle('choosing',!!chosen);
+  own.classList.toggle('choosing',!!chosen);own.classList.toggle('fitting',!!chosen?.mod);
   for(const b of own.querySelectorAll('.seat')){
     const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
     b.classList.toggle('can',can);b.querySelector('.offer')?.remove();
