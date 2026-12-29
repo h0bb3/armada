@@ -1,4 +1,5 @@
 import {MathUtils,Vector3} from 'three';
+import {isFlattop,styleOf} from './styles.js';
 import {course,timeEnd} from './world.js';
 const {clamp,smoothstep}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
@@ -30,7 +31,7 @@ export function clearance(a,pa,xa,ya,b,pb,xb,yb,out=gapDir){
 }
 function support(u,x,y,dir){
   const along=x.dot(dir),up=y.dot(dir),side=Math.sqrt(Math.max(0,1-along*along-up*up));
-  return u.length*Math.hypot(along*.17,up*rise[u.f.family],side*beam[u.f.family]);
+  return u.length*Math.hypot(along*.17,up*rise[u.f.family],side*(isFlattop(u)?styleOf(u).half:beam[u.f.family]));
 }
 
 // Uniform cubic B-spline: position, and slope per second.

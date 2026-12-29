@@ -2,7 +2,7 @@ import {carried} from './bend.js';
 import * as T from 'three';
 import {instanceUpload} from './instances.js';
 import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
-import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition,
+import {muzzle,aimAt,transform,onField,fired,missileCount,missileSpacing,missilePosition,
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentDrift,fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
@@ -666,7 +666,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       contact(u,start,end,fieldPoint,fieldNormal);
     }
     // Keep the point on the moving skin even after the projectile is gone.
-    transform(u,fieldPoint,anchor);
+    onField(u,fieldPoint,anchor);
     fieldNormal.applyQuaternion(u.rot);
     if(hit.deflect)end.copy(anchor);
     if(dt<0||dt>shieldLife(hit))return;

@@ -1,5 +1,5 @@
 import {Quaternion,Vector3,MathUtils} from 'three';
-import {styles} from './styles.js';
+import {styleOf,isFlattop} from './styles.js';
 import {course} from './world.js';
 const {clamp,lerp,smoothstep}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
@@ -32,7 +32,7 @@ const inv=new Quaternion(),from=vec(),ray=vec(),to=vec();
 // Does the segment cross a hull? Bounds match the shield ellipsoid's core.
 export function crosses(u,a,b){
   inv.copy(u.rot).invert();
-  const size=[.55,.19,styles[u.f.family].core].map(k=>1/(k*u.length));
+  const size=[.55,.19,styleOf(u).core].map(k=>1/(k*u.length));
   from.subVectors(a,u.pos).applyQuaternion(inv);from.set(from.x*size[0],from.y*size[1],from.z*size[2]);
   to.subVectors(b,u.pos).applyQuaternion(inv);to.set(to.x*size[0],to.y*size[1],to.z*size[2]);
   ray.subVectors(to,from);
@@ -230,7 +230,8 @@ export function needlePosition(e,start,t,k,out){
   if(t>=needleHit(e,k))return needlePoint(e,k,out);
   const u=e.target,born=needleBorn(e,k),rest=e.end-1.55,q=clamp((t-born)/(rest-born),0,1);
   needlePerch(e,k,perch).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
-  lift.set(.1+.2*wave(e.seed,k),.45+.35*wave(e.seed+3,k),(k%2?-1:1)*(.15+.4*wave(e.seed+7,k)))
+  // They fan out to both sides, but not in over the wide deck of a carrier.
+  lift.set(.1+.2*wave(e.seed,k),.45+.35*wave(e.seed+3,k),(isFlattop(e.gun)?e.side:k%2?-1:1)*(.15+.4*wave(e.seed+7,k)))
     .applyQuaternion(e.gun.rot).multiplyScalar(e.gun.length*.4);
   hold.copy(start).addScaledVector(lift,1-(1-clamp(q*3.6,0,1))**2);
   out.lerpVectors(hold,perch,smoothstep(q,.06,1));

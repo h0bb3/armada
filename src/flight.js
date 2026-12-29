@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {clamp,vec} from './world.js';
-import {styles} from './styles.js';
+import {styleOf} from './styles.js';
 
 // Free flight outside VR, with the conventions of common 3D editors and
 // games. Mouse, touch and gamepad all drive the same few variables.
@@ -63,7 +63,7 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
   // How far away the whole hull fits in the part of the screen that is free,
   // whichever way it is seen.
   const side=vec(),half=vec();
-  const girth=()=>half.set(.5,.17,styles[ship.f.family].half).multiplyScalar(ship.length);
+  const girth=()=>half.set(.5,.17,styleOf(ship).half).multiplyScalar(ship.length);
   // Does the hull reach into this part of the screen, in fractions of it?
   function reaches({left,right,top,bottom}){
     girth();let l=9,r=-9,t=9,b=-9;

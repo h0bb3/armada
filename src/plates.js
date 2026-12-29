@@ -184,7 +184,9 @@ void main(){
     size=smoothstep(-.05,.1,s+.03*id);
     tilt=(1.-size)*1.5;
   }
-  vec3 out3=mat3(instanceMatrix)*n;
+  // The shell of a broad ship is stretched, so its normals lean the other way.
+  mat3 lay=mat3(instanceMatrix);lay=mat3(lay[0]/dot(lay[0],lay[0]),lay[1]/dot(lay[1],lay[1]),lay[2]/dot(lay[2],lay[2]));
+  vec3 out3=lay*n;
   bool hidden=lean>.5&&dot(out3,cameraPosition-(instanceMatrix*vec4(position,1.)).xyz)<0.;
   if(lit+rim<.006||size<.01||hidden){gl_Position=vec4(0.,0.,2.,1.);return;}
   vec3 pane=spin(offset*size*.965,axis,tilt);
@@ -196,10 +198,10 @@ void main(){
   float clear=smoothstep(2.4,8.,reachOut);
   rim*=mix(.3,1.,clear);fill*=clear;
   vec3 view=normalize(cameraPosition-world.xyz);
-  vec3 nw=normalize(mat3(instanceMatrix)*face);
+  vec3 nw=normalize(lay*face);
   float facing=dot(nw,view);
   // Plates on the far side stay behind the hull. Tilted ones catch light.
-  float behind=mix(.34,1.,smoothstep(-.25,.2,dot(normalize(mat3(instanceMatrix)*n),view)));
+  float behind=mix(.34,1.,smoothstep(-.25,.2,dot(normalize(lay*n),view)));
   float glint=pow(max(0.,1.-abs(abs(facing)-.82)*3.2),3.)*min(abs(tilt),2.4)*.85;
   // The dot of two unit vectors can pass one in 32 bits.
   float graze=pow(max(0.,1.-abs(facing)),3.);
@@ -272,9 +274,10 @@ export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible,
     add(u,p,from,age,mode,charge,beam,energy,health,seed,reach,tint){
       // Allow the full displacement of a collapsing plate or sprung hoop.
       if(total++>=limit||!visible(u.pos,u.length*(mode===1?1.8:1.2)))return;
-      const i=mesh.count++,c=u.f.color;
-      mesh.setMatrixAt(i,matrix.compose(u.pos,u.rot,scale.setScalar(u.length)));
-      attrs.strike.setXYZ(i,p.x,p.y,p.z);attrs.origin.setXYZ(i,from.x,from.y,from.z);
+      // The shell of a broad ship is the same one, drawn out sideways.
+      const i=mesh.count++,c=u.f.color,k=(u.fieldSize?.z??radii.z)/radii.z;
+      mesh.setMatrixAt(i,matrix.compose(u.pos,u.rot,scale.set(u.length,u.length,u.length*k)));
+      attrs.strike.setXYZ(i,p.x,p.y,p.z/k);attrs.origin.setXYZ(i,from.x,from.y,from.z/k);
       attrs.ink.setXYZ(i,c.r,c.g,c.b);attrs.tint.setXYZ(i,tint.r,tint.g,tint.b);
       attrs.radii.setXYZ(i,radii.x,radii.y,radii.z);
       attrs.wave.setXYZW(i,age,mode,charge,beam);

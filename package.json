@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test --test-timeout=60000 test/fleet.test.js test/realm.test.js test/heavens.test.js test/combos.test.js test/wear.test.js test/admirals.test.js test/finds.test.js test/daily.test.js test/tree.test.js test/stroke.test.js"
+    "test": "node --test --test-timeout=60000 test/fleet.test.js test/realm.test.js test/heavens.test.js test/combos.test.js test/wear.test.js test/admirals.test.js test/finds.test.js test/daily.test.js test/tree.test.js test/stroke.test.js test/flattop.test.js"
   },
   "dependencies": {
     "esbuild": "0.28.2",

@@ -8,6 +8,7 @@ import {cards,dents,gradeOf,looks,refit} from './cards.js';
 import {rows,spot} from './combat.js';
 import {bending} from '../strain.js';
 import {rend} from '../rend.js';
+import {isFlattop} from '../styles.js';
 
 // Turns a battle that has been fought in numbers into a battle that can be
 // flown. Every shot, miss and loss in the record becomes one on screen.
@@ -54,10 +55,12 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     const row=u.squad={f,index:f.squadrons.length,phase:r()*TAU,speed:r.range(.13,.19),high:r.range(20,46),range:r.range(70,130),
       y:r.range(-20,30),z:r.range(-60,60),bank:r()*TAU,x:r.range(-60,40),cross:r.range(25,60),members:[],
       // They leave from the ship with the hangar, but fight on without it.
-      home:u.in.find(l=>l.kind==='hangar')?.from.ship??f.ships[0],base:f.ships[0],hangar:u.in.some(l=>l.kind==='hangar'),side:u.index%2?1:-1,launch:u.from?time(u.from)-1.1:openAt-1.1+u.index*.5,mission:'strike',target:w.fleets[1-u.side].ships[0]};
+      home:(u.in.find(l=>l.kind==='hangar'&&l.from.kind==='carrier')??u.in.find(l=>l.kind==='hangar'))?.from.ship??f.ships[0],base:f.ships[0],hangar:u.in.some(l=>l.kind==='hangar'),side:u.index%2?1:-1,launch:u.from?time(u.from)-1.1:openAt-1.1+u.index*.5,mission:'strike',target:w.fleets[1-u.side].ships[0]};
     for(let k=0;k<cards[u.kind].craft;k++){
       const craft={id:uid++,f,row,k,unit:u,wing:(k%2?1:-1)*Math.ceil(k/2),rank:0,pos:vec(),rot:new Quaternion(),vel:vec(),
         phase:r()*TAU,length:lengths[0]*r.range(.95,1.15)*(bomber?1.38:1),bomber,arrive:row.launch+k*.15,die:Infinity,depart:Infinity};
+      // One to each step of the paths (planFlights), or two would share a place.
+      if(isFlattop(row.home))craft.arrive=(Math.ceil(row.launch*6)+k)/6-1e-6;
       row.members.push(craft);f.wings.push(craft);w.fighters.push(craft);
     }
     row.left=[...row.members];
@@ -138,21 +141,12 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   w.kills.sort((a,b)=>a.die-b.die);
   setupFailures(w);
   aftermath(w,random(seed+'/aftermath'));
-  planFlights(w);
-  w.wells.sort((a,b)=>a.t-b.t);
-  w.events=events.sort((a,b)=>a.t-b.t);
-  w.heavy=w.events.filter(e=>heavy.has(e.kind)&&!e.hop&&!e.pack);
-  // What the field of a ship held at any time.
   const tracks=new Map();
   for(const m of record.marks)if(m.u.ship){if(!tracks.has(m.u.ship))tracks.set(m.u.ship,[]);tracks.get(m.u.ship).push(m);}
-  w.fieldAt=(ship,t)=>{
-    const m=tracks.get(ship)?.findLast(m=>time(m.t)<=t),u=ship.unit;
-    const now=u.shieldMax?(m?m.shield:u.shieldMax)/u.shieldMax:0;
-    return now?{before:now,after:now,broke:false}:null;
-  };
   // The hull bends with what it has lost, and a wreck keeps the shape it had.
   // Straightening takes longer than giving way. All of it is known before the
-  // shots are laid, so that they land on the plate as it stands by then.
+  // shots are laid, so that they land on the plate as it stands by then, and
+  // before the wings are, that fly out along a hull that may be bent.
   for(const ship of w.ships){
     const u=ship.unit,holes=record.events.filter(e=>e.kind==='gravity'&&e.to===u&&e.dealt);
     const hits=(tracks.get(ship)??[]).map(m=>({t:time(m.t),hp:m.hp,pull:holes.find(e=>e.end===m.t&&m.dmg)?.dealt})).filter(h=>h.t<ship.die-.01);
@@ -163,6 +157,16 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     }
     ship.strains=bending(hits,u.hp0,u.max,Math.min(ship.die,w.end));
   }
+  planFlights(w);
+  w.wells.sort((a,b)=>a.t-b.t);
+  w.events=events.sort((a,b)=>a.t-b.t);
+  w.heavy=w.events.filter(e=>heavy.has(e.kind)&&!e.hop&&!e.pack);
+  // What the field of a ship held at any time.
+  w.fieldAt=(ship,t)=>{
+    const m=tracks.get(ship)?.findLast(m=>time(m.t)<=t),u=ship.unit;
+    const now=u.shieldMax?(m?m.shield:u.shieldMax)/u.shieldMax:0;
+    return now?{before:now,after:now,broke:false}:null;
+  };
   for(const u of w.ships)u.reboots=(tracks.get(u)??[]).filter(m=>m.up).map(m=>time(m.t)).filter(t=>t<u.die-.5);
   // When a ship is out of sight. It comes in for all to see and then fades. At
   // the end of the battle every cloak goes off.

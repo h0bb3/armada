@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {vec,course,timeEnd} from './world.js';
+import {isFlattop} from './styles.js';
 import {fieldLayer,plateSkin} from './plates.js';
 import {membraneSkin} from './membrane.js';
 import {harpSkin} from './harp.js';
@@ -7,7 +8,7 @@ import {harpSkin} from './harp.js';
 const capacity=[0,35,56,89,138];
 const drain={bolt:5,cannon:15,plasma:17,lance:27,rail:31,ion:39,driver:66,arc:16,vortex:40,swarm:6,prism:43,shard:52};
 const delay=4.5, refill=25, restartAt=at=>at+delay+.23*refill;
-const shells=[vec(.625,.235,.28),vec(.65,.3,.44),vec(.63,.255,.38)];
+const shells=[vec(.625,.235,.28),vec(.65,.3,.44),vec(.63,.255,.38)],broad=vec(.625,.235,.395);
 export function strength(u,t){
   if(t>=u.systems?.shield.down)return 0;
   const max=capacity[u.rank],last=u.shieldLog.findLast(h=>h.at<=t);
@@ -61,7 +62,7 @@ function countedShields(w){
 export function shields(w){
   for(const u of w.ships){
     u.shieldLog=[];
-    u.fieldSize=shells[u.f.family];
+    u.fieldSize=isFlattop(u)?broad:shells[u.f.family];
   }
   if(w.game){countedShields(w);return;}
   // Hull and weapon traces are immutable. Resolve in *impact* order once,
