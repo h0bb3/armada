@@ -456,7 +456,9 @@ export function planFlights(w){
       if(!victim)for(const s of w.ships){
         const l=s.length;
         if(spot.distanceToSquared(s.pos)>(l*.84+36)**2)continue;
-        if(s===u.row.home&&t-u.arrive<(isFlattop(s)?slip.until+.5:1.6))continue;
+        // Out of the slip it is still dead ahead of its carrier for a while.
+        const own=s===u.row.home,care=own&&isFlattop(s)?smoothstep(t-u.arrive,slip.until,slip.until+2.6):own&&t-u.arrive<1.6?0:1;
+        if(!care)continue;
         const age=Math.max(0,t-s.die);
         const parts=age?s.breakup.parts:null;
         for(let index=0;index<(parts?.length||1);index++){
@@ -478,10 +480,10 @@ export function planFlights(w){
           const lift=Math.max(0,high+9-Math.abs(ahead.y))*(1-smoothstep(lateral,wide,wide+24));
           // A fast intercept may approach from below the keel. Account
           // for the avoidance burn before testing the residual overlap.
-          const evade=Math.min(u.row.mission==='hunt'?7:4.4,lift);
+          const evade=Math.min(u.row.mission==='hunt'?7:4.4,lift)*care;
           u.avoid+=sign*evade;
           if(lateral<wide&&Math.abs(ahead.y)<high){
-            const deficit=Math.max(0,high-Math.abs(ahead.y)-evade);
+            const deficit=Math.max(0,high-Math.abs(ahead.y)-evade)*care;
             if(deficit>4.5&&Math.abs(forward.y)>3.6&&t-u.arrive>3&&lateral<wide*.77){
               victim=s;break;
             }
@@ -494,6 +496,8 @@ export function planFlights(w){
       // Swept closest approach catches head-on crossings between samples.
       for(const v of active.get(Math.floor(spot.x/32))??[]){
         if(v.die<=t||v.row===u.row)continue;
+        // Two wings share a slip, each on its own side of it.
+        if(v.row.home===u.row.home&&isFlattop(u.row.home)&&v.row.side!==u.row.side&&t-Math.max(u.arrive,v.arrive)<slip.until)continue;
         const dx=spot.x-v.pos.x,dy=spot.y-v.pos.y,dz=spot.z-v.pos.z;
         if(dx*dx+dy*dy+dz*dz>289)continue;
         const q=3*Math.max(k-1,v.first);

@@ -57,7 +57,12 @@ test('its wings fly out between the hangars and touch nothing',()=>{
   for(const row of w.fleets[0].squadrons){
     assert.equal(row.home,host);
     for(const u of row.members){
-      let out=false;
+      let out=false,last=null;
+      // No sudden steps on the way out, though the slip is narrow and shared.
+      for(let t=u.arrive+.2;t<Math.min(u.die,u.arrive+3);t+=.1){
+        const v=fly(u,t+.1,vec()).clone().sub(fly(u,t,p)).multiplyScalar(10);
+        if(last)assert.ok(v.distanceTo(last)<24,`${u.k} jerks at ${(t-u.arrive).toFixed(1)} s: ${v.distanceTo(last).toFixed(0)}`);last=v;
+      }
       for(let t=u.arrive+.02;t<u.arrive+3.2&&!out;t+=.05){
         if(t>u.die)break;
         fly(u,t,p);course(place,t);p.sub(place.pos).applyQuaternion(place.rot.clone().invert()).divideScalar(place.length);
