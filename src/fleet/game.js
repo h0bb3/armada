@@ -1336,8 +1336,8 @@ function press(el,open,loose=false){
     const again=()=>end();
     const end=e=>{
       if(over||e&&e.pointerId!==id)return;over=true;
-      // It was held for long enough, but the page was too busy to see it before the finger left.
-      if(!on&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
+      // It was held for long enough, but the page was too busy to see it before the finger left. A drag has begun after five pixels, and is none.
+      if(!on&&!dragged&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
       if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
       if(on)setTimeout(()=>{dragged=false;root.classList.remove('landing');},350);
