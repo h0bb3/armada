@@ -396,9 +396,11 @@ function route(u,t,p=u.pos) {
   if(age<8){
     // Out over the side, or straight ahead between the hangars of a carrier.
     const ahead=isFlattop(home);pace=ahead?slip.speed:21;hold=ahead?slip.until:1;
-    if(ahead)onHull(home,slip.x,slip.y,r.side*slip.z,hangar);else onHull(home,-.06,.018,r.side*styles[home.f.family].bay,hangar);
+    // A damaged hull bends, and the way out bends with it as far as the bow.
+    const run=slip.x+Math.max(0,age)*pace/home.length,out=Math.min(run,.56);
+    if(ahead)onHull(home,out,slip.y,r.side*slip.z,hangar);else onHull(home,-.06,.018,r.side*styles[home.f.family].bay,hangar);
     (ahead?departure.set(1,0,0):departure.set(1,.06,r.side*.42)).applyQuaternion(home.rot);
-    hangar.addScaledVector(departure,Math.max(0,age)*pace);
+    hangar.addScaledVector(departure,ahead?(run-out)*home.length:Math.max(0,age)*pace);
     p.lerp(hangar,1-smoothstep(age,hold,8));
   }
   if(p===u.pos){

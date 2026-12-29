@@ -87,14 +87,14 @@ export function flattop(yard,f,r){
   box(-.453,0,0,.012,.046,.1,shadow);box(-.459,-.0225,0,.006,.003,.09,glow);box(-.459,.0225,0,.006,.003,.09,glow);
 
   // The island stands to starboard, over the side.
-  const bx=-.215,bz=P+.028,top=.072;
+  const bx=-.215,bz=P+.024,top=.072;
   for(let i=0;i<5;i++){
     const y=top+.019*i;
     box(bx-i*.006,y,bz,.15-i*.02,.022,.05-i*.005,i===3?carbon:i===4?bright:paint,.72);
     if(i===3)box(bx-.018,y,bz,.092,.003,.0385,lamp);
   }
   loft([[bx+.012,top+.094,bz,.02,.02],[bx+.026,top+.108,bz,.024,.034],[bx+.042,top+.104,bz,.012,.026]],steel,.6);
-  for(const [x,h] of [[-.05,.027],[-.028,.016]]){box(bx+x,top+.086+h/2,bz,.0028,h,.002,iron);box(bx+x,top+.086+h*.8,bz,.0028,.0016,.016,steel);}
+  for(const [x,h] of [[-.05,.021],[-.028,.013]]){box(bx+x,top+.086+h/2,bz,.0028,h,.002,iron);box(bx+x,top+.086+h*.8,bz,.0028,.0016,.016,steel);}
 
   // Plating, hatches and pipes on the decks, low enough for the guns to clear.
   for(let i=0;i<120;i++){
@@ -113,11 +113,13 @@ export function flattop(yard,f,r){
     box(-.11,s*.063,0,.084,.034,.08,paint,.5);box(-.11,s*.081,0,.068,.012,.066,carbon,.4);
     yard.mounts.push([-.11,s*.1,0]);
   }
-  // Torpedo cells under the bow of each hangar.
+  // Torpedo cells on the outside of each bow, clear of the hangars.
   const cell=new T.Color(0xff9f45).multiplyScalar(2.4);
-  yard.ramp=[.33,-.072,.18];
+  yard.ramp=[.402,-.004,.232];
   both(s=>{
-    box(.29,-.068,s*.18,.074,.022,.036,mark,.5);
-    for(let c=0;c<3;c++)box(.3275,-.07,s*(.18+(c-1)*.0085),.004,.009,.006,cell);
+    box(.366,-.004,s*.219,.066,.04,.036,mark,.5);
+    for(let c=0;c<3;c++)box(.3995,-.004+(c-1)*.0115,s*.222,.004,.007,.012,cell);
   });
+  // A heavy gun fires from between the bows, the hangars are its rails.
+  yard.prow=[.462,0,0];
 }

@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Color,Quaternion} from 'three';
+import {Color,Quaternion,Ray} from 'three';
 import {vec,course,fly,random} from '../src/world.js';
-import {design} from '../src/hulls.js';
+import {cannon,design} from '../src/hulls.js';
+import {bindGuns} from '../src/turretDamage.js';
 import {sweep} from '../src/nozzles.js';
 import {slip,styleOf} from '../src/styles.js';
-import {shields} from '../src/shields.js';
+import {fired,missileCount,missilePosition,onField,prepareFire,strikePoint} from '../src/fireControl.js';
+import {strained} from '../src/strain.js';
+import {clearance} from '../src/traffic.js';
 import {fight} from '../src/fleet/combat.js';
 import {stage} from '../src/fleet/stage.js';
 
@@ -46,35 +49,93 @@ test('its guns clear the decks and each other, and its jets come in pairs',()=>{
   }
 });
 const ship=(kind,...mods)=>({id:++n,kind,level:3,modules:mods.map(kind=>({kind,level:3}))});let n=0;
-const battle=()=>{
-  const none=[null,null,null],mine={name:'A',light:'#86c6f4',family:0,flag:ship('flagship'),front:[null,ship('cruiser'),ship('carrier'),null],back:none,wings:[ship('fighters'),ship('bombers')]};
+const battle=({hurt=0,at=2,mods=['shield'],seed=1}={})=>{
+  const none=[null,null,null],front=[null,ship('cruiser'),null,null];front[at]={...ship('carrier',...mods),hurt};
+  const mine={name:'A',light:'#86c6f4',family:0,flag:ship('flagship'),front,back:none,wings:[ship('fighters'),ship('bombers')]};
   const theirs={name:'B',light:'#ff9b60',family:1,flag:ship('flagship'),front:[null,ship('cruiser'),ship('cruiser'),null],back:none,wings:[ship('fighters'),null]};
-  return stage(fight(mine,theirs,random('flattop'),{log:true}));
+  const w=stage(fight(mine,theirs,{log:true,seed}),'5-flattop'+seed);w.host=w.ships.find(u=>u.medic==='carrier');return w;
 };
-test('its wings fly out between the hangars and touch nothing',()=>{
-  const w=battle(),host=w.ships.find(u=>u.medic==='carrier'),place={...host,pos:vec(),rot:new Quaternion(),vel:vec()},p=vec();let seen=0;
-  assert.equal(w.fleets[0].squadrons.length,2);
-  for(const row of w.fleets[0].squadrons){
-    assert.equal(row.home,host);
-    for(const u of row.members){
-      let out=false,last=null;
-      // No sudden steps on the way out, though the slip is narrow and shared.
-      for(let t=u.arrive+.2;t<Math.min(u.die,u.arrive+3);t+=.1){
-        const v=fly(u,t+.1,vec()).clone().sub(fly(u,t,p)).multiplyScalar(10);
-        if(last)assert.ok(v.distanceTo(last)<24,`${u.k} jerks at ${(t-u.arrive).toFixed(1)} s: ${v.distanceTo(last).toFixed(0)}`);last=v;
+const still=u=>({...u,pos:vec(),rot:new Quaternion(),vel:vec()});
+// The plating of the ship as it stands, bent or not, in lengths of the ship.
+const plating=(m,u)=>{
+  const at=m.geo.attributes.position,out=[];
+  for(let i=0;i<m.solids.at(-1).end;i+=3)out.push([0,1,2].map(k=>{const p=vec().fromBufferAttribute(at,i+k);return strained(u,p.x,p.y,p.z,vec());}));
+  return out;
+};
+const line=new Ray(),met=vec();
+const through=(faces,a,b)=>{
+  const d=b.clone().sub(a),l=d.length();line.origin.copy(a);line.direction.copy(d.divideScalar(l||1));
+  return faces.some(([p,q,r])=>line.intersectTriangle(p,q,r,false,met)&&met.distanceTo(a)<l);
+};
+const inside=(place,p)=>p.sub(place.pos).applyQuaternion(place.rot.clone().invert()).divideScalar(place.length);
+
+test('its wings fly out between the hangars and touch nothing, also when it is bent',()=>{
+  const m=hull(3,'carrier','5-flattop1');let bent=0;
+  for(const [hurt,ids] of [[0,1],[.5,8]])for(let i=0;i<ids;i++){
+    const w=battle({hurt}),place=still(w.host);let seen=0;
+    // The way a hull bends follows from the ship. Every way is tried.
+    assert.equal(w.fleets[0].squadrons.length,2);course(place,w.fleets[0].squadrons[0].launch);bent=Math.max(bent,place.strain??0);
+    const faces=plating(m,place);
+    for(const row of w.fleets[0].squadrons){
+      assert.equal(row.home,w.host);
+      for(const u of row.members){
+        let last=null,step=null;
+        for(let t=u.arrive+.18;t<Math.min(u.die,u.arrive+3);t+=.1){
+          const at=fly(u,t,vec()).clone(),v=fly(u,t+.1,vec()).clone().sub(at).multiplyScalar(10);
+          if(step)assert.ok(v.distanceTo(step)<24,`${u.k} jerks at ${(t-u.arrive).toFixed(1)} s: ${v.distanceTo(step).toFixed(0)}`);step=v;
+          course(place,t);const p=inside(place,at);
+          if(last)assert.ok(!through(faces,last,p),`${u.k} meets the plating at ${(t-u.arrive).toFixed(2)} s, hurt ${hurt}: ${p.toArray().map(n=>n.toFixed(3))}`);
+          last=p.clone();if(p.x>.5){seen++;break;}
+        }
       }
-      for(let t=u.arrive+.02;t<u.arrive+3.2&&!out;t+=.05){
-        if(t>u.die)break;
-        fly(u,t,p);course(place,t);p.sub(place.pos).applyQuaternion(place.rot.clone().invert()).divideScalar(place.length);
-        if(p.x>.46){out=true;seen++;break;}
-        assert.ok(Math.abs(p.z)<.072&&p.y>-.028&&p.y<.05||p.y>.12,`${u.k} at ${(t-u.arrive).toFixed(2)} s: ${p.toArray().map(n=>n.toFixed(3))}`);
+      // Nobody leaves on top of the one before.
+      for(let k=1;k<row.members.length;k++){
+        const [a,b]=[row.members[k-1],row.members[k]],t=b.arrive+.25;
+        assert.ok(fly(a,t,vec()).distanceTo(fly(b,t,vec()))>b.length*1.2,`${k} overlaps the one before`);
+      }
+    }
+    assert.ok(seen>=12,'left the slip: '+seen);
+  }
+  assert.ok(bent>.05,'no bent hull was tried');
+});
+const equip=w=>{
+  for(const f of w.fleets){
+    f.color=new Color(f.light);const battery=cannon(f),made={};
+    for(const u of [...f.ships,...f.wings]){
+      const m=made[u.rank+':'+(u.medic??'')]??=design(w,f,u.rank,false,false,'small',u.medic);
+      m.pivots??=m.mounts.map(a=>vec(...a));m.barrel=battery.barrel;u.model=m;u.orders=[];u.strikes=[];
+      if(u.rank)bindGuns(u,battery);
+    }
+  }
+};
+test('its own torpedoes and heavy guns clear its plating',()=>{
+  const shots={missile:0,driver:0};
+  for(const [at,seed,hurt] of [[0,1,0],[3,1,0],[2,2,.5]]){
+    const w=battle({at,seed,hurt,mods:['torpedo','driver']}),place=still(w.host);equip(w);prepareFire(w,0);
+    for(const e of w.events.filter(e=>e.gun===w.host&&e.kind in shots&&fired(e)).slice(0,12)){
+      course(place,e.t);const faces=plating(w.host.model,place),end=strikePoint(e,vec()).clone();shots[e.kind]++;
+      for(let j=0;j<(e.kind==='missile'?missileCount(e):1);j++){
+        // The first steps matter: after that it is ahead of the ship.
+        let last=null;
+        for(let q=0;q<=.4;q+=.02){
+          const p=e.kind==='missile'?missilePosition(e,e.hit.launch,end,q,vec(),j):vec().lerpVectors(e.hit.launch,end,q);
+          p.copy(inside(place,p.clone()));if(p.length()>1)break;
+          if(last)assert.ok(!through(faces,last,p),`${e.kind} ${j} from place ${at} at ${e.t.toFixed(1)} s: ${last.toArray().map(n=>n.toFixed(3))}`);last=p;
+        }
       }
     }
   }
-  assert.ok(seen>=12,'left the slip: '+seen);
+  assert.ok(shots.missile&&shots.driver,JSON.stringify(shots));
 });
-test('its shield closes round all of it',()=>{
-  const w=battle(),host=w.ships.find(u=>u.medic==='carrier');shields({...w,events:[],impacts:[]});
-  const worst=Math.max(...corners(hull(3,'carrier')).map(p=>p.clone().divide(host.fieldSize).length()));
-  assert.ok(worst<1.05,'reaches '+worst);
+test('its shield closes round all of it, and a hit lies on the shield of a bent ship',()=>{
+  const w=battle(),{host}=w;equip(w);prepareFire(w,0);
+  const far=Math.max(...corners(hull(3,'carrier')).map(p=>p.clone().divide(host.fieldSize).length()));
+  assert.ok(far<=1,'reaches '+far);
+  const u={...host,strain:.3,dent:2},p=vec(0,.1,.2),out=inside(u,onField(u,p,vec()));
+  assert.ok(out.distanceTo(p)<1e-6);
+});
+test('two of them side by side keep clear of each other by their real beam',()=>{
+  const {host}=battle(),x=vec(1),y=vec(0,1),b={...host,id:host.id+1};
+  assert.ok(clearance(host,vec(),x,y,b,vec(0,0,host.length*.45),x,y)<0);
+  assert.ok(clearance(host,vec(),x,y,b,vec(0,0,host.length*.55),x,y)>0);
 });

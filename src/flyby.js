@@ -1,5 +1,5 @@
 import {vec,clamp,eventIndex} from './world.js';
-import {missilePosition,transform,barrelSide} from './fireControl.js';
+import {missilePosition,transform,onField,barrelSide} from './fireControl.js';
 
 // Distances are relative to the moving camera. Check the whole segment so
 // even a rail round crossing the near field between frames gets one pass.
@@ -50,7 +50,7 @@ export function flybys(){
       const q=(t-shot.t)/(e.end-e.t);
       if(q>=1||e.kind!=='missile'&&t>=e.end)continue;
       start.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,shot.i));
-      if(e.shield?.deflect)transform(e.target,e.shield.local,end);
+      if(e.shield?.deflect)onField(e.target,e.shield.local,end);
       else end.copy(e.hit.end);
       if(e.kind==='missile')missilePosition(e,start,end,q,point,shot.i);
       else point.lerpVectors(start,end,q);

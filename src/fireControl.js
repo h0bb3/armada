@@ -33,6 +33,8 @@ export function missilePosition(e,start,end,frac,p,j){
   }
   return p;
 }
+// The field round a ship is not bent with its hull.
+export const onField=(u,point,out)=>out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 export function transform(u,point,out){
   return strained(u,point.x,point.y,point.z,out).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
@@ -398,5 +400,5 @@ export function muzzle(e,t,out,side=0){
 // A field stops rings and drones on its skin, short of the armour. The point
 // follows the hull. Picture, sound and camera all aim here.
 // With a time after the strike, a wound in the armour moves with the ship.
-export const strikePoint=(e,out,t=0)=>e.shield?.deflect?transform(e.target,e.shield.local,out):
+export const strikePoint=(e,out,t=0)=>e.shield?.deflect?onField(e.target,e.shield.local,out):
   t>e.end&&t<e.target.die?transform(e.target,e.hit.local,out):out.copy(e.hit.end);

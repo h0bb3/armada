@@ -95,7 +95,7 @@ class Yard{
     geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     geo.setAttribute('tear',new T.Float32BufferAttribute(this.tear,4));
-    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp,thrusters:this.thrusters??[]};
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp,prow:this.prow&&vec(...this.prow),thrusters:this.thrusters??[]};
   }
 }
 // A dart of three loose stones. The bomber carries a fourth, charged one.
