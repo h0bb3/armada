@@ -27,10 +27,10 @@ let after=false;
 // lies there now, which nobody pressed.
 let down={x:0,y:0,at:null,on:false};
 // Drawn again since, a button is the same one when it stands for the same thing.
-const stands=({id,dataset:d})=>[id,d.seat,d.i,d.id,d.loose,d.mod].join();
+const stands=({id,dataset:d})=>[id,d.side,d.seat,d.i,d.id,d.loose,d.mod].join();
 // Nothing has moved, and still the click went a few points beside the finger: Chrome
 // takes whole points, and guesses that a neighbour was meant. on: when
-// the finger was lifted, what it came down on was still where it had been.
+// the finger was lifted, it was where it came down, and so was what lay there.
 const lies=el=>el.closest?.('button')?middle(el.getBoundingClientRect()):null;
 const aside=e=>down.on&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<16;
 const other=e=>{
@@ -39,14 +39,17 @@ const other=e=>{
   return was.isConnected||stands(was)!==stands(b)?was:null;
 };
 globalThis.addEventListener?.('pointerdown',e=>{after=false;hand.from=e.target;down={x:e.clientX,y:e.clientY,at:lies(e.target),on:false};},true);
-globalThis.addEventListener?.('pointerup',e=>{const at=e.pointerType==='touch'&&down.at&&hand.from.isConnected&&lies(hand.from);down.on=!!at&&Math.hypot(at.x-down.at.x,at.y-down.at.y)<8;},true);
+globalThis.addEventListener?.('pointerup',e=>{const at=e.pointerType==='touch'&&down.at&&hand.from.isConnected&&lies(hand.from);down.on=!!at&&Math.hypot(at.x-down.at.x,at.y-down.at.y)<8&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<8;},true);
 globalThis.addEventListener?.('click',e=>{
   if(!e.detail||e===hand.meant)return;
   const was=other(e);if(!after&&!was)return;
   const stays=!after&&aside(e);
   after=false;e.stopImmediatePropagation();e.preventDefault();
-  // The one under the finger gets it.
-  if(stays){hand.meant=new MouseEvent('click',{bubbles:true,cancelable:true,detail:e.detail,clientX:down.x,clientY:down.y});was.dispatchEvent(hand.meant);hand.meant=null;}
+  // The one under the finger gets it, as far as it takes any. It is the same tap,
+  // from the same moment, to whoever counts how long ago the last one was.
+  if(!stays||was.disabled)return;
+  hand.meant=new MouseEvent('click',{bubbles:true,cancelable:true,detail:e.detail,clientX:down.x,clientY:down.y});
+  Object.defineProperty(hand.meant,'timeStamp',{value:e.timeStamp});was.dispatchEvent(hand.meant);hand.meant=null;
 },true);
 // The end of a drag is no tap. Let go by a key, the button is still down, and
 // what comes when it is let up is no tap either.
@@ -110,7 +113,7 @@ export function carry(el,take,{open,hold=0}={}){
     const g=take(e);if(!g)return;
     rested();hand.dragged=false;
     const id=hand.id=e.pointerId,touch=e.pointerType!=='mouse',far=slop(touch),x=e.clientX,y=e.clientY,t0=e.timeStamp;
-    let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,timer=0,due=performance.now()+hold;
+    let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,way=0,swung=0,timer=0,due=performance.now()+hold;
     const place=()=>{ghost.style.transform=`translate(${at.x+(g.dx??0)}px,${at.y+(g.dy??-above(touch))}px)`;};
     const stale=e=>{if(e.target===g.list)fresh=true;};
     const under=()=>{fresh=false;const now=g.over(at)??null;if(now!==over&&now&&touch)buzz(6);over=now;};
@@ -120,7 +123,9 @@ export function carry(el,take,{open,hold=0}={}){
       const long=Math.min(4,(now-(last||now))/16.7);last=now;
       frame=requestAnimationFrame(tick);if(fresh&&stirred)under();
       // Held near the edge and not moved yet, it is not on its way there.
-      const v=stirred&&g.roll?.(at)||0;if(!v){edge=0;return;}
+      // On its way from the edge it only passes: on a slow page the list went back
+      // to its top meanwhile, and the ship was gone from under the finger.
+      const v=stirred&&g.roll?.(at)||0;if(!v||way*v<0&&performance.now()-swung<250){edge=0;return;}
       if((edge||=performance.now())+160<performance.now()){g.list.scrollTop+=v*long;under();}
     };
     addEventListener('scroll',stale,{capture:true,passive:true});
@@ -135,7 +140,7 @@ export function carry(el,take,{open,hold=0}={}){
     const move=e=>{
       if(e.pointerId!==id)return;
       // The same point again is no news: what is lit stays.
-      const same=e.clientX===at.x&&e.clientY===at.y;at={x:e.clientX,y:e.clientY};
+      const same=e.clientX===at.x&&e.clientY===at.y,dy=e.clientY-at.y;if(dy){way=dy;swung=performance.now();}at={x:e.clientX,y:e.clientY};
       const set=stirred??=off(id,far)??null;
       if(!ghost){
         if(!set)return;went=true;
