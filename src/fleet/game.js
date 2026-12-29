@@ -752,7 +752,7 @@ const nextShip=()=>stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]).find(c=>c.m
 const needed=()=>R.all(g).length?null:nextShip();
 const excess=()=>R.over(g);
 const tooMuch=n=>`${n} command too much`;
-const tooMany=()=>`${tooMuch(R.over(g))}. Take off a module or a ship`;
+const tooMany=()=>`${tooMuch(R.over(g))}. Take one off`;
 let meterRun=0;
 // The chance, from 1200 battles. The map and the board ask in the same way, so
 // that they never disagree. Up to four workers share the battles. Without them

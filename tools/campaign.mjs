@@ -10,6 +10,7 @@
 // (none: never one). AWAY=.4 is the chance below which the boss that came is fled from. ADMIRAL=iron and DANGER=3 are chosen as when a game begins (admirals.js). RULES='{"rebuild":false}' plays without rebuilding.
 // TREE=full plays with everything in the tech tree (tree.js), and BLUEPRINT=pack
 // begins with that blueprint.
+// DRESS=none lets Auto place the ships and leaves the modules in the hand.
 // DUMP=file keeps the games as they were before each battle, for tools/spread.mjs.
 import {writeFileSync} from 'node:fs';
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
@@ -74,7 +75,7 @@ if(isMainThread){
     n+=(r.winner===0)+.35*l[0].hp/l[0].max+.25*mean(l.slice(1).map(u=>u.hp/u.max).concat(l.length>1?[]:0));}return n/looks;};
   const build=(g,e)=>{
     // auto thinks of everything but where the ships stand.
-    if(style==='auto'||style==='taps'){R.auto(g);return odds(R.fleet(g),e,24);}
+    if(style==='auto'||style==='taps'){R.auto(g,process.env.DRESS!=='none');return odds(R.fleet(g),e,24);}
     if(!smart){fill(g);return odds(R.fleet(g),e,24);}
     R.auto(g);let best=snap(g),top=value(R.fleet(g),e);
     for(let i=0;i<20;i++){fill(g,true);const o=value(R.fleet(g),e);if(o>top){top=o;best=snap(g);}}

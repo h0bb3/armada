@@ -223,9 +223,9 @@ export const foes=[
 // easier war, and one that has not feels it. Set with tools/campaign.mjs.
 export const climb=[
   .71,.63,.68,.74,.79,.83,.95,
-  .6,.65,.71,.75,.8,.84,.71,
-  .92,.97,1.02,1.07,1.13,1.19,1.02,
-  1.16,1.2,1.24,1.28,1.32,1.36,1.32],harder={fight:1,elite:1.12,boss:1};
+  .55,.6,.65,.69,.74,.77,.65,
+  .85,.89,.94,.98,1.04,1.09,.94,
+  .89,.92,.95,.99,1.02,1.05,1.02],harder={fight:1,elite:1.12,boss:1};
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
 export const strengthAt=n=>climb[Math.min(n,climb.length-1)];

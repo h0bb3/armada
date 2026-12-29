@@ -760,7 +760,7 @@ test('decoys take the first shots, a cloaked wing is not a target and bombs tear
   let away=0;run(winged(['fighters','seekers']),versus('shield'),r=>{for(const e of r.events)if(e.arm.module==='seekers'){away++;assert.ok(!e.to.wing);assert.equal(e.kind,'missile');}});assert.ok(away>60);
 });
 test('fighters are worth their place and their level in every sector',()=>{
-  const gain=n=>{const foe=enemyFleet(n),L=foe.flag.level,base=(k,wings)=>{const f=winged(...wings);for(const u of [f.flag,...f.front,...f.wings]){u.level=k*L;for(const m of u.modules)m.level=k*L;}return f;};
+  const gain=n=>{const foe=enemyFleet(n),L=Math.max(1,foe.flag.level),base=(k,wings)=>{const f=winged(...wings);for(const u of [f.flag,...f.front,...f.wings]){u.level=k*L;for(const m of u.modules)m.level=k*L;}return f;};
     let a=.3,b=40;for(let i=0;i<11;i++){const k=Math.sqrt(a*b);if(odds(base(k,[]),foe,100)>.45)b=k;else a=k;}const k=Math.sqrt(a*b);
     return {none:odds(base(k,[]),foe,400),with:odds(base(k,[['fighters']]),foe,400)};};
   for(const n of [10,24,38]){const {none,with:w}=gain(n);assert.ok(w>none+.02,`battle ${n}: ${none} without, ${w} with`);}
