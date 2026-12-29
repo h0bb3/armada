@@ -2003,16 +2003,19 @@ def grip(width, height, b, errors):
     def moved():
         # The page moves under a finger while ships are swapped: another ship lies there when it is let go.
         if not small or width > height: return None
+        # The page has heard of the finger before it moves, or it was pressed on what comes after.
+        def pressed_(x, y):
+            p.evaluate("()=>{window.on_=null;addEventListener('pointerdown',e=>{window.on_=e.target.closest?.('.seat')?.dataset.seat??'none'},{capture:true,once:true})}"); finger('down', x, y); p.wait_for_function('window.on_!==null'); assert p.evaluate('window.on_') == 'front', p.evaluate('window.on_')
         board(); game("(R.clearBoard(g),R.place(g,g.hand[0],'front',1),R.place(g,g.hand[1],'back',1),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(400)
         tap('#redraw'); p.wait_for_timeout(700); hand = 'JSON.stringify(g.hand)'; was = game(hand)
         # From a ship, and from an empty place.
         for i in (1, 2):
             r, s = box(f'.own .seat[data-seat=front][data-i="{i}"]'), box('.own .seat[data-seat=back][data-i="1"]'); x = max(r[0]+6, min(r[2]-6, (s[0]+s[2])/2))
-            finger('down', x, r[3]-4); p.wait_for_timeout(100); p.set_viewport_size({'width': width, 'height': height-70}); p.wait_for_timeout(120); finger('up'); p.wait_for_timeout(700); hand_ = game(hand); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250)
+            pressed_(x, r[3]-4); p.set_viewport_size({'width': width, 'height': height-70}); p.wait_for_timeout(120); finger('up'); p.wait_for_timeout(700); hand_ = game(hand); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250)
             if hand_ != was: return f'a ship that was not touched was swapped, from place {i}'
         # A card in hand goes to the place that was pressed, or nowhere.
         tap('#redraw'); p.wait_for_timeout(400); had = game('g.back[1].id'); tap('#hand .card'); p.wait_for_timeout(300); r, s = box('.own .seat[data-seat=front][data-i="2"]'), box('.own .seat[data-seat=back][data-i="1"]'); x = max(r[0]+6, min(r[2]-6, (s[0]+s[2])/2))
-        finger('down', x, r[3]-4); p.wait_for_timeout(100); p.set_viewport_size({'width': width, 'height': height-70}); p.wait_for_timeout(120); finger('up'); p.wait_for_timeout(500); at_ = game('g.back[1]?.id'); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250)
+        pressed_(x, r[3]-4); p.set_viewport_size({'width': width, 'height': height-70}); p.wait_for_timeout(120); finger('up'); p.wait_for_timeout(500); at_ = game('g.back[1]?.id'); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250)
         if at_ != had: return 'the card went to another place than the one that was pressed'
     def store():
         # A module goes back into the store, and the ships stay where they are.

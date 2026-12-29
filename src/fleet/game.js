@@ -1041,11 +1041,13 @@ root.addEventListener('click',e=>{
   // In a battle nothing moves but the ships, and its buttons are tapped fast.
   if(!e.detail||live&&$('#result').hidden||!e.isTrusted&&e!==grip.meant)return;
   const on=e.target.closest('button')??e.target,key=keyOf(on),x=e.clientX,y=e.clientY;
-  if(pressOf(e).t<last.until&&Math.hypot(x-last.x,y-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')){
+  // One card after another is taken from the same spot of the hand. That costs nothing.
+  const hand=!!on.closest('#hand'),next=hand&&last.hand&&!rolling;
+  if(pressOf(e).t<last.until&&Math.hypot(x-last.x,y-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')&&!next){
     const r=on.getBoundingClientRect();
     if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
   }
-  const now=last={until:e.timeStamp+380,x,y,on,key,beside:besides(x,y)},end=e.timeStamp+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
+  const now=last={until:e.timeStamp+380,x,y,on,key,hand,beside:besides(x,y)},end=e.timeStamp+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
 },true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
