@@ -1252,6 +1252,7 @@ def ahead(width, height, b, errors):
 
 JOURNEY = """([n,xp,level])=>{const g=fleetGame.state;let id=0;g.cards=[];const c=(kind)=>{g.cards.push({id:++id,kind,level});return id};
 g.front=[null,{id:c('battleship'),modules:[c('shield'),c('armour')]},{id:c('battleship'),modules:[c('driver')]},null];g.back=[null,{id:c('cruiser'),modules:[c('rail')]},null];g.wings=[null,null];g.uid=id;
+const ship=i=>g.cards.some(c=>c.id===i&&c.modules!==undefined||c.id===i&&['battleship','cruiser'].includes(c.kind)),aboard=[g.front[1].id,g.front[2].id,g.back[1].id];for(const k of ['hand','pile','rest'])g[k]=(g[k]??[]).filter(i=>ship(i)&&!aboard.includes(i));delete g.kit;delete g.was;
 g.route=[0,2,4,5];delete g.won;g.tour={i:Math.floor(n/7),from:n-n%7,fights:0,kills:0,fallen:0,score:{}};Object.assign(g,{battle:n,best:n,xp,scrap:0,extra:4,flag:{level,modules:[]},gifts:null,records:{fast:99,hit:3,streak:4,run:4}});g.seen={brain:1,cloak:1,install:1,repair:1,upgrade:1,fly:1,follow:1,deed:1};delete g.map;g.maps=Math.floor(n/7);delete g.spent;fleetGame.state=g;fleetGame.to(n%7===6?'boss':'fight',1,.3)}"""
 HIDDEN = """q=>[...document.querySelectorAll(q)].filter(b=>{const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
 return !(r.width&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&h&&(h===b||b.contains(h)||h.tagName==='BUTTON'&&h.contains(b)))}).map(b=>b.outerHTML.slice(0,90))"""
@@ -2431,7 +2432,7 @@ def music(width, height, b, errors):
       for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,60));a.getFloatTimeDomainData(d);top=Math.max(top,...d.map(Math.abs))}out.disconnect(a);return top}""")
     share = lambda: p.evaluate('fleetGame.music.now.layers.map(g=>g.gain.value)')
     tap('#hand .card'); now('yard'); p.wait_for_timeout(1500); quiet = level(); assert .01 < quiet < .8, quiet
-    p.evaluate(JOURNEY, [13, 1390, 9]); p.wait_for_timeout(300); battle(p); now("boss")
+    p.evaluate(JOURNEY, [13, 1390, 9]); p.evaluate("fleetGame.to('boss',1,.05)"); p.wait_for_timeout(300); battle(p); now("boss")
     p.evaluate('fleetGame.theatre.rate(1)'); first = p.evaluate('fleetGame.theatre.world.firstShot'); assert p.evaluate('fleetGame.theatre.t') < first and share()[1] < .1, ('one layer to begin with', share())
     tap('#hold'); p.wait_for_timeout(1500); assert p.evaluate('fleetGame.music.out.gain.value') < .5; tap('#hold'); p.wait_for_timeout(1500); assert p.evaluate('fleetGame.music.out.gain.value') > .8
     p.wait_for_function('t=>fleetGame.theatre.t>t+4', arg=first, timeout=60000); assert share()[1] > .8, share(); loud = level(); assert .03 < loud < .95, loud
@@ -2852,7 +2853,7 @@ def deck(width, height, b, errors):
     for i in ids: tap(f'#hand [data-id="{i}"]')
     now = game('[...g.hand]'); assert len(now) == 5 and not set(ids) & set(now) and [a for a, b in zip(had, now) if a != b] == list(ids), (had, now); tap('#redraw'); shot('redraw')
     # The whole deck is one tap away, and each ship opens from there and goes back there.
-    tap('#pack'); assert p.locator('.pack .tiles .card').count() == 13 and [int(x) for x in p.locator('.pack h3 b').all_text_contents()] == [5, 8]; shot('all'); seen('.pack .x')
+    tap('#pack'); assert p.locator('.pack .tiles .card').count() == 16 and [int(x) for x in p.locator('.pack h3 b').all_text_contents()] == [5, 8, 3]; shot('all'); seen('.pack .x')
     out = p.evaluate("[...document.querySelectorAll('.pack .card .name')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)"); assert not out, (width, out)
     tap('.pack .tiles .card:has-text("Battleship")'); assert 'Battleship' in p.locator('#sheet h2').inner_text() and p.locator('.pinit').count() == 0; p.keyboard.press('Escape'); p.wait_for_timeout(300); assert p.locator('#sheet.pack').is_visible(); tap('.pack .x'); assert p.locator('#sheet').is_hidden()
     # Pinned on the page of the deck, where everything about it is changed.
@@ -2866,7 +2867,7 @@ def deck(width, height, b, errors):
     # What the deck has is told beside the prizes, and all of it is a tap away.
     seen('.gifts .census'); told = [int(x) for x in p.locator('.census span i').all_text_contents()]; assert sum(told) == n+1 and f'{n+1} ships' in p.locator('.census').inner_text(), (width, told, n)
     room = p.evaluate("(e=>e.scrollHeight-e.clientHeight)(document.querySelector('.gifts .panel'))"); assert room <= 1, (width, 'the prizes fit', room)
-    tap('.census'); assert p.locator('#sheet.pack .tiles .card').count() == n+1 and p.locator('#sheet.pack h3').count() == 0; seen('.pack .x'); shot('census'); tap('.pack .tiles .card'); assert p.locator('#sheet .acts,#sheet .pinit,#sheet .wreckit').count() == 0; p.keyboard.press('Escape'); p.wait_for_timeout(300)
+    tap('.census'); assert p.locator('#sheet.pack .tiles .card:not([data-mod])').count() == n+1 and p.locator('#sheet.pack h3').all_text_contents() == [f"Module cards{game('g.cards.filter(c=>!c.modules).length')}"]; seen('.pack .x'); shot('census'); tap('.pack .tiles .card'); assert p.locator('#sheet .acts,#sheet .pinit,#sheet .wreckit').count() == 0; p.keyboard.press('Escape'); p.wait_for_timeout(300)
     assert p.locator('#sheet.pack').is_visible(); tap('.pack .x'); assert p.locator('#sheet').is_hidden() and p.locator('#result.gifts .three .card').count() == 3 and p.locator('.census:focus').count(); p.wait_for_timeout(400)
     # The first tap of two beside the deck closes it. The second must not take the prize behind it.
     tap('.census'); p.wait_for_timeout(700); r = p.locator('.gifts .three .card').first.bounding_box(); x, y = r['x']+r['width']/2, r['y']+24
@@ -2879,7 +2880,7 @@ def deck(width, height, b, errors):
     repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 3, 230)
     p.wait_for_timeout(500); p.wait_for_function("document.querySelector('#result.gifts h1')?.textContent==='Pick a module'"); p.wait_for_timeout(300); assert game('g.gifts?.picks.length') == 1; p.wait_for_timeout(700)
     if p.locator('#result.gifts:not([hidden]) .card').count(): tap('.gifts .three .card >> nth=0'); p.wait_for_timeout(700)
-    if p.locator('#build').is_visible(): shot('module'); assert p.locator('#build [data-loose] .new').count() == 1, p.locator('#build .tray').inner_text(); tap('#build .next'); dealt(p)
+    if p.locator('#build').is_visible(): shot('module'); assert p.locator('#build [data-loose] .new').count() == game('g.cards.filter(c=>!c.modules&&c.id>UID).length'.replace('UID', str(uid))) > 0, p.locator('#build .tray').inner_text(); tap('#build .next'); dealt(p)
     p.wait_for_selector('#map:not([hidden])'); assert game('g.hand[0]===g.pin&&g.cards.filter(c=>c.modules&&c.id>UID).some(c=>g.hand.includes(c.id))'.replace('UID', str(uid))) and game('g.hand.length') == 5 and p.locator('#map .choice .held > span:not(.lead)').count() == 5; shot('map')
     # A deck smaller than a hand is filled up with reserves, which are no part of it.
     p.evaluate("()=>{const {R,state:g}=fleetGame;for(const c of R.deck(g).slice(3))R.scrapped(g,c);R.deal(g);fleetGame.state=g;fleetGame.to('fight',1,.2)}"); p.wait_for_timeout(500); assert p.locator('#hand .new.lent').count() == 2 and game('R.deck(g).length') == 3; shot('reserves')
