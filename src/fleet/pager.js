@@ -39,12 +39,14 @@ export function pager(root,{still,leaf,may,busy}){
     const id=e.pointerId,x0=e.clientX,y0=e.clientY;let s=null,wall=null,origin=0,last=x0,t=e.timeStamp,v=0;
     const move=e=>{
       if(e.pointerId!==id)return;
-      const dx=e.clientX-x0,dy=e.clientY-y0;
+      // A page that was busy gets a whole stroke in one, with the points it went through.
+      const all=e.getCoalescedEvents?.()??[],points=all.length?all:[e];
       if(!s&&!wall){
-        if(Math.hypot(dx,dy)<slop)return;
+        if(Math.hypot(e.clientX-x0,e.clientY-y0)<slop)return;
+        const off=points.find(p=>Math.hypot(p.clientX-x0,p.clientY-y0)>=slop)??e,dx=off.clientX-x0,dy=off.clientY-y0;
         // A ship on its way to another place, or a scroll.
         if(busy()||Math.abs(dx)<Math.abs(dy)*1.2)return stop();
-        const dir=dx<0?1:-1;origin=e.clientX;
+        const dir=dx<0?1:-1;origin=off.clientX;
         s=start(dir);
         // Nothing there: the page gives a little and comes back.
         if(!s){wall=leaf(0,'wall');if(!wall)return stop();wall.dir=dir;root.classList.add('sliding');on=wall;}
@@ -52,7 +54,7 @@ export function pager(root,{still,leaf,may,busy}){
       }
       // Something else took over, such as a key.
       if(on!==(s??wall))return stop();
-      const dt=e.timeStamp-t;if(dt>0){v=.6*v+.4*(e.clientX-last)/dt;last=e.clientX;t=e.timeStamp;}
+      for(const p of points){const dt=p.timeStamp-t;if(dt>=12){v=.6*v+.4*(p.clientX-last)/dt;last=p.clientX;t=p.timeStamp;}}
       const d=e.clientX-origin;
       if(wall)return show(wall,60*Math.tanh(d/260));
       show(s,s.dir>0?Math.max(-s.width,Math.min(0,d)):Math.min(s.width,Math.max(0,d)));
