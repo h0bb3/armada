@@ -551,6 +551,9 @@ function frees(){
 $('#redraw').onclick=e=>{if(busy||grip.id!==null||turner.turning)return;if(e.detail)once(e,450,true);roll(!rolling);};
 function reroll(c,b,e){
   if(busy||grip.id!==null)return;
+  // It cannot be taken back, so the finger must have come down on this very ship,
+  // also when the board was drawn again since.
+  if(e.detail){const at=grip.from?.closest?.('.seat,.card');if(!at||+(at.dataset.card??at.dataset.id)!==c.id)return;}
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
   // The second tap of a double tap is not for the ship that lies there then.
   if(e.detail)once(e,450,true);
@@ -1035,16 +1038,17 @@ function apply(what,row,i,from,held){
   if(held){there.classList.add('set');nestle(there.querySelector('.vessel'),held);}
 }
 // When a button moves or a sheet closes, the next tap can land on something else.
-let tapped={until:0};
+let tapped={until:0},pressed=0;
 // A 3D frame may delay delivery. Compare when the taps happened.
 const tapTime=(e,down)=>live||down?e.timeStamp:performance.now();
 const once=(e,ms=450,down=false)=>{tapped={x:e.clientX,y:e.clientY,down,until:tapTime(e,down)+ms};};
 function skipRepeat(e){
   // A press the game makes by itself is not a finger, and does not end the wait.
   if(e.type==='click'&&!e.isTrusted)return;
-  if(tapTime(e,tapped.down)>=tapped.until)return;
+  // After a hold it counts when the finger came down, however late the page hears of it.
+  if((tapped.opened&&e.type==='click'?pressed:tapTime(e,tapped.down))>=tapped.until)return;
   // Closing what a hold opened is never by mistake, and after that nothing lies there.
-  if(tapped.opened&&(!e.target.closest('#sheet')||e.target.closest('.x')))return;
+  if(tapped.opened&&(e.target.closest('.x')||tapped.sheet&&!e.target.closest('#sheet')))return;
   const point=e.changedTouches?.[0]??e;
   // A different choice (including Enter on another row) ends the double tap.
   if(Math.hypot(point.clientX-tapped.x,point.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
@@ -1061,7 +1065,7 @@ root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.close
 const dear='#result button,.visit button,#sheet button:not(.x,.frame),#build button.star,button.next,button.quick,#go';
 let missed=null;
 root.addEventListener('pointerdown',e=>{
-  missed=null;const b=e.target.closest?.(dear);if(!b)return;
+  missed=null;pressed=e.timeStamp;const b=e.target.closest?.(dear);if(!b)return;
   const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-1||x>r.right+1||y<r.top-1||y>r.bottom+1)missed=b;
 },true);
 root.addEventListener('click',e=>{if(e.detail&&missed?.contains(e.target)){e.stopImmediatePropagation();e.preventDefault();}},true);
@@ -1210,7 +1214,7 @@ function mount(c,id,out=null,{e,drop=false}={}){
 // Off its ship and into the store.
 function shelve(c){
   const seat=R.holder(g,c.id);if(!seat)return;
-  tried();R.move(g,c,null);fitting=null;sound('place');rebuilt();
+  tried();R.move(g,c,null);fitting=null;sound('place');rebuiltAt(seat.id??0);
   sight($(`#build [data-loose="${c.id}"]`));$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
   toast(`${cards[c.kind].name} is off.`);
 }
@@ -1351,7 +1355,7 @@ function tapSeat(row,i,e={}){
 
 // ---- dragging -------------------------------------------------------------
 // Something that costs may lie under the finger that opened it. A second tap there buys nothing.
-grip.root=root;grip.still=still;grip.opening=closeSheet;grip.shown=e=>{once(e,650);tapped.opened=true;};
+grip.root=root;grip.still=still;grip.opening=closeSheet;grip.shown=e=>{once(e,650,true);tapped.opened=true;tapped.sheet=!$('#sheet').hidden;};
 // The ship may have gone elsewhere meanwhile, by a key.
 grip.away=el=>busy&&!(under()&&el.closest('#result,#sheet,#build'))||docked&&!el.closest('#sheet')||!el.isConnected;
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
@@ -1478,7 +1482,8 @@ function drag(el,what,open){
         if(what.mod){const k=$('#kit');return !beside($('#hand').getBoundingClientRect().left)&&Math.abs(went.dx)>Math.abs(went.dy)*1.4&&canRoll(k,went.dx)?'stop':null;}
         if(!what.card||!along&&Math.abs(went.dx)<=Math.abs(went.dy)*1.4)return null;
         const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
-        if(!beside(edge))return canRoll(hand,went.dx)?'stop':null;
+        // While ships are swapped nothing is carried off along it, past its end either.
+        if(!beside(edge))return canRoll(hand,went.dx)||rolling?'stop':null;
         // On a phone on its side the ships are beside the hand, so the card
         // leaves it sideways. The hand moves until the finger is out of it, unless
         // there was no more of it on that side to begin with.
@@ -3033,8 +3038,9 @@ root.addEventListener('click',e=>{if(turner.turning&&!e.target.closest('#pages')
 // The arrows do the same where nothing else wants them.
 addEventListener('keydown',e=>{
   const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
-  if(dir&&atlasNow?.playing&&!live&&$('#sheet').hidden&&$('#result').hidden){e.preventDefault();return atlasNow.skip();}
-  if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live||!pages()||!$('#sheet').hidden||!$('#result').hidden||at===2&&busy||e.target.closest?.('input'))return;
+  if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live)return;
+  if(atlasNow?.playing&&$('#sheet').hidden&&$('#result').hidden){e.preventDefault();return atlasNow.skip();}
+  if(!pages()||!$('#sheet').hidden||!$('#result').hidden||at===2&&busy||e.target.closest?.('input'))return;
   e.preventDefault();turner.finish();let to=at+dir;if(to===1&&shutIn(at,1))to+=dir;if(to>=0&&to<pages())turn(to);
 });
 let wide=innerWidth;

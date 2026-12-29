@@ -11,7 +11,8 @@ export const above=touch=>touch?34:0;
 // id: the finger that has hold of something. dragged: what comes next is no tap.
 // stop() puts back what is on its way. The rest is set by the game. ended() is
 // told when the hand is empty again, shown(e) where the finger was that opened something.
-export const hand={id:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
+// from: what the last finger came down on.
+export const hand={id:null,from:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
 const buzz=ms=>navigator.vibrate?.(ms);
 
 // What a hold opens takes nothing while the finger is still down.
@@ -22,8 +23,11 @@ function bring(open,e){hand.opening();after=true;open();hand.shown(e);}
 // A finger that is up already may still send a click, which goes nowhere. The next
 // press counts at once: a quick tap on the cross did nothing.
 let after=false;
-globalThis.addEventListener?.('pointerdown',()=>{after=false;},true);
-globalThis.addEventListener?.('click',e=>{if(after&&e.detail){after=false;e.stopImmediatePropagation();e.preventDefault();}},true);
+// The page may also move under a finger that rests: the click then goes to what
+// lies there now, which nobody pressed.
+const other=e=>{const was=hand.from?.isConnected&&hand.from.closest?.('button'),b=e.target.closest?.('button');return !!was&&!!b&&was!==b&&!b.contains(was);};
+globalThis.addEventListener?.('pointerdown',e=>{after=false;hand.from=e.target;},true);
+globalThis.addEventListener?.('click',e=>{if(e.detail&&(after||other(e))){after=false;e.stopImmediatePropagation();e.preventDefault();}},true);
 // The end of a drag is no tap. Let go by a key, the button is still down, and
 // what comes when it is let up is no tap either.
 function spent(e){const ends=['pointerup','pointercancel'],over=()=>{for(const k of ends)removeEventListener(k,over);after=true;setTimeout(()=>{hand.dragged=false;},0);};if(e)over();else for(const k of ends)addEventListener(k,over);}
@@ -129,8 +133,6 @@ export function carry(el,take,{open,hold=0}={}){
       removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);el.removeEventListener('touchmove',keep);removeEventListener('scroll',stale,{capture:true});
       const up=e?.type==='pointerup',long=up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<far&&!hand.away(el);
       if(!ghost){
-        // The page has moved under a finger that did not: what lies there now was not meant.
-        if(up&&!went&&!el.contains(document.elementFromPoint(e.clientX,e.clientY)))after=true;
         hand.ended();if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
         // It was held, and stayed where it was.
         if(long)bring(open,e);
