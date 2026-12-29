@@ -1539,10 +1539,10 @@ def chase(width, height, b, errors):
     # From the first map on it stands in its lair, and says when it sets out.
     p.evaluate(JOURNEY, [2, 300, 4]); p.evaluate(MAP, [1, ['fight', 'event'], False, 0, 0]); p.evaluate("()=>{const g=fleetGame.state;g.map.chief.rest=2;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands()
     assert 'sets out in 2 turns' in clock() and 'sets out in 2 turns, and then comes for your systems' in text('.choice'), (clock(), text('.choice')); assert drawn() is None; seen('.act span'); assert p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('.token')].every(e=>{const r=e.getBoundingClientRect();return r.top>=f.top&&r.bottom<=f.bottom})})()"), 'both ships are in the picture'; shot('gather')
-    assert 'Sets out in 2 turns' in on(game('M.boss(g.map)')); tap('.plan .chief'); assert 'moves one system a turn' in text('#sheet .clock') and 'shows its next move before you make yours' in text('#sheet .clock'); seen('#sheet .x'); shot('dossier'); tap('#sheet .x')
+    assert 'Sets out in 2 turns' in on(game('M.boss(g.map)')); tap('.plan .chief'); assert 'moves one system a turn and takes your closest ones back. After 3 it hunts you' in text('#sheet .clock') and 'shows its next move before you make yours' in text('#sheet .clock'); seen('#sheet .x'); shot('dossier'); tap('#sheet .x')
     assert wait(game('g.map.at'))['took'] is None and 'sets out in 1 turn' in clock()
     # It comes one system a turn, to what is closest to it. Behind it lies its trail, and what it did last is said.
-    p.evaluate(JOURNEY, [9, 300, 4]); l = put(6, 1, 0, 1); assert about() in clock() and 'moves to' in text('.choice'), (clock(), text('.choice')); drawn(); pictured(); shot('retake')
+    p.evaluate(JOURNEY, [9, 300, 4]); l = put(6, 1, 0, 1); assert about() in clock() and 'moves to' in text('.choice') and 'It hunts you once it has 2 back' in text('.choice'), (clock(), text('.choice')); drawn(); pictured(); shot('retake')
     for i in l: says(told(i), on(i))
     for i in game('M.open(g.map).filter(i=>i!==M.boss(g.map))'): says(told(i), on(i))
     shot('open'); far = game('M.route(g.map).length'); left = []

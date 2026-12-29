@@ -22,8 +22,8 @@ import {luck,mixed as shuffled} from './daily.js';
 // The boss is a ship on the map. It moves one system a round, so that how far away
 // it looks is how many rounds it takes (Tobias, 29 December 2026).
 //   rest   how many rounds it gathers its fleet at home.
-//   back   how many systems it takes back that can be won again. After that it
-//          burns every system it takes.
+//   back   how many systems it takes back, that can be won again, before it hunts
+//          your fleet and burns every system it takes.
 // Its next move is told a round ahead (goal). Whoever stays there meets it, and
 // whoever flies on loses the system but not the fleet. A burned one is gone, so
 // there is less to go to every round, and in the end nothing.
@@ -172,18 +172,21 @@ export function guardOf(g,i){
   return f?.kind==='boss'?{...f,level:level(f.level,whole*might(g.map)*(faces(g,'crown')?hard.boss:1))}:f;
 }
 // ---- the boss on its way --------------------------------------------------
-// It gathers its fleet, takes back what was its, and then burns what it takes.
+// It gathers its fleet, takes back what was its, and then hunts yours.
 export const stage=m=>m.chief.rest?'gather':m.chief.hunted<layouts[m.i].back?'retake':'hunt';
+// How many systems it still takes back before it does.
+export const spared=m=>Math.max(0,layouts[m.i].back-m.chief.hunted);
 // Which system of yours it is on its way to, with these yours and your fleet in one
 // of them, and the way there, one step a round. It goes for the closest one, and of
-// two as close for the one closest to your fleet. Your fleet itself goes before all
+// two as close for the one closest to your fleet. While it takes back it leaves your
+// fleet alone, as long as there is something else. Later your fleet goes before all
 // when it is next to it. Home can not be taken, so it only goes there for the fleet.
 // Whatever is closer than what it went for is new, or yours for the last time, so
 // it always arrives somewhere, and in the end there is nothing left.
-function course(m,own,to,{at,rest}){
+function course(m,own,to,{at,rest,hunted}){
   if(rest)return [];
   const base=home(m),free=i=>!own.has(i)&&i!==base,by=steps(m,[at],free),from=steps(m,[to]);
-  const prey=near(m,at).includes(to)?to:[...own].filter(i=>i!==base&&by[i]<Infinity).sort((a,b)=>by[a]-by[b]||from[a]-from[b]||weight(m.cells[b])-weight(m.cells[a])||a-b)[0]??to;
+  const calm=hunted<layouts[m.i].back,prey=!calm&&near(m,at).includes(to)?to:[...own].filter(i=>i!==base&&by[i]<Infinity&&!(calm&&i===to)).sort((a,b)=>by[a]-by[b]||from[a]-from[b]||weight(m.cells[b])-weight(m.cells[a])||a-b)[0]??to;
   const d=steps(m,[prey],free),way=[];
   for(let i=at;d[i]>0&&d[i]<Infinity;way.push(i))i=near(m,i).filter(k=>d[k]===d[i]-1&&(k===prey||free(k))).sort((a,b)=>from[a]-from[b]||a-b)[0];
   // On a map that is broken it gets there all the same.
@@ -368,7 +371,7 @@ function turn(g,told){
   if(met){m.aim={to:m.at,last:true};say(false,`${who} has caught you`);}
   else if(here)m.aim={to:here.to,raid:true};
   else{
-    if(stage(m)!==was)say(false,stage(m)==='hunt'?`${who} burns what it takes from now on`:`${who} sets out`);
+    if(stage(m)!==was)say(false,stage(m)==='hunt'?`${who} hunts you now`:`${who} sets out`);
     plan(g);
   }
   wage(g);return out;

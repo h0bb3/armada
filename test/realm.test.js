@@ -26,7 +26,7 @@ test('every map hangs together, and there is never time for all of it',()=>{
     assert.ok(m.cells.every((c,i)=>M.near(m,i).every(j=>M.near(m,j).includes(i))),'both ways');
     assert.ok(new Set(m.cells.map(c=>c.r+' '+c.c)).size===m.cells.length&&new Set(m.cells.map(c=>c.name)).size===m.cells.length);
     assert.ok(m.cells.every(c=>c.kind==='boss'?c.n===act*legs+legs-1:c.n>=act*legs&&c.n<act*legs+legs-1));
-    assert.equal(M.toGo(m),plan.rest+far[boss],'how far away it looks is how many rounds it takes');if(act<last)assert.ok(m.cells.length-2>plan.rest+far[boss],'and there is more than enough to take');
+    assert.equal(M.toGo(m),plan.rest+far[boss],'how far away it looks is how many rounds it takes');assert.equal(M.spared(m),plan.back);if(act<last)assert.ok(m.cells.length-2>plan.rest+far[boss],'and there is more than enough to take');
     assert.ok(M.near(m,home).every(i=>m.cells[i].kind!=='boss'),'home can be made safe');
     if(act<last){
       if(!act)assert.equal(m.cells.filter(c=>c.guard?.n===0).length,1,'one weak system to begin with');
@@ -46,8 +46,8 @@ test('the boss gathers, takes its systems back, and then burns them, one step a 
     const seen=[];let n=0;
     for(;;n++){
       assert.ok(n<=rest+back+4*m.cells.length,'nobody hides for ever');
-      const told=M.goal(m),l=spots(m).filter(i=>M.stage(m)==='hunt'||i!==told),way=M.route(m),to=l[Math.floor(Math.random()*l.length)],said=M.march(m,to),what=M.stage(m),had=M.mine(m),was=M.boss(m);
-      if(what==='gather')assert.equal(told,null);else{assert.ok(M.near(m,was).includes(told),'one step');const by=M.steps(m,[was],i=>!m.cells[i].own&&i!==M.home(m));assert.ok(had.includes(way.at(-1)),'it goes for what is yours');assert.equal(way.length,way.at(-1)===m.at?by[m.at]:Math.min(...had.filter(i=>i!==M.home(m)).map(i=>by[i])),'the closest of them');}
+      const told=M.goal(m),l=spots(m),way=M.route(m),to=l[Math.floor(Math.random()*l.length)],said=M.march(m,to),what=M.stage(m),had=M.mine(m),was=M.boss(m);
+      if(what==='gather')assert.equal(told,null);else{assert.ok(M.near(m,was).includes(told),'one step');const by=M.steps(m,[was],i=>!m.cells[i].own&&i!==M.home(m));assert.ok(had.includes(way.at(-1)),'it goes for what is yours');assert.equal(way.length,way.at(-1)===m.at?by[m.at]:Math.min(...had.filter(i=>i!==M.home(m)&&(what==='hunt'||i!==m.at)).map(i=>by[i])),'the closest of them');if(what==='retake')assert.ok(told!==m.at||!had.some(i=>i!==M.home(m)&&i!==m.at&&by[i]<Infinity),'it leaves the fleet alone for now');}
       assert.equal(said.met,told!==null&&told===to,'it meets whoever is where the arrow points, and nobody else');
       if(told!==null&&(had.includes(told)||M.open(m).includes(told)))assert.ok(M.march(m,told).met,'whoever goes there meets it');
       const pays=g.scrap;M.wait(g,to);assert.equal(m.at,to);assert.equal(M.cornered(m),said.met,'what the panel says is what happens');
@@ -66,7 +66,7 @@ test('the boss gathers, takes its systems back, and then burns them, one step a 
     assert.equal(seen.filter(x=>x==='gather').length,rest);assert.ok(m.cells.filter(c=>c.guard?.plain).length<=back);
     // A battle nobody won: it is worn and falls back, and there is a round to see where it goes next.
     const was=M.might(m);M.fought(g,false);assert.ok(M.might(m)<was&&!M.pressed(m)&&!m.cells[M.boss(m)].own);saved(g);
-    m.aim={to:M.boss(m)};const had=g.scrap,pays=M.income(g);M.fought(g,true);assert.equal(g.scrap,had+pays,'nobody struck first');assert.equal(!!g.won,act===last);
+    m.aim={to:M.boss(m)};const had=g.scrap,pays=M.income(g),early=act===last?0:M.early(m);M.fought(g,true);assert.equal(g.scrap,had+pays+early,'paid only for being early');assert.equal(!!g.won,act===last);
   }
 });
 test('whoever has just taken a system stands there, sees the arrow, and can still go: it catches only who stays',()=>{

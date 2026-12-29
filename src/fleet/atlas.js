@@ -21,8 +21,8 @@ export const comes=(m,name)=>{
   return way.length===1?`${name} ${M.stage(m)==='hunt'?'burns':'takes'} ${m.cells[to].name} next`:`${name} is ${turns(way.length)} from ${m.cells[to].name}`;
 };
 export const going=m=>{
-  const what=M.stage(m);
-  return `${what==='gather'?`It gathers its fleet and sets out in ${turns(m.chief.rest)}. Then it`:'It'} moves one system a turn, to the closest one of yours, and ${what==='hunt'?'burns it for good':'takes it back'}.${what==='gather'?' After a while it burns them for good.':''}`;
+  const what=M.stage(m),n=M.spared(m);
+  return what==='hunt'?'It hunts you, one system a turn, and burns every system it takes.':`${what==='gather'?`It gathers its fleet and sets out in ${turns(m.chief.rest)}. Then it`:'It'} moves one system a turn and takes your closest ones back. After ${n}${what==='gather'?'':' more'} it hunts you, and burns what it takes.`;
 };
 export const places={
   home:{icon:'home',name:'Home',text:'Your base. It can not be taken.'},
@@ -80,10 +80,10 @@ export function show(el,g,ui,peek=false,look=false){
   const did=()=>{const d=m.chief.did,name=d&&at(d.i).name;return !d?'':{took:`${s.boss} took ${name} back`,burned:`${s.boss} burned ${name}`,moved:`${s.boss} moved to ${name}`,idle:`${s.boss} found nobody at Home`}[d.what]??'';};
   // What to do about it, now that it is this far.
   const advice=()=>{
-    const l=M.route(m),t=l[0],to=l.at(-1),strike=free(chief())?', strike first':'',burn=hunting();
+    const l=M.route(m),t=l[0],to=l.at(-1),strike=free(chief())?', strike first':'',burn=hunting(),later=burn?'':` It hunts you once it has ${M.spared(m)} back.`;
     if(m.chief.rest)return `It sets out in ${turns(m.chief.rest)}, and then comes for your systems, one step a turn.`;
     if(t===undefined)return 'It stays where it is.';
-    if(t!==m.at)return l.length===1?`It ${burn?`burns ${at(t).name}`:`takes ${at(t).name} back`} next${M.toGo(m)===2?', and then comes for you':''}.`:`It moves to ${at(t).name} next, on its way to ${to===m.at?'you':at(to).name}.`;
+    if(t!==m.at)return l.length===1?`It ${burn?`burns ${at(t).name}`:`takes ${at(t).name} back`} next${M.toGo(m)===2?', and then comes for you':''}.${later}`:`It moves to ${at(t).name} next, on its way to ${to===m.at?'you':at(to).name}.${later}`;
     const hide=havens();
     return `It comes to ${at(t).name} next, where you are. ${hide.length?`Go to ${at(hide[0]).name}`:M.mine(m).length>1||M.open(m).some(i=>i!==chief())?t===M.home(m)?'Move on, and it finds nobody':'Move on, and you lose only the system':'There is nowhere left to go'}${strike}, or meet it.`;
   };
