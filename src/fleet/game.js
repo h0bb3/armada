@@ -1048,7 +1048,7 @@ root.addEventListener('click',e=>{
     const r=on.getBoundingClientRect();
     if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
   }
-  const now=last={until:e.timeStamp+380,x,y,on,key,hand,beside:besides(x,y)},end=e.timeStamp+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
+  const now=last={until:e.timeStamp+380,x,y,on,key,hand,beside:besides(x,y)},end=pressOf(e).t+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
 },true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
@@ -1796,11 +1796,13 @@ function inspectFoe(at){
 
 // The second tap of a double tap must not buy one more.
 // On the page of the deck only the button that was just used waits.
-let quiet=0,quietAt=null;
-const wary=(it=null)=>{quiet=performance.now()+350;quietAt=it;};
+let quiet=0,quietAt=null,began=0;
+// It counts from when the finger came down for the first one, however long it lay
+// there, and never before that one was answered.
+const wary=(it=null)=>{quiet=Math.max(performance.now()+100,began+380);quietAt=it;};
 // By when the finger came down: a slow phone hands over the second tap late, and
 // it may rest there longer than the first one did.
-const tooSoon=e=>(e.detail?pressOf(e).t:e.timeStamp)<quiet;
+const tooSoon=e=>(began=e.detail?pressOf(e).t:e.timeStamp)<quiet;
 const refitted=(kind,level)=>cards[kind].type==='ship'&&refits.includes(level);
 // ---- the codex ------------------------------------------------------------
 function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true});}

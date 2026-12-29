@@ -2248,7 +2248,7 @@ def grip(width, height, b, errors):
         tap('#redraw'); p.wait_for_timeout(900); was = game('g.hand.join()'); a, c = mid('#redraw'), mid('#hand .card:nth-of-type(2)'); t = hang(300); told('touchStart', a, t); told('touchEnd', a, t+.05); told('touchStart', c, t+.225); p.wait_for_timeout(335); told('touchEnd', c, now_()); heard()
         if game('g.hand.join()') != was: return 'a ship was swapped after Done'
         return p.locator('#redraw').get_attribute('aria-pressed') == 'true' and 'Done was not heard'
-    def twice():
+    def doubled():
         # Two quick taps on one spot of the hand, or on one price. A hold makes the second one longer than the first.
         def two(at, gap, first=.03, second=.05):
             t0 = t = now_(); stamped('down', *at, t); stamped('up', *at, t+first); p.wait_for_timeout(max(0, (t0+gap-now_())*1000)); t = max(now_(), t0+gap); stamped('down', *at, t); p.wait_for_timeout(second*1000); stamped('up', *at, max(now_(), t+second)); p.wait_for_timeout(500); return t-t0
@@ -2270,6 +2270,9 @@ def grip(width, height, b, errors):
         # A price is paid once, also when the second finger rests a little longer.
         deck('list'); game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); price = game('R.price(g,g.flag)'); took = two(mid('#build .tile[data-id="0"] .raise'), .27, .025, .13)
         if took < .33 and game('g.scrap') != 300-price: return f'one costs {price}, and {300-game("g.scrap")} was paid'
+        # What is meant counts, also when the first finger lay there a little.
+        game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(900); two(mid('#build .tile[data-id="0"] .raise'), .45, .2, .04)
+        if game('g.flag.level') != 3: return 'the second price that was meant was not paid'
         if not small: return None
         # The page stands still, and hears of both taps on a held ship when it is placed already.
         board(); game("(R.clearBoard(g),g.hand=['cruiser','destroyer'].map(k=>g.cards.find(c=>c.kind===k).id),g.rest=[],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); at = mid('#hand .card'); tap('#hand .card'); p.wait_for_timeout(600); n = game('R.all(g).length')
@@ -2277,7 +2280,7 @@ def grip(width, height, b, errors):
         p.evaluate("()=>{setTimeout(()=>{const t=performance.now()+260;while(performance.now()<t);},0)}"); p.wait_for_timeout(20); t = now_(); told('touchStart', t); told('touchEnd', t+.03); told('touchStart', t+.105); told('touchEnd', t+.135); p.wait_for_timeout(1000); sent.clear()
         if game('R.all(g).length') != n+1: return f'{game("R.all(g).length")-n} ships came for one'
         return p.locator('#more').is_visible() and not p.locator('#hand .held').count() and 'a ship that stands there is still held'
-    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, store, edge, strip, close, trader, modified, drift, foe, grown, passing, again, unsteady, bare, quick, aside, spoils, queued, twice): check(f.__name__, f)
+    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, store, edge, strip, close, trader, modified, drift, foe, grown, passing, again, unsteady, bare, quick, aside, spoils, queued, doubled): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""
