@@ -1068,7 +1068,9 @@ function doze(list,ms,then){
 }
 root.addEventListener('pointerdown',e=>{
   const b=e.target.closest?.(dear);if(!b)return;
-  const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-1||x>r.right+1||y<r.top-1||y>r.bottom+1)pressOf(e).missed=b;
+  // What stands out over its edge, as a price in the tech tree, is a part of it.
+  const x=e.clientX,y=e.clientY;for(let n=e.target;;n=n.parentNode){const r=n.getBoundingClientRect();if(x>=r.left-1&&x<=r.right+1&&y>=r.top-1&&y<=r.bottom+1)return;if(n===b)break;}
+  pressOf(e).missed=b;
 },true);
 root.addEventListener('click',e=>{const press=pressOf(e);if(e.detail&&(press.missed?.contains(e.target)||press.t<wakes.get(e.target.closest?.('button')))){e.stopImmediatePropagation();e.preventDefault();}},true);
 root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
@@ -1918,7 +1920,7 @@ function openTree(from,{style,back}={}){
   const away=()=>{if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
   const show=(k,y=0)=>{
     el.className='pack techtree'+(k?' style':'');el.innerHTML=k?tree.page(g,rec,k):tree.overview(g,rec);const pages=el.querySelector('.pages');pages.scrollTop=y;
-    el.querySelector('.x').onclick=()=>k&&!style?(show(null,down),forged&&el.querySelectorAll(`[data-style="${k}"] .node`)[forged-1].classList.add('fresh'),forged=0,el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
+    el.querySelector('.x').onclick=()=>k&&!style?(hush(),show(null,down),forged&&el.querySelectorAll(`[data-style="${k}"] .node`)[forged-1].classList.add('fresh'),forged=0,el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
     for(const b of el.querySelectorAll('.limb'))b.onclick=e=>{if(e.detail)once(e,450,true);down=pages.scrollTop;show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});};
     const forge=el.querySelector('.forge');if(forge)forge.onclick=e=>{
       if(tooSoon(e))return;const n=T.next(rec,k),short=n.price-T.cores(rec);

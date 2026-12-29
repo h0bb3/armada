@@ -30,7 +30,8 @@ const limbs=(()=>{
     return left?l:{root:l.root,nodes:l.nodes.map(flip),sign:[100,y-1],box:[51,y-26,49,30]};};
   const wide=(i,left)=>{const x=[[16.500,10.500,7],[29.300,25.500,23],[40.800,40,39.200]][i],l={root:[50,[86,78,69][i]],nodes:[[x[0],62],[x[1],41],[x[2],20]],sign:[x[2],4],box:[[0,20,35][i],0,[19.800,14.800,14.800][i],86]};
     return left?l:{root:l.root,nodes:l.nodes.map(flip),sign:flip(l.sign),box:[100-l.box[0]-l.box[2],0,l.box[2],86]};};
-  const l=[['pack',0,1],['carrier',0,0],['wall',1,1],['ion',1,0],['crew',2,1],['siege',2,0]];
+  // In the order Tab takes them: from the left to the right, or up on the left and down on the right.
+  const l=[['pack',0,1],['wall',1,1],['crew',2,1],['siege',2,0],['ion',1,0],['carrier',0,0]];
   return Object.fromEntries(l.map(([k,i,left])=>[k,{tall:tall([88,60,32][i]-(left?0:4),left),wide:wide(i,left)}]));
 })();
 const put=([x,y,w,h],n)=>`--${n}l:${x}%;--${n}t:${y}%;--${n}w:${w}%;--${n}h:${h}%;`;
@@ -63,8 +64,8 @@ export function overview(g,rec){
       <b class="sign" style="${at(spot.tall,spot.tall.sign,'')}${at(spot.wide,spot.wide.sign,'w')}">${icon(c.icon)}${c.name}</b>
       ${[1,2,3].map(s=>`<i class="node ${state(rec,k,s)}" style="${at(spot.tall,spot.tall.nodes[s-1],'')}${at(spot.wide,spot.wide.nodes[s-1],'w')}">${s<=T.stepAt(rec,k)?leaves:''}<s>${glyph(k,s)}</s>${s===n?.step?`<small>${core}${n.price}</small>`:''}</i>`).join('')}</button>`;};
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="tree-title"><div class="top"><h2 id="tree-title">Tech tree</h2><span class="taken">${grown} of ${T.whole}</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="pages" tabindex="0"><div class="canopy">${wood(rec,'tall')}${wood(rec,'wide')}${names.map(limb).join('')}<div class="seed">${purse(rec)}</div></div>
-    <p class="income">${g.daily?'<span>This is for your own war. A daily run uses nothing from here and brings no cores.</span>':`<span>It stays with you from war to war. Every win feeds it, also in a war you lose: a battle ${T.pays.fight}, an elite ${T.pays.elite}, a boss ${T.worth('boss',dangerOf(g))}.</span>`}</p></div></div>`;
+    <div class="pages" tabindex="0"><div class="canopy">${wood(rec,'tall')}${wood(rec,'wide')}${Object.keys(limbs).map(limb).join('')}<div class="seed">${purse(rec)}</div></div>
+    <p class="income">${g.daily?'<span>This is for your own war. A daily run uses nothing from here and brings no cores.</span>':`<span>Cores forge the steps that glow, and they stay with you from war to war. A battle won gives ${T.pays.fight}, an elite ${T.pays.elite}, a boss ${T.worth('boss',dangerOf(g))}.</span>`}</p></div></div>`;
 }
 // The cards of the example are counted out, ship and modules, one after the other.
 function example(k){
