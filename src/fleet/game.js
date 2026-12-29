@@ -619,7 +619,7 @@ const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
 const top=s=>rolling&&s.find(c=>R.redrawable(g).includes(c.id))||(s.find(c=>fresh.has(c.id))??s[0]);
 const onTop=c=>top(stacks().find(s=>s.includes(c))??[c]);
 function drawHand(){
-  const list=stacks(),el=$('#hand'),may=new Set(R.redrawable(g)),came=c=>fresh.has(c.id)||Array.isArray(g.redrawn)&&g.redrawn.includes(c.id);el.innerHTML='';
+  const list=stacks(),el=$('#hand'),lay=el.scrollLeft,may=new Set(R.redrawable(g)),came=c=>fresh.has(c.id)||Array.isArray(g.redrawn)&&g.redrawn.includes(c.id);el.innerHTML='';
   for(const s of list){
     const c=top(s),def=cards[c.kind],dear=!!c.modules&&!R.affordable(g,c);
     const b=make(`<button class="card r${def.rarity} t-${def.type} ${dear?'dear':''}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(came),id:c.id,hand:true,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin,hurt:c.hurt})}${rollable(rolling&&may.has(c.id))}</button>`);
@@ -627,6 +627,7 @@ function drawHand(){
     b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=e=>rolling?reroll(c,b,e):tapCard(c,b);drag(b,{card:c},()=>openCard(c));el.append(b);
   }
   if(!list.length){const n=R.deck(g).length-g.hand.filter(id=>!R.card(g,id).lent).length;el.innerHTML=`<p>Your whole hand is on the board${n>0?`<small>${n} more ${n===1?'ship waits':'ships wait'} in the deck. A hand is ${R.handSize(g)} ships</small>`:''}</p>`;}
+  el.scrollLeft=lay;
 }
 // What the battle is about, in the words of the map.
 const label=e=>{const m=M.realm(g),c=m.cells[m.aim?.to];const s=sectorIn(g,g.battle);return m.aim?.raid?`Raid on ${c.name}`:e.boss?s.act:!g.battle||!c?s.title:`${e.kind==='elite'?'Elite battle':'Battle'} for ${c.name}`;};
@@ -1007,6 +1008,8 @@ function skipRepeat(e){
   // A press the game makes by itself is not a finger, and does not end the wait.
   if(e.type==='click'&&!e.isTrusted)return;
   if(tapTime(e,tapped.down)>=tapped.until)return;
+  // Closing what a hold opened is never by mistake, and after that nothing lies there.
+  if(tapped.opened&&(!e.target.closest('#sheet')||e.target.closest('.x')))return;
   const point=e.changedTouches?.[0]??e;
   // A different choice (including Enter on another row) ends the double tap.
   if(Math.hypot(point.clientX-tapped.x,point.clientY-tapped.y)<30){e.stopImmediatePropagation();e.preventDefault();}
@@ -1054,7 +1057,7 @@ function drawBuild(){
   {const d=el.querySelector('.damage');if(d){d.style.minHeight=notice+'px';notice=Math.max(notice,d.offsetHeight);}}
   if(R.open(g))light(fitting);
   rolls();{const l=el.querySelector('.lying');if(l){
-    l.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))e.target.scrollIntoView({block:'nearest',inline:'nearest'});});
+    l.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))sight(e.target);});
     l.scrollLeft=x;l.scrollTop=down;
     // The one that is held is always in sight.
     const h=l.querySelector('.held');if(h){const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();if(b.left<a.left||b.right>a.right)l.scrollLeft+=b.left-a.left-(a.width-b.width)/2;if(b.top<a.top||b.bottom>a.bottom+2)l.scrollTop+=b.top-a.top-8;}
@@ -1146,6 +1149,11 @@ async function shuffle(asked){
 // Shuffle comes to lie where Continue was, and a double tap there is no answer.
 let since=0;
 function openBuild(){at=0;busy=true;since=performance.now();$('#yard').inert=true;$('#coach').hidden=true;drawBuild();drawPages();const s=$('#build .scroll');s.inert=true;setTimeout(()=>{s.inert=false;},400);}
+// A module in the store comes into sight there. The list of ships stays where it is.
+function sight(b){
+  const l=b?.closest('.lying');if(!l)return;const a=l.getBoundingClientRect(),r=b.getBoundingClientRect();
+  l.scrollLeft+=Math.min(0,r.left-a.left-8)||Math.max(0,r.right-a.right+8);l.scrollTop+=Math.min(0,r.top-a.top-4)||Math.max(0,r.bottom-a.bottom+4);
+}
 const seatOf=id=>id?R.seatFor(g,id):g.flag;
 function fitOn(id,e){
   const c=fitting,s=seatOf(id);
@@ -1168,7 +1176,7 @@ function mount(c,id,out=null,{e,drop=false}={}){
 function shelve(c){
   const seat=R.holder(g,c.id);if(!seat)return;
   tried();R.move(g,c,null);fitting=null;sound('place');rebuilt();
-  $(`#build [data-loose="${c.id}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
+  sight($(`#build [data-loose="${c.id}"]`));$(`#build [data-loose="${c.id}"]`)?.focus({preventScroll:true});
   toast(`${cards[c.kind].name} is off.`);
 }
 // What it would do on that ship, at best when any one of outs can make room.
@@ -1200,7 +1208,7 @@ function tried(){R.remember(g);g.was.fit=true;marks=null;}
 // It comes off its ship and is on its way to another, or stays loose.
 function takeOut(m,id){
   tried();R.unfit(g,seatOf(id),m.id);fitting=m;closeSheet();sound('place');rebuiltAt(id);
-  $(`#build [data-loose="${m.id}"]`)?.scrollIntoView({block:'nearest',inline:'center'});tileOf(id)?.focus({preventScroll:true});
+  sight($(`#build [data-loose="${m.id}"]`));tileOf(id)?.focus({preventScroll:true});
 }
 // A module is on its ship. What that means, where it is not plain.
 function fitted(c,id,and=''){
@@ -1307,7 +1315,7 @@ function tapSeat(row,i,e={}){
 
 // ---- dragging -------------------------------------------------------------
 // Something that costs may lie under the finger that opened it. A second tap there buys nothing.
-grip.root=root;grip.still=still;grip.opening=closeSheet;grip.shown=e=>once(e,650,true);
+grip.root=root;grip.still=still;grip.opening=closeSheet;grip.shown=e=>{once(e,650);tapped.opened=true;};
 // The ship may have gone elsewhere meanwhile, by a key.
 grip.away=el=>busy&&!(under()&&el.closest('#result,#sheet,#build'))||docked&&!el.closest('#sheet')||!el.isConnected;
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
@@ -1435,9 +1443,9 @@ function drag(el,what,open){
         const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
         if(!beside(edge))return canRoll(hand,went.dx)?'stop':null;
         // On a phone on its side the ships are beside the hand, so the card
-        // leaves it sideways. The hand moves until the finger is out of it, or as
-        // long as there is more of it on that side.
-        if(e.clientX<=edge||went.dx<0&&!canRoll(hand,-1))return null;
+        // leaves it sideways. The hand moves until the finger is out of it, unless
+        // there was no more of it on that side to begin with.
+        if(e.clientX<=edge||!along&&!rolling&&went.dx<0&&!canRoll(hand,-1))return null;
         along??={at:hand.scrollLeft+went.x-went.dx,v:0,x:e.clientX,t:e.timeStamp};
         const dt=e.timeStamp-along.t;if(dt>0){along.v=.6*along.v+.4*(along.x-e.clientX)/dt;along.x=e.clientX;along.t=e.timeStamp;}
         hand.scrollLeft=along.at-e.clientX;return true;
@@ -2980,6 +2988,7 @@ root.addEventListener('click',e=>{if(turner.turning&&!e.target.closest('#pages')
 // The arrows do the same where nothing else wants them.
 addEventListener('keydown',e=>{
   const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(dir&&atlasNow?.playing&&!live&&$('#sheet').hidden&&$('#result').hidden){e.preventDefault();return atlasNow.skip();}
   if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live||!pages()||!$('#sheet').hidden||!$('#result').hidden||at===2&&busy||e.target.closest?.('input'))return;
   e.preventDefault();turner.finish();let to=at+dir;if(to===1&&shutIn(at,1))to+=dir;if(to>=0&&to<pages())turn(to);
 });

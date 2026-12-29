@@ -14,10 +14,8 @@ export const above=touch=>touch?34:0;
 export const hand={id:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
 const buzz=ms=>navigator.vibrate?.(ms);
 
-// After a hold the page takes nothing for a moment. A new press ends that.
-let resting=0;
-const rested=()=>{clearTimeout(resting);if(resting){resting=0;hand.dragged=false;hand.root.classList.remove('landing');}};
-const rest=()=>{clearTimeout(resting);resting=setTimeout(rested,350);};
+// What a hold opens takes nothing while the finger is still down.
+const rested=()=>{hand.dragged=false;hand.root.classList.remove('landing');};
 // It comes up under the finger, which must not press anything there when it lets go.
 function show(open){hand.opening();hand.dragged=true;hand.root.classList.add('landing');open();}
 function bring(open,e){hand.opening();after=true;open();hand.shown(e);}
@@ -61,7 +59,8 @@ export function press(el,open){
       if(over||e&&e.pointerId!==id)return;over=true;
       if(!on&&!hand.dragged&&e?.type==='pointerup'&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!hand.away(el))up();
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
-      if(on){rest();if(e?.type==='pointerup')hand.shown(e);}
+      // The click of that finger may come yet, and goes nowhere. The next press counts at once.
+      if(on){rested();if(e?.type==='pointerup'){after=true;hand.shown(e);}}
     };
     addEventListener('pointerdown',again,true);addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
   });
@@ -130,6 +129,8 @@ export function carry(el,take,{open,hold=0}={}){
       removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);el.removeEventListener('touchmove',keep);removeEventListener('scroll',stale,{capture:true});
       const up=e?.type==='pointerup',long=up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<far&&!hand.away(el);
       if(!ghost){
+        // The page has moved under a finger that did not: what lies there now was not meant.
+        if(up&&!went&&!el.contains(document.elementFromPoint(e.clientX,e.clientY)))after=true;
         hand.ended();if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
         // It was held, and stayed where it was.
         if(long)bring(open,e);
