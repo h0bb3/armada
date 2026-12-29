@@ -115,6 +115,12 @@ test('nor does any way of winning systems and giving them up',()=>{
   // Codex, 29 December 2026: win one, flee from the next, and again.
   const g=player(0),m=M.realm(g);m.calm=99;hold(m,...M.near(m,M.home(m)));m.chief.rest=0;m.chief.hunted=1;m.at=M.near(m,M.home(m))[0];
   M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const lost=M.ground(g);M.left(g);assert.ok(m.chief.hunted>=2&&!m.cells[lost].own&&!m.cells[lost].gone);
+  // The move that was told is still the one it makes: what was to be taken back is not burned.
+  for(let k=0;k<200;k++){
+    const g=player(k%3),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.4));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=M.layouts[m.i].back-1;
+    const to=M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i));if(to===undefined)continue;M.aim(g,to);M.left(g);assert.ok(!m.cells.some(c=>c.gone));if(m.at!==M.home(m))assert.ok(M.pressed(m)||M.stage(m)==='hunt');
+    const h=player(k%3),n=M.realm(h);hold(n,...M.near(n,M.home(n)));n.at=n.chief.at=M.near(n,M.home(n))[0];n.chief.rest=0;n.chief.hunted=0;n.aim={to:n.at,last:true};M.left(h);assert.equal(n.chief.hunted,1,'also what it burns when it comes early');
+  }
   m.chief.hunted=M.layouts[0].back;m.at=M.mine(m).find(i=>i!==M.home(m))??m.at;if(m.at!==M.home(m)&&!M.pressed(m)){M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const at=M.ground(g);M.left(g);assert.ok(m.cells[at].gone,'later it is burned');}
 });
 test('a turn the enemy had left in an old save is taken, once and without pay',()=>{

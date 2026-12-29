@@ -305,24 +305,25 @@ export function refuge(g){
 export function left(g){
   const m=g.map,told=intent(m),{to,raid,last:came}=m.aim,c=m.cells[to],name=called(m,to),lost=ground(g),out=[];
   m.aim=null;trail(m,to,'left');
-  if(raid){const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);fall(g,r);out.push([false,`${c.name} is lost`]);plan(g);wage(g);return out;}
+  if(raid){const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);fall(g,r);m.news=[`${c.name} was raided and lost`];out.push([false,`${c.name} is lost`]);plan(g);wage(g);return out;}
   if(came){
     // Home is not taken. It falls back from there, and burns the one closest to it.
     if(to===home(m)){astray(m);m.chief.did={what:'burned',i:lost};}else{trod(m,'burned',lost);m.chief.at=lost;}
-    burn(m,lost);m.raids=[];m.at=retreat(m,lost);
+    if(stage(m)==='retake')m.chief.hunted++;
+    burn(m,lost);m.raids=[];m.at=retreat(m,lost);m.news=[`${name} burned ${m.cells[lost].name}`];
     out.push([false,`${m.cells[lost].name} is burned`],goal(m)===m.at?[null,`${name} comes for you at ${m.cells[m.at].name} next`]:[null,`${name} can not reach you yet`]);wage(g);return out;
   }
   astray(m);
   // Once the boss is out, what is given up counts as taken by it. Whoever fled and came
   // back could keep it on its way for ever.
-  const burned=stage(m)==='hunt';
+  const burned=stage(m)==='hunt',given=lost!==null&&stage(m)==='retake'?1:0;
   if(lost!==null){
     m.raids=m.raids.filter(r=>r.to!==lost);
     if(burned){burn(m,lost);if(m.at===lost)m.at=retreat(m,lost,told.to);}
-    else{fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))},told.to);if(!m.chief.rest)m.chief.hunted++;}
+    else{fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))},told.to);}
   }
   out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is ${burned?'burned':'lost'}`]);
-  return out.concat(turn(g,told));
+  return out.concat(turn(g,told,true,given));
 }
 // A boss that came and was not beaten falls back to where it came from. In an old
 // save it could be met over a system that is yours.
@@ -343,7 +344,7 @@ export function fought(g,won){
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);
     if(won){out.push([true,`${c.name} is safe`]);const f=m.cells[r.from].guard;if(f?.level!==undefined){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
-    else{fall(g,r);out.push([false,`${c.name} is lost`]);}
+    else{fall(g,r);m.news=[`${c.name} was raided and lost`];out.push([false,`${c.name} is lost`]);}
     // The enemy has had its turn: this was it.
     plan(g);wage(g);return out;
   }
@@ -374,8 +375,9 @@ function fall(g,r,told){const m=g.map,c=m.cells[r.to];c.own=false;const {raid,hu
 function wage(g){for(const c of g.map.cells)if(c.wait)c.wait--;g.paid=income(g);g.scrap+=g.paid;}
 // The enemy's half of the round, right after your order, and what to say about it.
 // told is the move the boss had shown before the order was given. Whoever is met by
-// it, or by a raid, fights in the next round, with a new hand.
-function turn(g,told,paid=true){
+// it, or by a raid, fights in the next round, with a new hand. given: a system was
+// given up to it as well. It counts from the next move on, for this one was told.
+function turn(g,told,paid=true,given=0){
   const m=g.map,was=stage(m),who=sector(m.i,m.pic).boss,out=[],say=(ok,t)=>{out.push([ok,t]);m.news.push(t);};m.news=[];
   m.raids=m.raids.filter(r=>!m.cells[r.from].own&&m.cells[r.to].own);
   const here=m.raids.find(r=>guarded(g,r.to));
@@ -388,7 +390,7 @@ function turn(g,told,paid=true){
   if(idle)say(null,`${who} found nobody at Home`);
   if(!met&&took===null&&at!==m.chief.at)say(null,`${who} moved to ${m.cells[at].name}`);
   if(was!=='gather')trod(m,took!==null?hunt?'burned':'took':idle?'idle':at===m.chief.at?'none':'moved',took??at);
-  Object.assign(m.chief,{at,rest,hunted,prey});m.chief.prey=intent(m).prey;m.turn++;
+  Object.assign(m.chief,{at,rest,hunted:hunted+given,prey});m.chief.prey=intent(m).prey;m.turn++;
   if(met){m.aim={to:m.at,last:true};say(false,`${who} has caught you`);}
   else if(here)m.aim={to:here.to,raid:true};
   else{
