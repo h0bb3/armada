@@ -2672,7 +2672,8 @@ def daily(width, height, part, b, errors):
         tap('#menu'); tap('.menu .daily'); tap('.daily-sheet .start', 1200)
         # A run that can not be shown is put aside, at the start and when it is taken up. The own war and the days stay.
         whole = p.evaluate(f"localStorage.getItem('{RUN}')")
-        for bad, on in (({'map': {'i': 0}}, True), ({'over': {}}, True), ({'map': {'i': 0}}, False)):
+        x = json.loads(whole); torn = {**x['game']['map']} if x['game'].get('map') else p.evaluate("()=>{const {R,M}=fleetGame,g=structuredClone(fleetGame.state);g.battle=g.best=1;delete g.map;return M.realm(g)}"); torn.pop('raids')
+        for bad, on in (({'map': {'i': 0}}, True), ({'battle': 1, 'best': 1, 'map': torn, 'gifts': {'picks': [['armour', 'shield']], 'level': 1}}, True), ({'over': {}}, True), ({'map': {'i': 0}}, False)):
             x = json.loads(whole); x['game'].update(bad); x['on'] = on; x['days'][DAY]['best'] = None
             p.evaluate("([k,v])=>{localStorage.setItem(k,v);Storage.prototype.setItem=()=>{}}", [RUN, json.dumps(x)]); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500)
             if not on: press(); tap('.menu .daily'); tap('.daily-sheet .next', 1500); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)

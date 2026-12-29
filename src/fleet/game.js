@@ -2819,7 +2819,8 @@ function creed(){
   for(const b of el.querySelectorAll('.creeds button'))b.onclick=e=>go(b,b.dataset.k,e);
   const none=el.querySelector('.pass');none.onclick=e=>go(none,null,e);
 }
-async function gifts(turned=false){
+// Not async: what goes wrong here has to reach safely().
+function gifts(turned=false){
   if(g.gifts.doctrines)return creed();
   const el=$('#result'),{picks,level}=g.gifts;R.suited(g);for(const k of R.firsts)if(picks[0].includes(k))g.seen[k]=true;save();
   const list=picks[0],ships=typeof list[0]==='object',then=picks.length>1,more=then&&typeof picks[1][0]==='object',sooner=R.moduleIn(g);busy=true;
