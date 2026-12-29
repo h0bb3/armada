@@ -2,6 +2,7 @@
 // What the pages are is up to the game: leaf(dir,to) puts the neighbour in place
 // and returns {parts,width,dir,commit,end,back}, or nothing where there is none.
 // parts are [element, its place in widths from the page that is left].
+import {off,taken,points,pace,hurry} from './stroke.js';
 const slop=12;
 export function pager(root,{still,leaf,may,busy}){
   let on=null; // the turn under way
@@ -36,17 +37,15 @@ export function pager(root,{still,leaf,may,busy}){
 
   root.addEventListener('pointerdown',e=>{
     if(e.pointerType==='mouse'||e.button||!e.isPrimary||!may(e.target))return;
-    const id=e.pointerId,x0=e.clientX,y0=e.clientY;let s=null,wall=null,origin=0,last=x0,t=e.timeStamp,v=0;
+    const id=e.pointerId,run=pace(e.clientX,e.timeStamp);let s=null,wall=null,origin=0;
     const move=e=>{
       if(e.pointerId!==id)return;
-      // A page that was busy gets a whole stroke in one, with the points it went through.
-      const all=e.getCoalescedEvents?.()??[],points=all.length?all:[e];
+      hurry(run,points(e));
       if(!s&&!wall){
-        if(Math.hypot(e.clientX-x0,e.clientY-y0)<slop)return;
-        const off=points.find(p=>Math.hypot(p.clientX-x0,p.clientY-y0)>=slop)??e,dx=off.clientX-x0,dy=off.clientY-y0;
+        const went=off(id,slop);if(!went)return;
         // A ship on its way to another place, or a scroll.
-        if(busy()||Math.abs(dx)<Math.abs(dy)*1.2)return stop();
-        const dir=dx<0?1:-1;origin=off.clientX;
+        if(busy()||taken(id)||Math.abs(went.dx)<Math.abs(went.dy)*1.2)return stop();
+        const dir=went.dx<0?1:-1;origin=went.x;
         s=start(dir);
         // Nothing there: the page gives a little and comes back.
         if(!s){wall=leaf(0,'wall');if(!wall)return stop();wall.dir=dir;root.classList.add('sliding');on=wall;}
@@ -54,7 +53,6 @@ export function pager(root,{still,leaf,may,busy}){
       }
       // Something else took over, such as a key.
       if(on!==(s??wall))return stop();
-      for(const p of points){const dt=p.timeStamp-t;if(dt>=12){v=.6*v+.4*(p.clientX-last)/dt;last=p.clientX;t=p.timeStamp;}}
       const d=e.clientX-origin;
       if(wall)return show(wall,60*Math.tanh(d/260));
       show(s,s.dir>0?Math.max(-s.width,Math.min(0,d)):Math.min(s.width,Math.max(0,d)));
@@ -64,13 +62,14 @@ export function pager(root,{still,leaf,may,busy}){
       removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
       const q=s??wall;if(!q||on!==q)return;
       // Far enough, or fast enough. A finger that rested has no speed left.
-      const speed=e?.type==='pointerup'&&e.timeStamp-t<80?-v*q.dir:0,far=-q.x*q.dir/Math.min(q.width,470);
+      const speed=e?.type==='pointerup'&&e.timeStamp-run.t<80?-run.v*q.dir:0,far=-q.x*q.dir/Math.min(q.width,470);
       settle(q,!wall&&e?.type==='pointerup'&&(speed>.3||far>.32&&speed>-.15));
     };
     addEventListener('pointermove',move);addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
   // The browser must not take the stroke for a throw of its own. Chrome then
-  // swallowed the next tap, about every third time.
-  root.addEventListener('touchmove',e=>{if(on&&e.cancelable)e.preventDefault();},{passive:false});
+  // swallowed the next tap, about every third time. The same goes for a ship
+  // that is turned in its view: the cross beside it did nothing.
+  root.addEventListener('touchmove',e=>{if((on||e.target.closest('.dock,#space'))&&e.cancelable)e.preventDefault();},{passive:false});
   return {go,finish,get turning(){return !!on;}};
 }
