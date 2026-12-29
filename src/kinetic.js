@@ -19,7 +19,6 @@ function along(stations,x){
   return lerp(p,q,clamp((x-a)/(b-a),0,1));
 }
 export function kinetic(yard,f,rank,r,medic=false){
-  const flat=medic==='carrier';if(flat)medic=false;
   const box=yard.box.bind(yard),loft=yard.loft.bind(yard);
   const plan=plans[rank],W=plan.W*f.arm,H=plan.H;
   const lamp=f.color.clone().lerp(new T.Color(1,.92,.79),.64).multiplyScalar(2.6);
@@ -61,7 +60,7 @@ export function kinetic(yard,f,rank,r,medic=false){
     for(let j=0;j<4;j++)box(x-l*.3+j*l*.13,y,z,l*.045,size*2.05,size*1.9,j===2?mark:iron,.6);
     yard.engine(x-l*.5-size*.75,y,z,size,f.color);
   };
-  if(medic)tender();else if(flat)carrier();else ({1:destroyer,2:cruiser,3:battleship,4:carrier})[rank]();
+  if(medic)tender();else ({1:destroyer,2:cruiser,3:battleship,4:carrier})[rank]();
 
   function tender(){
     // A yard that flies: four white drums amidships, two long arms that close

@@ -1,6 +1,6 @@
 import {strained} from './strain.js';
 import * as T from 'three';
-import {styles} from './styles.js';
+import {styleOf} from './styles.js';
 import {vec,course,driftShip,fly,clamp,smoothstep,eventIndex} from './world.js';
 import {removed} from './breach.js';
 import {shields} from './shields.js';
@@ -33,6 +33,8 @@ export function missilePosition(e,start,end,frac,p,j){
   }
   return p;
 }
+// The field round a ship is not bent with its hull.
+export const onField=(u,point,out)=>out.copy(point).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 export function transform(u,point,out){
   return strained(u,point.x,point.y,point.z,out).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
@@ -227,7 +229,7 @@ function resolve(e){
   if(rocket){
     // Missiles clear the hull's torpedo ramp/pod on capital ships or underwing pods on bombers.
     const ramp=from.model?.ramp;
-    launch=from.rank?transform(from,ramp?vec(ramp[0]+.015,ramp[1]+.006,e.side*(ramp[2]+.014)):vec(.16,.045,e.side*styles[from.f.family].ramp),vec()):
+    launch=from.rank?transform(from,ramp?vec(ramp[0]+.015,ramp[1]+.006,e.side*(ramp[2]+.014)):vec(.16,.045,e.side*styleOf(from).ramp),vec()):
       transform(from,vec(.22,-.07,e.side*.24),vec());
   }else if(from.rank){
     const model=from.model;
@@ -398,5 +400,5 @@ export function muzzle(e,t,out,side=0){
 // A field stops rings and drones on its skin, short of the armour. The point
 // follows the hull. Picture, sound and camera all aim here.
 // With a time after the strike, a wound in the armour moves with the ship.
-export const strikePoint=(e,out,t=0)=>e.shield?.deflect?transform(e.target,e.shield.local,out):
+export const strikePoint=(e,out,t=0)=>e.shield?.deflect?onField(e.target,e.shield.local,out):
   t>e.end&&t<e.target.die?transform(e.target,e.hit.local,out):out.copy(e.hit.end);

@@ -7,8 +7,9 @@ import {zoneAt,bulkheads} from '../src/fracture.js';
 
 const most=6,coarse=2,worlds=[makeWorld('vesper'),makeWorld('3-0004'),makeWorld('3-0005'),makeWorld('3-0007')];
 const rows=[],shapes=[];
-for(let family=0;family<3;family++)for(let rank=1;rank<=4;rank++){
-  const w=worlds.find(w=>w.fleets.some(f=>f.family===family)),f=w.fleets.find(f=>f.family===family),full=voxels(w,f,rank);
+// Last comes the grey carrier of Fleet, which is as large as a battleship.
+for(const [family,rank,medic] of [...[0,1,2].flatMap(k=>[1,2,3,4].map(n=>[k,n])),[0,3,'carrier']]){
+  const w=worlds.find(w=>w.fleets.some(f=>f.family===family)),f=w.fleets.find(f=>f.family===family),full=voxels(w,f,rank,medic);
   // How far every filled cell is from the outside.
   const points=[...full.values()].map(([i,j,k])=>{
     let r=1;
@@ -48,7 +49,8 @@ for(let family=0;family<3;family++)for(let rank=1;rank<=4;rank++){
   }
   process.stderr.write(`${family}/${rank} ${points.length} cells, ${row.length} balls\n`);
 }
-console.log(`// Made by tools/ballast.mjs. Balls that fill the solid volumes of each fleet
+console.log(`import {isFlattop} from './styles.js';
+// Made by tools/ballast.mjs. Balls that fill the solid volumes of each fleet
 // style and class from destroyer up: section, then x, y, z and radius in
 // thousandths of a length.
 const table=[
@@ -56,13 +58,13 @@ ${rows.map(r=>'  ['+r.join()+']').join(',\n')}];
 // The filled cells of battleships and carriers, a fiftieth of a length wide.
 const cells=${JSON.stringify(shapes)};
 export function ballast(u){
-  const row=table[u.f.family*4+u.rank-1],list=[];
+  const row=table[isFlattop(u)?12:u.f.family*4+u.rank-1],list=[];
   for(let i=0;i<row.length;i+=5)list.push({cell:row[i],x:row[i+1]/1000,y:row[i+2]/1000,z:row[i+3]/1000,r:row[i+4]/1000});
   return list;
 }
 export function lattice(u){
   if(u.rank<3)return ballast(u);
-  const bits=atob(cells[u.f.family*2+u.rank-3].replace(/\\*(\\d+)\\*/g,(_,n)=>'A'.repeat(n))),list=[];
+  const bits=atob(cells[isFlattop(u)?6:u.f.family*2+u.rank-3].replace(/\\*(\\d+)\\*/g,(_,n)=>'A'.repeat(n))),list=[];
   for(let n=0;n<52*18*44;n++)if(bits.charCodeAt(n>>3)>>(n&7)&1)
     list.push({x:(Math.floor(n/792)-26)*.02+.01,y:(Math.floor(n%792/44)-9)*.02+.01,z:(n%44-22)*.02+.01,r:.0125});
   return list;

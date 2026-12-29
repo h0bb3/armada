@@ -1,6 +1,6 @@
 import {strained,strainAt} from './strain.js';
 import {makeFracture,moveParts} from './fracture.js';
-import {styles} from './styles.js';
+import {styles,styleOf,isFlattop,slip} from './styles.js';
 import {breach,moveBow,moveLoose} from './breach.js';
 import {tactics,steer,orders,disrupted} from './tactics.js';
 import {arsenal} from './arsenal.js';
@@ -392,17 +392,22 @@ function route(u,t,p=u.pos) {
     p.z+=scatter*wing*13;p.y+=scatter*Math.sin(phase)*31;
     if(t>f.ships[0].die)p.x-=s*6*(t-f.ships[0].die)**2;
   }
+  let pace=21,hold=1;
   if(age<8){
-    onHull(home,-.06,.018,r.side*styles[home.f.family].bay,hangar);
-    departure.set(1,.06,r.side*.42).applyQuaternion(home.rot);
-    hangar.addScaledVector(departure,Math.max(0,age)*21);
-    p.lerp(hangar,1-smoothstep(age,1,8));
+    // Out over the side, or straight ahead between the hangars of a carrier.
+    const ahead=isFlattop(home);pace=ahead?slip.speed:21;hold=ahead?slip.until:1;
+    // A damaged hull bends, and the way out bends with it as far as the bow.
+    const run=slip.x+Math.max(0,age)*pace/home.length,out=Math.min(run,.56);
+    if(ahead)onHull(home,out,slip.y,r.side*slip.z,hangar);else onHull(home,-.06,.018,r.side*styles[home.f.family].bay,hangar);
+    (ahead?departure.set(1,0,0):departure.set(1,.06,r.side*.42)).applyQuaternion(home.rot);
+    hangar.addScaledVector(departure,ahead?(run-out)*home.length:Math.max(0,age)*pace);
+    p.lerp(hangar,1-smoothstep(age,hold,8));
   }
   if(p===u.pos){
     const v=u.vel.set(s*(Math.cos(a)*r.range*r.speed+1.196*Math.cos(wave)),
       -Math.sin(b)*r.high*r.speed*1.59-.736*Math.sin(wave),
       s*(r.cross*Math.cos(a*2+r.bank)*2*r.speed-1.84*Math.sin(wave)));
-    if(age<8)v.lerp(departure.multiplyScalar(21),1-smoothstep(age,1,8));
+    if(age<8)v.lerp(departure.multiplyScalar(pace),1-smoothstep(age,hold,8));
     u.rot.setFromEuler(orientation.set(.58*Math.sin(b)+.14*Math.sin(wave),
       Math.atan2(-v.z,v.x),Math.atan2(v.y, Math.hypot(v.x,v.z))));
   }
@@ -453,7 +458,9 @@ export function planFlights(w){
       if(!victim)for(const s of w.ships){
         const l=s.length;
         if(spot.distanceToSquared(s.pos)>(l*.84+36)**2)continue;
-        if(s===u.row.home&&t-u.arrive<1.6)continue;
+        // Out of the slip it is still dead ahead of its carrier for a while.
+        const own=s===u.row.home,care=own&&isFlattop(s)?smoothstep(t-u.arrive,slip.until,slip.until+2.6):own&&t-u.arrive<1.6?0:1;
+        if(!care)continue;
         const age=Math.max(0,t-s.die);
         const parts=age?s.breakup.parts:null;
         for(let index=0;index<(parts?.length||1);index++){
@@ -466,7 +473,7 @@ export function planFlights(w){
           }else{tangent.copy(s.axis);d.copy(s.pos);}
           ahead.subVectors(pointB,d);
           const along=ahead.dot(tangent);
-          const wide=(chunk?chunk.wide:s.f.family?styles[s.f.family].bay+.002:.18)*l+2,high=(chunk?chunk.high:.12)*l+2;
+          const wide=(chunk?chunk.wide:s.f.family||isFlattop(s)?styleOf(s).bay+.002:.18)*l+2,high=(chunk?chunk.high:.12)*l+2;
           if(Math.abs(along)>l*half+29)continue;
           ahead.addScaledVector(tangent,-clamp(along,-l*half,l*half));
           const lateral=Math.hypot(ahead.x,ahead.z);
@@ -475,10 +482,10 @@ export function planFlights(w){
           const lift=Math.max(0,high+9-Math.abs(ahead.y))*(1-smoothstep(lateral,wide,wide+24));
           // A fast intercept may approach from below the keel. Account
           // for the avoidance burn before testing the residual overlap.
-          const evade=Math.min(u.row.mission==='hunt'?7:4.4,lift);
+          const evade=Math.min(u.row.mission==='hunt'?7:4.4,lift)*care;
           u.avoid+=sign*evade;
           if(lateral<wide&&Math.abs(ahead.y)<high){
-            const deficit=Math.max(0,high-Math.abs(ahead.y)-evade);
+            const deficit=Math.max(0,high-Math.abs(ahead.y)-evade)*care;
             if(deficit>4.5&&Math.abs(forward.y)>3.6&&t-u.arrive>3&&lateral<wide*.77){
               victim=s;break;
             }
@@ -491,6 +498,8 @@ export function planFlights(w){
       // Swept closest approach catches head-on crossings between samples.
       for(const v of active.get(Math.floor(spot.x/32))??[]){
         if(v.die<=t||v.row===u.row)continue;
+        // Two wings share a slip, each on its own side of it.
+        if(v.row.home===u.row.home&&isFlattop(u.row.home)&&v.row.side!==u.row.side&&t-Math.max(u.arrive,v.arrive)<slip.until)continue;
         const dx=spot.x-v.pos.x,dy=spot.y-v.pos.y,dz=spot.z-v.pos.z;
         if(dx*dx+dy*dy+dz*dz>289)continue;
         const q=3*Math.max(k-1,v.first);

@@ -1,5 +1,5 @@
 import {random,vec,rackDelays,timeEnd,onHull,fireballOrigin,fireballCount} from './world.js';
-import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
+import {aimAt,muzzle,fired,missileCount,missileSpacing,transform,onField,burstCount,burstSpacing,barrelSide,strikePoint} from './fireControl.js';
 import {heavy,chargeTime,mountPoint,dronePosition,droneLost,droneTime,packSize,vortexPosition,strafes,needles,needleHit,needleBlast,needlePoint} from './arsenal.js';
 import {fieldDecay} from './gravity.js';
 import {removed,swallowed} from './breach.js';
@@ -206,7 +206,7 @@ export function soundPosition(cue,out,t=cue.t){
     case 'ram':
     case 'buffet':return transform(u,e.hit.local,out);
     case 'shield':
-    case 'collapse':return transform(u,e.shield.local,out);
+    case 'collapse':return onField(u,e.shield.local,out);
     case 'hit':if(heavy.has(e.kind))return strikePoint(e,out,t);
       return e.kind==='lance'?aimAt(e,t,out):e.hit.end;
     case 'failure':return transform(u,e.hit.localB,out);
