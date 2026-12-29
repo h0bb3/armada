@@ -2,7 +2,7 @@ import {dice} from './combat.js';
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last,ranks,finishWar,warLimit} from './career.js';
 import {cost} from './way.js';
-import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,count,combosOf,combos} from './combos.js';
+import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,dodgeBy,count,combosOf,combos} from './combos.js';
 import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
@@ -143,7 +143,7 @@ export function fill(g){
 export const open=g=>!!g.spent;
 // What could have been done while the deck was open. A game that is lost is
 // looked back on with it (hindsight.js): what came later was nobody's choice.
-const could=g=>({scrap:g.scrap,levels:Object.fromEntries([[0,g.flag.level],...deck(g).map(c=>[c.id,c.level])]),hurt:Object.fromEntries(hurts(g).map(c=>[c.id??0,[c.hurt,repairPrice(g,c)]])),loose:unfitted(g).map(c=>c.id)});
+const could=g=>({scrap:g.scrap,levels:Object.fromEntries([[0,g.flag.level],...deck(g).map(c=>[c.id,c.level])]),hurt:Object.fromEntries(hurts(g).map(c=>[c.id??0,[c.hurt,repairPrice(g,c)]]))});
 // What was bought on the way took it, and may have needed that it was all there.
 export function spent(g){const c=g.could;if(!c||typeof c!=='object')return;if(g.scrap<(c.seen??c.scrap))c.scrap=0;c.seen=g.scrap;}
 export function deal(g){
@@ -348,8 +348,10 @@ export function exchange(g,a,b){[g[a.row][a.i],g[b.row][b.i]]=[g[b.row][b.i],g[a
 // One ship for another in the same place. The other goes back to the hand.
 export function trade(g,id,row,i){
   const old=g[row][i],mods=old?old.modules.splice(0):[];place(g,id,row,i);const seat=g[row][i];
-  // It takes over what suits it. The rest is dealt cards again.
-  for(const m of mods)if(room(g,seat,card(g,m).kind)&&pays(g,card(g,m),seat))fit(g,m,seat);
+  // It takes over what suits it. The rest is dealt cards again. A brain goes first:
+  // the others may need the command it saves.
+  const brain=id=>card(g,id).kind==='brain';
+  for(const m of mods.sort((a,b)=>brain(b)-brain(a)))if(room(g,seat,card(g,m).kind)&&pays(g,card(g,m),seat))fit(g,m,seat);
   return old?[old.id]:[];
 }
 // Off a ship, and one for another.
@@ -357,12 +359,12 @@ export function unfit(g,seat,id){seat.modules.splice(seat.modules.indexOf(id),1)
 export function swap(g,seat,out,id){seat.modules.splice(seat.modules.indexOf(out),1,id);}
 // The ship that carries it, if one does.
 export const holder=(g,id)=>[g.flag,...deck(g).map(c=>seatFor(g,c.id))].find(s=>s.modules.includes(id))??null;
-// It goes to a ship from wherever it is, or with no ship back among the loose
-// ones. out makes room for it, and takes its old place when it suits there.
+// It goes to a ship from wherever it is, or with no ship back to the row. out makes
+// room for it, and lies in the row again.
 export function move(g,c,seat,out=null){
   const from=holder(g,c.id);
   if(seat&&(from?.modules===seat.modules||!carries(g,seat,c.kind)||(out?!seat.modules.includes(out.id):free(g,seat)<=0)))return false;
-  if(from)from.modules.splice(from.modules.indexOf(c.id),1,...(out&&carries(g,from,out.kind)?[out.id]:[]));
+  if(from)unfit(g,from,c.id);
   if(seat&&out)swap(g,seat,out.id,c.id);else if(seat)fit(g,c.id,seat);
   return true;
 }
@@ -396,8 +398,11 @@ export function gain(g,seat,c,out=null){
   if(c.kind==='armour'){
     const plate=on.reduce((n,m)=>n+(m.kind==='armour'&&m!==c?amount('armour',m.level):0),0),hull=p=>Math.round(s.hp*(1+p/100)*(seat===g.flag?grown(g).hull:1)*hullBy(g.doctrines,kind)),more=Math.round((hull(plate+n)-hull(plate))*(1-hurt));
     return {n:more,text:`+${more} hull`};}
-  if(c.kind==='engines'){const had=Math.min(70,(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
-  if(c.kind==='loader'){const arm=module=>armBy(g.doctrines,kind,module),linked=1+on.reduce((n,m)=>n+(m.kind==='packlink'?amount(m.kind,m.level):0),0)/100*Math.max(1,all(g).filter(s=>card(g,s.id).kind==='destroyer').length),more=Math.round((s.dps*arm()+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every*arm(m.kind):0),0))*linked*gunsBy(g.doctrines,kind)*weak(hurt)*n/100);return {n:more,text:`+${more} damage/s`};}
+  if(c.kind==='engines'){const had=Math.min(70,100*dodgeBy(g.doctrines,kind)+(i<0?on:on.slice(0,i)).reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)),more=Math.min(70,had+n)-had;return {n:more,text:more?`+${more}% dodge`:'Wolf pack'};}
+  const arm=module=>armBy(g.doctrines,kind,module),{weapon,every,once}=cards[c.kind];
+  if(c.kind==='loader'||weapon&&!once){const linked=1+on.reduce((n,m)=>n+(m.kind==='packlink'?amount(m.kind,m.level):0),0)/100*Math.max(1,all(g).filter(s=>card(g,s.id).kind==='destroyer').length),k=linked*gunsBy(g.doctrines,kind)*weak(hurt);
+    // A weapon fires as fast as the loaders beside it make it.
+    const quick=1+on.reduce((n,m)=>n+(m.kind==='loader'?amount(m.kind,m.level):0),0)/100,more=Math.round(weapon?n/every*arm(c.kind)*quick*k:(s.dps*arm()+on.reduce((n,m)=>n+(cards[m.kind].weapon&&cards[m.kind].every?amount(m.kind,m.level)/cards[m.kind].every*arm(m.kind):0),0))*k*n/100);return {n:more,text:`+${more} dmg/s`};}
   return {n:0,text:''};
 }
 // One that nobody needs is worth a little.
@@ -459,8 +464,9 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[]){
 }
 // Without the modules the crew leaves command for them: who gets which is yours.
 // What you have fitted stays on the ships that are still there, as far as it is paid for.
+// A brain in the row saves nothing yet, so they do not count on it.
 export function auto(g,dressed=true){
-  const x=suggest(g),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id]));clearBoard(g);
+  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),x=suggest(g,g.hand,dressed?g.kit:kinds),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id]));clearBoard(g);
   for(const r of Object.keys(seats))g[r]=x[r].map(s=>s&&seatFor(g,s.id));
   if(dressed)for(const [s,to] of [[x.flag,g.flag],...Object.keys(seats).flatMap(r=>x[r].map((s,i)=>[s,g[r][i]]))])if(s)to.modules.push(...s.modules);
   for(const [on,id] of had){const s=on?all(g).find(s=>s.id===on):g.flag;if(s&&room(g,s,card(g,id).kind)&&pays(g,card(g,id),s))fit(g,id,s);}
@@ -477,6 +483,8 @@ export function samples(g,n=8){
   });
 }
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};
+// The same, but as the crew really lines up: without the modules, which are yours to place.
+export function lined(g){if(all(g).length)return g;const h=structuredClone(g);auto(h,false);return h;}
 // Some hands this deck could give.
 export function hands(g,n){
   return Array.from({length:n},()=>{const all=shuffled(deck(g).map(c=>c.id)),ids=[...all.filter(id=>id===g.pin),...all.filter(id=>id!==g.pin)].slice(0,handSize(g)),h={...g,cards:[...g.cards],hand:ids,pile:[],rest:[],kit:shuffled(modules(g).map(c=>c.id)).slice(0,kitSize(g))};fill(h);return fleet({...h,...suggest(h,h.hand,h.kit)});});
@@ -487,8 +495,8 @@ export function layout(g){
   return {flag:[...g.flag.modules],...Object.fromEntries(Object.keys(seats).map(r=>[r,g[r].map(s=>s&&s.id)])),fits:Object.fromEntries(g.cards.filter(isShip).map(c=>[c.id,[...c.modules]]))};
 }
 export function arrange(g,to){
-  g.flag.modules=[...to.flag];
-  for(const c of g.cards)if(isShip(c)&&to.fits[c.id])c.modules=[...to.fits[c.id]];
+  const dealt=l=>l.filter(id=>g.kit?.includes(id));g.flag.modules=dealt(to.flag);
+  for(const c of g.cards)if(isShip(c)&&to.fits[c.id])c.modules=dealt(to.fits[c.id]);
   for(const r of Object.keys(seats))g[r]=to[r].map(id=>id&&g.hand.includes(id)?seatFor(g,id):null);
 }
 export function remember(g){g.was=layout(g);delete g.redo;}
@@ -675,6 +683,8 @@ export function mend(g){
   g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;const due=!!g.map?.cells&&placed(g.map,!!(g.fight||g.over));
   // The page that says it is over explains the battle that was lost, so its aim stands.
   if(g.over?.then?.was?.map?.cells)placed(g.over.then.was.map,true);
+  // What is read back has lost that a ship on the board and its card share one list.
+  {const h=g.over?.then?.was;if(h?.cards)for(const r of Object.keys(seats))h[r]=(h[r]??[]).map(s=>s&&(card(h,s.id)?.modules?seatFor(h,s.id):s));}
   for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
   const seen=new Set(),known=id=>Number.isSafeInteger(id)&&!seen.has(id)&&card(g,id);
   const fits=(list,n,on)=>(Array.isArray(list)?list:[]).filter(id=>{const c=known(id);if(n<=0||!c||isShip(c)||!suits(c.kind,on))return false;seen.add(id);n--;return true;});
@@ -712,10 +722,14 @@ export function mend(g){
   for(const r of Object.keys(seats))g[r]=Array.from({length:seats[r]},(_,i)=>{
     const id=g[r]?.[i]?.id;if(!g.hand.includes(id)||on.has(id)||!rowsFor(card(g,id).kind).includes(r))return null;
     on.add(id);return seatFor(g,id);});
-  // Modules lie on what is on the board, and only those that were dealt.
-  const dealt=Array.isArray(g.kit);g.kit=(dealt?g.kit:[]).filter((id,i,l)=>l.indexOf(id)===i&&card(g,id)&&!isShip(card(g,id))).slice(0,kitSize(g));
-  if(!g.spent&&!dealt)supply(g);
-  {const out=new Set(all(g).map(s=>s.id));for(const c of g.cards)if(isShip(c)&&!out.has(c.id))c.modules.splice(0);for(const s of [g.flag,...g.cards])if(s.modules)s.modules.splice(0,s.modules.length,...s.modules.filter(id=>g.kit.includes(id)));}
+  // Modules lie on what is on the board, and only those that were dealt. Before they
+  // were cards they stayed on their ships. A battle that had begun is fought like
+  // that, also when it is over the command, and otherwise all of them go to the pile.
+  const out=new Set(all(g).map(s=>s.id)),dealt=Array.isArray(g.kit);for(const c of g.cards)if(isShip(c)&&!out.has(c.id))c.modules.splice(0);
+  if(dealt)g.kit=g.kit.filter((id,i,l)=>l.indexOf(id)===i&&card(g,id)&&!isShip(card(g,id))).slice(0,g.fight?.old?99:kitSize(g));
+  else if(g.fight){g.fight.old=1;g.kit=[g.flag,...all(g)].flatMap(s=>s.modules);settled(g);}
+  else{bare(g);settled(g);if(g.spent)g.kit=[];else supply(g);}
+  for(const s of [g.flag,...g.cards])if(s.modules)s.modules.splice(0,s.modules.length,...s.modules.filter(id=>g.kit.includes(id)));
   // A step back is only worth keeping when it is about the same cards.
   if(g.was&&!(g.was.fits&&g.was.flag))settled(g);
   if(due)owed(g);

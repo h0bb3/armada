@@ -86,13 +86,13 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
     }
   }
   // The module cards that were dealt, on other ships or others of them. A brain only
-  // takes command, and the fleet stood where it stood.
-  const dealt=(g.kit??[]).map(id=>R.card(g,id)).filter(c=>c&&c.kind!=='brain');
-  if(dealt.length){
+  // makes room for the others, so it is placed first and alone it changes nothing.
+  const dealt=(g.kit??[]).map(id=>R.card(g,id)).filter(Boolean),brain=c=>c.kind==='brain';
+  if(!dealt.every(brain)){
     let best=null,top=had;
     for(let k=0;k<tries*2;k++){
       const h=structuredClone(g);for(const c of dealt){const s=R.holder(h,c.id);if(s)R.unfit(h,s,c.id);}
-      for(const c of dealt.map(c=>[rng(),R.card(h,c.id)]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])){
+      for(const c of dealt.map(c=>[rng(),R.card(h,c.id)]).sort((a,b)=>brain(b[1])-brain(a[1])||a[0]-b[0]).map(x=>x[1])){
         const l=R.onBoard(h,c.kind).filter(s=>R.pays(h,c,s)&&!R.idle(h,s,c,true));if(l.length)R.fit(h,c.id,l[Math.floor(rng()*l.length)]);
       }
       const p=yield* count(R.fleet(h),e,tries);if(p>top){top=p;best=h;}
@@ -102,7 +102,7 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
       const was=on(g),now=on(best),p=yield* count(R.fleet(best),e);
       if(p>had+clear){
         // What each of yours was good for: the same battle without it.
-        const worth=[];for(const [id] of was){const h=structuredClone(g);R.unfit(h,R.holder(h,id),id);worth.push([id,sure(yield* count(R.fleet(h),e))]);}
+        const worth=[];for(const [id] of was){if(brain(R.card(g,id)))continue;const h=structuredClone(g);R.unfit(h,R.holder(h,id),id);worth.push([id,sure(yield* count(R.fleet(h),e))]);}
         offer('store',p,{put:[...now].filter(([id,s])=>was.get(id)!==s),off:[...was].filter(([id])=>!now.has(id)).map(([id])=>id),worth});
       }
     }

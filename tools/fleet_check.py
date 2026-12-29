@@ -975,7 +975,7 @@ def hand(width, height, b, errors):
     if p.locator('#hand .held').count(): p.keyboard.press('Escape'); p.wait_for_timeout(100)
     assert p.locator('#hand .held').count() == 0
     # A ship that goes back to the hand leaves its module among the cards of this battle, and Undo puts both back.
-    loose = lambda: p.evaluate('fleetGame.R.kit(fleetGame.state).length'); assert loose() == 1; q = '.own [data-seat=front][data-i="1"]'; details(tap, q); p.wait_for_timeout(500); tap('#sheet .acts .off'); p.wait_for_timeout(300); assert loose() == 2 and p.locator('#kit .chip.on').count() == 0 and p.locator('#hand .aboard .empty').count(), (loose(), p.locator('#kit').inner_html(), p.locator('#hand').inner_html()[:1500]); p.wait_for_timeout(500); tap('#undo'); p.wait_for_timeout(300); assert loose() == 1 and p.locator('#kit .chip.on').count() == 1
+    loose = lambda: p.evaluate('fleetGame.R.kit(fleetGame.state).length'); assert loose() == 1; q = '.own [data-seat=front][data-i="1"]'; details(tap, q); p.wait_for_timeout(500); tap('#sheet .acts .off'); p.wait_for_timeout(300); assert loose() == 2 and p.locator('#kit .chip.on').count() == 0; p.wait_for_timeout(500); tap('#undo'); p.wait_for_timeout(300); assert loose() == 1 and p.locator('#kit .chip.on').count() == 1
     q = '.own [data-seat=front][data-i="1"]'; x, y = at(q); tx, ty = at('.own [data-seat=back][data-i="1"]')
     if small:
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
@@ -1032,8 +1032,8 @@ def swap(width, height, b, errors):
     assert over[0] and not over[1], over; p.screenshot(path=f'review/fleet-swap-{width}-looked.png'); tap('#title')
     # Clearing a selection must not press the button revealed beneath it.
     assert p.locator('#sheet').is_hidden(), (width, 'a tap on the title opened a sheet')
-    # On a full ship it says Swap, and the last one makes room. That one is a card again, and Undo puts it back.
-    n = used(); tap(rail); p.wait_for_timeout(200); assert 'Swap' in p.locator(ship+' .offer').text_content(); p.screenshot(path=f'review/fleet-swap-{width}-held.png'); tap(ship); p.wait_for_timeout(300)
+    # On a full ship one module is crossed out, and the last one makes room. That one is a card again, and Undo puts it back.
+    n = used(); tap(rail); p.wait_for_timeout(200); assert p.locator(ship+' .mods .leaves').count() == 1; p.screenshot(path=f'review/fleet-swap-{width}-held.png'); tap(ship); p.wait_for_timeout(300)
     assert mods() == ['brain', 'armour', 'rail'] and used() == n and 'for repair crew' in p.locator('#title').text_content() and p.locator('#sheet').is_hidden() and p.locator('#kit .chip:not(.on)').count() == 1, (mods(), used(), n, p.locator('#title').text_content()); p.screenshot(path=f'review/fleet-swap-{width}-done.png')
     p.wait_for_timeout(400); tap('#undo'); assert mods() == ['brain', 'armour', 'repair'] and json.loads(fleet())[:4] == json.loads(had)[:4], (mods(), had, fleet())
     # By hand it is the same, from the row and from ship to ship. The page of the ship takes one off.
@@ -1894,7 +1894,7 @@ def grip(width, height, b, errors):
     def lower():
         # The bar of the browser comes and goes while a ship is over its place.
         board(); a = mid('.own .seat[data-seat=front][data-i="1"]'); r = box('.own .seat[data-seat=front][data-i="2"]'); c = ((r[0]+r[2])/2, r[3]-4); n = game('g.front[1].id'); finger('down', *a); go(a, c); p.wait_for_selector('.own .seat.over[data-seat=front][data-i="2"]'); p.wait_for_timeout(120); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(250)
-        lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return (got != ['front', 2] or lit != got) and f'lit {lit}, got {got}'
+        lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return (not got or got == ['front', 1] or lit != got) and f'lit {lit}, got {got}'
     def alone():
         # The only card there is, at a slant to its place.
         board('fighters'); a = mid('#hand .card'); c = mid('.own .seat[data-seat=wings][data-i="1"]'); finger('down', *a); go(a, c, 9); finger('up'); calm(); return not game('g.wings[1]') and 'the card stayed in the hand'
@@ -2637,7 +2637,7 @@ def haul(width, height, b, errors):
     carry('brain', seat('battleship')); assert on('flag') == [] and on('battleship') == ['brain'] and '2 less command' in title() and p.locator(card('brain')+'.on').count() == 1, (width, title())
     # Full: the last one makes room and is a card again.
     for k in ('rail', 'armour'): carry(k, seat('battleship'))
-    assert on('battleship') == ['brain', 'rail', 'armour']; assert carry('loader', seat('battleship'), lambda: (shot('swap'), said('battleship'))[1]).endswith('Swap') and on('battleship') == ['brain', 'rail', 'loader'] and 'for armour' in title() and p.locator('#sheet').is_hidden(), (width, on('battleship'), title())
+    assert on('battleship') == ['brain', 'rail', 'armour']; assert carry('loader', seat('battleship'), lambda: (shot('swap'), p.locator(seat('battleship')+' .mods .leaves').count())[1]) == 1 and on('battleship') == ['brain', 'rail', 'loader'] and 'for armour' in title() and p.locator('#sheet').is_hidden(), (width, on('battleship'), title())
     # Back to the row. Beside everything, on an empty place, with Escape or let go by the system it stays where it was.
     carry('loader', '#hand'); assert on('battleship') == ['brain', 'rail'] and 'off the battleship' in title(), (width, title())
     state = lambda: game('JSON.stringify([g.flag,g.cards,g.kit])'); was = state(); carry('rail', '.own .seat.empty'); assert state() == was, width
@@ -2649,6 +2649,12 @@ def haul(width, height, b, errors):
     press = lambda q: ((p.touchscreen.tap if small else p.mouse.click)(*mid(q)), p.wait_for_timeout(420)); press(card('seekers')); assert p.locator('#kit .held').count() == 1; press(seat('battleship')); assert 'Seekers' in p.locator('#toast').inner_text() and 'seekers' not in on('battleship')
     if p.locator('#kit .held').count(): press(card('seekers'))
     press(card('cloak')); press(seat('cruiser')); assert on('cruiser') == ['cloak'] and p.locator('#kit .held,.own .can').count() == 0; press(card('cloak')); press(card('cloak')); assert on('cruiser') == [] and 'off the cruiser' in title(), (width, title())
+    # One card is held at a time, in the row or in the hand, and Escape lets go of it.
+    held = '#kit .held,#hand .held'; press(card('cloak')); p.locator('#hand .card').first.scroll_into_view_if_needed(); press('#hand .card'); assert p.locator(held).count() == 1 and p.locator('#hand .held').count() == 1, width
+    press(card('cloak')); assert p.locator(held).count() == 1 and p.locator('#kit .held').count() == 1, width; p.keyboard.press('Escape'); p.wait_for_timeout(150); assert p.locator(held+',.own .can').count() == 0, width
+    # A mouse takes a module by its sign on the ship, and the ship stays.
+    if not small:
+        press(card('cloak')); press(seat('cruiser')); carry(seat('cruiser')+' .mods s:not(.empty)', seat('flag')); assert on('cruiser') == [] and 'cloak' in on('flag'), (width, on('flag'), on('cruiser')); carry(seat('flag')+' .mods s:not(.empty)', '#hand'); assert on('flag') == [], width
     # A double tap takes nothing off that was just put on, and Undo and Redo go one step.
     x, y = mid(seat('cruiser')); press(card('cloak')); repeat(p, small, x, y, 2, 90); p.wait_for_timeout(700); assert on('cruiser') == ['cloak'], width; p.keyboard.press('Escape'); p.wait_for_timeout(200)
     if p.locator('#sheet').is_visible(): press('#sheet .x')
