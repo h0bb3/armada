@@ -416,6 +416,7 @@ test('Home with every system next to it burned is not the end (Tobias, 29 Decemb
   for(const i of [yard,...M.near(m,home)]){Object.assign(m.cells[i],{own:false,gone:true});delete m.cells[i].guard;}
   m.at=home;m.aim=null;Object.assign(m.chief,{at:yard,rest:0,hunted:3});
   assert.equal(M.toGo(m),2);assert.deepEqual(M.orders(g),[{what:'wait',to:home}]);assert.ok(M.stranded(g)&&!M.within(m,yard));
+  const x=structuredClone(m),far=M.lair(m),door=M.near(m,home).find(i=>M.near(m,i).some(k=>!m.cells[k].gone));x.cells[door].gone=false;assert.ok(M.within(x,far));x.chief.at=door;assert.ok(!M.within(x,far)&&M.within(x,door),'and not past the boss');
   const h=R.mend(JSON.parse(JSON.stringify(g)));M.wait(h);assert.deepEqual(M.orders(h).map(o=>o.what),['attack','wait'],'the war that was saved goes on, and the boss can be struck first');
   M.wait(h);assert.ok(M.cornered(h.map));assert.deepEqual(M.orders(h).map(o=>o.what),['defend']);
 });

@@ -236,7 +236,7 @@ export function show(el,g,ui,peek=false,look=false){
         }
       }else if(!free(sel)){
         const f=foeAt(sel);
-        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null)+(f?type(f)+crowd(f):'')+(!M.within(m,sel)?bad(is?`The way there is burned. It is ${turns(M.toGo(m))} from you`:'Every way there is burned'):flat(`Take a system next to it first${is&&m.chief.rest?`. Sets out in ${turns(m.chief.rest)}`:''}`));
+        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null)+(f?type(f)+crowd(f):'')+(!M.within(m,sel)?flat(is?`The way there is burned. It is ${turns(M.toGo(m))} from you`:'There is no way there now'):flat(`Take a system next to it first${is&&m.chief.rest?`. Sets out in ${turns(m.chief.rest)}`:''}`));
       }else{
         const f=M.guardOf(g,sel),stops=M.raidFrom(m,sel),lost=falls(sel);
         html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0)
@@ -258,7 +258,7 @@ export function show(el,g,ui,peek=false,look=false){
     // the button for it when it is the only one, and else the way to where it is told.
     let rest=false;
     if(!look&&!pending&&!go&&!extra){
-      if(only){if(sel!==null&&sel!==chief())html+=hunts(here);go='Wait here <small>new hand</small>';act=order(()=>M.wait(g,here));}
+      if(only){if(sel!==null&&!foeAt(sel))html+=hunts(here);go='Wait here <small>new hand</small>';act=order(()=>M.wait(g,here));}
       else if(sel!==null||!m.chief.rest||!M.open(m).length){rest=true;extra=mineBtn+'<button class="stay">Wait a turn</button>';}
     }
     if(look){go=null;extra='<button class="next">Back to Refit</button>';}
@@ -283,7 +283,7 @@ export function show(el,g,ui,peek=false,look=false){
     el.querySelector('.state').innerHTML=`<b>${scrap}${g.scrap}</b><b class="good">+${M.income(g)} a turn</b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>${R.isHurt(g.flag)?`<b class="hull" data-mood="${hullLeft(g.flag)<45?'low':'mid'}" title="Flagship hull">${icon('heart')}${hullLeft(g.flag)}%</b>`:''}`;
   }
   el.tabIndex=-1;el.querySelector('.menu').onclick=e=>{if(!look)return ui.menu();ui.guard(e);ui.back();};el.querySelector('.chief').onclick=e=>ui.chief(e.currentTarget,e);{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
-  el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}if(e.key==='Escape'&&!pending){e.preventDefault();if(sel===null)look?ui.back():ui.leave();else{sel=null;panel();}}};
+  el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}if(e.key==='Escape'&&(look||!pending)){e.preventDefault();if(sel===null)look?ui.back():ui.leave();else{sel=null;panel();}}};
   // The battle before it was the order: what both sides did is seen first.
   if(ui.stirred){panel();play(ui.stirred);}else{tiles();panel();}
   // A large map begins where the fleet is, or where the arrow points, with the

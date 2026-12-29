@@ -1702,19 +1702,24 @@ def stuck(width, height, b, errors):
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(900)
     assert 'is 2 turns away' in p.locator('.act span').text_content() and game('M.stranded(g)')
     def told(): assert 'Wait here' in text('#map .both .next') and ('comes for you here' in text('.choice') or 'burned. It is 2 turns from you' in text('.choice') or 'on its way to you' in text('.choice')), (width, text('.choice'), text('#map .both')); seen('#map .both button,#map .choice p')
-    told(); shot('opened'); tile = p.locator('.hex.base').bounding_box()
+    told(); shot('opened'); tile = p.locator('.hex.base').bounding_box(); tall = p.locator('#map .choice').bounding_box()['height'] if width != 844 else 999
     # Whatever is tapped, and also after a look at the hand. The map stays where it is.
     for q in ('.hex.boss', '.hex.gone', '.hex.far:not(.boss):not(.gone)'):
-        tap(f'#map {q}'); told(); now = p.locator('.hex.base').bounding_box(); assert abs(now['width']-tile['width']) < 1, (width, q, tile, now); shot(q.split('.')[2].split(':')[0])
+        tap(f'#map {q}'); told(); now = p.locator('.hex.base').bounding_box(); assert abs(now['width']-tile['width']) < 1 and p.locator('#map .choice').bounding_box()['height'] <= tall+.5, (width, q, tile, now); shot(q.split('.')[2].split(':')[0])
         if q == '.hex.boss': assert 'The way there is burned' in text('.choice') and 'first' not in text('.choice'), text('.choice')
     tap('#map .hex.on'); assert p.locator('#map .hex.on').count() == 0; told(); shot('none')
     tap('#map .hex.boss'); tap('#map .fleet', 900); tap('.where', 900); told()
-    # It is one tap, and then the war goes on.
-    n = game('M.march(g.map)'); tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600); tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(700)
+    # From the refit the same map is only looked at, and closed again, also when the boss has caught you.
+    n = game('M.march(g.map)'); tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600)
+    tap('#build .glance'); tap('#map .hex.boss'); assert text('#map .both') == 'Back to Refit'; seen('#map .both button'); shot('look'); p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden')
+    # It was one tap, and the war goes on.
+    tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(700)
     assert game('M.boss(g.map)') == n['at'] and game('M.orders(g).map(o=>o.what)') == ['attack', 'wait'] and p.locator('.hex.boss.open').count() == 1; shot('next')
     # With more to choose from, the button leads to the system where it is told what comes of it, and a second tap there does nothing yet.
     q = p.locator('#map .both .stay'); assert q.inner_text() == 'Wait a turn'; seen('#map .both button'); at = q.bounding_box(); turn = game('g.map.turn'); x, y = at['x']+at['width']/2, at['y']+at['height']/2; repeat(p, small, x, y); p.wait_for_timeout(700)
     assert game('g.map.turn') == turn and p.locator('.hex.on.base').count() == 1 and 'Wait here' in text('#map .both .next'); seen('#map .both button,#map .choice p'); shot('stay')
+    # Whoever has been caught gets out of the map again as well.
+    tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600); assert game('M.cornered(g.map)'); tap('#build .glance'); assert 'has caught you' in text('.choice'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden')
     # Any map, and any system on it: a button that gives an order, or that leads to one.
     out = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];let maps=0,panels=0,only=0;const end=performance.now()+12000;
       for(let k=0;k<160&&performance.now()<end;k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.route=[0,2,4,5];g.maps=k%4;delete g.map;delete g.over;const m=M.realm(g),h=M.home(m),r=Math.random;m.calm=k%3?99:0;
@@ -1724,7 +1729,7 @@ def stuck(width, height, b, errors):
         fleetGame.state=g;fleetGame.map();const s=fleetGame.state,map=document.querySelector('#map');maps++;const lone=M.stranded(s);only+=lone;
         const ok=what=>{panels++;const l=[...map.querySelectorAll('.both button')].filter(b=>!b.disabled&&b.getBoundingClientRect().width>60);
           const go=l.find(b=>b.matches('.next')),way=l.find(b=>b.matches('.stay'));if(go)return;if(way&&!lone){way.click();const n=map.querySelector('.both .next');if(!n)bad.push([k,what,'leads nowhere']);return;}
-          if(what==='none'&&!lone&&map.querySelector('.hex.open'))return;bad.push([k,what,map.querySelector('.choice').innerText,map.querySelector('.both').innerText]);};
+          if(!map.querySelector('.hex.on')&&!lone&&map.querySelector('.hex.open'))return;bad.push([k,what,map.querySelector('.choice').innerText,map.querySelector('.both').innerText]);};
         ok('opened');if(M.pressed(s.map))continue;
         for(const b of map.querySelectorAll('.hex')){if(!b.matches('.on'))b.click();ok(b.className);}
         const on=map.querySelector('.hex.on');if(on)on.click();ok('none');if(k%8===0)await new Promise(requestAnimationFrame);
