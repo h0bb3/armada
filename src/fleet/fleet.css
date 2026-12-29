@@ -82,6 +82,8 @@ h2 .lv,.mod .lv{position:static;display:inline-block;margin-left:7px;vertical-al
 .offer .shield{color:#7fdcff}.offer .repair{color:#74e8a9}.offer .cover{color:#ffd27a}.offer .hangar{color:#cfa9ff}
 .seat.empty.can>span:first-child:not(.offer){visibility:hidden}
 #title.told{color:#fff;font-weight:600}
+/* What just changed needs the room more than what the brains save */
+@media(max-width:374px){#deck:has(#title.told) #command em{display:none}}
 .boost{display:flex;align-items:center;gap:8px;margin:5px 0!important;font-size:15px}.boost .i{font-size:20px}.boost span{flex:1;min-width:0;color:var(--ink)}.boost em{font-style:normal;font-weight:800;white-space:nowrap}
 .panel h3{margin:14px 0 4px;font-size:15px;color:var(--soft)}
 .force{display:grid;grid-template-columns:1fr 70px 70px;align-items:baseline;padding:5px 0;border-top:1px solid #ffffff1c;font-size:16px}.force small{grid-column:1/-1;font-size:13px;color:#b5c4e0}
@@ -959,6 +961,9 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-width:430px){#kit{gap:4px;padding-inline:8px}.chip{padding:3px 3px 0 4px!important}.chip s{position:relative;font-size:19px}.chip s i{position:absolute;left:12px;bottom:-2px;font-size:10px;line-height:10px;padding:0 1px;border-radius:3px;background:#101b38}.chip.on s i{background:#1b3a4a}.chip s u{display:none}.chip em{font-size:13px;gap:0}.chip b{letter-spacing:-.3px}}
 /* A phone on its side: three and three, where there is nothing above the hand */
 @media(orientation:landscape) and (max-height:500px){#deck.hasTools:has(.chip:nth-child(4)) #title{right:124px;bottom:calc(100% + 3px);max-height:58px}.fitting .can .offer i{font-size:11px;padding:0 3px;letter-spacing:-.2px}#kit{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:auto}.chip{height:42px;max-width:none;grid-template-rows:22px 15px}}
+/* Six are dealt. Only a battle from before the module cards has more, and those roll */
+#kit:has(.chip:nth-child(7)){overflow:auto hidden;touch-action:pan-x}#kit:has(.chip:nth-child(7)) .chip{flex:0 0 54px}
+@media(orientation:landscape) and (max-height:500px){#kit:has(.chip:nth-child(7)){max-height:92px;overflow:hidden auto;touch-action:pan-y}}
 /* One that was won with the last battle */
 .chip.fresh::after{content:'';position:absolute;right:4px;bottom:19px;width:7px;height:7px;border-radius:50%;background:#7dffb8}
 @media(min-width:700px){#sheet.techtree:not(.style) .panel{height:min(100%,680px)}}

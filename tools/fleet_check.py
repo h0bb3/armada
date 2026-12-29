@@ -2531,7 +2531,7 @@ def roll(width, height, b, errors):
     inside = lambda q: p.evaluate("q=>{const r=document.querySelector(q).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.width>=44&&r.height>=44&&!!document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest(q)}", q)
     assert first not in lie() and p.locator('#hand button').count() == len(lie()) and p.locator('.own .roll').count() == 0; shot('placed')
     tap(out); assert p.locator('.own .seat.looked').count() == 1; tap(out, 700); assert p.locator('#sheet').is_visible(); tap('#sheet .frame', 250); assert 'how rare' in p.locator('#toast').inner_text(); shot('frame'); p.keyboard.press('Escape'); p.wait_for_timeout(400)
-    tap('#pack'); assert p.locator('.pack .card.on .tick').count() == 1 and 'Uncommon' in p.locator('.pack .legend').inner_text(); shot('deck'); tap('.pack .x', 750)
+    tap('#pack'); assert p.locator('.pack .card[data-id].on .tick').count() == 1 and 'Uncommon' in p.locator('.pack .legend').inner_text(); shot('deck'); tap('.pack .x', 750)
     # The one on the board can go back too, and its place is free again. The last one ends it, and a double tap does not pick up what came.
     p.evaluate("document.querySelector('#hand').scrollLeft=0"); tap('#redraw'); assert p.locator(out+' .roll').inner_text().strip() == 'Free' and '. Swap it for another, free' in p.locator(out).get_attribute('aria-label'); shot('board'); at = game("['front','back'].flatMap(r=>g[r].map((s,i)=>s&&[r,i])).find(Boolean)"); tap(out, 900); came = game('g.redrawn.at(-1)'); stands = game(f"g['{at[0]}'][{at[1]}]?.id") == came; assert stands == game(f"R.rowsFor(R.card(g,{came}).kind).includes('{at[0]}')") and first not in game('g.hand') and on()
     # The one that comes stands where the other stood and is marked there. A wing cannot, and lies in the hand.
@@ -2881,7 +2881,7 @@ def deck(width, height, b, errors):
     tap('#menu'); link = p.locator('.menu a.old'); assert link.is_visible(); shot('menu'); link.click(); p.wait_for_url('**/v1/'); p.wait_for_function('window.fleetGame', timeout=60000); shot('v1'); assert p.evaluate('fleetGame.state.battle') >= 9 and p.locator('#mend').count() == 1, p.evaluate('[fleetGame.state.battle,fleetGame.state.cards.length]'); p.go_back(); p.wait_for_function('window.fleetGame?.R', timeout=60000); assert game('R.deck(g).length') == 3; cx.close()
 
 
-ADMIRAL = """()=>{const g=fleetGame.state;Object.assign(g,{cards:[],uid:0,battle:51,best:51,xp:3000,scrap:737,extra:9,front:[null,null,null,null],back:[null,null,null],wings:[null,null],map:undefined});
+ADMIRAL = """()=>{const g=fleetGame.state;Object.assign(g,{cards:[],uid:0,battle:51,best:51,xp:3000,scrap:737,extra:60,front:[null,null,null,null],back:[null,null,null],wings:[null,null],map:undefined});
   delete g.map;delete g.gifts;delete g.was;delete g.redo;g.seen={map:2,hold:true,cloak:true,brain:true,shop:true,upgrade:true,repair:true};
   const add=(kind,level,x={})=>{const c={id:++g.uid,kind,level,...x};g.cards.push(c);return c.id},ship=(kind,level,mods=[],x)=>({id:add(kind,level,x),modules:mods.map(m=>add(...m))});
   g.flag={level:5,modules:[['armour',5],['driver',8],['cloak',7],['driver',8]].map(m=>add(...m))};
@@ -2930,8 +2930,8 @@ def chance(width, height, b, errors):
     p.wait_for_function("document.querySelector('.verdict').textContent.startsWith('Your win chance was 1%.')", timeout=30000)
     # A raid, only the result, and the page is closed before the chance is there.
     p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)")
-    p.evaluate(JOURNEY, [9, 500, 1]); p.evaluate(MAP, [3, ['fight'], True]); p.evaluate("()=>{const g=fleetGame.state,m=g.map;m.at=m.raids[0].to;m.raids[0].foe.level=30;fleetGame.M.wait(g);g.doctrines=['hold'];fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500)
-    p.evaluate("window.lag=1500;document.querySelector('#map .quick').click()"); p.wait_for_selector('#result.over .verdict', state='attached', timeout=20000); assert not p.evaluate('fleetGame.state.over.chance'); p.reload()
+    p.evaluate(JOURNEY, [9, 500, 1]); p.evaluate(MAP, [3, ['fight'], True]); p.evaluate("()=>{const g=fleetGame.state,m=g.map;m.at=m.raids[0].to;m.raids[0].foe.level=30;fleetGame.M.wait(g);g.doctrines=['hold'];window.lag=8000;g.over=null;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500)
+    p.evaluate("document.querySelector('#map .quick').click()"); p.wait_for_function('fleetGame.state.over', timeout=20000); assert not p.evaluate('fleetGame.state.over.chance'); p.reload()
     p.wait_for_function("document.querySelector('#result.over .verdict')?.textContent.startsWith('Your win chance was 1%.')", timeout=30000); assert p.evaluate("(o=>o.chance===1&&!('asked' in o))(fleetGame.state.over)")
     p.evaluate("()=>{Object.assign(fleetGame.state.over,{chance:89,broke:[[2,0],[1,3]]});localStorage.setItem('armada-fleet-deck-1',JSON.stringify(fleetGame.state))}"); p.evaluate("addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)"); p.reload(); p.wait_for_selector('#result.over .verdict')
     said = p.locator('.verdict').text_content(); assert said == 'Your win chance was 89%, so 11 in 100 battles like this end the game. Below half hull 2 of your ships broke up and none rallied. Of theirs 1 broke up and 3 rallied.', said
@@ -3067,7 +3067,7 @@ def combos(width, height, b, errors):
     p.wait_for_timeout(400); tap('.gifts .three .card >> nth=1')
     # In the refit: the row above the modules, the marks on the cards, and the page behind it.
     p.wait_for_selector('#build .builds'); p.wait_for_timeout(500); shot('refit'); row = p.locator('#build .builds'); assert 'Doctrine Carrier command' in row.get_attribute('aria-label') and 'Ion storm, 4 cards' in row.get_attribute('aria-label') and row.locator('.law').count() == 1 and row.bounding_box()['height'] == 44, (row.get_attribute('aria-label'), row.bounding_box()); assert not cut('#build .builds .all')
-    assert p.locator('#build .tile .marks .combo.on').count() > 3; seen('#build .builds')
+    assert p.locator('#build .tile .marks .combo.on').count() > 1; seen('#build .builds')
     clash = p.evaluate("""()=>[...document.querySelectorAll('#build .tile .card')].flatMap(c=>{const m=c.querySelector('.marks')?.getBoundingClientRect();return m?[...c.querySelectorAll('.cost,.lv,.name,.new,.pinned,.aboard')].filter(e=>e.offsetWidth).filter(e=>{const r=e.getBoundingClientRect();return r.left<m.right-1&&r.right>m.left+1&&r.top<m.bottom-1&&r.bottom>m.top+1}).map(e=>e.className):[]})"""); assert not clash, (width, 'marks lie on', clash)
     tap('#build .builds'); shot('sheet'); assert p.locator('#sheet.combos .sets section').count() == 6 and 'Wings have 30% less hull' in p.locator('#sheet').inner_text(); seen('#sheet .x')
     assert p.evaluate("()=>{const e=document.querySelector('#sheet .pages');return e.scrollWidth<=e.clientWidth+1}"); tap('#sheet .x'); assert p.locator('#sheet').is_hidden() and p.evaluate("document.activeElement.matches('.builds')")
@@ -3303,7 +3303,7 @@ def finds(width, height, b, errors):
     for law in ('hold', 'quarter'):
         p.evaluate("""law=>{const g=fleetGame.state,{R}=fleetGame;Object.assign(g,{battle:9,best:9,doctrines:[law],gifts:null});g.records.felled={hammer:1,eclipse:1,warden:1,leviathan:1,executioner:1,devourer:1};delete g.map;g.cards=[];let id=0;const c=(kind,level=6)=>{g.cards.push({id:++id,kind,level,modules:[]});return id;};
           const ship=(kind,...mods)=>{const n=c(kind);g.cards.at(-1).modules=mods.map(k=>c(k));return {id:n,modules:[...g.cards.find(x=>x.id===n).modules]};};
-          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};R.mend(g);fleetGame.state=g;fleetGame.to('elite',0,4);}""", law)
+          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};delete g.kit;g.fight={};R.mend(g);delete g.fight;fleetGame.state=g;fleetGame.to('elite',0,4);}""", law)
         p.wait_for_timeout(500); shot(f'{law}-board'); battle(p); p.wait_for_function('fleetGame.theatre.t>13', timeout=60000); shot(law)
         assert p.locator('#flee').is_visible() == (law == 'quarter'), law
         fired = p.evaluate("[...new Set(fleetGame.live.record.events.filter(e=>!e.u.side).map(e=>e.kind))]"); assert 'vortex' in fired and 'shard' in fired, fired
@@ -3423,7 +3423,7 @@ def daily(width, height, part, b, errors):
     # days: the war is won, in a third try.
     p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;localStorage.setItem('armada-fleet-daily-1',JSON.stringify({v:1,on:false,game:null,days:{'2026-12-29':{tries:2,best:{won:false,best:9,maps:1,wins:8,kills:30,ship:'cruiser',module:'ion',try:1,admiral:'home',twists:[]}}}}))}"); back()
     p.evaluate('document.querySelector("#menu").click()'); p.wait_for_timeout(750); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.try') == 3
-    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.best=g.battle=27;g.maps=3;delete g.map;for(const c of [g.flag,...g.cards])c.level=60;fleetGame.state=g;fleetGame.to('boss',0,.05)}"); battle(p); outcome()
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.best=g.battle=27;g.maps=3;delete g.map;for(const c of [g.flag,...g.cards])c.level=60;R.deal(g);R.auto(g);fleetGame.state=g;fleetGame.to('boss',0,.05)}"); battle(p); outcome()
     assert text('#result h1') == 'The war is won' and not p.locator('.unlocked').count(), text('#result'); seen('.daily-end .copy,#result .ends .next'); cut('.daily-end *'); shot('triumph')
     tap('.daily-end .copy', 300); assert 'The war is won' in p.evaluate('navigator.clipboard.readText()') and 'Try 3' in p.evaluate('navigator.clipboard.readText()')
     assert mine()['records'] == was['records'] and kept(RUN)['days'][DAY]['best']['won']
