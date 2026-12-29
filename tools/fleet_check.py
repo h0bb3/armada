@@ -916,18 +916,18 @@ def brain(width, height, b, errors):
     p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1)=>{const c={id:++g.uid,kind:k,level};g.cards.push(c);return c.id};g.cards=[];g.battle=4;g.best=6;g.scrap=100;g.seen={brain:1,upgrade:1,repair:1};
       g.front=[null,{id:add('battleship',3),modules:[]},{id:add('cruiser'),modules:[]},null];g.back=[null,{id:add('cruiser'),modules:[]},null];add('cruiser');add('brain');fleetGame.state=g;fleetGame.sail()}""")
     count = lambda: p.evaluate("[...document.querySelectorAll('#command em:not([hidden]),#command b')].map(e=>e.textContent)")
-    assert count() == ['8/8'], count(); ship = '.own [data-seat=front][data-i="1"]'; tap(chip(p, 'brain'))
+    assert count() == ['8/11'], count(); ship = '.own [data-seat=front][data-i="1"]'; tap(chip(p, 'brain'))
     # Held, each place says what it would do there. The flagship takes no command.
     assert '−2 command' in p.locator(ship+' .offer').inner_text() and 'No effect' in p.locator('.own [data-seat=flag] .offer').inner_text(); p.wait_for_timeout(200); p.screenshot(path=f'review/fleet-brain-{width}-held.png')
-    tap(ship); p.wait_for_timeout(100); assert '2 less command' in p.locator('#title').text_content(), p.locator('#title').text_content(); p.wait_for_timeout(600); p.screenshot(path=f'review/fleet-brain-{width}.png'); assert count() == ['−2', '6/8'], count()
-    tap('#hand .t-ship'); tap('.own [data-seat=back][data-i="0"]'); assert count() == ['−2', '8/8']
+    tap(ship); p.wait_for_timeout(100); assert '2 less command' in p.locator('#title').text_content(), p.locator('#title').text_content(); p.wait_for_timeout(600); p.screenshot(path=f'review/fleet-brain-{width}.png'); assert count() == ['−2', '6/11'], count()
+    tap('#hand .t-ship'); tap('.own [data-seat=back][data-i="0"]'); assert count() == ['−2', '8/11']
     # An upgrade saves one more. When the ship goes back to the hand, the module is a card again.
     details(tap, '.own [data-seat=front][data-i="1"]'); assert p.locator('#sheet .takes b').inner_text() == '2' and p.locator('#sheet .takes s').inner_text() == '4'
-    p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-brain-{width}-ship.png'); tap('#sheet .x'); p.evaluate("()=>{const {R,state:g}=fleetGame;R.upgrade(g,g.cards.find(c=>c.kind==='brain'));fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(200); assert count() == ['−3', '7/8'], count(); details(tap, '.own [data-seat=front][data-i="1"]')
-    tap('#sheet .off'); p.wait_for_timeout(200); assert count() == ['6/8'] and p.locator('#hand .t-ship .cost').first.text_content().strip() == '4' and p.locator('#kit .on').count() == 0
-    again(p); p.wait_for_selector('.own .ship'); assert count() == ['6/8'], 'the same fleet after a reload'
+    p.wait_for_timeout(300); p.screenshot(path=f'review/fleet-brain-{width}-ship.png'); tap('#sheet .x'); p.evaluate("()=>{const {R,state:g}=fleetGame;R.upgrade(g,g.cards.find(c=>c.kind==='brain'));fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(200); assert count() == ['−3', '7/11'], count(); details(tap, '.own [data-seat=front][data-i="1"]')
+    tap('#sheet .off'); p.wait_for_timeout(200); assert count() == ['6/11'] and p.locator('#hand .t-ship .cost').first.text_content().strip() == '4' and p.locator('#kit .on').count() == 0
+    again(p); p.wait_for_selector('.own .ship'); assert count() == ['6/11'], 'the same fleet after a reload'
     # Too much is said, the button waits, and nothing else is in the way.
-    p.evaluate("()=>{const g=fleetGame.state;g.best=0;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(300); assert count() == ['6/5'], count()
+    p.evaluate("()=>{const g=fleetGame.state;g.best=0;g.extra=-3;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(300); assert count() == ['6/5'], count()
     assert p.evaluate("document.querySelector('#command').classList.contains('over')") and p.locator('#go').get_attribute('aria-disabled') == 'true' and '1 command too much' in p.locator('#title').text_content(); p.screenshot(path=f'review/fleet-brain-{width}-over.png')
     tap('#go'); p.wait_for_timeout(200); assert '1 command too much' in p.locator('#toast').text_content() and p.locator('#jump').is_hidden() and p.locator('#yard').is_visible(); p.close()
 
@@ -950,7 +950,7 @@ def hand(width, height, b, errors):
         else: p.mouse.up()
         p.wait_for_timeout(450); return up
     p.goto(URL); p.wait_for_selector('.own .seat')
-    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1,x={})=>{const c={id:++g.uid,kind:k,level,...x};g.cards.push(c);return c.id};g.cards=[];g.battle=4;g.best=6;g.scrap=100;g.seen={brain:1,upgrade:1,repair:1};
+    p.evaluate("""()=>{const g=fleetGame.state,add=(k,level=1,x={})=>{const c={id:++g.uid,kind:k,level,...x};g.cards.push(c);return c.id};g.cards=[];g.battle=4;g.best=6;g.extra=-3;g.scrap=100;g.seen={brain:1,upgrade:1,repair:1};
       g.front=[null,{id:add('cruiser'),modules:[add('shield')]},{id:add('cruiser'),modules:[]},null];g.back=[{id:add('destroyer'),modules:[]},null,null];g.wings=[null,null];
       add('destroyer');add('destroyer');add('battleship',3);add('fighters');add('rail');fleetGame.state=g;fleetGame.sail()}""")
     own = lambda: p.evaluate('[fleetGame.state.cards.length,fleetGame.state.scrap]')
@@ -1019,7 +1019,7 @@ def swap(width, height, b, errors):
     # Every ship and wing says what it takes, and together that is the counter.
     says = lambda: p.evaluate("[...document.querySelectorAll('.own .price')].map(e=>[+e.textContent,e.classList.contains('less')])")
     used = lambda: int(p.locator('#command b').text_content().split('/')[0])
-    assert len(says()) == 6 and sum(n for n, _ in says()) == used()-2 and [n for n, less in says() if less] == [4] and p.locator('.own [data-seat=flag] .price').count() == 0, (says(), used())
+    assert len(says()) == 7 and sum(n for n, _ in says()) == used() and says()[1][0] == 4 and p.locator('.own [data-seat=flag] .price').inner_text().strip() == '2', (says(), used())
     hits = p.evaluate("""()=>{const out=[],hit=(a,b)=>a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1;for(const s of document.querySelectorAll('.own .ship')){const q=s.querySelector('.price');if(!q)continue;
       const r=q.getBoundingClientRect(),o=s.getBoundingClientRect();if(r.left<o.left||r.top<o.top)out.push('outside');for(const e of s.querySelectorAll('.lv,.hp,.worn,.mods s:not(.empty)'))if(hit(r,e.getBoundingClientRect()))out.push(s.ariaLabel+' '+e.className);
       const w=s.querySelector('.worn')?.getBoundingClientRect();if(w)for(const e of s.querySelectorAll('.lv,.hp,.mods s:not(.empty)'))if(hit(w,e.getBoundingClientRect()))out.push('worn '+e.className)}return out}""")
@@ -1155,7 +1155,7 @@ def module(width, height, b, errors):
     p.keyboard.press('Escape')
     if small: [(far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}), p.wait_for_timeout(10)) for k, dy in (('touchStart', 0), ('touchMove', 11))]
     else: p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x, y+8)
-    lifted(p); p.wait_for_timeout(800); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1, 'a drag opens nothing'
+    lifted(p); p.wait_for_timeout(800); assert p.locator('#sheet').is_hidden() and p.locator('.carrying').count() == 1, 'a drag opens nothing'
     far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}) if small else p.mouse.up()
     landed(p); p.wait_for_timeout(100); assert fleet() == had; hold(flak); shows('Flak')
     if small:
@@ -1169,10 +1169,10 @@ def module(width, height, b, errors):
         # On its way before it had been held for long enough, all of it in one movement: it goes along, and opens nothing.
         # And there and back within a few pixels.
         for way in ([(0, 11, 180), (0, 20, 470), (0, 30, 520)], [(0, 11, 180), (0, 8, 255), (0, 9, 550)]): assert batch(p, flak, (x, y), way), way; landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == had, way
-        landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 0 and fleet() == had, 'a module on its way'
+        landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and p.locator('.carrying').count() == 0 and fleet() == had, 'a module on its way'
         # Nor when the finger then stays there.
         for k, dy in (('touchStart', 0), ('touchMove', 11)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}); p.wait_for_timeout(60)
-        lifted(p); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1; far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); assert p.locator('#sheet').is_hidden() and fleet() == had; hold(flak); shows('Flak')
+        lifted(p); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and p.locator('.carrying').count() == 1; far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); assert p.locator('#sheet').is_hidden() and fleet() == had; hold(flak); shows('Flak')
     if small:
         # On a phone that is turned the camera stands as far away as when the card is opened there.
         away = lambda: p.evaluate("()=>{const T=fleetGame.theatre,u=T.world.ships.find(u=>!u.f.side&&u.pos.y>-1e3),e=T.eye;return e.position.distanceTo(u.pos)}")

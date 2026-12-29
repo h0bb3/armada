@@ -945,13 +945,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .chip b{grid-column:1/-1;font-size:12px;letter-spacing:-.15px;line-height:15px;white-space:nowrap;overflow:hidden}
 .chip.on{background:#1b3a4a!important;border-style:dashed!important}.chip.on s,.chip.on b,.chip.on em{opacity:.6}
 .chip.held{border-color:#fff!important;background:#24447a!important;box-shadow:0 0 0 1.5px #fff;z-index:1}
-.fitting .can .mods .empty{display:block}.fitting .can .offer{justify-content:flex-start;padding-top:26px}
+.fitting .can .mods .empty{display:block}.fitting .can .offer{justify-content:flex-start;padding-top:26px}.fitting .can .offer i{max-width:100%;white-space:normal;text-align:center;line-height:14px;padding-block:2px}
 .own .offer .none{color:#ffb39f}.cost.mod{left:auto;right:4px}
 /* As tall as Attack beside it, or the board jumps when it goes */
 @media(max-height:690px){#auto{height:48px}}
 @media(max-height:690px) and (orientation:portrait){#kit{height:48px}.chip{height:44px;grid-template-rows:23px 15px}}
 @media(max-width:430px){#kit{gap:4px;padding-inline:8px}.chip{padding:3px 3px 0 4px!important}.chip s{position:relative;font-size:19px}.chip s i{position:absolute;left:12px;bottom:-2px;font-size:10px;line-height:10px;padding:0 1px;border-radius:3px;background:#101b38}.chip.on s i{background:#1b3a4a}.chip s u{display:none}.chip em{font-size:13px;gap:0}.chip b{letter-spacing:-.3px}}
 /* A phone on its side: three and three, where there is nothing above the hand */
-@media(orientation:landscape) and (max-height:500px){#kit{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:auto}.chip{height:42px;max-width:none;grid-template-rows:22px 15px}}
+@media(orientation:landscape) and (max-height:500px){#deck.hasTools:has(.chip:nth-child(4)) #title{right:124px;bottom:calc(100% + 3px);max-height:58px}.fitting .can .offer i{font-size:11px;padding:0 3px;letter-spacing:-.2px}#kit{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:auto}.chip{height:42px;max-width:none;grid-template-rows:22px 15px}}
 /* One that was won with the last battle */
 .chip.fresh::after{content:'';position:absolute;right:4px;bottom:19px;width:7px;height:7px;border-radius:50%;background:#7dffb8}

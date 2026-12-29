@@ -289,11 +289,13 @@ function supposed(what,row,i){
   else R.trade(n,what.card.id,row,i);
   return n;
 }
+// What a module does, as short as a place has room for.
+const inShort=m=>{const c=cards[m.kind],t=fill(c.tag,m.kind,m.level),own={control:'Comes back',decoys:'Fools shots',gravity:'Eats hull'};return own[m.kind]??(t.length<13?t:c.gives);};
 // What a place gives, in a word or two.
 function offer(what,row,i){
   const units=suppose(what,row,i),u=units.find(u=>place(u)===(row==='flag'?'flag0':row+i)),out=[];
   if(!u)return out;
-  if(what.mod){const s=seatAt(row,i),made=told(what.mod,s,[roomFor(what.mod,s)],true);out.push(made.no?['none','No effect']:[linkIcon[what.mod.kind]?what.mod.kind:'',made.more?.text||(cards[what.mod.kind].weapon&&!cards[what.mod.kind].once?`+${Math.round(amount(what.mod.kind,what.mod.level)/cards[what.mod.kind].every)} dmg/s`:'Fit')]);if(R.free(g,s)<=0)out.push(['','Swap']);return out;}
+  if(what.mod){const s=seatAt(row,i),made=told(what.mod,s,[roomFor(what.mod,s)],true);out.push(made.no?['none','No effect']:[linkIcon[what.mod.kind]?what.mod.kind:'',made.more?.text||(cards[what.mod.kind].weapon&&!cards[what.mod.kind].once?`+${Math.round(amount(what.mod.kind,what.mod.level)/cards[what.mod.kind].every)} dmg/s`:inShort(what.mod))]);if(R.free(g,s)<=0)out.push(['','Swap']);return out;}
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
   for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n}`:`helps ${n}`]);}
   if(what.card){const was=R.fielded(g),now=R.fielded(supposed(what,row,i));for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k]))out.unshift(['combo',combos[k].name]);}
@@ -658,7 +660,7 @@ function meaning(c,seat){
 }
 function outfit(c,row,i,held){
   const seat=seatAt(row,i),out=roomFor(c,seat);remember();R.move(g,c,seat,out);
-  chosen=null;sound('fit');change(row,i);
+  g.seen.kit=1;chosen=null;sound('fit');change(row,i);
   const no=R.idle(g,seat,c,true),name=cards[c.kind].name,off=out&&!R.holder(g,out.id);
   // What the neighbours do is only news when the module changed it.
   reason=no?`${name} does nothing here. ${no}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:gained&&reason||meaning(c,seat)||`${name} is on the ${holderName(c)}`;mark();
@@ -1909,15 +1911,18 @@ function advice(){
   if(!$('#sheet').hidden||busy||$('#yard').hidden)return null;
   if(chosen){
     const s=chosen.card?.modules&&R.affordable(g,chosen.card)&&bestSeat(chosen);
-    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):[...own.querySelectorAll('.can')].find(b=>!b.querySelector('.offer .over')),text:'Tap a place',up:true};
+    return {at:s?own.querySelector(`[data-seat=${s.row}][data-i="${s.i}"]`):[...own.querySelectorAll('.can')].find(b=>!b.querySelector('.offer .over')),text:chosen.mod?'Tap a ship':'Tap a place',up:true};
   }
   const ship=nextShip();
   // The line above the hand says what to do about it.
   if(R.over(g))return null;
+  // The first module card is pointed out until one has been put on a ship.
+  if(!ship&&!g.seen.kit){const m=(g.kit??[]).map(id=>R.card(g,id)).find(c=>c&&!R.holder(g,c.id)&&afford(c));if(m)return {at:$(`#kit [data-kit="${m.id}"]`),text:'Tap a module card'};}
   if(g.battle>3&&!needed())return null;
   const list=stacks().map(s=>s.find(c=>fresh.has(c.id))??s[0]);
   const by=c=>root.querySelector(`#hand [data-id="${c.id}"]`);
-  if(ship)return {at:by(ship),text:!g.battle&&needed()?'Tap your first ship':'Tap a ship'};
+  // Above the hand lie the module cards, and a bubble would hide them. The ship glows.
+  if(ship)return {at:by(ship),text:!g.battle&&needed()?'Tap your first ship':g.kit?.length?'':'Tap a ship'};
   return {at:$('#go'),text:g.battle?'':'Ready. Attack!'};
 }
 // The free place that gives a new ship the most boosts.
