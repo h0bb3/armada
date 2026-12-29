@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -1660,6 +1660,56 @@ def chase(width, height, b, errors):
     was = game('[M.boss(g.map),g.map.at,M.toGo(g.map)]'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     if p.locator('#map').is_hidden(): p.evaluate('fleetGame.map()'); p.wait_for_timeout(500)
     stands(); assert game('[M.boss(g.map),g.map.at,M.toGo(g.map)]') == was
+    p.close()
+
+
+def stuck(width, height, b, errors):
+    """There is always an order to give on the map, and the button for it is seen: from Tobias's map of 29 December 2026, and on many at random."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    shot = lambda name: p.screenshot(path=f'review/fleet-stuck-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, wait=800): e = p.locator(q).first; (e.tap if small else e.click)(); p.wait_for_timeout(wait)
+    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [5, 105, 4])
+    # Home, everything next to it burned, and the boss two systems away.
+    p.evaluate("""()=>{const {M,state:g}=fleetGame;delete g.map;const m=M.realm(g),h=M.home(m),y=m.cells.findIndex(c=>c.kind==='yard');for(const i of [y,...M.near(m,h)]){Object.assign(m.cells[i],{own:false,gone:true});delete m.cells[i].guard}
+      m.at=h;m.aim=null;m.calm=99;Object.assign(m.chief,{at:y,rest:0,hunted:3,path:[M.lair(m)]});fleetGame.state=g}""")
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(900)
+    assert 'is 2 turns away' in p.locator('.act span').text_content() and game('M.stranded(g)')
+    def told(what='comes for you here'): assert 'Wait here' in text('#map .both .next') and what in text('.choice'), (width, text('.choice'), text('#map .both')); seen('#map .both button,#map .choice p')
+    told(); shot('opened'); tile = p.locator('.hex.base').bounding_box(); tall = p.locator('#map .choice').bounding_box()['height'] if width != 844 else 999
+    # Whatever is tapped, and also after a look at the hand. The map stays where it is.
+    for q in ('.hex.boss', '.hex.gone', '.hex.far.held:not(.boss)'):
+        tap(f'#map {q}'); told('no way there now' if 'held' in q else 'burned. It is 2 turns from you' if 'boss' in q else 'comes for you here'); now = p.locator('.hex.base').bounding_box(); assert abs(now['width']-tile['width']) < 1 and p.locator('#map .choice').bounding_box()['height'] <= tall+.5, (width, q, tile, now); shot(q.split('.')[2].split(':')[0])
+        if q == '.hex.boss': assert 'The way there is burned' in text('.choice') and 'first' not in text('.choice'), text('.choice')
+    tap('#map .hex.on'); assert p.locator('#map .hex.on').count() == 0; told('on its way to you'); shot('none')
+    tap('#map .hex.boss'); tap('#map .fleet', 900); tap('.where', 900); told()
+    # From the refit the same map is only looked at, and closed again, also when the boss has caught you.
+    n = game('M.march(g.map)'); tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600)
+    tap('#build .glance'); tap('#map .hex.boss'); shot('look'); assert text('#map .both') == 'Back to Refit'; seen('#map .both button'); p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden'); p.wait_for_timeout(700)
+    # It was one tap, and the war goes on.
+    tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(700)
+    assert game('M.boss(g.map)') == n['at'] and game('M.orders(g).map(o=>o.what)') == ['attack', 'wait'] and p.locator('.hex.boss.open').count() == 1; shot('next')
+    # With more to choose from, the button leads to the system where it is told what comes of it, and a second tap there does nothing yet.
+    q = p.locator('#map .both .stay'); assert q.inner_text() == 'Wait a turn'; seen('#map .both button'); at = q.bounding_box(); turn = game('g.map.turn'); x, y = at['x']+at['width']/2, at['y']+at['height']/2; repeat(p, small, x, y); p.wait_for_timeout(700)
+    assert game('g.map.turn') == turn and p.locator('.hex.on.base').count() == 1 and 'Wait here' in text('#map .both .next'); seen('#map .both button,#map .choice p'); shot('stay')
+    # Whoever has been caught gets out of the map again as well.
+    tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600); assert game('M.cornered(g.map)'); tap('#build .glance'); assert 'has caught you' in text('.choice'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden')
+    # Any map, and any system on it: a button that gives an order, or that leads to one.
+    out = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];let maps=0,panels=0,only=0;const end=performance.now()+12000;
+      for(let k=0;k<160&&performance.now()<end;k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.route=[0,2,4,5];g.maps=k%4;delete g.map;delete g.over;const m=M.realm(g),h=M.home(m),r=Math.random;m.calm=k%3?99:0;
+        for(const [i,c] of m.cells.entries())if(i!==h&&i!==M.lair(m)){const x=r();if(x<[1,.55,.3][k%3]){c.gone=true;delete c.guard}else if(x>.8){c.own=c.used=c.taken=true;delete c.guard}}
+        const mine=M.mine(m);m.at=mine[Math.floor(r()*mine.length)];const free=m.cells.map((c,i)=>i).filter(i=>!m.cells[i].own);Object.assign(m.chief,{at:k%5?free[Math.floor(r()*free.length)]:M.lair(m),rest:k%5?0:2,hunted:k%7});m.aim=null;
+        if(k%11===0){m.at=h;m.chief.from=free[0];m.chief.at=h;m.aim={to:h,last:true}}
+        fleetGame.state=g;fleetGame.map();const s=fleetGame.state,map=document.querySelector('#map');maps++;const lone=M.stranded(s);only+=lone;
+        const ok=what=>{panels++;const l=[...map.querySelectorAll('.both button')].filter(b=>!b.disabled&&b.getBoundingClientRect().width>60);
+          const go=l.find(b=>b.matches('.next')),way=l.find(b=>b.matches('.stay'));if(go)return;if(way&&!lone){way.click();const n=map.querySelector('.both .next');if(!n)bad.push([k,what,'leads nowhere']);return;}
+          if(!map.querySelector('.hex.on')&&!lone&&map.querySelector('.hex.open'))return;bad.push([k,what,map.querySelector('.choice').innerText,map.querySelector('.both').innerText]);};
+        ok('opened');if(M.pressed(s.map))continue;
+        for(const b of map.querySelectorAll('.hex')){if(!b.matches('.on'))b.click();ok(b.className);}
+        const on=map.querySelector('.hex.on');if(on)on.click();ok('none');if(k%8===0)await new Promise(requestAnimationFrame);
+      }return {bad:bad.slice(0,6),maps,panels,only}}""")
+    assert not out['bad'] and out['maps'] >= 12 and out['only'] > 3, (width, out); print('stuck', width, out)
     p.close()
 
 
@@ -3467,6 +3517,7 @@ if __name__ == '__main__':
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  war=[partial(war, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  chase=[partial(chase, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 stuck=[partial(stuck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  choice=[partial(choice, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  leaving=[partial(leaving, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  atlas=[partial(atlas, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

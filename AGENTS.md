@@ -81,6 +81,15 @@ Går före äldre rader om sektorer i oändlighet, gummiband och bossar. Tobias 
 - **Mätt efter ändringen** (40 spelare): klok spelare 45 % av krigen på 21,8 slag, samma spelare med Autos uppställning 25 %, bara Auto och högsta siffran 0 %. Slutbossen sänktes till 1,8 i `climb`, eftersom den annars tog två av tre som nådde dit utan den gamla black hole.
 - Klassen `.falls` hör till tidslinjen i reprisen. En skeppssiffra som fick den hamnade ovanför skeppet utan att något prov märkte det.
 
+## Alltid ett drag (t1497)
+
+Tobias den 29 december 2026: ”Lol I'm stuck and cant progress in the game”. Flottan stod på Home, allt intill var bränt och The Hammer var två rutor bort. Reglerna hade ett drag kvar, att vänta, men ”Wait here” fanns bara i panelen för den egna rutan. Kartan öppnades på bossen (`eyed`) med ”Take a system next to it first” och ”My hand”, och på brädet ledde knappen tillbaka till kartan.
+
+- `orders(g)` i `realm.js` är alla drag som går att göra nu. Listan får aldrig vara tom. `stranded` betyder att det enda är att vänta.
+- **Varje panel på kartan leder till ett drag.** Är väntan det enda draget öppnas kartan på den, och ”Wait here” finns kvar vad man än trycker på. Annars har en panel utan eget drag knappen ”Wait a turn”. Den väljer bara den egna rutan, där det står vad väntan leder till, så att ingen runda går åt av misstag. Medan bossen samlar sig visas den inte förrän man har tryckt på något, för då ska kartan visa vart man kan ta sig.
+- ”Take a system next to it first” får bara stå när det går (`within`): ingen flyger över brända rutor eller förbi bossen.
+- Provet `there is always an order` i `test/realm.test.js` spelar slumpade krig och prövar varje drag i varje läge, även efter en omladdning. `stuck` i `tools/fleet_check.py` börjar i Tobias läge och trycker sedan på varje ruta på slumpade kartor. Reglerna räcker inte att pröva: här var det bara skärmen som saknade draget.
+
 ## Rundor (t1473, ovanpå t1456)
 
 Går före allt nedan som säger att bossen rör sig när kartan öppnas eller att något flyttar sig efter Refit. Tobias den 29 december 2026: ”Leviathan clearly took one of my hexes, i took another one of his, but yet the Leviathan had caught me at the start of the next round. Wtf? … I should be on my hex that i just took, Leviathan on his, showing that his move is into the hex im at. I can then choose to move away from that one, i.e. retreat. Next round new shuffle with some scraps from the systems i have. Leviathan takes the new hex and the dance goes on.... In general it makes more sense of all turns/moves trigger a new round completely...”
