@@ -1120,8 +1120,8 @@ def module(width, height, b, errors):
         for k, dy, d in (('touchStart', 0, 0), ('touchMove', 11, .1)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}], 'timestamp': t+d}); p.wait_for_timeout(100)
         p.wait_for_timeout(400); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.6}); p.wait_for_timeout(700); assert p.locator('#sheet').is_hidden() and fleet() == had
         # On its way before it had been held for long enough, all of it in one movement: it goes along, and opens nothing.
-        # The same up and down first and then far to the side, which is no scroll of the store, and there and back within a few pixels.
-        for way in ([(0, 11, 180), (0, 20, 470), (0, 30, 520)], [(0, 11, 180), (90, 25, 300)], [(0, 11, 180), (0, 8, 255), (0, 9, 550)]): assert batch(p, flak, (x, y), way), way; landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == had, way
+        # And there and back within a few pixels.
+        for way in ([(0, 11, 180), (0, 20, 470), (0, 30, 520)], [(0, 11, 180), (0, 8, 255), (0, 9, 550)]): assert batch(p, flak, (x, y), way), way; landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == had, way
         landed(p); p.wait_for_timeout(500); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 0 and fleet() == had, 'a module on its way'
         # Nor when the finger then stays there.
         for k, dy in (('touchStart', 0), ('touchMove', 11)): far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}); p.wait_for_timeout(60)
@@ -2139,6 +2139,11 @@ def lay(width, height, b, errors, calm=False):
     if calm: assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent')
     else:
         p.wait_for_function('window.backs'); assert p.evaluate('window.backs') == [n, True, True]; there, long = p.evaluate('window.held'); assert there and long >= 1500, ('the hand stays up to be read', there, long); dealt(p); assert p.locator('#map .choice .held > span:not(.lead)').count() == game('g.hand.length')
+        # The page hangs before the first picture. It says that the hand is there when the last card has come to rest, not before.
+        p.evaluate(fleet); p.wait_for_timeout(900)
+        p.evaluate("""()=>{window.turning=null;let hung=false;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;if(!hung){hung=true;requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);});}
+          if(e.querySelector('small')?.textContent==='Tap to go on'){o.disconnect();const a=document.querySelector('.flyer').getAnimations()[0];window.turning=a.effect.getTiming().duration-2400-a.currentTime;}});o.observe(document.body,{subtree:true,childList:true,characterData:true});}"""); tap('#build .next', 60)
+        p.wait_for_function('window.turning!==null'); assert p.evaluate('window.turning') < 60, ('cards still turn, ms', p.evaluate('window.turning')); dealt(p)
         # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
         p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); busy(p, '#build .next', 'click', 0, 600); repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 120); p.wait_for_timeout(500); assert p.locator('.shuffling').count() == 1, 'the second tap of two skips nothing'
         p.wait_for_timeout(200); skips(p, hit); assert p.locator('#map').is_visible() and not game('g.spent') and not sheet() and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert"), width
@@ -2188,6 +2193,9 @@ def haul(width, height, view, b, errors):
     # Escape stops a drag from the first, before anything has the focus.
     x, y = at(slot(big)); finger('down', x, y); finger('move', x-12, y+12, heard=True); finger('move', x-20, y+20, heard=True); lifted(p); p.keyboard.press('Escape'); assert p.locator('.hauling').count() == 0; finger('up'); p.wait_for_timeout(350); landed(p); assert on(big) == ['shield', 'rail'] and p.locator('#build .held,.ghost').count() == 0
     room = p.locator('#build .tray').bounding_box()['height']; assert p.locator('#build [data-loose]').count() == 13 and room < height*.5, room
+    if small:
+        # Down first and then far to the side, all heard of in one: no scroll of the store.
+        q = lying('loader'); x, y = at(q); assert p.locator('#build .rolls').count() == 1 and batch(p, q, (x, y), [(0, 11, 180), (90, 25, 300)]), 'out of a store that scrolls'; landed(p); p.wait_for_timeout(250); assert p.locator('#build [data-loose]').count() == 13 and p.locator('#sheet').is_hidden()
     # From the store to a ship: it says before it lands what it would do there.
     says = lambda i: lambda: (shot(f'over-{i}'), p.locator(f'#build .tile[data-id="{i}"] .gives').inner_text(), p.locator('.tile.over').count())[1:]
     assert carry(lying('brain'), tile(0), says(0)) == ('No effect', 1) and on(0) == ['brain'] and 'does nothing here. The flagship takes no command' in said(), (width, on(0), said())
