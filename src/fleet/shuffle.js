@@ -62,9 +62,10 @@ export function shuffle(root,{cards,hand,ready,land,sound}){
       // It takes the second tap of a double tap before it is gone.
       el.animate([{},{opacity:0}],{duration:120,fill:'forwards'});setTimeout(()=>el.remove(),300);done();
     };
-    // The second tap of a double tap on the button is no wish to skip it.
-    const skip=()=>{const t=performance.now()-began;if(t>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(t>450)finish();},key=e=>{if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip();}};
-    addEventListener('keydown',key,true);el.onclick=e=>{e.stopPropagation();skip();};
+    // The second tap of a double tap on the button is no wish to skip it. When
+    // the finger was there counts: a slow phone hands it over late.
+    const skip=e=>{const t=e.timeStamp-began;if(t>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(t>450)finish();},key=e=>{if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}};
+    addEventListener('keydown',key,true);el.onclick=e=>{e.stopPropagation();skip(e);};
     timers.push(setTimeout(show,deal-120));
     // From where they are held up to where they lie on the page behind.
     const lay=()=>{

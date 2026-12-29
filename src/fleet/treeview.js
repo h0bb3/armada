@@ -58,7 +58,7 @@ export function page(g,rec,k){
 }
 // ---- after a battle --------------------------------------------------------
 // Only what is worth a look: a way to play that was found, and the big rewards.
-export const learnt=t=>!t?'':t.styles.map(k=>`<button class="learnt to-style" data-style="${k}" style="--c:${combos[k].hue}"><s style="background-image:url(${art()}m-${T.branches[k].module}.webp)"></s><span><b>${combos[k].name} worked</b><small>You found ${cards[T.branches[k].module].name}, a new module. ${t.given.includes(k)?'It is in your store.':'It turns up among your prizes.'}</small></span>${icon('more')}</button>`).join('');
+export const learnt=t=>!t?.styles.length?'':`<div class="learnts">${t.styles.map(k=>`<button class="learnt to-style" data-style="${k}" style="--c:${combos[k].hue}"><s style="background-image:url(${art()}m-${T.branches[k].module}.webp)"></s><span><b>${combos[k].name} worked</b><small>You found ${cards[T.branches[k].module].name}, a new module. ${t.given.includes(k)?'It is in your store.':'It turns up among your prizes.'}</small></span>${icon('more')}</button>`).join('')}</div>`;
 // corner: after a boss the page is full, so only the number stands, at the top.
 export const paid=(t,corner)=>t?.cores?`<span class="mint ${corner?'corner':''}" ${corner?`role="img" aria-label="${t.cores} ${t.cores>1?'cores':'core'} for the tech tree"`:''}>${core}+${t.cores}${corner?'':t.cores>1?' cores':' core'}</span>`:'';
 // When the war is over: what it brought home, and that there is something to do with it.

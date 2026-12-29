@@ -1316,14 +1316,15 @@ function press(el,open,loose=false){
   el.addEventListener('pointerdown',e=>{
     const prize=under()&&!!el.closest('#result,#sheet,#build'),inner=e.target.closest('button');
     if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
-    const id=e.pointerId,x=e.clientX,y=e.clientY;let on=false,due=performance.now()+450;
+    const id=e.pointerId,x=e.clientX,y=e.clientY,e0=e.timeStamp;let on=false,over=false,due=performance.now()+450;
     // Late means that the page was busy, and that the finger may have moved
     // without anyone knowing yet. Then it gets a moment to tell, but only one:
     // on a page that is always a little late the hold must still open.
+    // The ship may have gone elsewhere meanwhile, by a key.
+    const gone=()=>busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected;
     const held=()=>{
       if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
-      // The ship may have gone elsewhere meanwhile, by a key.
-      if(busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected)return end();
+      if(gone())return end();
       closeSheet();
       if(loose&&e.pointerType!=='mouse'){lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);return;}
       up();
@@ -1334,7 +1335,9 @@ function press(el,open,loose=false){
     // A finger whose end was never told must not leave the sheet dead.
     const again=()=>end();
     const end=e=>{
-      if(e&&e.pointerId!==id)return;
+      if(over||e&&e.pointerId!==id)return;over=true;
+      // It was held for long enough, but the page was too busy to see it before the finger left.
+      if(!on&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
       if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
       if(on)setTimeout(()=>{dragged=false;root.classList.remove('landing');},350);
