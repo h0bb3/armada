@@ -54,11 +54,13 @@ def batch(p, q, a, pts):
 
 def stroke(p, a, b, wait, stall=900, up=True):
     """A finger goes down at a, rests there for wait seconds and goes to b, all while the page is too busy to hear of it. When it did what is what
-    the events say, and nobody waits for an answer, so the browser hands them over in one, as on a slow phone. Without up it stays down; call what comes back."""
+    the events say, and nobody waits for an answer, so the browser hands them over in one, as on a slow phone. Without up it stays down; call what comes back.
+    With no stall it is a stroke like any other, only never slower than it says."""
     cdp = p.context.new_cdp_session(p); t = now_(); sent = []
     def send(kind, at, d): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': at[0], 'y': at[1], 'id': 1}] if at else [], 'timestamp': t+d}, 60000)))
     p.evaluate("ms=>{window.stalled=0;addEventListener('pointerdown',()=>setTimeout(()=>{const t=performance.now();while(performance.now()-t<ms);window.stalled=1;},30),{once:true,capture:true})}", stall)
-    send('touchStart', a, 0); p.wait_for_timeout(150)
+    send('touchStart', a, 0)
+    if stall: p.wait_for_timeout(150)
     for k in range(1, 9): send('touchMove', (a[0]+(b[0]-a[0])*k/8, a[1]+(b[1]-a[1])*k/8), wait+k*.016); p.wait_for_timeout(8)
     def rest():
         while not all(x.done() for x in sent): p.wait_for_timeout(20)
@@ -2121,11 +2123,11 @@ def lay(width, height, b, errors, calm=False):
             carry(1, 0, 'stay'); p.keyboard.press('Escape'); cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel', 'touchPoints': []}); landed(p); p.wait_for_timeout(100); other = 'list' if view == 'cards' else 'cards'
             tap(f'[data-view={other}]'); assert p.locator(f'.tiles.as-{other}').count() == 1, 'the tap after a finger that was taken away'; tap(f'[data-view={view}]'); assert ids() == now
         # A finger that is not held first scrolls.
-        if small: y0 = top(); (x, y) = spot(1); finger('down', x, y); [(finger('move', x, y-12*k), p.wait_for_timeout(16)) for k in range(1, 9)]; finger('up'); p.wait_for_timeout(300); assert ids() == now and top() > y0+20 and not sheet(), (width, view, y0, top())
+        if small: y0 = top(); (x, y) = spot(1); stroke(p, (x, y), (x, y-96), .01, stall=0); p.wait_for_timeout(300); assert ids() == now and top() > y0+20 and not sheet(), (width, view, y0, top())
         if small:
             # The same on a page that hangs: a quick stroke takes nothing along, and a ship that was held goes to the next place, from where it was taken.
             p.evaluate("document.querySelector('#build .scroll').scrollTop=0"); x, y = spot(0); y0 = top(); p.evaluate("()=>{window.hauled=0;const f=document.querySelector('#fleet');new MutationObserver(()=>{if(f.matches('.hauling'))window.hauled++}).observe(f,{attributes:true,attributeFilter:['class']})}"); stroke(p, (x, y), (x, y-100), .1); p.wait_for_timeout(400); assert top() > y0+20 and not p.evaluate('window.hauled') and ids() == now and p.locator('.aloft').count() == 0 and not sheet(), (width, view, 'a quick stroke')
-            spot(1); here, there = spot(0), spot(1); there = there[0]+p.locator('#build .tiles .tile .card').nth(1).bounding_box()['width']*.25, there[1]; y0 = top(); let = stroke(p, here, there, .45, up=False); lifted(p); assert height > 500 or top() == y0 > 60, ('the list stays when they trade places', view, y0, top()); r = p.locator('.aloft .card').bounding_box(); assert abs(r['x']+r['width']/2-there[0]) < 14 and r['y'] < there[1] < r['y']+r['height'], ('it hangs under the finger', r, there); let(); landed(p); assert ids() == [now[1], now[0]]+now[2:] and not sheet(), (width, view, ids(), now)
+            spot(1); here, there = spot(0), spot(1); there = there[0]+p.locator('#build .tiles .tile .card').nth(1).bounding_box()['width']*.25, there[1]; y0 = top(); let = stroke(p, here, there, .45, up=False); lifted(p); assert height > 500 or top() == y0 > 60, ('the list stays when they trade places', view, y0, top()); p.wait_for_function("x=>{const r=document.querySelector('.aloft .card').getBoundingClientRect();return Math.abs(r.x+r.width/2-x)<14}", arg=there[0]); r = p.locator('.aloft .card').bounding_box(); assert abs(r['x']+r['width']/2-there[0]) < 14 and r['y'] < there[1] < r['y']+r['height'], ('it hangs under the finger', r, there); let(); landed(p); assert ids() == [now[1], now[0]]+now[2:] and not sheet(), (width, view, ids(), now)
             p.evaluate("(ids=>{const g=fleetGame.state;fleetGame.R.lay(g,ids);fleetGame.home();fleetGame.build()})", now); p.wait_for_timeout(500); assert ids() == now
         q = p.locator('#build .tiles .tile .card').nth(2); one = int(q.get_attribute('data-id')); q.focus(); p.keyboard.press('Alt+ArrowLeft'); p.wait_for_timeout(250); assert ids()[1] == one and game('g.order') == ids() and p.evaluate("+document.activeElement.dataset.id") == one
     was = ids(); p.reload(); p.wait_for_selector('#build.open .tiles.as-list'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert ids() == was; p.wait_for_timeout(700)
@@ -2146,8 +2148,12 @@ def lay(width, height, b, errors, calm=False):
         p.wait_for_function('window.turning!==null'); assert p.evaluate('window.turning') < 60, ('cards still turn, ms', p.evaluate('window.turning')); dealt(p)
         # A tap soon after such a hang goes past it all the same: what counts is how long ago it was asked for.
         p.evaluate(fleet); p.wait_for_timeout(900)
-        p.evaluate("""()=>{window.gone=null;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;o.disconnect();requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);setTimeout(()=>{e.click();window.gone=e.getAnimations().length>0;},60);});});o.observe(document.body,{subtree:true,childList:true});}"""); tap('#build .next', 60)
+        p.evaluate("""()=>{window.gone=null;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;o.disconnect();requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);});document.querySelector('.flyer').getAnimations()[0].ready.then(()=>setTimeout(()=>{e.click();window.gone=e.getAnimations().length>0;},60));});o.observe(document.body,{subtree:true,childList:true});}"""); tap('#build .next', 60)
         p.wait_for_function('window.gone!==null'); assert p.evaluate('window.gone'), 'a tap after a hang'; dealt(p)
+        # Half a second after the button is no double tap, however long the page took to begin. By itself it ends after five seconds.
+        p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); busy(p, '#build .next', 'click', 0, 300)
+        p.evaluate("()=>{window.took=0;addEventListener('click',()=>{const t=performance.now(),o=new MutationObserver(()=>{if(!document.querySelector('.shuffling')){o.disconnect();window.took=performance.now()-t;}});setTimeout(()=>o.observe(document.body,{subtree:true,childList:true}),0);},{once:true,capture:true});}")
+        repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 500); dealt(p); p.wait_for_function('window.took'); assert p.evaluate('window.took') < 4000, ('the second tap goes past it', p.evaluate('window.took'))
         # One tap goes past it, and is no tap on what lies below. The second tap of a double tap is not that tap.
         p.evaluate(fleet); p.wait_for_timeout(900); r = p.locator('#build .next').bounding_box(); hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(r['x']+r['width']/2, r['y']+r['height']/2); busy(p, '#build .next', 'click', 0, 600); repeat(p, small, r['x']+r['width']/2, r['y']+r['height']/2, 2, 120); p.wait_for_timeout(500); assert p.locator('.shuffling').count() == 1, 'the second tap of two skips nothing'
         p.wait_for_timeout(200); skips(p, hit); assert p.locator('#map').is_visible() and not game('g.spent') and not sheet() and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert"), width

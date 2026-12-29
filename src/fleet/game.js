@@ -1062,7 +1062,7 @@ function drawBuild(){
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
-  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle();else turn(shutIn(0,1)?2:1);});
+  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle(e.timeStamp);else turn(shutIn(0,1)?2:1);});
   on('.glance',(b,e)=>{if(e.detail)once(e,650,true);glance();});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
@@ -1126,7 +1126,7 @@ function rebuiltAt(id){
 function overhaul(){g.seen.refit=(g.seen.refit??0)+1;home();openBuild();save();}
 // The cards turn over, are shuffled, and a hand of them comes back (shuffle.js).
 // The page that comes next is in place behind before the hand lies on it.
-async function shuffle(){
+async function shuffle(asked){
   const el=$('#build'),cardsOf=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),deck=R.deck(g);
   const flat=deck.map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,...cardsOf.get(c.id)}));
   fitting=null;R.deal(g);marks=null;kept();save();
@@ -1135,7 +1135,7 @@ async function shuffle(){
   // A reserve is no part of the deck. It comes with the hand.
   const from=flat[0]?.from??$('#build footer .next').getBoundingClientRect(),lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent).map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,i:0,from}));
   el.inert=true;$('#pages').inert=true;
-  await riffle(root,{cards:[...flat,...lent],hand:[...g.hand],
+  await riffle(root,{cards:[...flat,...lent],hand:[...g.hand],asked,
     ready(){el.inert=false;$('#pages').inert=false;next();},
     land(id){
       const i=g.hand.indexOf(id),b=$('#map').hidden?onTop(R.card(g,id))&&$(`#hand [data-id="${onTop(R.card(g,id)).id}"]`):$('#map').querySelectorAll('.choice .held > span:not(.lead)')[i];

@@ -11,7 +11,8 @@ const back=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www
 
 // ready() puts the next page in place behind, and land(id) is where a card of
 // the hand lies there. sound(ticks) plays them and gives back a way to stop.
-export function shuffle(root,{cards,hand,ready,land,sound}){
+// asked is when the button was tapped.
+export function shuffle(root,{cards,hand,ready,land,sound,asked}){
   const n=cards.length,box=root.getBoundingClientRect(),cx=box.width/2,cy=box.height*.46,P=box.width>=800&&box.height>=600?1.35:1;
   const el=document.createElement('div');el.className='shuffling';el.tabIndex=-1;el.setAttribute('role','button');el.setAttribute('aria-label','Shuffling. Skip');
   el.style.setProperty('--back',back);el.innerHTML='<i class="dim"></i><small>Tap to skip</small>';
@@ -53,7 +54,7 @@ export function shuffle(root,{cards,hand,ready,land,sound}){
   ticks.push(['slide',meet+60]);
   for(const r of [one,two]){for(let i=0;i<Math.max(n,16);i++)ticks.push(['tick',r.at+r.long*.36+i*r.long*.62/Math.max(n,16),i/Math.max(n,16)]);ticks.push(['pat',r.at+r.long]);}
   root.append(el);el.focus({preventScroll:true});
-  const hush=sound?.(ticks),timers=[],asked=performance.now();let began=asked,behind=false,over=false,down=false;
+  const hush=sound?.(ticks),timers=[];let began=performance.now(),behind=false,over=false,down=false;
   return new Promise(done=>{
     const show=()=>{if(!behind){behind=true;ready();}};
     const finish=()=>{
