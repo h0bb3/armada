@@ -1,5 +1,6 @@
 import {goesOn,cards,finders,amount,fill,shipStats,done,weak,refit,refits} from './cards.js';
-import {course,charge,deserted,hindsight,told as sayWhy,leaveAt} from './hindsight.js';
+import {course,charge,deserted,hindsight,leaveAt,stand} from './hindsight.js';
+import {lessons} from './lesson.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
@@ -107,7 +108,7 @@ root.innerHTML=`
 <div id="hud" hidden>
   <div class="sides"><div class="side me"><span>Your flagship</span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em><div class="laws"></div></div>
     <div class="side foe"><span></span><div class="bar"><i class="lag"></i><i class="hull"></i><i class="field"></i></div><em></em></div></div>
-  <div id="omen" hidden></div><div id="tags"></div><div id="news"></div>
+  <p id="whatif" hidden></p><div id="omen" hidden></div><div id="tags"></div><div id="news"></div>
   <div id="steer" hidden><div id="stick"><i></i></div><div class="rise"><button id="up" class="round" aria-label="Fly up">${icon('up')}</button><button id="down" class="round" aria-label="Fly down">${icon('down')}</button></div></div>
   <div id="reel" hidden><div class="falls"></div><input type="range" min="0" step=".1" aria-label="Time in the battle"><output></output></div>
   <div id="focus" hidden></div>
@@ -807,16 +808,39 @@ function path(o){
   const p=o.path;if(!Array.isArray(p?.turns)||!Number.isFinite(p.to)||!p.turns.every(x=>typeof x?.name==='string'&&(x.up===null||Number.isFinite(x.up))))return '';
   const what=x=>x.how==='left'?'Retreat':x.how==='waited'?'Waited':x.kind==='boss'?'Boss':x.how==='lost'?'Lost battle':{yard:'Shipyard',dock:'Repair dock',trade:'Trader',wreck:'Wreck',event:'Unknown',elite:'Elite'}[x.kind]??'Battle';
   const top=Math.max(8,...p.turns.map(x=>x.up??0));
-  return `<h3>What felled you</h3><p class="met">You met ${o.by} with power <b>${p.to}</b>. An even fight takes 100.${!p.turns[p.least]?'':` Turn ${p.least+1}, ${what(p.turns[p.least]).toLowerCase()} at ${p.turns[p.least].name}, did the least for you.`}</p><ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><span>${what(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':`${x.up<0?'−':'+'}${Math.abs(x.up)}`}</b></li>`).join('')}</ol>`;
+  return `<h3>What cost you the battle</h3><p class="met">You met ${o.by} with power <b>${p.to}</b>. An even fight takes 100.${!p.turns[p.least]?'':` Turn ${p.least+1}, ${what(p.turns[p.least]).toLowerCase()} at ${p.turns[p.least].name}, did the least for you.`}</p><ol class="turns">${p.turns.map((x,i)=>`<li class="turn ${p.least===i?'least':''}"><span>${what(x)}</span><i style="--w:${Math.max(0,x.up??0)/top}"></i><b>${x.up===null?'–':`${x.up<0?'−':'+'}${Math.abs(x.up)}`}</b></li>`).join('')}</ol>`;
 }
 // What you could have done instead (hindsight.js), the one that mattered most first.
 function choices(o){
   if(!o.why)return looking?'<p class="looking">Looking back at the battle…</p>':'';
-  const [first,...rest]=o.why.out;
-  if(!first&&!o.path)return `<p class="none">${(o.chance??o.why.had)>=50?'The odds were with you. This one was bad luck.':'Other places, modules or targets would not have changed this one much.'}</p>`;
-  const row=x=>{const [name,text]=sayWhy(x);return `<li>${icon({mend:'wrench',places:'swap',store:'loader',target:'hit',leave:'retreat',scrap:'gem',away:'retreat'}[x.key])}<span><b>${name}</b> ${text}.</span></li>`;};
-  return `${path(o)}${first?`<h3>${o.path?'What would have helped':'What felled you'}</h3><ul>${[first,...rest].map(row).join('')}</ul>`:''}`;
+  const n=o.why.out.length;
+  if(!n&&!o.path)return `<p class="none">${(o.chance??o.why.had)>=50?'The odds were with you. This one was bad luck.':'Other places, modules or targets would not have changed this one much.'}</p>`;
+  return `${path(o)}${n?`<h3>${o.path?'What would have helped':'What cost you the battle'}<small>Tap to see why</small></h3>${lessons(g,o,{tried:refought,price:bill()})}`:''}`;
 }
+// Drawn again when another number arrives. What is open stays open.
+let refought={};
+function drawChoices(){
+  const el=$('#result .hindsight');if(!el||!g.over)return;
+  const open=el.querySelector('details[open]')?.dataset.key,held=el.contains(document.activeElement)&&document.activeElement,key=held&&held.closest('details')?.dataset.key,button=held&&held.matches('.tryout');
+  el.innerHTML=choices(g.over);
+  const row=k=>el.querySelector(`details[data-key="${k}"]`);
+  if(open&&row(open))row(open).open=true;
+  if(key)row(key)?.querySelector(button?'.tryout':'summary')?.focus({preventScroll:true});
+}
+// One line at a time is open, and what it says comes into view.
+root.addEventListener('click',e=>{
+  const sum=e.target.closest?.('.advice summary'),run=e.target.closest?.('.tryout');
+  if(run){if(e.detail)once(e,650,true);tryOut(run.dataset.key);return;}
+  if(!sum)return;
+  // The page grows and the lines move, so a second tap would hit something else.
+  if(e.detail)once(e,450,true);
+  const d=sum.parentNode;requestAnimationFrame(()=>{
+    if(!d.open||!d.isConnected)return;
+    const panel=d.closest('.panel'),a=d.getBoundingClientRect(),b=panel.getBoundingClientRect(),foot=panel.querySelector('.ends').getBoundingClientRect().height;
+    const down=a.bottom-(b.bottom-foot),up=a.top-b.top-10;
+    if(up<0||down>0)panel.scrollBy({top:up<0?up:Math.min(up,down+8),behavior:still?'auto':'smooth'});
+  });
+});
 let looking=null;
 // It is worked out beside the page, and again when that was closed too soon.
 function lookBack(record,then){
@@ -826,12 +850,12 @@ function lookBack(record,then){
     if(looking!==run||g.over!==o)return;const t0=performance.now();let x;
     do x=it.next();while(!x.done&&performance.now()-t0<14);
     if(!x.done)return setTimeout(part,0);
-    looking=null;o.why=x.value;delete o.then;save();const el=$('#result .hindsight');if(el)el.innerHTML=choices(o);
+    looking=null;o.why=x.value;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
   },60);
 }
 function explain(now,v){
   const was=known;known={...now,v};drawEnd();
-  if(g.over&&g.over.asked===now.key){g.over.chance=v;delete g.over.asked;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);const h=$('#result .hindsight');if(h&&g.over.why)h.innerHTML=choices(g.over);}
+  if(g.over&&g.over.asked===now.key){g.over.chance=v;delete g.over.asked;save();const el=$('#result .verdict');if(el)el.textContent=verdict(g.over);if(g.over.why)drawChoices();}
   if(was?.of!==now.of||v>was.v||v<2||v>98)return;
   // As the strength is, not as it is written: one level can be less than a point.
   const d=now.raw.map((n,i)=>n/was.raw[i]-1);
@@ -1988,8 +2012,7 @@ async function attack(tap,had){
     if(g.sound&&stage3d&&stage3d.audio.status()==='off')stage3d.audio.toggle().catch(()=>{});
     const th=await theatre();
     if(!here||run!==begun)return;
-    if(g.sound&&th.audio.status()==='off')th.audio.toggle().catch(()=>{});
-    if(!g.sound&&th.audio.status()!=='off')await th.audio.toggle();
+    await hear(th);
     $('#space').hidden=false;
     await wait(60);
     const w=await th.load(record,x=>{bar.style.transform=`scaleX(${.1+.9*x})`;});
@@ -2007,6 +2030,44 @@ async function attack(tap,had){
     // Without 3D the battle still counts, and so does an order to leave it.
     if(live)leave();settle(cameTo(record,had?.out),e);
   }
+}
+async function hear(th){if(g.sound&&th.audio.status()==='off')th.audio.toggle().catch(()=>{});if(!g.sound&&th.audio.status()!=='off')await th.audio.toggle();}
+// From the page that says it is over: a battle that was never fought, or the
+// lost one when that made room for it. It is only watched, and nothing counts.
+//   what  what is different, for a battle that was never fought
+async function screen(record,{u,item,what,then}={}){
+  const run=++begun,e=R.enemy(g),j=$('#jump'),bar=j.querySelector('.load i'),t0=performance.now();
+  if(live)makeRoom();
+  j.querySelector('small').textContent=what?'What if':label(e);j.querySelector('b').textContent=what??e.name;j.querySelector('.face').innerHTML='';j.classList.remove('boss');
+  bar.style.transform='scaleX(.04)';j.hidden=false;starfield.run(true);$('#result').inert=true;
+  const back=()=>{starfield.run(false);j.hidden=true;$('#result').inert=false;};
+  try{
+    const th=await theatre();if(!here||run!==begun)return back();
+    await hear(th);$('#space').hidden=false;await wait(60);
+    const w=await th.load(record,x=>{bar.style.transform=`scaleX(${.1+.9*x})`;});
+    await wait(Math.max(0,700-(performance.now()-t0)));if(run!==begun)return back();
+    $('#yard').hidden=true;show(w,record,e);live.free=false;escape();live.trial=what&&{what,then};
+    starfield.run(false);$('#result').inert=false;j.classList.add('out');setTimeout(()=>{j.hidden=true;j.classList.remove('out');},260);
+    th.play();replay(u,item);
+  }catch(error){
+    console.error(error);if(run!==begun)return back();
+    back();makeRoom();$('#space').hidden=true;$('#coach').hidden=true;$('#yard').inert=true;toast('The battle can not be shown right now');
+  }
+}
+// The lost battle with your ships in the other places: first with the luck you
+// had, and then with any.
+function tryOut(key){
+  const o=g.over,x=o?.why?.out.find(x=>x.key===key);if(!x?.put)return;
+  const record=fight(stand(R.fleet(g),x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?seed():o.why.seed??seed()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
+  screen(record,{what:'Your ships in other places',then(){
+    refought[key]=record.winner?`That one was lost as well. They had ${them}% hull left. With ${x.p}% to win, ${100-x.p} in 100 still go wrong.`:`That one was won. Your flagship had ${us}% hull left.`;
+    drawChoices();const b=$(`#result details[data-key="${key}"]`);if(b){b.open=true;b.querySelector('.tryout').focus({preventScroll:true});b.querySelector('.outcome').scrollIntoView({block:'center'});}
+  }});
+}
+// Back from such a battle. Behind the page is the fleet, as when the game is opened.
+function untry(){
+  const {then}=live.trial;hush();stage3d?.hold(false);makeRoom();tune('yard');
+  $('#coach').hidden=true;$('#yard').inert=true;$('#result').hidden=false;then();
 }
 let live=null,speed=1,asWas=null;
 const seed=()=>Math.floor(Math.random()*2**32);
@@ -2034,6 +2095,7 @@ function show(w,record,e){
   $('#fast').textContent=speed+'×';stage3d.rate(speed);
   stage3d.onpause=held;stage3d.onfly=flown;stage3d.onsay=following;held(false);flown(false);
   stage3d.onframe=frame;stage3d.onlost=()=>{
+    if(live?.trial){untry();renew();$('#space').hidden=true;return;}
     const on=live&&!live.done,reported=live?.done,r=live?.cut??(on&&!live.replay?cameTo(record,live.out):record);
     if(live?.fleeing){leave();renew();return;}
     leave();renew();$('#result .again')?.remove();
@@ -2122,6 +2184,7 @@ function replay(u,button){
     b.innerHTML=`<i></i>First tear <span>${clock(tear.t)}</span>`;b.setAttribute('aria-label',`Jump to the first tear, at ${clock(tear.t)}`);
   }
   tune(live.e.boss?'boss':'battle');
+  {const el=$('#whatif');el.hidden=!live.trial;if(live.trial)put(el,`What if: <b>${live.trial.what.toLowerCase()}</b>`);}
   stage3d.fly(false);rewind();live.t=0;
   if(u){
     // Stay with the wing as long as possible. A lost ship gets the last
@@ -2164,6 +2227,7 @@ function reel(t){
 $('#done').onclick=e=>{
   if(!live?.replay)return;
   if(e.detail)once(e,650);
+  if(live.trial)return untry();
   hush();const w=live.w;
   stage3d.hold(false);stage3d.fly(false);stage3d.seek(live.left??w.finale+5);
   finish();tune('yard');$('#hud').classList.add('over');$('#hud').inert=true;$('#result').hidden=false;
@@ -2177,7 +2241,7 @@ function finish(){
   for(const u of live.record.units)if(fate(u).hp<=0){u.gone=true;const tag=live.tags.get(u);if(tag)tag.el.hidden=true;}
   ships();plainHud();
 }
-function plainHud(){$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#done').hidden=$('#reel').hidden=$('#tear').hidden=true;}
+function plainHud(){$('#whatif').hidden=true;$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#done').hidden=$('#reel').hidden=$('#tear').hidden=true;}
 const fighting=()=>live&&!live.done&&!$('#hud').classList.contains('over');
 addEventListener('keydown',e=>{
   if(!fighting()||e.metaKey||e.altKey||e.ctrlKey)return;
@@ -2348,7 +2412,7 @@ function ready(tell){
   }catch{judge=false;here();}
 }
 // The way to the boss that ended it. The last number may come after the battle.
-function wayThere(m){g.over.path=course(m);const el=$('#result .hindsight');if(el&&(g.over.why||looking))el.innerHTML=choices(g.over);}
+function wayThere(m){g.over.path=course(m);if(g.over.why||looking)drawChoices();}
 let lastReady=null;
 // ---- leaving a battle -----------------------------------------------------
 // The jump takes a while, and they go on shooting. Your ships keep what they got.
@@ -2447,7 +2511,7 @@ function shipReport(record){
       ${film?icon('play'):''}</${tag}>`);
     if(film){
       item.setAttribute('aria-description','Follow in replay');
-      item.onclick=e=>{if(e.detail)once(e,650);replay(u,item);};
+      item.onclick=e=>{if(e.detail)once(e,650);live?replay(u,item):screen(record,{u,item});};
     }
     el.append(item);
   }
@@ -2531,13 +2595,19 @@ function gameOver(record,e){
   if(g.over.won)return triumph(record);
   if('path' in g.over)ready(()=>{});
   if(g.over.then&&!looking){const {was,seed}=g.over.then;lookBack(fight(R.fleet(was),R.enemy(was),{log:true,seed,brittle:!!g.over.then.rule}),g.over.then);}
+  // From before each line was explained: it is looked at once more, as it still stands.
+  else if(g.over.why&&!g.over.why.v&&!looking){
+    const {over,...was}=g,r=fight(R.fleet(g),R.enemy(g),{log:true,seed:seed()});
+    lookBack(r,{was:structuredClone(was),seed:r.seed,rule:1,keep:over.why.out.find(x=>x.key==='leave')});
+  }
+  if(record)refought={};
   const el=$('#result'),o=g.over,at=sectorIn(g,o.n);busy=true;$('#yard').inert=true;
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
   el.innerHTML=`<div class="panel"><small>${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p><p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${reached(o)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts('New game')}</div>`;
   const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);askAgain(next);};
   if(record)shipReport(record);
-  if(record&&live)el.querySelector('.again').onclick=()=>replay();
+  if(record&&live)el.querySelector('.again').onclick=()=>live?replay():screen(record);
   el.hidden=false;
   const buttons=el.querySelectorAll('.ends button,.roster button');for(const b of buttons)b.disabled=true;setTimeout(()=>{for(const b of buttons)b.disabled=false;},650);
 }
