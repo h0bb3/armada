@@ -1033,7 +1033,7 @@ def swap(width, height, b, errors):
     # Clearing a selection must not press the button revealed beneath it.
     assert p.locator('#sheet').is_hidden(), (width, 'a tap on the title opened a sheet')
     # On a full ship one module is crossed out, and the last one makes room. That one is a card again, and Undo puts it back.
-    n = used(); tap(rail); p.wait_for_timeout(200); assert p.locator(ship+' .mods .leaves').count() == 1; p.screenshot(path=f'review/fleet-swap-{width}-held.png'); tap(ship); p.wait_for_timeout(300)
+    n = used(); tap(rail); p.wait_for_timeout(200); assert p.locator(ship+' .mods .outgoing').count() == 1 and p.evaluate("q=>{const l=[...document.querySelectorAll(q+' .mods s')].map(e=>e.getBoundingClientRect());return l.length>1&&l.every(r=>Math.abs(r.top-l[0].top)<1&&r.width>12)}", ship); p.screenshot(path=f'review/fleet-swap-{width}-held.png'); tap(ship); p.wait_for_timeout(300)
     assert mods() == ['brain', 'armour', 'rail'] and used() == n and 'for repair crew' in p.locator('#title').text_content() and p.locator('#sheet').is_hidden() and p.locator('#kit .chip:not(.on)').count() == 1, (mods(), used(), n, p.locator('#title').text_content()); p.screenshot(path=f'review/fleet-swap-{width}-done.png')
     p.wait_for_timeout(400); tap('#undo'); assert mods() == ['brain', 'armour', 'repair'] and json.loads(fleet())[:4] == json.loads(had)[:4], (mods(), had, fleet())
     # By hand it is the same, from the row and from ship to ship. The page of the ship takes one off.
@@ -2706,7 +2706,7 @@ def haul(width, height, b, errors):
     carry('brain', seat('battleship')); assert on('flag') == [] and on('battleship') == ['brain'] and '2 less command' in title() and p.locator(card('brain')+'.on').count() == 1, (width, title())
     # Full: the last one makes room and is a card again.
     for k in ('rail', 'armour'): carry(k, seat('battleship'))
-    assert on('battleship') == ['brain', 'rail', 'armour']; assert carry('loader', seat('battleship'), lambda: (shot('swap'), p.locator(seat('battleship')+' .mods .leaves').count())[1]) == 1 and on('battleship') == ['brain', 'rail', 'loader'] and 'for armour' in title() and p.locator('#sheet').is_hidden(), (width, on('battleship'), title())
+    assert on('battleship') == ['brain', 'rail', 'armour']; assert carry('loader', seat('battleship'), lambda: (shot('swap'), p.locator(seat('battleship')+' .mods .outgoing').count())[1]) == 1 and on('battleship') == ['brain', 'rail', 'loader'] and 'for armour' in title() and p.locator('#sheet').is_hidden(), (width, on('battleship'), title())
     # Back to the row. Beside everything, on an empty place, with Escape or let go by the system it stays where it was.
     carry('loader', '#hand'); assert on('battleship') == ['brain', 'rail'] and 'off the battleship' in title(), (width, title())
     state = lambda: game('JSON.stringify([g.flag,g.cards,g.kit])'); was = state(); carry('rail', '.own .seat.empty'); assert state() == was, width

@@ -1014,11 +1014,11 @@ function mark(){
   own.classList.toggle('choosing',!!chosen);own.classList.toggle('fitting',!!chosen?.mod);
   for(const b of own.querySelectorAll('.seat')){
     const can=!!chosen&&takes(chosen,b.dataset.seat,+b.dataset.i);
-    b.classList.toggle('can',can);b.querySelector('.offer')?.remove();b.querySelector('.mods .leaves')?.classList.remove('leaves');
+    b.classList.toggle('can',can);b.querySelector('.offer')?.remove();b.querySelector('.mods .outgoing')?.classList.remove('outgoing');
     if(can){
       const at=[b.dataset.seat,+b.dataset.i],off=chosen.mod&&roomFor(chosen.mod,seatAt(...at));
       // The module that would make room is crossed out.
-      if(off)b.querySelectorAll('.mods s')[seatAt(...at).modules.indexOf(off.id)]?.classList.add('leaves');
+      if(off)b.querySelectorAll('.mods s')[seatAt(...at).modules.indexOf(off.id)]?.classList.add('outgoing');
       const swaps=trades(chosen,...at);let list=swaps?[['','Swap']]:offer(chosen,...at);
       // What it would be too much by, before it is done.
       const more=R.over(supposed(chosen,...at));if(more&&(more>R.over(g)||swaps)){const x=['over',`${more} too much`];if(chosen.mod)list=[x];else list.push(x);}

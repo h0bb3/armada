@@ -13,10 +13,11 @@ import {placed,owed,hunt,target,realm,guardOf,income,boss} from './realm.js';
 // balance test can play the whole campaign in Node.
 //
 // The ships are a deck. Every battle deals a hand from it, and what is played
-// from the hand costs command. A module comes with the ship it is on. Between two
-// battles the deck is open: modules move freely and scrap is spent. Then all of
-// it is shuffled, a hand is dealt, and the deck is locked until that is fought. The flagship is no card: it is in every battle, and
-// what it carries always counts.
+// from the hand costs command. The modules are a pile of their own: some are dealt
+// with the hand, and cost command on the ship they are put on. Between two battles
+// the deck is open and scrap is spent. Then all of it is shuffled, a hand is dealt,
+// and the deck is locked until that is fought. The flagship is no card: it is in
+// every battle.
 //   cards  every ship, wing and module there is. A ship has its own modules
 //   hand   the ships that are dealt for the next battle, on the board or not
 //   pile   what is still to be drawn, the next one first
