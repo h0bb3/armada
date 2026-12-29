@@ -16,6 +16,9 @@ test('a finger that trembles on the border keeps the place it had',()=>{
   assert.equal(nearest(all,{x:78,y:30},had).name,'b');
   assert.equal(nearest(all,{x:62,y:30},b).name,'b');assert.equal(nearest(all,{x:50,y:30},b).name,'a');
 });
+test('the place it had reaches no further than the others',()=>{
+  assert.equal(nearest(all,{x:30,y:189},c),null);assert.equal(nearest(all,{x:30,y:179},c).name,'c');
+});
 test('a place that cannot be seen is none, and of one at the edge only the part in sight counts',()=>{
   const seen={top:0,bottom:110};assert.equal(nearest(all,{x:30,y:125},null,seen).name,'c');assert.equal(nearest(all,{x:30,y:140},null,seen),null);
   assert.equal(nearest(all,{x:30,y:105},null,{top:0,bottom:99}),null);

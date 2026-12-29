@@ -133,7 +133,7 @@ if(isMainThread){
     if((smart&&style!=='taps'||process.env.LEAVES)&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,Math.max(0,x+charge));}
     if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;const cover=R.rearguard(g);M.left(g);R.based(g);for(const c of gone)if(c.id!==cover?.id&&R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);spend(g,log);deal(g);return false;}
     const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;
-    g.scrap+=gain+M.income(g);g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
+    g.scrap+=gain;g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
     if(g.battle&&r.sides[0][0].hp<=0)log.over=true;
     const {gone}=R.fallen(g,r.units);log[won?'fellWon':'fellLost']+=gone.length;if(!won)log.lost++;
     // Rebuild what is worth it, the best first.
@@ -155,7 +155,7 @@ if(isMainThread){
   function sector(g){
     const m=M.realm(g),i=m.i,seen=new Set(),log={i,plan:m.plan,size:m.cells.length,first:{},turns:0,fights:0,lost:0,raids:0,fell:0,tries:0,came:0,chose:0,waited:0,done:false,played:0,fellWon:0,fellLost:0,rebuilt:0,mended:0,mendCost:0,hurt:0,flagHurt:0,passed:0,lent:0,thin:99};
     let could=0;while(log.turns<90&&log.fights<20){
-      if(M.enemyTurn(g)){const boss=M.cornered(m);if(boss){log.tries++;log.came++;log.chose+=could;}else log.raids++;battle(g,log,boss?'boss':'raid');if(log.over&&rules.over!==false){log.at=boss?'boss':'raid';break;}if(g.map!==m||g.won){log.done=true;break;}continue;}
+      if(M.pressed(m)){const boss=M.cornered(m);if(boss){log.tries++;log.came++;log.chose+=could;}else log.raids++;battle(g,log,boss?'boss':'raid');if(log.over&&rules.over!==false){log.at=boss?'boss':'raid';break;}if(g.map!==m||g.won){log.done=true;break;}continue;}
       log.fell+=(m.fell??[]).length;m.fell=[];
       const d=R.deck(g);log.thin=Math.min(log.thin,d.length);
       log.turns++;Object.assign(log,{might:100*M.might(m),held:M.mine(m).length,scrap:g.scrap,income:M.income(g),deck:d.length,level:mean(d.map(c=>c.level)),flag:g.flag.level,mods:mean(d.map(c=>c.modules.length)),command:R.command(g),retired:g.retired??0});
@@ -163,21 +163,21 @@ if(isMainThread){
       if(process.env.LOOK){(log.look??=[]).push([M.toGo(m),chance(g,R.met(M.guardOf(g,M.boss(m))),24),readiness(R.samples(g),M.trials(g,scale)),g.scrap]);}
       let to=m.aim?.to;
       // Whether the fleet could have been somewhere else than where the boss gets it, or gone to it first.
-      could=+[...M.mine(m),...M.open(m)].some(k=>k===M.boss(m)||M.march(m,k).away);
+      could=+[...M.mine(m),...M.open(m)].some(k=>k===M.boss(m)||!M.march(m,k).met);
       if(to===undefined){
         const l=M.open(m),boss=M.boss(m);
         if(!smart){to=pick(l);if(l.length&&style==='taps'){const at=l.map(k=>[M.guardAt(m,k)?chance(g,R.met(M.guardOf(g,k)),40):.8,k]);to=at.sort((a,b)=>b[0]-a[0])[0][1];}}
         else{
           const of=l.map(k=>({k,c:m.cells[k],p:M.guardAt(m,k)?chance(g,R.met(M.guardOf(g,k)),40):1}));
-          // Where the boss would catch the fleet is no place to go for a deck that
-          // is not ready for it, and what it would burn is not worth much.
-          const ready=chance(g,R.met(M.guardOf(g,boss)),40),keen=+(process.env.KEEN??.25),run=k=>{if(k===boss||ready>.6)return 1;const n=M.march(m,k);return (n.away?1:1-keen*3)*(1+keen*Math.min(3,n.away)/3);};
+          // Its arrow is known, so whoever takes something new is not where it goes. What
+          // counts is what is left to stand on after it, and when to go for it.
+          const keen=+(process.env.KEEN??.15),run=k=>k===boss?1:1+keen*Math.min(3,M.march(m,k).away-1)/3;
           const safe=rules.over===false?1:4,worth=x=>x.p**safe*run(x.k)*(x.k===boss?x.p>+(process.env.STRIKE??.8)&&M.toGo(m)<4?1.3:.3:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
           to=of.sort((a,b)=>worth(b)-worth(a))[0]?.k;
-          // When it hunts there is a time to lie low: another hand, and it comes no closer than it was told.
-          if(M.stage(m)==='hunt'){const hide=M.mine(m).map(k=>[M.march(m,k).away,k]).sort((a,b)=>b[0]-a[0])[0];if(hide[0]&&(to===undefined||worth(of[0])<.5)){log.waited++;M.wait(g,hide[1]);R.regroup(g);spend(g,log);deal(g);continue;}}
+          // When it has set out and the hand is poor: away from its arrow, to where it can be waited longest.
+          if(!m.chief.rest){const hide=M.mine(m).filter(k=>!M.march(m,k).met).map(k=>[M.march(m,k).away,k]).sort((a,b)=>b[0]-a[0])[0];if(hide&&(to===undefined||worth(of[0])<+(process.env.HIDE??.5))){log.waited++;M.wait(g,hide[1]);R.regroup(g);spend(g,log);deal(g);continue;}}
         }
-        if(to===undefined){M.wait(g);continue;}
+        if(to===undefined){M.wait(g);R.regroup(g);spend(g,log);deal(g);continue;}
         if(M.guardAt(m,to))M.aim(g,to);
         else{
           if(M.land(g,to)){const s=W.arrive(g);
@@ -192,7 +192,7 @@ if(isMainThread){
               if(rules.mend===false)for(const c of [g.flag,...g.cards])if((had.get(c)??0)>(c.hurt??0))c.hurt=had.get(c);}
             if(rules.wear===false)R.mendAll(g);
             delete m.stop;}
-          continue;
+          R.regroup(g);spend(g,log);deal(g);continue;
         }
       }
       const c=m.cells[to],chief=to===M.boss(m),kind=chief?'boss':seen.has(to)||c.guard.plain?null:c.kind==='fight'?c.n%legs<3?'early':'late':c.kind;if(!chief)seen.add(to);

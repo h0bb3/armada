@@ -7,7 +7,7 @@ URL = sys.argv[1]; SIZES = [tuple(map(int, x.split('x'))) for x in sys.argv[2:]]
 MAKE = """([i,tier,take])=>{const {M,R}=fleetGame,g=R.fresh(),n=i*7+(i?0:1),l=1+Math.floor(n/6);Object.assign(g,{battle:n,best:n,maps:tier,xp:120*n,scrap:60});g.flag.level=l;g.seen={hold:1,upgrade:1,shop:1,install:1,map:2};
 for(const k of ['cruiser','cruiser','destroyer',...(i>1?['battleship','fighters','medic']:[])])R.give(g,k,l);R.deal(g);
 const m=M.realm(g);for(let k=0;k<take;k++){const o=M.open(m).filter(x=>m.cells[x].kind!=='boss');const x=o[k*7%o.length],c=m.cells[x];c.own=true;delete c.guard;c.used=true;m.at=x}
-if(take>3){m.due=true;m.calm=-1}fleetGame.state=g;fleetGame.map()}"""
+if(take>3){m.calm=-1;M.wait(g)}fleetGame.state=g;fleetGame.map()}"""
 OUT = """()=>[...document.querySelectorAll('#map button,#map .choice p,#map .choice b,#map .plan p')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&!e.closest('.field')&&(r.left<-1||r.right>innerWidth+1||r.top<-1||r.bottom>innerHeight+1)}).map(e=>e.className+e.textContent)"""
 with sync_playwright() as pw:
     b = launch(pw)

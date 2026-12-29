@@ -7,7 +7,7 @@ import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} fr
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay} from './daily.js';
 import {branches,blueprints} from './tree.js';
-import {placed,hunt,target,realm,guardOf,income,boss} from './realm.js';
+import {placed,owed,hunt,target,realm,guardOf,income,boss} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -641,7 +641,7 @@ export function mend(g){
   if(admiralOf(g)==='home'||!unlocked(g.records,g.admiral))delete g.admiral;g.danger=Number.isInteger(g.danger)?Math.min(openTo(g.records),g.danger):0;if(!(g.danger>0))delete g.danger;
   if(g.twists!==undefined)g.twists=dangers.map(d=>d.key).filter(k=>Array.isArray(g.twists)&&g.twists.includes(k));
   if(g.run){const {cores,found:l}=g.run;if(!(Number.isInteger(cores)&&cores>0))delete g.run.cores;if(Array.isArray(l))g.run.found=l.filter(k=>typeof k==='string'&&Object.hasOwn(branches,k));else delete g.run.found;}
-  g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;if(g.map?.cells)placed(g.map,!!(g.fight||g.over));
+  g.run??={fights:g.records.fights??0,wins:g.records.wins??0,kills:g.records.kills??0};g.music??=true;const due=!!g.map?.cells&&placed(g.map,!!(g.fight||g.over));
   // The page that says it is over explains the battle that was lost, so its aim stands.
   if(g.over?.then?.was?.map?.cells)placed(g.over.then.was.map,true);
   for(const c of [g.flag,...g.cards])if(c.hurt!==undefined){if(c===g.flag||cards[c.kind].type==='ship')wound(c,+c.hurt||0);else delete c.hurt;}
@@ -687,6 +687,7 @@ export function mend(g){
   {const out=new Set(all(g).map(s=>s.id));for(const c of g.cards)if(isShip(c)&&!out.has(c.id))c.modules.splice(0);for(const s of [g.flag,...g.cards])if(s.modules)s.modules.splice(0,s.modules.length,...s.modules.filter(id=>g.kit.includes(id)));}
   // A step back is only worth keeping when it is about the same cards.
   if(g.was&&!(g.was.fits&&g.was.flag))settled(g);
+  if(due)owed(g);
   return g;
 }
 // The systems that are held pay by the hour while you are away.

@@ -901,12 +901,12 @@ test('a fleet that jumps out has what it had then, and the same battle up to the
       // A twentieth of a second is enough.
       assert.ok(!R.lost(leaveAt(r,end-.05)),'nothing after the jump counts');}
     const m=M.realm(g),was=M.guardOf(g,m.aim.to).level,before=m.chief.rest;R.fallen(g,cut.units);const said=M.left(g);
-    assert.ok(said.length&&m.due&&!m.aim&&!m.cells[M.boss(m)].own);M.enemyTurn(g);assert.equal(m.chief.rest,before-1,'it costs the turn');assert.ok(Number.isFinite(was));sound(g);
+    assert.ok(said.length&&!m.aim&&!m.cells[M.boss(m)].own);assert.equal(m.chief.rest,before-1,'it costs the turn');assert.ok(Number.isFinite(was));sound(g);
   }
 });
 test('leaving a raid gives the system away',()=>{
   const g=player(12),m=M.realm(g);const to=M.open(m).find(i=>m.cells[i].guard),from=M.near(m,to).find(i=>m.cells[i].guard)??to;M.aim(g,null);const c=m.cells[to];c.own=true;delete c.guard;m.at=to;
-  m.raids=[{from,to,foe:{n:12,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];m.due=true;assert.ok(M.enemyTurn(g));
+  m.raids=[{from,to,foe:{n:12,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];M.wait(g);assert.ok(M.pressed(m));
   assert.deepEqual(M.left(g),[[false,`${c.name} is lost`]]);assert.ok(!c.own&&c.guard&&!m.raids.length);
 });
 test('when it is over the game says which choice it was',t=>{

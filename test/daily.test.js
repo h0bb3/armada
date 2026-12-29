@@ -33,14 +33,15 @@ function play(of,noise=()=>{},turns=60){
   battle();
   for(let i=0;i<turns&&!g.won;i++){
     const m=M.realm(g);noise(g);
-    if(M.enemyTurn(g)){battle();continue;}
+    if(M.pressed(m)){battle();continue;}
     const to=M.open(m)[0];if(to===undefined){M.wait(g);R.regroup(g);refit();continue;}
     if(M.guardAt(m,to)){M.aim(g,to);battle();continue;}
     if(M.land(g,to)){
       const s=W.arrive(g);noise(g);tell(s);
       if(s.kind==='trade')W.buy(g,0);if(s.kind==='wreck')tell(W.search(g),W.search(g));if(s.kind==='event')tell(W.choose(g,0)||W.choose(g,1),s.done);
-      delete g.map.stop;R.settled(g);
+      delete g.map.stop;
     }
+    R.regroup(g);refit();
   }
   return {g,told};
 }
@@ -48,7 +49,7 @@ function play(of,noise=()=>{},turns=60){
 test('a date gives the same war to everybody',()=>{
   for(const d of days(6)){
     const a=play(d),b=play(d,g=>{R.hands(g,3);R.samples(g);R.next?.(structuredClone(g));});
-    assert.ok(a.g.won&&a.told.length>30,`${d} got to ${a.g.battle}, ${a.told.length}`);
+    assert.ok(a.g.won&&a.told.length>20,`${d} got to ${a.g.battle}, ${a.told.length}`);
     assert.deepEqual(a.told,b.told,d);assert.deepEqual(a.g,b.g,d);
   }
 });

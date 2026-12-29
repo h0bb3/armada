@@ -903,12 +903,14 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-height:760px){#map.look .choice{min-height:176px}#map.look .basis,#map.look .choice .plus~.plus{display:none}.crowd .vessel{height:24px}}
 @media(orientation:landscape) and (max-height:500px){#map.look .choice{min-height:0}.crowd{margin-top:4px}.crowd .vessel{height:20px}.crowd span{padding:1px}#map.look .both{margin-top:5px}#fleet #map.look .both .next{height:46px;min-height:0}#map.look .choice:has(.crowd)>p:not(.plus,.minus){display:none}#map.look .weakto b{font-size:12px}#map.look .threat{margin-top:3px;padding-block:3px}}
 @media(orientation:landscape) and (max-height:350px){.crowd{display:none}}
-/* The boss on its way over the map: the ship, the way it takes and where it would catch you. */
-.token.chief{top:calc(var(--h)*(var(--y) + .36));width:calc(var(--w)*.58);height:calc(var(--w)*.58);z-index:2;transition-duration:.9s;filter:drop-shadow(0 0 5px #ff4a38) drop-shadow(0 2px 4px #000)}
-.trace i{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:9px;height:9px;margin:-4.500px 0 0 -4.500px;border-radius:50%;background:#ff8a78;border:1.500px solid #2a0c12;z-index:2;pointer-events:none}
-.trace .step{width:calc(var(--w)*.34);height:calc(var(--w)*.3);margin:calc(var(--w)*-.15) 0 0 calc(var(--w)*-.17);border:0;border-radius:0;background:#ff4a38;clip-path:polygon(0 0,100% 50%,0 100%,28% 50%);rotate:var(--turn);animation:strike .8s infinite alternate ease-in-out}
+/* The boss on its way over the map: the ship, and its next move with the way it takes. The arrow comes when the ship has arrived. */
+.token.chief{top:calc(var(--h)*(var(--y) + .36));width:calc(var(--w)*.58);height:calc(var(--w)*.58);z-index:3;transition:left .4s linear,top .4s linear;filter:drop-shadow(0 0 5px #ff4a38) drop-shadow(0 2px 4px #000)}
+.trace i{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:11px;height:11px;margin:-5.500px 0 0 -5.500px;border-radius:50%;background:#ff8a78;border:1.500px solid #2a0c12;z-index:2;pointer-events:none;opacity:0;animation:told .3s var(--wait,0s) forwards}@keyframes told{to{opacity:1}}
+.trace .step{width:calc(var(--w)*.4);height:calc(var(--w)*.35);margin:calc(var(--w)*-.175) 0 0 calc(var(--w)*-.2);border:0;border-radius:0;background:#ff4a38;clip-path:polygon(0 28%,45% 28%,45% 0,100% 50%,45% 100%,45% 72%,0 72%);rotate:var(--turn);z-index:4;animation:told .3s var(--wait,0s) forwards,strike .8s infinite alternate ease-in-out}
+.trace s{position:absolute;left:calc(var(--w)*(var(--x) + .5));top:calc(var(--h)*(var(--y) + .5));width:calc(var(--w)*.62);height:0;margin:-1.500px 0 0 calc(var(--w)*-.31);border-top:3px dashed #ffb3a6;rotate:var(--turn);z-index:1;pointer-events:none;opacity:0;--full:calc(.85 - var(--old)*.2);animation:trod .3s var(--wait,0s) forwards}@keyframes trod{to{opacity:var(--full)}}
+#map.playing :is(.hex,button){pointer-events:none}
 .hex.safe .tile{background:#6fe3a4}.hex .yield .i[data-i],.hex.safe .yield .i:last-child{width:15px;height:15px;color:#8ff0b8}.hex.haven .tile{animation:haven .8s infinite alternate}.hex.haven .yield{font-size:12.500px;color:#d9ffe9}@keyframes haven{to{background:#d9ffe9;box-shadow:0 0 0 2px #d9ffe9}}.hex.prey .tile{animation:alarm .8s infinite alternate}.hex.ours.prey .tile{background:#ff5a4a}
-.hex.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2a8c),#1f0d1a}.hex.ours.caught .tile::after{background:radial-gradient(#0000 45%,#ff3b2aa0),#163a75}.hex>s{position:absolute;top:9%;text-decoration:none;color:#ff8a78}.hex>s .i{display:block;width:14px;height:14px}
+.hex.prey .tile::after{background:radial-gradient(#0000 45%,#ff3b2a8c),#1f0d1a}.hex.ours.prey .tile::after{background:radial-gradient(#0000 45%,#ff3b2aa0),#163a75}
 @media(max-height:690px){#map .choice>p{font-size:13.500px;line-height:18px;margin-top:4px}}
 @media(orientation:landscape) and (max-height:520px){#map .ask b{font-size:16px;line-height:18px}#map .ask span{font-size:14px;line-height:17px;margin-top:1px}}
 
@@ -957,11 +959,23 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build:not([hidden])~#toast{bottom:auto;top:calc(10px + env(safe-area-inset-top));font-size:14px;line-height:18px;max-width:min(66%,520px)}
 @media(max-width:599px) and (orientation:portrait){#build:not([hidden])~#toast{left:12px;transform:none;max-width:calc(100% - 132px);text-align:left}}
 @media(orientation:landscape) and (max-height:500px){#build:not([hidden])~#toast{left:auto;right:calc(14px + env(safe-area-inset-right));top:104px;transform:none;max-width:172px;width:172px;padding:8px 10px;font-size:13px;line-height:17px}}
+
+/* The module cards of this battle, in a row of their own above the ships */
+#kit{display:flex;gap:6px;height:50px;padding:0 12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x}#kit[hidden]{display:none}#kit::-webkit-scrollbar{display:none}
+.chip{position:relative;flex:1 1 0;min-width:62px;max-width:104px;height:48px;padding:3px 4px 0 6px!important;border-radius:10px!important;background:#101b38!important;border:1.5px solid #6d86b3!important;display:grid;grid-template:26px 16px/1fr auto;text-align:left;overflow:hidden;transition:transform .15s,opacity .2s}
+.chip.r2{border-color:#a689f5!important}.chip.r3{border-color:var(--gold)!important}
+.chip s{display:flex;align-items:center;gap:3px;font-size:21px;text-decoration:none;color:#dcebff}.chip.r2 s{color:#dccfff}.chip.r3 s{color:var(--gold)}.chip s i{font-style:normal;font-size:12px;font-weight:800;color:var(--soft)}
+.chip em{display:flex;align-items:center;gap:1px;font-style:normal;font-weight:800;font-size:14px}.chip.dear em{color:var(--bad)}
+.chip b{grid-column:1/-1;font-size:12px;letter-spacing:-.15px;line-height:15px;white-space:nowrap;overflow:hidden}
+.chip.on{background:#1b3a4a!important;border-style:dashed!important}.chip.on s,.chip.on b,.chip.on em{opacity:.6}
+.chip.held{transform:translateY(-3px);box-shadow:0 0 0 2px #fff,0 5px 16px #86c6f480;z-index:1}
+.own .offer .none{color:#ffb39f}.cost.mod{left:auto;right:4px}
+@media(max-height:690px) and (orientation:portrait){#kit{height:46px}.chip{height:44px;grid-template-rows:23px 15px}}
 </style>
 <script data-goatcounter="https://h0bb3.goatcounter.com/count" data-goatcounter-settings='{"path": "/armada/fleet/"}' async src="https://gc.zgo.at/count.v5.js" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=77bd2b70d2"></script>
+<script type="module" src="./fleet.js?v=86bb7479b3"></script>
 </body>
 </html>

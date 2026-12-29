@@ -130,14 +130,15 @@ export function carry(el,take,{open,hold=0}={}){
       removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);el.removeEventListener('touchmove',keep);removeEventListener('scroll',stale,{capture:true});
       const up=e?.type==='pointerup',long=up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<far&&!hand.away(el);
       if(!ghost){
-        if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
+        hand.ended();if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
         // It was held, and stayed where it was.
         if(long)bring(open,e);
         return;
       }
       spent(e);
-      // Picked up in a list and never moved: it lies where it lay.
-      if(!stirred&&!(up&&Math.hypot(e.clientX-x,e.clientY-y)>=far)){g.drop(null);hand.ended();if(long)bring(open,e);return;}
+      // Picked up in a list and never moved: it lies where it lay, and opens. Whether
+      // it had time to rise first says how busy the page was, not what was meant.
+      if(!stirred&&!(up&&Math.hypot(e.clientX-x,e.clientY-y)>=far)){g.drop(null);hand.ended();if(up&&open&&!hand.away(el))bring(open,e);return;}
       // Where it was let go counts, not where it was a moment before.
       // Let go without another move it is the place that was lit.
       if(up){if(fresh||e.clientX!==at.x||e.clientY!==at.y){at={x:e.clientX,y:e.clientY};under();}if(touch&&over)buzz(16);}
@@ -166,8 +167,8 @@ export function nearest(list,at,had=null,within=null,reach=22,keep=10){
   for(const el of list){
     let r=el.getBoundingClientRect();
     if(within){r={left:r.left,right:r.right,top:Math.max(r.top,within.top),bottom:Math.min(r.bottom,within.bottom)};if(r.bottom-r.top<2)continue;}
-    const d=Math.hypot(Math.max(r.left-at.x,0,at.x-r.right),Math.max(r.top-at.y,0,at.y-r.bottom))-(el===had?keep:0);
-    if(d<least){least=d;best=el;}
+    const far=Math.hypot(Math.max(r.left-at.x,0,at.x-r.right),Math.max(r.top-at.y,0,at.y-r.bottom)),d=far-(el===had?keep:0);
+    if(far<reach&&d<least){least=d;best=el;}
   }
   return best;
 }
