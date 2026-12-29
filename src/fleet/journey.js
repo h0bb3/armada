@@ -85,12 +85,13 @@ export const backup=()=>`<section class="rec-block backup">
 </section>`;
 // What a backup holds beside what is here now, before the one takes the place of
 // the other. A number that is lower in the backup is marked: that much would be lost.
+// A lower number in the backup is marked. open: a daily run that is not over, which is in no result yet.
 export function backupAsk({summary:s,at},now){
   const when=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(at);
   const of=(a,b)=>`${a} of ${b}`,rows=[
-    ['Games',x=>x.games,x=>x.games],['Battles won',x=>of(x.wins,x.fights),x=>x.wins],['Rank',x=>x.rank,x=>x.xp],
+    ['Games',x=>x.games,x=>x.games],['Battles won',x=>of(x.wins,x.fights),x=>x.wins],['Rank',x=>x.rank,x=>x.rankAt],
     ['Codex',x=>of(x.found,x.finds),x=>x.found],['Tech tree',x=>of(x.steps,x.whole),x=>x.steps],['Cores',x=>x.cores,x=>x.cores],
-    ['Daily runs',x=>x.days,x=>x.days],['War',x=>x.war]];
+    ['Daily runs',x=>`${x.days}${x.run?', 1 open':''}`,x=>x.days+(x.run?.5:0)],['War',x=>x.war]];
   return `<div class="backup-ask" role="group" aria-labelledby="backup-ask">
     <h4 id="backup-ask">Restore this backup?</h4>
     <p class="backup-when">Saved ${when}</p>

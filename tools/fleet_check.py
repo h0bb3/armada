@@ -3616,10 +3616,14 @@ def backup(width, height, b, errors):
     def device(zone=None):
         cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, accept_downloads=True, **({'timezone_id': zone} if zone else {})); cx.grant_permissions(['clipboard-read', 'clipboard-write'])
         p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        # Restore lies where Attack is on the page that follows. A second tap sent from here can not be timed across the two pages (and one
+        # sent to a page that is going never comes back), so Attack is pressed by the page itself, the moment it settles after a restore.
+        p.add_init_script("""new MutationObserver((l,o)=>{const f=document.querySelector('#fleet.settling'),go=document.querySelector('#go');if(!f||!go)return;o.disconnect();
+          window.early=[go.getAttribute('aria-disabled'),!!sessionStorage.getItem('armada-fleet-restored')];go.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));go.click();}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});""")
         p.clock.set_fixed_time(DAY+'T10:00:00Z'); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
         # The saved game of the first version lies beside the two, and nobody touches it.
         p.evaluate('([k,v])=>localStorage.setItem(k,v)', [V1, OLD]); return p
-    p = device(); loads = []
+    p = device(); loads = []; gaps = []
     def use(page):
         nonlocal p; p = page
     shot = lambda name: p.screenshot(path=f'review/fleet-backup-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
@@ -3633,9 +3637,36 @@ def backup(width, height, b, errors):
         shot('hidden'); raise AssertionError((width, 'outside or covered', out))
     def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('textarea')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
     def back(): p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
-    def twice(q, gap=200):
-        e = p.locator(q).first; e.scroll_into_view_if_needed(); r = e.bounding_box(); hit = p.touchscreen.tap if small else p.mouse.click; at = r['x']+r['width']/2, r['y']+r['height']/2
-        assert e.evaluate('(b,xy)=>b.contains(document.elementFromPoint(...xy))', at), (width, q); hit(*at); p.wait_for_timeout(gap); hit(*at); p.wait_for_timeout(750)
+    def twice(q, wait=750):
+        """Two taps in the same place, straight after each other. How far apart the page saw them is kept (gaps): on a busy machine they can come half a second apart, and then they are two wishes."""
+        e = p.locator(q).first; e.scroll_into_view_if_needed(); r = e.bounding_box(); at = r['x']+r['width']/2, r['y']+r['height']/2
+        assert e.evaluate('(b,xy)=>b.contains(document.elementFromPoint(...xy))', at), (width, q)
+        p.evaluate("()=>{window.downs=[];window.downed??=(addEventListener('pointerdown',e=>downs.push(e.timeStamp),true),1)}")
+        cdp = p.context.new_cdp_session(p); gap = None
+        try:
+            for n in (1, 2):
+                if small: cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': at[0], 'y': at[1]}]}); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                else:
+                    for kind in ('mousePressed', 'mouseReleased'): cdp.send('Input.dispatchMouseEvent', {'type': kind, 'x': at[0], 'y': at[1], 'button': 'left', 'buttons': 1 if kind == 'mousePressed' else 0, 'clickCount': n})
+            gap = p.evaluate('downs.length>1?Math.round(downs.at(-1)-downs[0]):null')
+        except Exception: pass # the page it was sent to is gone, as after Restore
+        gaps.append(gap)
+        try: cdp.detach()
+        except Exception: pass
+        p.wait_for_timeout(wait); return gap is not None and gap < 300
+    def calm():
+        """The section as it is before anything is asked of it, for another try."""
+        p.wait_for_timeout(800)
+        if p.locator('.backup-ask').count(): p.locator('.save-no').focus(); p.keyboard.press('Escape'); p.wait_for_timeout(300)
+        if p.locator('.backup-in').is_visible(): tap('.save-in')
+        assert p.locator('.backup-in').is_hidden() and not p.locator('.backup-ask').count(); p.wait_for_timeout(700)
+    def close(q, ready=lambda: None):
+        """A double tap that the page saw as one: tried again while the machine pulls the two apart."""
+        for _ in range(5):
+            ready()
+            if twice(q): return
+            calm()
+        raise AssertionError((width, q, 'the machine is too busy for a double tap', gaps))
     def records():
         if p.locator('#map').is_visible(): p.evaluate('fleetGame.sail()'); p.wait_for_timeout(200)
         p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"); p.wait_for_timeout(750); tap('#sheet .log'); p.wait_for_selector('.records .backup')
@@ -3674,7 +3705,8 @@ def backup(width, height, b, errors):
     assert list(one) == ['format', 'v', 'exportedAt', 'campaign', 'daily'] and one['format'] == 'armada-fleet-backup' and one['v'] == 1 and one['exportedAt'] == DAY+'T10:00:00.000Z', list(one)
     assert one['campaign'] == json.loads(kept(OWN)) and one['daily'] == json.loads(kept(RUN)) and own() == was and kept(RUN) == days and kept(V1) == OLD
     # Two taps are one file.
-    p.wait_for_timeout(800); n = len(loads); twice('.save-out'); assert len(loads) == n+1, (width, 'downloads', len(loads)-n)
+    def mark(): nonlocal n; p.wait_for_timeout(800); n = len(loads)
+    n = 0; close('.save-out', mark); assert len(loads) == n+1, (width, 'downloads', len(loads)-n, gaps)
     # As text: the same, on the clipboard.
     p.wait_for_timeout(800); tap('.save-copy', 300); assert text('.save-copy') == 'Copied' and 'Copied' in text('#toast'); assert json.loads(p.evaluate('navigator.clipboard.readText()')) == one; shot('copied')
     # Where the clipboard is shut the text lies marked on the page.
@@ -3700,7 +3732,7 @@ def backup(width, height, b, errors):
     p.keyboard.press('Escape'); assert p.locator('.menu .log:focus').count(); p.keyboard.press('Escape'); assert p.locator('#menu:focus').count(); p.wait_for_timeout(700)
     # ---- in: what is damaged, or something else, is refused in plain words and nothing is written ----
     records(); choosers = []; p.on('filechooser', lambda c: choosers.append(c))
-    twice('.save-in'); assert p.locator('.backup-in').is_visible() and not choosers, (width, 'a double tap went on to the file', len(choosers))
+    close('.save-in'); assert p.locator('.backup-in').is_visible() and not choosers, (width, 'a double tap went on to the file', len(choosers))
     def spoilt(f): x = json.loads(file1); f(x); return json.dumps(x)
     def put(x, path, v):
         for k in path[:-1]: x = x[k]
@@ -3708,7 +3740,10 @@ def backup(width, height, b, errors):
     for words, why, by in ((file1[:len(file1)//2], 'This can not be read. The backup may be cut off or changed.', 'file'), ('{"nonsense":1}', 'This is not an Armada Fleet backup.', 'text'),
                            (kept(OWN), 'This is not an Armada Fleet backup.', 'file'), (spoilt(lambda x: put(x, ['v'], 2)), 'This backup is from a newer version of the game. Update the game, then try again.', 'text'),
                            (spoilt(lambda x: put(x, ['campaign', 'over'], {'by': '<img src=x onerror=alert(1)>'})), 'This backup has been changed by hand and can not be used.', 'file'),
-                           (spoilt(lambda x: put(x, ['campaign', 'cards'], 'none')), 'The saved game in this backup is damaged.', 'text'), (spoilt(lambda x: put(x, ['daily', 'days', 'some day'], {'tries': 1})), 'The daily runs in this backup are damaged.', 'file')):
+                           (spoilt(lambda x: put(x, ['campaign', 'cards'], 'none')), 'The saved game in this backup is damaged.', 'text'),
+                           # It looks like a saved game but could never be opened: the map has no systems, or the cards no counter.
+                           (spoilt(lambda x: x['campaign']['map'].pop('cells')), 'The saved game in this backup is damaged.', 'file'), (spoilt(lambda x: x['campaign'].pop('uid')), 'The saved game in this backup is damaged.', 'text'),
+                           (spoilt(lambda x: x['daily']['days']['2026-12-28']['best'].pop('try')), 'The daily runs in this backup are damaged.', 'text'), (spoilt(lambda x: put(x, ['daily', 'days', 'some day'], {'tries': 1})), 'The daily runs in this backup are damaged.', 'file')):
         offer(words, by); assert alert() == why+' Your game is untouched.', (width, by, alert()); assert not p.locator('.backup-ask').count() and own() == was and kept(RUN) == days and kept(V1) == OLD
     assert p.locator('.backup-no').get_attribute('role') == 'alert'; seen('.backup-no'); cut('.backup-no'); shot('refused')
     # The next press takes the words away.
@@ -3729,13 +3764,31 @@ def backup(width, height, b, errors):
     box = p.locator('.backup-ask').bounding_box(); room = p.locator('.records .pages').bounding_box(); assert box['height'] <= room['height'] or height < 500, (width, 'the question does not fit', box['height'], room['height'])
     # Escape is no, and so is Cancel, also twice.
     p.keyboard.press('Escape'); assert p.locator('#sheet.records').count() and not p.locator('.backup-ask').count() and p.locator('.save-in:focus').count() and p.locator('.backup-in').is_hidden() and own() == new
-    offer(file1, 'file'); p.wait_for_timeout(700); twice('.save-no'); assert not p.locator('.backup-ask').count() and p.locator('.backup-in').is_hidden() and not alert() and own() == new, (width, 'Cancel twice')
+    close('.save-no', lambda: (offer(file1, 'file'), p.wait_for_timeout(700))); assert not p.locator('.backup-ask').count() and p.locator('.backup-in').is_hidden() and not alert() and own() == new, (width, 'Cancel twice')
     # The question comes up under the finger: a second tap is not a yes.
-    p.wait_for_timeout(700); tap('.save-in'); p.locator('.save-text').fill(file1); p.wait_for_timeout(700); twice('.save-read'); assert p.locator('.backup-ask').count() and own() == new and not kept(RUN), (width, 'a double tap restored')
-    p.locator('.save-no').focus(); p.keyboard.press('ArrowRight'); assert p.locator('.save-yes:focus').count(); p.keyboard.press('ArrowLeft'); assert p.locator('.save-no:focus').count()
+    p.wait_for_timeout(700); close('.save-read', lambda: (tap('.save-in'), p.locator('.save-text').fill(file1), p.wait_for_timeout(700))); assert p.locator('.backup-ask').count() and own() == new and not kept(RUN), (width, 'a double tap answered the question', p.locator('.backup-ask').count(), alert(), kept(RUN))
+    # Wherever the second tap lands: the no lies where the button was on some screens, the yes on others.
+    for q in ('.save-no', '.save-yes'):
+        p.locator('.save-no').focus(); p.keyboard.press('Escape'); p.wait_for_timeout(700); tap('.save-in'); p.locator('.save-text').fill(file1); p.wait_for_timeout(700)
+        p.evaluate("q=>{document.querySelector('.save-read').click();const b=document.querySelector(q),r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:r.x+9,clientY:r.y+9}))}", q); p.wait_for_timeout(600)
+        assert p.locator('.backup-ask').count() and own() == new and not kept(RUN), (width, q, 'a tap right after the question answered it')
+    p.wait_for_function("!document.querySelector('.save-yes').disabled"); p.locator('.save-no').focus(); p.keyboard.press('ArrowRight'); assert p.locator('.save-yes:focus').count(); p.keyboard.press('ArrowLeft'); assert p.locator('.save-no:focus').count()
     # Yes: the page begins again with everything the first device had.
-    p.evaluate('window.before=1'); tap('.save-yes', 300); p.wait_for_function('!window.before&&window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(300)
-    assert text('#toast') == 'Backup restored.' and p.locator('#toast.on').count(); shot('restored'); p.wait_for_timeout(500)
+    # Restore lies where Attack is on the page that follows: the second tap of two is no order to the game that comes back.
+    def restored(ready=None, words='Backup restored.'):
+        p.evaluate('window.before=1'); p.wait_for_function("!document.querySelector('.save-yes').disabled"); p.wait_for_timeout(300)
+        # The second press on Restore itself, before the page has gone, is not a second restore.
+        if ready is None: tap('.save-yes', 0)
+        else:
+            try: p.evaluate("()=>{const b=document.querySelector('.save-yes'),was=Storage.prototype.setItem;let n=0;Storage.prototype.setItem=function(k,v){if(this===localStorage)n++;return was.call(this,k,v)};b.click();b.click();if(n!==2)throw new Error('written '+n+' times')}")
+            except Exception as e: assert 'written' not in str(e), (width, str(e))
+        try: p.wait_for_function("!window.before&&document.querySelector('#toast.on')?.textContent===%s" % json.dumps(words), timeout=30000)
+        except Exception: shot('lost'); raise AssertionError((width, 'no word of the restore', p.evaluate("[window.before,document.querySelector('#toast')?.outerHTML,sessionStorage.getItem('armada-fleet-restored')?.slice(0,80),!!document.querySelector('.backup-ask'),document.querySelector('.backup-no')?.textContent]")))
+        p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+        p.wait_for_function("!document.querySelector('#fleet.settling')"); early = p.evaluate('window.early')
+        assert early and early[1] is False and (ready is None or early[0] == ready), (width, 'Attack was not pressed while the page settled', early)
+        if not (p.locator('#hud').is_hidden() and not game('!!g.fight') and not p.evaluate('fleetGame.live')): shot('began'); raise AssertionError((width, 'a battle began', p.locator('#hud').is_hidden(), game('!!g.fight'), early))
+    restored('false'); shot('restored'); p.wait_for_timeout(500)
     assert own() == was and json.loads(kept(RUN)) == json.loads(days) and kept(V1) == OLD and game('g.battle') == 9 and not game('!!g.daily'), {k: (v, was.get(k)) for k, v in own().items() if v != was.get(k)}
     assert game('g.records.someday') == {'kept': [1, 2], 'word': 'yes'} and game('g.records.tree') == {'cores': 37, 'at': {'pack': 3, 'wall': 2}} and game('g.records.felled') == {'hammer': 2, 'eclipse': 1}
     assert p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--me')").strip() == '#6fe6b4' and p.locator('#go[aria-disabled=false]').count()
@@ -3747,16 +3800,34 @@ def backup(width, height, b, errors):
     with p.expect_download() as d: tap('.save-out', 300)
     assert d.value.suggested_filename == 'armada-fleet-backup-2026-12-30.json', d.value.suggested_filename
     offer(text2, 'text' if small else 'paste'); assert p.locator('.backup-ask').count(), alert()
+    # The words about the file are gone: they lay over the numbers.
+    assert not p.locator('#toast.on').count(), (width, 'the toast covers the question')
     assert p.locator('.backup-ask tr:has(.fewer) th').all_text_contents() == ['Battles won', 'Cores'] and table()[1] == ['Battles won', '24 of 31', '30 of 40'] and table()[5] == ['Cores', '37', '50'], table()
+    # The same rank is no loss, and today's run, which is in no result yet, is told apart.
+    assert table()[2] == ['Rank', rank, rank] and table()[6] == ['Daily runs', '2, 1 open', '2'], table()
     seen('.save-no,.save-yes'); shot('fewer')
     # A browser that keeps nothing says so, and the game goes on as it was.
     p.evaluate("()=>{window.before=1;window.put=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')}}"); p.wait_for_timeout(700); tap('.save-yes')
     assert p.evaluate('window.before') == 1 and alert() == 'This browser can not save here, so the backup was not restored.' and not p.locator('.backup-ask').count() and p.locator('.save-in:focus').count() and own() == ahead
     seen('.backup-no'); shot('full'); p.evaluate('()=>{Storage.prototype.setItem=window.put}')
     # With room for it, the daily run that was played there is the game here as well.
-    offer(text2, 'text'); p.wait_for_timeout(700); tap('.save-yes', 300); p.wait_for_function('!window.before&&window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(800)
+    offer(text2, 'text'); restored(); p.wait_for_timeout(500)
     assert game('g.daily') == DAY and json.loads(kept(RUN)) == two['daily'] | {'game': json.loads(kept(RUN))['game']} and own() == was and kept(V1) == OLD, 'the daily run'
     assert {k: v for k, v in json.loads(kept(RUN))['game'].items() if k not in ('away', 'news', 'seen')} == {k: v for k, v in two['daily']['game'].items() if k not in ('away', 'news', 'seen')}
+    # ---- and back to the own war, from a file, with a run under way here: that is what would be lost ----
+    records(); offer(file1, 'file'); assert table()[6] == ['Daily runs', '2', '2, 1 open'] and 'Daily runs' in p.locator('.backup-ask tr:has(.fewer) th').all_text_contents(), table()
+    restored('false')
+    assert own() == was and not game('!!g.daily') and kept(V1) == OLD
+    # ---- a game that still can not be shown gives way to the one that was here ----
+    good, run = kept(OWN), kept(RUN); bad = json.loads(good); bad['map'].pop('cells')
+    # Put there as the page begins, after the page before it has saved its own on the way out.
+    p.add_init_script("if(!sessionStorage.getItem('planted')){sessionStorage.setItem('planted','1');localStorage.setItem(%s,%s);sessionStorage.setItem('armada-fleet-restored',%s);}" % (json.dumps(OWN), json.dumps(json.dumps(bad)), json.dumps(json.dumps({'was': [good, run]}))))
+    p.reload()
+    p.wait_for_function("document.querySelector('#toast.on')?.textContent==='That backup can not be opened here. Your game is as it was.'", timeout=60000)
+    assert kept(OWN) == good and kept(RUN) == run and kept(V1) == OLD and game('g.battle') == 9 and p.locator('#go[aria-disabled=false]').count() and not p.evaluate("sessionStorage.getItem('armada-fleet-restored')"), (width, 'the game that was is not back')
+    shot('back'); del errors[:] # what the broken game said on its way out
+    # Now Attack is an order again.
+    p.wait_for_timeout(800); tap('#go', 0); p.wait_for_function("!document.querySelector('#hud').hidden", timeout=60000)
     p.context.close(); first.context.close()
 
 

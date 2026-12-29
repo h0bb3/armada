@@ -16,12 +16,13 @@ const mend=x=>{const m=R.mend(x);if(m.was?.fit&&!R.open(m))R.settled(m);return m
 const loaded=store=>({campaign:mend(JSON.parse(store.getItem(B.keys.campaign))),daily:D.read(store.getItem(B.keys.daily),mend)});
 // localStorage, and everything that was asked of it.
 // room: how many characters it holds.
-function shelf(items={},{room=Infinity,deaf=false}={}){
+// first: it takes one thing more and then nothing, also not what it had.
+function shelf(items={},{room=Infinity,deaf=false,first=false}={}){
   const m=new Map(Object.entries(items)),asked=[],size=()=>[...m.values()].reduce((n,v)=>n+v.length,0);let writes=0;
   return {asked,size,get writes(){return writes;},items:()=>Object.fromEntries(m),
     getItem(k){asked.push(k);if(deaf)throw new Error('SecurityError');return m.has(k)?m.get(k):null;},
-    setItem(k,v){asked.push(k);writes++;if(deaf||size()-(m.get(k)?.length??0)+String(v).length>room)throw new Error('QuotaExceededError');m.set(k,String(v));},
-    removeItem(k){asked.push(k);m.delete(k);}};
+    setItem(k,v){asked.push(k);writes++;if(deaf||first&&writes>1||size()-(m.get(k)?.length??0)+String(v).length>room)throw new Error('QuotaExceededError');m.set(k,String(v));},
+    removeItem(k){asked.push(k);if(first&&writes>1)throw new Error('SecurityError');m.delete(k);}};
 }
 // Some battles of a war, all won, with the prizes taken.
 function fought(g,battles){
@@ -60,7 +61,7 @@ test('a backup brings the whole career to another device',()=>{
   assert.equal(got.ok,true,got.error);assert.equal(got.at,now);
   // Another device: a new game there, and a fleet of the first version beside it.
   const there=R.fresh(),store=shelf({[B.keys.campaign]:JSON.stringify(there),[v1]:'{"v":1,"old":true}','something-else':'x'});
-  assert.deepEqual(B.restore(store,got),{ok:true});
+  assert.deepEqual(B.restore(store,got),{ok:true,was:[JSON.stringify(there),null]});
   const back=loaded(store);
   // As if the page had been loaded again on the first device.
   assert.deepEqual(copy(back.campaign),copy(mend(copy(campaign))));
@@ -119,8 +120,15 @@ test('the summary says what the backup holds',()=>{
   assert.equal(s.days,1);assert.equal(s.dailyWon,0);assert.match(s.war,/^Act 1, step \d of 7$/);assert.equal(typeof s.rank,'string');assert.equal(s.xp,campaign.xp);
   // A game nobody has played yet.
   const none=B.describe(R.fresh(),D.empty(),now);
-  assert.deepEqual({...none,finds:0,whole:0},{games:0,fights:0,wins:0,rank:'Ensign',xp:0,war:'A new war',found:0,finds:0,steps:0,whole:0,cores:0,days:0,dailyWon:0});
-  const over=R.fresh();R.deal(over);over.battle=over.best=3;R.end(over,3,'The Hammer',.3);assert.equal(B.describe(over,D.empty(),now).war,'War lost');
+  assert.deepEqual({...none,finds:0,whole:0},{games:0,fights:0,wins:0,rank:'Ensign',rankAt:0,xp:0,war:'A new war',found:0,finds:0,steps:0,whole:0,cores:0,days:0,dailyWon:0,run:false});
+  // A war that is over is one game, not two: end has counted it.
+  const over=R.fresh();R.deal(over);over.battle=over.best=3;assert.equal(B.describe(over,D.empty(),now).games,1);
+  R.end(over,3,'The Hammer',.3);assert.equal(B.describe(over,D.empty(),now).war,'War lost');assert.equal(B.describe(over,D.empty(),now).games,1);
+  assert.equal(B.describe(R.anew(over),D.empty(),now).games,1);
+  // Today's run is in no result before it is over, so it is told apart.
+  assert.equal(s.run,true);const done=copy(diary);done.game.over={n:2};assert.equal(B.describe(campaign,done,now).run,false);
+  assert.equal(B.describe(campaign,{...diary,game:null},now).run,false);assert.equal(B.describe(campaign,{...diary,game:null},now).days,s.days);
+  assert.equal(s.rankAt,B.describe(campaign,diary,now).rankAt);assert.ok(Number.isInteger(s.rankAt));
 });
 
 test('a file that is damaged, or something else, is refused and nothing is written',()=>{
@@ -140,12 +148,22 @@ test('a file that is damaged, or something else, is refused and nothing is writt
     [change(x=>{x.campaign.cards='none';}),E.game],[change(x=>{x.campaign.cards[0]=null;}),E.game],[change(x=>{x.campaign.cards[0].id='7';}),E.game],[change(x=>{delete x.campaign.cards[1].kind;}),E.game],
     [change(x=>{delete x.campaign.flag;}),E.game],[change(x=>{x.campaign.flag=[];}),E.game],[change(x=>{x.campaign.records=null;}),E.game],[change(x=>{x.campaign.seen=7;}),E.game],
     [change(x=>{x.campaign.scrap=-5;}),E.game],[change(x=>{x.campaign.battle='3';}),E.game],[change(x=>{x.campaign.best=null;}),E.game],
+    // Every card has a number of its own, and the next card is counted on from uid.
+    [change(x=>{delete x.campaign.uid;}),E.game],[change(x=>{x.campaign.uid='40';}),E.game],[change(x=>{x.campaign.uid=1;}),E.game],
+    [change(x=>{x.campaign.cards[1].id=x.campaign.cards[0].id;}),E.game],[change(x=>{x.campaign.cards[0].id=0;}),E.game],
+    // A game that passes for one but can not be opened: who is met is asked of the map.
+    [change(x=>{delete x.campaign.map.cells;}),E.game],[change(x=>{x.campaign.map.cells=[];}),E.game],
+    [change(x=>{x.campaign.map.cells[x.campaign.map.at]=null;}),E.game],[change(x=>{x.campaign.over={n:3,by:'The Hammer',then:{seed:4}};}),E.game],
+    [change(x=>{x.campaign.over={n:3,by:'The Hammer',then:{seed:4,was:{...x.campaign,map:{...x.campaign.map,cells:undefined}}}};}),E.game],
     // The player's own war is never a daily run.
     [change(x=>{x.campaign=x.daily.game;}),E.game],[change(x=>{x.campaign.daily=day;}),E.game],
     [change(x=>{delete x.daily;}),E.daily],[change(x=>{x.daily=null;}),E.daily],[change(x=>{x.daily=[];}),E.daily],[change(x=>{x.daily.v=2;}),E.daily],
     [change(x=>{x.daily.days=[];}),E.daily],[change(x=>{x.daily.days.tomorrow={tries:1};}),E.daily],[change(x=>{x.daily.days[day]=3;}),E.daily],
     [change(x=>{x.daily.on='yes';}),E.daily],[change(x=>{x.daily.game='run';}),E.daily],
     // A run that would be dropped without a word is a damaged backup.
+    [change(x=>{delete x.daily.days['2026-12-27'].best.try;}),E.daily],[change(x=>{x.daily.days['2026-12-27'].best.admiral='nobody';}),E.daily],[change(x=>{x.daily.days['2026-12-27'].tries=-1;}),E.daily],
+    [change(x=>{x.daily.game=null;}),E.daily],[change(x=>{x.daily.on=false;x.daily.game=null;delete x.daily.days['2026-12-28'];x.daily.days['2026-12-28']=null;}),E.daily],
+    [change(x=>{delete x.daily.game.uid;}),E.daily],[change(x=>{delete x.daily.game.map.cells;}),E.daily],[change(x=>{x.daily.game.cards[1].id=x.daily.game.cards[0].id;}),E.daily],
     [change(x=>{x.daily.game.daily='some day';}),E.daily],[change(x=>{delete x.daily.game.flag;}),E.daily],[change(x=>{x.daily.game.v=3;}),E.daily],[change(x=>{x.daily.game.admiral='nobody';}),E.daily],
     // Nothing that could become a part of the page.
     [change(x=>{x.campaign.over={by:'<img src=x onerror=alert(1)>'};}),E.unsafe],[change(x=>{x.campaign.map.cells[0].name='Ox<b>ide';}),E.unsafe],
@@ -155,10 +173,10 @@ test('a file that is damaged, or something else, is refused and nothing is writt
     [text.replace('{',`{"pad":"${'x'.repeat(B.limit)}",`),E.large]
   ];
   const mine=JSON.stringify(R.fresh());
-  for(const [t,why] of cases){
-    const got=B.unpack(t,tools),label=String(t).slice(0,70);
-    assert.deepEqual(got,{ok:false,error:why},label);
-  }
+  cases.forEach(([t,why],i)=>{
+    const got=B.unpack(t,tools);
+    assert.deepEqual(got.ok?{ok:true}:got,{ok:false,error:why},`case ${i}: ${String(t).slice(0,60)}`);
+  });
   // game.js only goes on to restore after ok, so the saved game is as it was.
   const store=shelf({[B.keys.campaign]:mine,[v1]:'old'});
   for(const [t] of cases){const got=B.unpack(t,tools);if(got.ok)B.restore(store,got);}
@@ -168,6 +186,11 @@ test('a file that is damaged, or something else, is refused and nothing is writt
   // And the good one is still good.
   assert.equal(B.unpack(text,tools).ok,true);assert.equal(B.unpack(`\n  ${text}\n`,tools).ok,true);
   assert.equal(B.unpack(change(x=>{x.someday={more:true};}),tools).ok,true,'what a later version adds beside them is passed over');
+  // What the rules put right by themselves is put right here as well.
+  assert.equal(B.unpack(change(x=>{delete x.campaign.map.chief;}),tools).ok,true);
+  // Today's run put away is no damage, and neither is a day without a result.
+  assert.equal(B.unpack(change(x=>{x.daily.on=false;}),tools).daily.on,false);assert.equal(B.unpack(change(x=>{x.daily.on=false;x.daily.game=null;}),tools).ok,true);
+  assert.deepEqual(B.unpack(change(x=>{x.daily.days['2026-12-26']={};}),tools).daily.days['2026-12-26'],{tries:1});
 });
 
 test('rules that can not make sense of a game refuse it',()=>{
@@ -177,9 +200,34 @@ test('rules that can not make sense of a game refuse it',()=>{
   assert.deepEqual(B.unpack(text,{...tools,read(){throw new Error('no');}}),{ok:false,error:B.errors.daily});
   assert.deepEqual(B.unpack(text,{...tools,read:()=>null}),{ok:false,error:B.errors.daily});
   // What mend would have to guess at is taken as the rules leave it.
-  const odd=JSON.parse(text);odd.campaign.cards.push({id:99999,kind:'dreadnought of tomorrow',level:3});odd.campaign.hand.push(99999);odd.campaign.records.tree.at.pack=17;
+  const odd=JSON.parse(text),id=++odd.campaign.uid;odd.campaign.cards.push({id,kind:'dreadnought of tomorrow',level:3});odd.campaign.hand.push(id);odd.campaign.records.tree.at.pack=17;
   const got=B.unpack(JSON.stringify(odd),tools);
-  assert.equal(got.ok,true);assert.ok(!got.campaign.cards.some(c=>c.id===99999)&&!got.campaign.hand.includes(99999));assert.equal(got.campaign.records.tree.at.pack,T.steps);
+  assert.equal(got.ok,true,got.error);assert.ok(!got.campaign.cards.some(c=>c.id===id)&&!got.campaign.hand.includes(id));assert.equal(got.campaign.records.tree.at.pack,T.steps);assert.equal(got.campaign.uid,id);
+});
+
+test('a backup is only taken when the game in it can be opened',()=>{
+  // Wars as they are saved along the way: after a battle, with prizes waiting, at the end and in the next one.
+  let n=0;
+  for(const of of [undefined,'2026-12-28',undefined]){
+    let g=of?R.fresh({daily:of}):R.fresh();const snaps=[copy(g)];R.deal(g);snaps.push(copy(g));
+    for(let i=0;i<4;i++){fought(g,1);snaps.push(copy(g));}
+    // The battle a lost war is explained by is the game as it stood before it.
+    const was=copy(g);R.end(g,g.battle,'The Hammer',.4);g.over.then={was,seed:7};snaps.push(copy(g));
+    if(!of){g=R.anew(g);snaps.push(copy(g));fought(g,2);snaps.push(copy(g));}
+    for(const snap of snaps){
+      const diary=D.empty();let campaign=R.fresh();
+      if(of){diary.game=snap;diary.on=!snap.over;diary.days[of]={tries:1};if(snap.over)D.score(diary,snap,cards);}else campaign=snap;
+      const text=B.write(B.pack(mend(copy(campaign)),D.read(JSON.stringify(diary),mend),now)),got=B.unpack(text,tools);
+      assert.equal(got.ok,true,`${of??'own'} at ${snap.battle}${snap.over?' over':''}: ${got.error}`);n++;
+      // And it is opened the same way, on a copy: nothing of the backup is changed by the trial.
+      const kept=copy(got.campaign);assert.equal(B.plays(got.campaign),true);assert.deepEqual(copy(got.campaign),kept);
+      if(got.daily.game)assert.equal(B.plays(got.daily.game),true);
+    }
+  }
+  assert.ok(n>=20,n);
+  const g=fought(R.fresh(),2),broken=copy(g);delete broken.map.cells;assert.throws(()=>B.plays(broken));
+  const then=copy(g);then.over={n:2,by:'x',then:{seed:1}};assert.throws(()=>B.plays(then));
+  assert.equal(B.plays(R.fresh()),true);
 });
 
 test('both saved games are written, or neither',()=>{
@@ -200,6 +248,24 @@ test('both saved games are written, or neither',()=>{
   store=shelf({[B.keys.campaign]:mine,[B.keys.daily]:days,[v1]:'old'},{room:small});assert.equal(B.restore(store,got).ok,false);assert.deepEqual(store.items(),{[B.keys.campaign]:mine,[B.keys.daily]:days,[v1]:'old'});
   store=shelf({[B.keys.campaign]:mine},{deaf:true});assert.deepEqual(B.restore(store,got),{ok:false,error:B.errors.store});assert.equal(store.writes,0);
   for(const s of [shelf({[v1]:'old'},{room:big+100}),shelf({[v1]:'old'})]){B.restore(s,got);assert.equal(s.items()[v1],'old');assert.ok(!s.asked.includes(v1));}
+  // The first is written and then the browser takes nothing more, not even what was there: that is said (torn),
+  // and the page, which still has the game as it was, writes it again.
+  store=shelf({[B.keys.campaign]:mine,[B.keys.daily]:days,[v1]:'old'},{first:true});
+  assert.deepEqual(B.restore(store,got),{ok:false,error:B.errors.store,torn:true});assert.equal(store.items()[v1],'old');
+  assert.equal(store.items()[B.keys.daily],days);assert.notEqual(store.items()[B.keys.campaign],mine);
+  // A browser that takes nothing at all has lost nothing: what was there is never removed to make room.
+  store=shelf({[B.keys.campaign]:mine,[B.keys.daily]:days,[v1]:'old'},{room:0});
+  assert.deepEqual(B.restore(store,got),{ok:false,error:B.errors.store});assert.deepEqual(store.items(),{[B.keys.campaign]:mine,[B.keys.daily]:days,[v1]:'old'});
+  assert.equal(B.back(store,[mine,days]),true);assert.equal(B.back(store,['other',days]),false);assert.deepEqual(store.items(),{[B.keys.campaign]:mine,[B.keys.daily]:days,[v1]:'old'});
+  // What a restore replaced can be put back as it was, also where there was nothing.
+  store=shelf({[B.keys.campaign]:mine,[v1]:'old'});const done=B.restore(store,got);
+  assert.deepEqual(done,{ok:true,was:[mine,null]});assert.notEqual(store.items()[B.keys.campaign],mine);assert.ok(B.keys.daily in store.items());
+  assert.equal(B.back(store,done.was),true);assert.deepEqual(store.items(),{[B.keys.campaign]:mine,[v1]:'old'});assert.ok(!store.asked.includes(v1));
+  assert.equal(B.back(shelf({},{deaf:true}),[mine,days]),false);
+  // The other way round as well: each of the old ones only fits beside the other old one.
+  const fat='x'.repeat(big),thin='y';
+  store=shelf({[B.keys.campaign]:thin,[B.keys.daily]:fat},{room:big+10});assert.equal(B.back(store,[fat,thin]),true);assert.deepEqual(store.items(),{[B.keys.campaign]:fat,[B.keys.daily]:thin});
+  store=shelf({[B.keys.campaign]:fat,[B.keys.daily]:thin},{room:big+10});assert.equal(B.back(store,[thin,fat]),true);assert.deepEqual(store.items(),{[B.keys.campaign]:thin,[B.keys.daily]:fat});
 });
 
 test('the file is named after the day it was made',()=>{
