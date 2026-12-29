@@ -89,7 +89,7 @@ export function carry(el,take,{open,hold=0}={}){
     const id=hand.id=e.pointerId,touch=e.pointerType!=='mouse',far=slop(touch),x=e.clientX,y=e.clientY,t0=e.timeStamp;
     let at={x,y},ghost=null,over=null,went=false,stirred=null,fresh=false,frame=0,last=0,edge=0,timer=0,due=performance.now()+hold;
     const place=()=>{ghost.style.transform=`translate(${at.x+(g.dx??0)}px,${at.y+(g.dy??-above(touch))}px)`;};
-    const stale=()=>{fresh=true;};
+    const stale=e=>{if(e.target===g.list)fresh=true;};
     const under=()=>{fresh=false;const now=g.over(at)??null;if(now!==over&&now&&touch)buzz(6);over=now;};
     // Looking for the place costs more than moving the picture, so that is done
     // once a picture and the ship never lags behind the finger.

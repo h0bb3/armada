@@ -1798,7 +1798,7 @@ def grip(width, height, b, errors):
         got = game(f"R.holder(g,{id_})"); got = None if got is None else str(got.get('id', 0)); return got != lit and f'lit {lit}, got {got}, loose {had}'
     def lower():
         # The bar of the browser comes and goes while a ship is over its place.
-        board(); a = mid('.own .seat[data-seat=front][data-i="1"]'); r = box('.own .seat[data-seat=front][data-i="2"]'); c = ((r[0]+r[2])/2, r[3]-4); n = game('g.front[1].id'); finger('down', *a); go(a, c); p.wait_for_selector('.own .seat.over'); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(250)
+        board(); a = mid('.own .seat[data-seat=front][data-i="1"]'); r = box('.own .seat[data-seat=front][data-i="2"]'); c = ((r[0]+r[2])/2, r[3]-4); n = game('g.front[1].id'); finger('down', *a); go(a, c); p.wait_for_selector('.own .seat.over[data-seat=front][data-i="2"]'); p.wait_for_timeout(120); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(250)
         lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return got != ['front', 2] and f'lit {lit}, got {got}'
     def left():
         # Out of the store to the side where it has no more: it goes along, and the browser stays where it is.
