@@ -631,7 +631,7 @@ function drawKit(){
   const el=$('#kit'),list=(g.kit??[]).map(id=>R.card(g,id)).filter(Boolean);el.hidden=!list.length;$('#deck').classList.toggle('kitted',!!list.length);el.innerHTML='';
   for(const c of list){
     const on=holderName(c),cost=R.modCost(c.kind),dear=!on&&!afford(c);
-    const b=make(`<button class="chip r${cards[c.kind].rarity} ${on?'on':''} ${dear?'dear':''}" data-kit="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}, ${cost} command${on?`, on the ${on}`:''}"><s>${icon(c.kind)}${c.level>1?`<i>${c.level}</i>`:''}</s><em>${c.kind==='brain'?`−${amount('brain',c.level)}`:cost}${star}</em><b>${cards[c.kind].name}</b></button>`);
+    const b=make(`<button class="chip r${cards[c.kind].rarity} ${on?'on':''} ${dear?'dear':''}" data-kit="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}, ${cost} command${on?`, on the ${on}`:''}"><s>${icon(c.kind)}${c.level>1?`<i>L${c.level}</i>`:''}</s><em>${c.kind==='brain'?`−${amount('brain',c.level)}`:cost}${star}</em><b>${cards[c.kind].name}</b></button>`);
     b.onclick=()=>tapChip(c);drag(b,{mod:c},()=>openModule(c,{back:()=>{coach();}}));el.append(b);
   }
 }

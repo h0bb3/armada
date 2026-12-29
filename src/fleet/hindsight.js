@@ -3,8 +3,8 @@ import * as R from './rules.js';
 import * as M from './realm.js';
 
 // Which choice cost you the battle. When a game ends, the same battle is counted again
-// with what you could have done instead: mend first, stand differently, use what
-// lay in the store, go somewhere else, or leave in time. No pictures here.
+// with what you could have done instead: mend first, stand differently, fit other
+// modules, go somewhere else, or leave in time. No pictures here.
 //   g       the game as it was when the battle began
 //   record  the battle that was lost
 // Each step counts a little and gives nothing, so that the page keeps moving.
@@ -85,11 +85,27 @@ export function* hindsight(g,record,{from,rng=Math.random}={}){
       offer('places',p,{put:standing(x),falls:places(f).filter(s=>s[2]).map(([row,i,s])=>[s.id,fell(fates,row,i),fell(now,...to.get(s.id))])});
     }
   }
-  // A brain only takes command, and the fleet stood where it stood.
-  const store=R.unfitted(g).filter(c=>c.kind!=='brain'&&g.could?.loose.includes(c.id)).map(c=>c.id);
-  if(store.length){
-    const h=structuredClone(g),put=[];for(const c of R.unfitted(h).filter(c=>store.includes(c.id))){const s=[h.flag,...R.all(h)].find(s=>R.room(h,s,c.kind)&&!R.idle(h,s,c,true));if(s){R.fit(h,c.id,s);put.push([c.id,s.id??0]);}}
-    offer('store',yield* count(R.fleet(h),e),{put});
+  // The module cards that were dealt, on other ships or others of them. A brain only
+  // takes command, and the fleet stood where it stood.
+  const dealt=(g.kit??[]).map(id=>R.card(g,id)).filter(c=>c&&c.kind!=='brain');
+  if(dealt.length){
+    let best=null,top=had;
+    for(let k=0;k<tries*2;k++){
+      const h=structuredClone(g);for(const c of dealt){const s=R.holder(h,c.id);if(s)R.unfit(h,s,c.id);}
+      for(const c of dealt.map(c=>[rng(),R.card(h,c.id)]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])){
+        const l=R.onBoard(h,c.kind).filter(s=>R.pays(h,c,s)&&!R.idle(h,s,c,true));if(l.length)R.fit(h,c.id,l[Math.floor(rng()*l.length)]);
+      }
+      const p=yield* count(R.fleet(h),e,tries);if(p>top){top=p;best=h;}
+    }
+    const on=h=>new Map(dealt.map(c=>[c.id,R.holder(h,c.id)]).filter(x=>x[1]).map(([id,s])=>[id,s.id??0]));
+    if(best){
+      const was=on(g),now=on(best),p=yield* count(R.fleet(best),e);
+      if(p>had+clear){
+        // What each of yours was good for: the same battle without it.
+        const worth=[];for(const [id] of was){const h=structuredClone(g);R.unfit(h,R.holder(h,id),id);worth.push([id,sure(yield* count(R.fleet(h),e))]);}
+        offer('store',p,{put:[...now].filter(([id,s])=>was.get(id)!==s),off:[...was].filter(([id])=>!now.has(id)).map(([id])=>id),worth});
+      }
+    }
   }
   // Scrap that was not spent while the deck was open: all on the flagship, or on
   // what stood on the board.
@@ -126,7 +142,7 @@ const chance=(x,had)=>`${x.p}% to win${had===undefined?'':`, not ${had}%`}`;
 const says={
   mend:(x,had)=>['Repairs before the battle',chance(x,had)],
   places:(x,had)=>['The same ships in other places',chance(x,had)],
-  store:(x,had)=>['Modules left in your store',`On your ships: ${chance(x,had)}`],
+  store:(x,had)=>['Other modules on your ships',chance(x,had)],
   scrap:(x,had)=>[`${x.n} scrap you did not spend`,`${x.on==='flag'?'On your flagship':'On the ships of this hand'}: ${chance(x,had)}`],
   away:()=>['A retreat before the battle','The game would have gone on'],
   target:(x,had)=>[`An attack on ${x.name} instead`,chance(x,had)],

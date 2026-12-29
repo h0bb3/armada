@@ -298,7 +298,7 @@ export function pays(g,c,seat,out=null){
   const had=seat===g.flag?flagCost(g):costOf(g,seat),l=[...seat.modules.filter(id=>id!==out?.id),c.id],now=seat===g.flag?aboardCost(g,l):costOf(g,{...seat,modules:l});
   return used(g)-had+now<=command(g)||now<=had;
 }
-export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)-costOf(g,s),0);
+export const saved=g=>all(g).reduce((n,s)=>n+fullCost(g,s)+aboardCost(g,s.modules)-costOf(g,s),0);
 // While it is put together a fleet may take more command than there is. It
 // just cannot fight like that.
 export const over=g=>Math.max(0,used(g)-command(g));
