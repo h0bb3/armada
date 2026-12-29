@@ -552,7 +552,7 @@ export function mend(g){
   }
   if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // Everything is open in a daily run, and only there has a game dangers of its own.
-  if(isDay(g.daily)){g.records.all=true;if(!Array.isArray(g.twists)||!g.twists.some(k=>dangers.some(d=>d.key===k)))g.twists=plan(g.daily).twists;}else{delete g.daily;delete g.twists;delete g.records.all;}
+  if(isDay(g.daily)){g.records.all=true;if(!Array.isArray(g.twists)||dangers.filter(d=>g.twists.includes(d.key)).length!==2)g.twists=plan(g.daily).twists;}else{delete g.daily;delete g.twists;delete g.records.all;}
   // A boss that fell before there were levels counts as well.
   if(!('beat' in g.records)&&far>=legs)g.records.beat={home:0};
   for(const key of ['beat','won'])if(key in g.records)g.records[key]=Object.fromEntries(Object.entries(g.records[key]??{}).filter(([k,n])=>Object.hasOwn(admirals,k)&&Number.isInteger(n)&&n>=0&&n<=levels));
