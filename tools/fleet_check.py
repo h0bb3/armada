@@ -2251,7 +2251,7 @@ def grip(width, height, b, errors):
     def doubled():
         # Two quick taps on one spot of the hand, or on one price. A hold makes the second one longer than the first.
         def two(at, gap, first=.03, second=.05):
-            t0 = t = now_(); stamped('down', *at, t); stamped('up', *at, t+first); p.wait_for_timeout(max(0, (t0+gap-now_())*1000)); t = max(now_(), t0+gap); stamped('down', *at, t); p.wait_for_timeout(second*1000); stamped('up', *at, max(now_(), t+second)); p.wait_for_timeout(500); return t-t0
+            t0 = t = now_(); stamped('down', *at, t); p.wait_for_timeout(max(0, (t+first-now_())*1000)); stamped('up', *at, max(now_(), t+first)); p.wait_for_timeout(max(0, (t0+gap-now_())*1000)); t = max(now_(), t0+gap); stamped('down', *at, t); p.wait_for_timeout(second*1000); stamped('up', *at, max(now_(), t+second)); p.wait_for_timeout(500); return t-t0
         sheds = lambda: p.keyboard.press('Escape')
         # A ship is placed by them, and the wing that comes to lie there stays in the hand.
         sheds(); game('(fleetGame.state=R.fresh(),fleetGame.sail(),1)'); p.wait_for_timeout(700); at = mid('#hand .card:nth-child(3)')
