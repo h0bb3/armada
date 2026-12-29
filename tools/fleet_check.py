@@ -1793,13 +1793,14 @@ def grip(width, height, b, errors):
         lit = fits_() != was; return lit and 'a ship out of sight took it'
     def wheel():
         if small: return None
-        deck('list'); a = mid('#build [data-loose]'); tile = '#build .tile[data-id="0"]'; finger('down', *a); go(a, mid(tile)); lifted(p); p.wait_for_timeout(60); p.mouse.wheel(0, 83); p.wait_for_timeout(300)
+        deck('list'); a = mid('#build [data-loose]'); tile = '#build .tile[data-id="0"]'; finger('down', *a); go(a, mid(tile)); lifted(p); p.wait_for_timeout(60); y = p.evaluate("document.querySelector('#build .scroll').scrollTop"); p.mouse.wheel(0, 83); p.wait_for_timeout(300)
+        if p.evaluate("document.querySelector('#build .scroll').scrollTop") == y: finger('up'); return 'the list did not scroll'
         lit = p.evaluate("document.querySelector('#build .tile.over')?.dataset.id??null"); had = game("R.loose(g).length"); id_ = p.evaluate("document.querySelector('.gone[data-loose]')?.dataset.loose"); finger('up'); calm()
         got = game(f"R.holder(g,{id_})"); got = None if got is None else str(got.get('id', 0)); return got != lit and f'lit {lit}, got {got}, loose {had}'
     def lower():
         # The bar of the browser comes and goes while a ship is over its place.
         board(); a = mid('.own .seat[data-seat=front][data-i="1"]'); r = box('.own .seat[data-seat=front][data-i="2"]'); c = ((r[0]+r[2])/2, r[3]-4); n = game('g.front[1].id'); finger('down', *a); go(a, c); p.wait_for_selector('.own .seat.over[data-seat=front][data-i="2"]'); p.wait_for_timeout(120); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(250)
-        lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return got != ['front', 2] and f'lit {lit}, got {got}'
+        lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return (got != ['front', 2] or lit != got) and f'lit {lit}, got {got}'
     def left():
         # Out of the store to the side where it has no more: it goes along, and the browser stays where it is.
         deck(); p.evaluate("document.querySelector('#build .lying').scrollLeft=0"); a = mid('#build [data-loose]'); finger('down', *a); go(a, (min(width-20, a[0]+280), a[1]+150), 9)
@@ -1826,13 +1827,47 @@ def grip(width, height, b, errors):
     def escape():
         deck()
         for q in ('#build [data-loose]', '#build .tile:not([data-id="0"]) .card'):
-            finger('down', *mid(q)); p.wait_for_timeout(500); p.keyboard.press('Escape'); p.wait_for_timeout(60); up = p.locator('.lifted,.ghost').count(); finger('up'); p.wait_for_timeout(350)
+            finger('down', *mid(q)); p.wait_for_timeout(500); p.keyboard.press('Escape'); p.wait_for_timeout(60); p.wait_for_timeout(250); up = p.locator('.lifted,.ghost,.aloft,.vacant').count(); finger('up'); p.wait_for_timeout(350)
             if up or p.locator('#sheet').is_visible() or p.locator('#build .held').count(): return f'{q}: still lifted {up}, open {p.locator("#sheet").is_visible()}'
+    def swap():
+        # While ships are swapped Escape lets go of the one that has risen first.
+        board(); game("(g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(400)
+        if not p.locator('#redraw').is_visible(): return 'nothing to swap in this fleet'
+        tap('#redraw'); p.wait_for_timeout(700); was = game('JSON.stringify([g.front,g.back])'); a = mid('.own .seat[data-seat=front][data-i="1"]'); c = mid('.own .seat[data-seat=front][data-i="3"]')
+        finger('down', *a); p.wait_for_timeout(500); p.keyboard.press('Escape'); p.wait_for_timeout(60); go(a, c); finger('up'); calm()
+        if game('JSON.stringify([g.front,g.back])') != was: return 'it went on after Escape'
+        return p.locator('#sheet').is_visible() and 'its details opened after Escape'
+    def corner():
+        # The hand of a phone on its side can go no further: the card comes along at once.
+        if width < height or not small: return None
+        board('fighters'); game("(g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).sort((a,b)=>(R.card(g,a).kind==='fighters')-(R.card(g,b).kind==='fighters')),g.pile=[],g.rest=[],fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(500)
+        p.evaluate("(h=>{h.scrollLeft=h.scrollWidth})(document.querySelector('#hand'))"); id_ = game("g.cards.find(c=>c.kind==='fighters').id"); p.evaluate("id=>document.querySelector(`#hand [data-id=\"${id}\"]`).scrollIntoView()", id_); p.evaluate("(h=>{h.scrollLeft=h.scrollWidth})(document.querySelector('#hand'))"); p.wait_for_timeout(100)
+        r = box(f'#hand [data-id="{id_}"]'); t = box('.own .seat[data-seat=wings][data-i="1"]'); c = (t[2]-4, (t[1]+t[3])/2); a = (r[2]-10, min(c[1], r[3]-8)); empty = not game('g.wings[1]'); finger('down', *a); go(a, c, 9); finger('up'); calm()
+        if not empty: return 'the place was taken before'
+        return not game('g.wings[1]') and f'the wing stayed in the hand, from {a} to {c}'
+    def brief():
+        # A press of 380 ms means the same whether the page kept up with it or not.
+        if not small: return None
+        said = []
+        for busy in (0, 650):
+            deck(); q = '#build .tile:not([data-id="0"]) .card'; a = mid(q); finger('down', *a)
+            if busy: p.evaluate("n=>{const t=performance.now()+n;while(performance.now()<t);}", 0) if not busy else p.evaluate("n=>{setTimeout(()=>{const t=performance.now()+n;while(performance.now()<t);},0)}", busy)
+            p.wait_for_timeout(380); finger('up'); p.wait_for_timeout(busy+500); said.append(p.locator('#sheet').is_visible())
+            if said[-1]: tap('#sheet .x'); p.wait_for_timeout(300)
+        return said != [True, True] and f'opened on a quick page {said[0]}, on a busy one {said[1]}'
     def cross():
         deck(); board(); finger('down', *mid('.own .seat[data-seat=front][data-i="1"]')); p.wait_for_timeout(600); finger('up'); p.wait_for_selector('#sheet .x'); p.wait_for_timeout(60)
         if not p.locator('#sheet').is_visible(): return 'closed by the finger that opened it'
         tap('#sheet .x'); p.wait_for_timeout(150); return p.locator('#sheet').is_visible() and 'the first tap on the cross did nothing'
-    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, cross): check(f.__name__, f)
+    def twice():
+        # Held for its details, and tapped once more at once: what costs may have come to lie there.
+        deck('list'); game('(g.scrap=400,1)'); tap('#build .tile[data-id="0"] .card'); p.wait_for_selector('#sheet .up'); u = mid('#sheet .up'); p.wait_for_timeout(700); tap('#sheet .x'); p.wait_for_timeout(700)
+        found = p.evaluate("([x,y])=>{const l=document.querySelector('#build .scroll'),b=l.getBoundingClientRect(),top=document.querySelector('#build .tray').getBoundingClientRect().bottom;for(const t of l.querySelectorAll('.tile')){const r=t.getBoundingClientRect();if(x>r.left+4&&x<r.right-4){l.scrollTop+=r.top+r.height/2-y;const n=t.getBoundingClientRect();if(y>n.top+4&&y<n.bottom-4&&y>top&&y<b.bottom&&document.elementFromPoint(x,y)?.closest('.tile')===t&&!document.elementFromPoint(x,y).closest('.raise,.mend,.slot'))return t.dataset.id;}}return null}", list(u))
+        if found is None: return None if width != 390 else 'no ship could be brought under the price'
+        was = game('g.scrap'); finger('down', *u); p.wait_for_timeout(600); finger('up'); p.wait_for_selector('#sheet .up'); p.wait_for_timeout(150); finger('down', *u); finger('up'); p.wait_for_timeout(400)
+        if game('g.scrap') != was: return f'the second tap spent {was-game("g.scrap")} scrap'
+        p.wait_for_timeout(500); tap('#sheet .up'); p.wait_for_timeout(300); return game('g.scrap') == was and 'the price did not answer afterwards'
+    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""

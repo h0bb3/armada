@@ -1303,7 +1303,8 @@ function tapSeat(row,i,e={}){
 }
 
 // ---- dragging -------------------------------------------------------------
-grip.root=root;grip.still=still;grip.opening=closeSheet;
+// Something that costs may lie under the finger that opened it. A second tap there buys nothing.
+grip.root=root;grip.still=still;grip.opening=closeSheet;grip.shown=e=>once(e,650,true);
 // The ship may have gone elsewhere meanwhile, by a key.
 grip.away=el=>busy&&!(under()&&el.closest('#result,#sheet,#build'))||docked&&!el.closest('#sheet')||!el.isConnected;
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
@@ -1375,6 +1376,8 @@ function arrange(el){
   el.querySelector('.card').addEventListener('keydown',e=>{
     if(!e.altKey||!e.key.startsWith('Arrow'))return;
     e.preventDefault();e.stopPropagation();
+    // A finger has hold of the order already.
+    if(grip.id!==null)return;
     const all=[...el.parentElement.children],i=all.indexOf(el),far=t=>Math.abs(t.offsetLeft+t.offsetWidth/2-el.offsetLeft-el.offsetWidth/2);
     // Up and down go to the one that lies nearest in the next row.
     const row=l=>l.filter(t=>t.offsetTop===l[0]?.offsetTop).sort((a,b)=>far(a)-far(b))[0];
@@ -1429,8 +1432,9 @@ function drag(el,what,open){
         const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
         if(!beside(edge))return canRoll(hand,went.dx)?'stop':null;
         // On a phone on its side the ships are beside the hand, so the card
-        // leaves it sideways. The hand moves until the finger is out of it.
-        if(hand.scrollWidth<=hand.clientWidth||e.clientX<=edge-24)return null;
+        // leaves it sideways. The hand moves until the finger is out of it, or as
+        // long as there is more of it on that side.
+        if(e.clientX<=edge||went.dx<0&&!canRoll(hand,-1))return null;
         along??={at:hand.scrollLeft+went.x-went.dx,v:0,x:e.clientX,t:e.timeStamp};
         const dt=e.timeStamp-along.t;if(dt>0){along.v=.6*along.v+.4*(along.x-e.clientX)/dt;along.x=e.clientX;along.t=e.timeStamp;}
         hand.scrollLeft=along.at-e.clientX;return true;
@@ -1496,9 +1500,9 @@ addEventListener('keydown',e=>{
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
 addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&grip.stop&&!e.defaultPrevented&&$('#sheet').hidden){e.preventDefault();return grip.stop();}
   if(e.key==='Escape'&&rolling&&!e.defaultPrevented){e.preventDefault();roll(false);$('#redraw').focus({preventScroll:true});return;}
   if(e.key!=='Escape'||e.defaultPrevented||!$('#sheet').hidden)return;
-  if(grip.stop){e.preventDefault();return grip.stop();}
   if(page()!==0)return;
   if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
 });
