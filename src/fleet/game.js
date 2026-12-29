@@ -548,11 +548,16 @@ function frees(){
 }
 // Another finger may lie on a ship already. It lets go, and swaps nothing.
 $('#redraw').onclick=e=>{if(busy||turner.turning)return;grip.stop?.();if(e.detail)once(e,450,true);roll(!rolling);};
+root.addEventListener('pointerdown',e=>{if(rolling)pressOf(e).under=document.elementFromPoint(e.clientX,e.clientY);},true);
 function reroll(c,b,e){
   if(busy||grip.id!==null)return;
   // It cannot be taken back, so the finger must have come down on this very ship,
   // also when the board was drawn again since.
-  if(e.detail){const at=pressOf(e).from?.closest?.('.seat,.card');if(!at||+(at.dataset.card??at.dataset.id)!==c.id)return;}
+  // A browser gives a touch to a button nearby, so what counts is what lay under it.
+  if(e.detail){
+    const {from,under}=pressOf(e),on=n=>n?.closest?.('.seat,.card'),idOf=n=>+(n?.dataset.card??n?.dataset.id);if(idOf(on(from))!==c.id)return;
+    const it=on(under),id=idOf(it);if(!id)return;if(id!==c.id){c=R.card(g,id);b=it;if(!c||!it.isConnected)return;}
+  }
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
   // The second tap of a double tap is not for the ship that lies there then.
   if(e.detail)once(e,450,true);

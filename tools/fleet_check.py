@@ -2211,6 +2211,25 @@ def grip(width, height, b, errors):
         if not r[0] < x < r[2] or not 0 < r[1]+4-y+3 < 18: return f'nothing to test: {r}, {y}'
         t = max(now_(), t+.24); stamped('down', x, y-3, t); stamped('up', x, y-3, t+.05); p.wait_for_timeout(500)
         return game('g.scrap') < was and f'{was-game("g.scrap")} scrap went to other cards'
+    def between():
+        # A browser gives a finger to a ship nearby. Redraw swaps the one under it, and none where none lies.
+        if not small: return None
+        hand = "(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"
+        press = lambda x, y: (p.touchscreen.tap(x, y), p.wait_for_timeout(900))
+        board(); game(hand); p.wait_for_timeout(700); tap('#redraw'); p.wait_for_timeout(900); a, c = box('#hand .card:nth-of-type(1)'), box('#hand .card:nth-of-type(2)'); was = game('g.hand.join()')
+        if c[0]-a[2] < 3: return f'no gap: {a}, {c}'
+        for x in ((a[2]+c[0])/2, a[2]+1.5, c[0]-1.5):
+            press(x, (a[1]+a[3])/2)
+            if game('g.hand.join()') != was: return 'a finger between two cards swapped one'
+        press((c[0]+c[2])/2, (c[1]+c[3])/2)
+        if game('g.hand.join()') == was: return 'a finger on a card swapped nothing'
+        # On the board, at the edge towards the row before it.
+        board(); game("(R.clearBoard(g),R.place(g,g.cards.find(c=>c.kind==='cruiser').id,'front',1),R.place(g,g.cards.find(c=>c.kind==='destroyer').id,'back',1),g.pile=g.cards.filter(c=>c.modules&&!R.all(g).some(s=>s.id===c.id)).map(c=>c.id),g.hand=[],g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700)
+        if game('!g.front[1]||!g.back[1]'): return 'nobody stands there'
+        if p.locator('#redraw').get_attribute('aria-pressed') != 'true': tap('#redraw'); p.wait_for_timeout(900)
+        r, front, back = box('.own .seat[data-seat=back][data-i="1"]'), game('g.front[1].id'), game('g.back[1].id'); press(r[0]+11.6, r[1]+1.7)
+        if game('g.front[1]?.id') != front: return 'the ship before it was swapped'
+        return game('g.back[1]?.id') == back and 'the ship under the finger was not swapped'
     def queued():
         # The page stands still, and hears of two fingers together: each is for what it was on.
         def told(kind, at, t): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': at[0], 'y': at[1], 'id': 1}], 'timestamp': t}, 60000)))
@@ -2288,7 +2307,7 @@ def grip(width, height, b, errors):
         p.evaluate("()=>{setTimeout(()=>{const t=performance.now()+260;while(performance.now()<t);},0)}"); p.wait_for_timeout(20); t = now_(); told('touchStart', t); told('touchEnd', t+.03); told('touchStart', t+.105); told('touchEnd', t+.135); p.wait_for_timeout(1000); sent.clear()
         if game('R.all(g).length') != n+1: return f'{game("R.all(g).length")-n} ships came for one'
         return p.locator('#more').is_visible() and not p.locator('#hand .held').count() and 'a ship that stands there is still held'
-    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, store, edge, strip, close, trader, modified, drift, foe, grown, passing, again, unsteady, bare, quick, aside, spoils, queued, doubled): check(f.__name__, f)
+    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, store, edge, strip, close, trader, modified, drift, foe, grown, passing, again, unsteady, bare, quick, aside, spoils, between, queued, doubled): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""
