@@ -2143,7 +2143,35 @@ def grip(width, height, b, errors):
         if not r[0] < x < r[2] or not 0 < r[1]+4-y+3 < 18: return f'nothing to test: {r}, {y}'
         t = max(now_(), t+.24); stamped('down', x, y-3, t); stamped('up', x, y-3, t+.05); p.wait_for_timeout(500)
         return game('g.scrap') < was and f'{was-game("g.scrap")} scrap went to other cards'
-    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, store, edge, strip, close, trader, modified, drift, foe, grown, passing, again, unsteady, bare, quick, aside, spoils): check(f.__name__, f)
+    def queued():
+        # The page stands still, and hears of two fingers together: each is for what it was on.
+        def told(kind, at, t): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': at[0], 'y': at[1], 'id': 1}], 'timestamp': t}, 60000)))
+        def hang(ms): p.evaluate("n=>{setTimeout(()=>{const t=performance.now()+n;while(performance.now()<t);},0)}", ms); p.wait_for_timeout(20); return now_()
+        def heard(ms=1300): p.wait_for_timeout(ms); sent.clear()
+        # The names of the pages answer while a page is on its way.
+        board(); p.wait_for_timeout(500); a, c = mid('#pages [data-p="1"]'), mid('#pages [data-p="2"]'); t = now_(); stamped('down', *a, t); stamped('up', *a, t+.04); p.wait_for_timeout(130); stamped('down', *c, t+.21); stamped('up', *c, t+.25); p.wait_for_timeout(900)
+        if p.locator('#map').is_visible(): return 'the page stayed on the map'
+        if not small: return None
+        deck('list'); game('(g.scrap=400,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); q = '#build .tile[data-id="0"] .raise'
+        if width < height:
+            r = p.evaluate("()=>{const top=document.querySelector('#build .tray').getBoundingClientRect().bottom,l=[...document.querySelectorAll('#build .tile .raise')].map(b=>b.getBoundingClientRect()).filter(r=>r.top>top+4&&r.bottom<innerHeight-90);return l.slice(0,2).map(r=>[r.left,r.top,r.right,r.bottom])}")
+            if len(r) == 2:
+                a, c = ((r[0][0]+r[0][2])/2, (r[0][1]+r[0][3])/2), (width-3, (r[1][1]+r[1][3])/2); price = game('R.price(g,g.flag)'); was = game('g.scrap'); t = hang(580); told('touchStart', a, t); told('touchEnd', a, t+.05); told('touchStart', c, t+.22); told('touchEnd', c, t+.27); heard(1800)
+                if game('g.scrap') < was-price: return f'beside a ship its price was paid: {was} to {game("g.scrap")}, one costs {price}'
+        # A module that is taken while the tap before it still draws the page anew.
+        deck('list'); game('(g.scrap=400,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); a = mid(q); m = mid('#build [data-loose]:nth-of-type(2)'); id_ = p.evaluate("+document.querySelectorAll('#build [data-loose]')[1].dataset.loose"); free = p.evaluate("()=>{const top=document.querySelector('#build .tray').getBoundingClientRect().bottom,{state:g,R}=fleetGame;for(const t of document.querySelectorAll('#build .tile')){const r=t.getBoundingClientRect(),id=+t.dataset.id,s=id?R.seatFor(g,id):g.flag;if(r.top>top&&r.bottom<innerHeight-90&&R.free(g,s)>0&&R.carries(g,s,'armour'))return [r.left+r.width/3,r.top+r.height/2,id]}return null}")
+        if free and a[1] > box('#build .tray')[3]+4 and a[1] < height-70:
+            t = hang(350); told('touchStart', a, t); told('touchEnd', a, t+.05); told('touchStart', m, t+.235); p.wait_for_timeout(560); steps = 8
+            for k in range(1, steps+1): told('touchMove', (m[0]+(free[0]-m[0])*k/steps, m[1]+(free[1]+34-m[1])*k/steps), now_()); p.wait_for_timeout(25)
+            p.wait_for_timeout(120); told('touchEnd', m, now_()); heard(900)
+            if game(f'!R.holder(g,{id_})'): return 'the module stayed in the store'
+        # Done, and a finger on the next card before the page has heard of it.
+        board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700)
+        if not p.locator('#redraw').is_visible(): return 'nothing to swap'
+        tap('#redraw'); p.wait_for_timeout(900); was = game('g.hand.join()'); a, c = mid('#redraw'), mid('#hand .card:nth-of-type(2)'); t = hang(300); told('touchStart', a, t); told('touchEnd', a, t+.05); told('touchStart', c, t+.225); p.wait_for_timeout(335); told('touchEnd', c, now_()); heard()
+        if game('g.hand.join()') != was: return 'a ship was swapped after Done'
+        return p.locator('#redraw').get_attribute('aria-pressed') == 'true' and 'Done was not heard'
+    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, store, edge, strip, close, trader, modified, drift, foe, grown, passing, again, unsteady, bare, quick, aside, spoils, queued): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""

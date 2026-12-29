@@ -169,7 +169,7 @@ export function carry(el,take,{open,hold=0}={}){
       if(!ghost){
         // The browser scrolls by itself, or it was too little for that. After a
         // long while it was a hold on a hand that is not quite still.
-        if(rolls){hand.ended();if(up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<18&&!hand.away(el))bring(open,e);return;}
+        if(rolls){hand.ended();if(hand.dragged){spent(e);return;}if(up&&open&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<18&&!hand.away(el))bring(open,e);return;}
         hand.ended();if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
         // It was held, and stayed where it was.
         if(long)bring(open,e);

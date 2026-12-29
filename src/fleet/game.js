@@ -546,7 +546,8 @@ function frees(){
     b.setAttribute('aria-label',name+(rolling?free?'. Swap it for another, free':'. It stays':''));
   }
 }
-$('#redraw').onclick=e=>{if(busy||grip.id!==null||turner.turning)return;if(e.detail)once(e,450,true);roll(!rolling);};
+// Another finger may lie on a ship already. It lets go, and swaps nothing.
+$('#redraw').onclick=e=>{if(busy||turner.turning)return;grip.stop?.();if(e.detail)once(e,450,true);roll(!rolling);};
 function reroll(c,b,e){
   if(busy||grip.id!==null)return;
   // It cannot be taken back, so the finger must have come down on this very ship,
@@ -1023,7 +1024,8 @@ root.addEventListener('click',skipRepeat,true);
 // Two taps at once on the same spot are for the same thing. When the first one
 // brought something else there, a price under a ship or the next page under
 // Continue, the second presses nothing. The finger counts when it came down, and
-// before the answer to the first tap was there to be seen it is always too soon.
+// before the answer to the first tap was there to be seen it is too soon. Half a
+// second later it is another tap, however long the page took.
 // What lay beside it and still does is another thing that was meant.
 let last={until:0,x:0,y:0,on:null,key:'',beside:[]};
 const forgive=()=>{last.until=0;};
@@ -1043,7 +1045,7 @@ root.addEventListener('click',e=>{
     const r=on.getBoundingClientRect();
     if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
   }
-  const now=last={until:e.timeStamp+380,x,y,on,key,beside:besides(x,y)};setTimeout(()=>{if(now.until)now.until=Math.max(now.until,performance.now()+100);},0);
+  const now=last={until:e.timeStamp+380,x,y,on,key,beside:besides(x,y)},end=e.timeStamp+480;setTimeout(()=>{if(now.until)now.until=Math.max(now.until,Math.min(end,performance.now()+100));},0);
 },true);
 // A key that is held down presses a button once.
 root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,summary'))e.preventDefault();},true);
@@ -1125,9 +1127,9 @@ function drawBuild(){
   // A browser moves a touch that lands beside a button onto it. A price is only
   // paid by a finger that was on it. Beside it is the ship, and outside the panel
   // nothing.
-  for(const b of el.querySelectorAll('.tile .raise,.tile .mend,.mendall'))b.onpointerdown=e=>{const r=b.getBoundingClientRect(),t=b.closest('.tile,.damage').getBoundingClientRect(),x=e.clientX,y=e.clientY,far=b.matches('.raise')?1:0;b.beside=x<t.left||x>t.right||y<t.top||y>t.bottom?'out':x<r.left-1-far||x>r.right+1+6*far||y<r.top-1-5*far||y>r.bottom+1+5*far?'ship':'';};
+  for(const b of el.querySelectorAll('.tile .raise,.tile .mend,.mendall'))b.onpointerdown=e=>{const r=b.getBoundingClientRect(),t=b.closest('.tile,.damage').getBoundingClientRect(),x=e.clientX,y=e.clientY,far=b.matches('.raise')?1:0;pressOf(e).beside=x<t.left||x>t.right||y<t.top||y>t.bottom?'out':x<r.left-1-far||x>r.right+1+6*far||y<r.top-1-5*far||y>r.bottom+1+5*far?'ship':'';};
   on('.tile .raise',(b,e,it)=>{
-    if(e.detail&&b.beside){if(b.beside==='ship')b.closest('.tile').querySelector('.card').onclick(e);return;}
+    const {beside}=pressOf(e);if(e.detail&&beside){if(beside==='ship')b.closest('.tile').querySelector('.card').onclick(e);return;}
     const id=+b.dataset.id,c=id?R.card(g,id):{kind:'flagship',level:g.flag.level},t=id?c:g.flag,p=R.price(g,t);
     if(g.scrap<p)return short(b,p);
     wary(it);g.scrap-=p;t.level++;g.seen.upgrade=true;sound('power');rebuilt();
@@ -1140,7 +1142,7 @@ function drawBuild(){
   // To mend one of them, or all.
   const mended=(b,it,f,n)=>{wary(it);if(!f())return short(b,n);sound('power');rebuilt();pop($('#build .purse'));};
   // Upgrade comes to lie where Repair was, so the same place has to wait.
-  const aside=(b,e)=>{if(!e.detail)return false;if(b.beside){if(b.beside==='ship')b.closest('.tile')?.querySelector('.card').onclick(e);return true;}once(e,650,true);return false;};
+  const aside=(b,e)=>{if(!e.detail)return false;const {beside}=pressOf(e);if(beside){if(beside==='ship')b.closest('.tile')?.querySelector('.card').onclick(e);return true;}once(e,650,true);return false;};
   on('.mend',(b,e,it)=>{if(aside(b,e))return;const id=+b.dataset.id,c=id?R.card(g,id):g.flag;mended(b,it,()=>R.repair(g,c),R.repairPrice(g,c));tileOf(id)?.focus({preventScroll:true});});
   on('.mendall',(b,e,it)=>{if(aside(b,e))return;const list=R.hurts(g);mended(b,it,()=>R.repairSum(g)<=g.scrap&&list.every(c=>R.repair(g,c)),R.repairSum(g));$('#build .menu').focus({preventScroll:true});});
   on('[data-view]',b=>{if(b.dataset.view===(g.view??'cards'))return;g.view=b.dataset.view;sound('place');save();drawBuild();$(`#build [data-view=${g.view}]`).focus({preventScroll:true});});
@@ -1380,7 +1382,9 @@ function haul(el,c,open){
       // Along a long store is a scroll, out of it is a module on its way.
       along(went){const row=lying&&el.closest('.rolls');return row&&Math.abs(went.dx)>Math.abs(went.dy)*1.4&&canRoll(row,went.dx)?'stop':null;},
       lift(){
-        if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return null;
+        if(!g.cards.includes(c)||!R.open(g)||!$('#sheet').hidden)return null;
+        // Drawn again under the finger, by what the tap before it bought.
+        if(!el.isConnected)el=$(`#build :is([data-loose="${c.id}"],[data-mod="${c.id}"])`);if(!el)return null;
         fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
         light(c,true);el.classList.add('gone');root.classList.add('hauling');
         ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);return ghost;

@@ -569,7 +569,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 /* ---- pages side by side ---- */
 /* The map and the fleets, turned like the home screens of a phone. Their names stay at the bottom of all of them. */
 #pages{--tall:34px;position:fixed;left:0;right:0;bottom:0;z-index:3;height:calc(var(--tall) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;justify-content:center;touch-action:none}
-#map:not([hidden])~#pages{z-index:24}#fleet:has(#yard:is([hidden],.leaving)) #pages,.docked #pages{visibility:hidden}
+#map:not([hidden])~#pages,.sliding #pages{z-index:24}#fleet:has(#yard:is([hidden],.leaving)) #pages,.docked #pages{visibility:hidden}
 #fleet #pages button{position:relative;display:flex;align-items:center;gap:7px;height:100%;padding:0 13px;color:var(--soft);font-size:14px;font-weight:700;touch-action:none}#pages button::before{content:"";position:absolute;inset:-6px 0 0}
 #pages i{width:8px;height:8px;border-radius:50%;background:#8fa3c8;transition:background .2s,box-shadow .2s}#fleet #pages [aria-current]{color:#fff}#pages [aria-current] i{background:#fff;box-shadow:0 0 0 3px #6fb0ff8c}
 #fleet #pages .hint{border-radius:12px;clip-path:inset(-20px -20px 0)}#pages.locked button:not([aria-current]){opacity:.35}
