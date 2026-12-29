@@ -7,6 +7,7 @@ import {found,needOf} from '../src/fleet/finds.js';
 import {cards,enemyFleet,shipStats} from '../src/fleet/cards.js';
 import {combos,names,doctrines,combosOf,tier,ownBy} from '../src/fleet/combos.js';
 import {counted} from '../src/fleet/treeview.js';
+import {lesson} from '../src/fleet/lesson.js';
 import {choose} from '../src/fleet/commission.js';
 import {empty} from '../src/fleet/daily.js';
 import {fight,muster,dice} from '../src/fleet/combat.js';
@@ -93,4 +94,8 @@ test('what the pages say a ship does is what it does in the battle',()=>{
     const wing=cards[kind].type==='wing',u=muster(fleet({doctrines:[law],front:wing?[]:[ship(kind,[],1)],wings:wing?[ship(kind,[],1)]:[]}),0).find(u=>u.kind===kind),w=u.arms.find(w=>w.kind==='gun'||w.wing);
     assert.ok(Math.abs(w.dmg/w.every-shipStats(kind,1).dmg/cards[kind].every*ownBy([law],kind))<1e-6,`${law} ${kind}`);
   }
+});
+test('advice about a module that lay in the store leads to its way to play',()=>{
+  const g=R.fresh(),m=R.give(g,'engines');const html=lesson(g,{key:'store',put:[[m.id,0]],p:60},40);
+  assert.ok(html.includes('data-style="pack"'));assert.ok(!lesson(g,{key:'store',put:[[R.give(g,'decoys').id,g.cards.find(c=>c.kind==='fighters').id]],p:60},40).includes('data-style="pack"'));
 });
