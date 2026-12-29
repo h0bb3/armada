@@ -974,11 +974,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build:not([hidden])~#toast{bottom:auto;top:calc(10px + env(safe-area-inset-top));font-size:14px;line-height:18px;max-width:min(66%,520px)}
 @media(max-width:599px) and (orientation:portrait){#build:not([hidden])~#toast{left:12px;transform:none;max-width:calc(100% - 132px);text-align:left}}
 @media(orientation:landscape) and (max-height:500px){#build:not([hidden])~#toast{left:auto;right:calc(14px + env(safe-area-inset-right));top:104px;transform:none;max-width:172px;width:172px;padding:8px 10px;font-size:13px;line-height:17px}}
+/* As high as Attack on a low screen, or the board jumps when it goes. */
+@media(max-height:690px){#auto{height:48px}}
 </style>
 <script data-goatcounter="https://h0bb3.goatcounter.com/count" data-goatcounter-settings='{"path": "/armada/fleet/"}' async src="https://gc.zgo.at/count.v5.js" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=7acbf09637"></script>
+<script type="module" src="./fleet.js?v=6dec18174f"></script>
 </body>
 </html>
