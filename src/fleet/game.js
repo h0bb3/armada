@@ -647,6 +647,8 @@ function drawPages(){
 }
 function turn(to,then){
   turner.finish();
+  // An order has been given: first comes what it leads to.
+  if(atlasNow?.playing)return atlasNow.skip();
   if(at===2&&busy||live)return;
   // What is on its way goes back first. A finger that has done nothing yet does nothing more.
   grip.stop?.();
@@ -657,6 +659,7 @@ function turn(to,then){
 }
 // The page is put in place beside the one that is left.
 function leaf(to){
+  if(atlasNow?.playing)return null;
   const from=at,view=[$('#build'),$('#map'),$('#yard')],width=root.clientWidth,dir=Math.sign(to-from);
   if(to<0||to>=pages()||to===from||shutIn(from,to))return null;
   hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
@@ -673,7 +676,7 @@ function leaf(to){
       at=to;fitting=null;
       if(from===0)kept();
       if(to<2){chosen=null;busy=true;$('#yard').inert=true;}
-      if(to===1){if(g.map.due)chart();else atlasNow.enter();}
+      if(to===1)atlasNow.enter();
       save();drawPages();
     },
     end(){clearPage(from);if(to===2){busy=false;$('#yard').inert=false;coach();}}};
@@ -1042,7 +1045,7 @@ function drawBuild(){
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=notice=0;}
   const m=R.open(g)&&g.battle&&!g.over?M.realm(g):null;
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:!M.toGo(m)},held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:M.toGo(m)<2},held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
@@ -2429,7 +2432,7 @@ function openAway(from){
   if(!M.escape(g))return;
   const el=$('#sheet'),m=M.realm(g),i=M.ground(g),came=M.cornered(m),name=came?sectorIn(g,g.battle).boss:'';closeSheet();el.className='pack away';
   const to=came&&M.refuge(g),n=R.crew(g).length;
-  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${to?`You fly to ${m.cells[to.to].name}, ${to.safe?`where ${name} can not reach you yet`:`with ${name} right behind you`}`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
+  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="away-title"><h2 id="away-title">${icon('retreat')}Retreat?</h2><ul class="toll">${i===null?'':`<li class="bad">${icon('down')}<span><b>You lose ${m.cells[i].name}</b>${came?`${name} burns it. It can not be taken back`:'The raiders take it'}</span></li>`}${n?`<li class="bad">${icon('down')}<span><b>You lose one ship</b>${n===1?'The only one you have':`Any one of your ${n}`}. It covers the jump, and its modules stay</span></li>`:''}<li class="good">${icon('loader')}<span><b>You refit and get a new hand</b>${to?`You fly to ${m.cells[to.to].name}, ${to.safe?`where ${name} can not reach you yet`:`and ${name} comes for you there next`}`:'Then the war goes on'}</span></li></ul><div class="ends"><button class="stay">Stay</button><button class="next">Retreat</button></div></div>`;
   el.querySelector('.stay').onclick=e=>{if(e.detail)once(e,650,true);uncover(from?.isConnected?from:$('#go'));};
   el.querySelector('.next').onclick=e=>{if(e.detail)once(e,650,true);withdraw();};
   cover(from);
@@ -2438,7 +2441,7 @@ function withdraw(){
   const m=M.realm(g);const gone=R.rearguard(g),lines=M.left(g);R.regroup(g);marks=null;lastOdds=null;save();
   closeSheet();shut();busy=true;sound('attack');
   const el=$('#result');$('#yard').inert=true;el.className='lost retired';
-  el.innerHTML=`<div class="panel"><h1>Retreat</h1><p>You got away before the first shot.</p><div class="after">${atlas.told(lines)}</div>${homecoming({gone:[],cover:gone})}<div class="ends"><button class="next">Refit</button></div></div>`;
+  el.innerHTML=`<div class="panel"><h1>Retreat</h1><p>You got away before the first shot.</p><div class="after">${atlas.told(lines)}</div><p class="gain">${scrap}<b>+${g.paid}</b> from your systems</p>${homecoming({gone:[],cover:gone})}<div class="ends"><button class="next">Refit</button></div></div>`;
   el.hidden=false;const b=el.querySelector('.next');b.disabled=true;setTimeout(()=>{b.disabled=false;b.focus({preventScroll:true});},500);b.onclick=()=>onto();
 }
 // How ready the deck is for the boss of the act (ready.js), counted beside the
@@ -2446,7 +2449,7 @@ function withdraw(){
 let judge=null;const latest=new WeakMap(),judged=new Map(),judging=[];
 function ready(tell){
   if(g.over&&!('path' in g.over))return;
-  const m=M.realm(g),n=m.trail?.length??0,hands=R.samples(g),foes=M.trials({...g,map:M.ahead(m)},scale),k=JSON.stringify([hands,foes[0]]);
+  const m=M.realm(g),n=m.trail?.length??0,hands=R.samples(g),foes=M.trials(g,scale),k=JSON.stringify([hands,foes[0]]);
   const done=p=>{judged.set(k,p);if(judged.size>80)judged.delete(judged.keys().next().value);if(g.map===m&&latest.get(m)[n]===k){M.readied(m,n,p);if(g.over&&'path' in g.over)wayThere(m);save();}job.tell(p);},job={k,m,n,hands,foes,done:null,tell};job.done=done;
   if(!latest.has(m))latest.set(m,{});latest.get(m)[n]=k;
   // Only the last thing that was asked is shown, but every turn is counted.
@@ -2594,7 +2597,7 @@ function study(kind){
 function book(record){
   if(record.booked)return record.booked;
   delete g.fight;
-  const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.earns(g,n,won,kind),paid=g.battle&&!fled?M.income(g):0,had=R.command(g),was=g.xp,foe=record.sides[1][0];
+  const won=record.winner===0,at=M.target(g),{n,kind}=at,elite=kind==='elite',fled=!!record.fled,gain=fled?0:R.earns(g,n,won,kind),had=R.command(g),was=g.xp,foe=record.sides[1][0];
   const {beaten,whole}=log(g,n,record),learnt=won&&!g.daily?study(kind):null;
   // The first battle is always won. In any other one a lost flagship is the end.
   if(!won&&g.battle&&R.lost(record)){
@@ -2604,13 +2607,13 @@ function book(record){
     return record.booked={over:true,won,n,was,xp:was};
   }
   if(!fled)g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
-  g.scrap+=gain+paid;R.settled(g);marks=null;
+  g.scrap+=gain;R.settled(g);marks=null;
   const worn=R.fallen(g,record.units);
   // Whoever covers the retreat is not told of twice.
   if(fled){const c=worn.cover=R.rearguard(g);if(c){worn.gone=worn.gone.filter(x=>x.id!==c.id);worn.all=worn.all?.filter(x=>x.id!==c.id);if(worn.saved?.id===c.id)worn.saved=null;}}
   worn.hurt=R.hurts(g).length;worn.flag=g.flag.hurt??0;
   if(won&&!at.plain){g.gifts=R.rewards(g,n,{kind,won:g.run.wins-1});}
-  const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won);if(fled)R.based(g);
+  const boss=kind==='boss',lines=fled?M.left(g):M.fought(g,won),{paid}=g;if(fled)R.based(g);
   const opened=boss&&won?bossFell(g,!!g.won,bossAt(at.pic??plain[actOf(n)]).key):null;if(opened&&g.daily)Object.assign(opened,{level:null,admirals:[],finds:[]});if(opened)R.feature(g,opened.finds);
   // The last boss has fallen. The war is won, and with it the game.
   if(g.won){
@@ -2646,7 +2649,7 @@ function settle(record,e){
   }else{
     const left=Math.max(1,Math.round(100*record.sides[1][0].hp/record.sides[1][0].max));
     el.className='lost';
-    el.innerHTML=`<div class="panel"><h1>${record.fled?'Retreat':'Defeat'}</h1><p>${record.fled?`You got away in time. Their flagship has ${left}% hull left.`:`Their flagship had ${left}% hull left. Both sides fell back.`}</p>${after}${record.fled?'':`<p class="gain">${scrap}<b>+${gain}</b> scrap${share}</p>`}${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Continue')}</div>`;
+    el.innerHTML=`<div class="panel"><h1>${record.fled?'Retreat':'Defeat'}</h1><p>${record.fled?`You got away in time. Their flagship has ${left}% hull left.`:`Their flagship had ${left}% hull left. Both sides fell back.`}</p>${after}<p class="gain">${record.fled?`${scrap}<b>+${paid}</b> from your systems`:`${scrap}<b>+${gain}</b> scrap${share}`}</p>${rankLine(xp,was)}${homecoming(worn)}<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}${acts('Continue')}</div>`;
     el.querySelector('.next').onclick=()=>risen?promote(rankOf(was),rankOf(xp),onto):onto();
   }
   shipReport(record);
@@ -2715,6 +2718,8 @@ const unseen=()=>M.undecided(g)||raided();
 // After a battle: the ships that fell, then the prize, then the refit, and from
 // there the next hand and the map.
 const onto=()=>{
+  // What the enemy did in this round is seen before anything else comes.
+  if(!still&&g.battle&&atlas.stirred(g.map)){home();hush();return chart(true,true);}
   if(R.down(g).length)return losses();
   if(g.gifts)return gifts();
   if(R.open(g)){if(g.battle)return overhaul();R.deal(g);marks=null;save();}
@@ -2737,7 +2742,7 @@ function shut(){fitting=null;if(at===0){kept();save();}clearPage(0);clearPage(1)
 function glance(){
   const el=$('#map'),deck=$('#build');if(!R.open(g)||at!==0||!el.hidden)return;
   let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';sound('place');
-  atlas.show(el,g,{still:true,sound,ready,save(){},forget(){run++;},
+  atlas.show(el,g,{still:true,sound,ready,bill,save(){},forget(){run++;},
     // As many battles as for one hand, shared by some hands of the deck.
     chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0;for(const a of hands)chance(b,()=>mine===run&&!el.hidden,p=>{sum+=p;if(++n===hands.length)tell(sum/n);},a,undefined,150);},
     guard(e){if(e.detail)once(e,650,true);},
@@ -2748,7 +2753,7 @@ function glance(){
 // The map as it is now. peek: it is only pulled in, and may go back again.
 // eyed is the place that was chosen when the deck was looked at in between.
 let atlasNow=null,eyed=null;
-function chart(peek=false){
+function chart(peek=false,stirred=false){
   const el=$('#map');busy=true;$('#coach').hidden=true;$('#yard').inert=true;el.hidden=false;if(!peek)at=1;
   let run=0;
   atlasNow=atlas.show(el,g,{eyed:eyed&&eyed.map===g.map&&eyed.n===g.battle?eyed.to:null,still,toast,sound,save,
@@ -2764,9 +2769,10 @@ function chart(peek=false){
     fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
-    again(){shut();openMap(true);},
-    // A turn that was waited: the deck is open, and then there is another hand.
-    rest(){R.regroup(g);marks=null;lastOdds=null;save();shut();onto();},
+    // The round is over: the deck is open, and then there is another hand. The map
+    // shows first what both sides did.
+    turned(){R.regroup(g);marks=null;lastOdds=null;save();},
+    rest(){shut();onto();},stirred:stirred&&(()=>{shut();onto();}),
     // The chance of a fleet against somebody, as long as the map is open.
     chance(foe,tell,fleet){const mine=run;if(R.over(g))return tell(-R.over(g));chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
     forget(){run++;}},peek);
@@ -2779,7 +2785,7 @@ function visit(){
   $('#yard').hidden=false;$('#yard').inert=true;$('#coach').hidden=true;el.hidden=false;
   const put=(html,cls)=>{el.className=`visit ${cls}`;el.innerHTML=html;el.querySelector('.panel').scrollTop=0;
     const all=[...el.querySelectorAll('button:not([disabled])')];for(const b of all)b.disabled=true;setTimeout(()=>{for(const b of all)b.disabled=false;},350);};
-  const leave=was=>{delete g.map.stop;R.settled(g);save();const on=onto;if(was!==undefined&&rankOf(g.xp)>rankOf(was))promote(rankOf(was),rankOf(g.xp),on);else on();};
+  const leave=was=>{const {free}=g.map.stop;delete g.map.stop;if(free)R.settled(g);else{R.regroup(g);marks=null;lastOdds=null;}save();const on=onto;if(was!==undefined&&rankOf(g.xp)>rankOf(was))promote(rankOf(was),rankOf(g.xp),on);else on();};
   const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
   const show={
     yard(){

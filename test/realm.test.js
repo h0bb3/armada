@@ -26,7 +26,7 @@ test('every map hangs together, and there is never time for all of it',()=>{
     assert.ok(m.cells.every((c,i)=>M.near(m,i).every(j=>M.near(m,j).includes(i))),'both ways');
     assert.ok(new Set(m.cells.map(c=>c.r+' '+c.c)).size===m.cells.length&&new Set(m.cells.map(c=>c.name)).size===m.cells.length);
     assert.ok(m.cells.every(c=>c.kind==='boss'?c.n===act*legs+legs-1:c.n>=act*legs&&c.n<act*legs+legs-1));
-    assert.equal(M.peace(m),plan.rest+plan.back);assert.equal(M.toGo(m),plan.rest+plan.back+1,'when it comes can be seen from the first turn');if(act<last)assert.ok(m.cells.length-2>plan.rest+plan.back,'and there is more than enough to take');
+    assert.equal(M.toGo(m),plan.rest+far[boss],'how far away it looks is how many rounds it takes');assert.equal(M.spared(m),plan.back);if(act<last)assert.ok(m.cells.length-2>plan.rest+far[boss],'and there is more than enough to take');
     assert.ok(M.near(m,home).every(i=>m.cells[i].kind!=='boss'),'home can be made safe');
     if(act<last){
       if(!act)assert.equal(m.cells.filter(c=>c.guard?.n===0).length,1,'one weak system to begin with');
@@ -37,53 +37,135 @@ test('every map hangs together, and there is never time for all of it',()=>{
     assert.ok(m.cells.some(c=>c.kind==='yard'));
   }});
 });
-// Everything the player could do with a turn, but for a battle.
 const spots=m=>[...M.mine(m)];
-test('the boss gathers, takes its systems back clear of the fleet, and then hunts it',()=>{
+// What of a map shows on the screen.
+const picture=m=>JSON.stringify([m.at,M.boss(m),M.goal(m),m.chief.rest,m.chief.hunted,m.raids.map(r=>[r.from,r.to]),m.cells.map(c=>[c.own,!!c.gone,!!c.guard])]);
+test('the boss gathers, takes its systems back, and then burns them, one step a round and always as its arrow said',()=>{
   for(let act=0;act<4;act++)for(let k=0;k<25;k++){
     const g=player(act),m=M.realm(g),{rest,back}=M.layouts[act];m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.6));
     const seen=[];let n=0;
     for(;;n++){
-      assert.ok(n<=rest+back+m.cells.length,'nobody hides for ever');
-      const to=spots(m)[Math.floor(Math.random()*spots(m).length)],said=M.march(m,to),what=M.stage(m),had=M.mine(m),was=M.boss(m),open=had.filter(i=>M.gaps(m,i).length);
-      if(what!=='hunt')assert.ok(!said.met,'it does not touch the fleet yet');else if(M.gaps(m,to).length)assert.ok(said.met,'it can get there');
-      M.wait(g,to);assert.equal(M.toGo(m),said.met?0:said.away,'the refit knows');const refit=M.ahead(m),met=M.enemyTurn(g);
-      assert.equal(met,said.met,'what the panel says is what happens');assert.deepEqual([M.boss(refit),M.mine(refit)],[M.boss(m),M.mine(m)]);assert.equal(M.might(refit),M.might(m));assert.equal(m.at,to);
-      if(met){assert.ok(M.cornered(m)&&M.pressed(m)&&M.boss(m)===to&&M.target(g).kind==='boss'&&M.toGo(m)===0);assert.ok(!m.raids.length);break;}
-      seen.push(what);assert.deepEqual([M.boss(m),M.toGo(m)],[said.at,said.away]);
+      assert.ok(n<=rest+back+4*m.cells.length,'nobody hides for ever');
+      const told=M.goal(m),l=spots(m),way=M.route(m),to=l[Math.floor(Math.random()*l.length)],said=M.march(m,to),what=M.stage(m),had=M.mine(m),was=M.boss(m);
+      if(what==='gather')assert.equal(told,null);else{assert.ok(M.near(m,was).includes(told),'one step');const by=M.steps(m,[was],i=>!m.cells[i].own&&i!==M.home(m));assert.ok(had.includes(way.at(-1)),'it goes for what is yours');const on=what==='retake'&&had.includes(m.chief.prey)&&by[m.chief.prey]<Infinity;if(on)assert.equal(way.at(-1),m.chief.prey,'it goes on to the one it set out for');else assert.equal(way.length,way.at(-1)===m.at?by[m.at]:Math.min(...had.filter(i=>i!==M.home(m)&&(what==='hunt'||i!==m.at)).map(i=>by[i])),'the closest of them');if(what==='retake'&&!on)assert.ok(told!==m.at||!had.some(i=>i!==M.home(m)&&i!==m.at&&by[i]<Infinity),'it leaves the fleet alone for now');}
+      assert.equal(said.met,told!==null&&told===to,'it meets whoever is where the arrow points, and nobody else');
+      if(told!==null&&(had.includes(told)||M.open(m).includes(told)))assert.ok(M.march(m,told).met,'whoever goes there meets it');
+      const pays=g.scrap;M.wait(g,to);assert.equal(m.at,to);assert.equal(M.cornered(m),said.met,'what the panel says is what happens');
+      assert.equal(g.scrap-pays,M.income(g),'every round pays');assert.equal(g.paid,M.income(g));
+      if(said.met){assert.ok(M.pressed(m)&&M.boss(m)===to&&M.target(g).kind==='boss'&&M.toGo(m)===0&&M.goal(m)===null);assert.ok(!m.raids.length);break;}
+      seen.push(what);assert.deepEqual([M.boss(m),M.goal(m),M.toGo(m)],[said.at,said.next,said.away],'also what comes after it');
       if(what==='gather')assert.deepEqual([M.boss(m),M.mine(m)],[M.lair(m),had]);
-      else if(said.took===null){assert.equal(M.boss(m),was);assert.deepEqual(M.mine(m),had);assert.ok(!open.some(i=>i!==to&&m.cells[i].kind!=='home'),'only when there is nothing');}
+      else if(said.took===null){assert.equal(M.boss(m),told===M.home(m)?was:told);assert.deepEqual(M.mine(m),had);assert.equal(m.chief.did.what,told===M.home(m)?'idle':'moved');}
       else{
-        assert.deepEqual(M.mine(m),had.filter(i=>i!==said.took));assert.ok(open.includes(said.took),'only what touches its own');assert.notEqual(said.took,to);assert.notEqual(m.cells[said.took].kind,'home');
-        assert.equal(M.boss(m),said.took);assert.ok(m.cells[said.took].guard.plain&&!m.cells[said.took].gone,'it can be taken back');assert.ok(m.news.some(x=>x.includes(`took ${m.cells[said.took].name} back`)));
-        // Closest to the boss first, and once it hunts closest to the fleet.
-        const d=M.steps(m,[what==='hunt'?to:was]);assert.equal(d[said.took],Math.min(...open.filter(i=>i!==to&&m.cells[i].kind!=='home').map(i=>d[i])));
+        assert.equal(said.took,told);assert.deepEqual(M.mine(m),had.filter(i=>i!==told));assert.equal(M.boss(m),told);assert.deepEqual([m.chief.did,m.chief.path.at(-1)],[{what:what==='hunt'?'burned':'took',i:told},was],'and leaves a trail');assert.ok(m.chief.path.length<=4);
+        // Taken back it can be taken again. What the hunter burns is gone.
+        const c=m.cells[told];if(what==='hunt')assert.ok(c.gone&&!c.guard&&m.news.some(x=>x.includes(`burned ${c.name}`)));else assert.ok(c.guard.plain&&!c.gone&&m.news.some(x=>x.includes(`took ${c.name} back`)));
       }
       assert.ok(m.cells[M.home(m)].own,'home never falls');saved(g);
     }
-    assert.equal(seen.filter(x=>x==='gather').length,rest);assert.equal(seen.filter(x=>x==='retake').length,back);
-    // A battle nobody won: it is worn, and is upon you again at once.
-    const was=M.might(m),had=g.scrap;M.fought(g,false);assert.ok(M.might(m)<was);assert.equal(M.enemyTurn(g),true);assert.ok(M.cornered(m));
-    M.fought(g,true);assert.equal(g.scrap,had,'nobody struck first');assert.equal(!!g.won,act===last);
+    assert.equal(seen.filter(x=>x==='gather').length,rest);assert.ok(m.cells.filter(c=>c.guard?.plain).length<=back);
+    // A battle nobody won: it is worn and falls back, and there is a round to see where it goes next.
+    const was=M.might(m);M.fought(g,false);assert.ok(M.might(m)<was&&!M.pressed(m)&&!m.cells[M.boss(m)].own);saved(g);
+    m.aim={to:M.boss(m)};const had=g.scrap,pays=M.income(g),early=act===last?0:M.early(m);M.fought(g,true);assert.equal(g.scrap,had+pays+early,'paid only for being early');assert.equal(!!g.won,act===last);
   }
 });
-test('where everything around is yours the boss can not come, but that does not last',()=>{
-  const g=player(1),m=M.realm(g),h=M.home(m);m.calm=99;m.chief.rest=0;m.chief.hunted=M.layouts[1].back;
-  assert.ok(!M.safe(m,h));assert.ok(M.march(m,h).met);const ring=M.near(m,h);hold(m,...ring);assert.ok(M.safe(m,h));
-  for(const i of ring)assert.equal(M.march(m,i).met,!M.safe(m,i));
-  const n=M.march(m,h);assert.ok(!n.met&&n.away>=1&&ring.includes(n.took),'it digs its way in');M.wait(g,h);assert.equal(M.enemyTurn(g),false);assert.ok(!M.safe(m,h));assert.deepEqual(M.gaps(m,h),[n.took]);assert.ok(M.march(m,h).met,'and is next door');
-  // More around it lasts longer.
-  const w=player(1),b=M.realm(w);hold(b,...b.cells.keys().filter(i=>i!==M.lair(b)));b.chief.rest=0;b.chief.hunted=M.layouts[1].back;assert.ok(M.march(b,M.home(b)).away>n.away);
-  // A home that lies open is no place to stay, but nothing more can be taken then: it comes for the fleet anyhow.
-  const o=player(1),q=M.realm(o);hold(q,...q.cells.keys().filter(i=>i!==M.lair(q)));for(const i of spots(q))assert.ok(Number.isFinite(M.march(q,i).away));
+test('whoever has just taken a system stands there, sees the arrow, and can still go: it catches only who stays',()=>{
+  let danced=0;
+  for(let k=0;k<200;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.4));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=M.layouts[m.i].back;
+    for(let n=0;n<30;n++){
+      const l=M.open(m).filter(i=>i!==M.boss(m)),to=l[Math.floor(Math.random()*l.length)],from=m.at,told=M.goal(m);if(to===undefined||to===told)break;
+      if(M.guardAt(m,to)){M.aim(g,to);M.fought(g,true);}else{M.land(g,to);delete m.stop;}
+      assert.ok(!M.pressed(m),'nothing comes over whoever moved on');assert.equal(m.at,to,'the fleet is where it went');
+      if(told===from&&from!==M.home(m)){assert.ok(m.cells[from].gone);assert.equal(M.boss(m),from,'and the boss where the arrow pointed');danced++;}
+      // The refit, the new hand and a reload change nothing of it.
+      const was=picture(m);R.regroup(g);R.deal(g);R.mend(g);assert.equal(picture(g.map),was,'the next round begins as this one ended');
+    }
+    // It does not go on for ever.
+    for(let n=0;!M.cornered(m);n++){assert.ok(n<80);const l=M.mine(m).filter(i=>!M.march(m,i).met);M.wait(g,l[0]??m.at);}
+  }
+  assert.ok(danced>50);
+});
+test('no way of flying to and fro keeps the boss busy for ever',()=>{
+  // Everything a fleet can do without taking anything, to the end.
+  for(let k=0;k<60;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.35));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=Math.floor(Math.random()*(M.layouts[m.i].back+1));
+    const open=new Set(),done=new Set();let most=0;
+    const go=(g,deep)=>{
+      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,M.mine(m)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key))return;
+      open.add(key);most=Math.max(most,deep);
+      for(const to of M.mine(m)){const h={...g,map:structuredClone(m)};M.wait(h,to);if(!M.pressed(h.map))go(h,deep+1);}
+      open.delete(key);done.add(key);
+    };
+    go(g,0);assert.ok(most<40);
+  }
+});
+test('nor does any way of winning systems and giving them up',()=>{
+  for(let k=0;k<16;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.3));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=k%5;
+    const open=new Set(),done=new Set();let left=350,most=0;
+    const go=(g,deep)=>{
+      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,m.cells.map(c=>c.own?1:c.gone?2:0)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key)||left--<0)return;
+      open.add(key);most=Math.max(most,deep);const to=(f,...a)=>{const h=structuredClone(g);f(h,...a);if(h.map&&!M.pressed(h.map))go(h,deep+1);};
+      const ways=[...M.mine(m).map(i=>()=>to(M.wait,i)),...M.open(m).filter(i=>i!==M.boss(m)).flatMap(i=>M.guardAt(m,i)?[()=>to(h=>{M.aim(h,i);M.fought(h,true);}),()=>to(h=>{M.aim(h,i);M.left(h);})]:[()=>to(h=>{M.land(h,i);delete h.map.stop;})])];
+      ways.sort(()=>Math.random()-.5);for(const f of ways)f();open.delete(key);done.add(key);
+    };
+    go(g,0);assert.ok(most<150,'it ends: '+most);
+  }
+  // Codex, 29 December 2026: win one, flee from the next, and again.
+  const g=player(0),m=M.realm(g);m.calm=99;hold(m,...M.near(m,M.home(m)));m.chief.rest=0;m.chief.hunted=1;m.at=M.near(m,M.home(m))[0];
+  M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const lost=M.ground(g);M.left(g);assert.ok(m.chief.hunted>=2&&!m.cells[lost].own&&!m.cells[lost].gone);
+  // The move that was told is still the one it makes: what was to be taken back is not burned.
+  for(let k=0;k<200;k++){
+    const g=player(k%3),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.4));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=M.layouts[m.i].back-1;
+    const to=M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i));if(to===undefined)continue;M.aim(g,to);M.left(g);assert.ok(!m.cells.some(c=>c.gone));if(m.at!==M.home(m))assert.ok(M.pressed(m)||M.stage(m)==='hunt');
+    const h=player(k%3),n=M.realm(h);hold(n,...M.near(n,M.home(n)));n.at=n.chief.at=M.near(n,M.home(n))[0];n.chief.rest=0;n.chief.hunted=0;n.aim={to:n.at,last:true};M.left(h);assert.equal(n.chief.hunted,1,'also what it burns when it comes early');
+  }
+  m.chief.hunted=M.layouts[0].back;m.at=M.mine(m).find(i=>i!==M.home(m))??m.at;if(m.at!==M.home(m)&&!M.pressed(m)){M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const at=M.ground(g);M.left(g);assert.ok(m.cells[at].gone,'later it is burned');}
+});
+test('a turn the enemy had left in an old save is taken, once and without pay',()=>{
+  for(const [rest,hunted] of [[2,0],[0,1],[0,9]]){
+    const g=player(1),m=M.realm(g);hold(m,...m.cells.keys().filter(i=>M.near(m,M.home(m)).includes(i)));m.at=M.home(m);Object.assign(m.chief,{rest,hunted});m.due=true;
+    const h=structuredClone(g),told=M.goal(m),had=g.scrap;R.mend(h);
+    assert.equal(h.map.turn,m.turn+1);assert.equal(h.scrap,had);assert.ok(!('due' in h.map));if(rest)assert.equal(h.map.chief.rest,rest-1);else assert.equal(M.boss(h.map),told);saved(h);
+  }
+});
+test('a fleet that gives way at Home sends the boss back to where it came from, and never further',()=>{
+  let n=0;
+  for(let k=0;k<300;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.4));m.at=M.home(m);m.chief.rest=0;m.chief.hunted=9;
+    for(let i=0;i<30&&!M.cornered(m);i++)M.wait(g,M.home(m));
+    if(M.boss(m)!==M.home(m)||M.ground(g)===null)continue;
+    const lost=M.ground(g),from=m.chief.from,would=M.refuge(g);M.left(g);n++;
+    assert.ok(m.cells[lost].gone);assert.equal(M.boss(m),from);assert.ok(M.near(m,M.home(m)).includes(M.boss(m)),'one step');assert.deepEqual([m.at,M.toGo(m)],[would.to,would.away]);
+    const past=[...m.chief.path,M.boss(m)];assert.ok(past.slice(1).every((b,i)=>M.near(m,past[i]).includes(b)),'its trail hangs together');saved(g);
+  }
+  assert.ok(n>5,'it happens: '+n);
+  // A save from before it was told where it had come from.
+  const g=player(1),m=M.realm(g);hold(m,M.near(m,M.home(m))[0]);m.at=m.chief.at=M.home(m);m.chief.rest=0;m.aim={to:m.at,last:true};R.mend(g);assert.ok(M.near(g.map,M.home(g.map)).includes(g.map.chief.from));M.left(g);assert.ok(M.near(g.map,M.home(g.map)).includes(M.boss(g.map)),'one step');
+});
+test('home left empty is nobody to meet',()=>{
+  const g=player(1),m=M.realm(g),h=M.home(m);m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,h).find(i=>m.cells[i].kind!=='event');assert.equal(M.goal(m),h);const to=M.open(m).find(i=>i!==M.boss(m)),was=M.boss(m);
+  assert.ok(M.march(m,to).idle);if(M.guardAt(m,to)){M.aim(g,to);M.fought(g,true);}else{M.land(g,to);delete m.stop;}
+  assert.ok(m.cells[h].own&&!M.pressed(m));assert.equal(M.boss(m),was);
+});
+test('it is upon a fleet that stays in as many rounds as it is systems away, and nobody gets away for ever',()=>{
+  const g=player(1),m=M.realm(g),h=M.home(m);m.calm=99;m.at=h;m.chief.rest=0;m.chief.hunted=9;const far=M.steps(m,[h])[M.boss(m)];
+  assert.equal(M.toGo(m),far,'nothing in between');assert.equal(M.route(m).length,far);hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)));const n=M.toGo(m);assert.equal(n,far,'and it burns its way through what you hold');
+  for(let k=n;k>1;k--){assert.equal(M.toGo(m),k);assert.ok(!M.march(m).met);M.wait(g);}assert.equal(M.goal(m),h,'and then the arrow points at the fleet');M.wait(g);assert.ok(M.cornered(m));
+  // Nobody gets away for ever, not even whoever only flies to and fro where nothing burns.
+  for(let k=0;k<24;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.6));m.chief.rest=0;m.chief.hunted=9;
+    for(let n=0;!M.cornered(m);n++){assert.ok(n<80);const l=M.mine(m).map(i=>[i,M.march(m,i)]).filter(x=>!x[1].met).sort((a,b)=>(a[1].took!==null)-(b[1].took!==null)||(k%2?b[1].away-a[1].away:Math.random()-.5));M.wait(g,l[0]?.[0]??m.at);}
+  }
 });
 test('a system that was taken back can be taken again, without new cards',()=>{
   const g=player(1),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)));m.at=M.home(m);m.chief.rest=0;const full=M.might(m);
-  M.wait(g);M.enemyTurn(g);const a=M.boss(m);assert.ok(M.might(m)>full,'it is stronger for it');M.wait(g);M.enemyTurn(g);assert.notEqual(M.boss(m),a);assert.ok(M.open(m).includes(a)||!M.near(m,a).some(i=>m.cells[i].own));
-  if(M.open(m).includes(a)){const n=g.battle;M.aim(g,a);assert.ok(M.target(g).plain);M.fought(g,true);assert.ok(m.cells[a].own);assert.equal(g.battle,n);}saved(g);
+  M.wait(g);const a=M.boss(m);assert.ok(M.might(m)>full,'it is stronger for it');M.wait(g);assert.notEqual(M.boss(m),a);m.at=M.near(m,a).find(i=>m.cells[i].own)??m.at;
+  assert.ok(M.open(m).includes(a));const n=g.battle;M.aim(g,a);assert.ok(M.target(g).plain);M.fought(g,true);assert.ok(m.cells[a].own);assert.equal(g.battle,n);saved(g);
 });
-test('the refit knows what a turn does to the reward, and a turn that was waited is told',()=>{
-  const g=player(1),m=M.realm(g);m.calm=99;M.wait(g);assert.equal(m.trail.at(-1).how,'waited');const seen=M.ahead(m);assert.ok(M.early(seen)<M.early(m));M.enemyTurn(g);assert.equal(M.early(seen),M.early(m));assert.equal(seen.chief.rest,m.chief.rest);
+test('a turn that was waited is told, and costs some of the reward for striking first',()=>{
+  const g=player(1),m=M.realm(g),was=M.early(m);m.calm=99;M.wait(g);assert.equal(m.trail.at(-1).how,'waited');assert.ok(M.early(m)<was);assert.equal(m.turn,1);
 });
 test('an old map with a battle under way goes on with the same battle',()=>{
   for(let act=0;act<3;act++)for(const left of [0,1,2,4])for(const how of ['boss','last',0,1,2]){
@@ -98,11 +180,12 @@ test('an old map with a battle under way goes on with the same battle',()=>{
 test('an old game before its first battle still has it to fight',()=>{
   const g=R.fresh(),m=M.realm(g),to=m.aim.to;m.cells[M.lair(m)].guard=m.chief.guard;delete m.chief;delete m.turn;m.left=6;R.mend(g);assert.equal(m.aim.to,to);assert.equal(M.target(g).kind,'fight');assert.equal(M.toGo(m),6);saved(g);
 });
-test('the refit counts without what raiders are about to take',()=>{
+test('a raid and what is told of it: gone after the next order, for whoever is not there',()=>{
   let met=0;for(let k=0;k<60;k++){
     const g=player(2),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.6));m.at=M.home(m);
     const w=M.mine(m).filter(i=>i!==m.at).flatMap(to=>M.near(m,to).filter(f=>m.cells[f].guard&&!m.cells[f].own).map(from=>({from,to})))[0];if(!w)continue;
-    m.raids=[{...w,foe:{n:9,kind:'fight',of:1,level:1,hull:.8,plain:true,raid:true}}];m.chief.rest=k%3;M.wait(g);const seen=M.ahead(m),told=[M.might(seen),M.income({...g,map:seen}),M.open(seen).filter(i=>i!==w.to)];M.enemyTurn(g);assert.deepEqual(told,[M.might(m),M.income(g),M.open(m).filter(i=>i!==w.to)],'and what can be reached');assert.equal(M.toGo(seen),M.toGo(m));met++;
+    m.raids=[{...w,foe:{n:9,kind:'fight',of:1,level:1,hull:.8,plain:true,raid:true}}];m.chief.rest=1+k%3;const might=M.might(m,[],[w.to]),said=M.march(m);M.wait(g);
+    assert.equal(M.might(m),might);assert.ok(!m.cells[w.to].own);assert.deepEqual([M.goal(m),M.toGo(m)],[said.next,said.away]);met++;
   }
   assert.ok(met>20);
 });
@@ -116,21 +199,21 @@ test('a raid does not change what was told of the boss, and there are none once 
     const g=player(1+k%2),m=M.realm(g);m.chief.rest=0;m.chief.hunted=k%6;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.6));
     const ways=M.mine(m).filter(i=>i!==M.home(m)).flatMap(to=>M.near(m,to).filter(f=>m.cells[f].guard&&!m.cells[f].own).map(from=>({from,to})));if(!ways.length)continue;
     const to=M.home(m),r=ways[Math.floor(Math.random()*ways.length)];m.raids=[{...r,foe:{n:9,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];
-    const said=M.march(m,to);M.wait(g,to);const caught=M.enemyTurn(g);assert.equal(caught,said.met);assert.equal(M.boss(m),said.at);assert.ok(!m.cells[r.to].own&&!m.cells[r.to].gone,'it can be taken back');assert.notEqual(said.took,r.to);if(said.took!==null){met++;assert.ok(!m.cells[said.took].own);}saved(g);
+    const said=M.march(m,to);M.wait(g,to);assert.equal(M.cornered(m),said.met);assert.equal(M.boss(m),said.at);assert.ok(!m.cells[r.to].own);assert.notEqual(said.took,r.to);if(said.took!==null){met++;assert.ok(!m.cells[said.took].own);}saved(g);
   }
   assert.ok(met>20);
-  for(let k=0;k<20;k++){const g=player(2),m=M.realm(g);hold(m,...M.near(m,M.home(m)));for(let n=0;!M.enemyTurn(g)&&n<9;n++){if(m.raids.length)assert.ok(m.chief.rest);m.at=M.home(m);M.wait(g);}}
+  for(let k=0;k<20;k++){const g=player(2),m=M.realm(g);hold(m,...M.near(m,M.home(m)));for(let n=0;!M.pressed(m)&&n<9;n++){if(m.raids.length)assert.ok(n<M.layouts[2].rest);M.wait(g,M.home(m));}}
 });
 test('the boss is met where it is, and its lair is empty then',()=>{
   const g=player(1),m=M.realm(g),lair=M.lair(m),h=M.home(m),[a]=M.near(m,h);m.calm=99;m.chief.rest=0;m.cells[a].kind='fight';m.cells[a].guard??={n:8,kind:'fight',of:1,pic:m.pic};hold(m,a);
-  M.wait(g,h);M.enemyTurn(g);assert.equal(M.boss(m),a);
+  for(let n=0;M.boss(m)!==a;n++){assert.ok(n<9);M.wait(g,h);}
   assert.ok(M.open(m).includes(M.boss(m)));const at=M.boss(m),was=m.cells[at].guard;assert.notEqual(at,lair);
   assert.equal(M.guardOf(g,at).kind,'boss');hold(m,...M.near(m,lair));assert.ok(!M.open(m).includes(lair),'there is nothing to take in the lair');
   M.aim(g,at);assert.equal(R.enemy(g).boss,true);assert.equal(m.cells[at].guard,was,'whoever held the system is still there');saved(g);
   const n=g.battle;M.fought(g,true);assert.equal(g.battle,2*legs);assert.ok(n<g.battle);
 });
 test('whoever goes to the boss early is paid for it, and behind the last one there is nothing',()=>{
-  const g=player(1),m=M.realm(g),pay=M.early(m),had=g.scrap;assert.ok(pay>0);M.aim(g,M.boss(m));M.fought(g,true);assert.equal(g.scrap,had+pay);
+  const g=player(1),m=M.realm(g),pay=M.early(m)+M.income(g),had=g.scrap;assert.ok(M.early(m)>0);M.aim(g,M.boss(m));M.fought(g,true);assert.equal(g.scrap,had+pay);
   const e=player(last);M.aim(e,M.boss(M.realm(e)));M.fought(e,true);assert.equal(e.won,true);assert.equal(e.battle,last*legs);
   // The page can be opened again after it.
   R.end(e,last*legs+6,'x',0,true);saved(e);assert.ok(R.enemy(e).name);assert.equal(e.over.won,true);
@@ -147,24 +230,24 @@ test('every system that is held weakens the boss, and one that is lost makes it 
 test('a raid strikes what its arrow points at, unless somebody is there or its home is taken',()=>{
   const setup=()=>{const g=player(1),m=M.realm(g),[a]=M.open(m).filter(i=>m.cells[i].guard);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.raids=[{from,to:a,foe:{n:8,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];return {g,m,a,from};};
   { // Nobody there: it is lost, and can be taken back without new cards.
-    const {g,m,a}=setup();M.wait(g);assert.equal(M.enemyTurn(g),false);assert.equal(m.cells[a].own,false);assert.ok(m.cells[a].guard.plain);assert.deepEqual(m.fell,[a]);assert.ok(M.open(m).includes(a));saved(g);
+    const {g,m,a}=setup();M.wait(g);assert.ok(!M.pressed(m));assert.equal(m.cells[a].own,false);assert.ok(m.cells[a].guard.plain);assert.deepEqual(m.fell,[a]);assert.ok(M.open(m).includes(a));saved(g);
     const n=g.battle;M.aim(g,a);M.fought(g,true);assert.ok(m.cells[a].own);assert.equal(g.battle,n,'taken twice counts once');
   }
   { // Somebody there: a battle, and then it is safe.
-    const {g,m,a,from}=setup();M.settle(g,from);const was=m.cells[from].guard.level;M.move(g,a);assert.ok(!m.due,'to fly there is free');M.wait(g);assert.equal(M.enemyTurn(g),true);assert.equal(R.enemy(g).name,'Raiders');saved(g);
-    const out=M.fought(g,true);assert.ok(out.some(([ok,t])=>ok&&/safe/.test(t)));assert.ok(m.cells[a].own&&m.cells[from].guard.level<was);assert.equal(M.enemyTurn(g),false);assert.equal(m.raids.length,0);
+    const {g,m,a,from}=setup();M.settle(g,from);const was=m.cells[from].guard.level;M.wait(g,a);assert.equal(m.turn,1,'to fly there takes the round');assert.ok(M.pressed(m)&&!M.cornered(m));assert.equal(R.enemy(g).name,'Raiders');saved(g);
+    const out=M.fought(g,true);assert.ok(out.some(([ok,t])=>ok&&/safe/.test(t)));assert.ok(m.cells[a].own&&m.cells[from].guard.level<was);assert.ok(!M.pressed(m)&&m.turn===1,'the enemy does not go twice');assert.equal(m.raids.length,0);
   }
   { // Beaten there: the system is lost and the fleet is somewhere that is held.
-    const {g,m,a}=setup();M.move(g,a);M.wait(g);M.enemyTurn(g);M.fought(g,false);assert.ok(!m.cells[a].own&&m.cells[m.at].own);M.enemyTurn(g);saved(g);
+    const {g,m,a}=setup();M.wait(g,a);M.fought(g,false);assert.ok(!m.cells[a].own&&m.cells[m.at].own);saved(g);
   }
   { // The system it comes from is taken first.
-    const {g,m,a,from}=setup();M.aim(g,from);const out=M.fought(g,true);assert.ok(out.some(([,t])=>/No raid on/.test(t)));assert.equal(M.enemyTurn(g),false);assert.ok(m.cells[a].own);assert.equal(m.raids.length,0);
+    const {g,m,a,from}=setup();M.aim(g,from);const out=M.fought(g,true);assert.ok(out.some(([,t])=>/No raid on/.test(t)));assert.ok(!M.pressed(m));assert.ok(m.cells[a].own);assert.equal(m.raids.length,0);
   }
 });
 test('home is never raided, and raids come only from next door',()=>{
   for(let k=0;k<60;k++){
     const g=player(2),m=M.realm(g);for(let n=0;n<4;n++)hold(m,M.open(m).filter(i=>m.cells[i].kind!=='boss')[0]);
-    m.calm=0;m.due=true;m.chief.rest=5;M.enemyTurn(g);assert.equal(m.raids.length,1);
+    m.calm=0;m.chief.rest=5;M.wait(g);assert.equal(m.raids.length,1);
     for(const r of m.raids){assert.notEqual(r.to,M.home(m));assert.ok(m.cells[r.to].own&&!m.cells[r.from].own&&M.near(m,r.to).includes(r.from));}
     assert.equal(new Set(m.raids.map(r=>r.to)).size,m.raids.length);
   }
@@ -172,7 +255,7 @@ test('home is never raided, and raids come only from next door',()=>{
 test('the flagship alone guards a system',()=>{
   const g=player(2),m=M.realm(g),a=m.cells.findIndex((c,i)=>c.guard&&c.kind!=='boss'&&M.near(m,i).some(k=>m.cells[k].guard));R.clearBoard(g);hold(m,a);const from=M.near(m,a).find(i=>m.cells[i].guard);m.calm=9;m.at=a;
   m.raids=[{from,to:a,foe:{n:15,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];
-  M.wait(g);assert.equal(M.enemyTurn(g),true);assert.ok(m.cells[a].own);assert.ok(M.guarded(g,a));saved(g);
+  M.wait(g);assert.ok(M.pressed(m));assert.ok(m.cells[a].own);assert.ok(M.guarded(g,a));saved(g);
 });
 test('a place nobody guards is taken by flying there, and what is there happens once',()=>{
   for(const kind of ['yard','trade','event']){
@@ -181,7 +264,7 @@ test('a place nobody guards is taken by flying there, and what is there happens 
     const s=W.arrive(g);assert.equal(W.arrive(g),s,'what is there stays');saved(g);
     if(kind==='trade'){const x=s.stock.findIndex(x=>W.priced(x)<=g.scrap),had=g.scrap;assert.ok(W.buy(g,x));assert.ok(g.scrap<had);assert.equal(W.buy(g,x),null,'only once');const c=R.loose(g)[0];W.sell(g,c);assert.ok(!g.cards.includes(c));}
     delete m.stop;assert.equal(M.trades(m.cells[i]),kind==='trade');
-    if(kind==='trade'){M.trade(g,i);delete m.stop;assert.ok(!M.trades(m.cells[i]));m.due=false;for(let k=0;k<M.restock;k++){M.aim(g,M.open(m).find(i=>m.cells[i].guard));M.fought(g,false);}assert.ok(M.trades(m.cells[i]),'new goods after some battles');}
+    if(kind==='trade'){M.trade(g,i);assert.ok(m.stop.free,'that takes no round');delete m.stop;assert.ok(!M.trades(m.cells[i]));for(let k=0;k<M.restock;k++)M.wait(g);assert.ok(M.trades(m.cells[i]),'new goods after some rounds');}
     if(kind==='yard')assert.equal(M.holds(g,'yard'),1);
   }
 });
@@ -217,15 +300,14 @@ test('who beat you is weaker the next time, the boss as well',()=>{
 test('a retreat costs the ground and one ship, also from a boss that has come',()=>{
   const g=R.fresh();g.battle=g.best=5;g.xp=300;for(const k of ['cruiser','bombers','medic'])R.give(g,k,2,['shield']);const m=M.realm(g),b=M.boss(m);
   const mine=m.cells.map((c,i)=>i).filter(i=>!['home','boss','elite'].includes(m.cells[i].kind)).slice(0,3);for(const i of mine){m.cells[i].own=true;delete m.cells[i].guard;}
-  m.at=mine[1];m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own)??M.lair(m);m.due=true;R.deal(g);assert.equal(M.toGo(m),0,'the refit before it says so');assert.ok(M.enemyTurn(g));
+  m.at=mine[1];m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own)??M.lair(m);R.deal(g);assert.equal(M.toGo(m),1);assert.equal(M.goal(m),m.at,'the arrow says so');M.wait(g);assert.ok(M.cornered(m));
   for(let n=0;M.escape(g);n++){
     assert.ok(n<40,'it ends');const i=M.ground(g),told=M.refuge(g),ships=R.deck(g).length,mods=g.cards.filter(c=>!c.modules).length;assert.ok(m.cells[i].own&&m.cells[i].kind!=='home');
     R.regroup(g);const gone=R.rearguard(g,()=>.5),said=M.left(g);
     assert.equal(R.deck(g).length,ships-1);assert.equal(g.cards.filter(c=>!c.modules).length,mods,'its modules stay');assert.ok(gone.kind&&R.open(g));
-    assert.ok(m.cells[i].gone&&!m.cells[i].own&&M.boss(m)===i,'the boss stands where it burned');assert.ok(said.some(([,x])=>/is burned/.test(x))&&said.some(([,x])=>/behind you/.test(x)));
+    assert.ok(m.cells[i].gone&&!m.cells[i].own&&M.boss(m)===i,'the boss stands where it burned');assert.ok(said.some(([,x])=>/is burned/.test(x))&&said.some(([,x])=>/comes for you at|can not reach you yet/.test(x)));
     assert.deepEqual([m.at,M.toGo(m),M.safe(m,m.at)],[told.to,told.away,told.safe],'as it was told');assert.ok(!m.aim&&M.toGo(m)>0&&m.cells[m.at].own,'there is always another turn');
-    assert.equal(M.enemyTurn(g),false,'and it does not come before it is used');
-    while(!M.cornered(m)){assert.ok(m.turn<60);M.wait(g);M.enemyTurn(g);}
+    while(!M.cornered(m)){assert.ok(m.turn<60);M.wait(g);}
     if(R.deck(g).length<3)break;
   }
   const home=R.fresh();home.battle=5;const h=M.realm(home);h.chief.at=h.at;h.aim={to:h.at,last:true};assert.ok(!M.escape(home),'home is the last stand');
@@ -233,15 +315,15 @@ test('a retreat costs the ground and one ship, also from a boss that has come',(
 test('a map where the boss flew over yours goes on by the new rules',()=>{
   for(const rest of [0,2])for(const hunted of [0,2,5,9]){
     const g=player(1),m=M.realm(g),h=M.home(m);hold(m,...M.near(m,h));delete m.chief.free;Object.assign(m.chief,{rest,hunted,at:h});R.mend(g);
-    assert.equal(M.boss(m),M.lair(m),'not over your home');assert.ok(M.peace(m)>=1&&!M.march(m).met,'there is a turn to see it');saved(g);
+    assert.equal(M.boss(m),M.lair(m),'not over your home');assert.ok(!M.march(m).met,'there is a turn to see it');saved(g);
   }
 });
 test('a map from before the boss could move goes on with as many turns',()=>{
   for(const [left,last] of [[6],[3],[1],[0,true]]){
     const g=player(1),m=M.realm(g),lair=M.lair(m);hold(m,M.open(m)[0]);m.at=M.mine(m).at(-1);m.cells[lair].guard={...m.chief.guard,level:9};delete m.chief;delete m.turn;m.left=left;if(last)m.aim={to:lair,last:true};
-    R.mend(g);assert.equal(m.left,undefined);assert.equal(m.cells[lair].guard,undefined);assert.equal(m.chief.guard.level,9);assert.equal(m.turn,M.layouts[1].rest+M.layouts[1].back-1-left);
+    R.mend(g);assert.equal(m.left,undefined);assert.equal(m.cells[lair].guard,undefined);assert.equal(m.chief.guard.level,9);assert.equal(m.turn,Math.max(0,M.layouts[1].rest+M.layouts[1].back-1-left));
     if(last){assert.equal(M.boss(m),m.at);assert.equal(m.aim.to,m.at);assert.ok(M.cornered(m)&&M.target(g).kind==='boss');}
-    else{assert.ok(M.toGo(m)>=Math.max(2,left),'as many as it had');assert.ok(left<3||M.toGo(m)===left);}
+    else{assert.ok(M.toGo(m)>=Math.max(2,left),'as many as it had');assert.ok(M.toGo(m)<=Math.max(2,left,M.steps(m,[m.at])[M.boss(m)]));}
     saved(g);
   }
   for(const bad of [null,'x',{},{at:99,rest:'x'},{at:-1,guard:{kind:'fight'}}]){const g=player(0),m=M.realm(g);m.chief=bad;R.mend(g);assert.ok(m.cells[M.boss(m)]&&M.guardOf(g,M.boss(m)).kind==='boss'&&Number.isFinite(M.toGo(m)));saved(g);}
@@ -268,33 +350,21 @@ test('scrap that was spent on the way was not there for something else',()=>{
   const m=M.realm(g);m.trail=[{kind:'fight',name:'A',how:'won'}];M.asks(m,1,'one');M.readied(m,1,.5);M.asks(m,1,'one');assert.equal(m.trail[0].r,.5,'the same deck keeps its number');M.asks(m,1,'two');assert.equal(m.trail[0].r,undefined);
 });
 
-test('safe is only what the boss can not reach, also when just home is around it or a raid is about to break the ring',()=>{
-  for(let act=0;act<M.layouts.length;act++)for(let k=0;k<40;k++){
-    const g=player(act),m=M.realm(g),lair=M.lair(m);hold(m,...m.cells.keys().filter(i=>i!==lair&&Math.random()<.5));Object.assign(m.chief,{rest:0,hunted:M.layouts[act].back});
-    for(const i of M.mine(m))assert.equal(M.safe(m,i),!M.march(m,i).met,'a shield is a promise');
+test('safe is where the arrow does not point the round after either',()=>{
+  for(let act=0;act<M.layouts.length;act++)for(let k=0;k<20;k++){
+    const g=player(act),m=M.realm(g),lair=M.lair(m);hold(m,...m.cells.keys().filter(i=>i!==lair&&Math.random()<.5));Object.assign(m.chief,{rest:0,hunted:k%2*M.layouts[act].back});
+    for(const i of M.mine(m)){const x=structuredClone(g),is=M.safe(m,i);M.wait(x,i);assert.equal(is,!M.cornered(x.map)&&M.goal(x.map)!==i,'what is said is kept');}
   }
-  // Only home between it and the boss: that does not stop it.
-  const g=player(2),m=M.realm(g),next=M.near(m,M.home(m)).find(i=>M.near(m,i).every(k=>k===M.home(m)));
-  for(const i of m.cells.keys())if(i!==M.home(m)&&i!==M.lair(m))m.cells[i].own=false;
-  if(next!==undefined){hold(m,next);assert.deepEqual(M.gaps(m,next),[]);assert.equal(M.safe(m,next),false);}
-  // A raid that strikes next opens the ring, and the refit says so.
-  let seen=0;for(let k=0;k<400;k++){
-    const g=player(1),m=M.realm(g);hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.6));
-    const to=M.mine(m).find(i=>i!==M.home(m)&&M.near(m,i).some(j=>m.cells[j].guard)),ring=M.mine(m).find(i=>i!==to&&M.near(m,i).includes(to)&&M.safe(m,i));if(to===undefined||ring===undefined)continue;
-    m.raids=[{from:M.near(m,to).find(j=>m.cells[j].guard),to,foe:{n:9,kind:'fight',of:1,pic:0,level:1}}];m.at=ring;m.due=true;
-    assert.equal(M.safe(M.ahead(m),ring),false);M.enemyTurn(g);assert.equal(m.cells[to].own,false);assert.equal(M.safe(m,ring),false);seen++;
-  }
-  assert.ok(seen);
 });
 
-test('every act has a place to hide in when the hunt begins, on both sides of its mirror',()=>{
+test('every act has a place to go when the boss first comes for the fleet, on both sides of its mirror',()=>{
   for(let act=0;act<M.layouts.length;act++)for(let k=0;k<8;k++){
     let found=false;
     // Take what is there, in some order, all battles won.
     for(let n=0;n<400&&!found;n++){
       const m=M.makeMap(act);
-      while(M.stage(m)!=='hunt'){const l=[...M.open(m).filter(i=>i!==M.boss(m)),m.at],to=l[Math.floor(Math.random()*l.length)];m.cells[to].own=true;m.at=to;const x=M.march(m);Object.assign(m.chief,{at:x.at,rest:x.rest,hunted:x.hunted});if(x.took!==null)m.cells[x.took].own=false;}
-      found=M.mine(m).some(i=>M.march(m,i).away);
+      for(let turn=0;turn<20&&M.goal(m)!==m.at;turn++){const l=[...M.open(m).filter(i=>i!==M.boss(m)),m.at],to=l[Math.floor(Math.random()*l.length)],x=M.march(m,to);if(x.met)break;m.cells[to].own=true;m.at=to;Object.assign(m.chief,{at:x.at,rest:x.rest,hunted:x.hunted});if(x.took!==null)m.cells[x.took].own=false;}
+      found=M.goal(m)===m.at&&M.mine(m).some(i=>act<last?M.safe(m,i):!M.march(m,i).met);
     }
     assert.ok(found,`act ${act+1}`);
   }
@@ -308,7 +378,7 @@ test('a broken save, or a battle against the boss over a system of yours, does n
   }
   for(const how of ['won','lost','left']){
     const g=player(2),m=M.realm(g);hold(m,m.cells.keys().find(i=>M.near(m,M.home(m)).includes(i)));delete m.chief.free;m.chief.at=M.home(m);m.chief.rest=0;m.aim={to:M.home(m)};g.fight={seed:1};R.mend(g);
-    assert.equal(M.target(g).kind,'boss');if(how==='left')M.left(g);else M.fought(g,how==='won');if(how!=='won')assert.equal(M.boss(m),M.lair(m));
+    assert.equal(M.target(g).kind,'boss');if(how==='left')M.left(g);else M.fought(g,how==='won');if(how!=='won')assert.ok(!m.cells[M.boss(m)].own||M.cornered(m));
     const h=player(2),x=M.realm(h);delete x.chief.free;x.chief.at=M.home(x);x.chief.rest=0;x.aim={to:M.home(x)};R.mend(h);assert.equal(x.aim,null,'only chosen: chosen again');
   }
 });
