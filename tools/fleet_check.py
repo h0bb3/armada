@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only."""
 import json, math
 from capture import launch, sync_playwright
@@ -458,6 +458,71 @@ def codex(width, height, b, errors):
         assert p.locator('#sheet').is_hidden() and p.locator('#jump').is_hidden(), (width, q)
         assert p.evaluate('!fleetGame.live && !document.querySelector("#yard").inert'), (width, q)
     p.close()
+
+
+def history(width, height, b, errors):
+    """Both real endings, a reload and a new war, then a full history mixed with Daily."""
+    small = min(width, height) < 600
+    cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small)
+    p = cx.new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    def tap(q):
+        (p.tap if small else p.click)(q)
+        p.wait_for_timeout(700)
+    def ready(): p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    def records():
+        tap('#menu'); tap('.menu .log')
+        p.locator('.records h3', has_text='Recent wars').evaluate("e=>e.scrollIntoView({block:'start'})")
+    def finish(won):
+        battle(p); p.evaluate('fleetGame.skip()')
+        p.wait_for_selector('#result.over .next:not([disabled])', timeout=60000)
+        before = p.evaluate('fleetGame.state.records.history')
+        assert len(before) == (1 if won else 2) and before[0]['won'] == won, before
+        p.reload(); ready(); p.wait_for_selector('#result.over .next:not([disabled])')
+        assert p.evaluate('fleetGame.state.records.history') == before
+        tap('#result .next'); tap('#sheet.setup .over:not([disabled])')
+        assert p.evaluate('fleetGame.state.records.history') == before
+        records()
+        assert p.locator('.recent-wars strong').all_text_contents() == (['Victory'] if won else ['Defeat', 'Victory'])
+        p.keyboard.press('Escape'); p.keyboard.press('Escape')
+    p.goto(URL); ready(); records()
+    assert p.locator('.records .no-wars').text_content() == 'No finished wars yet'
+    p.keyboard.press('Escape'); p.keyboard.press('Escape')
+    p.evaluate(JOURNEY, [27, 1300, 30]); p.evaluate("()=>{fleetGame.state.run={fights:25,wins:21,kills:60};fleetGame.to('boss',0,.2)}")
+    finish(True)
+    p.evaluate("""()=>{const g=fleetGame.state;g.battle=g.best=9;g.maps=1;g.run={fights:9,wins:8,kills:19};
+      delete g.map;fleetGame.state=g;fleetGame.to('fight',1,60)}""")
+    finish(False)
+    p.evaluate("""()=>{const {state:g,R}=fleetGame, [loss,win]=g.records.history, at=Date.now();
+      g.records.history=[null,{...loss,rank:99},...Array.from({length:13},(_,i)=>({
+        ...(i%3?loss:win),admiral:['shadow','iron','deck','home'][i%4],danger:10-i%11,at:at-86400000*i,rank:i===3?5:9,...(i===3?{won:false,reached:20,kills:112,bosses:2}:{}),
+        style:[{kind:'blueprint',key:'wall'},{kind:'synergy',key:'pack'},{kind:'card',key:'battleship'}][i%3]}))];
+      fleetGame.state=g;
+      const day=R.fresh({daily:'2026-12-29'});day.run={fights:12,wins:10,kills:32,score:{battleship:300}};day.maps=2;
+      R.end(day,16,'Raiders',50);day.records.history[0].at=at-4000;
+      localStorage.setItem('armada-fleet-daily-1',JSON.stringify({v:1,on:false,game:day,days:{}}))}""")
+    p.reload(); ready(); records()
+    rows = p.locator('.recent-wars li')
+    assert p.locator('.recent-wars li:visible').count() == 3
+    more = p.locator('.more-wars')
+    assert more.text_content() == 'Show all 12'
+    p.screenshot(path=f'review/fleet-recent-{width}.png')
+    tap('.more-wars')
+    assert p.locator('.recent-wars li:visible').count() == 12 and more.get_attribute('aria-expanded') == 'true'
+    assert rows.count() == 12 and 'Nyx' in rows.first.text_content() and 'Danger 10' in rows.first.text_content()
+    assert 'Shield wall blueprint' in rows.first.text_content() and 'The Devourer' in rows.first.text_content()
+    assert 'Daily' in rows.nth(1).text_content() and '29 Dec 2026' in rows.nth(1).text_content() and 'Danger' not in rows.nth(1).text_content()
+    assert 'Act 3' in rows.nth(1).text_content() and 'Battleship guns' in rows.nth(1).text_content()
+    assert 'Wolf pack' in rows.nth(2).text_content() and 'Act 2' in rows.nth(2).text_content()
+    overflow = p.evaluate("""()=>[...document.querySelectorAll('.records .pages,.recent-wars,.recent-wars *')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.outerHTML.slice(0,100))""")
+    assert not overflow, (width, overflow)
+    assert not p.evaluate(HIDDEN, ".records .back,.records .x,.recent-wars li:first-child .war-tally")
+    p.screenshot(path=f'review/fleet-history-{width}.png')
+    rows.last.scroll_into_view_if_needed()
+    assert not p.evaluate(HIDDEN, '.recent-wars li:last-child .war-tally')
+    more.focus(); p.keyboard.press('Enter')
+    assert p.locator('.recent-wars li:visible').count() == 3 and more.get_attribute('aria-expanded') == 'false'
+    cx.close()
 
 
 def records(width, height, b, errors):
@@ -3364,6 +3429,8 @@ def daily(width, height, part, b, errors):
         p.evaluate(lose); battle(p); outcome(); p.wait_for_selector('.daily-end .copy'); assert text('#result h1') == 'Game over' and text('#result .next') == 'Continue'
         seen('.daily-end .copy,#result .ends .next'); cut('.daily-end,.daily-end *'); shot('over'); tap('.daily-end .copy', 300); assert text('.daily-end .copy') == 'Copied'; words = p.evaluate('navigator.clipboard.readText()'); shot('copied')
         assert words.startswith('Armada Fleet Daily 2026-12-29\n🟩🟥⬛⬛ Act 2, step 3 of 7\n') and '8 battles won, 1 boss beaten' in words and 'Key cards: ' in words and '/fleet/' in words, words
+        log = game('g.records.history')
+        assert len(log) == 1 and log[0]['daily'] == DAY and not log[0]['won']
         assert mine()['records'] == was['records'] and kept(RUN)['days'][DAY]['best']['best'] == 9
         # Where the clipboard is shut the words lie marked on the page.
         back(); p.evaluate("()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'))}"); tap('.daily-end .copy', 400); seen('.by-hand')
@@ -3373,6 +3440,7 @@ def daily(width, height, part, b, errors):
         tap('.daily-sheet .next', 1200); assert game(who) == first and game('g.try') == 2
         p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;g.battle=g.best=1;delete g.map;fleetGame.state=g;fleetGame.sail()}"); menu(); tap('.menu .daily'); tap('.restart'); assert 'ends here' in text('.daily-sheet .go') and text('.daily-sheet .next') == 'Start over'; seen('.daily-sheet .go button'); shot('sure')
         tap('.daily-sheet .keep'); assert text('.daily-sheet .next') == 'Continue'; tap('.restart'); tap('.daily-sheet .next', 1200); assert game('g.try') == 3 and game('g.battle') == 0 and kept(RUN)['days'][DAY]['best']['best'] == 9
+        assert game('g.records.history') == log, 'a restart carries the finished attempt and adds nothing'
         cx.close(); return
     press = lambda: (p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"), p.wait_for_timeout(750))
     if part == 'broken':
@@ -3517,6 +3585,7 @@ if __name__ == '__main__':
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
+                 history=[partial(history, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  records=[partial(records, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],

@@ -1,7 +1,9 @@
-import {ranks,rankOf,progress,sizeAt,tougher,summary,acts,farthest} from './career.js';
+import {ranks,rankOf,progress,sizeAt,tougher,summary,acts,farthest,actOf,last,legs,recentWars,sectors} from './career.js';
 import {icon,star} from './icons.js';
 import {vessel} from './vessels.js';
-import {honours,dailies} from './commission.js';
+import {admirals} from './admirals.js';
+import {combos} from './combos.js';
+import {honours,dailies,levelName} from './commission.js';
 
 // How the journey looks: the rank, the records and what a sector was like. Only
 // pictures here; game.js says when they show. The map is in atlas.js.
@@ -41,6 +43,28 @@ export const tour=(t,cards)=>{
 export const reached=(o,today=false)=>`<div class="tour">${[[o.wins,o.wins===1?'battle won':'battles won'],[o.kills,o.kills===1?'ship destroyed':'ships destroyed'],[`${o.maps} of ${acts.length}`,'bosses beaten']].map(([n,s])=>`<span><b>${n}</b>${s}</span>`).join('')}</div>
   ${o.won?'':o.record?`<div class="feats"><span>${star}<b>${today?'Your best try today':'Your best game yet'}</b><small>New record</small></span></div>`:!today&&o.was>o.best?`<p class="so-far">Your best game reached ${farthest(o.was)}.</p>`:''}`;
 
+// Daily attempts live with the diary. Only this view puts the two logs together.
+function wars(g,book,cards){
+  const rows=recentWars(g.records,book?.game?.records);
+  const heading='<h3>Recent wars</h3>';
+  if(!rows.length)return heading+'<p class="no-wars">No finished wars yet</p>';
+  const format={day:'numeric',month:'short',year:'numeric'},date=new Intl.DateTimeFormat('en-GB',format),utc=new Intl.DateTimeFormat('en-GB',{...format,timeZone:'UTC'});
+  const more=rows.length>3?`<button class="more-wars" aria-controls="recent-wars" aria-expanded="false">Show all ${rows.length}</button>`:'';
+  return `<div class="war-heading">${heading}${more}</div><ol id="recent-wars" class="recent-wars">${rows.map(w=>{
+    const {won,style,reached}=w,act=actOf(reached);
+    const final=sectors[acts[last][0]].boss;
+    const where=act<last?`Act ${act+1} · Step ${reached%legs+1}`:won?final:reached%legs===legs-1?`Fell to ${final}`:'The last battle';
+    const combo=style&&style.kind!=='card'?combos[style.key]:null,card=style?.kind==='card'?cards[style.key]:null;
+    const name=combo?combo.name+(style.kind==='blueprint'?' blueprint':''):card?card.name+(card.type==='ship'?' guns':''):'';
+    return `<li class="${won?'war-win':'war-loss'}">
+      <div class="war-who"><strong>${icon(won?'trophy':'hit')}${won?'Victory':'Defeat'}</strong><b>${admirals[w.admiral].name}</b>
+        <span>${w.daily?'Daily':levelName(w.danger)}</span><time>${w.daily?utc.format(Date.parse(w.daily)):date.format(w.at)}</time></div>
+      <div class="war-how"><b>${where}</b>${name?`<span style="color:${combo?.hue??'#9ddaff'}">${icon(combo?.icon??'gun')}${name}</span>`:''}</div>
+      <div class="war-tally"><span>${w.wins}/${w.fights} battles won</span><span>${w.kills} ${w.kills===1?'kill':'kills'}</span><span>${w.bosses} ${w.bosses===1?'boss':'bosses'}</span><span>${ranks[w.rank].name}</span></div>
+    </li>`;
+  }).join('')}</ol>`;
+}
+
 export function recordsSheet(g,cards,book){
   const s=summary(g),dash='—',slots=cards.flagship.slots+s.extraSlots,any=s.fights>0;
   const stats=[
@@ -78,6 +102,9 @@ export function recordsSheet(g,cards,book){
       <section class="rec-block">
         <h3>Lifetime records</h3>
         <dl class="stat-grid">${stats.map(([k,v,sub])=>`<div data-stat="${k.toLowerCase().replace(/\s+/g,'-')}"><dt>${k}</dt><dd><b${v===dash?' class="dash"':''}>${v}</b>${sub?`<small>${sub}</small>`:''}</dd></div>`).join('')}</dl>
+      </section>
+      <section class="rec-block">
+        ${wars(g,book,cards)}
       </section>
       <section class="rec-block">
         <h3>Wars won</h3>
