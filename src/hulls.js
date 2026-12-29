@@ -6,6 +6,7 @@ import {steel,armor,iron,carbon,shadow,brass,enamel,warm} from './paint.js';
 import {kinetic} from './kinetic.js';
 import {organic} from './organic.js';
 import {lithic} from './lithic.js';
+import {flattop} from './flattop.js';
 import {fitThrusters} from './helm.js';
 import {fitJets} from './nozzles.js';
 
@@ -148,8 +149,9 @@ export function design(w,f,rank,distant=false,bomber=false,real=false,medic=fals
   yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
   yard.sections=[];
   if(!rank)fighter(yard,f,distant,bomber);
-  // Only the kinetic yard builds small carriers.
-  else [kinetic,organic,lithic][f.family](yard,f,rank,r,f.family?medic===true:medic);
+  // Only the grey fleet has a hull for its carriers.
+  else if(medic==='carrier'&&!f.family)flattop(yard,f,r);
+  else [kinetic,organic,lithic][f.family](yard,f,rank,r,medic===true);
   // Links that open in the old look keep its plain housings.
   if(rank)real?fitJets(yard,f,rank,f.color,real!=='small'):fitThrusters(yard,f,rank);
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));

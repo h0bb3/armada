@@ -1,5 +1,5 @@
 import {Quaternion,Vector3,MathUtils} from 'three';
-import {styles} from './styles.js';
+import {styleOf} from './styles.js';
 import {course} from './world.js';
 const {clamp,lerp,smoothstep}=MathUtils,vec=(x,y,z)=>new Vector3(x,y,z);
 
@@ -32,7 +32,7 @@ const inv=new Quaternion(),from=vec(),ray=vec(),to=vec();
 // Does the segment cross a hull? Bounds match the shield ellipsoid's core.
 export function crosses(u,a,b){
   inv.copy(u.rot).invert();
-  const size=[.55,.19,styles[u.f.family].core].map(k=>1/(k*u.length));
+  const size=[.55,.19,styleOf(u).core].map(k=>1/(k*u.length));
   from.subVectors(a,u.pos).applyQuaternion(inv);from.set(from.x*size[0],from.y*size[1],from.z*size[2]);
   to.subVectors(b,u.pos).applyQuaternion(inv);to.set(to.x*size[0],to.y*size[1],to.z*size[2]);
   ray.subVectors(to,from);

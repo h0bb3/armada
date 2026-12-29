@@ -272,9 +272,10 @@ export function fieldLayer(scene,{geometry,...shaders},radii,limit,lean,visible,
     add(u,p,from,age,mode,charge,beam,energy,health,seed,reach,tint){
       // Allow the full displacement of a collapsing plate or sprung hoop.
       if(total++>=limit||!visible(u.pos,u.length*(mode===1?1.8:1.2)))return;
-      const i=mesh.count++,c=u.f.color;
-      mesh.setMatrixAt(i,matrix.compose(u.pos,u.rot,scale.setScalar(u.length)));
-      attrs.strike.setXYZ(i,p.x,p.y,p.z);attrs.origin.setXYZ(i,from.x,from.y,from.z);
+      // The shell of a broad ship is the same one, drawn out sideways.
+      const i=mesh.count++,c=u.f.color,k=(u.fieldSize?.z??radii.z)/radii.z;
+      mesh.setMatrixAt(i,matrix.compose(u.pos,u.rot,scale.set(u.length,u.length,u.length*k)));
+      attrs.strike.setXYZ(i,p.x,p.y,p.z/k);attrs.origin.setXYZ(i,from.x,from.y,from.z/k);
       attrs.ink.setXYZ(i,c.r,c.g,c.b);attrs.tint.setXYZ(i,tint.r,tint.g,tint.b);
       attrs.radii.setXYZ(i,radii.x,radii.y,radii.z);
       attrs.wave.setXYZW(i,age,mode,charge,beam);

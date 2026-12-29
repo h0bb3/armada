@@ -5,9 +5,9 @@ import {design} from '../src/hulls.js';
 // length wide. key(i,j,k) is in the set where the hull is solid.
 export const grid=.01;
 export const key=(i,j,k)=>(i+80)*40000+(j+100)*200+k+100;
-export function voxels(w,fleet,rank){
+export function voxels(w,fleet,rank,medic=false){
   const f={...fleet,arm:.98,ships:[]};f.color=new Color(f.light);
-  const {geo,solids}=design(w,f,rank),p=geo.attributes.position.array,z=geo.attributes.zone.array,full=new Map();
+  const {geo,solids}=design(w,f,rank,false,false,false,medic),p=geo.attributes.position.array,z=geo.attributes.zone.array,full=new Map();
   for(const s of solids){
     const tri=[];
     for(let i=s.start;i<s.end;i+=3)if(z[i]<32)tri.push(Array.from(p.slice(i*3,i*3+9)));

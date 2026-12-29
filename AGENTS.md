@@ -131,7 +131,10 @@ Går före äldre rader som säger att det finns fem faror eller att inget låse
 - `guard` (Hold the line, Close ranks) gäller all skada, även svarta hål och bossarnas grepp. Gör inga tysta undantag från en doktrins text. Plating gäller inte dem, och det står på kortet.
 - Plasma ring ger grannarna en egen träff utan bild (`quiet`). Finns målet inte kvar, eller väjer det, tar grannens träff över den bild som ritas (`ring` i `land`). Annars faller skepp utan att något syns.
 - En trasig sparning får aldrig kasta fel i `mend`: då börjar spelet om från noll och skriver över allt. Kontrollera varje post för sig.
-- Plasma ring och Needles använder motorns egna effekter och ljud (`vortex` och `shard`), så inga nya ljud har lagts till. Carrier är det kinetiska varvets hangarfartyg i slagskeppets storlek (`'carrier'` där reparationsskeppet har `true`).
+- Plasma ring och Needles använder motorns egna effekter och ljud (`vortex` och `shard`), så inga nya ljud har lagts till. Carrier väljs med `'carrier'` där reparationsskeppet har `true`.
+- **Carrier har ett eget skrov** (`src/flattop.js`, bara det grå varvet). Tobias den 29 december 2026: ”Carriers should have their own ship looks and not just be a copy of the flagship.” Tidigare ritades den med flaggskeppets ritning. Nu är den en bred gaffel: två hangarskrov med en öppen startficka mellan sig, brygga på styrbord och två stora motorer långt isär. Den känns igen vid 32 px på fickan och på de två motorerna, så låt dem vara. Upplysta hissluckor och hangarer är tillåtna, men ingen landningsbana.
+- Skrovet är bredare än flottans övriga. Måtten kommer därför från `styleOf(u)` i `src/styles.js`, skölden från `broad` i `shields.js` och tabellerna har en egen rad för den (index 12 i `girth.js` och `ballast.js`, 6 i `cells`). Fråga `styleOf(u)` och aldrig `styles[u.f.family]` om ett enskilt skepp. Fiender har ingen Carrier. Får de en ritas den som deras slagskepp tills det varvet har ett eget skrov.
+- Vingarna startar genom fickan (`slip`) och visas i en kort vy (`launch` i `src/cinema.js`), en gång per slag och bara för egna vingar. `test/flattop.test.js` kontrollerar att de går fria från skrovet, att fickan är tom, att tornen har fri svepyta och att skölden når runt.
 - `finds` i `tools/fleet_check.py` och `test/finds.test.js` provar alltihop.
 
 ## Dagens krig (Daily run)
