@@ -61,10 +61,12 @@ export function share(day,r,cards){
 //   days  {date: {tries, best}}
 export const empty=()=>({v:1,on:false,game:null,days:{}});
 const count=n=>Number.isInteger(n)&&n>=0,sound=r=>!!r&&typeof r==='object'&&['best','maps','wins','kills','try'].every(k=>count(r[k]))&&Object.hasOwn(admirals,r.admiral)&&Array.isArray(r.twists)&&r.twists.every(k=>dangers.some(d=>d.key===k));
+// What the screens can not do without.
+const whole=g=>['battle','best','scrap','xp'].every(k=>Number.isFinite(g[k])&&g[k]>=0)&&['flag','seen','records'].every(k=>g[k]&&typeof g[k]==='object')&&(!g.over||typeof g.over==='object')&&Object.hasOwn(admirals,g.admiral??'home');
 // mend puts a game right (rules.js). A game that can not be saved costs only itself.
 export function read(text,mend){
   const b=empty(),x=JSON.parse(text);if(x?.v!==1)return b;
   for(const [day,d] of Object.entries(x.days??{}))if(isDay(day)&&d&&typeof d==='object')b.days[day]={tries:count(d.tries)?d.tries:1,...(sound(d.best)?{best:d.best}:{})};
-  try{if(isDay(x.game?.daily)&&x.game.v===1)b.game=mend(x.game);}catch{}
+  try{if(isDay(x.game?.daily)&&x.game.v===1&&whole(x.game))b.game=mend(x.game);}catch{}
   b.on=!!x.on&&!!b.game;return b;
 }

@@ -2667,6 +2667,32 @@ def daily(width, height, part, b, errors):
         p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;g.battle=g.best=1;delete g.map;fleetGame.state=g;fleetGame.sail()}"); menu(); tap('.menu .daily'); tap('.restart'); assert 'ends here' in text('.daily-sheet .go') and text('.daily-sheet .next') == 'Start over'; seen('.daily-sheet .go button'); shot('sure')
         tap('.daily-sheet .keep'); assert text('.daily-sheet .next') == 'Continue'; tap('.restart'); tap('.daily-sheet .next', 1200); assert game('g.try') == 3 and game('g.battle') == 0 and kept(RUN)['days'][DAY]['best']['best'] == 9
         cx.close(); return
+    if part == 'swap':
+        lie = lambda: p.evaluate("[...document.querySelectorAll('#hand [data-id]')].map(b=>b.dataset.id)")
+        press = lambda: (p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"), p.wait_for_timeout(750))
+        # A module was just fitted on a ship of the player's own war, and can be taken off again.
+        p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;g.gifts=null;g.spent=true;g.scrap=50;g.order=null;const c=R.give(g,'shield',1),s=g.cards.find(c=>c.kind==='cruiser');R.remember(g);g.was.fit=true;R.fit(g,c.id,{id:s.id,modules:s.modules});fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(500)
+        assert mine()['was']['fit']; press(); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.daily') == DAY
+        # Begun again before the first battle it is still the first try, and there is no result to speak of.
+        press(); tap('.menu .daily'); tap('.restart'); assert 'counts' not in text('.daily-sheet .go')
+        p.keyboard.press('Enter'); assert p.evaluate("document.activeElement.matches('.restart')"), 'focus is lost'; tap('.restart'); tap('.daily-sheet .start', 1200); assert game('g.try') == 1
+        # Six hours in the deck of the daily run take nothing from the other war.
+        p.evaluate("()=>{const g=fleetGame.state;g.spent=true;fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(500); p.clock.set_fixed_time(DAY+'T16:00:00Z')
+        press(); tap('.menu .daily'); tap('.daily-sheet .own', 1200); assert not game('!!g.daily') and game('g.was?.fit') and game('g.scrap') > 50, (game('g.was'), game('g.scrap')); shot('refit-waited')
+        # What was dealt anew in one war does not move the cards of the other.
+        p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;delete g.was;for(const k of ['destroyer','destroyer','medic','cruiser','bombers','fighters'])R.give(g,k,2);R.deal(g);g.redrawn=[];for(const r of ['front','back','wings'])g[r]=g[r].map(()=>null);g.map=null;delete g.map;fleetGame.state=g;fleetGame.sail()}"); p.wait_for_timeout(500); tap('#redraw')
+        for _ in range(9):
+            if not p.locator('#hand .roll').count(): break
+            p.locator('#hand .roll').first.click(); p.wait_for_timeout(600)
+        assert game('g.redrawn.length') > 2
+        press(); tap('.menu .daily'); tap('.daily-sheet .next', 1200); there = lie(); assert len(there) > 2; back(); assert lie() == there
+        # Past midnight the page shows the new day before anything begins.
+        p.clock.set_fixed_time(DAY+'T23:59:58Z'); press(); tap('.menu .daily'); tap('.restart'); p.clock.set_fixed_time('2026-12-30T00:00:02Z')
+        tap('.daily-sheet .start'); assert 'Wednesday 30 December' in text('.setup .top span').replace(',', '') and game('g.daily') == DAY; shot('midnight')
+        # Where nothing can be kept, that is said.
+        p.evaluate("()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='armada-fleet-daily-1')throw new DOMException('full','QuotaExceededError');return set.call(this,k,v);}}")
+        tap('.daily-sheet .start', 500); assert game('g.daily') == '2026-12-30' and 'can not save' in text('#toast')
+        cx.close(); return
     # days: the war is won, in a third try.
     p.evaluate("()=>{const g=fleetGame.state,{R}=fleetGame;localStorage.setItem('armada-fleet-daily-1',JSON.stringify({v:1,on:false,game:null,days:{'2026-12-29':{tries:2,best:{won:false,best:9,maps:1,wins:8,kills:30,ship:'cruiser',module:'ion',try:1,admiral:'home',twists:[]}}}}))}"); back()
     p.evaluate('document.querySelector("#menu").click()'); p.wait_for_timeout(750); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.try') == 3
@@ -2677,7 +2703,9 @@ def daily(width, height, part, b, errors):
     # The next day there is another one, and the records know of both.
     back('2026-12-30'); tap('#result .next'); assert '30 December' in text('.daily-sheet .top span') and not p.locator('.besttoday').count(); tap('.daily-sheet .start', 1200); assert game('g.daily') == '2026-12-30' and game('g.try') == 1
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;g.battle=g.best=1;delete g.map;fleetGame.state=g;fleetGame.sail()}"); back('2026-12-31'); assert game('g.daily') == '2026-12-30', 'a run may be finished the day after'
-    menu(); tap('.menu .daily'); assert 'ends here' in text('.daily-sheet .go') and '31 December' in text('.daily-sheet .top span'); shot('day-after'); tap('.daily-sheet .own', 1200); menu(); tap('.menu .daily')
+    menu(); tap('.menu .daily'); assert 'ends here' in text('.daily-sheet .go') and '31 December' in text('.daily-sheet .top span'); shot('day-after'); tap('.daily-sheet .own', 1200); shot('own-waited')
+    # The systems of the player's own war have paid while it waited.
+    assert text('#result h1') == 'Welcome back'; tap('#result .next', 900); menu(); tap('.menu .daily')
     assert text('.daily-sheet .resume') == 'Finish 30 Dec'; tap('.daily-sheet .keep,.daily-sheet .x'); menu(); tap('.menu .log'); assert text('[data-daily] dd') == '1'; p.locator('[data-daily]').scroll_into_view_if_needed(); cut('[data-daily] *'); shot('records'); tap('.records .x')
     assert mine()['cards'] == was['cards'] and mine()['records'] == was['records']
     cx.close()
@@ -2700,7 +2728,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(first=[first], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(first=[first], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size, view) for size in (phone_, (360, 640), (844, 390), desk_) for view in ('list', 'cards')], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],

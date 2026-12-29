@@ -225,7 +225,10 @@ function plan(g){
   const rng=luck(g,'raids',m.i,m.turn),ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))),rng);
   // Rather where nobody stands, or where the player would miss it.
   const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+rng()*2;
-  for(const [,w] of ways.map(w=>[worth(w),w]).sort((a,b)=>b[0]-a[0]))if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from],m.pic,rng)});
+  // How often a list is compared while it is sorted differs between browsers, so in
+  // a daily run each way is weighed once.
+  const order=g.daily?ways.map(w=>[worth(w),w]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):ways.sort((a,b)=>worth(b)-worth(a));
+  for(const w of order)if(m.raids.length<most&&!m.raids.some(r=>r.to===w.to||r.from===w.from))m.raids.push({...w,foe:raider(m.cells[w.from],m.pic,rng)});
   m.calm=bold?0:2;
 }
 // ---- orders ---------------------------------------------------------------

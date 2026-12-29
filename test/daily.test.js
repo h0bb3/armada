@@ -101,4 +101,7 @@ test('a broken diary does not stop the game',()=>{
   assert.deepEqual(read(null),D.empty());assert.deepEqual(read({v:1,on:true,game:{daily:'x'},days:{x:1,[day]:{tries:'a',best:{won:1}}}}),{v:1,on:false,game:null,days:{[day]:{tries:1}}});
   const b=read({v:1,on:true,game:g,days:{}});assert.ok(b.on);assert.equal(b.game.daily,day);
   assert.equal(read({v:1,on:true,game:R.fresh(),days:{}}).game,null,'an ordinary game does not belong there');
+  // One that is half broken is put right, or is left out. It never keeps the player from the war of their own.
+  const {twists,...bare}=g,fixed=read({v:1,on:true,game:{...bare,news:{}},days:{}});assert.deepEqual(fixed.game.twists,twists);assert.deepEqual(fixed.game.news,[]);
+  for(const k of ['flag','seen','records','scrap','battle','best','cards'])assert.ok(!read({v:1,on:true,game:{...g,[k]:null},days:{}}).on,k);
 });

@@ -5,7 +5,7 @@ import {vessel} from './vessels.js';
 import {creed} from './builds.js';
 import {finds,found,givenAt,nameOf} from './finds.js';
 import {doctrines} from './combos.js';
-import {short,long,plan,today,hoursLeft,tally,reachedIn} from './daily.js';
+import {short,long,plan,today,hoursLeft,tally,reachedIn,empty} from './daily.js';
 
 // Where a game begins: who leads the fleet, and at which danger. And what was
 // chosen, for as long as the game lasts. Only pictures here; admirals.js has the
@@ -63,12 +63,12 @@ export function daily(book,{here,sure},day=today()){
     ${best?`<div class="besttoday"><span><small>Your best today</small><b>${reachedIn(best)}</b></span><button class="copy">${icon('copy')}<span>Copy result</span></button></div>`:''}
     ${t.row>1?`<p class="row-days">${icon('trophy')}${t.row} days in a row</p>`:''}
     ${going&&!sure?'<button class="restart">Start over</button>':''}</div></div>
-    <div class="go">${sure?'<p>The run you have now ends here. Its result counts.</p>':old&&right[0]==='start'?`<p>Your run of ${short(old)} ends here if you start this one.</p>`:''}<div class="acts"><button class="${left[0]}">${left[1]}</button><button class="next ${right[0]}">${right[1]}</button></div></div></div>`;
+    <div class="go">${sure?`<p>The run you have now ends here.${book.game.battle?' Its result counts.':''}</p>`:old&&right[0]==='start'?`<p>Your run of ${short(old)} ends here if you start this one.</p>`:''}<div class="acts"><button class="${left[0]}">${left[1]}</button><button class="next ${right[0]}">${right[1]}</button></div></div></div>`;
 }
 // On the last page of a run: how it went against the other tries, and the button.
 export const verdict=(book,day)=>{const d=book.days[day];return `<div class="daily-end"><p>${icon('day')}<b>Daily run, ${short(day)}</b></p><button class="copy">${icon('copy')}<span>Copy result</span></button></div>${d?.tries>1&&d.best?`<p class="so-far">Best of ${d.tries} tries: ${reachedIn(d.best)}</p>`:''}`;};
 // In Records, beside the numbers of the player's own wars.
-export const dailies=book=>{const t=tally(book.days,today());return t.played?`<section class="rec-block" data-daily><h3>Daily runs</h3><dl class="stat-grid four">${[['Days played',t.played],['Wars won',t.won],['Days in a row',t.row],['Longest row',t.longest]].map(([k,v])=>`<div><dt>${k}</dt><dd><b>${v}</b></dd></div>`).join('')}</dl></section>`:'';};
+export const dailies=(book=empty())=>{const t=tally(book.days,today());return t.played?`<section class="rec-block" data-daily><h3>Daily runs</h3><dl class="stat-grid four">${[['Days played',t.played],['Wars won',t.won],['Days in a row',t.row],['Longest row',t.longest]].map(([k,v])=>`<div><dt>${k}</dt><dd><b>${v}</b></dd></div>`).join('')}</dl></section>`:'';};
 // What the boss that just fell has opened.
 const gift=k=>{const f=finds.find(f=>f.key===k),name=nameOf(f);return `<p>${f.type==='hue'?icon('gem'):f.type==='doctrine'?icon(doctrines[k].icon):cards[k].type==='module'?icon(k):icon('fly')}<span><b>${name} found</b><small>${f.type==='card'?f.boss==='devourer'?'It can turn up in your next game':'It lies among your prizes now':f.type==='doctrine'?`Doctrine<i>: ${doctrines[k].good}</i>`:'Choose it in the Codex'}</small></span></p>`;};
 export const opened=o=>!o||o.level===null&&!o.admirals.length&&!o.finds?.length?'':`<div class="unlocked">${(o.finds??[]).map(gift).join('')}${o.level===null?'':`<p>${icon('hit')}<span><b>${levelName(o.level)} is open</b><small>${dangers[o.level-1].name}<i>: ${dangers[o.level-1].text}</i></small></span></p>`}${o.admirals.map(k=>`<p>${icon('trophy')}<span><b>${admirals[k].name} joins you</b><small>${admirals[k].title}</small></span></p>`).join('')}${o.level===null&&!o.admirals.length?'':'<small class="nextup">For your next new game</small>'}</div>`;

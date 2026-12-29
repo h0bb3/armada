@@ -140,10 +140,12 @@ Ett krig per datum i UTC, likadant för alla, vid sidan av det egna kriget (t145
 - Slagets frö är akt, tur, system och antal slag. Samma flotta i samma slag får samma skott, även efter en omladdning. Det går alltså inte att ladda om till ett bättre utfall. Fler försök samma dag är tillåtna och räknas (`Try 2`), och dagens bästa sparas. Det valde agenten, inte Tobias.
 - Slumpen får inte bero på i vilken ordning en lista råkar ligga: `deal` sorterar korten innan de blandas.
 - Sparningen heter `armada-fleet-daily-1` (`on`, `game`, `days`) och det egna kriget ligger orört i `armada-fleet-deck-1`. `campaign` i `game.js` är alltid det egna kriget, `diary` är dagboken och `g` det som spelas nu. Rekord, upplåsningar och ljus läses från `campaign.records`, eftersom dagens krig har egna records för varje försök. Ljud, musik och vy följer med vid bytet.
+- `switchTo` stänger det ena krigets sidor innan det andra tar vid. Annars kör `shut` `kept()` och `save()` på fel krig, och det rensade Ångra och inkomsten i Refit (Codex 29 december 2026). Nytt läge för skärmen som gäller ett krig (som `lieAt`) ska nollas där.
+- Räderna i det vanliga kriget väger vägarna vid varje jämförelse, i dagens krig en gång per väg. Antalet jämförelser i `sort` skiljer sig mellan webbläsare. En enda väg för båda hade ändrat vart räderna går (5,0 mot 2,8 % mot ett bevakat varv).
 - Dagens krig ger ingen inkomst för tiden man är borta. Ett krig som påbörjats före midnatt får spelas klart och räknas på sitt eget datum.
 - Resultatet att kopiera (`share`) säger hur långt man kom och med vad, men inga namn på bossar eller platser. Går det inte att skriva till urklipp visas texten markerad.
 - Ändras kort, faror, amiraler eller kartor så ändras också dagens krig vid publiceringen. Ett pågående krig ligger sparat, så bara det som inte dragits än blir annorlunda. Publicera helst inte sådant mitt på dagen om många spelar.
-- `test/daily.test.js` spelar hela kriget två gånger för sex datum och jämför allt. `daily` i `tools/fleet_check.py` har tre delar per storlek (`begin`, `end`, `days`).
+- `test/daily.test.js` spelar hela kriget två gånger för sex datum och jämför allt. `daily` i `tools/fleet_check.py` har fyra delar per storlek (`begin`, `end`, `days`, `swap`).
 
 ## Så hänger det ihop
 

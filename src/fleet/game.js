@@ -68,7 +68,7 @@ function save(){
   if(diary.on){diary.on=false;saveDaily();}
 }
 const saveOwn=()=>{if(here)try{localStorage.setItem(key,JSON.stringify(campaign));}catch{}};
-function saveDaily(){if(here)try{localStorage.setItem(dayKey,JSON.stringify(diary));}catch{}}
+function saveDaily(){if(here)try{localStorage.setItem(dayKey,JSON.stringify(diary));return true;}catch{return false;}}
 const lock=(options,got=()=>{})=>navigator.locks.request(key,options,l=>{if(!l)return false;got();return new Promise(()=>{});});
 function elsewhere(){
   here=false;
@@ -1899,7 +1899,9 @@ function askAgain(from){
 // Both games are kept. The one that is left waits as it was.
 function switchTo(to){
   // A run that was given up is not kept.
-  if(!g.daily||g===diary.game)save();const from=g;g=to;
+  if(!g.daily||g===diary.game)save();const from=g;
+  // Its pages are closed before the other one is there, which has not left any.
+  clearPage(0);clearPage(1);at=2;busy=false;rolling=false;rolled=reason='';lieAt.clear();swapped.clear();g=to;
   for(const k of ['sound','music','view'])if(from[k]===undefined)delete g[k];else g[k]=from[k];
   if(g.daily)lit(g);
   begun++;asWas=null;eyed=null;marks=chosen=fitting=null;recent.clear();fresh=new Set(g.news);
@@ -1908,11 +1910,13 @@ function switchTo(to){
   closeSheet();home();if(!g.over)tune();welcome();
 }
 // The run that is given up counts as far as it came.
-function startDaily(){
-  const day=D.today(),run=diary.game;if(run&&!run.over&&run.battle)D.score(diary,run,cards);
-  const tries=(diary.days[day]?.tries??0)+1;(diary.days[day]??={}).tries=tries;
+function startDaily(day){
+  const run=diary.game;if(run&&!run.over&&run.battle)D.score(diary,run,cards);
+  // One that is begun again before the first battle was won is still the same try.
+  const again=run?.daily===day&&!run.over&&!run.battle,tries=Math.max(1,(diary.days[day]?.tries??0)+(again?0:1));(diary.days[day]??={}).tries=tries;
   const n=R.fresh({daily:day});n.try=tries;n.seen={...campaign.seen,install:true};for(const k of [...R.firsts,'events'])delete n.seen[k];
   diary.game=n;switchTo(n);save();
+  if(here&&!saveDaily())toast('This browser can not save. Your run is lost if you close the page.');
 }
 function openDaily(from){
   const since=performance.now(),el=$('#sheet'),done=!!g.over;let sure=false;
@@ -1921,8 +1925,9 @@ function openDaily(from){
     const day=D.today(),run=diary.game;el.innerHTML=helm.daily(diary,{here:!!g.daily,sure},day);
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=e=>{if(e.detail)once(e,650,true);f(b);};};
     const back=()=>{closeSheet();if(done)$('#yard').inert=true;else coach();from?.isConnected&&from.focus({preventScroll:true});};
-    on('.x',back);on('.keep',()=>sure?(sure=false,show()):back());on('.own',()=>switchTo(campaign));
-    on('.resume',()=>g===run?back():switchTo(run));on('.start',startDaily);on('.restart',()=>{sure=true;show();el.querySelector('.keep').focus({preventScroll:true});});
+    on('.x',back);on('.keep',()=>sure?(sure=false,show(),el.querySelector('.restart')?.focus({preventScroll:true})):back());on('.own',()=>switchTo(campaign));
+    on('.resume',()=>g===run?back():switchTo(run));// Past midnight it is another war than the one on the page.
+    on('.start',()=>{if(day===D.today())return startDaily(day);sure=false;show();toast('A new day has begun. This is its war.');el.querySelector('.x').focus({preventScroll:true});});on('.restart',()=>{sure=true;show();el.querySelector('.keep').focus({preventScroll:true});});
     const copy=el.querySelector('.copy');if(copy)copy.onclick=()=>copyResult(copy,D.share(day,diary.days[day].best,cards));
     // The page comes up under the finger that asked for it.
     const next=el.querySelector('.acts .next'),left=650-(performance.now()-since);if(left>0){next.disabled=true;setTimeout(()=>{next.disabled=false;},left);}
