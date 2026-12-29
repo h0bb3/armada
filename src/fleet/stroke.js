@@ -25,6 +25,7 @@ export const take=id=>{const s=strokes.get(id);if(s)s.taken=true;};
 export const taken=id=>!!strokes.get(id)?.taken;
 // Before everyone else who listens.
 if(typeof window!=='undefined'){
-  addEventListener('pointerdown',e=>{if(e.isPrimary)strokes.clear();strokes.set(e.pointerId,begin(e));},true);
+  addEventListener('pointerdown',e=>{strokes.set(e.pointerId,begin(e));},true);
   addEventListener('pointermove',e=>{const s=strokes.get(e.pointerId);if(s)follow(s,points(e));},true);
+  for(const k of ['pointerup','pointercancel'])addEventListener(k,e=>strokes.delete(e.pointerId),true);
 }

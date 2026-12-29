@@ -70,6 +70,6 @@ export function pager(root,{still,leaf,may,busy}){
   // The browser must not take the stroke for a throw of its own. Chrome then
   // swallowed the next tap, about every third time. The same goes for a ship
   // that is turned in its view: the cross beside it did nothing.
-  root.addEventListener('touchmove',e=>{if((on||e.target.closest('.dock,#space'))&&e.cancelable)e.preventDefault();},{passive:false});
+  root.addEventListener('touchmove',e=>{if((on||e.target.closest('#space'))&&e.cancelable)e.preventDefault();},{passive:false});
   return {go,finish,get turning(){return !!on;}};
 }

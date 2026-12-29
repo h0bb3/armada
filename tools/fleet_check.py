@@ -1771,12 +1771,23 @@ def pages(width, height, b, errors):
         let = stroke(p, here, there, .6, up=False); assert not p.locator('#fleet.sliding').count(), 'a ship that was held does not turn the page'; p.wait_for_selector('.ghost', state='attached'); let(); landed(p); rest()
         assert page() == 2 and on(ships[row[-1]]) == ships[row[0]][2] and fleet() != had and p.locator('.ghost,.carrying,.lifted').count() == 0 and p.locator('#sheet').is_hidden(), ('held on a busy page', page(), ships)
         # Far away before it had been held for long enough, but on its way until after that: still a quick stroke.
-        now_there = fleet(); stroke(p, here, (here[0]+(90 if here[0] < width/2 else -90), here[1]), .37); rest(); assert fleet() == now_there and p.locator('.ghost,.lifted').count() == 0, 'over the limit on its way'; tap('#pages [data-p="2"]'); rest()
+        now_there, left = fleet(), min(here, there); stroke(p, left, (left[0]+90, left[1]), .37); rest(); assert page() == 1 and fleet() == now_there and p.locator('.ghost,.lifted').count() == 0, 'over the limit on its way'; tap('#pages [data-p="2"]'); rest()
         # A second finger beside it changes nothing for the ship that is held.
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': there[0], 'y': there[1], 'id': 1}]}); p.wait_for_selector('.own .lifted'); two = {'x': width/2, 'y': 200, 'id': 2}
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': there[0], 'y': there[1], 'id': 1}, two]}); p.wait_for_timeout(60); assert p.locator('.own .lifted').count() == 1, 'a second finger'
-        for k in range(1, 6): cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': there[0]+(here[0]-there[0])*k/10, 'y': there[1], 'id': 1}, two]}); p.wait_for_timeout(20)
-        assert p.locator('.ghost').count() == 1 and page() == 2 and p.locator('#fleet.sliding').count() == 0; p.keyboard.press('Escape'); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); landed(p); rest(); assert fleet() == now_there and page() == 2
+        for k in range(1, 6): cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': there[0]+(here[0]-there[0])*k/5, 'y': there[1], 'id': 1}, two]}); p.wait_for_timeout(20)
+        assert p.locator('.ghost').count() == 1 and page() == 2 and p.locator('#fleet.sliding').count() == 0; cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel', 'touchPoints': []}); landed(p); rest(); assert fleet() == now_there and page() == 2 and p.locator('.lifted').count() == 0
+        # The screen changes while a finger rests on a ship, before it has come loose: that finger turns no page.
+        finger('down', *left); p.wait_for_timeout(90); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(600); to(left[0]+150, left[1]); finger('up'); rest(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(300); assert page() == 2 and fleet() == now_there, 'the screen changed'
+        if p.locator('#sheet').is_visible(): tap('#sheet .x'); p.wait_for_timeout(300)
+        # Nor does one that opened the view of a ship and moves on from there.
+        q = at('.own .seat[data-seat=flag]'); finger('down', *q); p.wait_for_selector('#sheet.full'); to(q[0]+(150 if q[0] < width-170 else -150), q[1]); finger('up'); rest(); p.wait_for_timeout(400); assert page() == 2 and p.locator('#sheet').is_visible(), 'held until it opened'; tap('#sheet .x'); p.wait_for_timeout(300)
+        # A ship that is loose, there and back in one: it was carried, and opens nothing.
+        x, y = left; finger('down', x, y); p.wait_for_selector('.own .lifted'); sent = []
+        p.evaluate("()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<500);},0)}")
+        for kind, d in (('touchMove', 20), ('touchMove', 40), ('touchMove', 3), ('touchEnd', None)): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if d is None else [{'x': x+d, 'y': y, 'id': 1}]}, 60000))); p.wait_for_timeout(16)
+        while not all(k.done() for k in sent): p.wait_for_timeout(20)
+        landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == now_there and page() == 2, 'there and back'
         # And when it hangs on the way.
         finger('down', *there); p.wait_for_selector('.own .lifted'); to((here[0]+there[0])/2, there[1], 3); p.evaluate("()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<600);},0)}"); to(*here, 4); finger('up'); landed(p); rest()
         assert page() == 2 and on(ships[row[0]]) == ships[row[0]][2] and p.locator('.ghost,.carrying,.lifted').count() == 0 and p.locator('#sheet').is_hidden(), ('it hangs on the way', page()); had = fleet()
@@ -2660,6 +2671,13 @@ def wear(width, height, b, errors):
     left = game("Math.round(100*(1-g.flag.hurt))"); full = p.evaluate("()=>{const e=document.querySelector('.own .seat[data-seat=flag] .hp');return [parseInt(e.textContent),getComputedStyle(e).getPropertyValue('--p').trim()]}"); assert full[1] == f'{left}%', full
     tap('#line', 600); p.wait_for_function("()=>/\\d%/.test(document.querySelector('.mendable em')?.textContent)", timeout=15000); shot('why'); tap('#sheet .x')
     # A dock mends all of them for nothing.
+    if small and height > 600:
+        # With many ships to mend the page is long, and a finger scrolls it.
+        keep = p.evaluate("()=>{const g=fleetGame.state,was=JSON.stringify(g);for(let i=0;i<13;i++){const id=fleetGame.R.give(g,'cruiser',2);Object.assign(g.cards.find(c=>c.id===(id?.id??id)),{hurt:.5,fix:10});}return was}"); p.evaluate("fleetGame.to('dock')"); p.wait_for_timeout(700)
+        far = p.context.new_cdp_session(p); long = "[...document.querySelectorAll('.visit .panel,.visit')].find(e=>e.scrollHeight>e.clientHeight+20)"; assert p.evaluate('!!'+long), 'the page is long'
+        for k in range(9): far.send('Input.dispatchTouchEvent', {'type': 'touchMove' if k else 'touchStart', 'touchPoints': [{'x': width/2, 'y': height*.6-20*k, 'id': 1}]}); p.wait_for_timeout(16)
+        far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); p.wait_for_timeout(300); assert p.evaluate(long+'.scrollTop') > 60, 'the dock scrolls'
+        p.evaluate("was=>{fleetGame.state=JSON.parse(was);fleetGame.home()}", keep); p.wait_for_timeout(300)
     p.evaluate("fleetGame.to('dock')"); p.wait_for_timeout(700); shot('dock'); seen('.visit .deals button'); assert p.locator('.visit .shelf .plate').count() == game('R.hurts(g).length'); tap('.visit .mendall', 900); assert game('R.hurts(g).length') == 0
     # A wreck, door by door, until it goes off. What was found stays.
     p.evaluate("()=>{fleetGame.to('wreck');window.was=Math.random;Math.random=()=>.3}"); p.wait_for_timeout(700); shot('wreck'); n = game('g.cards.length'); seen('.visit .search,.visit .next'); tap('.visit .search', 700); tap('.visit .search', 700); shot('wreck-found'); assert game('g.cards.length') == n+1; seen('.visit .next')

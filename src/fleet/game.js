@@ -14,7 +14,7 @@ import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
-import {off,take} from './stroke.js';
+import {off,take,points} from './stroke.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -1328,18 +1328,19 @@ function press(el,open,loose=false){
     const gone=()=>busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected;
     const held=()=>{
       if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
-      if(dragged||gone())return end();
+      if(dragged||gone()){take(id);return end();}
       closeSheet();
       if(loose&&e.pointerType!=='mouse')return free();
       up();
     };
     const free=()=>{clearTimeout(timer);take(id);lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);};
-    const up=()=>{on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
+    const up=()=>{on=true;take(id);letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
     let timer=setTimeout(held,450);
     // Heard before the drag and the pager, which ask whether the ship is loose.
     const move=e=>{
       const went=e.pointerId===id&&off(id,12);if(on||lifted?.id===id||!went)return;
-      if(loose&&e.pointerType!=='mouse'&&!dragged&&!gone()&&went.rest>=450)free();else end();
+      const long=loose&&e.pointerType!=='mouse'&&went.rest>=450;
+      if(long&&!dragged&&!gone())free();else{if(long)take(id);end();}
     };
     // A finger whose end was never told must not leave the sheet dead. A second
     // finger beside it says nothing about the first.
@@ -1419,7 +1420,7 @@ function haul(el,c){
       drawBuild();
       const no=hit?.matches('.tile')&&!hit.contains(el)&&+hit.dataset.id;if(typeof no==='number')refuse(tileOf(no),unfit(c,no));
     };
-    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    letGo=()=>{take(id);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
 }
 // The ships of the deck lie as the player likes. With a mouse one is dragged at
@@ -1496,7 +1497,7 @@ function arrange(el){
     };
     if(touch)timer=setTimeout(lift,320);
     el.addEventListener('touchmove',keep,{passive:false});
-    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    letGo=()=>{take(pid);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
 }
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
@@ -1518,7 +1519,7 @@ function drag(el,what){
       const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
         const loose=lifted?.id===id,went=off(id,12);
-        if(loose?Math.hypot(dx,dy)<6:!went)return;
+        if(loose?!points(e).some(p=>Math.hypot(p.clientX-x,p.clientY-y)>=6):!went)return;
         if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
         // Sideways turns the page. A ship that is held first goes anywhere.
         if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(went.dx)>=Math.abs(went.dy)*1.2)return stop();
@@ -1571,7 +1572,7 @@ function drag(el,what){
         if(no){const {seat:r,i}=no.dataset;refuse(own.querySelector(`[data-seat=${r}][data-i="${i}"]`),wrong(w.card,r,+i));}
       }
     };
-    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    letGo=()=>{take(id);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
