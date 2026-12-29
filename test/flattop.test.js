@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Color,Quaternion,Ray} from 'three';
 import {vec,course,fly,random} from '../src/world.js';
 import {cannon,design} from '../src/hulls.js';
-import {dronePosition,droneTime,needleBorn,needlePosition,needles} from '../src/arsenal.js';
+import {dronePosition,droneTime,needleBorn,needlePosition,needles,packSize} from '../src/arsenal.js';
 import {bindGuns} from '../src/turretDamage.js';
 import {sweep} from '../src/nozzles.js';
 import {slip,styleOf} from '../src/styles.js';
@@ -134,7 +134,7 @@ test('its drones and needles rise clear of its plating',()=>{
     const w=battle({seed,at:seed+1,mods:['swarm','shard']}),place=still(w.host);equip(w);prepareFire(w,0);
     for(const e of w.events.filter(e=>e.gun===w.host&&e.kind in seen&&fired(e)).slice(0,4)){
       course(place,e.t);const faces=plating(w.host.model,place),end=strikePoint(e,vec()).clone();seen[e.kind]++;
-      for(let k=0;k<(e.kind==='shard'?needles:12);k++){
+      for(let k=0;k<(e.kind==='shard'?needles:packSize);k++){
         const born=e.kind==='shard'?needleBorn(e,k):droneTime(e,k)[0];let last=null;
         for(let t=born;t<Math.min(born+1.2,e.end-.1);t+=.03){
           const at=e.kind==='shard'?needlePosition(e,e.hit.launch,t,k,vec()):dronePosition(e,e.hit.launch,end,t,k,vec());
