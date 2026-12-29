@@ -2152,6 +2152,25 @@ def grip(width, height, b, errors):
         if not r[0] < x < r[2] or not 0 < r[1]+4-y+3 < 18: return f'nothing to test: {r}, {y}'
         t = max(now_(), t+.24); stamped('down', x, y-3, t); stamped('up', x, y-3, t+.05); p.wait_for_timeout(500)
         return game('g.scrap') < was and f'{was-game("g.scrap")} scrap went to other cards'
+    def between():
+        # A browser gives a finger to a ship nearby. Redraw swaps the one under it, and none where none lies.
+        if not small: return None
+        hand = "(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"
+        press = lambda x, y: (p.touchscreen.tap(x, y), p.wait_for_timeout(900))
+        board(); game(hand); p.wait_for_timeout(700); tap('#redraw'); p.wait_for_timeout(900); a, c = box('#hand .card:nth-of-type(1)'), box('#hand .card:nth-of-type(2)'); was = game('g.hand.join()')
+        if c[0]-a[2] < 3: return f'no gap: {a}, {c}'
+        for x in ((a[2]+c[0])/2, a[2]+1.5, c[0]-1.5):
+            press(x, (a[1]+a[3])/2)
+            if game('g.hand.join()') != was: return 'a finger between two cards swapped one'
+        press((c[0]+c[2])/2, (c[1]+c[3])/2)
+        if game('g.hand.join()') == was: return 'a finger on a card swapped nothing'
+        # On the board, at the edge towards the row before it.
+        board(); game("(R.clearBoard(g),R.place(g,g.cards.find(c=>c.kind==='cruiser').id,'front',1),R.place(g,g.cards.find(c=>c.kind==='destroyer').id,'back',1),g.pile=g.cards.filter(c=>c.modules&&!R.all(g).some(s=>s.id===c.id)).map(c=>c.id),g.hand=[],g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700)
+        if game('!g.front[1]||!g.back[1]'): return 'nobody stands there'
+        if p.locator('#redraw').get_attribute('aria-pressed') != 'true': tap('#redraw'); p.wait_for_timeout(900)
+        r, front, back = box('.own .seat[data-seat=back][data-i="1"]'), game('g.front[1].id'), game('g.back[1].id'); press(r[0]+11.6, r[1]+1.7)
+        if game('g.front[1]?.id') != front: return 'the ship before it was swapped'
+        return game('g.back[1]?.id') == back and 'the ship under the finger was not swapped'
     def queued():
         # The page stands still, and hears of two fingers together: each is for what it was on.
         def told(kind, at, t): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': at[0], 'y': at[1], 'id': 1}], 'timestamp': t}, 60000)))
@@ -2215,7 +2234,7 @@ def grip(width, height, b, errors):
         p.evaluate("()=>{setTimeout(()=>{const t=performance.now()+260;while(performance.now()<t);},0)}"); p.wait_for_timeout(20); t = now_(); told('touchStart', t); told('touchEnd', t+.03); told('touchStart', t+.105); told('touchEnd', t+.135); p.wait_for_timeout(1000); sent.clear()
         if game('R.all(g).length') != n+1: return f'{game("R.all(g).length")-n} ships came for one'
         return p.locator('#more').is_visible() and not p.locator('#hand .held').count() and 'a ship that stands there is still held'
-    for f in (lower, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, edge, strip, close, trader, modified, drift, foe, again, unsteady, quick, aside, spoils, queued, doubled): check(f.__name__, f)
+    for f in (lower, alone, still_, locked, escape, swap, corner, brief, cross, twice, moved, edge, strip, close, trader, modified, drift, foe, again, unsteady, quick, aside, spoils, between, queued, doubled): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""
@@ -3430,18 +3449,48 @@ def techtree(width, height, part, b, errors):
         out = p.evaluate("""q=>[...document.querySelectorAll(q)].filter(e=>e.childNodes.length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<13).map(e=>e.textContent)""", q); assert not out, (width, 'small text', out)
         out = p.evaluate("""()=>{const t=document.querySelector('#sheet .top'),l=[...t.children].map(e=>e.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return l.some((r,i)=>i&&r.left<l[i-1].right-1)}"""); assert not out, (width, 'the bar overlaps')
     ready = lambda: (p.wait_for_function('window.fleetGame?.theatre', timeout=60000), p.wait_for_timeout(500))
+    def grows():
+        # The whole tree is seen at once, nothing lies over a name, a price or a step, and what is pressed is that branch.
+        said = p.evaluate("""()=>{const q=s=>[...document.querySelectorAll('.canopy '+s)],v=document.querySelector('#sheet .pages'),pr=v.getBoundingClientRect(),out=[];
+          if(v.scrollHeight>v.clientHeight+1)out.push('it scrolls '+(v.scrollHeight-v.clientHeight));
+          const l=[...q('.sign'),...q('.node s'),...q('.node small'),...q('.seed')].map(e=>({e,n:(e.closest('.limb')?.dataset.style??'seed')+' '+(e.textContent.trim()||'step'),r:e.getBoundingClientRect()}));
+          l.forEach((a,i)=>{const r=a.r;if(r.left<pr.left||r.right>pr.right||r.top<pr.top||r.bottom>pr.bottom)out.push('outside: '+a.n);
+            for(const b of l.slice(i+1)){const x=Math.min(r.right,b.r.right)-Math.max(r.left,b.r.left),y=Math.min(r.bottom,b.r.bottom)-Math.max(r.top,b.r.top);if(x>1&&y>1)out.push(a.n+' over '+b.n);}
+            const at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.limb');if(a.e.closest('.limb')!==at&&!a.e.closest('.seed'))out.push('a finger on '+a.n+' finds '+at?.dataset.style);});return out}"""); assert not said, (width, said)
+    def prices():
+        # A press on a price or on the edge of a name opens that branch, however far it stands out.
+        for k in ('pack', 'wall', 'crew', 'siege', 'ion', 'carrier'):
+            for q, at in (('.node small', .5), ('.node small', .9), ('.node small', .1), ('.sign', .04), ('.sign', .96)):
+                r = p.locator(f'.limb[data-style={k}] {q}').bounding_box(); x, y = r['x']+r['width']*at, r['y']+r['height']*(.5 if q == '.sign' else .85)
+                (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(120); assert p.locator('.techtree .back').count(), (width, k, q, at, 'nothing opened')
+                said = text('.techtree h2').strip(); assert said == p.evaluate("k=>({pack:'Wolf pack',wall:'Shield wall',crew:'Engineers',siege:'Siege line',ion:'Ion storm',carrier:'Carriers'})[k]", k), (width, k, q, said); p.wait_for_timeout(560); tap('.techtree .back', 560)
     p.goto(URL); ready()
     if part == 'pages':
         # A new player: six ways to play, nothing found, and nothing to reset.
         tap('#menu'); assert '0 of 18' in text('.menu .grow') and not p.locator('.menu .wipe').count(); tap('.menu .grow'); shot('tree')
-        assert p.locator('.limb').count() == 6 and not p.locator('.nodes .t-done').count(); tidy('.limb *')
+        assert p.locator('.limb').count() == 6 and not p.locator('.node.t-done').count(); tidy('.limb *'); grows()
         for k in ('pack', 'carrier', 'ion', 'wall', 'siege', 'crew'):
             tap(f'.limb[data-style={k}]'); tidy('.techtree .pages *'); shot(k)
             assert not p.locator('.tiers .on').count() and '0 on the board now' in text('.techtree .note'), 'only what is on the board counts'
             assert p.locator('.path li').count() == 3 and p.locator('.how li').count() == 3 and p.locator('.example .nr').count() >= 2
             tap('.forge', 200); assert 'more cores' in p.locator('#toast').text_content() and not game('g.records.tree?.cores'); tap('.techtree .back')
             assert p.evaluate(f"document.activeElement.dataset.style==='{k}'"), k
-        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible(); tap('.menu .x')
+        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible()
+        # However far it has grown.
+        for n, cores in ((0, 99), (1, 999), (2, 9999), (3, 20)):
+            p.evaluate("([n,cores])=>{fleetGame.state.records.tree={cores,at:n?Object.fromEntries(['pack','carrier','ion','wall','siege','crew'].map(k=>[k,n])):{}}}", [n, cores]); tap('.menu .grow'); grows(); assert p.locator('.node.t-done').count() == 6*n and p.locator('.node small').count() == (n < 3)*6; shot(f'grown-{n}'); prices() if n == 0 else None; tap('.techtree .x')
+        # What was forged comes out when the tree is seen again.
+        p.evaluate("()=>{fleetGame.state.records.tree={cores:15,at:{ion:1}}}"); tap('.menu .grow'); tap('.limb[data-style=ion]'); tap('.forge'); tap('.techtree .back', 60); assert p.locator('.node.fresh').count() == 1 and p.locator('.limb[data-style=ion] .t-done').count() == 2; assert not p.locator('#toast.on').count(), 'nothing lies over it'; p.wait_for_timeout(900)
+        # Tab goes from the left to the right in a wide room.
+        p.keyboard.press('Escape'); p.wait_for_timeout(300); tap('.menu .grow'); order = []
+        for _ in range(9):
+            p.keyboard.press('Tab'); k = p.evaluate("document.activeElement.dataset.style"); order += [k] if k and k not in order else []
+        i = order.index('pack'); assert order[i:]+order[:i] == ['pack', 'wall', 'crew', 'siege', 'ion', 'carrier'], order
+        # Other sizes than those of the parts.
+        if width in (360, 844):
+            for size in (((320, 568), (600, 900)) if width == 360 else ((667, 375), (740, 360), (915, 412))):
+                p.set_viewport_size(dict(width=size[0], height=size[1])); p.wait_for_timeout(300); grows()
+        tap('.techtree .x'); tap('.menu .x')
     if part == 'forge':
         # A battle that is won with a synergy at work finds its module, once, and pays.
         p.evaluate(JOURNEY, [3, 300, 9]); p.evaluate("""()=>{const g=fleetGame.state,{R}=fleetGame;let id=0;const c=(kind,...modules)=>{g.cards.push({id:++id,kind,level:9,modules});return id;};g.cards=[];delete g.records.tree;

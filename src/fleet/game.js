@@ -555,11 +555,16 @@ function frees(){
 }
 // Another finger may lie on a ship already. It lets go, and swaps nothing.
 $('#redraw').onclick=e=>{if(busy||turner.turning)return;grip.stop?.();if(e.detail)once(e,450,true);roll(!rolling);};
+root.addEventListener('pointerdown',e=>{if(rolling)pressOf(e).under=document.elementFromPoint(e.clientX,e.clientY);},true);
 function reroll(c,b,e){
   if(busy||grip.id!==null)return;
   // It cannot be taken back, so the finger must have come down on this very ship,
   // also when the board was drawn again since.
-  if(e.detail){const at=pressOf(e).from?.closest?.('.seat,.card');if(!at||+(at.dataset.card??at.dataset.id)!==c.id)return;}
+  // A browser gives a touch to a button nearby, so what counts is what lay under it.
+  if(e.detail){
+    const {from,under}=pressOf(e),on=n=>n?.closest?.('.seat,.card'),idOf=n=>+(n?.dataset.card??n?.dataset.id);if(idOf(on(from))!==c.id)return;
+    const it=on(under),id=idOf(it);if(!id)return;if(id!==c.id){c=R.card(g,id);b=it;if(!c||!it.isConnected)return;}
+  }
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
   // The second tap of a double tap is not for the ship that lies there then.
   if(e.detail)once(e,450,true);
@@ -1118,7 +1123,9 @@ function doze(list,ms,then){
 }
 root.addEventListener('pointerdown',e=>{
   const b=e.target.closest?.(dear);if(!b)return;
-  const r=b.getBoundingClientRect(),x=e.clientX,y=e.clientY;if(x<r.left-1||x>r.right+1||y<r.top-1||y>r.bottom+1)pressOf(e).missed=b;
+  // What stands out over its edge, as a price in the tech tree, is a part of it.
+  const x=e.clientX,y=e.clientY;for(let n=e.target;;n=n.parentNode){const r=n.getBoundingClientRect();if(x>=r.left-1&&x<=r.right+1&&y>=r.top-1&&y<=r.bottom+1)return;if(n===b)break;}
+  pressOf(e).missed=b;
 },true);
 root.addEventListener('click',e=>{const press=pressOf(e);if(e.detail&&(press.missed?.contains(e.target)||press.t<wakes.get(e.target.closest?.('button')))){e.stopImmediatePropagation();e.preventDefault();}},true);
 root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
@@ -1814,16 +1821,16 @@ function openTree(from,{style,back}={}){
   const away=()=>{if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
   const show=(k,y=0)=>{
     el.className='pack techtree'+(k?' style':'');el.innerHTML=k?tree.page(g,rec,k):tree.overview(g,rec);const pages=el.querySelector('.pages');pages.scrollTop=y;
-    el.querySelector('.x').onclick=()=>k&&!style?(show(null,down),el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
+    el.querySelector('.x').onclick=()=>k&&!style?(hush(),show(null,down),forged&&el.querySelectorAll(`[data-style="${k}"] .node`)[forged-1].classList.add('fresh'),forged=0,el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
     for(const b of el.querySelectorAll('.limb'))b.onclick=e=>{if(e.detail)once(e,450,true);down=pages.scrollTop;show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});};
     const forge=el.querySelector('.forge');if(forge)forge.onclick=e=>{
       if(tooSoon(e))return;const n=T.next(rec,k),short=n.price-T.cores(rec);
       if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
-      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
+      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);forged=n.step;keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
       const done=el.querySelectorAll('.path li')[n.step-1];done.classList.add('won');done.scrollIntoView({block:'nearest'});pop(el.querySelector('.cores'));(el.querySelector('.forge')??el.querySelector('.x')).focus({preventScroll:true});
       toast(`${T.nameAt(k,n.step)}: yours from now on.`);};
   };
-  let down=0;show(style);cover(from);
+  let down=0,forged=0;show(style);cover(from);
 }
 // From any text about a way to play to its page, and back to the text again.
 root.addEventListener('click',e=>{

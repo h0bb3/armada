@@ -17,18 +17,55 @@ const kindWord=['','Module','Blueprint','Doctrine'];
 const state=(rec,k,step)=>{const n=T.stepAt(rec,k);return step<=n?'t-done':step===n+1?T.prices[step-1]<=T.cores(rec)?'t-next t-able':'t-next':'t-far';};
 // A button that leads to the page of one way to play, from any text about it.
 export const how=k=>`<button class="to-style" data-style="${k}" style="--c:${combos[k].hue}">${icon('branch')}How to play ${combos[k].name}${icon('more')}</button>`;
+// ---- where it grows --------------------------------------------------------
+// All of it in hundredths of the room there is, so that it fits any screen. Upright
+// the branches leave the trunk three to each side, one above the other. In a wide
+// room they rise beside each other. No measuring: the wood is drawn stretched, and
+// what lies on it has a place of its own.
+//   root  where it leaves the trunk    nodes  its three steps    sign  its name
+//   box   what a finger can press
+const flip=([x,y])=>[100-x,y];
+const limbs=(()=>{
+  const tall=(y,left)=>{const l={root:[50,y],nodes:[[38,y-6.500],[23.500,y-12],[9.500,y-19]],sign:[0,y-1],box:[0,y-26,49,30]};
+    return left?l:{root:l.root,nodes:l.nodes.map(flip),sign:[100,y-1],box:[51,y-26,49,30]};};
+  const wide=(i,left)=>{const x=[[16.500,10.500,7],[29.300,25.500,23],[40.800,40,39.200]][i],l={root:[50,[86,78,69][i]],nodes:[[x[0],62],[x[1],41],[x[2],20]],sign:[x[2],4],box:[[0,20,35][i],0,[19.800,14.800,14.800][i],86]};
+    return left?l:{root:l.root,nodes:l.nodes.map(flip),sign:flip(l.sign),box:[100-l.box[0]-l.box[2],0,l.box[2],86]};};
+  // In the order Tab takes them: from the left to the right, or up on the left and down on the right.
+  const l=[['pack',0,1],['wall',1,1],['crew',2,1],['siege',2,0],['ion',1,0],['carrier',0,0]];
+  return Object.fromEntries(l.map(([k,i,left])=>[k,{tall:tall([88,60,32][i]-(left?0:4),left),wide:wide(i,left)}]));
+})();
+const put=([x,y,w,h],n)=>`--${n}l:${x}%;--${n}t:${y}%;--${n}w:${w}%;--${n}h:${h}%;`;
+// Within its own button.
+const at=({box:[x,y,w,h]},[a,b],n)=>`--${n}x:${((a-x)/w*100).toFixed(2)}%;--${n}y:${((b-y)/h*100).toFixed(2)}%;`;
+// A branch leaves the trunk along it and bends out. Taken, it shines in its colour as
+// far as it has come. The next piece is only a shoot.
+function wood(rec,way){
+  const wide=way==='wide';
+  const bend=([a,b],[c,d],up)=>wide&&!up?`M${a} ${b}C${a+(c-a)*.55} ${b-3} ${c+(a-c)*.06} ${b-2} ${c} ${d}`:up&&wide?`M${a} ${b}C${a} ${b-8} ${c} ${d+9} ${c} ${d}`:`M${a} ${b}C${a+(c-a)*(up?.5:.1)} ${b-(up?.5:4)} ${c+(a-c)*.45} ${d+(up?1.500:.5)} ${c} ${d}`;
+  const trunk=!wide?'M50 100C48.500 88 51.500 78 50 66S48.800 44 50 28':'M50 100C49.500 94 50.400 88 50 82S50 76 50 69';
+  const roots=!wide?'M50 97C44 98 40 97.500 33 100M50 97C56 98 61 97.500 68 100':'M50 96C46 98 43 97 38 100M50 96C54 98 57 97 62 100';
+  const all=names.flatMap(k=>{const {root,nodes}=limbs[k][way],n=T.stepAt(rec,k),l=[root,...nodes];
+    return nodes.map((p,i)=>({d:bend(l[i],p,i>0),i,on:i<n,next:i===n,c:combos[k].hue}));});
+  const path=(p,cls,w)=>`<path class="${cls}" d="${p.d}" style="--c:${p.c};stroke-width:${w}"/>`;
+  return `<svg class="wood ${way}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <path class="bark" d="${roots}" style="stroke-width:5"/><path class="bark" d="${trunk}" style="stroke-width:${wide?20:11}"/>${wide?'':`<path class="bark" d="M50 100C48.500 88 51.500 78 50 66S49.300 58 49.300 54" style="stroke-width:16"/><path class="bark" d="M50 100C48.900 91 50.300 84 50.400 77" style="stroke-width:22"/>`}
+    ${all.map(p=>path(p,'bark',[9,6,4][p.i])).join('')}
+    <path class="sap" d="${trunk}" style="opacity:${(.25+.75*T.taken(rec)/T.whole).toFixed(2)};stroke-width:${wide?6:5}"/>
+    ${all.filter(p=>p.on).map(p=>path(p,'halo',[16,12,10][p.i])+path(p,'live',[5,4,3][p.i])).join('')}${all.filter(p=>p.next).map(p=>path(p,'shoot',2)).join('')}</svg>`;
+}
+const leaf='M0 0C5-5 6-13 0-19C-6-13-5-5 0 0Z';
+const leaves=`<svg class="leaves" viewBox="-40 -40 80 80" aria-hidden="true">${[[-62,1],[-24,.8],[18,1.050],[58,.85],[112,.75],[-116,.8]].map(([a,k])=>`<path d="${leaf}" transform="rotate(${a}) translate(0 -17) scale(${k})"/>`).join('')}</svg>`;
 const art=()=>new URL('./art/',import.meta.url).href;
 // rec: what the player's own war remembers. In a daily run that is not g.records.
 export function overview(g,rec){
-  const deck=R.built(g);
-  const row=k=>{const c=combos[k],n=T.next(rec,k);
-    return `<button class="limb" data-style="${k}" style="--c:${c.hue}" aria-label="${c.name}. ${T.branches[k].pitch} ${T.stepAt(rec,k)} of ${T.steps} steps taken${n?`. Next: ${T.nameAt(k,n.step)}, ${n.price} cores`:''}">
-      <span class="what">${icon(c.icon)}<span><b>${c.name}</b><small>${T.branches[k].pitch}</small></span>${icon('more')}</span>
-      <span class="nodes">${[1,2,3].map(s=>`<i class="${state(rec,k,s)}"><s>${glyph(k,s)}</s><small>${s<=T.stepAt(rec,k)?icon('check'):s===n?.step?`${core}${n.price}`:kindWord[s]}</small></i>`).join('')}</span></button>`;};
-  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="tree-title"><div class="top"><h2 id="tree-title">Tech tree</h2>${purse(rec)}<button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="pages" tabindex="0"><p class="lead">${g.daily?'This is for your own war. A daily run is the same for everybody: it uses nothing from here and brings no cores.':'Six ways to play. What you find and forge here stays with you from war to war.'}</p>
-    <div class="limbs">${[...names].sort((a,b)=>(deck[b]>=combos[b].at[0])-(deck[a]>=combos[a].at[0])).map(row).join('')}</div>
-    ${g.daily?'':`<p class="income">${core}<span>Every battle you win gives cores, also in a war you lose. A win ${T.pays.fight}, an elite ${T.pays.elite}, a boss ${T.worth('boss',dangerOf(g))}.</span></p>`}</div></div>`;
+  const grown=T.taken(rec);
+  const limb=k=>{const c=combos[k],n=T.next(rec,k),spot=limbs[k];
+    return `<button class="limb ${spot.tall.sign[0]?'right':''}" data-style="${k}" style="--c:${c.hue};${put(spot.tall.box,'')}${put(spot.wide.box,'w')}" aria-label="${c.name}. ${T.branches[k].pitch} ${T.stepAt(rec,k)} of ${T.steps} steps taken${n?`. Next: ${T.nameAt(k,n.step)}, ${n.price} cores`:''}">
+      <b class="sign" style="${at(spot.tall,spot.tall.sign,'')}${at(spot.wide,spot.wide.sign,'w')}">${icon(c.icon)}${c.name}</b>
+      ${[1,2,3].map(s=>`<i class="node ${state(rec,k,s)}" style="${at(spot.tall,spot.tall.nodes[s-1],'')}${at(spot.wide,spot.wide.nodes[s-1],'w')}">${s<=T.stepAt(rec,k)?leaves:''}<s>${glyph(k,s)}</s>${s===n?.step?`<small>${core}${n.price}</small>`:''}</i>`).join('')}</button>`;};
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="tree-title"><div class="top"><h2 id="tree-title">Tech tree</h2><span class="taken">${grown} of ${T.whole}</span><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages" tabindex="0"><div class="canopy">${wood(rec,'tall')}${wood(rec,'wide')}${Object.keys(limbs).map(limb).join('')}<div class="seed">${purse(rec)}</div></div>
+    <p class="income">${g.daily?'<span>This is for your own war. A daily run uses nothing from here and brings no cores.</span>':`<span>Cores forge the steps that glow, and they stay with you from war to war. A battle won gives ${T.pays.fight}, an elite ${T.pays.elite}, a boss ${T.worth('boss',dangerOf(g))}.</span>`}</p></div></div>`;
 }
 // The cards of the example are counted out, ship and modules, one after the other.
 function example(k){
