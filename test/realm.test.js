@@ -382,3 +382,40 @@ test('a broken save, or a battle against the boss over a system of yours, does n
     const h=player(2),x=M.realm(h);delete x.chief.free;x.chief.at=M.home(x);x.chief.rest=0;x.aim={to:M.home(x)};R.mend(h);assert.equal(x.aim,null,'only chosen: chosen again');
   }
 });
+test('there is always an order to give, whatever happened before, and it does something',()=>{
+  // Whole wars at random: every place a player can get to, by every order there is.
+  const give=(g,o,won=Math.random()<.6)=>{
+    const m=g.map;
+    if(o.what==='attack'){M.aim(g,o.to);if(Math.random()<.2&&M.escape(g))M.left(g);else M.fought(g,won);}
+    else if(o.what==='land'){M.land(g,o.to);delete m.stop;}
+    else if(o.what==='defend')M.fought(g,won);else if(o.what==='retreat')M.left(g);else M.wait(g,o.to);
+  };
+  let stranded=0,states=0;
+  for(let k=0;k<100;k++){
+    const g=player(k%4),lazy=k%5;if(k%3===0)g.danger=k%7;
+    // Half of them late in the hunt, with much of the map burned already.
+    if(k%2){const m=M.realm(g);for(const c of m.cells)if(!['home','boss'].includes(c.kind)&&Math.random()<.65){c.gone=true;delete c.guard;}Object.assign(m.chief,{rest:0,hunted:9});}
+    for(let n=0;n<120&&!g.won;n++){
+      const m=M.realm(g),l=M.orders(g),where=JSON.stringify([m.i,m.at,m.chief,m.aim,m.cells.map(c=>[c.kind,c.own,c.gone])]);states++;
+      assert.ok(l.length,'no order: '+where);assert.ok(m.cells[m.at].own,'the fleet is somewhere of its own: '+where);
+      assert.ok(M.pressed(m)||l.some(o=>o.what==='wait'&&o.to===m.at),'to wait is always one: '+where);
+      const back=R.mend(JSON.parse(JSON.stringify(g)));assert.deepEqual(M.orders(back),l,'the same when it is opened again: '+where);
+      for(const o of l){const h=structuredClone(g),was=JSON.stringify([h.map,h.scrap]);give(h,o);assert.notEqual(JSON.stringify([h.map,h.scrap]),was,o.what+' does something: '+where);}
+      if(M.stranded(g)&&!M.pressed(m)){
+        stranded++;assert.deepEqual(l,[{what:'wait',to:m.at}]);
+        // It is not for ever: the boss comes, and is met.
+        const h=structuredClone(g);let r=0;while(M.stranded(h)&&!M.pressed(h.map)){M.wait(h);assert.ok(++r<12,where);}
+      }
+      const calm=l.filter(o=>['wait','fly'].includes(o.what));give(g,lazy&&calm.length&&Math.random()<lazy/6?calm[Math.floor(Math.random()*calm.length)]:l[Math.floor(Math.random()*l.length)],Math.random()<.75);
+    }
+  }
+  assert.ok(stranded>20,'it has been there: '+stranded+' of '+states);
+});
+test('Home with every system next to it burned is not the end (Tobias, 29 December 2026)',()=>{
+  const g=player(0),m=M.realm(g),home=M.home(m),yard=m.cells.findIndex(c=>c.kind==='yard');
+  for(const i of [yard,...M.near(m,home)]){Object.assign(m.cells[i],{own:false,gone:true});delete m.cells[i].guard;}
+  m.at=home;m.aim=null;Object.assign(m.chief,{at:yard,rest:0,hunted:3});
+  assert.equal(M.toGo(m),2);assert.deepEqual(M.orders(g),[{what:'wait',to:home}]);assert.ok(M.stranded(g)&&!M.within(m,yard));
+  const h=R.mend(JSON.parse(JSON.stringify(g)));M.wait(h);assert.deepEqual(M.orders(h).map(o=>o.what),['attack','wait'],'the war that was saved goes on, and the boss can be struck first');
+  M.wait(h);assert.ok(M.cornered(h.map));assert.deepEqual(M.orders(h).map(o=>o.what),['defend']);
+});

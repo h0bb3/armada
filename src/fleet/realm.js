@@ -407,5 +407,16 @@ export const owed=g=>{const m=g.map;if(!m.aim)turn(g,intent(m),false);else if(m.
 export const cornered=m=>!!m?.aim?.last;
 // Somebody attacks, and the battle can not be left for the map.
 export const pressed=m=>!!(m?.aim?.raid||m?.aim?.last);
+// Every order there is to give now. Never none: whoever has nothing left to take
+// can still wait, and that brings the boss a step closer.
+export function orders(g){
+  const m=realm(g);
+  if(pressed(m))return [{what:'defend',to:m.aim.to},...escape(g)?[{what:'retreat',to:ground(g)}]:[]];
+  return [...open(m).map(to=>({what:guardAt(m,to)?'attack':'land',to})),...mine(m).map(to=>({what:to===m.at?'wait':'fly',to}))];
+}
+// To wait is all that is left, as at Home with every system next to it burned.
+export const stranded=g=>orders(g).every(o=>o.what==='wait');
+// Whether there is still a way to a system. Nobody flies over a burned one.
+export const within=(m,i)=>steps(m,mine(m),k=>!m.cells[k].gone&&m.cells[k].kind!=='boss')[i]<Infinity;
 // Whoever goes to the boss before it comes for them is paid for it.
 export const early=m=>Math.max(0,layouts[m.i].rest+layouts[m.i].back-1-m.turn)*pay({kind:'fight',n:m.i*legs+legs-1})*2;
