@@ -849,6 +849,14 @@ test('a lost flagship ends the game, and only the records go on',()=>{
   b.best=12;assert.ok(R.end(b,12,'x',1).record);assert.equal(b.records.far,12);
   assert.equal(R.anew(R.fresh()).records.games,undefined,'one that never began does not');
 });
+test('Auto puts the ships out and leaves the modules to you, but takes none off',()=>{
+  for(let k=0;k<20;k++){
+    const g=R.fresh();g.best=g.battle=12;for(const x of ['shield','lance','armour','cloak','engines'])R.give(g,x);R.give(g,'battleship',2);R.deal(g);
+    R.auto(g,false);assert.ok(R.all(g).length&&!R.over(g));assert.equal(g.flag.modules.length+R.all(g).flatMap(s=>s.modules).length,0);
+    const m=R.kit(g).find(c=>R.room(g,g.flag,c.kind)&&R.pays(g,c,g.flag));if(!m)continue;R.fit(g,m.id,g.flag);
+    R.auto(g,false);assert.deepEqual(g.flag.modules,[m.id]);assert.ok(!R.over(g));sound(g);
+  }
+});
 test('a module goes on a ship of the board, when it was dealt and there is command for it',()=>{
   const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);const a=put(g,'battleship','front',1),b=put(g,'fighters','wings',0),m=dealt(g,'armour');
   assert.ok(R.kit(g).includes(m));assert.deepEqual(R.onBoard(g,'decoys').map(s=>s.id),[b.id],'only a wing carries those');

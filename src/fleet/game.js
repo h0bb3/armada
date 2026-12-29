@@ -592,8 +592,8 @@ function arrive(b,wait=0){
 $('#auto').onclick=e=>{
   if(e.detail)once(e,650,true);
   if(busy||grip.id!==null)return;
-  roll(false);unpick();chosen=null;remember();R.auto(g);sound('place');change();
-  reason='Played for you. Move the ships as you like';mark();glow();
+  roll(false);unpick();chosen=null;remember();R.auto(g,false);sound('place');change();
+  reason=R.unfitted(g).length?'Ships are out. The modules are yours to place':'Played for you. Move the ships as you like';mark();glow();
 };
 // Once for every hand the ships stand on the board already. What is left to do is
 // the part that matters: where they stand. Not while the first battles teach it.

@@ -461,10 +461,12 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[]){
   return {...out,flag:{...g.flag,modules:on.get(0)??[]}};
 }
 // Without the modules the crew leaves command for them: who gets which is yours.
+// What you have fitted stays on the ships that are still there, as far as it is paid for.
 export function auto(g,dressed=true){
-  const x=suggest(g);clearBoard(g);
+  const x=suggest(g),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id]));clearBoard(g);
   for(const r of Object.keys(seats))g[r]=x[r].map(s=>s&&seatFor(g,s.id));
   if(dressed)for(const [s,to] of [[x.flag,g.flag],...Object.keys(seats).flatMap(r=>x[r].map((s,i)=>[s,g[r][i]]))])if(s)to.modules.push(...s.modules);
+  for(const [on,id] of had){const s=on?all(g).find(s=>s.id===on):g.flag;if(s&&room(g,s,card(g,id).kind)&&pays(g,card(g,id),s))fit(g,id,s);}
 }
 // The fleet as it would fight: as it stands, or as it would be put when nothing
 // has been played yet.
