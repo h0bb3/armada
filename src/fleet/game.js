@@ -1334,13 +1334,16 @@ function press(el,open,loose=false){
       up();
     };
     const free=()=>{clearTimeout(timer);take(id);lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);};
-    const up=()=>{on=true;take(id);letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
+    const up=()=>{clearTimeout(timer);on=true;take(id);letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
     let timer=setTimeout(held,450);
     // Heard before the drag and the pager, which ask whether the ship is loose.
     const move=e=>{
-      const went=e.pointerId===id&&off(id,12);if(on||lifted?.id===id||!went)return;
-      const long=loose&&e.pointerType!=='mouse'&&went.rest>=450;
-      if(long&&!dragged&&!gone())free();else{if(long)take(id);end();}
+      if(on||lifted?.id===id||e.pointerId!==id)return;
+      // What is loose goes along sooner.
+      const touch=e.pointerType!=='mouse',near=loose&&touch&&off(id,6),went=near?.rest>=450?near:off(id,12);if(!went)return;
+      if(!touch||went.rest<450)return end();
+      if(dragged||gone()){take(id);return end();}
+      if(loose)free();else{closeSheet();up();}
     };
     // A finger whose end was never told must not leave the sheet dead. A second
     // finger beside it says nothing about the first.
@@ -1507,7 +1510,7 @@ function drag(el,what){
     // One finger at a time.
     if(e.button||busy||finger!==null||!e.isPrimary)return;
     const id=finger=e.pointerId;
-    const x=e.clientX,y=e.clientY;let ghost=null,over=null,along=null,at=null;dragged=false;
+    const x=e.clientX,y=e.clientY,who=what.seat&&seatAt(what.seat.row,what.seat.i)?.id;let ghost=null,over=null,along=null,at=null;dragged=false;
     // What lies under the finger.
     const look=()=>{
       at.hit=document.elementFromPoint(at.x,at.y);const hit=at.hit?.closest('.seat');
@@ -1520,7 +1523,7 @@ function drag(el,what){
       if(!ghost){
         const loose=lifted?.id===id,went=off(id,12);
         if(loose?!points(e).some(p=>Math.hypot(p.clientX-x,p.clientY-y)>=6):!went)return;
-        if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
+        if(what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who)return stop();
         // Sideways turns the page. A ship that is held first goes anywhere.
         if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(went.dx)>=Math.abs(went.dy)*1.2)return stop();
         // Along the hand is a scroll, out of it is a card on its way.

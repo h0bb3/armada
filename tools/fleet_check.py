@@ -1205,7 +1205,13 @@ def journey(width, height, b, errors):
     small = min(width, height) < 700
     p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
     tap = p.tap if small else p.click; shot = lambda name: p.screenshot(path=f'review/fleet-journey-{width}-{name}.png'); text = lambda q: p.locator(q).first.text_content()
-    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    def seen(q):
+        # What is still on its way gets a moment, what stays covered does not pass.
+        for _ in range(20):
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(100)
+        raise AssertionError((width, 'outside or covered', out))
     def outcome():
         for _ in range(3):
             if p.locator('#result .next').count(): break
@@ -1783,11 +1789,12 @@ def pages(width, height, b, errors):
         # Nor does one that opened the view of a ship and moves on from there.
         q = at('.own .seat[data-seat=flag]'); finger('down', *q); p.wait_for_selector('#sheet.full'); to(q[0]+(150 if q[0] < width-170 else -150), q[1]); finger('up'); rest(); p.wait_for_timeout(400); assert page() == 2 and p.locator('#sheet').is_visible(), 'held until it opened'; tap('#sheet .x'); p.wait_for_timeout(300)
         # A ship that is loose, there and back in one: it was carried, and opens nothing.
-        x, y = left; finger('down', x, y); p.wait_for_selector('.own .lifted'); sent = []
-        p.evaluate("()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<500);},0)}")
-        for kind, d in (('touchMove', 20), ('touchMove', 40), ('touchMove', 3), ('touchEnd', None)): sent.append(p._loop.create_task(cdp._impl_obj.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if d is None else [{'x': x+d, 'y': y, 'id': 1}]}, 60000))); p.wait_for_timeout(16)
-        while not all(k.done() for k in sent): p.wait_for_timeout(20)
-        landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == now_there and page() == 2, 'there and back'
+        x, y = left; p.evaluate("addEventListener('pointerdown',e=>{window.touching=e.pointerId},{once:true,capture:true})"); finger('down', x, y); p.wait_for_selector('.own .lifted')
+        p.evaluate("([x,y])=>{const at=d=>new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerId:window.touching,pointerType:'touch',isPrimary:true,clientX:x+d,clientY:y}),l=[20,40,3].map(at),e=at(3);Object.defineProperty(e,'getCoalescedEvents',{value:()=>l});document.querySelector('.own .lifted').dispatchEvent(e)}", [x, y])
+        finger('up'); landed(p); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden() and fleet() == now_there and page() == 2, 'there and back'
+        # Held and moved while the page hangs. The flagship opens as it would have, and ten pixels carry a ship that was held.
+        q = at('.own .seat[data-seat=flag]'); stroke(p, q, (q[0]+(150 if q[0] < width-170 else -150), q[1]), .6); rest(); p.wait_for_timeout(500); assert page() == 2 and p.locator('#sheet').is_visible(), 'the flagship, held on a busy page'; tap('#sheet .x'); p.wait_for_timeout(300)
+        stroke(p, left, (left[0]+10, left[1]), .6); landed(p); rest(); p.wait_for_timeout(400); assert page() == 2 and p.locator('#sheet').is_hidden() and fleet() == now_there, 'ten pixels'
         # And when it hangs on the way.
         finger('down', *there); p.wait_for_selector('.own .lifted'); to((here[0]+there[0])/2, there[1], 3); p.evaluate("()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<600);},0)}"); to(*here, 4); finger('up'); landed(p); rest()
         assert page() == 2 and on(ships[row[0]]) == ships[row[0]][2] and p.locator('.ghost,.carrying,.lifted').count() == 0 and p.locator('#sheet').is_hidden(), ('it hangs on the way', page()); had = fleet()
