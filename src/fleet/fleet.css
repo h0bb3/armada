@@ -601,7 +601,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-height:690px){.paged #toast{bottom:226px}#fleet.paged .choice{min-height:125px}}
 /* The page where the deck is built. It lies over the battle page, under what is opened from it. */
 #build{touch-action:pan-y;position:absolute;inset:0;z-index:18;display:flex;flex-direction:column;background:linear-gradient(#02050fb0,#02050f66 30%,#02050fcc)}#build[hidden]{display:none}
-#fleet:not(.sliding):has(#build:not([hidden])) #backdrop{z-index:17}#build:not([hidden])~#pages{z-index:19}
+#fleet:not(.sliding):has(#build:not([hidden])) #backdrop{z-index:17}#fleet:not(.sliding) #build:not([hidden])~#pages{z-index:19}
 #build{padding-bottom:env(safe-area-inset-bottom)}#build footer .next{display:flex;align-items:center;justify-content:center;gap:8px}#build.open footer{padding-bottom:12px}
 #build .tell{display:flex;align-items:center;gap:7px;margin:8px 0 10px;color:#c3d0ea;font-size:15px;line-height:1.35}#build .tell .i{flex:none;color:var(--gold);font-size:18px}
 .mod .does2{flex:none;display:grid;gap:6px;width:92px}.mod .does2 button{width:100%;justify-content:center}#fleet .mod .unfit{height:44px;border-radius:12px;border:1px solid #86c6f466;color:#cfe4ff;font-size:14px;font-weight:700}#fleet .melt{display:flex;align-items:center;justify-content:center;gap:4px}#fleet .melt.sure{color:#ffb3a5}

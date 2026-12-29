@@ -2151,6 +2151,8 @@ def grip(width, height, b, errors):
         # The names of the pages answer while a page is on its way.
         board(); p.wait_for_timeout(500); a, c = mid('#pages [data-p="1"]'), mid('#pages [data-p="2"]'); t = now_(); stamped('down', *a, t); stamped('up', *a, t+.04); p.wait_for_timeout(130); stamped('down', *c, t+.21); stamped('up', *c, t+.25); p.wait_for_timeout(900)
         if p.locator('#map').is_visible(): return 'the page stayed on the map'
+        deck('list'); p.wait_for_timeout(400); a, c = mid('#pages [data-p="1"]'), mid('#pages [data-p="2"]'); t = now_(); stamped('down', *a, t); stamped('up', *a, t+.04); p.wait_for_timeout(130); stamped('down', *c, t+.21); stamped('up', *c, t+.25); p.wait_for_timeout(900)
+        if p.locator('#map').is_visible(): return 'from the deck the page stayed on the map'
         if not small: return None
         deck('list'); game('(g.scrap=400,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); q = '#build .tile[data-id="0"] .raise'
         if width < height:
@@ -2165,6 +2167,13 @@ def grip(width, height, b, errors):
             for k in range(1, steps+1): told('touchMove', (m[0]+(free[0]-m[0])*k/steps, m[1]+(free[1]+34-m[1])*k/steps), now_()); p.wait_for_timeout(25)
             p.wait_for_timeout(120); told('touchEnd', m, now_()); heard(900)
             if game(f'!R.holder(g,{id_})'): return 'the module stayed in the store'
+        # The same from a ship back into the store.
+        deck('list'); game('(g.scrap=400,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); a = mid(q); m = p.evaluate("()=>{const top=document.querySelector('#build .tray').getBoundingClientRect().bottom;for(const b of document.querySelectorAll('#build .tile [data-mod]')){const r=b.getBoundingClientRect();if(r.top>top+4&&r.bottom<innerHeight-90)return [r.left+r.width/2,r.top+r.height/2,+b.dataset.mod]}return null}"); to = mid('#build .tray h3')
+        if m and a[1] > box('#build .tray')[3]+4 and a[1] < height-70:
+            t = hang(280); told('touchStart', a, t); told('touchEnd', a, t+.05); told('touchStart', m, t+.19); p.wait_for_timeout(480)
+            for k in range(1, 9): told('touchMove', (m[0]+(to[0]-m[0])*k/8, m[1]+(to[1]+40-m[1])*k/8), now_()); p.wait_for_timeout(25)
+            p.wait_for_timeout(120); told('touchEnd', m, now_()); heard(900)
+            if game(f'!!R.holder(g,{m[2]})'): return 'the module went back to its ship'
         # Done, and a finger on the next card before the page has heard of it.
         board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700)
         if not p.locator('#redraw').is_visible(): return 'nothing to swap'

@@ -1360,8 +1360,8 @@ grip.away=el=>busy&&!(under()&&el.closest('#result,#sheet,#build'))||docked&&!el
 // Dropped anywhere else it is where it was.
 function haul(el,c,open){
   carry(el,e=>{
-    const touch=e.pointerType!=='mouse',list=$('#build .scroll'),tray=$('#build .tray'),lying='loose' in el.dataset;
-    let ghost=null,over=null;
+    const touch=e.pointerType!=='mouse',lying='loose' in el.dataset;
+    let ghost=null,over=null,list=$('#build .scroll'),tray=$('#build .tray');
     // The picture floats above the finger, and where the picture is it lands.
     const spot=at=>{
       const find=y=>document.elementFromPoint(at.x,y)?.closest('#build .tile,#build .tray'),hit=touch&&find(at.y-above(touch))||find(at.y);
@@ -1384,7 +1384,8 @@ function haul(el,c,open){
       lift(){
         if(!g.cards.includes(c)||!R.open(g)||!$('#sheet').hidden)return null;
         // Drawn again under the finger, by what the tap before it bought.
-        if(!el.isConnected)el=$(`#build :is([data-loose="${c.id}"],[data-mod="${c.id}"])`);if(!el)return null;
+        if(!el.isConnected){el=$(`#build :is([data-loose="${c.id}"],[data-mod="${c.id}"])`);this.list=list=$('#build .scroll');tray=$('#build .tray');}
+        if(!el)return null;
         fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
         light(c,true);el.classList.add('gone');root.classList.add('hauling');
         ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);return ghost;
