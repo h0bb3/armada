@@ -49,7 +49,7 @@ function play(of,noise=()=>{},turns=60){
 test('a date gives the same war to everybody',()=>{
   for(const d of days(6)){
     const a=play(d),b=play(d,g=>{R.hands(g,3);R.samples(g);R.next?.(structuredClone(g));});
-    assert.ok(a.g.won&&a.told.length>30,`${d} got to ${a.g.battle}, ${a.told.length}`);
+    assert.ok(a.g.won&&a.told.length>20,`${d} got to ${a.g.battle}, ${a.told.length}`);
     assert.deepEqual(a.told,b.told,d);assert.deepEqual(a.g,b.g,d);
   }
 });

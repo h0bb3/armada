@@ -174,8 +174,8 @@ if(isMainThread){
           const keen=+(process.env.KEEN??.15),run=k=>k===boss?1:1+keen*Math.min(3,M.march(m,k).away-1)/3;
           const safe=rules.over===false?1:4,worth=x=>x.p**safe*run(x.k)*(x.k===boss?x.p>+(process.env.STRIKE??.8)&&M.toGo(m)<4?1.3:.3:x.c.kind==='elite'?1.25:!x.c.guard?.85:x.c.guard.plain?.7:1)*(M.raidFrom(m,x.k)?1.35:1);
           to=of.sort((a,b)=>worth(b)-worth(a))[0]?.k;
-          // When it hunts and the hand is poor: away from its arrow, to where it can be waited longest.
-          if(M.stage(m)==='hunt'){const hide=M.mine(m).filter(k=>!M.march(m,k).met).map(k=>[M.march(m,k).away,k]).sort((a,b)=>b[0]-a[0])[0];if(hide&&(to===undefined||worth(of[0])<+(process.env.HIDE??.5))){log.waited++;M.wait(g,hide[1]);R.regroup(g);spend(g,log);deal(g);continue;}}
+          // When it has set out and the hand is poor: away from its arrow, to where it can be waited longest.
+          if(!m.chief.rest){const hide=M.mine(m).filter(k=>!M.march(m,k).met).map(k=>[M.march(m,k).away,k]).sort((a,b)=>b[0]-a[0])[0];if(hide&&(to===undefined||worth(of[0])<+(process.env.HIDE??.5))){log.waited++;M.wait(g,hide[1]);R.regroup(g);spend(g,log);deal(g);continue;}}
         }
         if(to===undefined){M.wait(g);R.regroup(g);spend(g,log);deal(g);continue;}
         if(M.guardAt(m,to))M.aim(g,to);

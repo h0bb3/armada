@@ -647,6 +647,8 @@ function drawPages(){
 }
 function turn(to,then){
   turner.finish();
+  // An order has been given: first comes what it leads to.
+  if(atlasNow?.playing)return atlasNow.skip();
   if(at===2&&busy||live||finger!==null&&!root.classList.contains('carrying'))return;
   if(!pages())return;
   if(to===at)return then?.();
@@ -655,6 +657,7 @@ function turn(to,then){
 }
 // The neighbour in that direction, or a certain page, is put in place.
 function leaf(dir,to=at+dir){
+  if(atlasNow?.playing)return null;
   const from=at,view=[$('#build'),$('#map'),$('#yard')],wall=to==='wall',width=root.clientWidth;
   if(!wall&&(to<0||to>=pages()||to===from||shutIn(from,to)))return null;
   if(wall)return {parts:[[view[from],0]],width,commit(){},end(){},back(){}};
@@ -1044,7 +1047,7 @@ function drawBuild(){
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=notice=0;}
   const m=R.open(g)&&g.battle&&!g.over?M.realm(g):null;
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:M.toGo(m)<2&&M.stage(m)==='hunt'},held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:M.toGo(m)<2},held:fitting,undo:!!g.was?.fit,raided:shutIn(0,1),lie,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.

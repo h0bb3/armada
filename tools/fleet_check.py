@@ -1472,47 +1472,59 @@ def chase(width, height, b, errors):
           m.at=l[at];Object.assign(m.chief,{rest,hunted});if(chief!==null)m.chief.at=chief;g.scrap=80;fleetGame.state=g;fleetGame.map();return l}""", [own, at, rest, hunted, chief]); p.wait_for_timeout(500); stands(); return l
     # What it does next is drawn before you choose: the arrow into the system, which is marked, and where it will not come after that.
     def drawn():
-        goal = game('M.goal(g.map)'); assert marks('.prey') == ([] if goal is None else [goal]) and p.locator('.trace .step').count() == (goal is not None), (goal, marks('.prey'))
-        assert marks('.safe') == game('M.mine(g.map).filter(i=>M.safe(g.map,i)).sort((a,b)=>a-b)'); return goal
+        goal = game('M.goal(g.map)'); assert marks('.prey') == ([] if goal is None else [goal]) and p.locator('.trace .step').count() == (goal is not None) and p.locator('.trace i').count() == game('M.route(g.map).length'), (goal, marks('.prey'))
+        assert marks('.safe') == game('M.goal(g.map)===g.map.at?M.mine(g.map).filter(i=>M.safe(g.map,i)).sort((a,b)=>a-b):[]')
+        if goal is not None: assert game('M.near(g.map,M.boss(g.map)).includes(M.goal(g.map))'), 'one step'
+        return goal
+    # Without a finger on the map: the boss and its arrow are in the picture.
+    def pictured(): assert p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('.trace .step,.token.chief')].every(e=>{const r=e.getBoundingClientRect(),y=r.top+r.height/2;return y>f.top+4&&y<f.bottom-4})})()"), (width, 'the arrow is seen')
+    def about(n=None):
+        way, at, hunt = game('M.route(g.map)'), game('g.map.at'), game("M.stage(g.map)==='hunt'"); togo = game('M.toGo(g.map)')
+        return 'has caught you' if not togo else f"sets out in {turns(game('g.map.chief.rest'))}" if game('g.map.chief.rest') else ('comes for you next' if togo == 1 else f'is {turns(togo)} away') if way[-1] == at else f"{'burns' if hunt else 'takes'} {name(way[0])} next" if len(way) == 1 else f'is {turns(len(way))} from {name(way[-1])}'
     def says(n, said):
         goal, hunt = game('M.goal(g.map)'), game("M.stage(g.map)==='hunt'")
-        assert ('comes here next, and you meet it' if n['met'] else f"{'burns' if hunt else 'takes back'} {name(n['took'])}" if n['took'] is not None else f'off from {name(goal)}' if n['cut'] else 'finds nobody at Home' if n['idle'] else 'sets out' if game('g.map.chief.rest') else 'finds nothing') in said, (n, said)
-        if hunt and not n['met']: assert ('Then it comes for you here' if n['away'] == 1 else f"Then you can stay there for {turns(n['away']-1)}") in said, (n, said)
+        assert ('comes here next, and you meet it' if n['met'] else f"{'burns' if hunt else 'takes back'} {name(n['took'])}" if n['took'] is not None else 'finds nobody at Home' if n['idle'] else 'sets out' if game('g.map.chief.rest') else f'moves to {name(goal)}') in said, (n, said)
+        if not game('g.map.chief.rest') and not n['met']: assert ('Then it comes for you here' if n['away'] == 1 else f"Then it is {turns(n['away'])} away from you") in said, (n, said)
     picture = lambda: game('JSON.stringify([g.map.at,M.boss(g.map),M.goal(g.map),g.map.chief,g.map.cells.map(c=>[c.own,c.gone])])')
     # The rest of a round: both moves on the map, the refit, and another hand.
     def after(n):
         p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600); assert game('!!g.spent') and [game('M.boss(g.map)'), game('M.cornered(g.map)')] == [n['at'], n['met']] and (n['met'] or [game('M.goal(g.map)'), game('M.toGo(g.map)')] == [n['next'], n['away']]); seen('#build .next'); was = picture(); coming = text('.coming b')
-        assert ('has caught you' if n['met'] else 'sets out in' if n['rest'] else 'hunts you in' if game("M.stage(g.map)") == 'retake' else 'comes for you next' if n['away'] == 1 else f"reaches you in {turns(n['away'])}") in coming, (n, coming)
+        assert about() in coming, (n, coming, about())
         tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(500); assert picture() == was and not game('!!g.spent'), 'the next round begins as this one ended'; stands()
-        if not n['met']: drawn()
+        if not n['met']: drawn(); pictured(); assert about() in clock(), (about(), clock())
         return n
     def wait(i, name_=''):
         n = told(i); says(n, on(i)); here = i == game('g.map.at'); assert ('Wait here' if here else 'Fly there') in text('#map .next'); drawn(); had = game('g.scrap'); size = p.locator('.hex.boss').bounding_box()['width']; tap('#map .next', 250)
+        if p.locator('#pages button').count(): p.evaluate("document.querySelector('#pages button').click()") if name_ == 'moves' else None
         assert 'The enemy moves' in text('.choice') and abs(p.locator('.hex.boss').bounding_box()['width']-size) < 1, 'the map keeps its size'
         if name_: p.wait_for_timeout(950); shot(name_)
         n = after(n); assert game('g.scrap') == had+game('M.income(g)') and game('g.map.at') == i; return n
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     # From the first map on it stands in its lair, and says when it sets out.
     p.evaluate(JOURNEY, [2, 300, 4]); p.evaluate(MAP, [1, ['fight', 'event'], False, 0, 0]); p.evaluate("()=>{const g=fleetGame.state;g.map.chief.rest=2;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands()
-    assert 'sets out in 2 turns' in clock() and 'sets out in 2 turns to take its systems back, and then hunts you' in text('.choice'), (clock(), text('.choice')); assert drawn() is None; seen('.act span'); assert p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('.token')].every(e=>{const r=e.getBoundingClientRect();return r.top>=f.top&&r.bottom<=f.bottom})})()"), 'both ships are in the picture'; shot('gather')
-    assert 'Sets out in 2 turns' in on(game('M.boss(g.map)')); tap('.plan .chief'); assert 'takes back one system of yours a turn' in text('#sheet .clock') and 'shows its next move before you make yours' in text('#sheet .clock'); seen('#sheet .x'); shot('dossier'); tap('#sheet .x')
+    assert 'sets out in 2 turns' in clock() and 'sets out in 2 turns, and then comes for your systems' in text('.choice'), (clock(), text('.choice')); assert drawn() is None; seen('.act span'); assert p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('.token')].every(e=>{const r=e.getBoundingClientRect();return r.top>=f.top&&r.bottom<=f.bottom})})()"), 'both ships are in the picture'; shot('gather')
+    assert 'Sets out in 2 turns' in on(game('M.boss(g.map)')); tap('.plan .chief'); assert 'moves one system a turn' in text('#sheet .clock') and 'shows its next move before you make yours' in text('#sheet .clock'); seen('#sheet .x'); shot('dossier'); tap('#sheet .x')
     assert wait(game('g.map.at'))['took'] is None and 'sets out in 1 turn' in clock()
-    # It takes back what is closest to it, one a turn, clear of the fleet. Every system says what would make it safe.
-    p.evaluate(JOURNEY, [9, 300, 4]); l = put(6, 1, 0, 1); assert 'hunts you in 2 turns' in clock() and f"It takes {name(game('M.goal(g.map)'))} back next" in text('.choice'), (clock(), text('.choice')); drawn(); shot('retake')
-    for i in l:
-        said = on(i); says(told(i), said); gaps = game(f'M.gaps(g.map,{i})'); assert ('can not get in here' in said) if game(f'M.safe(g.map,{i})') else 'Home alone does not stop' in said if not gaps else all(name(k) in said for k in gaps) and 'Safe once you hold' in said or 'Never safe' in said or 'right next to it' in said, (gaps, said)
+    # It comes one system a turn, to what is closest to it. Behind it lies its trail, and what it did last is said.
+    p.evaluate(JOURNEY, [9, 300, 4]); l = put(6, 1, 0, 1); assert about() in clock() and 'moves to' in text('.choice'), (clock(), text('.choice')); drawn(); pictured(); shot('retake')
+    for i in l: says(told(i), on(i))
     for i in game('M.open(g.map).filter(i=>i!==M.boss(g.map))'): says(told(i), on(i))
-    shot('open'); n = wait(l[1], 'moves'); assert f"took {name(n['took'])} back" in text('.choice') and not game(f"g.map.cells[{n['took']}].own") and 'hunts you in 1 turn' in clock(); assert 'the act is won' in on(n['took']) if p.locator('.hex.boss.open').count() else True; shot('took')
+    shot('open'); far = game('M.route(g.map).length'); left = []
+    for k in range(far):
+        left.append(game('M.boss(g.map)')); n = wait(l[1], 'moves' if not k else ''); assert p.locator('.trace s').count() == min(4, k+1) and game('g.map.chief.path') == left[-4:], 'a dash for every step'
+        assert (f"took {name(n['took'])} back" if n['took'] is not None else f"moved to {name(n['at'])}") in text('.choice'), text('.choice'); assert n['met'] or f"is {turns(far-k-1)} from" in clock() or k >= far-2, clock()
+    assert n['took'] is not None and not game(f"g.map.cells[{n['took']}].own"); assert 'the act is won' in on(n['took']) if p.locator('.hex.boss.open').count() else True; shot('took')
     # It comes for the fleet: the place to go to says its name, and is one.
-    l = put(5, 1, 0, 3); p.evaluate("()=>{const {M,state:g}=fleetGame,m=g.map;m.at=M.mine(m).find(i=>{m.at=i;return M.goal(m)===i});fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands(); here = drawn(); assert here == game('g.map.at') and 'comes for you next' in clock() and f'It comes to {name(here)} next, where you are' in text('.choice'), text('.choice')
-    i = marks('.haven'); assert len(i) == 1; free = told(i[0])['away']-1; assert free and text('.hex.haven .yield') == name(i[0]) and f'Go to {name(i[0])}, safe for {turns(free)}' in text('.choice'), text('.choice'); assert p.evaluate("(()=>{const e=document.querySelector('.hex.haven .yield').getBoundingClientRect(),h=document.querySelector('.hex.haven').getBoundingClientRect();return e.left>=h.left-1&&e.right<=h.right+1})()"); seen('.hex.haven'); shot('haven')
-    # Off in time: the boss burns the system that was left, and the fleet is safe for as long as was said.
-    n = wait(i[0], 'dance'); assert n['took'] == here and game(f'!!g.map.cells[{here}].gone') and f'burned {name(here)}' in text('.choice')
-    for k in range(free): assert not wait(i[0])['met']
+    BESIDE = """soft=>{const {M,state:g}=fleetGame,m=g.map,free=k=>!m.cells[k].own&&m.cells[k].kind!=='boss';m.at=M.mine(m).find(i=>i!==M.home(m)&&M.near(m,i).some(free)&&M.mine(m).some(k=>k!==i&&!M.near(m,k).some(j=>M.near(m,i).filter(free)[0]===j)));m.chief.at=M.near(m,m.at).find(free);m.chief.path=[M.near(m,m.chief.at).find(free)??m.chief.at];if(soft)for(const c of m.cells)if(c.guard)Object.assign(c.guard,{level:.1});fleetGame.state=g;fleetGame.map()}"""
+    l = put(6, 1, 0, 3); p.evaluate(BESIDE, False); p.wait_for_timeout(500); stands(); here = drawn(); pictured(); assert here == game('g.map.at') and 'comes for you next' in clock() and f'It comes to {name(here)} next, where you are' in text('.choice'), text('.choice')
+    i = marks('.haven'); assert len(i) == 1 and text('.hex.haven .yield') == name(i[0]) and f'Go to {name(i[0])}' in text('.choice'), text('.choice'); assert p.evaluate("(()=>{const e=document.querySelector('.hex.haven .yield').getBoundingClientRect(),h=document.querySelector('.hex.haven').getBoundingClientRect();return e.left>=h.left-1&&e.right<=h.right+1})()"); seen('.hex.haven'); shot('haven')
+    # Off in time: the boss burns the system that was left, and is as far away as was said.
+    n = wait(i[0], 'dance'); assert n['took'] == here and game(f'!!g.map.cells[{here}].gone') and f'burned {name(here)}' in text('.choice'); free = n['away']-1; shot('danced')
+    for k in range(free): assert not wait(i[0])['met'] and game('M.toGo(g.map)') == free-k
     assert drawn() == i[0] and 'comes for you next' in clock(); shot('last')
     if game('M.boss(g.map)') != here: assert 'It can not be taken back' in on(here); tap('#map .hex.on', 200)
     # The one who takes something new is on it when the next round begins, and the boss is where the arrow pointed.
-    put(5, 1, 0, 3); p.evaluate("()=>{const {M,state:g}=fleetGame,m=g.map;m.at=M.mine(m).find(i=>{m.at=i;return M.goal(m)===i});for(const c of m.cells)if(c.guard)Object.assign(c.guard,{level:.1});fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands(); here = drawn(); new = game('M.open(g.map).find(i=>i!==M.boss(g.map)&&g.map.cells[i].guard&&!M.march(g.map,i).cut)')
+    put(5, 1, 0, 3); p.evaluate(BESIDE, True); p.wait_for_timeout(500); stands(); here = drawn(); new = game('M.open(g.map).find(i=>i!==M.boss(g.map)&&g.map.cells[i].guard)')
     n = told(new); says(n, on(new)); assert not n['met']; tap('#map .both button:last-child', 900)
     if p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live'): tap('#go', 300)
     p.wait_for_function('fleetGame.live', timeout=60000)
@@ -1537,17 +1549,21 @@ def chase(width, height, b, errors):
     said = on(game('g.map.at')); assert 'Wait here' in text('#map .next') and text('#map .deal') == 'Trade' and 'Trade first' in said; seen('#map .both button'); shot('trader'); tap('#map .deal', 700); assert p.locator('#map').is_hidden() or p.locator('#stop:not([hidden]),.stop:not([hidden])').count(); p.evaluate("()=>{const {state:g}=fleetGame;delete g.map.stop;fleetGame.state=g}"); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate(JOURNEY, [9, 300, 4]);
     # Whoever stays where the arrow points is caught there, and nobody else.
-    l = put(6, 0, 0, 3); k = 0
+    l = put(6, 0, 0, 3); k = 0; far = game('M.toGo(g.map)')
     while not told(l[0])['met']: k += 1; assert k < 20; wait(l[0])
+    assert k == far-1 == game('M.steps(g.map,[M.lair(g.map)])[M.home(g.map)]')-1, 'as far away as it looks'
     assert drawn() == l[0]
     # Struck first: it is met where it stands, for its own chance.
     if p.locator('.hex.boss.open').count(): said = on(game('M.boss(g.map)')); p.wait_for_function("/\\d+%/.test(document.querySelector('.ask .chance').textContent)"); assert 'The Warden' in said and 'the act is won' in said; shot('strike'); tap('#map .both button', 900); assert text('#foe') == 'The Warden' and text('#go') == 'Attack'; tap('.where', 900)
     p.evaluate('fleetGame.map()'); p.wait_for_timeout(500); assert wait(l[0])['met'] and 'has caught you' in clock() and text('#map .both .next') in ('Defend', 'Play my hand'); seen('#map .both button'); shot('met')
+    # Whoever goes for another page while the ships fly comes to what the order led to, and does not get past it.
+    p.evaluate(MAP, [1, ['wreck'], False, 0, 0]); p.wait_for_timeout(400); on(game('M.open(g.map).find(i=>i!==M.boss(g.map))')); tap('#map .next', 700); p.evaluate("document.querySelector('#pages button').click()"); p.wait_for_timeout(700); assert game('g.map.stop.kind') == 'wreck' and p.locator('#map').is_hidden() and p.locator('#result.visit .search').is_visible(), 'the wreck is searched first'; shot('wreck'); p.evaluate("()=>{const {state:g,R}=fleetGame;delete g.map.stop;R.regroup(g);R.settled?.(g);fleetGame.state=g}"); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 300, 4])
     # The refit shows the same map, to plan ahead.
-    l = put(5, 1, 0, 1); n = told(l[1]); on(l[1]); tap('#map .next', 700); p.mouse.click(5, 5) if not small else p.touchscreen.tap(5, 5); p.wait_for_selector('#build.open:not([hidden])', timeout=3000); p.wait_for_timeout(700); assert 'hunts you in 1 turn' in text('.coming'), text('.coming')
+    l = put(5, 1, 0, 1); n = told(l[1]); on(l[1]); tap('#map .next', 700); p.mouse.click(5, 5) if not small else p.touchscreen.tap(5, 5); p.wait_for_selector('#build.open:not([hidden])', timeout=3000); p.wait_for_timeout(700); assert about() in text('.coming'), text('.coming')
     tap('#build .glance', 800); assert p.locator('#map .hex.boss').get_attribute('data-i') == str(n['at']); stands(); drawn(); p.wait_for_function("[...document.querySelectorAll('.hex.open.held .chance')].every(e=>/^\\d+%$/.test(e.textContent))", timeout=40000); shot('look'); tap('#map .next', 700)
     tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(500); stands(); assert game('M.boss(g.map)') == n['at']
-    # Closed and opened again, it is where it was.
+    # Closed and opened again, it is where it was, also when it has just caught you.
+    p.evaluate("()=>{const {M,state:g}=fleetGame,m=g.map;Object.assign(m.chief,{at:m.at,hunted:1});m.aim={to:m.at,last:true};fleetGame.state=g}"); kept = game('JSON.stringify(g.map.chief)'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('JSON.stringify(g.map.chief)') == kept; put(5, 1, 0, 1)
     was = game('[M.boss(g.map),g.map.at,M.toGo(g.map)]'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     if p.locator('#map').is_hidden(): p.evaluate('fleetGame.map()'); p.wait_for_timeout(500)
     stands(); assert game('[M.boss(g.map),g.map.at,M.toGo(g.map)]') == was
