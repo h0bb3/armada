@@ -11,7 +11,8 @@ const back=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www
 
 // ready() puts the next page in place behind, and land(id) is where a card of
 // the hand lies there. sound(ticks) plays them and gives back a way to stop.
-export function shuffle(root,{cards,hand,ready,land,sound}){
+// asked is when the button was tapped.
+export function shuffle(root,{cards,hand,ready,land,sound,asked}){
   const n=cards.length,box=root.getBoundingClientRect(),cx=box.width/2,cy=box.height*.46,P=box.width>=800&&box.height>=600?1.35:1;
   const el=document.createElement('div');el.className='shuffling';el.tabIndex=-1;el.setAttribute('role','button');el.setAttribute('aria-label','Shuffling. Skip');
   el.style.setProperty('--back',back);el.innerHTML='<i class="dim"></i><small>Tap to skip</small>';
@@ -53,7 +54,7 @@ export function shuffle(root,{cards,hand,ready,land,sound}){
   ticks.push(['slide',meet+60]);
   for(const r of [one,two]){for(let i=0;i<Math.max(n,16);i++)ticks.push(['tick',r.at+r.long*.36+i*r.long*.62/Math.max(n,16),i/Math.max(n,16)]);ticks.push(['pat',r.at+r.long]);}
   root.append(el);el.focus({preventScroll:true});
-  const hush=sound?.(ticks),began=performance.now(),timers=[];let behind=false,over=false,down=false;
+  const hush=sound?.(ticks),timers=[];let began=performance.now(),behind=false,over=false,down=false;
   return new Promise(done=>{
     const show=()=>{if(!behind){behind=true;ready();}};
     const finish=()=>{
@@ -64,9 +65,8 @@ export function shuffle(root,{cards,hand,ready,land,sound}){
     };
     // The second tap of a double tap on the button is no wish to skip it. When
     // the finger was there counts: a slow phone hands it over late.
-    const skip=e=>{const t=e.timeStamp-began;if(t>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(t>450)finish();},key=e=>{if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}};
+    const skip=e=>{if(e.timeStamp-began>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(e.timeStamp-asked>450)finish();},key=e=>{if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}};
     addEventListener('keydown',key,true);el.onclick=e=>{e.stopPropagation();skip(e);};
-    timers.push(setTimeout(show,deal-120));
     // From where they are held up to where they lie on the page behind.
     const lay=()=>{
       if(down)return;down=true;
@@ -76,7 +76,12 @@ export function shuffle(root,{cards,hand,ready,land,sound}){
         f.animate(r?[{transform:from},{transform:at(r.left-box.left+r.width/2,r.top-box.top+r.height/2,Math.max(.3,r.width/W),0,360),opacity:1,offset:.8},{transform:at(r.left-box.left+r.width/2,r.top-box.top+r.height/2,Math.max(.3,r.width/W),0,360),opacity:0}]:[{transform:from},{transform:from,opacity:0}],{duration:290,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
       }
     };
-    timers.push(setTimeout(()=>{const t=el.querySelector('small');t.textContent='Tap to go on';el.setAttribute('aria-label','Your hand. Go on');},out),setTimeout(lay,rest),setTimeout(finish,end));
+    // The cards set off when the browser has drawn them, and so does the clock. The
+    // time to read the hand counts from when it is there, also on a page that was busy.
+    moves[0].ready.catch(()=>{}).then(()=>{
+      if(over)return;began=performance.now()-(moves[0].currentTime??0);const left=t=>Math.max(0,began+t-performance.now());timers.push(setTimeout(show,left(deal-120)));
+      timers.push(setTimeout(()=>{const t=el.querySelector('small');t.textContent='Tap to go on';el.setAttribute('aria-label','Your hand. Go on');timers.push(setTimeout(lay,rest-out),setTimeout(finish,end-out));},left(out)));
+    });
   });
 }
 // Paper on paper, made here from noise: a card that turns, the pack that slides

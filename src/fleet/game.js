@@ -14,6 +14,7 @@ import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
+import {off,take,points} from './stroke.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -1064,7 +1065,7 @@ function drawBuild(){
   el.querySelector('.scroll').scrollTop=y;
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
-  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle();else turn(shutIn(0,1)?2:1);});
+  on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle(e.timeStamp);else turn(shutIn(0,1)?2:1);});
   on('.glance',(b,e)=>{if(e.detail)once(e,650,true);glance();});
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
@@ -1128,7 +1129,7 @@ function rebuiltAt(id){
 function overhaul(){g.seen.refit=(g.seen.refit??0)+1;home();openBuild();save();}
 // The cards turn over, are shuffled, and a hand of them comes back (shuffle.js).
 // The page that comes next is in place behind before the hand lies on it.
-async function shuffle(){
+async function shuffle(asked){
   const el=$('#build'),cardsOf=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),deck=R.deck(g);
   const flat=deck.map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,...cardsOf.get(c.id)}));
   fitting=null;R.deal(g);marks=null;kept();save();
@@ -1137,7 +1138,7 @@ async function shuffle(){
   // A reserve is no part of the deck. It comes with the hand.
   const from=flat[0]?.from??$('#build footer .next').getBoundingClientRect(),lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent).map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,i:0,from}));
   el.inert=true;$('#pages').inert=true;
-  await riffle(root,{cards:[...flat,...lent],hand:[...g.hand],
+  await riffle(root,{cards:[...flat,...lent],hand:[...g.hand],asked,
     ready(){el.inert=false;$('#pages').inert=false;next();},
     land(id){
       const i=g.hand.indexOf(id),b=$('#map').hidden?onTop(R.card(g,id))&&$(`#hand [data-id="${onTop(R.card(g,id)).id}"]`):$('#map').querySelectorAll('.choice .held > span:not(.lead)')[i];
@@ -1330,32 +1331,45 @@ function press(el,open,loose=false){
     const gone=()=>busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected;
     const held=()=>{
       if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
-      if(dragged||gone())return end();
+      if(dragged||gone()){take(id);return end();}
       closeSheet();
-      if(loose&&e.pointerType!=='mouse'){lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);return;}
+      if(loose&&e.pointerType!=='mouse')return free();
       up();
     };
-    const up=()=>{on=true;letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
+    const free=()=>{clearTimeout(timer);take(id);lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);};
+    const up=()=>{clearTimeout(timer);on=true;take(id);letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
     let timer=setTimeout(held,450);
-    const move=e=>{if(!on&&lifted?.id!==id&&e.pointerId===id&&Math.hypot(e.clientX-x,e.clientY-y)>=12)end();};
-    // A finger whose end was never told must not leave the sheet dead.
-    const again=()=>end();
+    // Heard before the drag and the pager, which ask whether the ship is loose.
+    const move=e=>{
+      if(on||lifted?.id===id||e.pointerId!==id)return;
+      const far=off(id,12);
+      if(far&&(e.pointerType==='mouse'||far.rest<450))return end();
+      // Held first. What is loose goes along sooner.
+      if(loose?e.pointerType==='mouse'||!points(e).some(p=>p.timeStamp-e0>=450&&Math.hypot(p.clientX-x,p.clientY-y)>=6):!far)return;
+      if(dragged||gone()){take(id);return end();}
+      // A module or a card goes with the finger that moves: whoever drags it has it.
+      if(!loose&&finger===id)return end();
+      if(loose)free();else{closeSheet();up();}
+    };
+    // A finger whose end was never told must not leave the sheet dead. A second
+    // finger beside it says nothing about the first.
+    const again=e=>{if(e.isPrimary)end();};
     const end=e=>{
       if(over||e&&e.pointerId!==id)return;over=true;
       // It was held for long enough, but the page was too busy to see it before the finger left. A drag has begun after five pixels, and is none.
       if(!on&&!dragged&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
       if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
-      clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+      clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move,true);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
       if(on){clearTimeout(resting);resting=setTimeout(rested,350);}
     };
-    addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+    addEventListener('pointermove',move,true);addEventListener('pointerup',end);addEventListener('pointercancel',end);
   });
   el.addEventListener('contextmenu',e=>e.preventDefault());
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
 // The end of a drag is no tap. Let go by a key, the button is still down, and
 // what comes when it is let up is no tap either.
-function spent(e){const rest=()=>setTimeout(()=>{dragged=false;},0);if(e)rest();else addEventListener('pointerup',rest,{once:true});}
+function spent(e){const ends=['pointerup','pointercancel'],rest=()=>{for(const k of ends)removeEventListener(k,rest);setTimeout(()=>{dragged=false;},0);};if(e)rest();else for(const k of ends)addEventListener(k,rest);}
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
 // Dropped anywhere else it is where it was.
 function haul(el,c){
@@ -1385,12 +1399,11 @@ function haul(el,c){
     };
     const move=e=>{
       if(e.pointerId!==id)return;
-      const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
-        if(Math.hypot(dx,dy)<(touch?10:5))return;
+        const went=off(id,touch?10:5);if(!went)return;
         if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return stop();
         // Along a long store is a scroll, out of it is a module on its way.
-        if(lying&&touch&&el.closest('.rolls')&&Math.abs(dx)>Math.abs(dy)*1.4)return stop();
+        if(lying&&touch&&el.closest('.rolls')&&Math.abs(went.dx)>Math.abs(went.dy)*1.4)return stop();
         dragged=true;fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
         try{root.setPointerCapture(id);}catch{}
         light(c,true);el.classList.add('gone');root.classList.add('hauling');
@@ -1415,7 +1428,7 @@ function haul(el,c){
       drawBuild();
       const no=hit?.matches('.tile')&&!hit.contains(el)&&+hit.dataset.id;if(typeof no==='number')refuse(tileOf(no),unfit(c,no));
     };
-    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    letGo=()=>{take(id);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
 }
 // The ships of the deck lie as the player likes. With a mouse one is dragged at
@@ -1447,11 +1460,11 @@ function arrange(el){
     const lift=()=>{
       // On a busy page the finger may have moved without anyone knowing yet.
       if(performance.now()-due>60){due=Infinity;timer=setTimeout(lift,50);return;}
-      if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return stop();
-      hush();dragged=true;if(touch)navigator.vibrate?.(12);
+      clearTimeout(timer);if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return stop();
+      hush();take(pid);dragged=true;if(touch)navigator.vibrate?.(12);
       try{root.setPointerCapture(pid);}catch{}
       const r=el.getBoundingClientRect();ghost=make(`<div class="${tiles.className} aloft"></div>`);const twin=el.cloneNode(true);twin.style.width=r.width+'px';ghost.append(twin);
-      ghost.home=[r.left-at.x,r.top-at.y];$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');shift();frame=requestAnimationFrame(roll);
+      ghost.home=[r.left-x,r.top-y];$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');shift();frame=requestAnimationFrame(roll);
     };
     // The place under the finger. The others are where they will be, also while they glide.
     const shift=()=>{
@@ -1472,9 +1485,9 @@ function arrange(el){
     const move=e=>{
       if(e.pointerId!==pid)return;at={x:e.clientX,y:e.clientY};
       if(ghost){e.preventDefault();return shift();}
-      if(Math.hypot(at.x-x,at.y-y)<(touch?10:5))return;
-      if(touch)return stop();
-      due=Infinity;lift();
+      const went=off(pid,touch?10:5);if(!went)return;
+      if(touch&&went.rest<320)return stop();
+      e.preventDefault();due=Infinity;lift();
     };
     // A page that may be scrolled is not while a ship is on its way.
     const keep=e=>{if(ghost&&e.cancelable)e.preventDefault();};
@@ -1492,7 +1505,7 @@ function arrange(el){
     };
     if(touch)timer=setTimeout(lift,320);
     el.addEventListener('touchmove',keep,{passive:false});
-    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    letGo=()=>{take(pid);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
 }
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
@@ -1502,7 +1515,7 @@ function drag(el,what){
     // One finger at a time.
     if(e.button||busy||finger!==null||!e.isPrimary)return;
     const id=finger=e.pointerId;
-    const x=e.clientX,y=e.clientY;let ghost=null,over=null,along=null,at=null;dragged=false;
+    const x=e.clientX,y=e.clientY,who=what.seat&&seatAt(what.seat.row,what.seat.i)?.id;let ghost=null,over=null,along=null,at=null;dragged=false;
     // What lies under the finger.
     const look=()=>{
       at.hit=document.elementFromPoint(at.x,at.y);const hit=at.hit?.closest('.seat');
@@ -1513,13 +1526,13 @@ function drag(el,what){
       if(e.pointerId!==id)return;
       const dx=e.clientX-x,dy=e.clientY-y;
       if(!ghost){
-        const loose=lifted?.id===id;
-        if(Math.hypot(dx,dy)<(loose?6:12))return;
-        if(what.card?!R.hand(g).includes(what.card):!seatAt(what.seat.row,what.seat.i))return stop();
+        const loose=lifted?.id===id,went=off(id,12);
+        if(loose?!points(e).some(p=>Math.hypot(p.clientX-x,p.clientY-y)>=6):!went)return;
+        if(what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who)return stop();
         // Sideways turns the page. A ship that is held first goes anywhere.
-        if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(dx)>=Math.abs(dy)*1.2)return stop();
+        if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(went.dx)>=Math.abs(went.dy)*1.2)return stop();
         // Along the hand is a scroll, out of it is a card on its way.
-        if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(dx)>Math.abs(dy)*1.4)){
+        if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(went.dx)>Math.abs(went.dy)*1.4)){
           const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
           if(!beside(edge))return stop();
           // On a phone on its side the ships are beside the hand, so the card
@@ -1530,7 +1543,7 @@ function drag(el,what){
             hand.scrollLeft=along.at-dx;return;
           }
         }
-        dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;if(loose)lifted.carried=true;
+        take(id);dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;if(loose)lifted.carried=true;
         // The page it was taken from may go. The finger stays with the game.
         try{root.setPointerCapture(id);}catch{}
         root.classList.add('carrying');
@@ -1567,7 +1580,7 @@ function drag(el,what){
         if(no){const {seat:r,i}=no.dataset;refuse(own.querySelector(`[data-seat=${r}][data-i="${i}"]`),wrong(w.card,r,+i));}
       }
     };
-    letGo=stop;addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    letGo=()=>{take(id);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
   });
   el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
 }
