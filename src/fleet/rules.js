@@ -129,7 +129,7 @@ export function adopt(g,k){
 }
 // How many cards of each synergy there are in the deck, and in the battle.
 const kindsOn=(g,list)=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>card(g,id).kind)]);
-// The deck counts every module, also one that lies in the store.
+// The deck counts every module card.
 export const built=g=>count(g.cards.filter(c=>!c.lent&&!c.down).map(c=>c.kind));
 export const fielded=g=>count(kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...all(g).map(s=>card(g,s.id))]));
 // Up to a full hand. When the whole deck is in it, reserves fill the places:
@@ -321,10 +321,7 @@ export const free=(g,seat)=>sockets(g,seat)-seat.modules.length;
 // Not every module goes everywhere, and some are only for wings.
 export const carries=(g,seat,kind)=>sockets(g,seat)>0&&suits(kind,kindOf(g,seat))&&!card(g,seat.id)?.lent;
 export const room=(g,seat,kind)=>carries(g,seat,kind)&&free(g,seat)>0;
-// The ships of the deck that have a place for it, the flagship too. It goes on
-// any of them, in the hand or not.
-export const homes=(g,kind,test=room)=>[g.flag,...deck(g).map(c=>seatFor(g,c.id))].filter(s=>test(g,s,kind));
-// What lies there and could be on a ship.
+// The ships of the board that have a place for it, the flagship too.
 export const onBoard=(g,kind,test=room)=>[g.flag,...all(g)].filter(s=>test(g,s,kind));
 export const unfitted=g=>kit(g).filter(c=>onBoard(g,c.kind).some(s=>pays(g,c,s)));
 // Whether there is anything at all to put it on.
@@ -355,7 +352,7 @@ export function trade(g,id,row,i){
   for(const m of mods)if(room(g,seat,card(g,m).kind)&&pays(g,card(g,m),seat))fit(g,m,seat);
   return old?[old.id]:[];
 }
-// Modules move freely while the deck is open: off a ship, and one for another.
+// Off a ship, and one for another.
 export function unfit(g,seat,id){seat.modules.splice(seat.modules.indexOf(id),1);}
 export function swap(g,seat,out,id){seat.modules.splice(seat.modules.indexOf(out),1,id);}
 // The ship that carries it, if one does.
@@ -558,7 +555,7 @@ const draw=(list,n,rng,not=[])=>{
 export const cardLevel=n=>1+Math.floor(n/5.5);
 // What you may choose from after winning at step n (from 0): one of three ships,
 // some of them with modules on board. Every third battle, an elite and a boss
-// leave a loose module as well. won is how many battles were won before this
+// leave a module card as well. won is how many battles were won before this
 // one. not is what lay there before, when other cards have been paid for.
 // Shown for certain once, when their time comes.
 export const firsts=['brain','cloak','decoys'];

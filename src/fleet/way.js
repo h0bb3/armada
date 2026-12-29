@@ -17,7 +17,7 @@ const rand=(g,l)=>l[Math.floor(lot(g,'which')()*l.length)];
 // What a new card costs, and what one brings here. The shipbreaker pays less.
 const levelAt=n=>R.cardLevel(n);
 export const cost=(kind,level)=>Math.round(dearer([0,18,28,40][cards[kind].rarity],1.45,level));
-// He takes loose modules, but not the one a blueprint began with (rules.js). Nobody buys a ship: whoever wants one gone pays for it.
+// He takes module cards, but not the one a blueprint began with (rules.js). Nobody buys a ship: whoever wants one gone pays for it.
 export const offer=c=>Math.round(cost(c.kind,c.level)*.5);
 // What a ship costs with what is on board.
 export const priced=x=>cost(x.kind,x.level)+(x.mods??[]).reduce((n,k)=>n+Math.round(cost(k,x.level)*.6),0);
@@ -58,7 +58,7 @@ const lose=g=>{
   return c;
 };
 const name=c=>cards[c.kind].name.toLowerCase();
-const lostText=c=>c?`You lost a ${name(c)}.${c.modules.length?' Its modules drifted free.':''}`:'Nothing worse than scratches.';
+const lostText=c=>c?`You lost a ${name(c)}.${c.modules.length?' Its modules are back in your pile.':''}`:'Nothing worse than scratches.';
 const hull=n=>`−${Math.round(100*n)}% hull`;
 // No ship ever goes below a quarter of its hull, so a flagship that is there
 // already would pay nothing. It has to have what the deal costs.
@@ -124,7 +124,7 @@ export const events=[
     {label:'Hand over a ship',sure:()=>'One ship two levels up, but it comes back with half its hull',win:g=>{const c=rand(g,twice(g).filter(c=>cards[c.kind].type==='ship'));c.level+=2;delete c.hurt;R.batter(g,.5,[c]);return {card:c,say:'It works. It also smokes.'};}},
     {label:'Buy their notes',sure:()=>'+60 to your rank',win:()=>({xp:60,say:'Most of it is about what not to do.'})}]},
   {title:'Floating workshop',text:'An old barge full of tools. She takes parts, not money.',when:g=>R.loose(g).length>0&&R.hurts(g).length>0,options:[
-    {label:'Trade a loose module',sure:()=>'Every ship is mended, for one of your loose modules',can:g=>R.loose(g).length>0,win:g=>{const c=R.loose(g).sort((a,b)=>cost(a.kind,a.level)-cost(b.kind,b.level))[0];R.discard(g,c);R.mendAll(g);R.settled(g);return {say:`Your ${name(c)} is on her wall now, and not a plate is bent.`};}},
+    {label:'Trade a module card',sure:()=>'Every ship is mended, for your cheapest module card',can:g=>R.loose(g).length>0,win:g=>{const c=R.loose(g).sort((a,b)=>cost(a.kind,a.level)-cost(b.kind,b.level))[0];R.discard(g,c);R.mendAll(g);R.settled(g);return {say:`Your ${name(c)} is on her wall now, and not a plate is bent.`};}},
     {label:'Fly on',sure:g=>`+${Math.round(pay(g)*.2)} scrap`,win:g=>({scrap:Math.round(pay(g)*.2),say:'She waves with a wrench.'})}]},
   {title:'Last stand',text:'A small station holds out against raiders. They ask for one day of your guns.',options:[
     {label:'Stand with them',sure:g=>bears(g,.25)?`A ship joins you, but ${hull(.25)} on your flagship`:tired,can:g=>bears(g,.25),win:g=>{R.batter(g,.25,[g.flag]);return {card:find(g,'ship',1),say:'They fly your colours now.'};}},
