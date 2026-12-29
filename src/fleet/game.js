@@ -14,7 +14,7 @@ import {promotion,rankLine,reached,records,recordsSheet,tour} from './journey.js
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
-import {off,take,points} from './stroke.js';
+import {hand as grip,press,carry,nearest,above,seen,settle as nestle,back,noThrow} from './hand.js';
 import * as W from './way.js';
 import * as stops from './stops.js';
 import * as shop from './workshop.js';
@@ -221,8 +221,7 @@ function drawOwn(){
       if(c)lend(b,at(r,i));
       b.dataset.seat=r;b.dataset.i=i;if(c?.id)b.dataset.card=c.id;
       b.onclick=e=>tapSeat(r,i,e);
-      if(c&&r!=='flag')drag(b,{seat:{row:r,i}});
-      if(c)press(b,()=>look({side:0,row:r,i}),r!=='flag');
+      const all=()=>look({side:0,row:r,i});if(c)if(r==='flag')press(b,all);else drag(b,{seat:{row:r,i}},all);
       el.append(b);
     }
   }
@@ -481,7 +480,7 @@ function drawUndo(){
 function remember(){lieAt.clear();swapped.clear();R.remember(g);marks={fresh:new Set(fresh),recent:new Set(recent)};}
 $('#more').onclick=()=>{if(!busy&&chosen?.card)openCard(chosen.card);};
 $('#undo').onclick=()=>{
-  if(busy||finger!==null||!g.was)return;
+  if(busy||grip.id!==null||!g.was)return;
   const held=new Set(R.hand(g).map(c=>c.id)),now={fresh,recent};
   R.undo(g);chosen=null;closeSheet();
   // The hand lies as it did. After a reload the cards that come back lie first.
@@ -521,7 +520,7 @@ function openCombos(from,back){
   el.querySelector('.x').onclick=()=>{if(!back)return uncover(from?.isConnected?from:$('#build .builds')??$('#menu'));closeSheet();back();};
   cover(from);
 }
-$('#pack').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,650,true);openPack();};
+$('#pack').onclick=e=>{if(busy||grip.id!==null||turner.turning)return;if(e.detail)once(e,650,true);openPack();};
 // ---- other ships for the hand ----------------------------------------------
 // While it is on (rolling), a tap on a ship sends it back and another one comes
 // in its place, there and then.
@@ -547,9 +546,9 @@ function frees(){
     b.setAttribute('aria-label',name+(rolling?free?'. Swap it for another, free':'. It stays':''));
   }
 }
-$('#redraw').onclick=e=>{if(busy||finger!==null||turner.turning)return;if(e.detail)once(e,450,true);roll(!rolling);};
+$('#redraw').onclick=e=>{if(busy||grip.id!==null||turner.turning)return;if(e.detail)once(e,450,true);roll(!rolling);};
 function reroll(c,b,e){
-  if(busy||finger!==null)return;
+  if(busy||grip.id!==null)return;
   if(!R.redrawable(g).includes(c.id))return refuse(b,c.id===g.pin?'It is pinned and stays.':c.lent?'A reserve stays.':'It just came. Each ship goes back once.');
   // The second tap of a double tap is not for the ship that lies there then.
   if(e.detail)once(e,450,true);
@@ -585,7 +584,7 @@ function arrive(b,wait=0){
 // The button goes away when the hand is out, and Attack comes to lie there.
 $('#auto').onclick=e=>{
   if(e.detail)once(e,650,true);
-  if(busy||finger!==null)return;
+  if(busy||grip.id!==null)return;
   roll(false);unpick();chosen=null;remember();R.auto(g);sound('place');change();
   reason='Played for you. Move the ships as you like';mark();glow();
 };
@@ -625,7 +624,7 @@ function drawHand(){
     const c=top(s),def=cards[c.kind],dear=!!c.modules&&!R.affordable(g,c);
     const b=make(`<button class="card r${def.rarity} t-${def.type} ${dear?'dear':''}" data-id="${c.id}">${cardFace(c.kind,c.level,{n:s.length,isNew:s.some(came),id:c.id,hand:true,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin,hurt:c.hurt})}${rollable(rolling&&may.has(c.id))}</button>`);
     if(rolling||c.id===g.pin)b.setAttribute('aria-label',[cards[c.kind].name,`level ${c.level}`,...modsOf(c).map(m=>cards[m.kind??m].name),...c.id===g.pin?['pinned']:[]].join(', ')+(rolling?may.has(c.id)?'. Swap it for another, free':'. It stays':''));
-    b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=e=>rolling?reroll(c,b,e):tapCard(c,b);drag(b,{card:c});press(b,()=>openCard(c));el.append(b);
+    b.classList.toggle('stays',rolling&&!may.has(c.id));b.onclick=e=>rolling?reroll(c,b,e):tapCard(c,b);drag(b,{card:c},()=>openCard(c));el.append(b);
   }
   if(!list.length){const n=R.deck(g).length-g.hand.filter(id=>!R.card(g,id).lent).length;el.innerHTML=`<p>Your whole hand is on the board${n>0?`<small>${n} more ${n===1?'ship waits':'ships wait'} in the deck. A hand is ${R.handSize(g)} ships</small>`:''}</p>`;}
 }
@@ -648,18 +647,19 @@ function drawPages(){
 }
 function turn(to,then){
   turner.finish();
-  if(at===2&&busy||live||finger!==null&&!root.classList.contains('carrying'))return;
+  if(at===2&&busy||live)return;
+  // What is on its way goes back first. A finger that has done nothing yet does nothing more.
+  grip.stop?.();
   if(!pages())return;
   if(to===at)return then?.();
   if(shutIn(at,to))return refuse($('#pages'),'Meet the raiders first.');
   turner.go(to,then);
 }
-// The neighbour in that direction, or a certain page, is put in place.
-function leaf(dir,to=at+dir){
-  const from=at,view=[$('#build'),$('#map'),$('#yard')],wall=to==='wall',width=root.clientWidth;
-  if(!wall&&(to<0||to>=pages()||to===from||shutIn(from,to)))return null;
-  if(wall)return {parts:[[view[from],0]],width,commit(){},end(){},back(){}};
-  dir=Math.sign(to-from);hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
+// The page is put in place beside the one that is left.
+function leaf(to){
+  const from=at,view=[$('#build'),$('#map'),$('#yard')],width=root.clientWidth,dir=Math.sign(to-from);
+  if(to<0||to>=pages()||to===from||shutIn(from,to))return null;
+  hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
   if(from===1&&to===2)atlasNow.set();
   if(to===0)drawBuild();else if(to===1)chart(true);else{lastOdds=null;board();$('#yard').inert=false;}
   at=from;
@@ -676,12 +676,7 @@ function leaf(dir,to=at+dir){
       if(to===1){if(g.map.due)chart();else atlasNow.enter();}
       save();drawPages();
     },
-    end(){clearPage(from);if(to===2){busy=false;$('#yard').inert=false;coach();}},
-    back(){
-      clearPage(to);
-      if(from===1&&to===2)atlasNow.clear();
-      busy=from<2;$('#yard').inert=busy;drawPages();if(!busy)coach();
-    }};
+    end(){clearPage(from);if(to===2){busy=false;$('#yard').inert=false;coach();}}};
 }
 // The page of the deck is left. A module that was fitted stays there, and one
 // that was left lying has been seen.
@@ -944,7 +939,7 @@ function mark(){
   // The card you hold says what it does.
   const c=chosen?.card;
   // A ship in the hand has its details behind a button, once the first battle is won.
-  const ship=!!c&&!!g.battle&&!dragged;
+  const ship=!!c&&!!g.battle&&!grip.dragged;
   $('#more').hidden=!ship;
   // Everything about the deck waits until the first battle has been won.
   const plans=!!g.battle,looks=!!chosen||!!picked,busyLine=!!reason||!!R.over(g);
@@ -978,7 +973,7 @@ function takes(what,row,i){
   return !isHere(what.seat,row,i)&&(what.seat.row==='wings')===(row==='wings');
 }
 const isHere=(s,row,i)=>s.row===row&&s.i===i;
-function apply(what,row,i,from){
+function apply(what,row,i,from,held){
   // A key may have put the card somewhere while the finger carried it.
   if(busy||!takes(what,row,i)||what.card&&!R.hand(g).includes(what.card)){chosen=null;change();return;}
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
@@ -990,13 +985,15 @@ function apply(what,row,i,from){
     back=R.trade(g,c.id,row,i);
     if(back.length){recent=new Set(back);$('#hand').scrollLeft=0;}
     chosen=null;
-    fly(c,f,target);
+    if(held)sound('place');else fly(c,f,target);
   }else{
     R.exchange(g,what.seat,{row,i});chosen=null;sound('place');
   }
   change(row,i);
   if(back.length){reason=`${cards[R.card(g,back[0]).kind].name} back in your hand`;mark();}
-  own.querySelector(`[data-seat=${row}][data-i="${i}"]`).classList.add('landed');
+  const there=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);there.classList.add('landed');
+  // Carried there, it is there already, and only settles.
+  if(held){there.classList.add('set');nestle(there.querySelector('.vessel'),held);}
 }
 // When a button moves or a sheet closes, the next tap can land on something else.
 let tapped={until:0};
@@ -1034,8 +1031,8 @@ root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},tru
 let fitting=null,lie=[],deep=1,tall=0,broad=0,notice=0,moved=0;
 const buildFace=(c,slots=0)=>cardFace(c.kind,c.level,{id:c.id,slots,isNew:fresh.has(c.id),mods:modsOf(c),pinned:!!c.id&&c.id===g.pin,hurt:c.hurt});
 const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
-// A row of modules that is wider than the screen follows the finger. Any other
-// one leaves the stroke to the page.
+// A row of modules that is wider than the screen follows the finger. In any
+// other row a sideways stroke takes the module along.
 function rolls(){const l=$('#build .lying');l?.classList.toggle('rolls',l.scrollWidth>l.clientWidth+2);}
 // Something was paid while a sheet lay over the page. It is drawn again below it.
 let stale=false;
@@ -1060,7 +1057,7 @@ function drawBuild(){
     const h=l.querySelector('.held');if(h){const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();if(b.left<a.left||b.right>a.right)l.scrollLeft+=b.left-a.left-(a.width-b.width)/2;if(b.top<a.top||b.bottom>a.bottom+2)l.scrollTop+=b.top-a.top-8;}
   }}
   el.querySelector('.scroll').scrollTop=y;
-  const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
+  const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!grip.dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle(e.timeStamp);else turn(shutIn(0,1)?2:1);});
   on('.glance',(b,e)=>{if(e.detail)once(e,650,true);glance();});
@@ -1068,7 +1065,7 @@ function drawBuild(){
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)??$('#build .menu')).focus({preventScroll:true});}});
   on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
-  for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);press(b,()=>look(id));if(R.open(g))haul(b,R.card(g,id));}
+  for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);if(R.open(g))haul(b,R.card(g,id),()=>look(id));else press(b,()=>look(id));}
   on('.lay',b=>b.classList.contains('about')?look(fitting.id):shelve(fitting));
   // One on a ship is taken up by a tap as well. With another in hand they trade places.
   on('[data-mod]',(b,e)=>{
@@ -1285,7 +1282,7 @@ function wrong(c,row,i){
   return def.type==='wing'?'Fighters and bombers go in a wing place.':'Ships go in the front or the back.';
 }
 function tapSeat(row,i,e={}){
-  if(busy||dragged)return;
+  if(busy||grip.dragged)return;
   // Meanwhile a tap swaps a ship, and one on an empty place ends it.
   if(rolling&&row!=='flag'){const s=seatAt(row,i),b=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);return s?reroll(R.card(g,s.id),b,e):roll(false);}
   if(!chosen&&seatAt(row,i))return pick({side:0,row,i});
@@ -1306,127 +1303,62 @@ function tapSeat(row,i,e={}){
 }
 
 // ---- dragging -------------------------------------------------------------
-let dragged=false,finger=null,letGo=null;
-// A ship that was held still long enough to come loose, by the finger that did it.
-let lifted=null;
-// After a hold the page takes nothing for a moment. A new press ends that.
-let resting=0;
-const rested=()=>{clearTimeout(resting);if(resting){resting=0;dragged=false;root.classList.remove('landing');}};
-// Held still for a moment: everything about the ship or the module. It comes up under the
-// finger, which must not press anything there when it lets go.
-// With loose it comes loose first, as an icon on a phone: it can be carried from
-// there, and opens when the finger leaves it where it is.
-function press(el,open,loose=false){
-  el.addEventListener('pointerdown',e=>{
-    const prize=under()&&!!el.closest('#result,#sheet,#build'),inner=e.target.closest('button');
-    if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
-    rested();const id=e.pointerId,x=e.clientX,y=e.clientY,e0=e.timeStamp;let on=false,over=false,due=performance.now()+450;
-    // Late means that the page was busy, and that the finger may have moved
-    // without anyone knowing yet. Then it gets a moment to tell, but only one:
-    // on a page that is always a little late the hold must still open.
-    // The ship may have gone elsewhere meanwhile, by a key.
-    const gone=()=>busy&&!prize||docked&&!el.closest('#sheet')||!el.isConnected;
-    const held=()=>{
-      if(performance.now()-due>40){due=Infinity;timer=setTimeout(held,50);return;}
-      if(dragged||gone()){take(id);return end();}
-      closeSheet();
-      if(loose&&e.pointerType!=='mouse')return free();
-      up();
-    };
-    const free=()=>{clearTimeout(timer);take(id);lifted={id};el.classList.add('lifted');navigator.vibrate?.(12);addEventListener('pointerdown',again,true);};
-    const up=()=>{clearTimeout(timer);on=true;take(id);letGo?.();dragged=true;root.classList.add('landing');addEventListener('pointerdown',again,true);open();};
-    let timer=setTimeout(held,450);
-    // Heard before the drag and the pager, which ask whether the ship is loose.
-    const move=e=>{
-      if(on||lifted?.id===id||e.pointerId!==id)return;
-      const far=off(id,12);
-      if(far&&(e.pointerType==='mouse'||far.rest<450))return end();
-      // Held first. What is loose goes along sooner.
-      if(loose?e.pointerType==='mouse'||!points(e).some(p=>p.timeStamp-e0>=450&&Math.hypot(p.clientX-x,p.clientY-y)>=6):!far)return;
-      if(dragged||gone()){take(id);return end();}
-      // A module or a card goes with the finger that moves: whoever drags it has it.
-      if(!loose&&finger===id)return end();
-      if(loose)free();else{closeSheet();up();}
-    };
-    // A finger whose end was never told must not leave the sheet dead. A second
-    // finger beside it says nothing about the first.
-    const again=e=>{if(e.isPrimary)end();};
-    const end=e=>{
-      if(over||e&&e.pointerId!==id)return;over=true;
-      // It was held for long enough, but the page was too busy to see it before the finger left. A drag has begun after five pixels, and is none.
-      if(!on&&!dragged&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
-      if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
-      clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move,true);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
-      if(on){clearTimeout(resting);resting=setTimeout(rested,350);}
-    };
-    addEventListener('pointermove',move,true);addEventListener('pointerup',end);addEventListener('pointercancel',end);
-  });
-  el.addEventListener('contextmenu',e=>e.preventDefault());
-  el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
-}
-// The end of a drag is no tap. Let go by a key, the button is still down, and
-// what comes when it is let up is no tap either.
-function spent(e){const ends=['pointerup','pointercancel'],rest=()=>{for(const k of ends)removeEventListener(k,rest);setTimeout(()=>{dragged=false;},0);};if(e)rest();else for(const k of ends)addEventListener(k,rest);}
+grip.root=root;grip.still=still;grip.opening=closeSheet;
+// The ship may have gone elsewhere meanwhile, by a key.
+grip.away=el=>busy&&!(under()&&el.closest('#result,#sheet,#build'))||docked&&!el.closest('#sheet')||!el.isConnected;
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
 // Dropped anywhere else it is where it was.
-function haul(el,c){
-  el.addEventListener('pointerdown',e=>{
-    if(e.button||finger!==null||!e.isPrimary)return;
-    const id=finger=e.pointerId,x=e.clientX,y=e.clientY,touch=e.pointerType!=='mouse',list=$('#build .scroll'),tray=$('#build .tray'),lying='loose' in el.dataset;
-    let ghost=null,over=null,at=null,frame=0,edge=0;dragged=false;
+function haul(el,c,open){
+  carry(el,e=>{
+    const touch=e.pointerType!=='mouse',list=$('#build .scroll'),tray=$('#build .tray'),lying='loose' in el.dataset;
+    let ghost=null,over=null;
     // The picture floats above the finger, and where the picture is it lands.
-    const spot=()=>{
-      const find=y=>document.elementFromPoint(at.x,y)?.closest('#build .tile,#build .tray'),hit=touch&&find(at.y-34)||find(at.y);
-      const to=hit===tray?lying?null:tray:hit?.classList.contains('can')?hit:null,taken=to&&to!==tray&&to.querySelector('.full')?[...to.querySelectorAll('[data-mod]')]:[];
-      const away=b=>{const r=b.getBoundingClientRect();return Math.abs(r.left+r.width/2-at.x);},out=taken.sort((a,b)=>away(a)-away(b))[0]??null;
+    const spot=at=>{
+      const find=y=>document.elementFromPoint(at.x,y)?.closest('#build .tile,#build .tray'),hit=touch&&find(at.y-above(touch))||find(at.y);
+      const near=!hit&&nearest(document.querySelectorAll('#build .tile.can'),{x:at.x,y:at.y-above(touch)},over?.to);
+      const to=hit===tray?lying?null:tray:hit?hit.classList.contains('can')?hit:null:near||null,taken=to&&to!==tray&&to.querySelector('.full')?[...to.querySelectorAll('[data-mod]')]:[];
+      // The one it had makes room until another is clearly nearer.
+      const away=b=>{const r=b.getBoundingClientRect();return Math.abs(r.left+r.width/2-at.x)-(b===over?.out?6:0);},out=taken.sort((a,b)=>away(a)-away(b))[0]??null;
       if(over?.to!==to||over?.out!==out){
         over?.to?.classList.remove('over');over?.out?.classList.remove('out');to?.classList.add('over');out?.classList.add('out');
         // Which one makes room can change what it does. Left again, the ship says what it said.
         if(over?.out&&over.to!==to)vow(over.to,...vows.get(over.to));
         if(out){const say=told(c,seatOf(+to.dataset.id),[R.card(g,+out.dataset.mod)]);vow(to,say,vows.get(to)[1]&&!say.no);}
       }
-      over={to,out,hit};
+      over={to,out,hit};return out??to;
     };
-    // Near the edge the ships below or above come into sight.
-    const roll=()=>{
-      frame=requestAnimationFrame(roll);
-      const low=list.getBoundingClientRect().bottom-64-at.y,high=at.y-tray.getBoundingClientRect().bottom,v=low<0?Math.min(13,2-low/6):high>0&&high<46?-Math.min(11,2+(46-high)/5):0;
-      if(!v){edge=0;return;}
-      if((edge||=performance.now())+160<performance.now()){list.scrollTop+=v;spot();}
-    };
-    const move=e=>{
-      if(e.pointerId!==id)return;
-      if(!ghost){
-        const went=off(id,touch?10:5);if(!went)return;
-        if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return stop();
-        // Along a long store is a scroll, out of it is a module on its way.
-        if(lying&&touch&&el.closest('.rolls')&&Math.abs(went.dx)>Math.abs(went.dy)*1.4)return stop();
-        dragged=true;fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
-        try{root.setPointerCapture(id);}catch{}
+    return {
+      list,over:spot,
+      // Along a long store is a scroll, out of it is a module on its way.
+      along:went=>lying&&el.closest('.rolls')&&Math.abs(went.dx)>Math.abs(went.dy)*1.4?'stop':null,
+      lift(){
+        if(!g.cards.includes(c)||!R.open(g)||!el.isConnected||!$('#sheet').hidden)return null;
+        fitting=null;hush();for(const b of $('#build').querySelectorAll('.held'))b.classList.remove('held');
         light(c,true);el.classList.add('gone');root.classList.add('hauling');
-        ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);frame=requestAnimationFrame(roll);
-      }
-      e.preventDefault();at={x:e.clientX,y:e.clientY};
-      ghost.style.transform=`translate(${at.x}px,${at.y-(touch?34:0)}px)`;spot();
-    };
-    const stop=e=>{
-      if(e&&e.pointerId!==id)return;
-      finger=letGo=null;cancelAnimationFrame(frame);
-      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
-      if(!ghost)return;
-      spent(e);
-      if(e?.type==='pointerup'){at={x:e.clientX,y:e.clientY};spot();}else over=null;
-      over?.to?.classList.remove('over');over?.out?.classList.remove('out');root.classList.remove('hauling');el.classList.remove('gone');
-      const {to,out,hit}=over??{};
-      if(to){ghost.remove();return to===tray?shelve(c):mount(c,+to.dataset.id,out?R.card(g,+out.dataset.mod):null,{drop:true});}
-      // Nothing takes it there, so it goes back to where it was.
-      const r=el.getBoundingClientRect(),now=ghost.style.transform,home=ghost;
-      if(still)home.remove();else home.animate([{transform:now},{transform:`translate(${r.left+r.width/2}px,${r.top+r.height/2}px) scale(.7)`}],{duration:180,easing:'ease-out'}).onfinish=()=>home.remove();
-      drawBuild();
-      const no=hit?.matches('.tile')&&!hit.contains(el)&&+hit.dataset.id;if(typeof no==='number')refuse(tileOf(no),unfit(c,no));
-    };
-    letGo=()=>{take(id);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
-  });
+        ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);return ghost;
+      },
+      // Near the edge the ships below or above come into sight. A ship that takes
+      // it comes until all of it is seen, and stays: on a phone on its side the
+      // list went on under the finger, and the module landed on another ship than
+      // the one shown. At the very edge the list always goes on.
+      roll(at){
+        const end=list.getBoundingClientRect().bottom,top=tray.getBoundingClientRect().bottom,on=over?.to&&over.to!==tray&&over.to.getBoundingClientRect();
+        const below=on&&on.bottom<=end+1?22:64,upper=on&&on.top>=top-1?16:46,low=end-below-at.y,high=upper-(at.y-top);
+        return low<0?Math.min(13,2-low/6):high>0&&high<upper?-Math.min(11,2+high/5):0;
+      },
+      drop(at){
+        const {to,out,hit}=at&&over||{},from=seen(ghost);
+        over?.to?.classList.remove('over');over?.out?.classList.remove('out');root.classList.remove('hauling');el.classList.remove('gone');
+        if(to){
+          ghost.remove();
+          if(to===tray)shelve(c);else mount(c,+to.dataset.id,out?R.card(g,+out.dataset.mod):null,{drop:true});
+          return nestle($(`#build :is([data-loose="${c.id}"],[data-mod="${c.id}"])`),from);
+        }
+        // Nothing takes it there, so it goes back to where it was.
+        back(ghost,el);drawBuild();
+        const no=hit?.matches?.('.tile')&&!hit.contains(el)&&+hit.dataset.id;if(typeof no==='number')refuse(tileOf(no),unfit(c,no));
+      }};
+  },{open});
 }
 // The ships of the deck lie as the player likes. With a mouse one is dragged at
 // once. A finger scrolls, so there it is held first. The others make room.
@@ -1450,136 +1382,87 @@ function arrange(el){
     if(!to)return;
     glide(()=>all.indexOf(to)>i?to.after(el):to.before(el));lieSo(laid());sound('place');e.target.focus();$('#told').textContent=`Place ${laid().indexOf(id)+1} of ${all.length}`;
   });
-  el.addEventListener('pointerdown',e=>{
-    if(e.button||finger!==null||!e.isPrimary||fitting||!$('#sheet').hidden||e.target.closest('[data-mod],.raise,.mend'))return;
-    const pid=finger=e.pointerId,touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY,list=$('#build .scroll'),tiles=el.parentElement,before=laid();
-    let ghost=null,at={x,y},frame=0,edge=0,due=performance.now()+320,timer=0;dragged=false;
-    const lift=()=>{
-      // On a busy page the finger may have moved without anyone knowing yet.
-      if(performance.now()-due>60){due=Infinity;timer=setTimeout(lift,50);return;}
-      clearTimeout(timer);if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return stop();
-      hush();take(pid);dragged=true;if(touch)navigator.vibrate?.(12);
-      try{root.setPointerCapture(pid);}catch{}
-      const r=el.getBoundingClientRect();ghost=make(`<div class="${tiles.className} aloft"></div>`);const twin=el.cloneNode(true);twin.style.width=r.width+'px';ghost.append(twin);
-      ghost.home=[r.left-x,r.top-y];$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');shift();frame=requestAnimationFrame(roll);
-    };
-    // The place under the finger. The others are where they will be, also while they glide.
-    const shift=()=>{
-      ghost.style.transform=`translate(${at.x+ghost.home[0]}px,${at.y+ghost.home[1]}px)`;
-      const b=tiles.getBoundingClientRect(),px=at.x-b.left,py=at.y-b.top,all=[...tiles.children];
-      const to=all.find(t=>px>=t.offsetLeft-5&&px<t.offsetLeft+t.offsetWidth+5&&py>=t.offsetTop-5&&py<t.offsetTop+t.offsetHeight+5)??(py>tiles.scrollHeight||py>all.at(-1).offsetTop&&px>all.at(-1).offsetLeft?all.at(-1):null);
-      if(!to||to===el)return;
-      // The flagship is as wide as two. Which half of it is meant says which side.
-      const past=to.offsetWidth>el.offsetWidth*1.5?px>to.offsetLeft+to.offsetWidth/2:all.indexOf(to)>all.indexOf(el);
-      if((past?to.nextElementSibling:to.previousElementSibling)!==el)glide(()=>past?to.after(el):to.before(el),el);
-    };
-    const roll=()=>{
-      frame=requestAnimationFrame(roll);
-      const r=list.getBoundingClientRect(),top=Math.max(r.top,$('#build .tray').getBoundingClientRect().bottom),low=r.bottom-54-at.y,high=at.y-top-46,v=low<0?Math.min(13,2-low/6):high<0?-Math.min(12,2-high/5):0;
-      if(!v){edge=0;return;}
-      if((edge||=performance.now())+160<performance.now()){list.scrollTop+=v;shift();}
-    };
-    const move=e=>{
-      if(e.pointerId!==pid)return;at={x:e.clientX,y:e.clientY};
-      if(ghost){e.preventDefault();return shift();}
-      const went=off(pid,touch?10:5);if(!went)return;
-      if(touch&&went.rest<320)return stop();
-      e.preventDefault();due=Infinity;lift();
-    };
-    // A page that may be scrolled is not while a ship is on its way.
-    const keep=e=>{if(ghost&&e.cancelable)e.preventDefault();};
-    const stop=e=>{
-      if(e&&e.pointerId!==pid)return;
-      finger=letGo=null;clearTimeout(timer);cancelAnimationFrame(frame);
-      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);el.removeEventListener('touchmove',keep);
-      if(!ghost)return;
-      spent(e);
-      root.classList.remove('hauling');
-      if(e?.type==='pointerup'){if(laid().join()!==before.join()){lieSo(laid());sound('place');}}
-      else glide(()=>tiles.append(...before.map(i=>tiles.querySelector(`.tile[data-id="${i}"]`)).filter(Boolean)),el);
-      const r=el.getBoundingClientRect(),home=ghost,down=()=>{home.remove();el.classList.remove('vacant');};
-      if(still)down();else home.animate([{},{transform:`translate(${r.left}px,${r.top}px)`}],{duration:140,easing:'ease-out',fill:'forwards'}).onfinish=down;
-    };
-    if(touch)timer=setTimeout(lift,320);
-    el.addEventListener('touchmove',keep,{passive:false});
-    letGo=()=>{take(pid);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
-  });
+  carry(el,e=>{
+    if(fitting||!$('#sheet').hidden||e.target.closest('[data-mod],.raise,.mend'))return null;
+    const x=e.clientX,y=e.clientY,list=$('#build .scroll'),tiles=el.parentElement,before=laid();let ghost=null;
+    return {
+      list,
+      lift(){
+        if(!el.isConnected||!R.open(g)||!$('#sheet').hidden)return null;
+        hush();
+        const r=el.getBoundingClientRect();ghost=make(`<div class="${tiles.className} aloft"></div>`);const twin=el.cloneNode(true);twin.classList.remove('lifted');twin.style.width=r.width+'px';ghost.append(twin);
+        this.dx=r.left-x;this.dy=r.top-y;$('#build').append(ghost);el.classList.add('vacant');root.classList.add('hauling');return ghost;
+      },
+      // The place under the finger. The others are where they will be, also while they glide.
+      over(at){
+        const b=tiles.getBoundingClientRect(),px=at.x-b.left,py=at.y-b.top,all=[...tiles.children];
+        const to=all.find(t=>px>=t.offsetLeft-5&&px<t.offsetLeft+t.offsetWidth+5&&py>=t.offsetTop-5&&py<t.offsetTop+t.offsetHeight+5)??(py>tiles.scrollHeight||py>all.at(-1).offsetTop&&px>all.at(-1).offsetLeft?all.at(-1):null);
+        if(!to||to===el)return null;
+        // The flagship is as wide as two. Which half of it is meant says which side.
+        const past=to.offsetWidth>el.offsetWidth*1.5?px>to.offsetLeft+to.offsetWidth/2:all.indexOf(to)>all.indexOf(el);
+        if((past?to.nextElementSibling:to.previousElementSibling)!==el)glide(()=>past?to.after(el):to.before(el),el);
+        return null;
+      },
+      roll(at){
+        const r=list.getBoundingClientRect(),top=Math.max(r.top,$('#build .tray').getBoundingClientRect().bottom),low=r.bottom-54-at.y,high=at.y-top-46;
+        return low<0?Math.min(13,2-low/6):high<0?-Math.min(12,2-high/5):0;
+      },
+      drop(at){
+        root.classList.remove('hauling');
+        if(at){if(laid().join()!==before.join()){lieSo(laid());sound('place');}}
+        else glide(()=>tiles.append(...before.map(i=>tiles.querySelector(`.tile[data-id="${i}"]`)).filter(Boolean)),el);
+        const r=el.getBoundingClientRect(),down=()=>{ghost.remove();el.classList.remove('vacant');};
+        if(still)down();else ghost.animate([{},{transform:`translate(${r.left}px,${r.top}px)`}],{duration:140,easing:'ease-out',fill:'forwards'}).onfinish=down;
+      }};
+  },{hold:320});
 }
 const look=at=>{if(chosen){chosen=null;change();}openDetails(at);};
 const beside=edge=>berths.getBoundingClientRect().right<=edge+1;
-function drag(el,what){
-  el.addEventListener('pointerdown',e=>{
-    // One finger at a time.
-    if(e.button||busy||finger!==null||!e.isPrimary)return;
-    const id=finger=e.pointerId;
-    const x=e.clientX,y=e.clientY,who=what.seat&&seatAt(what.seat.row,what.seat.i)?.id;let ghost=null,over=null,along=null,at=null;dragged=false;
-    // What lies under the finger.
-    const look=()=>{
-      at.hit=document.elementFromPoint(at.x,at.y);const hit=at.hit?.closest('.seat');
-      if(hit===over)return;
-      over?.classList.remove('over');over=hit?.classList.contains('can')?hit:null;over?.classList.add('over');preview(over);
-    };
-    const move=e=>{
-      if(e.pointerId!==id)return;
-      const dx=e.clientX-x,dy=e.clientY-y;
-      if(!ghost){
-        const loose=lifted?.id===id,went=off(id,12);
-        if(loose?!points(e).some(p=>Math.hypot(p.clientX-x,p.clientY-y)>=6):!went)return;
-        if(what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who)return stop();
-        // Sideways turns the page. A ship that is held first goes anywhere.
-        if(what.seat&&!loose&&e.pointerType!=='mouse'&&pages()&&Math.abs(went.dx)>=Math.abs(went.dy)*1.2)return stop();
-        // Along the hand is a scroll, out of it is a card on its way.
-        if(what.card&&e.pointerType!=='mouse'&&(along||Math.abs(went.dx)>Math.abs(went.dy)*1.4)){
-          const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
-          if(!beside(edge))return stop();
-          // On a phone on its side the ships are beside the hand, so the card
-          // leaves it sideways. The hand moves until the finger is out of it.
-          if(hand.scrollWidth>hand.clientWidth&&e.clientX>edge-24){
-            along??={at:hand.scrollLeft,v:0,x:e.clientX,t:e.timeStamp};dragged=true;
-            const dt=e.timeStamp-along.t;if(dt>0){along.v=.6*along.v+.4*(along.x-e.clientX)/dt;along.x=e.clientX;along.t=e.timeStamp;}
-            hand.scrollLeft=along.at-dx;return;
-          }
+function drag(el,what,open){
+  carry(el,e=>{
+    if(busy)return null;
+    const touch=e.pointerType!=='mouse',who=what.seat&&seatAt(what.seat.row,what.seat.i)?.id;let ghost=null,over=null,hit=null,along=null;
+    return {
+      // Along the hand is a scroll, out of it is a card on its way.
+      along(went,e){
+        if(!what.card||!along&&Math.abs(went.dx)<=Math.abs(went.dy)*1.4)return null;
+        const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
+        if(!beside(edge))return 'stop';
+        // On a phone on its side the ships are beside the hand, so the card
+        // leaves it sideways. The hand moves until the finger is out of it.
+        if(hand.scrollWidth<=hand.clientWidth||e.clientX<=edge-24)return null;
+        along??={at:hand.scrollLeft+went.x-went.dx,v:0,x:e.clientX,t:e.timeStamp};
+        const dt=e.timeStamp-along.t;if(dt>0){along.v=.6*along.v+.4*(along.x-e.clientX)/dt;along.x=e.clientX;along.t=e.timeStamp;}
+        hand.scrollLeft=along.at-e.clientX;return true;
+      },
+      rest(e){if(along&&e&&e.timeStamp-along.t<60)$('#hand').scrollBy({left:along.v*220,behavior:still?'auto':'smooth'});},
+      lift(){
+        if(busy||(what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who))return null;
+        closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;root.classList.add('carrying');
+        const c=what.card??R.card(g,who);
+        ghost=make(`<div class="ghost held">${vessel(c.kind,{id:c.id,level:c.level})}</div>`);root.append(ghost);el.classList.add('gone');return ghost;
+      },
+      // The finger itself says which place, not the picture above it.
+      over(at){
+        hit=document.elementFromPoint(at.x,at.y);const seat=hit?.closest('.own .seat');
+        const now=seat?seat.classList.contains('can')?seat:null:hit?.closest('#deck')?null:nearest(own.querySelectorAll('.seat.can'),at,over);
+        if(now!==over){over?.classList.remove('over');over=now;over?.classList.add('over');preview(over);}
+        return over;
+      },
+      drop(at){
+        root.classList.remove('carrying');el.classList.remove('gone');over?.classList.remove('over');
+        const w=chosen,from=seen(ghost),gone=()=>ghost.remove();chosen=null;
+        if(!w||busy)return gone();
+        if(at&&over){gone();return apply(w,over.dataset.seat,+over.dataset.i,null,from);}
+        if(at&&w.seat&&hit?.closest('#deck')){
+          gone();const {id}=seatAt(w.seat.row,w.seat.i);takeOff(w.seat);return nestle($(`#hand [data-id="${id}"]`),from);
         }
-        take(id);dragged=true;closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;if(loose)lifted.carried=true;
-        // The page it was taken from may go. The finger stays with the game.
-        try{root.setPointerCapture(id);}catch{}
-        root.classList.add('carrying');
-        const c=what.card??R.card(g,g[what.seat.row][what.seat.i].id);
-        ghost=make(`<div class="ghost held">${vessel(c.kind,{id:c.id,level:c.level})}</div>`);
-        root.append(ghost);el.classList.add('gone');
-      }
-      e.preventDefault();
-      ghost.style.transform=`translate(${e.clientX}px,${e.clientY-(e.pointerType==='touch'?34:0)}px)`;
-      at={x:e.clientX,y:e.clientY};look();
-    };
-    const stop=e=>{
-      if(e&&e.pointerId!==id)return;
-      finger=letGo=null;
-      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
-      el.classList.remove('gone');
-      if(!ghost){
-        if(!along)return;
-        setTimeout(()=>{dragged=false;},0);
-        if(e?.type==='pointerup'&&e.timeStamp-along.t<60)$('#hand').scrollBy({left:along.v*220,behavior:still?'auto':'smooth'});
-        return;
-      }
-      ghost.remove();ghost=null;setTimeout(()=>{dragged=false;},0);
-      root.classList.remove('carrying');
-      const w=chosen;chosen=null;turner.finish();
-      if(!w||busy)return;
-      const up=e?.type==='pointerup';if(up&&!over){at={x:e.clientX,y:e.clientY};look();}
-      const hit=up&&document.elementFromPoint(e.clientX,e.clientY);
-      if(up&&over)apply(w,over.dataset.seat,+over.dataset.i,null);
-      else if(w.seat&&hit&&hit.closest('#deck'))takeOff(w.seat);
-      else{
-        const no=w.card&&hit&&hit.closest('.own .seat');change();
+        const no=at&&w.card&&hit?.closest('.own .seat');change();
+        back(ghost,w.card?$(`#hand [data-id="${w.card.id}"]`):own.querySelector(`[data-seat=${w.seat.row}][data-i="${w.seat.i}"]`));
         // Say why, as after a tap. A card that just falls back looks like a fault.
         if(no){const {seat:r,i}=no.dataset;refuse(own.querySelector(`[data-seat=${r}][data-i="${i}"]`),wrong(w.card,r,+i));}
-      }
-    };
-    letGo=()=>{take(id);stop();};addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
-  });
-  el.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();e.preventDefault();}},true);
+      }};
+  },{open});
 }
 function takeOff({row,i}){
   remember();recent=new Set([seatAt(row,i).id]);R.lift(g,row,i);$('#hand').scrollLeft=0;closeSheet();change();}
@@ -1614,9 +1497,10 @@ addEventListener('keydown',e=>{
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
 addEventListener('keydown',e=>{
   if(e.key==='Escape'&&rolling&&!e.defaultPrevented){e.preventDefault();roll(false);$('#redraw').focus({preventScroll:true});return;}
-  if(e.key!=='Escape'||e.defaultPrevented||page()!==0||!$('#sheet').hidden)return;
-  if(root.classList.contains('hauling')){e.preventDefault();letGo?.();}
-  else if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
+  if(e.key!=='Escape'||e.defaultPrevented||!$('#sheet').hidden)return;
+  if(root.matches('.hauling,.carrying')){e.preventDefault();return grip.stop?.();}
+  if(page()!==0)return;
+  if(fitting){e.preventDefault();const id=fitting.id;fitting=null;drawBuild();$(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)?.focus({preventScroll:true});}
 });
 function closeSheet(){
   hush();undock();
@@ -2146,7 +2030,7 @@ function keepFight(){if(g.fight&&live&&!live.done&&!live.replay){g.fight.t=stage
 addEventListener('pagehide',()=>{if(here&&g.fight){keepFight();save();}});
 let begun=0; // another game was put in its place while this battle was loading
 async function attack(tap,had){
-  if(busy||finger!==null)return;
+  if(busy||grip.id!==null)return;
   unpick();
   // The second tap on the button of the map lands here.
   if(tap&&performance.now()<ashore)return;
@@ -3048,7 +2932,7 @@ function welcome(){
 $('#go').onclick=attack;
 $('#line').onclick=()=>{if(busy)return;if(M.undecided(g))turn(1);else openWhy();};
 own.addEventListener('pointerleave',()=>{if(previewing)plainLinks();});
-own.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&chosen&&finger===null)preview(e.target.closest('.seat'));});
+own.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&chosen&&grip.id===null)preview(e.target.closest('.seat'));});
 $('#skip').onclick=skip;
 const toggleHold=()=>{
   if(live?.replay&&stage3d.paused&&stage3d.t>=lasts(live.w)-.05)stage3d.seek(0);
@@ -3066,7 +2950,7 @@ function toggleSound(){
 }
 // The loudspeaker at the top is everything at once.
 $('#deed').onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openChief($('#deed'));};
-$('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(busy||dragged)return;if(pages())turn(0);else toast('Every battle you win pays scrap.');};$('.where').onclick=$('#ways').onclick=()=>turn(1);$('#install').onclick=install;
+$('#mute').onclick=()=>{const on=!(g.sound||g.music);g.music=on;if(g.sound!==on)toggleSound();save();drawTop();tune();};$('#menu').onclick=()=>{if(!busy)openMenu();};$('#purse').onclick=$('#command').onclick=()=>{if(busy||grip.dragged)return;if(pages())turn(0);else toast('Every battle you win pays scrap.');};$('.where').onclick=$('#ways').onclick=()=>turn(1);$('#install').onclick=install;
 root.addEventListener('pointerdown',e=>{
   if(!$('#sheet').hidden&&!docked&&!e.target.closest('#sheet.codex,#sheet.records,#sheet.pack,.swap,.panel,.ship,#go,#line,#menu,#purse,#command,#build')){closeSheet();coach();}
   // Putting a card down can reveal the tools under this very finger.
@@ -3075,12 +2959,11 @@ root.addEventListener('pointerdown',e=>{
   if(rolling&&!e.target.closest('#deck,.own .seat:not([data-seat=flag])'))roll(false);
   // A tap beside everything puts the picked card down.
   // Not one that turns the page: it goes along.
-  dropped=null;if(chosen&&finger===null&&!e.target.closest('.seat,.card,#more,#pages')){dropped=chosen;chosen=null;change();}
+  dropped=null;if(chosen&&grip.id===null&&!e.target.closest('.seat,.card,#more,#pages')){dropped=chosen;chosen=null;change();}
 });
 let dropped=null;
-const turner=pager(root,{still,busy:()=>finger!==null||!!lifted,
-  may:el=>!live&&!!pages()&&$('#sheet').hidden&&$('#result').hidden&&!el.closest('input,.lying.rolls')&&(at<2&&!!el.closest('#build,#map,#pages')||(at===2?!busy:turner.turning)&&!!el.closest('#yard,#pages,#coach')&&!el.closest('#hand .card')),
-  leaf(dir,to){const s=leaf(dir,to);if(s&&dropped&&!chosen&&at===2){chosen=dropped;mark();}return s;}});
+const turner=pager(root,{still,leaf(to){const s=leaf(to);if(s&&dropped&&!chosen&&at===2){chosen=dropped;mark();}return s;}});
+noThrow(root);
 // While the map glides its buttons pass under the finger. The second tap of a
 // double tap on "Fleet" hit Attack that way.
 root.addEventListener('click',e=>{if(turner.turning&&!e.target.closest('#pages')){e.stopImmediatePropagation();e.preventDefault();}},true);
@@ -3097,7 +2980,7 @@ addEventListener('resize',()=>{
   // The words above the ships break in other places now.
   {const d=$('#build .damage');notice=0;if(d){d.style.removeProperty('min-height');notice=d.offsetHeight;}}
   // The screen was turned: what lay under the finger is somewhere else now.
-  if(wide!==innerWidth){wide=innerWidth;letGo?.();}
+  if(wide!==innerWidth){wide=innerWidth;grip.stop?.();}
   // A daily run that can not be shown is on its way out (safely).
   if(!here)return;
   turner.finish();tell();rolls();if(!$('#yard').hidden&&!busy){drawFoes();drawOwn();showPick();}coach();room();});

@@ -581,7 +581,10 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 /* The shade of the yard is as wide as the screen, so it stays where it is while the yard moves. */
 .sliding #yard::before{content:none}.sliding #backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(#0408178c,#04081773 40%,#040817a6 75%)}
 /* A ship that came loose under the finger. */
-#fleet .lifted{z-index:5}.lifted .vessel{scale:1.16;filter:drop-shadow(0 9px 9px #000c);transition:scale .12s}.lifted :is(.mods,.hp,.lv,.price){opacity:.35}
+#fleet .lifted{z-index:5}.seat.lifted .vessel{scale:1.16;filter:drop-shadow(0 9px 9px #000c);transition:scale .12s}.seat.lifted :is(.mods,.hp,.lv,.price){opacity:.35}
+#fleet :is(.card,.slot).lifted{translate:0 -4px;scale:1.06;box-shadow:0 10px 16px #000b;transition:translate .12s,scale .12s}
+.ghost>:is(.vessel,b){animation:taken .16s ease-out}@keyframes taken{from{scale:.7}60%{scale:1.1}}
+.seat.landed.set .vessel{animation:none}.seat.landed.set::after{animation-delay:.08s}
 .carrying .own label{opacity:0}
 @container(max-height:480px){.cells:is([style*='--down:7'],[style*='--down:6'],[style*='--down:5']) .hex>b:not(.chance){font-size:11.500px}.cells:is([style*='--down:7'],[style*='--down:6'],[style*='--down:5']) .hex .chance{font-size:18px}}
 @media(max-height:690px){.choice{min-height:133px}.plan h2{font-size:21px}#fleet .plan{padding-top:calc(8px + env(safe-area-inset-top))}.plan p{margin-top:3px}}
@@ -933,3 +936,10 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .menu em .able{display:flex;align-items:center;gap:4px;font-style:normal;font-weight:700;color:#7fe0d4}.menu .wipe.sure{color:#ffab9c}
 @media(min-width:700px){#sheet.techtree{align-items:center}.techtree .panel{max-width:980px;border-radius:20px}.techtree .limbs{grid-template-columns:1fr 1fr;gap:10px}.techtree.style .pages{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;padding-inline:18px}}
 @media(orientation:landscape) and (max-height:500px){.techtree .go{padding-top:6px}#fleet .forge{height:44px;min-height:44px}}
+/* The place that is meant stands out from the ones that would do, and the others step back. */
+.carrying .seat.can.over{animation:none;background:#86c6f470;box-shadow:inset 0 0 0 3px #fff,0 0 26px #86c6f4;scale:1.06;z-index:4}
+.carrying .own:has(.seat.over) .seat.can:not(.over){animation:none;background:#86c6f41a;box-shadow:inset 0 0 0 1.5px #86c6f470}
+/* What a module does is said where no ship lies, for it has just landed on one. */
+#build:not([hidden])~#toast{bottom:auto;top:calc(10px + env(safe-area-inset-top));font-size:14px;line-height:18px;max-width:min(66%,520px)}
+@media(max-width:599px) and (orientation:portrait){#build:not([hidden])~#toast{left:12px;transform:none;max-width:calc(100% - 132px);text-align:left}}
+@media(orientation:landscape) and (max-height:500px){#build:not([hidden])~#toast{left:auto;right:calc(14px + env(safe-area-inset-right));top:104px;transform:none;max-width:172px;width:172px;padding:8px 10px;font-size:13px;line-height:17px}}
