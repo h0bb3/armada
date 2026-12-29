@@ -1902,6 +1902,15 @@ function openRecords(){
   el.className='records';el.replaceChildren(panel);opened();$('#yard').inert=true;$('#pages').inert=true;
   panel.querySelector('.x').onclick=closeCodex;
   panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.log').focus();};
+  const more=panel.querySelector('.more-wars');
+  if(more){
+    const list=panel.querySelector('.recent-wars'),label=more.textContent;
+    more.onclick=e=>{
+      if(e.detail)once(e,450,true);
+      const all=list.classList.toggle('expanded');
+      more.setAttribute('aria-expanded',all);more.textContent=all?'Show fewer':label;
+    };
+  }
 }
 
 // ---- the menu, the app and a new beginning --------------------------------
@@ -2027,6 +2036,7 @@ function startDaily(day){
   // One that is begun again before the first battle was won is still the same try.
   const again=run?.daily===day&&!run.over&&!run.battle,tries=Math.max(1,(diary.days[day]?.tries??0)+(again?0:1));(diary.days[day]??={}).tries=tries;
   const n=R.fresh({daily:day});n.try=tries;n.seen={...campaign.seen,install:true};for(const k of [...R.firsts,'events'])delete n.seen[k];
+  if(run?.records.history)n.records.history=run.records.history;
   diary.game=n;switchTo(n);save();
 }
 function openDaily(from){

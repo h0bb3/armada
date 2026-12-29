@@ -782,6 +782,57 @@ test('what the review of the wing modules found stays mended',()=>{
   for(let i=0;i<9;i++){const r=fight(f,versus(),{log:true,rng:dice(i)}),plus=66.5/166.5;assert.ok((r.team[0].hangar??0)<=(r.score[0].bombers??0)*plus*1.03+1,`${r.team[0].hangar} of ${r.score[0].bombers}`);}
 });
 
+test('Recent wars records the end once, including the last battle but never an abandoned game',()=>{
+  const g=R.fresh({admiral:'deck',danger:3,blueprint:'pack'});
+  Object.assign(g,{battle:21,best:21,maps:4,xp:3000,run:{fights:25,wins:21,kills:63,score:{flagship:900}}});
+  R.end(g,27,'The Devourer',0,true);
+  const win=g.records.history[0];
+  assert.ok(Number.isSafeInteger(win.at));
+  assert.deepEqual(win,{at:win.at,won:true,admiral:'deck',danger:3,reached:27,wins:21,fights:25,kills:63,bosses:4,rank:6,style:{kind:'blueprint',key:'pack'}});
+  const loaded=R.mend(JSON.parse(JSON.stringify(g)));
+  R.end(loaded,27,'The Devourer',0,true);
+  assert.equal(loaded.records.games,1);
+  const again=R.anew(loaded,{admiral:'home'});again.battle=4;
+  const next=R.anew(again);assert.equal(next.records.games,2);
+  assert.deepEqual(next.records.history,[win]);
+  next.maps=1;next.battle=next.best=9;next.run={fights:10,wins:8,kills:32,score:{rail:300,cruiser:100,flagship:900},styles:{crew:1}};
+  R.end(next,8,'Hornets',45);
+  const saved=R.mend(JSON.parse(JSON.stringify(next))),[loss]=saved.records.history;
+  assert.deepEqual(loss,{at:loss.at,won:false,admiral:'home',danger:0,reached:9,wins:8,fights:10,kills:32,bosses:1,rank:0,style:{kind:'card',key:'rail'}});
+  assert.deepEqual(R.anew(saved).records.history,[loss,win]);
+});
+test('Recent wars uses the most frequent active synergy, even if its ships are gone',()=>{
+  const g=R.fresh(),battle=(kind,n)=>{
+    const fleet={...R.fleet(g),front:Array.from({length:n},()=>({kind}))};
+    log(g,3,{winner:1,units:[],marks:[],fleets:[fleet],score:[{rail:100}]});
+  };
+  battle('destroyer',3);battle('destroyer',3);battle('medic',3);battle('medic',2);
+  R.end(g,4,'Pirates',20);
+  assert.deepEqual(g.records.history[0].style,{kind:'synergy',key:'pack'});
+});
+test('Recent wars keeps twelve newest finishes, repairs individual entries and reads Daily separately',()=>{
+  let g=R.fresh();assert.match(recordsSheet(g,cards),/No finished wars yet/);
+  for(let i=1;i<=15;i++){
+    g.run.kills=i;R.end(g,3,'Pirates',20);g.records.history[0].at=i;
+    g=R.anew(g);
+  }
+  const rows=structuredClone(g.records.history),row=rows[0];
+  assert.deepEqual(rows.map(w=>w.kills),[15,14,13,12,11,10,9,8,7,6,5,4]);
+  for(const history of [undefined,null,5,{},'bad']){
+    const old=R.mend({...g,records:{...g.records,history}});
+    assert.deepEqual(old.records.history??[],[]);assert.equal(old.records.games,15);
+  }
+  const bad=[{won:0},{at:1e16},{danger:11},{admiral:'__proto__'},{admiral:{toString:0}},{rank:18},{bosses:-1},{reached:28},{wins:1.5},{kills:'4'},{daily:'2026-02-31'}];
+  g.records.history=structuredClone([row,null,42,[],...bad.map(x=>({...row,...x})),...rows.slice(1),{...row,at:0}]);
+  g.records.history[0].style={kind:'card',key:'<img>'};g.records.history.at(-2).style={kind:'synergy',key:'constructor'};
+  R.mend(g);assert.deepEqual(g.records.history,rows);assert.equal(g.records.games,15);
+  const day=R.fresh({daily:'2026-12-29'});R.end(day,4,'Raiders',23);
+  const book={game:R.mend(JSON.parse(JSON.stringify(day))),days:{}};
+  const page=recordsSheet(g,cards,book);
+  assert.match(page,/Daily[\s\S]*29 Dec 2026/);assert.equal((page.match(/class="war-loss"/g)??[]).length,12);
+  assert.deepEqual(g.records.history,rows);assert.equal(book.game.records.history.length,1);
+});
+
 test('a lost flagship ends the game, and only the records go on',()=>{
   const g=player(5);g.battle=g.best=9;g.maps=1;g.xp=700;g.sound=false;g.seen={shop:true,cloak:true};
   const foe=enemyFleet(9,60),r=fight(R.fleet(g),foe,{log:true});assert.equal(r.winner,1);assert.ok(R.lost(r));assert.ok(!R.lost(fight({...R.fleet(g),flag:{kind:'flagship',level:60,modules:[]}},enemyFleet(0),{log:true})));
