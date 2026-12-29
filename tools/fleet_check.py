@@ -1078,9 +1078,16 @@ def module(width, height, b, errors):
     # On the page of the deck.
     hold(flak); shows('Flak', 'hand'); tap('#sheet .x'); p.wait_for_timeout(80); assert p.locator('#sheet').is_hidden() and p.locator('#build :is(.held,.can)').count() == 0 and fleet() == had
     hold(flak); shows('Flak')
+    # Closed and dragged at once: the rest after the hold is over, and the drag is a drag.
+    p.keyboard.press('Escape'); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; far = p.context.new_cdp_session(p)
+    if small: [(far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}), p.wait_for_timeout(30)) for k, dy in (('touchStart', 0), ('touchMove', 14))]
+    else: p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x, y+8)
+    lifted(p); p.wait_for_timeout(800); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1, 'a drag opens nothing'
+    far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}) if small else p.mouse.up()
+    landed(p); p.wait_for_timeout(100); assert fleet() == had; hold(flak); shows('Flak')
     if small:
         # Held for long enough while the page was too busy to see it: it opens all the same, and is not a tap.
-        tap('#sheet .x'); p.wait_for_timeout(500); busy(p, flak, 'pointerdown', 390, 500); r = p.locator(flak).bounding_box(); far = p.context.new_cdp_session(p); t = now_()
+        tap('#sheet .x'); p.wait_for_timeout(500); busy(p, flak, 'pointerdown', 390, 500); r = p.locator(flak).bounding_box(); t = now_()
         far.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': r['x']+r['width']/2, 'y': r['y']+r['height']/2, 'id': 1}], 'timestamp': t}); p.wait_for_timeout(600); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [], 'timestamp': t+.6}); p.wait_for_timeout(400); shows('Flak'); assert fleet() == had
         # Dragged a little way meanwhile it was no hold.
         tap('#sheet .x'); p.wait_for_timeout(500); busy(p, flak, 'pointerdown', 390, 500); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; t = now_()

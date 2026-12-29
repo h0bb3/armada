@@ -1308,6 +1308,9 @@ function tapSeat(row,i,e={}){
 let dragged=false,finger=null,letGo=null;
 // A ship that was held still long enough to come loose, by the finger that did it.
 let lifted=null;
+// After a hold the page takes nothing for a moment. A new press ends that.
+let resting=0;
+const rested=()=>{clearTimeout(resting);if(resting){resting=0;dragged=false;root.classList.remove('landing');}};
 // Held still for a moment: everything about the ship or the module. It comes up under the
 // finger, which must not press anything there when it lets go.
 // With loose it comes loose first, as an icon on a phone: it can be carried from
@@ -1316,7 +1319,7 @@ function press(el,open,loose=false){
   el.addEventListener('pointerdown',e=>{
     const prize=under()&&!!el.closest('#result,#sheet,#build'),inner=e.target.closest('button');
     if(e.button||busy&&!prize||!e.isPrimary||inner&&inner!==el&&el.contains(inner))return;
-    const id=e.pointerId,x=e.clientX,y=e.clientY,e0=e.timeStamp;let on=false,over=false,due=performance.now()+450;
+    rested();const id=e.pointerId,x=e.clientX,y=e.clientY,e0=e.timeStamp;let on=false,over=false,due=performance.now()+450;
     // Late means that the page was busy, and that the finger may have moved
     // without anyone knowing yet. Then it gets a moment to tell, but only one:
     // on a page that is always a little late the hold must still open.
@@ -1340,7 +1343,7 @@ function press(el,open,loose=false){
       if(!on&&!dragged&&lifted?.id!==id&&e?.type==='pointerup'&&e.timeStamp-e0>=450&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!gone()){closeSheet();up();}
       if(lifted?.id===id){const {carried}=lifted;lifted=null;el.classList.remove('lifted');if(e?.type==='pointerup'&&!carried&&!busy&&el.isConnected)up();}
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
-      if(on)setTimeout(()=>{dragged=false;root.classList.remove('landing');},350);
+      if(on){clearTimeout(resting);resting=setTimeout(rested,350);}
     };
     addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
   });
