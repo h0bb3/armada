@@ -1079,8 +1079,11 @@ def module(width, height, b, errors):
     hold(flak); shows('Flak', 'hand'); tap('#sheet .x'); p.wait_for_timeout(80); assert p.locator('#sheet').is_hidden() and p.locator('#build :is(.held,.can)').count() == 0 and fleet() == had
     hold(flak); shows('Flak')
     # Closed and dragged at once: the rest after the hold is over, and the drag is a drag.
-    p.keyboard.press('Escape'); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; far = p.context.new_cdp_session(p)
-    if small: [(far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}), p.wait_for_timeout(30)) for k, dy in (('touchStart', 0), ('touchMove', 14))]
+    tap('#sheet .x'); p.wait_for_timeout(500); r = p.locator(flak).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; far = p.context.new_cdp_session(p)
+    if small: far.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': 1}]}); p.wait_for_selector('#sheet.module'); far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    else: p.mouse.move(x, y); p.mouse.down(); p.wait_for_selector('#sheet.module'); p.mouse.up()
+    p.keyboard.press('Escape')
+    if small: [(far.send('Input.dispatchTouchEvent', {'type': k, 'touchPoints': [{'x': x, 'y': y+dy, 'id': 1}]}), p.wait_for_timeout(10)) for k, dy in (('touchStart', 0), ('touchMove', 11))]
     else: p.mouse.move(x, y); p.mouse.down(); p.mouse.move(x, y+8)
     lifted(p); p.wait_for_timeout(800); assert p.locator('#sheet').is_hidden() and p.locator('.hauling').count() == 1, 'a drag opens nothing'
     far.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}) if small else p.mouse.up()
