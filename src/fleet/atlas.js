@@ -42,8 +42,10 @@ const percent=p=>`${Math.round(100*p)}%`,mood=p=>p<.4?'low':p<.65?'mid':'high';
 const known=new Map();
 let last=null; // where the fleets stood when the map was last seen
 
+// One more with every order, also with a retreat, which is no turn of its own.
+const round=m=>m.turn+(m.trail?.length??0);
 // Whether the enemy has moved since the map was seen, as it does after a battle.
-export const stirred=m=>!!m&&last?.cells===m.cells&&last.turn!==m.turn&&(last.chief!==M.boss(m)||!!m.fell?.length);
+export const stirred=m=>!!m&&last?.cells===m.cells&&last.round!==round(m)&&(last.chief!==M.boss(m)||!!m.fell?.length);
 // peek: it is only pulled in from the side, and what is new stays new until enter().
 // look: from the refit, to plan ahead. There are no orders, and nothing is changed.
 // There is no hand yet, so the chances are those of the whole deck, over some hands
@@ -114,7 +116,7 @@ export function show(el,g,ui,peek=false,look=false){
   // next arrow shows once it is there. Gives how long that takes.
   function fly(){
     const boss=chief(),put=(q,i,side)=>{const b=cells.querySelector(q);if(!b)return;const [x,y]=spot(at(i));b.style.setProperty('--x',x-x0);b.style.setProperty('--y',y);b.style.setProperty('--side',m.at===boss&&i===boss?side:0);};
-    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,turn:m.turn,at:m.at,chief:boss};let t=0;
+    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,round:round(m),at:m.at,chief:boss};let t=0;
     if(was&&was.at!==m.at){setTimeout(put,60,'.token.now',m.at,.55);t=700;}else put('.token.now',m.at,.55);
     if(was&&was.chief!==boss){setTimeout(put,t+100,'.token.chief',boss,-.55);t+=900;}else put('.token.chief',boss,-.55);
     trace(t);took=t;
@@ -134,7 +136,7 @@ export function show(el,g,ui,peek=false,look=false){
     // The map keeps its size, or it would grow under the ships as they fly.
     const foot=el.querySelector('footer');foot.style.minHeight=foot.offsetHeight+'px';el.querySelector('.act span').innerHTML=about();
     choice.innerHTML=ask1(icon('fly'),'The enemy moves',m.news.join('. ')||(m.chief.rest?`${s.boss} gathers its fleet.`:''));both.replaceChildren();el.querySelector('.basis').replaceChildren();
-    tiles();el.focus({preventScroll:true});watch();const began=performance.now(),go=e=>{if(e&&e.timeStamp-began<450)return;clearTimeout(timer);el.removeEventListener('click',go,true);playing=false;el.classList.remove('playing');if(!el.hidden)then();};
+    tiles();el.focus({preventScroll:true});watch();const began=performance.now(),go=e=>{if(e&&e.timeStamp-began<450)return;if(e?.detail)ui.guard(e);clearTimeout(timer);el.removeEventListener('click',go,true);playing=false;el.classList.remove('playing');if(!el.hidden)then();};
     const timer=setTimeout(go,Math.max(1500,took+(M.goal(m)===null?600:1100)));el.addEventListener('click',go,true);skip=go;
   }
   let skip=null,took=0;

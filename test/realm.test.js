@@ -100,6 +100,23 @@ test('no way of flying to and fro keeps the boss busy for ever',()=>{
     go(g,0);assert.ok(most<40);
   }
 });
+test('nor does any way of winning systems and giving them up',()=>{
+  for(let k=0;k<16;k++){
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.3));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=k%5;
+    const open=new Set(),done=new Set();let left=350,most=0;
+    const go=(g,deep)=>{
+      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,m.cells.map(c=>c.own?1:c.gone?2:0)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key)||left--<0)return;
+      open.add(key);most=Math.max(most,deep);const to=(f,...a)=>{const h=structuredClone(g);f(h,...a);if(h.map&&!M.pressed(h.map))go(h,deep+1);};
+      const ways=[...M.mine(m).map(i=>()=>to(M.wait,i)),...M.open(m).filter(i=>i!==M.boss(m)).flatMap(i=>M.guardAt(m,i)?[()=>to(h=>{M.aim(h,i);M.fought(h,true);}),()=>to(h=>{M.aim(h,i);M.left(h);})]:[()=>to(h=>{M.land(h,i);delete h.map.stop;})])];
+      ways.sort(()=>Math.random()-.5);for(const f of ways)f();open.delete(key);done.add(key);
+    };
+    go(g,0);assert.ok(most<150,'it ends: '+most);
+  }
+  // Codex, 29 December 2026: win one, flee from the next, and again.
+  const g=player(0),m=M.realm(g);m.calm=99;hold(m,...M.near(m,M.home(m)));m.chief.rest=0;m.chief.hunted=1;m.at=M.near(m,M.home(m))[0];
+  M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const lost=M.ground(g);M.left(g);assert.ok(m.chief.hunted>=2&&!m.cells[lost].own&&!m.cells[lost].gone);
+  m.chief.hunted=M.layouts[0].back;m.at=M.mine(m).find(i=>i!==M.home(m))??m.at;if(m.at!==M.home(m)&&!M.pressed(m)){M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const at=M.ground(g);M.left(g);assert.ok(m.cells[at].gone,'later it is burned');}
+});
 test('a turn the enemy had left in an old save is taken, once and without pay',()=>{
   for(const [rest,hunted] of [[2,0],[0,1],[0,9]]){
     const g=player(1),m=M.realm(g);hold(m,...m.cells.keys().filter(i=>M.near(m,M.home(m)).includes(i)));m.at=M.home(m);Object.assign(m.chief,{rest,hunted});m.due=true;
@@ -118,6 +135,8 @@ test('a fleet that gives way at Home sends the boss back to where it came from, 
     const past=[...m.chief.path,M.boss(m)];assert.ok(past.slice(1).every((b,i)=>M.near(m,past[i]).includes(b)),'its trail hangs together');saved(g);
   }
   assert.ok(n>5,'it happens: '+n);
+  // A save from before it was told where it had come from.
+  const g=player(1),m=M.realm(g);hold(m,M.near(m,M.home(m))[0]);m.at=m.chief.at=M.home(m);m.chief.rest=0;m.aim={to:m.at,last:true};R.mend(g);assert.ok(M.near(g.map,M.home(g.map)).includes(g.map.chief.from));M.left(g);assert.ok(M.near(g.map,M.home(g.map)).includes(M.boss(g.map)),'one step');
 });
 test('home left empty is nobody to meet',()=>{
   const g=player(1),m=M.realm(g),h=M.home(m);m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,h).find(i=>m.cells[i].kind!=='event');assert.equal(M.goal(m),h);const to=M.open(m).find(i=>i!==M.boss(m)),was=M.boss(m);

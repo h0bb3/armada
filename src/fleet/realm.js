@@ -84,7 +84,11 @@ function hunter(m,begun){
   if(h.path!==undefined)h.path=(Array.isArray(h.path)?h.path:[]).filter(i=>is(i)&&m.cells[i]).slice(-tail);
   if(h.did!==undefined&&!(h.did&&['took','burned','idle','none','moved'].includes(h.did.what)&&is(h.did.i)&&m.cells[h.did.i]))delete h.did;
   delete m.left;if(!is(h.from)||!m.cells[h.from]||m.cells[h.from].own)delete h.from;
-  if(m.aim?.last){h.at=m.aim.to=m.at;h.rest=0;}
+  if(m.aim?.last){
+    h.at=m.aim.to=m.at;h.rest=0;
+    // It fell back to its lair once, wherever it had come from.
+    if(h.from===undefined){const d=steps(m,[lair]),l=near(m,h.at).filter(i=>!m.cells[i].own).sort((a,b)=>d[a]-d[b]);if(l.length)h.from=l[0];}
+  }
   // It could fly over your home once. It is never in a system of yours but to fight,
   // so whoever only chose it there chooses again, and a battle is still fought there.
   else if(m.cells[h.at].own&&!(begun&&m.aim?.to===h.at)){if(m.aim&&!m.aim.raid&&m.aim.to===h.at)m.aim=null;h.at=lair;}
@@ -155,7 +159,7 @@ export const might=(m,more=[],less=[])=>{
   const all=m.cells.reduce((n,c)=>n+weight(c),0),held=m.cells.reduce((n,c,i)=>n+((c.own||c.ash||more.includes(i))&&!less.includes(i)?weight(c):0),0);
   return (1-.4*held/all)*.92**(m.worn??0);
 };
-const whole=[1.6,1.68,1.68,1.73]; // the boss of each act with nothing lost, against the one in cards.js
+const whole=[1.45,1.68,1.68,1.71]; // the boss of each act with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
@@ -309,8 +313,15 @@ export function left(g){
     out.push([false,`${m.cells[lost].name} is burned`],goal(m)===m.at?[null,`${name} comes for you at ${m.cells[m.at].name} next`]:[null,`${name} can not reach you yet`]);wage(g);return out;
   }
   astray(m);
-  if(lost!==null){m.raids=m.raids.filter(r=>r.to!==lost);fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))},told.to);}
-  out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is lost`]);
+  // Once the boss is out, what is given up counts as taken by it. Whoever fled and came
+  // back could keep it on its way for ever.
+  const burned=stage(m)==='hunt';
+  if(lost!==null){
+    m.raids=m.raids.filter(r=>r.to!==lost);
+    if(burned){burn(m,lost);if(m.at===lost)m.at=retreat(m,lost,told.to);}
+    else{fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))},told.to);if(!m.chief.rest)m.chief.hunted++;}
+  }
+  out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is ${burned?'burned':'lost'}`]);
   return out.concat(turn(g,told));
 }
 // A boss that came and was not beaten falls back to where it came from. In an old
@@ -387,7 +398,8 @@ function turn(g,told,paid=true){
   if(paid)wage(g);return out;
 }
 // The turn the enemy had left in a save from when it came after the refit.
-export const owed=g=>{if(!g.map.aim)turn(g,intent(g.map),false);};
+// With raiders at the door the rest of it has been seen, and only the boss had not.
+export const owed=g=>{const m=g.map;if(!m.aim)turn(g,intent(m),false);else if(m.aim.raid&&m.chief.rest){m.chief.rest--;m.turn++;}};
 // The boss has caught up with your fleet.
 export const cornered=m=>!!m?.aim?.last;
 // Somebody attacks, and the battle can not be left for the map.

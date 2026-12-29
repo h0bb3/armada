@@ -1235,7 +1235,7 @@ def journey(width, height, b, errors):
     # With as much to tell as there can be: three ways to play are found in the same battle.
     p.evaluate("()=>{const g=fleetGame.state,c=k=>{g.cards.push({id:++g.uid,kind:k,level:9});return g.uid};g.flag.modules=['driver','shield','ion'].map(c);g.front[2].modules.push(c('arc'));g.back[1].modules=[c('torpedo')];delete g.records.tree;fleetGame.state=g;fleetGame.home()}"); p.wait_for_timeout(300)
     assert text('#nr') == 'Act 2 of 3' and text('#foe') == 'The Warden' and 'Shield relay' in text('#deed'); shot('boss')
-    tap('.where'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(400); assert 'Jade Reach' in text('#map h2') and 'Act 2 of 3' in text('#map .act') and p.locator('#map .act span').text_content() == 'The Warden sets out in 4 turns' and 'The Warden' in text('.choice'); seen('#map .menu,#map .both button'); shot('map')
+    tap('.where'); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(400); assert 'Jade Reach' in text('#map h2') and 'Act 2 of 3' in text('#map .act') and p.locator('#map .act span').text_content() == 'The Warden sets out in 3 turns' and 'The Warden' in text('.choice'); seen('#map .menu,#map .both button'); shot('map')
     p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden'); assert p.evaluate("!document.querySelector('#yard').inert"); p.evaluate("fleetGame.to('boss',0,.3)")
     tap('#menu'); tap('#sheet .chart'); p.wait_for_selector('#map:not([hidden])'); tap('#map .menu'); assert p.locator('#map').is_hidden() and p.locator('#sheet .chart').is_visible(); tap('#sheet .x'); p.evaluate("fleetGame.to('boss',0,.3)")
     big = p.evaluate("()=>{const r=q=>document.querySelector(q).getBoundingClientRect().height;return r('.foe [data-seat=flag] .vessel')/r('.foe [data-seat=front] .vessel')}"); assert big > 1.3, ('a boss is large', big)
@@ -1607,7 +1607,7 @@ def chase(width, height, b, errors):
     tap('#build .glance', 800); assert p.locator('#map .hex.boss').get_attribute('data-i') == str(n['at']); stands(); drawn(); p.wait_for_function("[...document.querySelectorAll('.hex.open.held .chance')].every(e=>/^\\d+%$/.test(e.textContent))", timeout=40000); shot('look'); tap('#map .next', 700)
     tap('#build .next', 300); dealt(p); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(500); stands(); assert game('M.boss(g.map)') == n['at']
     # Closed and opened again, it is where it was, also when it has just caught you.
-    p.evaluate("()=>{const {M,state:g}=fleetGame,m=g.map;Object.assign(m.chief,{at:m.at,hunted:1});m.aim={to:m.at,last:true};fleetGame.state=g}"); kept = game('JSON.stringify(g.map.chief)'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('JSON.stringify(g.map.chief)') == kept; put(5, 1, 0, 1)
+    p.evaluate("()=>{const {M,state:g}=fleetGame,m=g.map;Object.assign(m.chief,{from:M.near(m,m.at).find(i=>!m.cells[i].own),at:m.at,hunted:1});m.aim={to:m.at,last:true};fleetGame.state=g}"); kept = game('JSON.stringify(g.map.chief)'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert game('JSON.stringify(g.map.chief)') == kept; put(5, 1, 0, 1)
     was = game('[M.boss(g.map),g.map.at,M.toGo(g.map)]'); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     if p.locator('#map').is_hidden(): p.evaluate('fleetGame.map()'); p.wait_for_timeout(500)
     stands(); assert game('[M.boss(g.map),g.map.at,M.toGo(g.map)]') == was
