@@ -1832,7 +1832,15 @@ def grip(width, height, b, errors):
         deck(); board(); finger('down', *mid('.own .seat[data-seat=front][data-i="1"]')); p.wait_for_timeout(600); finger('up'); p.wait_for_selector('#sheet .x'); p.wait_for_timeout(60)
         if not p.locator('#sheet').is_visible(): return 'closed by the finger that opened it'
         tap('#sheet .x'); p.wait_for_timeout(150); return p.locator('#sheet').is_visible() and 'the first tap on the cross did nothing'
-    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, cross): check(f.__name__, f)
+    def twice():
+        # Held for its details, and tapped once more at once: what costs may have come to lie there.
+        deck(); tap('#build .tile[data-id="0"] .card'); p.wait_for_selector('#sheet .up'); u = mid('#sheet .up'); p.wait_for_timeout(700); tap('#sheet .x'); p.wait_for_timeout(700)
+        found = p.evaluate("([x,y])=>{const l=document.querySelector('#build .scroll'),b=l.getBoundingClientRect(),top=document.querySelector('#build .tray').getBoundingClientRect().bottom;for(const t of l.querySelectorAll('.tile .card')){const r=t.getBoundingClientRect();if(x>r.left+4&&x<r.right-4){l.scrollTop+=r.top+r.height/2-y;const n=t.getBoundingClientRect();if(y>n.top+4&&y<n.bottom-4&&y>top&&y<b.bottom&&document.elementFromPoint(x,y)?.closest('.tile .card')===t)return t.dataset.id;}}return null}", list(u))
+        if found is None: return None
+        was = game('g.scrap'); finger('down', *u); p.wait_for_timeout(600); finger('up'); p.wait_for_selector('#sheet .up'); p.wait_for_timeout(150); finger('down', *u); finger('up'); p.wait_for_timeout(400)
+        if game('g.scrap') != was: return f'the second tap spent {was-game("g.scrap")} scrap'
+        p.wait_for_timeout(500); tap('#sheet .up'); p.wait_for_timeout(300); return game('g.scrap') == was and 'the price did not answer afterwards'
+    for f in (hidden, wheel, lower, left, alone, still_, locked, escape, cross, twice): check(f.__name__, f)
     p.close(); assert not bad, (width, bad)
 def pages(width, height, b, errors):
     """The deck, the map and the battle are pages: turned by a name, a button or a key, and never by a stroke. A finger on a ship moves the ship."""

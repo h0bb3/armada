@@ -135,7 +135,7 @@ root.innerHTML=`
   <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button>
     <button id="redraw" class="tool" aria-pressed="false" hidden>${icon('dice')}<span>Redraw</span></button>
     <button id="pack" class="tool" aria-haspopup="dialog" hidden>${icon('loadouts')}<span></span></button>
-    <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="hand"></div><span id="told" class="unseen" role="status"></span></section>
+    <button id="undo" class="round" hidden></button><button id="command"><em hidden></em>${star}<b></b></button></div><div id="kit" hidden></div><div id="hand"></div><span id="told" class="unseen" role="status"></span></section>
   <footer><button id="auto" hidden>Auto</button><button id="away" hidden></button><button id="go">Attack</button></footer>
 </main>
 <div id="sheet" hidden></div>
@@ -284,6 +284,7 @@ function copy(){
 }
 function supposed(what,row,i){
   const n=copy();
+  if(what.mod){const s=row==='flag'?n.flag:n[row][i];R.move(n,R.card(n,what.mod.id),s,R.free(n,s)>0?null:R.card(n,s.modules.at(-1)));return n;}
   if(!what.card)R.exchange(n,what.seat,{row,i});
   else R.trade(n,what.card.id,row,i);
   return n;
@@ -292,6 +293,7 @@ function supposed(what,row,i){
 function offer(what,row,i){
   const units=suppose(what,row,i),u=units.find(u=>place(u)===(row==='flag'?'flag0':row+i)),out=[];
   if(!u)return out;
+  if(what.mod){const s=seatAt(row,i),made=told(what.mod,s,[roomFor(what.mod,s)],true);out.push(made.no?['none','No effect']:[linkIcon[what.mod.kind]?what.mod.kind:'',made.more?.text||(cards[what.mod.kind].weapon&&!cards[what.mod.kind].once?`+${Math.round(amount(what.mod.kind,what.mod.level)/cards[what.mod.kind].every)} dmg/s`:'Fit')]);if(R.free(g,s)<=0)out.push(['','Swap']);return out;}
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
   for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n}`:`helps ${n}`]);}
   if(what.card){const was=R.fielded(g),now=R.fielded(supposed(what,row,i));for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k]))out.unshift(['combo',combos[k].name]);}
@@ -592,7 +594,7 @@ $('#auto').onclick=e=>{
 // the part that matters: where they stand. Not while the first battles teach it.
 function lineUp(){
   if(g.lined||g.battle<3||M.undecided(g)||R.all(g).length)return false;
-  g.lined=true;R.auto(g);save();return true;
+  g.lined=true;R.auto(g,false);save();return true;
 }
 function board(){const on=lineUp();draw();if(on){plainLinks();reason='Your crew lined up. Where they stand is up to you';mark();glow();}}
 function stacks(){
@@ -609,7 +611,7 @@ function cardPicture(kind,level,id=0,hurt=0){
 function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false,hand=false,hurt=0,own=false}={}){
   const c=cards[kind],s=c.type==='module'?null:mine(kind,level),whole=!s?0:own?hullOf(kind,level,mods,hullBy(g.doctrines,kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
   return `${cardPicture(kind,level,id,hurt)}${plate({hurt})}
-    ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span>${kind==='brain'?`<span class="cost less">−${amount(kind,level)}${star}</span>`:''}`}
+    ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span><span class="cost mod ${kind==='brain'?'less':''}">${kind==='brain'?`−${amount(kind,level)}`:R.modCost(kind)}${star}</span>`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
     ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*ownBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
     ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'With':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
@@ -618,7 +620,37 @@ const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
 // The card that lies on top of a pile, and the one a card is under.
 const top=s=>rolling&&s.find(c=>R.redrawable(g).includes(c.id))||(s.find(c=>fresh.has(c.id))??s[0]);
 const onTop=c=>top(stacks().find(s=>s.includes(c))??[c]);
+// The module cards of this battle. Each keeps its place in the row, also when it
+// is on a ship, and is taken off or moved from there.
+const holderName=c=>{const s=R.holder(g,c.id);return s?s===g.flag?'flagship':cards[R.card(g,s.id).kind].name.toLowerCase():'';};
+const afford=c=>[g.flag,...R.all(g)].some(s=>R.carries(g,s,c.kind)&&R.sockets(g,s)&&R.pays(g,c,s,R.free(g,s)>0?null:R.card(g,s.modules[0])));
+function drawKit(){
+  const el=$('#kit'),list=(g.kit??[]).map(id=>R.card(g,id)).filter(Boolean);el.hidden=!list.length;$('#deck').classList.toggle('kitted',!!list.length);el.innerHTML='';
+  for(const c of list){
+    const on=holderName(c),cost=R.modCost(c.kind),dear=!on&&!afford(c);
+    const b=make(`<button class="chip r${cards[c.kind].rarity} ${on?'on':''} ${dear?'dear':''}" data-kit="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}, ${cost} command${on?`, on the ${on}`:''}"><s>${icon(c.kind)}${c.level>1?`<i>${c.level}</i>`:''}</s><em>${c.kind==='brain'?`−${amount('brain',c.level)}`:cost}${star}</em><b>${cards[c.kind].name}</b></button>`);
+    b.onclick=()=>tapChip(c);drag(b,{mod:c},()=>openModule(c,{back:()=>{coach();}}));el.append(b);
+  }
+}
+function tapChip(c){
+  if(busy)return;
+  closeSheet();unpick();const held=chosen?.mod===c;chosen=null;mark();
+  // Once more takes it off its ship.
+  if(held){if(R.holder(g,c.id))return unload(c);return change();}
+  chosen={mod:c};for(const x of root.querySelectorAll('.card,.chip'))x.classList.toggle('held',+x.dataset.kit===c.id);mark();coach();
+}
+function unload(c){remember();const n=cards[c.kind].name,on=holderName(c);R.move(g,c,null);chosen=null;sound('place');change();reason=`${n} is off the ${on}`;mark();}
+// What makes room on a full ship: the one asked for, or the first that would do.
+const roomFor=(c,seat,out)=>R.free(g,seat)>0?null:out??seat.modules.map(id=>R.card(g,id)).at(-1);
+function outfit(c,row,i,held){
+  const seat=seatAt(row,i),out=roomFor(c,seat);remember();R.move(g,c,seat,out);
+  chosen=null;sound('fit');change(row,i);
+  const no=R.idle(g,seat,c,true),name=cards[c.kind].name,off=out&&!R.holder(g,out.id);
+  reason=no?`${name} does nothing here. ${no}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:reason||`${name} is on the ${holderName(c)}`;mark();
+  const there=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);there.classList.add('landed');if(held)there.classList.add('set');
+}
 function drawHand(){
+  drawKit();
   const list=stacks(),el=$('#hand'),may=new Set(R.redrawable(g)),came=c=>fresh.has(c.id)||Array.isArray(g.redrawn)&&g.redrawn.includes(c.id);el.innerHTML='';
   for(const s of list){
     const c=top(s),def=cards[c.kind],dear=!!c.modules&&!R.affordable(g,c);
@@ -932,10 +964,10 @@ function about(c){
 // Which places can take what is picked up.
 function mark(){
   // What is held may be gone.
-  if(chosen?.card&&!g.cards.includes(chosen.card))chosen=null;
+  if(chosen?.card&&!g.cards.includes(chosen.card)||chosen?.mod&&!g.cards.includes(chosen.mod))chosen=null;
   if(rolling&&(chosen||picked||busy||page()!==2||!R.redrawable(g).length))roll(false);
   if(chosen||previewing)plainLinks();
-  if(chosen)aim(chosen.card?.kind??R.card(g,seatAt(chosen.seat.row,chosen.seat.i).id).kind);else if(!reason)aim();
+  if(chosen)aim(chosen.mod?.kind??chosen.card?.kind??R.card(g,seatAt(chosen.seat.row,chosen.seat.i).id).kind);else if(!reason)aim();
   // The card you hold says what it does.
   const c=chosen?.card;
   // A ship in the hand has its details behind a button, once the first battle is won.
@@ -948,7 +980,7 @@ function mark(){
   {const b=$('#redraw');b.hidden=!plans||looks||!R.redrawable(g).length;b.setAttribute('aria-pressed',rolling);b.querySelector('span').textContent=rolling?'Done':'Redraw';b.setAttribute('aria-label',rolling?'Done with other ships':'Redraw: swap ships for others, free');}
   $('#deck').classList.toggle('says',busyLine);
   $('#auto').hidden=!plans||!nextShip();
-  $('#title').textContent=c?g.battle?about(c):'Tap a place. The front takes the hits.':R.over(g)?tooMany():reason||(needed()||M.undecided(g)?'':warning());
+  const m=chosen?.mod;$('#title').textContent=m?`${cards[m.kind].name}: ${R.holder(g,m.id)?'tap a ship to move it, or the card to take it off':fill(cards[m.kind].tag,m.kind,m.level)}`:c?g.battle?about(c):'Tap a place. The front takes the hits.':R.over(g)?tooMany():reason||(needed()||M.undecided(g)?'':warning());
   if(picked)$('#title').innerHTML=aboutPick();
   else if(rolling)$('#title').innerHTML=rolled||'Tap a ship to swap it. Free, once each';
   else if(rolled&&reason===rolled)$('#title').innerHTML=rolled;
@@ -968,12 +1000,14 @@ function mark(){
 // A ship or a wing from the hand for one that is out there.
 const trades=(what,row,i)=>!!what.card&&!!seatAt(row,i);
 function takes(what,row,i){
+  if(what.mod){const s=seatAt(row,i);return !!s&&!s.modules.includes(what.mod.id)&&R.carries(g,s,what.mod.kind);}
   if(what.card)return R.rowsFor(what.card.kind).includes(row);
   if(row==='flag'||!seatAt(what.seat.row,what.seat.i))return false;
   return !isHere(what.seat,row,i)&&(what.seat.row==='wings')===(row==='wings');
 }
 const isHere=(s,row,i)=>s.row===row&&s.i===i;
 function apply(what,row,i,from,held){
+  if(what.mod){if(busy||!takes(what,row,i)){chosen=null;change();return;}return outfit(what.mod,row,i,held);}
   // A key may have put the card somewhere while the finger carried it.
   if(busy||!takes(what,row,i)||what.card&&!R.hand(g).includes(what.card)){chosen=null;change();return;}
   const target=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);
@@ -1064,8 +1098,8 @@ function drawBuild(){
   on('.menu',()=>{if(!R.open(g)){shut();draw();}openMenu();});
   on('.undo',()=>{hush();fitting=null;R.undo(g);R.settled(g);sound('place');rebuilt();$('#build .menu').focus({preventScroll:true});});
   const look=id=>openModule(R.card(g,id),{back(){drawBuild();($(`#build :is([data-loose="${id}"],[data-mod="${id}"])`)??$('#build .menu')).focus({preventScroll:true});}});
-  on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);if(!R.open(g))return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
-  for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);if(R.open(g))haul(b,R.card(g,id),()=>look(id));else press(b,()=>look(id));}
+  on('[data-loose]',b=>{const c=R.card(g,+b.dataset.loose);return look(c.id);fitting=fitting===c?null:c;sound('place');drawBuild();$(`#build [data-loose="${c.id}"]`).focus({preventScroll:true});});
+  for(const b of el.querySelectorAll('[data-loose],[data-mod]')){const id=+(b.dataset.loose??b.dataset.mod);press(b,()=>look(id));}
   on('.lay',b=>b.classList.contains('about')?look(fitting.id):shelve(fitting));
   // One on a ship is taken up by a tap as well. With another in hand they trade places.
   on('[data-mod]',(b,e)=>{
@@ -1169,7 +1203,7 @@ function shelve(c){
   toast(`${cards[c.kind].name} is off.`);
 }
 // What it would do on that ship, at best when any one of outs can make room.
-const told=(c,s,outs)=>outs.map(out=>({no:R.idle(g,s,c,false,out),more:R.gain(g,s,c,out)})).sort((a,b)=>!!a.no-!!b.no||b.more.n-a.more.n)[0];
+const told=(c,s,outs,board=false)=>outs.map(out=>({no:R.idle(g,s,c,board,out),more:R.gain(g,s,c,out)})).sort((a,b)=>!!a.no-!!b.no||b.more.n-a.more.n)[0];
 const gives=({no,more},best=false)=>no||more?.text?`<span aria-hidden="true" class="gives ${no?'none':best?'best':''}">${no?'No effect':more.text}</span>`:'';
 const vows=new WeakMap(),vow=(t,say,best)=>{
   const card=t.querySelector('.card'),name=card.dataset.says??=card.getAttribute('aria-label');
@@ -1290,6 +1324,7 @@ function tapSeat(row,i,e={}){
   if(chosen){
     if(takes(chosen,row,i))return apply(chosen,row,i);
     const same=chosen.seat&&isHere(chosen.seat,row,i);
+    if(chosen.mod){const c=chosen.mod,s=seatAt(row,i);if(s?.modules.includes(c.id))return unload(c);if(!s){chosen=null;change();return;}return refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),unfit(c,s.id));}
     if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),wrong(chosen.card,row,i));return;}
     chosen=null;change();return;
   }
@@ -1303,7 +1338,8 @@ function tapSeat(row,i,e={}){
 }
 
 // ---- dragging -------------------------------------------------------------
-grip.root=root;grip.still=still;grip.opening=closeSheet;
+// Something that costs may lie under the finger that opened it. A second tap there buys nothing.
+grip.root=root;grip.still=still;grip.opening=closeSheet;grip.shown=e=>once(e,650,true);
 // The ship may have gone elsewhere meanwhile, by a key.
 grip.away=el=>busy&&!(under()&&el.closest('#result,#sheet,#build'))||docked&&!el.closest('#sheet')||!el.isConnected;
 // A module goes by hand: from the store to a ship, back, or from ship to ship.
@@ -1404,7 +1440,7 @@ function arrange(el){
         return null;
       },
       roll(at){
-        const r=list.getBoundingClientRect(),top=Math.max(r.top,$('#build .tray').getBoundingClientRect().bottom),low=r.bottom-54-at.y,high=at.y-top-46;
+        const r=list.getBoundingClientRect(),top=Math.max(r.top,$('#build .tray')?.getBoundingClientRect().bottom??0),low=r.bottom-54-at.y,high=at.y-top-46;
         return low<0?Math.min(13,2-low/6):high<0?-Math.min(12,2-high/5):0;
       },
       drop(at){
@@ -1425,6 +1461,7 @@ function drag(el,what,open){
     return {
       // Along the hand is a scroll, out of it is a card on its way.
       along(went,e){
+        if(what.mod){const k=$('#kit');return !beside($('#hand').getBoundingClientRect().left)&&Math.abs(went.dx)>Math.abs(went.dy)*1.4&&canRoll(k,went.dx)?'stop':null;}
         if(!what.card||!along&&Math.abs(went.dx)<=Math.abs(went.dy)*1.4)return null;
         const hand=$('#hand'),edge=hand.getBoundingClientRect().left;
         if(!beside(edge))return canRoll(hand,went.dx)?'stop':null;
@@ -1437,9 +1474,10 @@ function drag(el,what,open){
       },
       rest(e){if(along&&e&&e.timeStamp-along.t<60)$('#hand').scrollBy({left:along.v*220,behavior:still?'auto':'smooth'});},
       lift(){
-        if(busy||(what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who))return null;
+        if(busy||(what.mod?!g.kit?.includes(what.mod.id):what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who))return null;
         closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;root.classList.add('carrying');
-        const c=what.card??R.card(g,who);
+        const c=what.mod??what.card??R.card(g,who);
+        if(what.mod){ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);el.classList.add('gone');return ghost;}
         ghost=make(`<div class="ghost held">${vessel(c.kind,{id:c.id,level:c.level})}</div>`);root.append(ghost);el.classList.add('gone');return ghost;
       },
       // The finger itself says which place, not the picture above it.
@@ -1456,6 +1494,13 @@ function drag(el,what,open){
         if(at&&over){gone();return apply(w,over.dataset.seat,+over.dataset.i,null,from);}
         if(at&&w.seat&&hit?.closest('#deck')){
           gone();const {id}=seatAt(w.seat.row,w.seat.i);takeOff(w.seat);return nestle($(`#hand [data-id="${id}"]`),from);
+        }
+        if(w.mod){
+          // Off its ship and dropped on the hand: it lies there again.
+          if(at&&hit?.closest('#deck')&&R.holder(g,w.mod.id)){gone();return unload(w.mod);}
+          const s=at&&hit?.closest('.own .seat');change();back(ghost,$(`#kit [data-kit="${w.mod.id}"]`));
+          if(s){const on=seatAt(s.dataset.seat,+s.dataset.i),b=own.querySelector(`[data-seat=${s.dataset.seat}][data-i="${s.dataset.i}"]`);if(on&&!on.modules.includes(w.mod.id))refuse(b,unfit(w.mod,on.id));else if(!on)refuse(b,'Modules go on a ship.');}
+          return;
         }
         const no=at&&w.card&&hit?.closest('.own .seat');change();
         back(ghost,w.card?$(`#hand [data-id="${w.card.id}"]`):own.querySelector(`[data-seat=${w.seat.row}][data-i="${w.seat.i}"]`));

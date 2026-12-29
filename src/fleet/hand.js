@@ -10,8 +10,8 @@ const slop=touch=>touch?10:5;
 export const above=touch=>touch?34:0;
 // id: the finger that has hold of something. dragged: what comes next is no tap.
 // stop() puts back what is on its way. The rest is set by the game. ended() is
-// told when the hand is empty again.
-export const hand={id:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){}};
+// told when the hand is empty again, shown(e) where the finger was that opened something.
+export const hand={id:null,dragged:false,stop:null,root:null,still:false,away:()=>false,opening(){},ended(){},shown(){}};
 const buzz=ms=>navigator.vibrate?.(ms);
 
 // After a hold the page takes nothing for a moment. A new press ends that.
@@ -20,7 +20,7 @@ const rested=()=>{clearTimeout(resting);if(resting){resting=0;hand.dragged=false
 const rest=()=>{clearTimeout(resting);resting=setTimeout(rested,350);};
 // It comes up under the finger, which must not press anything there when it lets go.
 function show(open){hand.opening();hand.dragged=true;hand.root.classList.add('landing');open();}
-function bring(open){hand.opening();after=true;open();}
+function bring(open,e){hand.opening();after=true;open();hand.shown(e);}
 // A finger that is up already may still send a click, which goes nowhere. The next
 // press counts at once: a quick tap on the cross did nothing.
 let after=false;
@@ -61,7 +61,7 @@ export function press(el,open){
       if(over||e&&e.pointerId!==id)return;over=true;
       if(!on&&!hand.dragged&&e?.type==='pointerup'&&e.timeStamp-t0>=HOLD&&Math.hypot(e.clientX-x,e.clientY-y)<12&&!hand.away(el))up();
       clearTimeout(timer);removeEventListener('pointerdown',again,true);removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
-      if(on)rest();
+      if(on){rest();if(e?.type==='pointerup')hand.shown(e);}
     };
     addEventListener('pointerdown',again,true);addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
   });
@@ -132,12 +132,12 @@ export function carry(el,take,{open,hold=0}={}){
       if(!ghost){
         if(went){g.rest?.(up?e:null);if(hand.dragged)spent(e);return;}
         // It was held, and stayed where it was.
-        if(long)bring(open);
+        if(long)bring(open,e);
         return;
       }
       spent(e);
       // Picked up in a list and never moved: it lies where it lay.
-      if(!stirred&&!(up&&Math.hypot(e.clientX-x,e.clientY-y)>=far)){g.drop(null);hand.ended();if(long)bring(open);return;}
+      if(!stirred&&!(up&&Math.hypot(e.clientX-x,e.clientY-y)>=far)){g.drop(null);hand.ended();if(long)bring(open,e);return;}
       // Where it was let go counts, not where it was a moment before.
       // Let go without another move it is the place that was lit.
       if(up){if(fresh||e.clientX!==at.x||e.clientY!==at.y){at={x:e.clientX,y:e.clientY};under();}if(touch&&over)buzz(16);}

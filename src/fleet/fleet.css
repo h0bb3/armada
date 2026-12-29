@@ -943,3 +943,15 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build:not([hidden])~#toast{bottom:auto;top:calc(10px + env(safe-area-inset-top));font-size:14px;line-height:18px;max-width:min(66%,520px)}
 @media(max-width:599px) and (orientation:portrait){#build:not([hidden])~#toast{left:12px;transform:none;max-width:calc(100% - 132px);text-align:left}}
 @media(orientation:landscape) and (max-height:500px){#build:not([hidden])~#toast{left:auto;right:calc(14px + env(safe-area-inset-right));top:104px;transform:none;max-width:172px;width:172px;padding:8px 10px;font-size:13px;line-height:17px}}
+
+/* The module cards of this battle, in a row of their own above the ships */
+#kit{display:flex;gap:6px;height:50px;padding:0 12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x}#kit[hidden]{display:none}#kit::-webkit-scrollbar{display:none}
+.chip{position:relative;flex:1 1 0;min-width:62px;max-width:104px;height:48px;padding:3px 4px 0 6px!important;border-radius:10px!important;background:#101b38!important;border:1.5px solid #6d86b3!important;display:grid;grid-template:26px 16px/1fr auto;text-align:left;overflow:hidden;transition:transform .15s,opacity .2s}
+.chip.r2{border-color:#a689f5!important}.chip.r3{border-color:var(--gold)!important}
+.chip s{display:flex;align-items:center;gap:3px;font-size:21px;text-decoration:none;color:#dcebff}.chip.r2 s{color:#dccfff}.chip.r3 s{color:var(--gold)}.chip s i{font-style:normal;font-size:12px;font-weight:800;color:var(--soft)}
+.chip em{display:flex;align-items:center;gap:1px;font-style:normal;font-weight:800;font-size:14px}.chip.dear em{color:var(--bad)}
+.chip b{grid-column:1/-1;font-size:12px;letter-spacing:-.15px;line-height:15px;white-space:nowrap;overflow:hidden}
+.chip.on{background:#1b3a4a!important;border-style:dashed!important}.chip.on s,.chip.on b,.chip.on em{opacity:.6}
+.chip.held{transform:translateY(-3px);box-shadow:0 0 0 2px #fff,0 5px 16px #86c6f480;z-index:1}
+.own .offer .none{color:#ffb39f}.cost.mod{left:auto;right:4px}
+@media(max-height:690px) and (orientation:portrait){#kit{height:46px}.chip{height:44px;grid-template-rows:23px 15px}}
