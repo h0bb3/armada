@@ -3553,18 +3553,31 @@ def techtree(width, height, part, b, errors):
         out = p.evaluate("""q=>[...document.querySelectorAll(q)].filter(e=>e.childNodes.length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<13).map(e=>e.textContent)""", q); assert not out, (width, 'small text', out)
         out = p.evaluate("""()=>{const t=document.querySelector('#sheet .top'),l=[...t.children].map(e=>e.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return l.some((r,i)=>i&&r.left<l[i-1].right-1)}"""); assert not out, (width, 'the bar overlaps')
     ready = lambda: (p.wait_for_function('window.fleetGame?.theatre', timeout=60000), p.wait_for_timeout(500))
+    def grows():
+        # The whole tree is seen at once, nothing lies over a name, a price or a step, and what is pressed is that branch.
+        said = p.evaluate("""()=>{const q=s=>[...document.querySelectorAll('.canopy '+s)],v=document.querySelector('#sheet .pages'),pr=v.getBoundingClientRect(),out=[];
+          if(v.scrollHeight>v.clientHeight+1)out.push('it scrolls '+(v.scrollHeight-v.clientHeight));
+          const l=[...q('.sign'),...q('.node s'),...q('.node small'),...q('.seed')].map(e=>({e,n:(e.closest('.limb')?.dataset.style??'seed')+' '+(e.textContent.trim()||'step'),r:e.getBoundingClientRect()}));
+          l.forEach((a,i)=>{const r=a.r;if(r.left<pr.left||r.right>pr.right||r.top<pr.top||r.bottom>pr.bottom)out.push('outside: '+a.n);
+            for(const b of l.slice(i+1)){const x=Math.min(r.right,b.r.right)-Math.max(r.left,b.r.left),y=Math.min(r.bottom,b.r.bottom)-Math.max(r.top,b.r.top);if(x>1&&y>1)out.push(a.n+' over '+b.n);}
+            const at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.limb');if(a.e.closest('.limb')!==at&&!a.e.closest('.seed'))out.push('a finger on '+a.n+' finds '+at?.dataset.style);});return out}"""); assert not said, (width, said)
     p.goto(URL); ready()
     if part == 'pages':
         # A new player: six ways to play, nothing found, and nothing to reset.
         tap('#menu'); assert '0 of 18' in text('.menu .grow') and not p.locator('.menu .wipe').count(); tap('.menu .grow'); shot('tree')
-        assert p.locator('.limb').count() == 6 and not p.locator('.nodes .t-done').count(); tidy('.limb *')
+        assert p.locator('.limb').count() == 6 and not p.locator('.node.t-done').count(); tidy('.limb *'); grows()
         for k in ('pack', 'carrier', 'ion', 'wall', 'siege', 'crew'):
             tap(f'.limb[data-style={k}]'); tidy('.techtree .pages *'); shot(k)
             assert not p.locator('.tiers .on').count() and '0 on the board now' in text('.techtree .note'), 'only what is on the board counts'
             assert p.locator('.path li').count() == 3 and p.locator('.how li').count() == 3 and p.locator('.example .nr').count() >= 2
             tap('.forge', 200); assert 'more cores' in p.locator('#toast').text_content() and not game('g.records.tree?.cores'); tap('.techtree .back')
             assert p.evaluate(f"document.activeElement.dataset.style==='{k}'"), k
-        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible(); tap('.menu .x')
+        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible()
+        # However far it has grown.
+        for n, cores in ((0, 99), (1, 999), (2, 9999), (3, 20)):
+            p.evaluate("([n,cores])=>{fleetGame.state.records.tree={cores,at:n?Object.fromEntries(['pack','carrier','ion','wall','siege','crew'].map(k=>[k,n])):{}}}", [n, cores]); tap('.menu .grow'); grows(); assert p.locator('.node.t-done').count() == 6*n and p.locator('.node small').count() == (n < 3)*6; shot(f'grown-{n}'); tap('.techtree .x')
+        # What was forged comes out when the tree is seen again.
+        p.evaluate("()=>{fleetGame.state.records.tree={cores:15,at:{ion:1}}}"); tap('.menu .grow'); tap('.limb[data-style=ion]'); tap('.forge'); tap('.techtree .back', 60); assert p.locator('.node.fresh').count() == 1 and p.locator('.limb[data-style=ion] .t-done').count() == 2; p.wait_for_timeout(900); tap('.techtree .x'); tap('.menu .x')
     if part == 'forge':
         # A battle that is won with a synergy at work finds its module, once, and pays.
         p.evaluate(JOURNEY, [3, 300, 9]); p.evaluate("""()=>{const g=fleetGame.state,{R}=fleetGame;let id=0;const c=(kind,...modules)=>{g.cards.push({id:++id,kind,level:9,modules});return id;};g.cards=[];delete g.records.tree;

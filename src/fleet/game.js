@@ -1918,16 +1918,16 @@ function openTree(from,{style,back}={}){
   const away=()=>{if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
   const show=(k,y=0)=>{
     el.className='pack techtree'+(k?' style':'');el.innerHTML=k?tree.page(g,rec,k):tree.overview(g,rec);const pages=el.querySelector('.pages');pages.scrollTop=y;
-    el.querySelector('.x').onclick=()=>k&&!style?(show(null,down),el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
+    el.querySelector('.x').onclick=()=>k&&!style?(show(null,down),forged&&el.querySelectorAll(`[data-style="${k}"] .node`)[forged-1].classList.add('fresh'),forged=0,el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
     for(const b of el.querySelectorAll('.limb'))b.onclick=e=>{if(e.detail)once(e,450,true);down=pages.scrollTop;show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});};
     const forge=el.querySelector('.forge');if(forge)forge.onclick=e=>{
       if(tooSoon(e))return;const n=T.next(rec,k),short=n.price-T.cores(rec);
       if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
-      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
+      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);forged=n.step;keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
       const done=el.querySelectorAll('.path li')[n.step-1];done.classList.add('won');done.scrollIntoView({block:'nearest'});pop(el.querySelector('.cores'));(el.querySelector('.forge')??el.querySelector('.x')).focus({preventScroll:true});
       toast(`${T.nameAt(k,n.step)}: yours from now on.`);};
   };
-  let down=0;show(style);cover(from);
+  let down=0,forged=0;show(style);cover(from);
 }
 // From any text about a way to play to its page, and back to the text again.
 root.addEventListener('click',e=>{
