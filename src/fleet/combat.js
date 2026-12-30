@@ -241,6 +241,9 @@ const lane=(row,index)=>index-(row==='front'?1.5:1);
 // The same number gives the same battle, shot by shot. until: your fleet jumps
 // out then, if it is not decided before (hindsight.js).
 const seeded=s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
+// Goes up when the same two fleets with the same seed may end otherwise than before. A
+// battle that was cut off under other rules is not fought on: it would be another one.
+export const rules=2;
 export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math.random:seeded(seed),until=Infinity}={}){
   const {ground,task}=b,units=drawn(a,b),sides=[units.filter(u=>!u.side),units.filter(u=>u.side)];
   const laws=[a.doctrines,b.doctrines],tech=[a.tech??{},b.tech??{}];
@@ -327,7 +330,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
 
     function guns(){
       // Flak with nothing in the air helps against the front line.
-      const foes=ready(line(side));
+      const foes=prey(u,w)??ready(line(side));
       if(!foes.length)return .5;
       if(u.hid)reveal(u);
       launch('cannon',turn(foes,u,w),w.dmg*.4*(1+boost)*(t<=u.ambush?1+u.cloak:1)*(u.dusk&&t<=dusk+(tech[side].dusk??0)?1+u.dusk:1));
@@ -683,12 +686,14 @@ export function wins(a,b,from,to,fates,brittle){
   let won=0;
   for(let i=from;i<to;i++){
     const r=fight(a,b,{rng:dice(i),brittle}),ok=r.winner===0;won+=ok;
+    // Who did not come home from a victory, battle by battle, since a repair ship saves one of them.
+    if(fates&&ok){const l=r.sides[0].filter(u=>u.hp<=0&&!u.guest).map(place).join(' '),all=fates.gone??={};all[l]=(all[l]??0)+1;}
     if(fates)for(const u of r.sides[0]){
-      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0,left:0,won:0,home:0,hull:0};
+      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0,left:0,home:0,hull:0};
       f.n++;f.left+=Math.max(0,u.hp)/u.max;f.lived+=Math.min(1,u.die/r.t);
       if(u.die<=r.t){f.fell++;f.at+=u.die;f.flak+=u.by==='flak';}
-      // What a victory costs: who comes home from one, and with how much hull.
-      if(ok){f.won++;if(u.die>r.t){f.home++;f.hull+=Math.max(0,u.hp)/u.max;}}
+      // How much hull there is left after a victory.
+      if(ok&&u.hp>0){f.home++;f.hull+=u.hp/u.max;}
     }
   }
   return won;

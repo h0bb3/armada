@@ -471,7 +471,8 @@ const strong=(g,c)=>{const mods=c.modules.map(id=>card(g,id));
 const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*(1-(c.hurt??0))*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'||m.kind==='reflector'?amount(m.kind,m.level):0),0);
 const convoy=g=>!!g.map?.aim&&target(g)?.task==='escort';
 // ward: a convoy, where the toughest ships belong in front of the freighter.
-export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g)){
+// held: the modules that go back on the ships afterwards. They count for who is tough.
+export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g),held=null){
   const list=ids.map(id=>card(g,id)).filter(Boolean).map(c=>({...c,modules:[]})),most=command(g),wing=c=>cards[c.kind].type==='wing',flag={id:0,kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,modules:[]};
   const mods=kitIds.map(id=>card(g,id)).filter(Boolean),base=c=>c.id?strong(g,c):3.6*grow(c.level)*(1-.7*(c.hurt??0)),places=c=>c.id?cards[c.kind].slots??0:flagSlots(g),shipCost=c=>costIn(g,c.kind);
   // What the rest of the command does on these ships. The best for its price first.
@@ -505,9 +506,12 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g)){
   const seatFor=(_,id)=>({id,modules:on.get(id)??[]});
   const out={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
   best.filter(wing).forEach((c,i)=>{out.wings[i]=seatFor(g,c.id);});
-  const line=best.filter(c=>!wing(c)).sort((a,b)=>tough(g,b)-tough(g,a)),front=Math.min(seats.front,Math.max(1,line.length-seats.back,Math.ceil(line.length/2)));
+  const hard=c=>tough(g,held?.has(c.id)?{...c,modules:held.get(c.id)}:c),line=best.filter(c=>!wing(c)).sort((a,b)=>hard(b)-hard(a)),guards=ward?Math.min(2,line.filter(c=>c.kind!=='medic').length):1;
+  const front=Math.min(seats.front,Math.max(1,guards,line.length-seats.back,Math.ceil(line.length/2)));
   line.slice(0,front).forEach((c,i)=>{out.front[(ward?[2,3,1,0]:[1,2,0,3])[i]]=seatFor(g,c.id);});
-  line.slice(front).forEach((c,i)=>{out.back[(ward?[2,1,0]:[1,0,2])[i]]=seatFor(g,c.id);});
+  // In a convoy the repair ship stands beside the freighter.
+  const rest=line.slice(front);if(ward)rest.sort((a,b)=>(b.kind==='medic')-(a.kind==='medic'));
+  rest.forEach((c,i)=>{out.back[(ward?[2,1,0]:[1,0,2])[i]]=seatFor(g,c.id);});
   return {...out,flag:{...g.flag,modules:on.get(0)??[]}};
 }
 // Without the modules the crew leaves command for them: who gets which is yours.
@@ -515,7 +519,8 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g)){
 // A brain in the row saves nothing yet, so they do not count on it. One on a ship
 // goes back first, since it may be what pays for the others.
 export function auto(g,dressed=true,ward=convoy(g)){
-  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),x=suggest(g,g.hand,dressed?g.kit:kinds,ward),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id])).sort((a,b)=>(card(g,b[1]).kind==='brain')-(card(g,a[1]).kind==='brain'));clearBoard(g);
+  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id])).sort((a,b)=>(card(g,b[1]).kind==='brain')-(card(g,a[1]).kind==='brain'));
+  const x=suggest(g,g.hand,dressed?g.kit:kinds,ward,dressed?null:new Map(all(g).map(s=>[s.id,[...s.modules]])));clearBoard(g);
   for(const r of Object.keys(seats))g[r]=x[r].map(s=>s&&seatFor(g,s.id));
   if(dressed)for(const [s,to] of [[x.flag,g.flag],...Object.keys(seats).flatMap(r=>x[r].map((s,i)=>[s,g[r][i]]))])if(s)to.modules.push(...s.modules);
   for(const [on,id] of had){const s=on?all(g).find(s=>s.id===on):g.flag;if(s&&room(g,s,card(g,id).kind)&&pays(g,card(g,id),s))fit(g,id,s);}
@@ -533,18 +538,29 @@ export function samples(g,n=8){
 }
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};
 // The same, but as the crew really lines up: without the modules, which are yours to place.
-// What a victory costs, on average: how many ships do not come home from one, and the scrap
-// that mends the fleet and builds them again. fates is kept by wins (combat.js), a is the fleet.
+// What a victory costs, on average: how many ships fall in one, and the scrap that makes the
+// fleet whole again. It counts as fallen does. fates is kept by wins (combat.js), a is the
+// fleet. Nothing when nobody wins.
 export function toll(g,fates,a){
-  let ships=0,sum=0,won=0;
-  for(const [row,list] of [['flag',[a.flag]],['front',a.front],['back',a.back]])list.forEach((c,i)=>{
-    const f=c&&fates[row+i];if(!f?.won)return;won=1;
-    const home=f.home/f.won,of=row==='flag'?{level:c.level}:{kind:c.kind,level:c.level};if(row!=='flag')ships+=1-home;
-    if(f.home)sum+=home*Math.max(0,repairPrice(g,{...of,hurt:1-f.hull/f.home})-repairPrice(g,{...of,hurt:c.hurt??0}));
-    if(row!=='flag')sum+=(1-home)*rebuildPrice(g,of);
-  });
-  return won?{ships,scrap:Math.round(sum)}:null;
+  const list=Object.entries(fates.gone??{}),won=list.reduce((n,[,k])=>n+k,0);if(!won)return null;
+  const own=new Map(),half=c=>cards[c.kind].type==='ship'?repairPrice(g,{kind:c.kind,level:c.level,hurt:rebuilt}):0;let ships=0,sum=0;
+  for(const [row,l] of [['front',a.front],['back',a.back],['wing',a.wings]])l.forEach((c,i)=>{if(c)own.set(row+i,c);});
+  const mine=c=>c&&!card(g,c.id)?.lent&&!(holds(g,'deck')&&cards[c.kind].type==='wing');
+  for(const [key,k] of list){
+    const at=key?key.split(' '):[],gone=at.map(p=>own.get(p)).filter(mine).sort((x,y)=>rebuildPrice(g,y)-rebuildPrice(g,x));
+    if(holds(g,'yards')){sum+=k*gone.reduce((n,c)=>n+half(c),0);continue;}
+    if(gone.length&&[...own].some(([p,c])=>c.kind==='medic'&&!at.includes(p)))sum+=k*half(gone.shift());
+    for(const c of gone){ships+=k*(cards[c.kind].type==='ship');sum+=k*(rebuildPrice(g,c)+half(c));}
+  }
+  for(const [p,c] of [['flag0',a.flag],...own]){
+    const f=fates[p];if(!f?.home||p.startsWith('wing')||p!=='flag0'&&card(g,c.id)?.lent)continue;
+    const of=p==='flag0'?{level:c.level}:{kind:c.kind,level:c.level},price=hurt=>repairPrice(g,{...of,hurt});
+    sum+=f.home*Math.max(0,price(brings(g,{hp:f.hull/f.home,max:1}))-price(c.hurt??0));
+  }
+  return {ships:ships/won,scrap:Math.round(sum/won)};
 }
+// Everything beside the two fleets that this depends on.
+export const rates=g=>[repairPrice(g,{kind:'battleship',level:9,hurt:.5}),rebuildPrice(g,{kind:'battleship',level:9}),rebuildPrice(g,{kind:'fighters',level:9}),brings(g,{hp:1,max:2}),holds(g,'yards'),holds(g,'deck'),g.cards.filter(c=>c.lent).map(c=>c.id)];
 export function lined(g,ward){if(all(g).length)return g;const h=structuredClone(g);auto(h,false,ward);return h;}
 // Some hands this deck could give.
 export function hands(g,n){

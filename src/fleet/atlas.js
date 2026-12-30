@@ -95,7 +95,7 @@ export function show(el,g,ui,peek=false,look=false){
   const did=()=>{const d=m.chief.did,name=d&&at(d.i).name;return !d?'':{took:`${s.boss} took ${name} back`,burned:`${s.boss} burned ${name}`,moved:`${s.boss} moved to ${name}`,idle:`${s.boss} found nobody at Home`}[d.what]??'';};
   // What to do about it, now that it is this far.
   const advice=()=>{
-    const l=M.route(m),t=l[0],to=l.at(-1),strike=free(chief())?', strike first':'',burn=hunting(),later=burn?'':` It hunts you once it has ${M.spared(m)} back.`;
+    const l=M.route(m),t=l[0],to=l.at(-1),strike=free(chief())?', strike first':'',burn=hunting(),later=burn?'':` When it has taken ${M.spared(m)} back it hunts you.`;
     if(m.chief.rest)return `It sets out in ${turns(m.chief.rest)}, and then comes for your systems, one step a turn.`;
     if(t===undefined)return 'It stays where it is.';
     if(t!==m.at)return l.length===1?`It ${burn?`burns ${at(t).name}`:`takes ${at(t).name} back`} next${M.toGo(m)===2?', and then comes for you':''}.${later}`:`It moves to ${at(t).name} next, on its way to ${to===m.at?'you':at(to).name}.${later}`;
@@ -161,8 +161,8 @@ export function show(el,g,ui,peek=false,look=false){
   // ---- chances --------------------------------------------------------------
   // For this very hand: as it stands on the board, or as Auto would play it.
   // In a convoy the crew lines up in front of the freighter.
-  const plain=look?R.samples(g):R.fleet(R.lined(g,false)),wards=()=>wards.of??=R.fleet(R.lined(g,true)),mineFor=foe=>!look&&foe?.task==='escort'&&!R.all(g).length?wards():plain,mark=JSON.stringify([plain,R.over(g)]);
-  const key=foe=>mark+JSON.stringify(foe);
+  const plain=look?R.samples(g):R.fleet(R.lined(g,false)),wards=()=>wards.of??=R.fleet(R.lined(g,true)),mineFor=foe=>!look&&foe?.task==='escort'&&!R.all(g).length?wards():plain,marks0=new Map(),mark=foe=>{const a=mineFor(foe);if(!marks0.has(a))marks0.set(a,JSON.stringify([a,R.over(g),R.rates(g)]));return marks0.get(a);};
+  const key=foe=>mark(foe)+JSON.stringify(foe);
   const learn=(k,p,cost)=>{if(known.size>400){known.clear();tolls.clear();}known.set(k,p);tolls.set(k,cost);};
   function chance(foe,tell){
     const k=key(foe);if(known.has(k))return tell(known.get(k));

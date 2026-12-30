@@ -31,7 +31,7 @@ const slope=(m,f,x)=>Math.max(.8,(odds(m,f(at(x-.12)),60)-odds(m,f(at(x+.12)),60
 const more=[...mods,'fighters','bombers','medic','cruiser','destroyer'];
 const add=(m,k)=>{const n=structuredClone(m);
   if(cards[k].type==='wing')n.wings.push({...ship(k),slot:n.wings.length});
-  else if(cards[k].type==='ship')n.back.push({...ship(k),slot:2});
+  else if(cards[k].type==='ship'){if(n.back.some(b=>b.slot===2))for(const b of n.back)b.slot--;n.back.push({...ship(k),slot:2});}
   else if(!suits(k,'cruiser')){const w=n.wings.find(w=>suits(k,w.kind));if(!w)return null;w.modules.push({kind:k,level});}
   else (k==='longshot'||!suits(k,'flagship')?n.back[0]:k==='engines'||k==='armour'||k==='repair'||k==='shield'?n.front[0]:n.back[0]).modules.push({kind:k,level});
   return n;};

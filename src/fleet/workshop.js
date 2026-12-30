@@ -21,7 +21,7 @@ export function owned(g){
 // tell: what a refit is has not been said often enough yet. lead: the first upgrade.
 // lie is the order the ships lie in already, or else it is the player's own.
 // view: cards side by side, or a list with a row for each.
-export function page(g,face,{raided=false,lie=[],view='cards',tell=false,lead=false,coming=null,isNew=()=>false}={}){
+export function page(g,face,{raided=false,lie=[],view='cards',tell=false,lead=false,coming=null,grew=0,isNew=()=>false}={}){
   const own=R.lies(g),at=c=>{if(!lie.length)return own(c.id);const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
   const flag={id:0,kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,modules:g.flag.modules},laid=list=>[flag,...list].sort((a,b)=>at(a)-at(b)||!!a.id-!!b.id||order(a,b));
@@ -32,7 +32,7 @@ export function page(g,face,{raided=false,lie=[],view='cards',tell=false,lead=fa
   };
   const p=R.starPrice(g),n=R.command(g);
   const mods=R.modules(g).sort((a,b)=>cards[b.kind].rarity-cards[a.kind].rarity||a.id-b.id),tray=mods.length?`<section class="tray"><h3>Module cards<b>${mods.length}</b><small>${mods.length>R.kitSize(g)?`You get ${R.kitSize(g)} of them each battle`:'You get all of them each battle'}</small></h3><div class="lying">${mods.map(c=>`<button class="card ${shape(c)}" data-loose="${c.id}">${face(c)}</button>`).join('')}</div></section>`:'';
-  return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command</b></p></div>
+  return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command${grew>0?` <i class="more">+${grew}</i>`:''}</b></p></div>
       <button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Spend your scrap on ships and modules. Then both piles are shuffled and dealt.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${open&&coming?`<button class="coming">${icon('boss')}<span><b>${coming.text}</b><small>${coming.next?'Next turn. Power 100 is an even fight':'Power 100 is an even fight'}</small></span><em>…</em><i></i></button>`:''}${chips(g)}${tray}
       ${open&&R.hurts(g).length?damage(g):''}

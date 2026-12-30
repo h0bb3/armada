@@ -242,9 +242,35 @@ test('the crew lines up for a convoy, on the map as on the board',()=>{
   }
 });
 test('what a victory costs is what the ones who win it pay',()=>{
-  const g=R.fresh();g.battle=g.best=9;g.maps=1;for(const kind of ['battleship','cruiser','destroyer'])R.give(g,kind,3,[]);R.deal(g);R.auto(g);
-  const a=R.fleet(g),cost=level=>{const fates={};const p=wins(a,foe('','',9,level),0,200,fates);return [p,R.toll(g,fates,a)];};
-  const [,easy]=cost(1.05),[,hard]=cost(6);assert.ok(easy&&easy.ships>=0&&easy.scrap>=0);if(hard)assert.ok(hard.ships>=easy.ships&&hard.scrap>=easy.scrap);
-  assert.equal(R.toll(g,{},a),null,'nothing to say before anything is counted');
-  const [,none]=cost(60);assert.equal(none,null,'nor when nobody wins');
+  // Counted once more as the game does it, battle by battle with the same luck.
+  const real=(g,e,n)=>{let won=0,ships=0,scrap=0;
+    for(let i=0;i<n;i++){
+      const r=fight(R.fleet(g),e,{rng:dice(i)});if(r.winner)continue;won++;const h=structuredClone(g),whole=new Map([h.flag,...R.deck(h)].map(c=>[c.id??0,R.repairPrice(h,c)]));
+      const {gone,saved,all}=R.fallen(h,r.units);ships+=gone.filter(c=>cards[c.kind].type==='ship').length;for(const c of gone)scrap+=R.rebuildPrice(h,c);
+      const back=[...gone,...(saved?[saved]:[]),...(all??[])],out=new Set([h.flag,...r.units.filter(u=>!u.side&&!u.wing&&u.spec.id).map(u=>R.card(h,u.spec.id)),...back]);
+      for(const c of out)if(c&&!c.lent&&(c===h.flag||cards[c.kind].type==='ship'))scrap+=Math.max(0,R.repairPrice(h,{...c,down:false})-(back.includes(c)?0:whole.get(c.id??0)));
+    }
+    return won?{ships:ships/won,scrap:scrap/won}:null;};
+  let lost=0,seen=0;
+  for(const [law,danger] of [[[],0],[['yards'],0],[['deck'],0],[[],3],[[],5]])for(const level of [1.4,2.6]){
+    const g=R.fresh();Object.assign(g,{battle:9,best:9,maps:1,danger,doctrines:law,extra:6});for(const kind of ['battleship','cruiser','medic','bombers'])R.give(g,kind,3,[]);
+    g.hand=g.cards.filter(c=>c.modules).slice(-6).map(c=>c.id);g.pile=[];g.rest=[];R.auto(g);M.realm(g);
+    const e=foe('','',9,level),fates={},a=R.fleet(g);wins(a,e,0,150,fates);const said=R.toll(g,fates,a),is=real(g,e,150);
+    if(!is){assert.equal(said,null);continue;}
+    seen++;lost+=is.ships;assert.ok(Math.abs(said.ships-is.ships)<1e-9,`${law} ${danger}: ${said.ships} ships and ${is.ships}`);
+    assert.ok(Math.abs(said.scrap-is.scrap)<=3+.15*is.scrap,`${law} ${danger} ${level}: ${said.scrap} scrap and ${is.scrap}`);
+    if(law[0]==='yards')assert.equal(said.ships,0);
+  }
+  assert.ok(seen>5&&lost>.5,`${seen} fleets won, and lost ${lost}`);
+  const g=R.fresh(),fates={};R.deal(g);R.auto(g);assert.equal(R.toll(g,{},R.fleet(g)),null,'nothing to say before anything is counted');
+  wins(R.fleet(g),foe('','',9,60),0,50,fates);assert.equal(R.toll(g,fates,R.fleet(g)),null,'nor when nobody wins');
+});
+test('both places before the freighter are taken, by the toughest as they are fitted',()=>{
+  for(let k=0;k<60;k++){
+    const g=R.fresh();Object.assign(g,{battle:9,best:9,maps:1,extra:9});for(const kind of ['cruiser','battleship','destroyer','medic','bombers'])R.give(g,kind,1+k%4,k%2?['armour']:[]);R.deal(g);
+    R.auto(g,k%3===0,true);if(k%2)for(const id of [...g.kit])for(const s of R.all(g))if(R.room(g,s,R.card(g,id)?.kind)&&g.kit.includes(id)&&!R.over(g)){R.move(g,R.card(g,id),s);if(R.over(g))R.move(g,R.card(g,id),null);}
+    R.auto(g,false,true);const kinds=l=>l.filter(Boolean).map(s=>R.card(g,s.id).kind),ships=[...kinds(g.front),...kinds(g.back)].filter(x=>x!=='medic').length;
+    assert.equal([2,3].filter(i=>g.front[i]).length,Math.min(2,Math.max(1,ships)),`${kinds(g.front)} / ${kinds(g.back)}`);
+    if(kinds(g.back).includes('medic'))assert.equal(R.card(g,g.back[2]?.id)?.kind,'medic','the repair ship beside the freighter');
+  }
 });

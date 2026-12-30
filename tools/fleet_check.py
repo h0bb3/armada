@@ -317,6 +317,8 @@ def undo(width, height, b, errors):
     ship = "#hand .card.t-ship:has(.vessel), #hand .card.t-ship"
     change(lambda: (tap(ship), tap('.own [data-seat=front][data-i="1"]')))
     change(lambda: move('front', 1, 'front', 2))
+    # A tap on a ship and one on an empty place move it as well.
+    change(lambda: (tap('.own [data-seat=front][data-i="1"]'), p.wait_for_timeout(500), tap('.own [data-seat=front][data-i="3"]')))
     # A module card, too, on the flagship and on another ship.
     change(lambda: fit(p, tap, 'rail', 0)); change(lambda: fit(p, tap, 'rail', p.evaluate("fleetGame.R.all(fleetGame.state).at(-1).id")))
     change(lambda: (details(tap, '.own [data-seat=front][data-i="1"]'), tap('#sheet .acts .off')))
@@ -1375,7 +1377,12 @@ def leaving(width, height, b, errors):
     p.evaluate("()=>{const g=fleetGame.state;if(g.over.why)g.over.kept=1}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.wait_for_selector('.hindsight li', timeout=60000); why = text('.hindsight'); assert 'What cost you the battle' in why and 'undefined' not in why and 'NaN' not in why and 'Repairs before the battle' in why, why; p.wait_for_timeout(300); shot('over'); seen('#result .next')
     assert p.evaluate("(()=>{const e=document.querySelector('#result .panel');return e.scrollWidth<=e.clientWidth+1})()"), 'nothing is wider than the page'
-    p.reload(); p.wait_for_selector('.hindsight li', timeout=60000); assert text('.hindsight') == why; cx.close()
+    p.reload(); p.wait_for_selector('.hindsight li', timeout=60000); assert text('.hindsight') == why
+    # A battle that began under other rules could end in another way. It is not fought on: the board stands as it stood before it.
+    cx.close(); cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); q = cx.new_page(); q.on('pageerror', lambda e: errors.append(str(e))); q.add_init_script("{const x=sessionStorage.plant;if(x){delete sessionStorage.plant;const k='armada-fleet-deck-1',g=JSON.parse(localStorage[k]);g.fight=JSON.parse(x);localStorage[k]=JSON.stringify(g);}}")
+    q.goto(URL); q.wait_for_function('window.fleetGame?.theatre', timeout=60000); q.evaluate(JOURNEY, [9, 900, 3]); q.wait_for_timeout(500); q.evaluate("()=>{const g=fleetGame.state;g.extra=20;fleetGame.R.auto(g);fleetGame.state=g}"); stood = q.evaluate("JSON.stringify([fleetGame.state.front,fleetGame.state.back])")
+    q.evaluate("()=>{sessionStorage.plant=JSON.stringify({seed:5,rule:1,t:12})}"); q.reload(); q.wait_for_function("document.querySelector('#toast')?.textContent.includes('has been updated')", timeout=60000); q.wait_for_timeout(900); assert q.evaluate('!fleetGame.live&&!fleetGame.state.fight') and q.locator('#yard').is_visible() and q.evaluate("JSON.stringify([fleetGame.state.front,fleetGame.state.back])") == stood
+    cx.close()
 
 
 LOST = """()=>{const {R,M}=fleetGame,g=R.fresh();Object.assign(g,{battle:8,best:8,xp:600,scrap:86,maps:1,run:{wins:7,fights:7,kills:24}});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5,redraw:1};g.cards=[];g.hand=[];g.pile=[];g.rest=[];
@@ -2843,6 +2850,9 @@ def refit(width, height, b, errors, calm=False):
         elif p.locator('#result:not([hidden]):not(.gifts):not(.losses) .next:not([disabled])').count(): tap('#result .next')
     p.wait_for_timeout(600); assert game('!!g.spent') and p.locator('#build h2').inner_text() == 'Refit' and p.locator('#pages').is_hidden(), p.locator('#build').inner_text()[:80]
     assert 'shuffled and dealt' in p.locator('#build .tell').inner_text() and p.locator('#build .raise.hint').count() == 1, p.locator('#build').inner_html()[:1800]; seen('#build .next,#build .menu'); shot('open')
+    # A ship that is looked at by its picture leaves the cards as they lie.
+    p.locator('#build .tile .vessel').nth(1).click() if not small else p.locator('#build .tile .vessel').nth(1).tap(); p.wait_for_timeout(900); tap('#sheet .x'); p.wait_for_timeout(700)
+    assert game("g.view??'cards'") == 'cards' and p.locator('#build .tiles.as-cards').count() == 1 and p.locator('#build .views [aria-pressed=true]').count() == 1, game('g.view')
     # Nothing else is a way out: no swipe, no arrow, no reload, no menu.
     p.keyboard.press('ArrowRight'); p.wait_for_timeout(400); assert p.locator('#build').is_visible() and game('!!g.spent')
     # The map can be looked at to plan ahead (t1420). Nothing is ordered, and the refit is as it was.
