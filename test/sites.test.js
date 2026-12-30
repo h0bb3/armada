@@ -124,3 +124,12 @@ test('old and broken saves still open',()=>{
   R.mend(g);assert.ok(!g.cards.some(c=>c.kind==='freighter'));assert.deepEqual(g.flown,['ring','coil']);assert.equal(g.records.shapes,undefined);
   assert.ok(Object.keys(shapes).length>=12);assert.ok(useless.nebula.includes('shield'));assert.equal(evenAt({}),1);
 });
+test('a map asks for its luck in the same order everywhere',()=>{
+  // Browsers compare a list a different number of times while they sort it. So nobody may
+  // ask for luck in there: a daily run would be another war on another phone.
+  const real=Array.prototype.sort,drawn=turned=>{
+    Array.prototype.sort=function(f){if(!f)return real.call(this);if(turned)for(let i=1;i<this.length;i++)f(this[i],this[i-1]);return real.call(this,f);};
+    try{return ['2026-12-30','2027-01-04','2027-02-11'].map(day=>{const g=R.fresh({daily:day});return JSON.stringify([0,1,2,3].map(act=>{g.battle=g.best=act*7;g.maps=act;delete g.map;R.deal(g);const m=M.realm(g);return [m.cells,m.plan,m.raids,g.hand];}));});}finally{Array.prototype.sort=real;}
+  };
+  assert.deepEqual(drawn(true),drawn(false));
+});

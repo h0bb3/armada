@@ -12,7 +12,7 @@ Det fanns ingen generator. `layouts` i `realm.js` var fyra handritade kartor, en
 2. **Platsen avgör slaget** (`src/fleet/sites.js`). Varje bevakat system har en terräng och ett uppdrag. Terrängen gäller båda flottorna. Uppdraget säger hur man vinner. De ligger i fiendens flotta som ren data, så att vinstchans, repris och råd efter Game over räknar med dem av sig själva.
 3. **Tio sektorer i stället för sex**, så att varje akt och även slutstriden kan utkämpas på minst två ställen. Varje sektor har egna flottor, terränger, uppdrag, kartformer och en egen boss med ett eget grepp.
 4. **System som ger något medan man håller dem**: en modul till före varje slag (Arsenal), 2 command (Command post), ett skepp till i handen (Reserve camp), tredubbel inkomst (Colony), ett förråd som räknas tredubbelt mot bossen (War depot) och hoppportar som binder ihop två ställen på kartan.
-5. **Tretton nya händelser**, några bara i vissa sektorer.
+5. **Tolv nya händelser** (25 i stället för 13), några bara i vissa sektorer.
 6. **Räder även medan bossen är på väg**, men aldrig samma runda som den själv tar något.
 
 ## Före och efter

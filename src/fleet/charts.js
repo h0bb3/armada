@@ -14,7 +14,9 @@ import {grounds,tasks} from './sites.js';
 //   keep   whether there is anything there
 //   home, boss   about where they are
 //   say    what it means for whoever flies there
-const oval=(u,v,cu,cv,w,h)=>((u-cu)/w)**2+((v-cv)/h)**2<1;
+// Worked out with nothing that browsers round in ways of their own (hypot, **): the daily
+// run is the same map for everybody.
+const sq=x=>x*x,oval=(u,v,cu,cv,w,h)=>sq((u-cu)/w)+sq((v-cv)/h)<1;
 export const shapes={
   open:{name:'Open reach',say:'Systems in every direction. Take the way you like',keep:()=>true,home:[.5,1],boss:[.5,0]},
   ring:{name:'The ring',say:'Nothing in the middle. Two long ways around',keep:(u,v)=>!oval(u,v,.5,.5,.34,.3),home:[.5,1],boss:[.5,0]},
@@ -68,7 +70,7 @@ function lay(key,act,rng){
   // A door in the wall of a coil, for whoever dares.
   if(s.short)for(const w of walls)l.push({r:w.r,c:w.left?0:4,u:0,v:w.r/(rows-1),door:true});
   l.sort((a,b)=>a.r-b.r||a.c-b.c);
-  const jitter=()=>(rng()-.5)*.5,near=([u,v],free)=>{const x=u+(u===.5?jitter():0);return l.filter(free).sort((a,b)=>Math.hypot(a.u-x,1.7*(a.v-v))-Math.hypot(b.u-x,1.7*(b.v-v)))[0];};
+  const jitter=()=>(rng()-.5)*.5,near=([u,v],free)=>{const x=u+(u===.5?jitter():0);const off=c=>sq(c.u-x)+sq(1.7*(c.v-v));return l.filter(free).sort((a,b)=>off(a)-off(b))[0];};
   const home=near(s.home,()=>true),boss=near(s.boss,c=>c!==home);if(!home||!boss)return null;home.end=boss.end=true;
   if(s.pairs){
     // One gate on each side, twice. Those that belong together are not opposite.
@@ -80,7 +82,7 @@ function lay(key,act,rng){
   if(l.length<plan.size[0]-2||!check(l))return null;
   // Rather from the rim, so that the outline is another one every time.
   while(l.length>size){
-    const next=touching(l),pick=mixed(l.filter(c=>!c.end&&!c.door),rng).sort((a,b)=>next[l.indexOf(a)].length+rng()*2.5-next[l.indexOf(b)].length-rng()*2.5);
+    const next=touching(l),pick=mixed(l.filter(c=>!c.end&&!c.door),rng).map(c=>[next[l.indexOf(c)].length+(rng()-rng())*2.5,c]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
     let gone=false;
     for(const c of pick){const less=l.filter(x=>x!==c);if(check(less)){l=less;gone=true;break;}}
     if(!gone)break;
@@ -169,7 +171,7 @@ export function strew(m,{near,far,sector:s,perks},rng){
   const kinds=mixed(perks,rng),got=[];
   for(let k=0;k<acts[act].held;k++){
     const list=cells.flatMap((c,i)=>c.kind==='fight'&&!c.perk&&!c.first&&far[i]>1?[i]:[]);if(!list.length)break;
-    const gap=i=>Math.min(4,...got.map(j=>Math.hypot(cells[i].c+cells[i].r%2/2-cells[j].c-cells[j].r%2/2,cells[i].r-cells[j].r)));
+    const gap=i=>Math.min(4,...got.map(j=>Math.sqrt(sq(cells[i].c+cells[i].r%2/2-cells[j].c-cells[j].r%2/2)+sq(cells[i].r-cells[j].r))));
     const i=list.map(i=>[gap(i)+rng()*1.5,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0][1];cells[i].perk=kinds[k%kinds.length];got.push(i);
   }
 }

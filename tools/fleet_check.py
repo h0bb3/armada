@@ -1381,7 +1381,7 @@ def leaving(width, height, b, errors):
 LOST = """()=>{const {R,M}=fleetGame,g=R.fresh();Object.assign(g,{battle:8,best:8,xp:600,scrap:86,maps:1,run:{wins:7,fights:7,kills:24}});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5,redraw:1};g.cards=[];g.hand=[];g.pile=[];g.rest=[];
 for(const [k,l,m] of [['battleship',2,['armour']],['medic',2,[]],['cruiser',3,['shield']],['destroyer',2,[]],['cruiser',2,[]],['bombers',2,[]]])R.give(g,k,l,m);g.extra=9;R.deal(g);R.clearBoard(g);const id=(k,n=0)=>g.cards.filter(c=>c.kind===k)[n].id,s=x=>R.seatFor(g,x);
 g.front=[s(id('medic')),s(id('destroyer')),null,s(id('cruiser'))];g.back=[s(id('battleship')),null,s(id('cruiser',1))];g.wings=[s(id('bombers')),null];const mod=R.give(g,'rail',2);
-const m=M.realm(g),o=M.open(m).filter(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');M.aim(g,o[0]);for(const i of o){M.guardOf(g,i);m.cells[i].guard.level=2;}
+const m=handMade(g),o=M.open(m).filter(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');M.aim(g,o[0]);for(const i of o){M.guardOf(g,i);m.cells[i].guard.level=2;}
 const b=id('battleship'),d=id('destroyer'),c=id('cruiser'),e=id('cruiser',1),r=id('medic');
 const out=[{key:'places',p:87,put:{front:[b,d,null,c],back:[null,e,r]},falls:[[b,90,60],[d,95,90],[c,97,50],[e,80,70],[r,100,30]]},{key:'target',p:91,name:m.cells[o[1]].name,to:o[1]},{key:'scrap',p:77,n:86,on:'flag',bought:[[0,1,3,44]]},{key:'mend',p:70,cost:25,ids:[0,b]},{key:'store',p:66,put:[[mod.id,d]]},{key:'away',p:0,ship:true},{key:'leave',t:41,hull:55,home:25}];
 g.could={...g.could,hurt:{0:[.5,20],[b]:[.4,12]}};
@@ -3382,8 +3382,8 @@ def finds(width, height, b, errors):
     assert game('g.records.felled.hammer') == 1 and game("g.gifts.picks.at(-1).filter(k=>k==='plating').length") == 1
     # The Codex counts, and says of each thing what it takes.
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.records.won={home:3};g.records.beat={home:3};fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
-    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(500); assert text('#sheet .guide em') == '4 of 16 found'; tap('#sheet .guide', 900)
-    counts = [p.locator(q).count() for q in ('.codex .card.unfound', '.all-laws .unfound', '.trophies li', '.trophies .beaten', '.lamps .unfound')]; assert counts == [11, 10, 6, 1, 7], counts  # with the two modules and the two doctrines that the tech tree opens
+    p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(500); assert text('#sheet .guide em') == '4 of 20 found'; tap('#sheet .guide', 900)
+    counts = [p.locator(q).count() for q in ('.codex .card.unfound', '.all-laws .unfound', '.trophies li', '.trophies .beaten', '.lamps .unfound')]; assert counts == [11, 12, 10, 1, 9], counts  # with the two modules and the two doctrines that the tech tree opens
     assert not cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *'), cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *')
     assert not p.evaluate("[...document.querySelectorAll('div.unfound')].filter(e=>{const a=e.querySelector('em').getBoundingClientRect(),b=e.querySelector('.law-card').getBoundingClientRect(),c=e.querySelector('.bad').getBoundingClientRect();return a.bottom>b.bottom||a.top<c.bottom-1}).length")
     tap('.codex .card[data-kind=vortex]', 1200); assert text('.crown small') == 'Beat The Eclipse to find it' and p.locator('.does').count(); shot('locked'); tap('.crown .back', 700)
