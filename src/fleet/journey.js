@@ -68,13 +68,14 @@ function wars(g,book,cards){
 // Everything that is kept, as a file or as text, and the way back from one
 // (backup.js). game.js does what the buttons say. former: a restore was made here,
 // and what it replaced can be had back.
-export const backup=(former=false,held=false)=>`<section class="rec-block backup">
+// held: why no backup is read now, in words. It is said to the one who presses, and told to a screen reader before that.
+export const backup=(former=false,held='')=>`<section class="rec-block backup">
   <h3>Save backup</h3>
   <p class="backup-say">Your game is kept in this browser only. A backup brings it to another device.</p>
   <div class="backup-acts">
     <button class="save-out">${icon('install')}<span>Export save</span></button>
     <button class="save-copy">${icon('copy')}<span>Copy save</span></button>
-    <button class="save-in" aria-expanded="false" aria-controls="backup-in"${held?' aria-disabled="true"':''}>${icon('upload')}<span>Import save</span></button>
+    <button class="save-in" aria-expanded="false" aria-controls="backup-in"${held?' aria-disabled="true" aria-describedby="backup-held"':''}>${icon('upload')}<span>Import save</span></button>
   </div>
   <div class="backup-in" id="backup-in" hidden>
     <button class="save-file">Choose a backup file</button>
@@ -83,7 +84,7 @@ export const backup=(former=false,held=false)=>`<section class="rec-block backup
     <button class="save-read" disabled>Read the pasted text</button>
   </div>
   ${former?`<button class="save-undo">${icon('undo')}<span>Undo the last restore</span></button>`:''}
-  <p class="backup-no" role="alert" hidden></p>
+  ${held?`<p class="sr" id="backup-held">${held}</p>`:''}<p class="backup-no" role="alert" hidden></p>
 </section>`;
 // What a backup holds beside what is here now, before the one takes the place of
 // the other. A number that is lower in the backup is marked: that much would be lost.

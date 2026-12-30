@@ -427,7 +427,8 @@ test('no backup is read in the middle of a war',()=>{
   run.battle=2;assert.equal(B.held(next,book(run)),'daily');assert.equal(B.held({...next,battle:4},book(run)),'war');
   run.over={n:2};assert.equal(B.held(next,book(run)),null);
   // Each of them says where the war is ended.
-  for(const k of ['war','away'])assert.match(B.holds[k],/New game, in the menu\.$/);assert.match(B.holds.daily,/Daily run, in the menu\.$/);
+  for(const k of ['war','away'])assert.match(B.holds[k],/New game, in the menu\.$/);for(const k of ['daily','old'])assert.match(B.holds[k],/Daily run, in the menu\.$/);
+  assert.equal(Object.keys(B.holds).length,4);
 });
 test('the file is named after the day it was made',()=>{
   assert.match(B.fileName(now),/^armada-fleet-backup-2026-12-(29|30)\.json$/);
