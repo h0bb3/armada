@@ -15,7 +15,7 @@ export const combos={
   wall:{name:'Shield wall',icon:'shield',hue:'#86a8ff',of:['shield','reflector'],at:[2,4],gives:[.08,.2],more:[6,.28],
     say:n=>`Shields that hold recharge ${pc(n)} every second`,brief:n=>`shields refill ${pc(n)} a second`},
   siege:{name:'Siege line',icon:'bomber',hue:'#ff9a5c',of:['bombers','torpedo','driver','busters','longshot'],at:[3,5],gives:[.3,.7],more:[7,1],
-    say:n=>`Bombers, torpedoes and mass drivers hit battleships and flagships ${pc(n)} harder`,brief:n=>`${pc(n)} more damage to big ships`},
+    say:n=>`Bombers, torpedoes and mass drivers hit ${lab()['siege.rank']?'cruisers, ':''}battleships and flagships ${pc(n)} harder`,brief:n=>`${pc(n)} more damage to big ships`},
   pack:{name:'Wolf pack',icon:'fly',hue:'#ffd76a',of:['destroyer','engines','packlink'],at:[3,5],gives:[.35,.75],more:[7,1],
     say:n=>`Destroyers fire ${pc(n)} faster`,brief:n=>`destroyers fire ${pc(n)} faster`},
   crew:{name:'Engineers',icon:'wrench',hue:'#7fe3a1',of:['medic','repair','armour','control'],at:[3,5],gives:[.006,.014],more:[7,.022],

@@ -86,10 +86,10 @@ export function card(rec,id,{swap=true,daily=false}={}){
   const act=have?''
     :st==='dark'&&mate?`<span class="sc-why">Forged. It waits for ${go(mate)}</span>`
     :st==='dark'?swap?`<button class="next light">Use this instead of ${esc(used.name)}</button>`:`<span class="sc-why">You use ${esc(used.name)}. You can change it before your next war begins.</span>`
-    :st==='far'?`<span class="sc-why">Needs ${[...need.map(x=>go(T.star(x))),...either.length?[either.map(x=>go(T.star(x))).join(' or ')]:[]].join(' and ')}</span>`
+    :st==='far'?`<span class="sc-why">Needs ${[...need.map(x=>go(T.star(x))),...either.length?[`${need.length?'either ':''}${either.map(x=>go(T.star(x))).join(' or ')}`]:[]].join(' and ')}</span>`
     :`<button class="next forge ${short>0?'poor':''}">Forge<b>${core}${s.price}</b></button>`;
-  return `<div class="starcard k-${s.kind}" data-id="${id}" style="--c:${hueOf(s)}"><small>${[T.kindWord[s.kind],where(s)].filter(Boolean).join(' · ')}${have}</small><b>${esc(s.name)}</b>${how}<div class="sc-more" tabindex="-1"><p>${esc(s.text)}${rule?` <i>${esc(rule)}</i>`:''}</p>
-    ${next.length&&st!=='far'?`<div class="sc-leads"><span>Leads to</span>${next.map(go).join('')}</div>`:''}</div>${act?`<div class="sc-act">${act}</div>`:''}</div>`;
+  return `<div class="starcard k-${s.kind}" data-id="${id}" style="--c:${hueOf(s)}"><small>${[T.kindWord[s.kind],where(s)].filter(Boolean).join(' · ')}${have}</small><b>${esc(s.name)}</b>${how}<div class="sc-more" tabindex="-1"><p>${esc(s.text)}${rule?` <i>${esc(rule)}</i>`:''}</p></div>
+    ${next.length&&st!=='far'?`<div class="sc-leads"><span>Leads to</span>${next.map(go).join('')}</div>`:''}${act?`<div class="sc-act">${act}</div>`:''}</div>`;
 }
 // ---- the page ---------------------------------------------------------------
 export const shell=rec=>`<div class="starmap" tabindex="0" role="group" aria-label="Star chart. Arrow keys go from star to star, Enter chooses one, plus and minus zoom. Or drag to move it, and pinch or scroll to zoom."><div class="s-world"><svg class="s-chart" viewBox="${box.join(' ')}" width="${box[2]}" height="${box[3]}" style="left:${box[0]}px;top:${box[1]}px">${defs}<g class="s-sky" aria-hidden="true">${sky()}</g>${titles()}<g class="s-live">${live(rec)}</g></svg></div></div>
@@ -110,10 +110,12 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
     // Never so far that the chart is lost.
     // The chart is round, and beyond its crowns is nothing: the ring of crowns comes no further in than a part of
     // the way from the edge of the room to its middle, so a small screen close up always has stars in sight.
-    const k=view.k,cx=(rect.width/2-view.x)/k,cy=(rect.height/2-view.y)/k,lim=Math.max(0,7.15*U-.4*Math.min(rect.width,rect.height)/k),d=Math.hypot(cx,cy),f=d>lim?lim/d:1,x=cx*f,y=cy*f;
+    const k=view.k,cx=(rect.width/2-view.x)/k,cy=(rect.height/2-view.y)/k,lim=Math.max(0,7.15*U-.27*Math.min(rect.width,rect.height)/k),d=Math.hypot(cx,cy),f=d>lim?lim/d:1,x=cx*f,y=cy*f;
     view.x=rect.width/2-x*k;view.y=rect.height/2-y*k;
     world.style.transform=`translate(${view.x.toFixed(1)}px,${view.y.toFixed(1)}px) scale(${k.toFixed(4)})`;
-    map.classList.toggle('far-out',k<.42);map.classList.toggle('mid',k>=.42&&k<.62);map.classList.toggle('wide',k<.995);map.dataset.k=k.toFixed(3);map.style.setProperty('--k',k.toFixed(3));map.style.setProperty('--u',Math.max(1,1/k).toFixed(3));if(k!==named.k)named();draw();
+    map.classList.toggle('far-out',k<.42);
+    // All of it in a small room: the names of the constellations stand where the buttons were, and only the way in is left.
+    map.parentElement.classList.toggle('all',k<=fit()*1.12&&Math.min(rect.width,rect.height)<520);map.classList.toggle('mid',k>=.42&&k<.62);map.classList.toggle('wide',k<.995);map.dataset.k=k.toFixed(3);map.style.setProperty('--k',k.toFixed(3));map.style.setProperty('--u',Math.max(1,1/k).toFixed(3));if(k!==named.k)named();draw();
   }
   const glide=()=>{if(calm)return;world.classList.add('gliding');clearTimeout(glide.t);glide.t=setTimeout(()=>world.classList.remove('gliding'),380);};
   function centre(x,y,k=view.k,smooth=false){if(smooth)glide();view={k,x:rect.width/2-x*k,y:rect.height/2-y*k};apply();}
@@ -139,11 +141,13 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   function trail(){
     for(const x of svg.querySelectorAll('.is-trail,.is-onward,.is-picked'))x.classList.remove('is-trail','is-onward','is-picked');
     named();if(!picked)return;el_(picked)?.classList.add('is-picked');
-    const seen=new Set(),walk=id=>{if(seen.has(id))return;seen.add(id);const s=T.star(id),any=s.any&&(s.any.filter(x=>T.has(rec,x)).slice(0,1)[0]??s.any[0]);for(const x of [...s.needs??[],...any?[any]:[]]){svg.querySelector(`.s-lane[data-a="${x}"][data-b="${id}"]`)?.classList.add('is-trail');walk(x);}};
+    const seen=new Set(),walk=id=>{if(seen.has(id))return;seen.add(id);const s=T.star(id),any=s.any&&(s.any.find(x=>T.stateOf(rec,x)==='own')??s.any.find(x=>T.has(rec,x))??s.any[0]);for(const x of [...s.needs??[],...any?[any]:[]]){svg.querySelector(`.s-lane[data-a="${x}"][data-b="${id}"]`)?.classList.add('is-trail');walk(x);}};
     walk(picked);for(const x of svg.querySelectorAll(`.s-lane[data-a="${picked}"]`))x.classList.add('is-onward');
   }
   function ready(){const n=T.able(rec).length;jump.hidden=jump.disabled=!n;jump.innerHTML=n?`${core}<b>${n}</b> to forge${icon('more')}`:'';jump.setAttribute('aria-label',`${n} ${n===1?'star':'stars'} can be forged. Show the next one`);}
-  function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);if(focus)(cardEl.querySelector('.sc-act button')??cardEl.querySelector('.sc-leads button')??cardEl.querySelector('button')??(picked?el_(picked):map))?.focus({preventScroll:true});}
+  function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);
+    {const more=cardEl.querySelector('.sc-more');if(more){const shade=()=>more.classList.toggle('sc-over',more.scrollHeight-more.scrollTop>more.clientHeight+2);more.onscroll=shade;shade();}}
+    if(focus)(cardEl.querySelector('.sc-act button')??cardEl.querySelector('.sc-leads button')??cardEl.querySelector('button')??(picked?el_(picked):map))?.focus({preventScroll:true});}
   function pick(id,{focus=false,show=false}={}){
     picked=id&&id!=='home'?id:null;trail();write(focus);
     if(show&&id){const [x,y]=place(T.star(id));centre(x,y,Math.max(view.k,.7),true);}

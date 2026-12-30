@@ -1,4 +1,4 @@
-import {combos,names,doctrines,tier} from './combos.js';
+import {combos,names,doctrines,tier,lab} from './combos.js';
 import {cards,fill} from './cards.js';
 
 // The tech tree: what goes on from one war to the next. It is a chart of stars,
@@ -74,7 +74,7 @@ const own={
     FA:['Armour piercing','What Siege line gives against big ships counts against cruisers too.',{'siege.rank':1}],FB:['Decapitation','Bombers, torpedoes and mass drivers hit flagships 12% harder.',{'siege.flag':.12}],
     LA:['Quick reload','Torpedoes and Long torpedoes fire 12% faster.',{'rate.torpedo':.12,'rate.longshot':.12}],RB:['Opening salvo','The first shot of every Torpedo, Long torpedo and Mass driver hits 25% harder.',{'first.torpedo':.25,'first.longshot':.25,'first.driver':.25}],
     M:['Siege masters'],C:['Breaking shot','A ship that reaches its breaking point under a bomb, a torpedo or a mass driver breaks up twice as often. Never a flagship.',{crack:1}]},
-  ghost:{L:['Dark paint','An ambush from a Cloak hits 8% harder.',{'mod.cloak':.08}],R:['Lance focus','Lances hit 8% harder.',{'arm.lance':.08}],
+  ghost:{L:['Dark paint','What a Cloak adds to an ambush is 8% larger.',{'mod.cloak':.08}],R:['Lance focus','Lances hit 8% harder.',{'arm.lance':.08}],
     FA:['Patience','The first strike of Ghost fleet lasts 3 seconds longer.',{dusk:3}],FB:['Sudden death','The first shot of every Lance and of Needles hits 25% harder.',{'first.lance':.25,'first.shard':.25}],
     LA:['Ghost crews','A Cloak hides again after 2 seconds, not 3.',{bare:1}],RB:['Mercy shot','Lances hit ships that are already hurt 12% harder.',{'cull.lance':.12}],
     M:['Dead of night'],C:['Dead silence','The enemy holds its fire for the first second of every battle.',{hush:1}]},
@@ -84,7 +84,7 @@ const own={
     M:['Eye of the storm'],C:['Storm front','The guns of every enemy ship begin the battle 15% slower, as if hit by ion.',{front:.15}]},
   wall:{L:['Field coils','Shields and Mirror shields are 5% stronger.',{'mod.shield':.05,'mod.reflector':.05}],R:['Shared grid','Ships next to a Shield get 35% of it, not 30%.',{'share.shield':.05}],
     FA:['Hardened fields','Ion burns your shields three and a half times as fast, not four.',{'ion.proof':.5}],FB:['Quick restart','A shield that broke is back after 7 seconds, not 9.',{back:2}],
-    LA:['Torpedo nets','A torpedo or a bomb that hits a ship of yours with its shield up does 30% less.',{nets:.3}],RB:['Flash restart','A shield comes back at 80% of its strength, not 60%.',{restart:.2}],
+    LA:['Torpedo nets','A torpedo, a bomb or a Seeker that hits a ship of yours with its shield up does 30% less.',{nets:.3}],RB:['Flash restart','A shield comes back at 80% of its strength, not 60%.',{restart:.2}],
     M:['Wall of light'],C:['Aegis','While a shield holds in your front row, your flagship takes 15% less damage.',{aegis:.15}]},
   crew:{L:['Spare parts','Repairs between battles cost 15% less.',{repair:.15}],R:['Weld teams','Repair ships mend 10% more.',{weld:.1}],
     FA:['Thick skin','Armour gives 10% more.',{'mod.armour':.1}],FB:['Field surgery','Repair crews mend 15% more.',{'mod.repair':.15}],
@@ -113,13 +113,17 @@ export const stars=(()=>{
     const c=combos[k],b=branches[k],m=cards[b.module],d=doctrines[b.doctrine],id=s=>`${k}.${s}`,next=order[(i+1)%order.length];
     const add=(slot,name,text,o={})=>l.push({id:id(slot),arm:i,style:k,slot,kind:kinds[slot],name,text,price:prices[slot],...o});
     add('G',m.name,`${fill(m.text,b.module,1)} ${sealed.includes(k)?`It opens a new way to play, ${c.name}, and turns up`:'It turns up'} among your prizes from now on.`,{needs:['home'],card:b.module,fx:sealed.includes(k)?{[`open.${k}`]:1}:{}});
+    // What the stars change in a text is read when it is shown: by then the player's own tree is known.
+    const told=write=>Object.defineProperty(l.at(-1),'text',{enumerable:true,get:write});
+    if(/four times that/.test(m.text)){const {text}=l.at(-1);told(()=>text.replace('four times that',`${lab()['ion.burn']?'five':'four'} times that`));}
     for(const s of ['L','R'])add(s,own[k][s][0],own[k][s][1],{needs:[id('G')],fx:own[k][s][2]});
     add('B',`${c.name} blueprint`,`Begin a war with a ${m.name} in your deck. Cards for ${c.name} turn up more often. You choose it under New game.`,{needs:[id('G')],plan:k});
     for(const s of ['FA','FB'])add(s,own[k][s][0],own[k][s][1],{needs:[id('B')],group:id('fork'),fx:own[k][s][2]});
-    add('D',d.name,`${d.good}. ${d.bad}. One of the doctrines you may be offered after an elite or a boss.`,{needs:[id('B')],law:b.doctrine});
+    add('D',d.name,`${d.good}. ${d.bad}. A doctrine you may be offered after an elite or a boss.`,{needs:[id('B')],law:b.doctrine});
     // What follows one of the two works while that one is in use: the choice is a path, not a single star.
     add('LA',own[k].LA[0],own[k].LA[1],{needs:[id('FA')],with:id('FA'),fx:own[k].LA[2]});add('RB',own[k].RB[0],own[k].RB[1],{needs:[id('FB')],with:id('FB'),fx:own[k].RB[2]});
-    add('M',own[k].M[0],`A third step for ${c.name}. With ${c.more[0]} cards: ${c.say(c.more[1]).replace(/^./,x=>x.toLowerCase())}.`,{needs:[id('D')],any:[id('LA'),id('RB')],fx:{[`third.${k}`]:1}});
+    add('M',own[k].M[0],'',{needs:[id('D')],any:[id('LA'),id('RB')],fx:{[`third.${k}`]:1}});
+    told(()=>`A third step for ${c.name}. With ${c.more[0]} cards: ${c.say(c.more[1]).replace(/^./,x=>x.toLowerCase())}.`);
     add('C',own[k].C[0],own[k].C[1],{needs:[id('M')],group:'crown',fx:own[k].C[2]});
     l.push({id:`x${i}`,arm:i,slot:'X',kind:'bridge',name:inner[i][0],text:inner[i][1],price:prices.X,needs:[id('R'),`${next}.L`],fx:inner[i][2]});
     const [name,kind,to]=outer[i];

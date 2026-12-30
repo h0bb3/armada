@@ -379,10 +379,10 @@ def codex(width, height, b, errors):
     state = lambda: p.evaluate('JSON.stringify(fleetGame.state)')
     start = state()
     assert p.locator('.codex h3').all_text_contents() == ['Ships & wings', 'Modules', 'Doctrines', 'Admirals', 'Bosses', 'Fleet lights']
-    assert p.locator('.codex .glyph').count() == 30
+    assert p.locator('.codex .glyph').count() == 32
     entries = p.locator('.codex [data-kind].card').evaluate_all("""list=>list.map(b=>[b.dataset.kind,b.querySelector('.name').textContent,
         b.querySelector('.owned')?.textContent,b.querySelector('.rarity').textContent])""")
-    assert len(entries) == len(set(k for k, *_ in entries)) == 38
+    assert len(entries) == len(set(k for k, *_ in entries)) == 40
     assert {k: badge for k, _, badge, _ in entries if badge} == {'flagship':'L3', 'destroyer':'L1', 'cruiser':'L6', 'fighters':'L1', 'shield':'L4'}
     assert p.evaluate("""()=>[...document.querySelectorAll('.codex .pages,.codex .card,.codex .name')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
     p.screenshot(path=f'review/fleet-codex-{width}.png')
@@ -3484,6 +3484,9 @@ def techtree(width, height, part, b, errors):
     where = lambda id: p.evaluate("""id=>{const r=document.querySelector(`.s-star[data-id="${id}"] .s-hit`).getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,m=document.querySelector('.starmap').getBoundingClientRect();
       const at=document.elementFromPoint(x,y);return {x,y,clear:x>m.left+24&&x<m.right-24&&y>m.top+24&&y<m.bottom-24&&!!at?.closest('.s-chart')}}""", id)
     def press(x, y, ms=260): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(ms)
+    def inward():
+        if not p.locator('.z-home').is_visible(): tap('.z-in', 450)
+        tap('.z-home', 500)
     def fingers(pts, kind='touchMove'): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(pts)]})
     def drag(dx, dy):
         # A real drag, from a place in the room where no button lies.
@@ -3510,8 +3513,8 @@ def techtree(width, height, part, b, errors):
           if(m.width<280||m.height<200)out.push('the room is '+Math.round(m.width)+'x'+Math.round(m.height));
           if(Math.min(m.right,c.right)-Math.max(m.left,c.left)>1&&Math.min(m.bottom,c.bottom)-Math.max(m.top,c.top)>1)out.push('the card lies over the chart');
           if(m.top<t.bottom-1)out.push('the bar lies over the chart');
-          for(const e of [q('.starmap'),q('.s-below'),q('#sheet .top'),...document.querySelectorAll('.zoom button,.minimap,.s-jump:not([hidden])')]){const b=e.getBoundingClientRect();if(b.left<-1||b.top<-1||b.right>w+1||b.bottom>h+1)out.push('outside: '+e.className);}
-          for(const e of document.querySelectorAll('.zoom button,.minimap,.s-jump:not([hidden]),#sheet .x')){const b=e.getBoundingClientRect();if(b.width<40||b.height<40)out.push('small button: '+e.className+' '+Math.round(b.width)+'x'+Math.round(b.height));}
+          for(const e of [q('.starmap'),q('.s-below'),q('#sheet .top'),...[...document.querySelectorAll('.zoom button,.minimap,.s-jump:not([hidden])')].filter(e=>e.getClientRects().length)]){const b=e.getBoundingClientRect();if(b.left<-1||b.top<-1||b.right>w+1||b.bottom>h+1)out.push('outside: '+e.className);}
+          for(const e of [...document.querySelectorAll('.zoom button,.minimap,.s-jump:not([hidden]),#sheet .x')].filter(e=>e.getClientRects().length)){const b=e.getBoundingClientRect();if(b.width<40||b.height<40)out.push('small button: '+e.className+' '+Math.round(b.width)+'x'+Math.round(b.height));}
           const card=q('.s-below');if(card.scrollWidth>card.clientWidth+1)out.push('the card goes sideways');
           for(const e of card.querySelectorAll('*'))if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<13)out.push('small text: '+e.textContent);
           for(const e of card.querySelectorAll('button')){const b=e.getBoundingClientRect(),f=e.closest('.sc-more')?.getBoundingClientRect()??c;if(b.bottom>Math.min(c.bottom,f.bottom)+1||b.top<f.top-1)out.push('a button is cut off: '+e.textContent);if(b.height<36)out.push('a low button: '+e.textContent);}
@@ -3555,11 +3558,13 @@ def techtree(width, height, part, b, errors):
         assert zoom() > k*1.3, (width, k, zoom()); now = where('pack.G'); assert abs(now['x']-at['x']) < 6 and abs(now['y']-at['y']) < 6, (width, 'the zoom slid away', at, now); assert p.locator('.starcard[data-id="siege.G"]').count(), 'a pinch chose something'; chart()
         for _ in range(8): tap('.z-in', 60)
         assert zoom() <= 1.7; p.wait_for_timeout(400); chart()
-        for _ in range(14): tap('.z-out', 60)
+        for _ in range(14): p.locator('.z-out').is_visible() and tap('.z-out', 60)
         p.wait_for_timeout(400); assert .08 < zoom() <= .5 and p.locator('.starmap.far-out').count(); chart(); shot('far')
         # The small chart shows all of it: every star and every name of a constellation is in the room.
-        tap('.z-home', 400); tap('.minimap', 600); out = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-star .s-body,.s-title')].filter(e=>{const b=e.getBoundingClientRect();return b.left<m.left-1||b.right>m.right+1||b.top<m.top-1||b.bottom>m.bottom+1}).map(e=>e.closest('[data-id]')?.dataset.id??e.textContent)}"); assert not out, (width, 'outside the whole view', out); shot('whole')
-        tap('.z-home', 500); assert where('home')['clear'] and zoom() >= .8
+        inward(); tap('.minimap', 600); out = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-star .s-body,.s-title')].filter(e=>{const b=e.getBoundingClientRect();return b.left<m.left-1||b.right>m.right+1||b.top<m.top-1||b.bottom>m.bottom+1}).map(e=>e.closest('[data-id]')?.dataset.id??e.textContent)}"); assert not out, (width, 'outside the whole view', out); shot('whole')
+        # No button of the chart lies over the name of a constellation there (Codex pressed Broadside and got «to forge»).
+        under = p.evaluate("()=>[...document.querySelectorAll('.s-title')].filter(e=>{const r=e.getBoundingClientRect();return [...document.querySelectorAll('.zoom button,.minimap,.s-jump:not([hidden])')].some(c=>{const q=c.getBoundingClientRect();return q.width&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>2&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>2})}).map(e=>e.textContent)"); assert not under, (width, 'a button lies over', under)
+        inward(); assert where('home')['clear'] and zoom() >= .8
         # From a star to how its way to play works, and back to the same star.
         star('ion.G'); tap('.starcard .to-style'); assert text('.techtree h2').strip() == 'Ion storm'; tidy('.techtree .pages *'); shot('ion')
         assert not p.locator('.tiers .on').count() and '0 on the board now' in text('.techtree .note') and p.locator('.tiers li').count() == 3 and p.locator('.tiers .later').count() == 1
@@ -3586,14 +3591,21 @@ def techtree(width, height, part, b, errors):
         p.evaluate("()=>{const g=fleetGame.state;g.battle=3;g.best=3;fleetGame.state=g}"); tap('#menu'); tap('.menu .grow'); star('pack.FA'); assert not p.locator('.light').count() and 'before your next war' in text('.sc-why'); tap('.techtree .x'); tap('.menu .x')
         # A press on the star that is needed brings its card, with Forge where the finger was: a second press there forges nothing (Codex lost 12 cores so).
         put(forged('pack.G', 'pack.B', cores=500)); tap('#menu'); tap('.menu .grow')
-        for gap, dx in ((90, 20), (400, 0)):
+        for gap, dx in ((90, 20), (400, 0), (137, 32)):
             star('pack.LA'); assert 'Needs' in text('.sc-why'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
             press(x, y, gap); press(x+dx, y, 500); assert game('g.records.tree.cores') == 500 and p.locator('.starcard[data-id="pack.FA"]').count() and p.locator('.forge').count(), (width, gap, 'a double tap forged', game('g.records.tree'))
         # And a second press on Forge does not go on to use the star in place of the other.
-        tap('.forge'); star('pack.FB'); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 420); press(x, y, 500)
-        assert game('g.records.tree.lit') == {'pack.fork': 'pack.FA'} and game('g.records.tree.own["pack.FB"]') == 1, (width, 'a double tap on Forge lit the other one', game('g.records.tree'))
+        # Nor one a little beside it: the whole button waits (Codex got through 32 px away).
+        tap('.forge')
+        for dx in (0, 32):
+            star('pack.FB'); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 420); press(x+dx, y, 500)
+            assert game('g.records.tree.lit') == {'pack.fork': 'pack.FA'} and game('g.records.tree.own["pack.FB"]') == 1, (width, dx, 'a double tap on Forge lit the other one', game('g.records.tree'))
+            if not dx: p.evaluate("()=>{const t=fleetGame.state.records.tree;delete t.own['pack.FB'];t.cores=500}"); tap('.techtree .x'); tap('.menu .grow')
         # What follows one of the two waits while the other is in use, and says so.
         star('pack.RB'); tap('.forge'); assert p.locator('.s-star.is-dark[data-id="pack.RB"]').count() and 'waits for' in text('.sc-why') and 'Slippery' in text('.sc-why'); chart()
+        # A long text, the way onward and Forge in one card: every button is whole (Codex saw half of «Siege masters»), and the crown it leads to is not under a button of the chart.
+        put(forged('siege.G', 'siege.B', cores=500)); tap('.techtree .x'); tap('.menu .grow'); star('siege.D'); chart(); assert p.locator('.forge:not(.poor)').count(); tap('.sc-leads [data-go="siege.M"]', 600); assert p.locator('.starcard[data-id="siege.M"]').count() and 'and either' in text('.sc-why')
+        put(forged('siege.G', 'siege.B', 'siege.D', 'siege.FA', 'siege.LA', 'siege.M', cores=500)); tap('.techtree .x'); tap('.menu .grow'); star('siege.M'); tap('.sc-leads [data-go="siege.C"]', 600); assert where('siege.C')['clear'], (width, 'the crown is under something', where('siege.C')); chart()
         # The way round through a page and back: the chart is read again, and says what was forged on the way (Codex saw the old cores and an old Forge).
         put(forged(cores=10)); tap('.techtree .x'); tap('.menu .grow'); star('pack.G'); assert p.locator('.forge:not(.poor)').count(); tap('.starcard .to-style'); tap('.path [data-star="pack.G"]'); tap('.forge')
         assert game('g.records.tree') == forged('pack.G', lit={}) or game('g.records.tree') == forged('pack.G'); tap('.techtree .x'); assert text('.techtree h2').strip() == 'Wolf pack' and p.locator('.path li.own').count() == 1; tap('.techtree .x')
@@ -3601,7 +3613,7 @@ def techtree(width, height, part, b, errors):
         tap('.techtree .x'); assert p.locator('.menu .grow').is_visible(); tap('.menu .x')
         # All of it forged: every star is lit or waits, and nothing is left to buy.
         p.evaluate("()=>{const {T}=fleetGame,rec={tree:{v:2,cores:9,own:Object.fromEntries(T.stars.filter(s=>s.id!=='home').map(s=>[s.id,1])),lit:{}}};T.tidy(rec);fleetGame.state.records.tree=rec.tree}")
-        tap('#menu'); assert '104 of 104' in text('.menu .grow'); tap('.menu .grow'); assert p.locator('.s-star.is-own').count() == 105-8-7-8 and p.locator('.s-star.is-dark').count() == 15+8 and p.locator('.s-jump').is_hidden(); tap('.minimap', 600); shot('all')
+        tap('#menu'); assert '104 of 104' in text('.menu .grow'); tap('.menu .grow'); assert p.locator('.s-star.is-own').count() == 105-8-7-8 and p.locator('.s-star.is-dark').count() == 15+8 and p.locator('.s-jump').is_hidden(); tap('.minimap', 600); shot('all'); inward()
         if not small:
             # With keys: the arrows go from star to star, Enter goes to what the star offers, Escape back, and Tab stays in the sheet.
             tap('.z-home', 500); p.locator('.starmap').focus(); p.keyboard.press('ArrowUp'); first = p.evaluate("document.activeElement.dataset.id"); assert first and p.locator(f'.starcard[data-id="{first}"]').count(), first
@@ -3635,7 +3647,7 @@ def techtree(width, height, part, b, errors):
         # Forged along the lanes, and a second tap buys nothing more.
         p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.spent;delete g.map;g.records.tree.cores=41;fleetGame.state=g}"); p.reload(); ready(); p.evaluate("()=>{const g=fleetGame.state;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(700); assert '41' in text('.menu .grow em'); tap('.menu .grow')
         star('pack.G'); tap('.sc-leads [data-go="pack.B"]', 600); assert where('pack.B')['clear']; tap('.forge'); assert game('g.records.tree') == forged('pack.G', 'pack.B', cores=26); assert p.locator('.techtree .taken').inner_text() == '2 of 104' and p.locator('.techtree .cores b').inner_text() == '26'; shot('forged')
-        tap('.sc-leads [data-go="pack.D"]', 600); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
+        tap('.sc-leads [data-go="pack.D"]', 800); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
         p.evaluate("()=>{const g=fleetGame.state;g.records.tree.cores=90}")
         if small: p.touchscreen.tap(x, y); p.touchscreen.tap(x, y)
         else: p.mouse.dblclick(x, y)

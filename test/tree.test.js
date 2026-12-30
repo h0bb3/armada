@@ -5,7 +5,7 @@ import * as W from '../src/fleet/way.js';
 import * as T from '../src/fleet/tree.js';
 import {found,needOf} from '../src/fleet/finds.js';
 import {cards,enemyFleet,shipStats} from '../src/fleet/cards.js';
-import {combos,names,doctrines,tier,ownBy} from '../src/fleet/combos.js';
+import {combos,names,doctrines,tier,ownBy,study} from '../src/fleet/combos.js';
 import {counted} from '../src/fleet/treeview.js';
 import {lesson} from '../src/fleet/lesson.js';
 import {choose} from '../src/fleet/commission.js';
@@ -108,6 +108,31 @@ test('Pathfinders count for Carriers without bombers, and the loader sees what a
   const g=R.fresh();g.records=full();const wing=g.cards.find(c=>c.kind==='fighters'),m=R.give(g,'pathfinder');g.flag.modules=[R.give(g,'hangar').id];wing.modules.push(m.id);g.wings[0]=R.seatFor(g,wing.id);
   assert.equal(R.fielded(g).carrier,3);assert.equal(R.idle(g,g.wings[0],m,true),'');g.flag.modules=[];assert.equal(R.idle(g,g.wings[0],m,true),'No bombers on the board');
   const c=g.cards.find(c=>c.kind==='cruiser');c.modules.push(R.give(g,'arc').id);const l=R.give(g,'loader',5),n=()=>R.gain(g,R.seatFor(g,c.id),l).n,was=n();g.doctrines=['static'];assert.notEqual(n(),was);
+});
+test('a module is said to help only where it does: the card that makes room is gone, and Carriers need a wing',()=>{
+  const g=R.fresh();g.records.tree={v:2,cores:0,own:{'line.G':1},lit:{}};T.tidy(g.records);
+  for(const r of ['front','back','wings'])g[r]=g[r].map(()=>null);
+  const put=(row,i,kind,...mods)=>{const c=R.give(g,kind);for(const m of mods)c.modules.push(R.give(g,m).id);return g[row][i]=R.seatFor(g,c.id);};
+  put('front',0,'battleship','rail','plating');const medic=put('back',0,'medic','loader'),loader=R.card(g,medic.modules[0]),deck=R.give(g,'gundeck');
+  // Four cards are Broadside. The Gun deck takes the place of the Autoloader, so there are still four, and three without it.
+  assert.equal(R.fielded(g).line,4);assert.equal(R.lifted(g,medic,deck,true,loader),'line');assert.equal(R.idle(g,medic,deck,true,loader),'');
+  assert.match(R.idle(g,medic,deck,true,loader,true),/no guns of its own/);
+  // Beside the Autoloader it would be the fifth, which is no step.
+  assert.equal(R.lifted(g,medic,deck,true),'');
+  // Two carriers and a hangar are Carriers, and without a wing that does nothing.
+  const h=R.fresh();for(const r of ['front','back','wings'])h[r]=h[r].map(()=>null);
+  const set=(row,i,kind)=>{const c=R.give(h,kind);return h[row][i]=R.seatFor(h,c.id);};set('back',0,'carrier');set('back',1,'carrier');const cruiser=set('front',0,'cruiser'),hangar=R.give(h,'hangar');
+  assert.equal(R.lifted(h,cruiser,hangar,true),'carrier');assert.equal(R.idle(h,cruiser,hangar,true),'No wings on the board');
+});
+test('a star says what it does with the stars that are forged: a third step, and ion on shields',()=>{
+  const g=R.fresh(),text=id=>T.star(id).text;study(()=>R.lab(g));
+  try{
+    assert.match(text('ion.M'),/50% for 5 seconds|50%/);const was=text('ion.M'),night=text('ghost.M');
+    g.records.tree={v:2,cores:0,own:{'ion.G':1,'ion.B':1,'ion.FA':1,'ion.LA':1,'ghost.G':1,'ghost.B':1,'ghost.FA':1},lit:{}};T.tidy(g.records);
+    assert.notEqual(text('ion.M'),was);assert.notEqual(text('ghost.M'),night);assert.match(text('ion.G'),/four times that/);
+    g.records.tree={v:2,cores:0,own:{'ion.G':1,'ion.B':1,'ion.FB':1,'siege.G':1,'siege.B':1,'siege.FA':1},lit:{}};T.tidy(g.records);
+    assert.match(text('ion.G'),/five times that/);assert.match(text('siege.M'),/cruisers, battleships and flagships/);
+  }finally{study(()=>({}));}
 });
 test('what is in the tree is kept by a new game, a blueprint begins with its module, and nobody gets one they do not have',()=>{
   for(const k of names){
