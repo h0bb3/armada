@@ -18,14 +18,14 @@ export const threats={
     say:e=>`Swallows up to ${amount('gravity',e.flag.modules.find(m=>m.kind==='gravity')?.level??e.flag.level)}% of your flagship`,weak:['shield','repair']},
   drones:{name:'Drone swarm',icon:'swarm',n:e=>mods(e,'swarm')*.9,say:()=>'Never miss, and strike behind your front',weak:['flak','fighters']},
   wings:{name:'Carriers',icon:'bomber',n:e=>ships(e,'fighters','bombers')*.75+mods(e,'hangar')*.3,say:()=>'Many wings, that fly past your front',weak:['flak','fighters']},
-  armour:{name:'Heavy armour',icon:'armour',n:e=>mods(e,'armour')*.55+mods(e,'repair')*.35+ships(e,'battleship')*.25,say:()=>'Thick hulls that take long to break',weak:['driver','lance']},
+  armour:{name:'Heavy armour',icon:'armour',n:e=>mods(e,'armour')*.55+mods(e,'repair')*.35+ships(e,'battleship')*.25,say:()=>'Thick hulls that take long to break',weak:['swarm','torpedo']},
   shields:{name:'Shields',icon:'shield',n:e=>mods(e,'shield')*.42,say:()=>'On most ships and those beside them',weak:['ion','torpedo']},
-  cloak:{name:'Ambush',icon:'cloak',n:e=>mods(e,'cloak')*.95,say:()=>'Hidden ships that hit hard',weak:['arc','engines']},
-  fast:{name:'Fast ships',icon:'engines',n:e=>mods(e,'engines')*.6,say:()=>'Many of your shots will miss',weak:['arc','shield']},
-  storm:{name:'Lightning',icon:'arc',n:e=>mods(e,'arc')*.75,say:()=>'Hits four of your ships at a time',weak:['shield','repair']},
-  beams:{name:'Beams',icon:'prism',n:e=>mods(e,'prism')*.95+mods(e,'lance')*.8,say:()=>'Heavy, and they burn through shields',weak:['ion','engines']},
-  guns:{name:'Big guns',icon:'driver',n:e=>mods(e,'driver')*.7+mods(e,'rail')*.45,say:()=>'Few shots, and each of them is felt',weak:['engines','armour']},
-  missiles:{name:'Torpedoes',icon:'torpedo',n:e=>mods(e,'torpedo')*.8,say:()=>'They go straight through shields',weak:['engines','gravity']}
+  cloak:{name:'Ambush',icon:'cloak',n:e=>mods(e,'cloak')*.95,say:()=>'Hidden ships that hit hard',weak:['gravity','engines']},
+  fast:{name:'Fast ships',icon:'engines',n:e=>mods(e,'engines')*.6,say:()=>'Many of your shots will miss',weak:['reflector','shield']},
+  storm:{name:'Lightning',icon:'arc',n:e=>mods(e,'arc')*.75,say:()=>'Hits four of your ships at a time',weak:['shield','plating','repair']},
+  beams:{name:'Beams',icon:'prism',n:e=>mods(e,'prism')*.95+mods(e,'lance')*.8,say:()=>'Heavy, and they burn through shields',weak:['ion','cloak']},
+  guns:{name:'Big guns',icon:'driver',n:e=>mods(e,'driver')*.7+mods(e,'rail')*.45,say:()=>'Few shots, and each of them is felt',weak:['engines','reflector']},
+  missiles:{name:'Torpedoes',icon:'torpedo',n:e=>mods(e,'torpedo')*.8,say:()=>'They go straight through shields',weak:['reflector','fighters']}
 };
 const light={key:'light',name:'Light patrol',icon:'hit',say:()=>'Small ships with little on board',weak:[]};
 const seen=new Map();
@@ -43,7 +43,8 @@ export const nameOf=k=>cards[k].name;
 // What to bring for a battle: what the place and the task ask for goes before what
 // that fleet is weak to, and nothing that is worth less there. Only what can be had.
 export function answers(f,records={}){
-  const at=[taskOf(f),groundOf(f)],less=new Set(at.flatMap(x=>x.avoid)),have=k=>found(records,k);
+  const at=[taskOf(f),groundOf(f)],have=k=>found(records,k),less=new Set(at.flatMap(x=>x.avoid));
   const want=at.flatMap(x=>x.weak.filter(have).slice(0,2)),list=[...want,...threatOf(f).weak.filter(have)].filter((k,i,l)=>!less.has(k)&&l.indexOf(k)===i);
-  return {bring:list.slice(0,4),leave:[...less].filter(have)};
+  // What the place is good for and the task is not is left out of both lists.
+  return {bring:list.slice(0,4),leave:[...less].filter(k=>have(k)&&!at.some(x=>x.weak.includes(k)))};
 }

@@ -30,6 +30,8 @@ import {acts} from '../src/fleet/charts.js';
 // systems back, to try other paces. BOSS=1.4,1.6,1.6,1.7: how strong they are (whole in realm.js).
 for(const k of ['rest','back'])process.env[k.toUpperCase()]?.split(',').forEach((n,i)=>acts[i][k]=[+n.split('-')[0],+n.split('-').at(-1)]);
 process.env.BOSS?.split(',').forEach((n,i)=>M.whole[i]=+n);
+// PAY=.07,.05,.045,.045: the share of a battle's spoils that a system pays every round (yields in realm.js).
+process.env.PAY?.split(',').forEach((n,i)=>M.yields[i]=+n);
 const pick=l=>l[Math.floor(Math.random()*l.length)],shuffle=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:NaN;
 if(isMainThread){

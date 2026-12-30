@@ -154,7 +154,9 @@ export const guardAt=(m,i)=>i===boss(m)?m.chief.guard:m.cells[i].guard;
 export const holds=(g,kind)=>g.map?.cells.filter(c=>c.own&&c.kind===kind).length??0;
 export const held=(g,perk)=>g.map?.cells?.filter(c=>c.own&&c.perk===perk).length??0;
 // What a system pays every round, and every hour the game is closed.
-export const pay=(c,g)=>{const n=c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*.07))*(c.perk==='colony'?3:1);return (g&&faces(g,'poor')?Math.max(1,Math.round(n/2)):n)+(g&&R.holds(g,'frontier')?1:0);};
+// The later maps are twice as large, so each system on them pays less for its size.
+export const yields=[.07,.07,.07,.07];
+export const pay=(c,g)=>{const n=c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*yields[Math.min(3,Math.floor(c.n/legs))]))*(c.perk==='colony'?3:1);return (g&&faces(g,'poor')?Math.max(1,Math.round(n/2)):n)+(g&&R.holds(g,'frontier')?1:0);};
 export const income=g=>g.map?mine(g.map).reduce((n,i)=>n+pay(g.map.cells[i],g),0):0;
 // How strong the boss is: all of it with nothing held, and less for every system
 // that is, but not for one it has burned. An elite counts for three. A lost battle
@@ -428,4 +430,4 @@ export const stranded=g=>orders(g).every(o=>o.what==='wait');
 // Whether there is still a way to a system. Nobody flies over a burned one, or past the boss.
 export const within=(m,i)=>steps(m,mine(m),k=>!m.cells[k].gone&&m.cells[k].kind!=='boss'&&k!==boss(m))[i]<Infinity;
 // Whoever goes to the boss before it comes for them is paid for it.
-export const early=m=>Math.max(0,planOf(m).rest+planOf(m).back-1-m.turn)*pay({kind:'fight',n:m.i*legs+legs-1})*2;
+export const early=m=>Math.max(0,planOf(m).rest+planOf(m).back-1-m.turn)*Math.round(R.spoils(m.i*legs+legs-1,true)*.07)*2;

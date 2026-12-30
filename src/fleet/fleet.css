@@ -1031,7 +1031,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .hex.ours[class*=on-] .tile::after{box-shadow:none;filter:saturate(.8) brightness(.8)}.hex.ours[class*=on-] .tile{background:#6fb0ff}
 .hex.prey[class*=on-] .tile::after{box-shadow:inset 0 0 0 99px #ff3b2a55}
 .choice .site+.threat{margin-top:4px}
-@media(min-height:700px) and (orientation:portrait){#map .choice{min-height:214px}.paged .cells{--least:58px}}
+@media(min-height:700px) and (orientation:portrait){#map .choice{min-height:214px}.paged .cells{--least:52px}}
 @media(max-height:690px) and (orientation:portrait){#fleet .site{display:flex;gap:12px;padding-block:4px;margin-top:4px}.site small{display:none}}
 @media(orientation:landscape) and (max-height:520px){#fleet .site{padding-block:3px;margin-top:3px}}
 .hex.open:not(.ours):has(.signs){justify-content:flex-start;padding-top:calc(var(--h)*.1)!important;gap:1px}.hex.open:not(.ours):has(.signs)>b:not(.chance){font-size:11.5px}.hex.open:not(.ours):has(.signs)>.i{width:22px;height:22px}.hex.open:not(.ours):has(.signs) .chance{font-size:17px}

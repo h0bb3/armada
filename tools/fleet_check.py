@@ -546,7 +546,7 @@ def records(width, height, b, errors):
     slot_ranks = p.locator('.records .ladder li:has(.slot-tag) b').all_text_contents()
     assert slot_ranks == ['Commander', 'Captain', 'Vice Admiral'], slot_ranks
     assert p.locator('.records .stat-grid dd b').all_text_contents() == ['—'] * 9
-    assert p.locator('.records .sec-name').text_content() == p.evaluate('["The Shallows","Ember Gate"][fleetGame.state.route[0]]')
+    assert p.locator('.records .sec-name').text_content() == p.evaluate('({0:"The Shallows",1:"Ember Gate",6:"Amber Drift"})[fleetGame.state.route[0]]')
     assert p.locator('.records .sec-stats b').all_text_contents() == ['—'] * 3
     assert 'No battles fought in this sector yet.' in p.locator('.records .rec-empty').text_content()
     overflow = p.evaluate("""()=>[...document.querySelectorAll('.records .panel,.records .pages,.records .ladder li,.records .stat-grid div,.records .sec-stats span')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className||e.tagName)""")
@@ -1442,7 +1442,7 @@ def over(width, height, b, errors):
 
 
 STAND = """([left,came,mine])=>{const {R,M}=fleetGame,g=R.fresh();Object.assign(g,{battle:5,best:5,xp:300,scrap:90,run:{wins:4,fights:4,kills:14}});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5,redraw:1};
-for(const [k,l,m] of [['cruiser',1,[]],['bombers',2,['engines']],['medic',2,['loader']],['cruiser',1,[]],['destroyer',2,[]]])R.give(g,k,l,m);const m=M.realm(g);for(const c of m.cells)if(!['home','boss','elite'].includes(c.kind)&&mine-->0){c.own=true;c.taken=true;delete c.guard;}
+for(const [k,l,m] of [['cruiser',1,[]],['bombers',2,['engines']],['medic',2,['loader']],['cruiser',1,[]],['destroyer',2,[]]])R.give(g,k,l,m);const m=handMade(g);for(const c of m.cells)if(!['home','boss','elite'].includes(c.kind)&&mine-->0){c.own=true;c.taken=true;delete c.guard;}
 m.from=.4;m.trail=[['fight','Rook','won',.48],['fight','Mira','won',.55],['yard','Tarn','took',.57],['fight','Halo','won',.63],['event','Vesta','took',.7]].map(([kind,name,how,r])=>({kind,name,how,r}));
 m.at=m.cells.findIndex(c=>c.own&&c.kind!=='home');if(m.at<0)m.at=M.home(m);m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own);m.chief.rest=0;m.chief.hunted=M.layouts[0].back+2-left;if(came){R.deal(g);M.wait(g);m.trail.pop();g.scrap=90;R.auto(g);}else R.regroup(g);localStorage.setItem('armada-fleet-deck-1',JSON.stringify(g));fleetGame.state=g}"""
 
@@ -1496,7 +1496,7 @@ def war(width, height, b, errors):
     cut = lambda q: p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)", q)
     def outcome(): p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(900)
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
-    assert game('g.route.length') == 4 and game('g.route[3]') == 5, 'the war is settled when it begins'
+    assert game('g.route.length') == 4 and game('g.route[3]') in (5, 9), 'the war is settled when it begins'
     # The map says which act it is, how long there is and who waits. A tap tells what the boss does.
     p.evaluate(JOURNEY, [2, 300, 3]); p.evaluate("()=>{const g=fleetGame.state;delete g.map;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(700)
     assert text('.act b') == 'Act 1 of 3' and p.locator('.act span').text_content() == f'The Hammer sets out in {game("g.map.chief.rest")} turns' and 'Power' in text('.chief'); seen('.act b,.act span,.plan .chief,.plan .chief small,.plan .chief em,#map .menu'); assert not cut('.plan .chief,.plan .chief b,.act'), cut('.plan .chief,.plan .chief b,.act'); shot('map')
@@ -1553,7 +1553,7 @@ def chase(width, height, b, errors):
     name = lambda i: game(f'g.map.cells[{i}].name'); marks = lambda q: sorted(int(x) for x in p.evaluate(f"[...document.querySelectorAll('.hex{q}')].map(e=>e.dataset.i)"))
     def put(own, at, rest=0, hunted=0, chief=None):
         """These many systems closest to home are yours, and the fleet is in one of them."""
-        l = p.evaluate("""([own,at,rest,hunted,chief])=>{const {M,state:g}=fleetGame;delete g.map;const m=M.realm(g),h=M.home(m),d=M.steps(m,[h]);m.calm=99;
+        l = p.evaluate("""([own,at,rest,hunted,chief])=>{const {M,state:g}=fleetGame;const m=handMade(g),h=M.home(m),d=M.steps(m,[h]);m.calm=99;
           const l=[h,...m.cells.map((c,i)=>i).filter(i=>i!==M.lair(m)&&i!==h).sort((a,b)=>d[a]-d[b]||b-a).slice(0,own)];for(const i of l.slice(1)){const c=m.cells[i];c.own=c.used=c.taken=true;delete c.guard}
           m.at=l[at];Object.assign(m.chief,{rest,hunted});if(chief!==null)m.chief.at=chief;g.scrap=80;fleetGame.state=g;fleetGame.map();return l}""", [own, at, rest, hunted, chief]); p.wait_for_timeout(500); stands(); return l
     # What it does next is drawn before you choose: the arrow into the system, which is marked, and where it will not come after that.
@@ -1637,10 +1637,10 @@ def chase(width, height, b, errors):
     # No header runs into the name of the act, whoever the boss is and whatever it is about.
     for k in range(6):
         for rest, hunted in ((2, 0), (0, 1), (0, 3)):
-            p.evaluate("([w,rest,hunted])=>{const g=fleetGame.state;g.battle=[2,2,9,9,16,21][w];g.route=[w<2?w:0,w===3?3:2,4,5];delete g.map;const m=fleetGame.M.realm(g);Object.assign(m.chief,{rest,hunted});fleetGame.state=g;fleetGame.map()}", [k, rest, hunted]); p.wait_for_timeout(120)
+            p.evaluate("([w,rest,hunted])=>{const g=fleetGame.state;g.battle=[2,2,9,9,16,21][w];g.route=[w<2?w:0,w===3?3:2,4,5];const m=handMade(g);Object.assign(m.chief,{rest,hunted});fleetGame.state=g;fleetGame.map()}", [k, rest, hunted]); p.wait_for_timeout(120)
             assert p.evaluate("(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),a=r('.act span'),h=r('#map h2'),m=r('#map .menu'),b=r('.act b');return a.bottom<=h.top+4&&a.right<=m.left+1&&(a.left>=b.right||a.top>=b.bottom-3)})()"), (width, clock())
     # A trader hides you as well as any other system, and still trades.
-    p.evaluate(JOURNEY, [16, 300, 4]); p.evaluate("()=>{const {M,state:g}=fleetGame;delete g.map;const m=M.realm(g);m.calm=99;m.cells.forEach((c,i)=>{if(i!==M.lair(m)&&c.kind!=='elite'){c.own=c.used=c.taken=true;delete c.guard}});m.at=m.cells.findIndex(c=>c.kind==='trade');Object.assign(m.chief,{rest:0,hunted:9});fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands()
+    p.evaluate(JOURNEY, [16, 300, 4]); p.evaluate("()=>{const {M,state:g}=fleetGame;const m=handMade(g);m.calm=99;m.cells.forEach((c,i)=>{if(i!==M.lair(m)&&c.kind!=='elite'){c.own=c.used=c.taken=true;delete c.guard}});m.at=m.cells.findIndex(c=>c.kind==='trade');Object.assign(m.chief,{rest:0,hunted:9});fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(500); stands()
     said = on(game('g.map.at')); assert 'Wait here' in text('#map .next') and text('#map .deal') == 'Trade' and 'Trade first' in said; seen('#map .both button'); shot('trader'); tap('#map .deal', 700); assert p.locator('#map').is_hidden() or p.locator('#stop:not([hidden]),.stop:not([hidden])').count(); p.evaluate("()=>{const {state:g}=fleetGame;delete g.map.stop;fleetGame.state=g}"); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     p.evaluate(JOURNEY, [9, 300, 4]);
     # Whoever stays where the arrow points is caught there, and nobody else.
@@ -1670,6 +1670,57 @@ def chase(width, height, b, errors):
     p.close()
 
 
+def campaign(width, height, b, errors):
+    """The maps that are drawn for every war: nothing jumps or is cut on any of them, and a place and its task are told on the map, on the board, in the battle and after it."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    shot = lambda name: p.screenshot(path=f'review/fleet-campaign-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, wait=600): e = p.locator(q).first; (e.tap if small else e.click)(); p.wait_for_timeout(wait)
+    def seen(q):
+        for _ in range(12):
+            out = p.evaluate(HIDDEN, q)
+            if not out: return
+            p.wait_for_timeout(100)
+        assert not out, (width, 'outside or covered', out)
+    cut = lambda q: p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1).map(e=>e.className+' '+e.textContent)", q)
+    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 600, 5]); p.evaluate('window.freshMaps=true')
+    # Maps of every act. Each system is tapped: the map stays where it is, the panel keeps its height, and there is a button.
+    out = p.evaluate("""async small=>{const {M}=fleetGame,bad=[],shapes=new Set();let maps=0,panels=0,least=999,far=0;const end=performance.now()+26000,wait=()=>new Promise(r=>requestAnimationFrame(r));
+      for(let k=0;k<48&&(performance.now()<end||k<8);k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.maps=k%4;g.route=[[0,1,6],[2,3,7],[4,8],[5,9]].map(l=>l[Math.floor(k/4)%l.length]);delete g.map;delete g.over;const m=M.realm(g),h=M.home(m);m.calm=99;
+        // The fleet has been around for a while.
+        for(let n=0;n<k%5*2;n++){const i=M.open(m).find(i=>i!==M.boss(m));if(i===undefined)break;const c=m.cells[i];c.own=c.used=c.taken=true;delete c.guard;m.at=i;}
+        if(k%3===1){m.chief.rest=0;m.chief.hunted=k%2*M.planOf(m).back;}fleetGame.state=g;fleetGame.map();await wait();maps++;shapes.add(m.plan.shape);
+        const map=document.querySelector('#map'),field=map.querySelector('.field'),panel=map.querySelector('.choice'),tall=[],where=`${m.plan.shape} in act ${k%4+1}`;
+        const all=[...map.querySelectorAll('.hex')],rim=all.map(e=>e.getBoundingClientRect());least=Math.min(least,...rim.map(r=>r.width));far=Math.max(far,field.scrollHeight-field.clientHeight);
+        if(rim.some(r=>r.left<-1||r.right>innerWidth+1))bad.push(`${where} is wider than the screen`);
+        for(let i=0;i<all.length;i++){const hex=map.querySelector(`.hex[data-i="${i}"]`);hex.click();await wait();const e=map.querySelector('.hex[data-i="0"]').getBoundingClientRect(),r=map.querySelector('.cells').getBoundingClientRect();
+          panels++;tall.push(Math.round(panel.getBoundingClientRect().height));if(Math.abs(e.width-rim[0].width)>.5)bad.push(`${where}: the map changes its size at ${i} (${m.cells[i].kind}), ${tall.at(-1)} for ${tall[0]}: ${panel.innerText}`);
+          const l=[...map.querySelectorAll('.both button')].filter(b=>!b.disabled&&b.getBoundingClientRect().width>60);if(!l.length)bad.push(`${where}: no way on from ${i}`);
+          for(const x of panel.querySelectorAll('p,b,span,small'))if(x.offsetWidth&&x.scrollWidth>x.clientWidth+2&&getComputedStyle(x).display!=='inline')bad.push(`${where}: cut at ${i}: ${x.textContent}`);
+          if(/undefined|NaN|\\[object/.test(map.innerText))bad.push(`${where}: ${panel.innerText}`);const foot=map.querySelector('footer').getBoundingClientRect();if(foot.bottom>innerHeight+1)bad.push(`${where}: under the edge at ${i}`);}
+        if(bad.length>12)break;await new Promise(r=>setTimeout(r));}
+      return {bad:[...new Set(bad)].slice(0,12),maps,panels,least,far,shapes:[...shapes]}}""", small)
+    print('  ', width, {k: v for k, v in out.items() if k != 'bad'}); shot('map'); assert not out['bad'], (width, out['bad']); assert out['least'] >= 44 and len(out['shapes']) >= 4, out
+    # Every place and every task, from the map to the end of the battle.
+    grounds, tasks = ['nebula', 'belt', 'mines', 'storm', 'narrow', 'well', 'heat', 'dust'], ['escort', 'hold', 'hunt', 'chase', 'waves', 'fort']
+    for k, (ground, task) in enumerate([(g, tasks[i % 6]) for i, g in enumerate(grounds)]):
+        name = p.evaluate("""([ground,task])=>{const {M}=fleetGame,g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});delete g.over;delete g.map;delete g.spent;fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
+          c.kind='fight';c.ground=ground;c.guard={n:c.n,kind:'fight',of:1,pic:m.pic,place:1,ground,task};delete c.perk;delete c.gate;const s=fleetGame.state;fleetGame.state=s;fleetGame.map();return i}""", [ground, task]); p.wait_for_timeout(500)
+        tap(f'#map .hex[data-i="{name}"]', 300); assert p.locator('#map .site span').count() == 2; seen('#map .site,#map .both button'); assert not cut('#map .choice *'), (width, ground, task, cut('#map .choice *'))
+        tap('#map .site', 700); assert p.locator('#sheet .panel').is_visible() and 'undefined' not in text('#sheet .panel') and 'NaN' not in text('#sheet .panel'); assert not cut('#sheet .panel p,#sheet .panel b,#sheet .panel h2'), cut('#sheet .panel p,#sheet .panel b,#sheet .panel h2')
+        if k < 6: shot(f'brief-{task}')
+        tap('#sheet .x', 700); assert p.locator('#sheet').is_hidden() and p.locator('#map').is_visible(); tap('#map .both .next' if p.locator('#map .both .next').count() else '#map .both .fleet', 900)
+        assert p.locator('#site').is_visible(); seen('#site,#foe'); assert not cut('#site,#site *'), cut('#site,#site *'); assert p.locator('.ship.guest').count() == (3 if task == 'hunt' else 1 if task == 'escort' else 0), (task, p.locator('.ship.guest').count())
+        if task in ('escort', 'hunt', 'waves') and k < 6: shot(f'board-{task}')
+        tap('#site', 700); assert p.locator('#sheet .panel').is_visible(); tap('#sheet .x', 700)
+        if k >= 6 and width != 390: continue
+        p.evaluate("()=>{const g=fleetGame.state;for(const c of [g.flag,...g.cards])c.level=9;g.extra=30;fleetGame.R.auto(g);fleetGame.state=g}"); battle(p); p.wait_for_timeout(500)
+        if task in ('escort', 'hold', 'hunt', 'chase', 'waves'): p.wait_for_function("!document.querySelector('#omen').hidden", timeout=60000); assert 'undefined' not in text('#omen') and 'NaN' not in text('#omen')
+        shot(f'battle-{ground}-{task}'); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(500)
+        assert 'undefined' not in text('#result') and 'NaN' not in text('#result'); seen('#result .next'); shot(f'end-{task}') if k < 6 else None
+    p.close()
+
+
 def stuck(width, height, b, errors):
     """There is always an order to give on the map, and the button for it is seen: from Tobias's map of 29 December 2026, and on many at random."""
     small = min(width, height) < 700
@@ -1679,7 +1730,7 @@ def stuck(width, height, b, errors):
     def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
     p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [5, 105, 4])
     # Home, everything next to it burned, and the boss two systems away.
-    p.evaluate("""()=>{const {M,state:g}=fleetGame;delete g.map;const m=M.realm(g),h=M.home(m),y=m.cells.findIndex(c=>c.kind==='yard');for(const i of [y,...M.near(m,h)]){Object.assign(m.cells[i],{own:false,gone:true});delete m.cells[i].guard}
+    p.evaluate("""()=>{const {M,state:g}=fleetGame;const m=handMade(g),h=M.home(m),y=m.cells.findIndex(c=>c.kind==='yard');for(const i of [y,...M.near(m,h)]){Object.assign(m.cells[i],{own:false,gone:true});delete m.cells[i].guard}
       m.at=h;m.aim=null;m.calm=99;Object.assign(m.chief,{at:y,rest:0,hunted:3,path:[M.lair(m)]});fleetGame.state=g}""")
     p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_selector('#map:not([hidden])'); p.wait_for_timeout(900)
     assert 'is 2 turns away' in p.locator('.act span').text_content() and game('M.stranded(g)')
@@ -1765,7 +1816,7 @@ def dock(width, height, way, b, errors):
 
 # A map with everything on it: h is home, and around it what the list says. The
 # fleet stands on the first system that is held.
-MAP = """([own,around,raid,i=1,tier=1,sourceLevel])=>{const g=fleetGame.state,M=fleetGame.M;delete g.map;g.maps=tier;const m=M.realm(g);m.chief.rest=9;
+MAP = """([own,around,raid,i=1,tier=1,sourceLevel])=>{const g=fleetGame.state,M=fleetGame.M;g.maps=tier;const m=handMade(g);m.chief.rest=9;
 for(let k=0;k<own;k++){const x=M.open(m).filter(x=>x!==M.boss(m))[0],c=m.cells[x];Object.assign(c,{own:true,used:true,taken:true,kind:'fight'});delete c.guard;m.at=x}
 M.open(m).filter(x=>x!==M.boss(m)).forEach((x,k)=>{const c=m.cells[x],kind=around[k%around.length];c.kind=kind;c.used=false;c.guard=['fight','elite'].includes(kind)?{n:c.n,kind,of:0}:undefined});
 if(raid){const to=M.mine(m).filter(i=>i!==M.home(m)).find(i=>M.near(m,i).some(k=>m.cells[k].guard)),from=M.near(m,to).find(k=>m.cells[k].guard);m.at=M.home(m);m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:.4,hull:.8,plain:true,raid:true}}]}
@@ -3056,8 +3107,21 @@ function dealt(g){
   g.kit=all.slice(0,Math.max(worn.length,4+Math.min(2,g.maps??0)));
   for(const c of g.cards)if(c.modules&&!on.includes(c.id))c.modules.splice(0);
 }
+// The four maps that were drawn by hand, before every war had its own (charts.js). A
+// check that needs to know what lies where gets one of them, and a player who had one
+// saved still has it. `freshMaps=true` leaves the map to the game.
+const ROW=[['.B.','fe','?fd','sfy','wH.'],['.eB.','fwf','tf.d','ef.','?fyf','fH.'],['.eB.','fef','tfd.','.ff','?fy','fHw.'],['.B.','dey','tH.']],KIND={H:'home',B:'boss',f:'fight',s:'fight',e:'elite',y:'yard',d:'dock',t:'trade',w:'wreck','?':'event'},CALL='Mira Tarn Rook Halo Orin Vesta Kolm Nadir Pell Dune Ivo Skarn Lumen Oxide Brim Cass'.split(' ');
+window.handMade=g=>{
+  const {M}=game,i=Math.min(3,Math.floor(g.battle/7)),pic=(g.route??=[0,2,4,5])[i],cells=[],flip=i>0&&Math.random()<.5,wide=Math.max(...ROW[i].map((row,r)=>row.length-1+r%2));
+  ROW[i].forEach((row,r)=>[...row].forEach((k,x)=>{if(k!=='.')cells.push({r,c:flip?wide-r%2-x:x,kind:KIND[k],first:k==='s'});}));cells.sort((a,b)=>a.r-b.r||a.c-b.c);
+  const {rest}=M.layouts[i],m={i,pic,turn:0,cells,calm:1,raids:[],aim:null,news:[]},home=cells.findIndex(c=>c.kind==='home'),boss=cells.findIndex(c=>c.kind==='boss'),far=M.steps(m,[home]),of={fight:0,elite:0};
+  cells.forEach((c,k)=>{c.name=c.kind==='home'?'Home':CALL[k];c.own=c.kind==='home';c.n=i*7+(k===boss?6:c.first||c.own?0:Math.min(5,Math.max(1,Math.round(1+4*(far[k]-1)/Math.max(1,far[boss]-2)))));
+    if(c.kind in of)c.guard={n:c.n,kind:c.kind,of:c.first?0:c.kind==='fight'?1+of.fight++%3:of.elite++%2,pic};delete c.first;});
+  m.chief={at:boss,rest,hunted:0,free:true,guard:{n:cells[boss].n,kind:'boss',of:0,pic}};M.placed(m);m.at=home;
+  if(!g.battle)m.aim={to:cells.findIndex(c=>c.guard?.n===0)};g.map=m;return m;
+};
 let game;Object.defineProperty(window,'fleetGame',{configurable:true,get:()=>game,set(v){const d=Object.getOwnPropertyDescriptor(v,'state');
-  Object.defineProperty(v,'state',{get:()=>d.get.call(v),set(g){dealt(g);d.set.call(v,g);}});game=v;}});})()"""
+  Object.defineProperty(v,'state',{get:()=>d.get.call(v),set(g){dealt(g);if(!g.map&&g.route&&!g.daily&&!g.won&&!window.freshMaps)handMade(g);d.set.call(v,g);}});game=v;}});})()"""
 
 
 def combos(width, height, b, errors):
@@ -3911,6 +3975,7 @@ if __name__ == '__main__':
                  journey=[partial(journey, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  war=[partial(war, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  chase=[partial(chase, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 campaign=[partial(campaign, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  stuck=[partial(stuck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  choice=[partial(choice, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  leaving=[partial(leaving, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

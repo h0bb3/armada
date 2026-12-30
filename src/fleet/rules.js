@@ -7,6 +7,7 @@ import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} fr
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
 import {useless,sited} from './sites.js';
+import {shapes} from './charts.js';
 import {branches,blueprints} from './tree.js';
 import {placed,owed,hunt,target,realm,guardOf,income,boss,held} from './realm.js';
 
@@ -663,7 +664,8 @@ function warStyle(s){
 // A saved fleet may only hold what the rules allow. Anything else goes back
 // to the deck.
 export function mend(g){
-  g.cards=g.cards.filter(c=>cards[c.kind]);if(g.news!==undefined&&!Array.isArray(g.news))g.news=[];
+  // A freighter is nobody's card.
+  g.cards=g.cards.filter(c=>cards[c.kind]&&!cards[c.kind].guest);if(g.news!==undefined&&!Array.isArray(g.news))g.news=[];
   if(!(g.xp>=0))g.xp=earned(g.best);
   let before=false;const far=Math.max(g.records?.far??0,g.best??0,g.battle??0);
   // A game from before the war had an end goes on with as many bosses beaten,
@@ -676,6 +678,8 @@ export function mend(g){
   if(!g.records||typeof g.records!=='object'||Array.isArray(g.records))g.records={};
   // Everything is open in a daily run, and only there has a game dangers of its own.
   if(isDay(g.daily)){g.records.all=true;if(!Array.isArray(g.twists)||dangers.filter(d=>g.twists.includes(d.key)).length!==2)g.twists=plan(g.daily).twists;}else{delete g.daily;delete g.twists;delete g.records.all;}
+  // Which maps were flown lately, so that the next is another (charts.js).
+  for(const [at,key,n] of [[g,'flown',4],[g.records,'shapes',7]])if(at[key]!==undefined){const l=(Array.isArray(at[key])?at[key]:[]).filter(k=>typeof k==='string'&&Object.hasOwn(shapes,k)).slice(-n);if(l.length)at[key]=l;else delete at[key];}
   if('history' in g.records){
     const rows=g.records.history;
     g.records.history=Array.isArray(rows)?rows.filter(w=>validWar(w,g.daily)).slice(0,warLimit).map(w=>({...w,style:warStyle(w.style)})):[];
