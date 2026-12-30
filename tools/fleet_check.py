@@ -1951,6 +1951,8 @@ def grip(width, height, b, errors):
     def lower():
         # The bar of the browser comes and goes while a ship is over its place.
         board(); a = mid('.own .seat[data-seat=front][data-i="1"]'); r = box('.own .seat[data-seat=front][data-i="2"]'); c = ((r[0]+r[2])/2, r[3]-4); n = game('g.front[1].id'); finger('down', *a); go(a, c); p.wait_for_selector('.own .seat.over[data-seat=front][data-i="2"]'); p.wait_for_timeout(120); p.set_viewport_size({'width': width, 'height': height-40}); p.wait_for_timeout(250)
+        # What is lit is drawn a picture after the screen has changed, and a busy machine is late with it.
+        p.evaluate("()=>new Promise(r=>{let n=0;const f=()=>++n>4?r():requestAnimationFrame(f);requestAnimationFrame(f)})")
         lit = p.evaluate("(e=>e?[e.dataset.seat,+e.dataset.i]:null)(document.querySelector('.own .seat.over'))"); finger('up'); calm(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(250); got = game(f"['front','back'].flatMap(r=>g[r].map((s,i)=>s?.id==={n}?[r,i]:null)).find(Boolean)"); return (not got or got == ['front', 1] or lit != got) and f'lit {lit}, got {got}'
     def alone():
         # The only card there is, at a slant to its place.
