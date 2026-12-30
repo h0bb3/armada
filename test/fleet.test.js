@@ -969,7 +969,7 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
     }
     assert.equal(!no,does,`${kind} on ${host}, ${wings?'with':'without'} wings`);if(no)told.push(kind+' on '+host);
   }
-  assert.deepEqual([...new Set(told)].sort(),['brain on flagship','hangar on battleship','hangar on cruiser','hangar on destroyer','hangar on flagship','hangar on medic','loader on medic'],told.join(', '));
+  assert.deepEqual([...new Set(told)].sort(),['brain on flagship','gundeck on medic','hangar on battleship','hangar on cruiser','hangar on destroyer','hangar on flagship','hangar on medic','loader on medic','scope on medic'],told.join(', '));
   // What is promised is what the ship has afterwards, also on a flagship that has grown and in the place of another.
   {
     const g=R.fresh();g.xp=2600;g.flag.level=3;const c=R.give(g,'battleship',2),s=R.seatFor(g,c.id);for(const k of ['shield','armour','rail'])R.fit(g,R.give(g,k,2).id,s);g.front[1]=s;const hp=on=>muster(R.fleet(g),0).find(u=>on?u.row==='front':u.row==='flag').hp;

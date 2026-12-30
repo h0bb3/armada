@@ -115,7 +115,14 @@ export const cards={
     gives:'Damage',tip:'The front does not stop it. It reaches the flagship from the first shot.',fact:true},
   control:{type:'module',name:'Rescue crew',rarity:2,tag:'+{n}% at half hull',n:25,step:4,max:45,
     text:'Once, when half the hull it began with is gone, the crew brings back {n}% of a full hull. It never breaks up then.',
-    gives:'Hull brought back',tip:'Best on a big ship in the front, and on the flagship. One hit that destroys the ship is too much for it.',fact:true}
+    gives:'Hull brought back',tip:'Best on a big ship in the front, and on the flagship. One hit that destroys the ship is too much for it.',fact:true},
+  // And one for each of the two ways to play that the tree opens.
+  scope:{type:'module',name:'Hunter scope',rarity:2,tag:'+{n}% to the hurt',n:30,
+    text:'The ship hits ships that are already hurt {n}% harder.',
+    gives:'Damage to hurt ships',tip:'Best on a ship with many guns. It does nothing to a shield, or to a hull that is whole.'},
+  gundeck:{type:'module',name:'Gun deck',rarity:2,tag:'own guns +{n}%',n:40,
+    text:'The guns the ship is built with hit {n}% harder.',
+    gives:'Own guns',tip:'Best on a battleship or the flagship. A Repair ship has no guns of its own.'}
 };
 // How long the guns are quiet after a stasis beam, and how much a mirror shield
 // throws back of what it soaked up.

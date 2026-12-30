@@ -1,0 +1,190 @@
+import {combos} from './combos.js';
+import {paths,icon} from './icons.js';
+import * as T from './tree.js';
+
+// The tech tree as a chart of stars: Home in the middle and a constellation out
+// along each of eight rays. It is bigger than any screen, and is moved with a
+// finger, pinched, or zoomed with the wheel. No rules here (tree.js), and no
+// buttons that change anything: game.js is told what was pressed.
+//
+// Everything is drawn once as one SVG in a box that is moved and scaled. What a
+// star is to the player (own, dark, able, near, far) is a class on it.
+const TAU=Math.PI*2,U=118,teal='#8ff0e0';
+// Where a star lies on its ray: how far out, and how many degrees to the side.
+const ray={G:[1.25,0],L:[2.15,-14],R:[2.15,14],B:[3.05,0],FA:[3.95,-9.5],FB:[3.95,9.5],D:[4.95,0],LA:[5.05,-15],RB:[5.05,15],M:[6.05,0],C:[7.15,0],X:[2.75,22.5],Y:[5.75,22.5]};
+const out=(arm,[r,d])=>{const a=-TAU/4+TAU/16+arm*TAU/8+d*TAU/360;return [Math.cos(a)*r*U,Math.sin(a)*r*U];};
+export const place=s=>s.id==='home'?[0,0]:out(s.arm,ray[s.slot]);
+export const hueOf=s=>s.style?combos[s.style].hue:teal;
+const size={home:26,module:17,plan:15,law:17,master:19,crown:24,fork:13,passive:10,bridge:12};
+const glyphOf=s=>s.kind==='home'?'<path d="M3.500 12L12 3.500 20.500 12M6 10v9.500h12V10"/>':paths({module:s.card,plan:'plan',law:'book',master:'star',crown:'crown',fork:'fork',bridge:'bridge'}[s.kind]);
+const edge=1.1*U,far=7.15*U+edge+250;
+// The whole chart, in its own measures.
+export const box=[-far,-far,2*far,2*far];
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const rnd=(s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;});
+// ---- what never changes: the sky behind, the rings and the names of the constellations
+const defs=`<defs>${T.order.map((k,i)=>`<radialGradient id="neb${i}"><stop offset="0" stop-color="${combos[k].hue}" stop-opacity=".3"/><stop offset=".5" stop-color="${combos[k].hue}" stop-opacity=".11"/><stop offset="1" stop-color="${combos[k].hue}" stop-opacity="0"/></radialGradient>`).join('')}
+  <radialGradient id="nebh"><stop offset="0" stop-color="${teal}" stop-opacity=".3"/><stop offset="1" stop-color="${teal}" stop-opacity="0"/></radialGradient>
+  <radialGradient id="halo"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".22" stop-color="currentColor" stop-opacity=".65"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>`;
+let behind=null;
+function sky(){
+  if(behind)return behind;
+  const r=rnd(7);let s='';
+  T.order.forEach((k,i)=>{const [x,y]=out(i,[4,0]);s+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="330" fill="url(#neb${i})"/>`;});
+  s+='<circle r="260" fill="url(#nebh)"/>';
+  for(let i=0;i<560;i++){const x=box[0]+r()*box[2],y=box[1]+r()*box[3],q=r();s+=`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${q<.86?.7:q<.97?1.2:1.9}" fill="${['#fff','#bcd3ff','#ffe9c8'][i%3]}" opacity="${(.18+r()*.5).toFixed(2)}"/>`;}
+  const crown=7.15*U;
+  s+=`${[1.25,3.05,4.95].map(x=>`<circle class="s-orbit" r="${x*U}"/>`).join('')}<circle class="s-ring" r="${crown}"/><text class="s-ringt" y="${-crown-14}">THE CROWNS · ONE IS WORN</text>`;
+  return behind=s;
+}
+// The name of each constellation, beyond its crown. A button: it opens the page that explains that way to play.
+// It stands above the crowns of the upper half and under those of the lower, at any size of letters.
+const titles=()=>T.order.map((k,i)=>{const [x,y]=out(i,[7.15,0]),up=y<0;
+  return `<g class="s-title to-style ${up?'':'under'}" data-style="${k}" tabindex="-1" role="button" aria-label="How to play ${combos[k].name}" transform="translate(${x.toFixed(0)} ${(y+(up?-44:44)).toFixed(0)})"><text style="fill:${combos[k].hue}">${combos[k].name.toUpperCase()}</text></g>`;}).join('');
+// ---- what changes with every star that is forged
+const lines=s=>[...s.needs??[],...s.any??[]];
+function lanes(rec){
+  let h='';
+  for(const s of T.stars)for(const id of lines(s)){
+    const a=T.star(id),st=T.stateOf(rec,s.id),[x,y]=place(a),[u,v]=place(s);
+    h+=`<path class="s-lane ${T.has(rec,id)&&T.has(rec,s.id)?'is-lit':T.has(rec,id)&&(st==='able'||st==='near')?'is-ready':'is-dim'}" data-a="${id}" data-b="${s.id}" d="M${x.toFixed(1)} ${y.toFixed(1)}L${u.toFixed(1)} ${v.toFixed(1)}" style="--c:${s.kind==='bridge'?teal:hueOf(s)}"/>`;
+  }
+  // One of two: a broken line between them, and the word.
+  for(const s of T.stars)if(s.slot==='FA'){const [x,y]=place(s),[u,v]=place(T.rivals(s.id)[0]);
+    h+=`<path class="s-or" d="M${x.toFixed(1)} ${y.toFixed(1)}L${u.toFixed(1)} ${v.toFixed(1)}"/><g transform="translate(${((x+u)/2).toFixed(1)} ${((y+v)/2).toFixed(1)})"><circle r="9" class="s-orb"/><text class="s-ort" y="3.5">or</text></g>`;}
+  return h;
+}
+const words={own:'Forged.',dark:'Forged, not in use.',able:s=>`Can be forged for ${s.price} cores.`,near:s=>`Costs ${s.price} cores.`,far:(s,rec)=>`Needs ${T.lacks(rec,s.id).join(' and ')}.`};
+const where=s=>s.kind==='bridge'?'':s.style?combos[s.style].name:'';
+export const spoken=(rec,s)=>{const st=T.stateOf(rec,s.id),w=words[st];return `${s.name}. ${[T.kindWord[s.kind],where(s)].filter(Boolean).join(', ')}. ${s.id==='home'?'':typeof w==='string'?w:w(s,rec)}`;};
+function body(rec,s){
+  const [x,y]=place(s),st=T.stateOf(rec,s.id),r=size[s.kind],g=glyphOf(s),k=r*1.25/24;
+  const tag=st==='able'||st==='near'?`<g class="s-cost" transform="translate(0 ${r+13})"><rect x="-17" y="-8.5" width="34" height="17" rx="8.5"/><path class="s-hex" d="M-9.500-4.200l3.600 2.100v4.200l-3.600 2.100-3.600-2.100v-4.200z"/><text x="3" y="4">${s.price}</text></g>`:'';
+  return `<g class="s-star is-${st} k-${s.kind}" data-id="${s.id}" tabindex="-1" role="button" aria-label="${esc(spoken(rec,s))}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="--c:${hueOf(s)}">${st==='own'?`<circle class="s-shine" r="${r*2.7}" fill="url(#halo)"/>`:''}
+    ${st==='able'?`<circle class="s-pulse" r="${r+6}"/>`:''}<circle class="s-body" r="${r}"/>${g?`<g class="s-glyph" transform="translate(${-12*k} ${-12*k}) scale(${k})">${g}</g>`:''}${s.id==='home'?'':`<text class="s-name" y="${-r-8}">${esc(s.name)}</text>`}${tag}<circle class="s-hit" r="${Math.max(24,r+8)}"/></g>`;
+}
+const live=rec=>lanes(rec)+T.stars.map(s=>body(rec,s)).join('');
+const core='<svg class="i core" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/><path d="M12 7.500l4 4.500-4 4.500L8 12z"/></svg>';
+// ---- the card of the star that is chosen ------------------------------------
+// swap: whether one of two may be changed now (between two wars). daily: a daily
+// war is what is played, and the tree is for the player's own.
+export function card(rec,id,{swap=true,daily=false}={}){
+  const s=id&&T.star(id);
+  if(!s||id==='home')return `<div class="starcard sc-idle"><p>${daily?'This is for your own war. A daily run uses nothing from here and brings no cores.':`Cores forge the stars that pulse, and they stay with you from war to war. A battle won gives ${T.pays.fight}, an elite ${T.worth('elite',0,rec)}, a boss ${T.pays.boss}.`}</p><small>Drag to move. Pinch or scroll to zoom. Tap a star.</small></div>`;
+  const st=T.stateOf(rec,id),others=T.rivals(id),inUse=s.group&&T.litOf(rec,s.group),used=inUse&&inUse!==id?T.star(inUse):null,short=s.price-T.cores(rec);
+  const next=T.stars.filter(x=>lines(x).includes(id)),lacks=st==='far'?[...(s.needs??[]).filter(x=>!T.has(rec,x)),...(s.any&&!s.any.some(x=>T.has(rec,x))?s.any:[])]:[];
+  const go=x=>`<button data-go="${x.id}" style="--c:${hueOf(x)}">${esc(x.name)}</button>`;
+  const rule=s.kind==='fork'?`One of two: this or ${others[0].name}. You can forge both, and one is in use.`:s.kind==='crown'?'One crown is worn at a time.':'';
+  const act=st==='own'?`<span class="sc-have">${icon('check')}${s.group&&others.some(x=>T.has(rec,x.id))?'In use':'Yours'}</span>`
+    :st==='dark'?swap?`<button class="next light">Use this instead of ${esc(used.name)}</button>`:`<span class="sc-why">You use ${esc(used.name)}. You can change it before your next war begins.</span>`
+    :st==='far'?`<span class="sc-why">Needs ${lacks.map(x=>go(T.star(x))).join(s.any&&lacks.length>1&&lacks.every(x=>s.any.includes(x))?' or ':' ')}</span>`
+    :`<button class="next forge ${short>0?'poor':''}">Forge<b>${core}${s.price}</b></button>`;
+  return `<div class="starcard k-${s.kind}" data-id="${id}" style="--c:${hueOf(s)}"><small>${[T.kindWord[s.kind],where(s)].filter(Boolean).join(' · ')}</small><b>${esc(s.name)}</b><p>${esc(s.text)}${rule?` <i>${esc(rule)}</i>`:''}</p>
+    ${next.length&&st!=='far'?`<div class="sc-leads"><span>Leads to</span>${next.map(go).join('')}</div>`:''}${s.style&&['G','B'].includes(s.slot)?`<button class="to-style" data-style="${s.style}" style="--c:${hueOf(s)}">${icon('book')}How to play ${combos[s.style].name}${icon('more')}</button>`:''}<div class="sc-act">${act}</div></div>`;
+}
+// ---- the page ---------------------------------------------------------------
+export const shell=rec=>`<div class="starmap" tabindex="0" role="group" aria-label="Star chart. Arrow keys go from star to star, Enter chooses one, plus and minus zoom. Or drag to move it, and pinch or scroll to zoom."><div class="s-world"><svg class="s-chart" viewBox="${box.join(' ')}" width="${box[2]}" height="${box[3]}" style="left:${box[0]}px;top:${box[1]}px">${defs}<g class="s-sky" aria-hidden="true">${sky()}</g>${titles()}<g class="s-live">${live(rec)}</g></svg></div></div>
+  <button class="s-jump" hidden></button><button class="minimap" aria-label="Show the whole chart"></button>
+  <div class="zoom"><button class="z-home" aria-label="Go to Home">${icon('home')}</button><button class="z-in" aria-label="Zoom in">${icon('plus')}</button><button class="z-out" aria-label="Zoom out">${icon('minus')}</button></div>`;
+// Takes the chart that shell wrote into el, and the place for the card. Says
+// through chosen(id, cardElement) when another star is chosen or the card is
+// written again, so that game.js can give its buttons their work.
+//   at  the star to begin at (default: something that can be forged, or Home)
+export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{}}){
+  const map=el.querySelector('.starmap'),world=el.querySelector('.s-world'),svg=el.querySelector('.s-chart'),mini=el.querySelector('.minimap'),jump=el.querySelector('.s-jump');
+  let view={x:0,y:0,k:1},picked=null,rect=map.getBoundingClientRect(),turn=0;
+  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // All of it: the crowns, and the names beyond them to the sides.
+  const fit=()=>Math.min(rect.width/2/(7.15*U*.924+400),rect.height/2/(7.15*U+170)),least=()=>Math.min(.5,fit()*.85);
+  function apply(){
+    // Never so far that the chart is lost.
+    const k=view.k,cx=(rect.width/2-view.x)/k,cy=(rect.height/2-view.y)/k,lim=far-150,x=Math.max(-lim,Math.min(lim,cx)),y=Math.max(-lim,Math.min(lim,cy));
+    view.x=rect.width/2-x*k;view.y=rect.height/2-y*k;
+    world.style.transform=`translate(${view.x.toFixed(1)}px,${view.y.toFixed(1)}px) scale(${k.toFixed(4)})`;
+    map.classList.toggle('far-out',k<.42);map.classList.toggle('mid',k>=.42&&k<.62);map.dataset.k=k.toFixed(3);map.style.setProperty('--k',k.toFixed(3));draw();
+  }
+  const glide=()=>{if(calm)return;world.classList.add('gliding');clearTimeout(glide.t);glide.t=setTimeout(()=>world.classList.remove('gliding'),380);};
+  function centre(x,y,k=view.k,smooth=false){if(smooth)glide();view={k,x:rect.width/2-x*k,y:rect.height/2-y*k};apply();}
+  function zoom(f,cx=rect.width/2,cy=rect.height/2){const k=Math.max(least(),Math.min(1.7,view.k*f));f=k/view.k;view.x=cx-(cx-view.x)*f;view.y=cy-(cy-view.y)*f;view.k=k;}
+  // The small chart in the corner: every star, and the part that is on the screen.
+  function draw(){
+    const k=64/box[2],dot=s=>{const [a,b]=place(s),st=T.stateOf(rec,s.id);return `<circle cx="${((a-box[0])*k).toFixed(1)}" cy="${((b-box[1])*k).toFixed(1)}" r="${st==='own'||st==='dark'?1.6:st==='able'?1.4:.9}" fill="${st==='own'||st==='dark'?hueOf(s):st==='able'?'#fff':'#5b6c94'}"/>`;};
+    mini.innerHTML=`<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">${T.stars.map(dot).join('')}<rect x="${((-view.x/view.k-box[0])*k).toFixed(1)}" y="${((-view.y/view.k-box[1])*k).toFixed(1)}" width="${(rect.width/view.k*k).toFixed(1)}" height="${(rect.height/view.k*k).toFixed(1)}" fill="none" stroke="#fff" stroke-width="1" rx="2"/></svg>`;
+  }
+  const el_=id=>svg.querySelector(`.s-star[data-id="${id}"]`);
+  // The way from Home to the chosen star is marked, and what it leads on to.
+  function trail(){
+    for(const x of svg.querySelectorAll('.is-trail,.is-onward,.is-picked'))x.classList.remove('is-trail','is-onward','is-picked');
+    if(!picked)return;el_(picked)?.classList.add('is-picked');
+    const seen=new Set(),walk=id=>{if(seen.has(id))return;seen.add(id);const s=T.star(id),any=s.any&&(s.any.filter(x=>T.has(rec,x)).slice(0,1)[0]??s.any[0]);for(const x of [...s.needs??[],...any?[any]:[]]){svg.querySelector(`.s-lane[data-a="${x}"][data-b="${id}"]`)?.classList.add('is-trail');walk(x);}};
+    walk(picked);for(const x of svg.querySelectorAll(`.s-lane[data-a="${picked}"]`))x.classList.add('is-onward');
+  }
+  function ready(){const n=T.able(rec).length;jump.hidden=jump.disabled=!n;jump.innerHTML=n?`${core}<b>${n}</b> to forge${icon('more')}`:'';jump.setAttribute('aria-label',`${n} ${n===1?'star':'stars'} can be forged. Show the next one`);}
+  function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);if(focus)(cardEl.querySelector('.sc-act button')??cardEl.querySelector('button'))?.focus({preventScroll:true});}
+  function pick(id,{focus=false,show=false}={}){
+    picked=id&&id!=='home'?id:null;trail();write(focus);
+    if(show&&id){const [x,y]=place(T.star(id));centre(x,y,Math.max(view.k,.7),true);}
+  }
+  function seen(id){const [x,y]=place(T.star(id)),a=x*view.k+view.x,b=y*view.k+view.y;return a>40&&b>40&&a<rect.width-40&&b<rect.height-40;}
+  // ---- hands
+  const pts=new Map();let moved=0,pinch=null,dragged=false;
+  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;}world.classList.remove('gliding');
+    if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,k:view.k};for(const id of pts.keys())map.setPointerCapture(id);dragged=true;}});
+  map.addEventListener('pointermove',e=>{
+    const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];
+    if(pts.size===1){
+      // A finger that only presses moves nothing, so that a press stays a press.
+      if(!dragged){if(Math.hypot(dx,dy)<7)return;dragged=true;map.setPointerCapture(e.pointerId);map.classList.add('dragging');}
+      pts.set(e.pointerId,[e.clientX,e.clientY]);view.x+=dx;view.y+=dy;apply();
+    }else if(pinch){
+      pts.set(e.pointerId,[e.clientX,e.clientY]);const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1])||1;
+      zoom(pinch.k*d/pinch.d/view.k,(a[0]+b[0])/2-rect.left,(a[1]+b[1])/2-rect.top);view.x+=dx/2;view.y+=dy/2;apply();
+    }});
+  const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size<2)pinch=null;if(!pts.size){map.classList.remove('dragging');if(dragged)turn=e.timeStamp;}};
+  map.addEventListener('pointerup',up);map.addEventListener('pointercancel',up);
+  map.addEventListener('wheel',e=>{e.preventDefault();world.classList.remove('gliding');zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
+  // A press that ends a drag chooses nothing. One that just misses a star takes the nearest.
+  map.addEventListener('click',e=>{
+    if(e.timeStamp-turn<350&&e.detail){e.stopPropagation();e.preventDefault();return;}
+    if(e.target.closest('.s-title'))return;
+    let id=e.target.closest('.s-star')?.dataset.id;
+    if(!id&&e.detail){const x=(e.clientX-rect.left-view.x)/view.k,y=(e.clientY-rect.top-view.y)/view.k;let best=34/view.k;for(const s of T.stars){const [a,b]=place(s),d=Math.hypot(a-x,b-y);if(d<best){best=d;id=s.id;}}}
+    pick(id??null,{focus:!e.detail&&!!id});
+  },true);
+  // With keys: the arrows go to the nearest star that way, and the chart follows.
+  function step(dx,dy){
+    const from=T.star(map.querySelector('.s-star:focus')?.dataset.id??picked??'home'),[x,y]=place(from);let best=null,least=Infinity;
+    for(const s of T.stars){if(s===from)continue;const [a,b]=place(s),u=a-x,v=b-y,along=u*dx+v*dy,side=Math.abs(u*dy-v*dx);if(along<=0||side>along*1.6)continue;const d=along+side*1.8;if(d<least){least=d;best=s;}}
+    if(!best)return;const [a,b]=place(best);if(!seen(best.id))centre(a,b,Math.max(view.k,.62),true);
+    el_(best.id).focus({preventScroll:true});pick(best.id);
+  }
+  map.addEventListener('keydown',e=>{
+    const star=e.target.closest?.('.s-star,.s-title');
+    if(star&&(e.key==='Enter'||e.key===' ')){e.preventDefault();star.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));return;}
+    const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(way){e.preventDefault();step(...way);}
+    else if(e.key==='+'||e.key==='='){e.preventDefault();glide();zoom(1.3);apply();}
+    else if(e.key==='-'){e.preventDefault();glide();zoom(1/1.3);apply();}
+    else if(e.key==='0'){e.preventDefault();centre(0,0,fit(),true);}
+    else if(e.key==='Home'){e.preventDefault();centre(0,0,Math.max(view.k,.8),true);(el_('home')).focus({preventScroll:true});pick(null);}
+  });
+  map.addEventListener('scroll',()=>{map.scrollTop=map.scrollLeft=0;});
+  el.querySelector('.z-in').onclick=()=>{glide();zoom(1.4);apply();};el.querySelector('.z-out').onclick=()=>{glide();zoom(1/1.4);apply();};
+  el.querySelector('.z-home').onclick=()=>centre(0,0,Math.max(.8,Math.min(view.k,1)),true);
+  mini.onclick=()=>centre(0,0,fit(),true);
+  let nth=0;jump.onclick=()=>{const l=T.able(rec);if(!l.length)return;const s=l[nth++%l.length];pick(s.id,{show:true});};
+  cardEl.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)pick(b.dataset.go,{show:true,focus:!e.detail});});
+  // Escape in the card goes back to its star, and from there it closes the tree.
+  cardEl.addEventListener('keydown',e=>{if(e.key==='Escape'&&picked){e.stopPropagation();e.preventDefault();el_(picked)?.focus({preventScroll:true});}});
+  const size=new ResizeObserver(()=>{const was=rect,cx=(was.width/2-view.x)/view.k,cy=(was.height/2-view.y)/view.k;rect=map.getBoundingClientRect();if(!rect.width)return;view.k=Math.max(least(),view.k);centre(cx,cy);});size.observe(map);
+  // Where it begins: at what was asked for, at something to forge, or at Home.
+  {const s=at&&T.star(at)||T.able(rec).sort((a,b)=>Math.hypot(...place(a))-Math.hypot(...place(b)))[0]||T.star('home'),[x,y]=place(s),k=Math.min(1,Math.max(.72,rect.width/620));
+    // Half the way to Home, so that it is seen where the star belongs.
+    centre(at?x:x*.6,at?y:y*.6,k);}
+  ready();pick(at??null);
+  return {
+    // Something was forged or lit: the stars are drawn again where they are.
+    redraw(focus){svg.querySelector('.s-live').innerHTML=live(rec);ready();trail();draw();write(focus);},
+    pick,centre,get view(){return {...view};},get picked(){return picked;},stop(){size.disconnect();}
+  };
+}

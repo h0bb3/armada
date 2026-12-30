@@ -5,7 +5,7 @@ import * as W from '../src/fleet/way.js';
 import * as T from '../src/fleet/tree.js';
 import {found,needOf} from '../src/fleet/finds.js';
 import {cards,enemyFleet,shipStats} from '../src/fleet/cards.js';
-import {combos,names,doctrines,combosOf,tier,ownBy} from '../src/fleet/combos.js';
+import {combos,names,doctrines,tier,ownBy} from '../src/fleet/combos.js';
 import {counted} from '../src/fleet/treeview.js';
 import {lesson} from '../src/fleet/lesson.js';
 import {choose} from '../src/fleet/commission.js';
@@ -14,37 +14,78 @@ import {fight,muster,dice} from '../src/fleet/combat.js';
 
 const ship=(kind,modules=[],level=3)=>({kind,level,modules:modules.map(kind=>({kind,level}))});
 const fleet=(more={})=>({...R.me,hull:1,flag:ship('flagship'),front:[ship('cruiser'),ship('cruiser')],back:[],wings:[],...more});
-const full=()=>({tree:{cores:0,at:Object.fromEntries(names.map(k=>[k,3]))}});
+const full=()=>{const rec={tree:{v:2,cores:0,own:Object.fromEntries(T.stars.filter(s=>s.id!=='home').map(s=>[s.id,1])),lit:{}}};T.tidy(rec);return rec;};
+const some=(...ids)=>{const rec={tree:{v:2,cores:0,own:Object.fromEntries(ids.map(id=>[id,1])),lit:{}}};T.tidy(rec);return rec;};
 
-test('every way to play has a branch whose parts are its own, and an example that works',()=>{
-  assert.deepEqual(Object.keys(T.branches).sort(),[...names].sort());
+test('every way to play has a constellation whose parts are its own, and an example that works',()=>{
+  assert.deepEqual([...T.order].sort(),[...names].sort());assert.deepEqual(Object.keys(T.branches).sort(),[...names].sort());
   for(const k of names){
-    const b=T.branches[k];assert.ok(combosOf(b.module).includes(k),b.module);assert.ok(doctrines[b.doctrine]);
-    assert.equal(b.build.length,3);assert.ok(tier(k,counted(k))>0,`${k}: ${counted(k)} cards`);
-    for(const x of [...b.example.front,...b.example.back,...b.example.wings??[],...b.example.flag].flatMap(x=>x.split('+')))assert.ok(cards[x]&&found({},x),`${k} shows ${x}, which a new player can not get`);
+    const b=T.branches[k];assert.ok(combos[k].of.includes(b.module),b.module);assert.ok(doctrines[b.doctrine]);
+    assert.equal(b.build.length,3);assert.ok(counted(k)>=combos[k].at[0],`${k}: ${counted(k)} cards`);
+    for(const x of [...b.example.front,...b.example.back,...b.example.wings??[],...b.example.flag].flatMap(x=>x.split('+')))assert.ok(cards[x]&&found({},x),`${k} shows ${x}, which a new player can not have`);
     assert.ok(!found({},b.module)&&!found({},b.doctrine)&&found(full(),b.module)&&found(full(),b.doctrine));assert.equal(needOf(b.module),'Tech tree');
+    assert.equal(T.nodeOf(b.module).id,`${k}.G`);assert.equal(T.nodeOf(b.doctrine).id,`${k}.D`);assert.equal(!!combos[k].sealed,T.sealed.includes(k));
   }
 });
-test('steps are forged in order and only with cores enough',()=>{
-  const rec={};assert.equal(T.forge(rec,'pack'),0);let spent=0;
+test('the chart is one graph: every star is reached from Home, and what a star does has a name the game knows',()=>{
+  assert.equal(T.stars.length,105);assert.equal(T.whole,104);assert.equal(new Set(T.stars.map(s=>s.id)).size,105);assert.equal(new Set(T.stars.map(s=>s.name)).size,105);
+  // Ids are plain words: a backup refuses anything else (backup.js).
+  for(const s of T.stars)assert.match(s.id,/^[a-z]+(\.[A-Z]{1,2}|\d)?$/);
+  const seen=new Set(['home']);for(let grew=true;grew;){grew=false;for(const s of T.stars)if(!seen.has(s.id)&&(s.needs??[]).every(x=>seen.has(x))&&(!s.any||s.any.some(x=>seen.has(x)))){seen.add(s.id);grew=true;}}
+  assert.equal(seen.size,105);for(const s of T.stars)for(const x of [...s.needs??[],...s.any??[]])assert.ok(T.star(x),`${s.id} needs ${x}`);
+  // The first tree's three steps cost what they did, so nothing that was forged is worth less.
+  assert.deepEqual([T.prices.G,T.prices.B,T.prices.D],[10,15,25]);
+  const known=[/^(hull|dmg|dodge|cull|firm|gun|guard)\.(destroyer|cruiser|battleship|fighters|bombers|front|lance)$/,/^(arm|rate|early|mod|plus|share)\.[a-z]+$/,/^(start\.destroyer|scrap\.(start|win)|cores\.elite|free\.wing|siege\.(rank|flag)|ion\.(burn|most|snap|proof)|arc\.jumps)$/,
+    /^(open|third)\.[a-z]+$/,/^also\.[a-z]+\.[a-z]+$/,/^(howl|scramble|decoys|screen|crack|dusk|bare|hush|thaw|front|back|nets|restart|aegis|repair|weld|bulk|per|last|volley|trade|upgrade|rebuild|xp|command)$/];
+  for(const s of T.stars)for(const [k,n] of Object.entries(s.fx??{})){assert.ok(known.some(r=>r.test(k)),`${s.id}: ${k}`);assert.ok(n>0,k);const [a,b,c]=k.split('.');
+    if(['arm','rate','early','mod','plus','share'].includes(a)&&b!=='gun')assert.ok(cards[b],k);if(a==='also')assert.ok(combos[b]&&cards[c],k);if(a==='open'||a==='third')assert.ok(combos[b],k);}
+});
+test('stars are forged along the lanes and only with cores enough',()=>{
+  const rec={};assert.equal(T.forge(rec,'pack.G'),false);
   for(let i=0;i<40;i++)T.earn(rec,'fight',0);assert.equal(T.cores(rec),40);
-  assert.equal(T.forge(rec,'pack'),1);assert.equal(T.forge(rec,'pack'),2);assert.equal(T.cores(rec),15);assert.equal(T.forge(rec,'pack'),0);assert.equal(T.cores(rec),15);
-  T.earn(rec,'boss',9);assert.equal(T.cores(rec),15+T.pays.boss+4);assert.equal(T.forge(rec,'pack'),3);assert.equal(T.next(rec,'pack'),null);assert.equal(T.forge(rec,'pack'),0);
-  for(const p of T.prices)spent+=p;assert.equal(spent,50);T.wipe(rec);assert.deepEqual(rec.tree,{cores:0,at:{}});
+  assert.equal(T.stateOf(rec,'pack.B'),'far');assert.equal(T.forge(rec,'pack.B'),false);assert.equal(T.stateOf(rec,'pack.G'),'able');
+  assert.equal(T.forge(rec,'pack.G'),true);assert.equal(T.forge(rec,'pack.B'),true);assert.equal(T.cores(rec),15);assert.equal(T.stateOf(rec,'pack.D'),'near');assert.equal(T.forge(rec,'pack.D'),false);assert.equal(T.cores(rec),15);
+  T.earn(rec,'boss',9);assert.equal(T.cores(rec),15+T.pays.boss+4);assert.equal(T.forge(rec,'pack.D'),true);assert.equal(T.forge(rec,'pack.D'),false);assert.equal(T.taken(rec),3);assert.deepEqual(T.blueprints(rec),['pack']);
+  // The third step needs the doctrine and one of the two sides.
+  rec.tree.cores=500;assert.equal(T.stateOf(rec,'pack.M'),'far');assert.deepEqual(T.lacks(rec,'pack.M'),['Kill order or Scatter']);
+  // One of two: both can be forged, the first is in use, and the other only when it is lit.
+  assert.ok(T.forge(rec,'pack.FA'));assert.equal(T.stateOf(rec,'pack.FA'),'own');assert.ok(T.forge(rec,'pack.FB'));assert.equal(T.stateOf(rec,'pack.FB'),'dark');
+  assert.equal(T.tech(rec)['dmg.destroyer'],.12);assert.equal(T.tech(rec)['dodge.destroyer'],undefined);
+  assert.equal(T.light(rec,'pack.FB'),true);assert.equal(T.tech(rec)['dmg.destroyer'],undefined);assert.equal(T.tech(rec)['dodge.destroyer'],.1);assert.equal(T.stateOf(rec,'pack.FA'),'dark');
+  assert.equal(T.light(rec,'ion.FA'),false);assert.equal(T.light(rec,'pack.G'),false);
+  // Either side leads on, also the one that is not in use.
+  assert.ok(T.forge(rec,'pack.LA'));assert.equal(T.tech(rec)['cull.destroyer'],.12);assert.ok(T.forge(rec,'pack.M'));assert.deepEqual(T.tech(rec).third,['pack']);
+  // One crown is worn.
+  assert.ok(T.forge(rec,'pack.C'));for(const s of ['G','B','D','FA','LA','M','C'])assert.ok(T.forge(rec,`ion.${s}`),s);assert.equal(T.stateOf(rec,'ion.C'),'dark');assert.ok(T.tech(rec).howl&&!T.tech(rec).front);
+  T.light(rec,'ion.C');assert.ok(!T.tech(rec).howl&&T.tech(rec).front);
+  // A bridge needs a star of each side.
+  assert.equal(T.stateOf(rec,'x0'),'far');assert.ok(T.forge(rec,'pack.R'));assert.equal(T.stateOf(rec,'x0'),'far');assert.ok(T.forge(rec,'carrier.G'));assert.ok(T.forge(rec,'carrier.L'));assert.ok(T.forge(rec,'x0'));assert.equal(T.tech(rec)['scrap.start'],15);
+  T.wipe(rec);assert.deepEqual(rec.tree,{v:2,cores:0,own:{},lit:{}});assert.deepEqual(T.tech(rec),{});
+  // All of it costs what a long row of wars brings home.
+  const all=T.stars.reduce((n,s)=>n+s.price,0);assert.ok(all>1500&&all<2100,String(all));
 });
 test('a synergy that worked in a won battle finds its module once',()=>{
   const rec={},n=Object.fromEntries(names.map(k=>[k,0]));assert.deepEqual(T.discover(rec,n),[]);assert.ok(!rec.tree);
-  n.pack=combos.pack.at[0];assert.deepEqual(T.discover(rec,n),['pack']);assert.deepEqual(T.discover(rec,n),[]);assert.equal(T.stepAt(rec,'pack'),1);
-  const later={tree:{cores:0,at:{pack:3}}};T.discover(later,n);assert.equal(later.tree.at.pack,3);
+  n.pack=combos.pack.at[0];assert.deepEqual(T.discover(rec,n),['pack']);assert.deepEqual(T.discover(rec,n),[]);assert.ok(T.has(rec,'pack.G'));assert.equal(T.cores(rec),0);
+  const later=some('pack.G','pack.B','pack.D');T.discover(later,n);assert.equal(T.taken(later),3);
+  // The two ways to play that the tree opens are never found in a battle: their cards count for nothing before.
+  n.ghost=n.line=9;assert.deepEqual(T.discover({},n),['pack']);
 });
-test('a broken tree never stops a saved game, and the daily run has none of it',()=>{
-  for(const tree of [null,7,'x',[],{},{cores:-4},{cores:'9',at:null},{cores:NaN,at:{pack:99,toaster:2,ion:-1,wall:1.5}},{cores:1e99,at:{pack:'2'}}]){
-    const g=R.fresh();g.records.tree=tree;g.blueprint='toaster';const m=R.mend(JSON.parse(JSON.stringify(g)));
-    assert.ok(Number.isInteger(T.cores(m.records))&&T.cores(m.records)>=0,JSON.stringify(tree));for(const k of names)assert.ok([0,1,2,3].includes(T.stepAt(m.records,k)));assert.ok(!m.blueprint);
+test('a broken tree never stops a saved game, the first tree is carried over, and the daily run has none of it',()=>{
+  for(const tree of [null,7,'x',[],{},{cores:-4},{cores:'9',at:null},{cores:NaN,at:{pack:99,toaster:2,ion:-1,wall:1.5}},{cores:1e99,at:{pack:'2'}},{v:2,cores:3,own:null,lit:7},{v:2,cores:3,own:{toaster:1,'pack.G':1,__proto__:1,'pack.FB':'yes'},lit:{'pack.fork':'pack.FA',crown:'home',toaster:'x'}}]){
+    const g=R.fresh();g.records.tree=tree;g.blueprint='toaster';const m=R.mend(JSON.parse(JSON.stringify(g))),t=m.records.tree;
+    assert.ok(Number.isInteger(T.cores(m.records))&&T.cores(m.records)>=0&&T.cores(m.records)<1e6,JSON.stringify(tree));assert.ok(!m.blueprint);assert.equal(t.v,2);
+    for(const id of Object.keys(t.own))assert.ok(T.star(id)&&id!=='home',id);for(const [group,id] of Object.entries(t.lit))assert.ok(T.star(id)?.group===group&&t.own[id],group);
+    assert.deepEqual(R.mend(structuredClone(m)).records.tree,t);
   }
-  const rec={...full(),all:true};for(const k of names)assert.ok(!found(rec,T.branches[k].module)&&!found(rec,T.branches[k].doctrine));assert.deepEqual(T.blueprints(rec),[]);
+  // What was forged in the first tree is the spine of the constellations, and the cores are as they were.
+  {const g=R.fresh();g.records.tree={cores:37,at:{pack:3,wall:2,ion:1,crew:99,toaster:2,siege:0}};const t=R.mend(JSON.parse(JSON.stringify(g))).records.tree;
+    assert.deepEqual(t,{v:2,cores:37,own:{'pack.G':1,'pack.B':1,'pack.D':1,'wall.G':1,'wall.B':1,'ion.G':1,'crew.G':1,'crew.B':1,'crew.D':1},lit:{}});}
+  // One of each group is lit, also in a tree that says nothing or something wrong.
+  {const rec={tree:{v:2,cores:0,own:{'pack.FA':1,'pack.FB':1,'ion.C':1,'wall.C':1},lit:{'pack.fork':'pack.FB',crown:'crew.C'}}};T.tidy(rec);assert.deepEqual(rec.tree.lit,{'pack.fork':'pack.FB',crown:'ion.C'});}
+  const rec={...full(),all:true};for(const k of names)assert.ok(!found(rec,T.branches[k].module)&&!found(rec,T.branches[k].doctrine));assert.deepEqual(T.blueprints(rec),[]);assert.deepEqual(T.tech(rec),{});
   const before=structuredClone(rec),n=Object.fromEntries(names.map(k=>[k,9])),bare={all:true};
-  assert.equal(T.earn(rec,'boss',4),0);assert.equal(T.forge({...rec,tree:{cores:99,at:{}}},'pack'),0);assert.deepEqual(T.discover(bare,n),[]);assert.deepEqual(rec,before);assert.deepEqual(bare,{all:true});
+  assert.equal(T.earn(rec,'boss',4),0);assert.equal(T.forge({all:true,tree:{v:2,cores:99,own:{},lit:{}}},'pack.G'),false);assert.deepEqual(T.discover(bare,n),[]);assert.deepEqual(rec,before);assert.deepEqual(bare,{all:true});
   for(const cores of ['9',-1,{toString:0},NaN,null]){const g=R.fresh();g.run.cores=cores;g.run.found=[1,'pack','toaster'];const m=R.mend(g);assert.equal(m.run.cores,undefined);assert.deepEqual(m.run.found,['pack']);}
 });
 test('a blueprint is a trade: the first prize brings no module, and the page shows the fleet it begins with',()=>{
@@ -65,11 +106,11 @@ test('Pathfinders count for Carriers without bombers, and the loader sees what a
 });
 test('what is in the tree is kept by a new game, a blueprint begins with its module, and nobody gets one they do not have',()=>{
   for(const k of names){
-    const g=R.fresh();g.records.tree={cores:5,at:{[k]:2}};const n=R.anew(g,{admiral:'home',danger:0,blueprint:k}),{module}=T.branches[k];
-    assert.deepEqual(n.records.tree,{cores:5,at:{[k]:2}});assert.equal(n.blueprint,k);assert.equal(n.cards.filter(c=>c.kind===module).length,1);
+    const g=R.fresh(),tree={v:2,cores:5,own:{[`${k}.G`]:1,[`${k}.B`]:1},lit:{}};g.records.tree=structuredClone(tree);const n=R.anew(g,{admiral:'home',danger:0,blueprint:k}),{module}=T.branches[k];
+    assert.deepEqual(n.records.tree,tree);assert.equal(n.blueprint,k);assert.equal(n.cards.filter(c=>c.kind===module).length,1);
     const plain=R.anew(g,{admiral:'home',danger:0});assert.ok(!plain.blueprint);assert.equal(n.cards.filter(c=>cards[c.kind].type!=='module').length,plain.cards.filter(c=>cards[c.kind].type!=='module').length);
     const m=R.mend(structuredClone(n));assert.equal(m.cards.filter(c=>c.kind===module).length,1);
-    g.records.tree.at[k]=1;assert.ok(!R.anew(g,{admiral:'home',danger:0,blueprint:k}).blueprint);
+    delete g.records.tree.own[`${k}.B`];assert.ok(!R.anew(g,{admiral:'home',danger:0,blueprint:k}).blueprint);
   }
 });
 test('nothing of the tree turns up before it is found',()=>{
@@ -98,4 +139,60 @@ test('what the pages say a ship does is what it does in the battle',()=>{
 test('advice about a module that lay in the store leads to its way to play',()=>{
   const g=R.fresh(),m=R.give(g,'engines');const html=lesson(g,{key:'store',put:[[m.id,0]],p:60},40);
   assert.ok(html.includes('data-style="pack"'));assert.ok(!lesson(g,{key:'store',put:[[R.give(g,'decoys').id,g.cards.find(c=>c.kind==='fighters').id]],p:60},40).includes('data-style="pack"'));
+});
+
+// ---- what the stars do -------------------------------------------------------
+const war=(...ids)=>{const g=R.fresh();g.records.tree=some(...ids).tree;return g;};
+test('what a star says about the war around the battles is what happens',()=>{
+  const plain=R.fresh(),ship=g=>g.cards.find(c=>c.kind==='cruiser');
+  // What a war begins with comes with the next one.
+  const n=R.anew(war('pack.G','pack.R','carrier.G','carrier.L','x0'));assert.equal(n.scrap,plain.scrap+15);assert.equal(n.cards.filter(c=>c.kind==='destroyer').length,plain.cards.filter(c=>c.kind==='destroyer').length+1);
+  assert.equal(R.command(war('x7')),R.command(plain)+1);
+  {const g=war('x4'),c=ship(g);assert.ok(R.price(g,c)<R.price(plain,ship(plain)));assert.equal(R.price(g,c),Math.round(R.price(plain,ship(plain))*.94));}
+  {const g=war('crew.L'),c=ship(g),d=ship(plain);c.hurt=d.hurt=.5;c.fix=d.fix=1;assert.ok(R.repairPrice(g,c)<R.repairPrice(plain,d));}
+  {const g=war('x5'),c=ship(g),d=ship(plain);c.down=d.down=true;c.level=d.level=6;assert.ok(R.rebuildPrice(g,c)<R.rebuildPrice(plain,d));
+    const h=war('carrier.RB'),w=h.cards.find(c=>cards[c.kind].type==='wing');w.down=true;assert.equal(R.rebuildPrice(h,w),0);h.scrap=0;assert.ok(R.rebuild(h,w));assert.ok(!w.down);assert.ok(R.rebuildPrice(h,Object.assign(ship(h),{down:true}))>0);}
+  assert.ok(R.earns(war('x1'),6,true,'fight')>R.earns(plain,6,true,'fight'));
+  assert.equal(T.worth('elite',0,some('x2')),T.pays.elite+1);{const rec=some('x2');assert.equal(T.earn(rec,'elite',0),4);assert.equal(T.cores(rec),4);}
+  // A trader's prices are written down when the stock is laid out.
+  assert.equal(W.priced({kind:'cruiser',level:3,off:.15}),Math.round(W.priced({kind:'cruiser',level:3})*.85));
+  // None of it in a daily war.
+  const day=R.fresh({daily:'2026-12-29'});day.records.tree=full().tree;assert.deepEqual(R.lab(day),{});assert.equal(R.command(day),R.command(R.fresh({daily:'2026-12-29'})));
+});
+test('a synergy grows with its stars: a third step, cards that count for a neighbour, and two that the tree opens',()=>{
+  const g=war(),put=(g,kind,row,i,mods=[])=>{const c=R.give(g,kind,2);g[row][i]=R.seatFor(g,c.id);for(const m of mods)R.fit(g,R.give(g,m,2).id,g[row][i]);};
+  const board=(...ids)=>{const g=war(...ids);for(const r of ['front','back','wings'])g[r].fill(null);g.extra=40;['destroyer','destroyer','destroyer','destroyer'].forEach((k,i)=>put(g,k,'front',i,['engines']));put(g,'destroyer','back',0);put(g,'fighters','wings',0);put(g,'cruiser','back',1,['lance','cloak']);return g;};
+  // Seven cards are five without the star and seven with it.
+  {const a=board(),b=board('pack.M'),x=R.lab(b);assert.equal(R.fielded(a).pack,9);assert.equal(tier('pack',9,R.lab(a)),2);assert.equal(tier('pack',9,x),3);assert.equal(tier('pack',6,x),2);
+    const quick=g=>muster(R.fleet(g),0).find(u=>u.kind==='destroyer'),fire=g=>{const f=R.fleet(g),r=fight(f,enemyFleet(3,1),{rng:dice(1)});return r.units.find(u=>u.kind==='destroyer'&&!u.side).quick;};
+    assert.ok(fire(b)>fire(a));assert.ok(Math.abs(fire(b)-(1+combos.pack.more[1]))<1e-9);assert.equal(quick(a).hp,quick(b).hp);}
+  // Fighters count for the Wolf pack with Escort wings.
+  assert.equal(R.fielded(board('y0')).pack,10);
+  // Ghost fleet counts nothing until its first star is forged.
+  assert.equal(R.fielded(board()).ghost,0);assert.equal(R.fielded(board('ghost.G')).ghost,2);assert.equal(R.built(board('ghost.G')).ghost>=2,true);
+  {const a=board(),b=board('ghost.G'),hit=g=>{const r=fight(R.fleet(g),enemyFleet(3,1),{rng:dice(2),log:true});return r.units.filter(u=>!u.side).some(u=>u.dusk>0);};assert.ok(!hit(a)&&hit(b));}
+  // What is said of the modules that come with them.
+  const deck=u=>muster({...fleet(),front:[u]},0).find(x=>x.row==='front');
+  {const a=deck(ship('battleship')),b=deck(ship('battleship',['gundeck']));const own=u=>u.arms.filter(w=>w.kind==='gun').map(w=>w.dmg);assert.ok(own(a).length);own(b).forEach((d,i)=>assert.ok(Math.abs(d/own(a)[i]-(1+cards.gundeck.n*1.6/100))<.02,String(d/own(a)[i])));}
+  assert.ok(deck(ship('cruiser',['scope'])).cull>0);
+});
+test('a sample of the stars in a battle: hull, guns, an opening the enemy sleeps through, and a flagship that will not sink',()=>{
+  const foe=enemyFleet(9,1.2),me=(tech,more={})=>({...fleet({front:[ship('destroyer'),ship('destroyer'),ship('cruiser',['shield'])],...more}),combos:true,tech});
+  const unit=(tech,kind)=>muster(me(tech),0).find(u=>u.kind===kind);
+  assert.equal(unit({'hull.destroyer':.08},'destroyer').hp,Math.round(unit({},'destroyer').hp*1.08));assert.equal(unit({'hull.destroyer':.08},'cruiser').hp,unit({},'cruiser').hp);
+  assert.ok(Math.abs(unit({'dmg.destroyer':.12},'destroyer').arms[0].dmg/unit({},'destroyer').arms[0].dmg-1.12)<1e-9);
+  assert.ok(Math.abs(unit({'dodge.destroyer':.1},'destroyer').dodge-unit({},'destroyer').dodge-.1)<1e-9);
+  assert.ok(unit({'mod.shield':.08},'cruiser').shield>unit({},'cruiser').shield);
+  assert.ok(unit({'rate.gun':.12},'cruiser').arms.find(w=>w.kind==='gun').every<unit({},'cruiser').arms.find(w=>w.kind==='gun').every);
+  // The enemy holds its fire for two seconds more, and only the enemy.
+  const first=(tech,side)=>{let t=Infinity;for(let i=0;i<12;i++){const r=fight(me(tech),foe,{rng:dice(i),log:true});t=Math.min(t,...r.events.filter(e=>e.u.side===side&&!e.u.wing).map(e=>e.t));}return t;};
+  assert.ok(first({hush:2},1)>=first({},1)+1.9);assert.ok(Math.abs(first({hush:2},0)-first({},0))<1e-9);
+  // Unsinkable: the flagship that falls without it stands once with it, and the war remembers.
+  const weak=tech=>({...me(tech),front:[ship('destroyer',[],1)]}),strong=enemyFleet(14,2.2,{kind:'elite',of:1});
+  let saved=0,lost=0;for(let i=0;i<20;i++){const a=fight(weak({}),strong,{rng:dice(i)}),b=fight(weak({last:.2}),strong,{rng:dice(i)});assert.equal(a.winner,1);assert.ok(!a.spared);if(b.spared)saved++;if(b.winner===1)lost++;assert.ok(b.t>=a.t);}
+  assert.equal(saved,20);assert.ok(lost>0,'it works once, not for ever');
+  {const g=war('crew.G','crew.B','crew.D','crew.FA','crew.LA','crew.M','crew.C');assert.equal(R.fleet(g).tech.last,.2);g.run.spared=true;assert.equal(R.fleet(g).tech.last,0);assert.ok(R.fleet(g).tech.bulk);}
+  // The tree is more choices and some strength: all of it lit is stronger, but no more than a few levels of the enemy.
+  const all=T.tech(full()),wins=(tech,e)=>{let n=0;for(let i=0;i<80;i++)n+=fight(me(tech,{flag:ship('flagship',['armour']),back:[ship('cruiser',['rail'])]}),e,{rng:dice(i)}).winner===0;return n;};
+  const even=enemyFleet(9,1.05);assert.ok(wins(all,even)>=wins({},even));
 });

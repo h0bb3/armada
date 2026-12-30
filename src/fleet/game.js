@@ -26,7 +26,8 @@ import * as T from './tree.js';
 import * as tree from './treeview.js';
 import * as helm from './commission.js';
 import {admirals,admiralOf,dangerOf,bossFell} from './admirals.js';
-import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,ownBy,mendBy,shieldBy} from './combos.js';
+import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,ownBy,mendBy,shieldBy,study as stars} from './combos.js';
+import * as starmap from './starmap.js';
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 import * as D from './daily.js';
@@ -43,6 +44,8 @@ const key='armada-fleet-deck-1',before1='armada-fleet-1';
 // own war, and g is what is played now: that one or the run in the diary.
 const dayKey='armada-fleet-daily-1';
 let campaign=null,diary=null,g=load();
+// What the tech tree has made of the synergies, for every screen that counts them (combos.js).
+stars(()=>R.lab(g));
 function load(){
   campaign=loadOwn();diary=loadDaily();
   if(!diary.on)return campaign;
@@ -1460,7 +1463,8 @@ addEventListener('keydown',e=>{
   if(e.key!=='Tab'&&e.key!=='Escape')return;
   if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x,button.stay').click();return;}
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
-  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"]')],i=list.indexOf(document.activeElement);
+  // The star chart is one stop: inside it the arrows go from star to star (starmap.js).
+  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"],.starmap')],i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
@@ -1794,7 +1798,7 @@ function openMenu(){
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     ${g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
-    ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to nothing found and no cores</small></span></button>`:''}
+    ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to no stars and no cores</small></span></button>`:''}
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
@@ -1810,27 +1814,41 @@ function openMenu(){
   // Gone for good, so it asks once. What the deck has stays in it.
   const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
     if(tooSoon(e))return;
-    if(!wipe.classList.contains('sure')){wary();wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} steps and ${T.cores(g.records)} cores are gone for good`;return;}
+    if(!wipe.classList.contains('sure')){wary();wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} stars and ${T.cores(g.records)} cores are gone for good`;return;}
     if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;save();sound('power');openMenu();toast('The tech tree is empty again.');};
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
 // The tech tree, or the page of one way to play in it. back is what was open before.
-function openTree(from,{style,back}={}){
+// star: the star of the chart to begin at.
+function openTree(from,{style,back,star}={}){
   // The tree is the player's own, also when a daily run is what is played now.
   const el=$('#sheet'),{records:rec}=campaign,keep=()=>{if(g.daily)saveOwn();save();for(const b of root.querySelectorAll('.harvest'))b.replaceWith(make(tree.harvest(g)));};closeSheet();unpick();if(chosen){chosen=null;change();}
-  const away=()=>{if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  // What is forged works at once, so the board and its odds are counted again.
+  let map=null,dirty=false;
+  const away=()=>{map?.stop();if(dirty&&!busy&&!$('#build').hidden)change();if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  // One of two is changed between two wars: before the first battle, or when it is over.
+  const swap=()=>!campaign.battle||!!campaign.over;
+  const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
+  function sky(at){
+    map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
+    el.querySelector('.x').onclick=away;
+    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),chosen(id,card){
+      const forge=card.querySelector('.forge'),light=card.querySelector('.light');
+      if(forge)forge.onclick=e=>{
+        if(tooSoon(e))return;const s=T.star(id),short=s.price-T.cores(rec);
+        if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
+        wary();if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
+        toast(`${s.name}: ${T.stateOf(rec,id)==='dark'?'forged. You use the other one for now':'yours from now on'}.`);};
+      if(light)light.onclick=e=>{if(tooSoon(e)||!swap())return;wary();T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
+    }});
+  }
   const show=(k,y=0)=>{
-    el.className='pack techtree'+(k?' style':'');el.innerHTML=k?tree.page(g,rec,k):tree.overview(g,rec);const pages=el.querySelector('.pages');pages.scrollTop=y;
-    el.querySelector('.x').onclick=()=>k&&!style?(hush(),show(null,down),forged&&el.querySelectorAll(`[data-style="${k}"] .node`)[forged-1].classList.add('fresh'),forged=0,el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
-    for(const b of el.querySelectorAll('.limb'))b.onclick=e=>{if(e.detail)once(e,450,true);down=pages.scrollTop;show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});};
-    const forge=el.querySelector('.forge');if(forge)forge.onclick=e=>{
-      if(tooSoon(e))return;const n=T.next(rec,k),short=n.price-T.cores(rec);
-      if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
-      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);forged=n.step;keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
-      const done=el.querySelectorAll('.path li')[n.step-1];done.classList.add('won');done.scrollIntoView({block:'nearest'});pop(el.querySelector('.cores'));(el.querySelector('.forge')??el.querySelector('.x')).focus({preventScroll:true});
-      toast(`${T.nameAt(k,n.step)}: yours from now on.`);};
+    if(!k)return sky(star);
+    map?.stop();map=null;el.className='pack techtree style';el.innerHTML=tree.page(g,rec,k);const pages=el.querySelector('.pages');pages.scrollTop=y;
+    el.querySelector('.x').onclick=away;
+    for(const b of el.querySelectorAll('[data-star]'))b.onclick=e=>{if(e.detail)once(e,450,true);hush();style=null;const was=back;back=()=>{back=was;openTree(from,{style:k,back:was});};sky(b.dataset.star);el.querySelector('.x').focus({preventScroll:true});};
   };
-  let down=0,forged=0;show(style);cover(from);
+  show(style);cover(from);
 }
 // From any text about a way to play to its page, and back to the text again.
 root.addEventListener('click',e=>{
@@ -2583,7 +2601,7 @@ function book(record){
     R.settled(g);marks=null;scored();save();
     return record.booked={over:true,won,n,was,xp:was};
   }
-  if(!fled)g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
+  if(!fled)g.xp+=Math.round(fame(n,won,{whole,elite,left:foe.hp/foe.max})*(1+(R.lab(g).xp??0)));if(record.spared)g.run.spared=true;
   g.scrap+=gain;R.settled(g);marks=null;
   // The modules leave the ships now, and what is said afterwards is about the battle.
   const mine=R.fleet(g),unused=R.unfitted(g).length,worn=Object.assign(R.fallen(g,record.units),{mine,unused});

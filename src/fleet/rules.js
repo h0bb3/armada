@@ -6,7 +6,7 @@ import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,dodgeBy,count,combo
 import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
-import {branches,blueprints} from './tree.js';
+import {branches,blueprints,tech} from './tree.js';
 import {placed,owed,hunt,target,realm,guardOf,income,boss} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
@@ -30,7 +30,8 @@ const isShip=c=>cards[c.kind].type!=='module';
 // who leads it (admirals.js) and at which danger. Without either it is the fleet
 // that everybody begins with. daily: the war of that date, which has its own of both.
 // blueprint: the way to play it leans to (tree.js).
-export function fresh({admiral='home',danger=0,daily,blueprint}={}){
+// stars: what the tech tree adds up to (lab), for what a war begins with.
+export function fresh({admiral='home',danger=0,daily,blueprint,stars}={}){
   const of=daily&&plan(daily);if(of){admiral=of.admiral;danger=0;}
   const g={v:1,battle:0,best:0,xp:0,records:{beat:{}},run:{fights:0,wins:0,kills:0},scrap:0,uid:0,cards:[],tries:0,seen:{},away:0,sound:true,music:true,steps:legs,
     flag:{level:1,modules:[]},front:[null,null,null,null],back:[null,null,null],wings:[null,null],hand:[],pile:[],rest:[],doctrines:[],route:draft(luck({daily},'route')),...(of?{daily,twists:of.twists,records:{beat:{},all:true}}:{})};
@@ -39,6 +40,7 @@ export function fresh({admiral='home',danger=0,daily,blueprint}={}){
   for(const x of [...deck].reverse()){const [kind,...mods]=x.split('+');give(g,kind,1,mods);}
   for(const kind of flag)give(g,kind);if(rule)g.doctrines.push(rule);
   if(blueprint&&!of)forged(g,blueprint);
+  if(stars&&!of){g.scrap+=stars['scrap.start']??0;for(let i=0;i<(stars['start.destroyer']??0);i++)give(g,'destroyer');}
   fill(g);supply(g);delete g.fresh;return g;
 }
 // Begins with the module of that way to play, on a ship that can use it. A deck that
@@ -50,8 +52,12 @@ function forged(g,k){
   for(const kind of need)if(!g.cards.some(c=>c.kind===kind)){const c=['destroyer','cruiser'].map(x=>g.cards.findLast(c=>c.kind===x&&!c.modules.length)).find(Boolean);if(c)c.kind=kind;}
   give(g,module).made=true;
 }
+// What the stars of the tech tree add up to for this game, numbers under names
+// (tech in tree.js). Nothing in a daily war. The battle gets it with the fleet.
+export const lab=g=>tech(g.records);
+const star=(g,key)=>lab(g)[key]??0;
 // How much more often the cards of the blueprint are among the prizes.
-const lean=(g,kind)=>g.blueprint&&combosOf(kind).includes(g.blueprint)?1.8:1;
+const lean=(g,kind)=>g.blueprint&&combosOf(kind,lab(g)).includes(g.blueprint)?1.8:1;
 // The flagship is lost, and with it the game. What is kept is what was done, how
 // the game is set, and which hints have been read.
 export const lost=r=>r.sides[0][0].hp<=0;
@@ -72,7 +78,7 @@ export function anew(g,who={admiral:admiralOf(g),danger:g.danger??0}){
   const seen={...g.seen};for(const k of firsts)delete seen[k];
   if(!g.over&&g.battle)countGame(g);
   if(who.blueprint&&!blueprints(g.records).includes(who.blueprint))who={...who,blueprint:undefined};
-  return {...fresh(who),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
+  return {...fresh({...who,stars:tech(g.records)}),records:{...g.records,streak:0},seen,sound:g.sound,music:g.music,...g.view?{view:g.view}:{}};
 }
 export const card=(g,id)=>g.cards.find(c=>c.id===id);
 // A new ship is in the next hand, however the deck is shuffled. It brings the modules it was offered with.
@@ -131,8 +137,8 @@ export function adopt(g,k){
 // How many cards of each synergy there are in the deck, and in the battle.
 const kindsOn=(g,list)=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>card(g,id).kind)]);
 // The deck counts every module card.
-export const built=g=>count(g.cards.filter(c=>!c.lent&&!c.down).map(c=>c.kind));
-export const fielded=g=>count(kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...all(g).map(s=>card(g,s.id))]));
+export const built=g=>count(g.cards.filter(c=>!c.lent&&!c.down).map(c=>c.kind),lab(g));
+export const fielded=g=>count(kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...all(g).map(s=>card(g,s.id))]),lab(g));
 // Up to a full hand. When the whole deck is in it, reserves fill the places:
 // they fight one battle and are never a part of the deck.
 export function fill(g){
@@ -216,7 +222,7 @@ export const mending={rate:.5,flag:28},rebuilt=.5;
 const wholePrice=c=>c.kind?cost(c.kind,c.level):steeper(mending.flag,1.45,c.level);
 export const holdsDock=g=>!!g.map?.cells?.some(x=>x.kind==='dock'&&x.own);
 export const cheaper=g=>holdsDock(g)||g.spent&&!!g.docked;
-export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1))):0;
+export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1)*(1-star(g,'repair')))):0;
 export const repairSum=g=>hurts(g).reduce((n,c)=>n+repairPrice(g,c),0);
 export function repair(g,c){const p=repairPrice(g,c);if(!p||g.scrap<p)return false;g.scrap-=p;delete c.hurt;return true;}
 export function mendAll(g){for(const c of [g.flag,...g.cards])delete c.hurt;}
@@ -274,7 +280,7 @@ export function based(g){g.half=yard(g);g.docked=holdsDock(g);}
 export function regroup(g){settled(g);based(g);g.spent=true;bare(g);}
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
-export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1)));
+export const rebuildPrice=(g,c)=>cards[c.kind].type==='wing'&&star(g,'free.wing')?0:Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1)*(1-star(g,'rebuild'))));
 export function rebuild(g,c){
   const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
   g.scrap-=p;delete c.down;g.rest.push(c.id);
@@ -289,7 +295,7 @@ export function letGo(g,c){const got=worth(c);g.scrap+=got;scrapped(g,c);return 
 export const salvaged=g=>down(g).reduce((n,c)=>n+letGo(g,c),0);
 // ---- the fleet -------------------------------------------------------------
 // Two steps of four let you command one more, until a full hand can be played.
-export const command=g=>5+(g.battle?3:0)+(holds(g,'heavy')?4:0)+Math.min(Math.ceil(g.best/2),15)+(g.extra??0);
+export const command=g=>5+(g.battle?3:0)+(holds(g,'heavy')?4:0)+Math.min(Math.ceil(g.best/2),15)+(g.extra??0)+star(g,'command');
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const costIn=(g,kind)=>freed(g.doctrines,kind)?0:cards[kind].cost+dearer(g.doctrines,kind);
@@ -377,13 +383,15 @@ export function idle(g,seat,c,board=false,out=null){
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
   if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   // It counts for Carriers, with or without bombers.
-  if(c.kind==='pathfinder'){const n=fielded(g).carrier;return !board||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')||power('carrier',n)>power('carrier',n-1)?'':'No bombers on the board';}
+  if(c.kind==='pathfinder'){const n=fielded(g).carrier,x=lab(g);return !board||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')||power('carrier',n,x)>power('carrier',n-1,x)?'':'No bombers on the board';}
+  if(c.kind==='gundeck')return cards[kind].dmg?'':`The ${cards[kind].name.toLowerCase()} has no guns of its own`;
   if(c.kind==='loader')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
+  if(c.kind==='scope')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&m.kind!=='gravity')?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
   // Thrusters count for the Wolf pack, whatever ship they are on. How many
   // destroyers will be on the board the deck cannot tell.
   if(c.kind==='engines'){
-    const n=fielded(g).pack;
-    if(board?all(g).some(s=>card(g,s.id).kind==='destroyer')&&power('pack',n)>power('pack',n-1):deck(g).some(c=>c.kind==='destroyer'))return '';
+    const n=fielded(g).pack,x=lab(g);
+    if(board?all(g).some(s=>card(g,s.id).kind==='destroyer')&&power('pack',n,x)>power('pack',n-1,x):deck(g).some(c=>c.kind==='destroyer'))return '';
   }
   if(c.kind==='engines')return before.reduce((n,m)=>n+(m.kind==='engines'?amount('engines',m.level):0),0)>=70?'It cannot dodge more than it does':'';
   return '';
@@ -518,7 +526,7 @@ export function undo(g){
   return true;
 }
 export function settled(g){delete g.was;delete g.redo;}
-export function price(g,{kind='flagship',level}){return done(kind,level)?Infinity:Math.round(upgradeCost(kind,level)*(holds(g,'yards')?115:100)/100);}
+export function price(g,{kind='flagship',level}){return done(kind,level)?Infinity:Math.round(upgradeCost(kind,level)*(holds(g,'yards')?115:100)/100*(1-star(g,'upgrade')));}
 export function upgrade(g,c){
   const cost=price(g,c);
   if(g.scrap<cost)return false;
@@ -549,7 +557,9 @@ export function redraw(g,rng){
 export function fleet(g){
   const mods=seat=>seat.modules.map(id=>card(g,id)).map(c=>({kind:c.kind,level:c.level}));
   const unit=(seat,slot)=>seat&&{kind:card(g,seat.id).kind,level:card(g,seat.id).level,hurt:card(g,seat.id).hurt??0,id:seat.id,modules:mods(seat),slot};
-  return {...me,...grown(g),combos:true,doctrines:g.doctrines??[],flag:{kind:'flagship',level:g.flag.level,hurt:g.flag.hurt??0,modules:mods(g.flag)},
+  // Unsinkable works once in a war.
+  const x=lab(g),stars=x.last&&g.run?.spared?{...x,last:0}:x;
+  return {...me,...grown(g),combos:true,tech:stars,doctrines:g.doctrines??[],flag:{kind:'flagship',level:g.flag.level,hurt:g.flag.hurt??0,modules:mods(g.flag)},
     front:g.front.map(unit),back:g.back.map(unit),wings:g.wings.map(unit)};
 }
 // Somebody on the map, written down as {n,kind,of,level}.
@@ -635,7 +645,7 @@ export function feature(g,keys){
 export const passPay=g=>Math.round(spoils(g.gifts.at,true,g.gifts.kind)*.4);
 export function pass(g){const got=passPay(g);g.scrap+=got;return got;}
 // What a battle brings home.
-export const earns=(g,n,won,kind)=>Math.round(spoils(n,won,kind)*(holds(g,'raider')?1.5:1));
+export const earns=(g,n,won,kind)=>Math.round(spoils(n,won,kind)*(holds(g,'raider')?1.5:1)*(1+star(g,'scrap.win')));
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
 const natural=n=>Number.isSafeInteger(n)&&n>=0;
 function validWar(w,daily){
@@ -717,7 +727,7 @@ export function mend(g){
     g.gifts.picks=(Array.isArray(g.gifts.picks)?g.gifts.picks:[]).map(l=>{l=Array.isArray(l)?l:[];const ships=l.filter(o=>card_(o)&&isShip(o));return ships.length?ships:l.filter(loose);}).filter(l=>l.length);
     if(!g.gifts.picks.length&&!g.gifts.doctrines)g.gifts=null;
   }
-  if(g.map?.stop?.stock!==undefined)g.map.stop.stock=(Array.isArray(g.map.stop.stock)?g.map.stop.stock:[]).filter(card_);
+  if(g.map?.stop?.stock!==undefined)g.map.stop.stock=(Array.isArray(g.map.stop.stock)?g.map.stop.stock:[]).filter(card_);for(const x of g.map?.stop?.stock??[])if(!(x.off>0&&x.off<=.5))delete x.off;
   g.flag.modules=fits(g.flag.modules,flagSlots(g),'flagship');
   for(const c of g.cards)if(isShip(c))c.modules=fits(c.modules,cards[c.kind].slots??0,c.kind);
   // Every ship is in one of the three, or down.
