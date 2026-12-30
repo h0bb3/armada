@@ -55,10 +55,11 @@ Felmarginalen är 3–5 procentenheter. Med hela stjärnkartan vinner den kloka 
 
 ## Blindrundorna
 
-Fyra spelare som aldrig sett spelet, ur tre modellfamiljer, bara med skärmbilder. Frågan var bland annat ”vill du spela igen?”, 1–10.
+Fem spelare som aldrig sett spelet, ur tre modellfamiljer, bara med skärmbilder. Frågan var bland annat ”vill du spela igen?”, 1–10.
 
 | Spelare | Bygge | Betyg | Det som drog ned mest, och vad som gjordes |
 |---|---|---|---|
 | A (Codex) | första | 6 | 99 % utan att veta vad det kostar; uppdrag som inte krävde något. Kostnaden står bredvid chansen, och konvojen kräver en uppställning. |
 | B (Gemini) | första | 7 | Akt 1 för lätt, bossen vandrade fram och tillbaka, vyn i Refit gick sönder. Allt tre rättat. |
 | C (Claude) | andra | 6 | Akt 1 avgjord i förväg, tomma rundor efter bossen. Akt 2 kallades ”a different and better game”. Akt 1 gjordes brantare, och bossen vänder inte längre om. |
+| D (Codex) | tredje, svårare akt 1 | 6 | ”Costs a ship” och fyra föll; transporterna sänktes på 3 s båda gångerna; ett tryck på fel plats startade ett slag på 1 %. Nu sägs hur många som brukar falla, den andra transporten kommer senare, det uppdraget gäller är märkt på brädet, och under 10 % krävs ett tryck till. |

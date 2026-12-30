@@ -1732,10 +1732,10 @@ def campaign(width, height, b, errors):
     tap(f"#map .hex[data-i=\"{p.evaluate('poor')}\"]", 300); p.wait_for_function("/^Win chance \\d+%$/.test(document.querySelector('#map .choice .chance')?.textContent)", timeout=60000); q = p.locator('#map .both .next'); assert text('#map .both .next') == 'Attack', text('#map .both .next')
     at = q.bounding_box(); at = at['x']+at['width']/2, at['y']+at['height']/2; hit = p.touchscreen.tap if small else p.mouse.click; hit(*at); hit(*at); p.wait_for_timeout(900)
     assert re.fullmatch(r'Attack at \d%\?', text('#map .both .next')) and p.locator('#map').is_visible() and not p.evaluate('!!fleetGame.live'), text('#map .both .next'); shot('sure')
-    tap('#map .both .next', 1200); assert p.locator('#map').is_hidden()
     # Also when the chance is not there yet: the tap waits for it.
-    p.evaluate("""()=>{const {M,R}=fleetGame,g=fleetGame.state;for(const k of ['over','spent','fight'])delete g[k];const i=M.open(g.map).find(i=>g.map.cells[i].guard?.kind==='fight'),c=g.map.cells[i];g.battle=g.best=9;c.n=9;c.guard={n:9,kind:'fight',of:2,pic:g.map.pic,place:1,level:8.5};R.deal(g);R.clearBoard(g);R.auto(g,false);fleetGame.state=g;fleetGame.map();window.poor=i}"""); p.wait_for_timeout(700)
-    p.evaluate("()=>{document.querySelector(`#map .hex[data-i=\"${poor}\"]`).click();window.early=document.querySelector('#map .choice .chance').textContent;document.querySelector('#map .both .next').click()}"); p.wait_for_function("/^Attack at \\d%\\?$/.test(document.querySelector('#map .both .next').textContent)", timeout=20000); assert not re.search(r'\d', p.evaluate('early')) and not p.evaluate('!!fleetGame.live'), p.evaluate('early')
+    p.evaluate("""()=>{const {M,R}=fleetGame,g=fleetGame.state;for(const k of ['over','spent','fight'])delete g[k];const i=M.open(g.map).find(i=>g.map.cells[i].guard?.kind==='fight'),c=g.map.cells[i];g.battle=g.best=9;c.n=9;c.guard={n:9,kind:'fight',of:2,pic:g.map.pic,place:1,level:8.5};R.deal(g);R.clearBoard(g);R.auto(g,false);window.poor=i}""")
+    p.evaluate("()=>{fleetGame.state=fleetGame.state;fleetGame.map();document.querySelector(`#map .hex[data-i=\"${poor}\"]`).click();window.early=document.querySelector('#map .choice .chance').textContent;document.querySelector('#map .both .next').click()}"); p.wait_for_function("/^Attack at \\d%\\?$/.test(document.querySelector('#map .both .next').textContent)", timeout=20000); assert not re.search(r'\d', p.evaluate('early')) and not p.evaluate('!!fleetGame.live'), p.evaluate('early')
+    tap('#map .both .next', 1200); assert p.locator('#map').is_hidden()
     p.close()
 
 
