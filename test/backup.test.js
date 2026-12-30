@@ -350,7 +350,9 @@ test('both saved games are written, or neither',()=>{
   store=shelf({[K.campaign]:'new',[K.daily]:'new too',[K.before]:note([mine,days],older),[v1]:'old'});
   assert.equal(B.kept(store).campaign,'{"older":1}');assert.equal(B.settle(store),true);assert.deepEqual(store.items(),{...before,[K.before]:older});
   store=shelf({[K.campaign]:'new',[K.before]:note([null,null])});assert.equal(B.settle(store),true);assert.deepEqual(store.items(),{});
-  assert.equal(B.pending(store),false);assert.equal(B.pending(null),true);assert.equal(B.pending(shelf({},{deaf:true})),true);assert.equal(B.pending(shelf({})),false);
+  assert.equal(B.pending(store),false);assert.equal(B.pending(shelf({})),false);
+  // A browser that keeps nothing has no restore under way: the game starts there as it always did.
+  assert.equal(B.pending(null),false);assert.equal(B.pending(shelf({},{deaf:true})),false);assert.equal(B.kept(null),null);assert.equal(B.untouched(null),false);
   // Nothing under way: nothing is written.
   store=shelf({...before,[K.before]:older});assert.equal(B.settle(store),true);assert.equal(store.writes,0);assert.equal(B.settle(shelf(before)),true);
   assert.equal(B.settle(shelf({},{deaf:true})),false);assert.equal(B.settle(null),false);

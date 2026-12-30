@@ -181,10 +181,12 @@ export function settle(store){
   try{put(store,keys.before,text(x.older)?x.older:null);}catch{}
   return true;
 }
-// A restore is under way, or was left so. Only the page that has the game settles it (game.js): another page that
-// begins in the same moment would take half of it back under the one that is writing. Not known is as good as yes.
+// A restore is under way, or was left so: its note is read, and says so. Only the page that has the game settles
+// it (game.js): another page that begins in the same moment would take half of it back under the one that is
+// writing. A browser that keeps nothing, or can not be read just now, has no note: the game is played there
+// without being saved, as it always was (Codex: with storage switched off it would not start).
 export function pending(store){
-  try{const x=note(store.getItem(keys.before));return !!x&&'older' in x;}catch{return true;}
+  try{const x=note(store.getItem(keys.before));return !!x&&'older' in x;}catch{return false;}
 }
 // Nothing has been saved since the last restore: the two lie there letter for letter as it wrote them. Then nothing
 // can have been played either, and the page may take the restore back unasked when it can not be shown.

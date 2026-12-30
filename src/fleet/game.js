@@ -1923,7 +1923,7 @@ function keepsake(panel){
       let r;try{r=B.restore(shelf,got);}catch{r={ok:false,error:B.errors.store};}
       // Half of it may lie there (torn). The game as it is here is written over it, now or the next time anything is saved.
       // What could not be taken back at once is, before this page saves anything again (settled).
-      if(!r.ok){unsettled=B.pending(shelf);saveOwn();saveDaily();return again(r.error);}
+      if(!r.ok){unsettled=!B.settle(shelf)||B.pending(shelf);saveOwn();saveDaily();return again(r.error);}
       // The page begins again with what was restored, and writes nothing on its way out.
       adrift=true;here=false;location.reload();
     };

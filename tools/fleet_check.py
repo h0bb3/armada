@@ -3764,6 +3764,14 @@ def backup(width, height, b, errors):
     plant('at once', bad, True); p.reload(); back_again(); is_back()
     shot('back'); assert not errors, errors
     records(); assert not p.locator('.save-undo').count(); tap('.records .x')
+    # A browser with its storage switched off, or one that throws when it is asked, keeps nothing and has nothing
+    # under way: the game starts as it always did (Codex: it said a restore was left half-way, and would not go on).
+    for off in ("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('off','SecurityError')}})",
+                "for(const k of ['getItem','setItem','removeItem'])Storage.prototype[k]=function(){throw new DOMException('off','SecurityError')}"):
+        cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); q = cx.new_page(); q.add_init_script(off); late = []; q.on('pageerror', lambda e: late.append(str(e)))
+        q.goto(URL); q.wait_for_function('window.fleetGame?.theatre', timeout=60000); q.wait_for_timeout(600)
+        assert not q.locator('#rescue,#elsewhere').count() and q.locator('#hand .card').count() and not q.evaluate("document.querySelector('#fleet').inert") and not late, (width, 'no game without storage', off[:40], late)
+        cx.close()
     # Now Attack is an order again.
     p.wait_for_timeout(800); tap('#go', 0); p.wait_for_function("!document.querySelector('#hud').hidden", timeout=60000)
     p.context.close(); first.context.close()
