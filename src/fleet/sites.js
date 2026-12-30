@@ -51,7 +51,7 @@ export const tasks={
     say:d=>`Their flagship jumps away after ${d.until} s. Destroy it before that`,tip:'Everything that hits hard, and what gets past the front',won:'Destroy their flagship in time',weak:['arc','rail','ion','lance'],avoid:['medic','engines','repair','armour'],even:0.82},
   escort:{name:'Convoy',icon:'convoy',until:30,hull:220,
     brief:d=>`Keep the freighter alive ${d.until} s`,
-    say:d=>`A freighter flies with your back row. Keep it alive for ${d.until} s, or destroy their flagship`,tip:'A strong front, and flak against bombers',won:'Keep the freighter alive',weak:['medic','arc','destroyer','flak'],avoid:['bombers','torpedo'],even:0.84},
+    say:d=>`A freighter flies with your back row. Keep it alive for ${d.until} s, or destroy their flagship`,tip:'A strong front, and flak against bombers',won:'Keep the freighter alive',weak:['medic','arc','destroyer','flak'],avoid:['bombers','torpedo'],even:0.95},
   fort:{name:'Fortress',icon:'fort',hull:2.6,guns:1.6,
     brief:d=>`${d.hull} times the hull`,
     say:d=>`Their flagship is a fortress with ${d.hull} times the hull, and heavier guns`,tip:'It takes long. Repairs decide it',won:'Destroy the fortress',weak:['repair','medic','gravity'],avoid:['bombers'],even:0.93},

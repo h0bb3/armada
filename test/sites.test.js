@@ -7,7 +7,7 @@ import {answers} from '../src/fleet/threat.js';
 import {bosses,deeds} from '../src/fleet/bosses.js';
 import {sectors,acts as drafted,legs} from '../src/fleet/career.js';
 import {icon} from '../src/fleet/icons.js';
-import {shapes,chart,acts} from '../src/fleet/charts.js';
+import {shapes,chart,acts,strew} from '../src/fleet/charts.js';
 import {stage,openAt} from '../src/fleet/stage.js';
 import {PerspectiveCamera} from 'three';
 import {stepWorld} from '../src/world.js';
@@ -137,25 +137,33 @@ test('a map asks for its luck in the same order everywhere',()=>{
   assert.deepEqual(drawn(true),drawn(false));
 });
 // Codex, 30 December 2026.
-test('whoever comes later gives nothing before that, and a mine is no shot of yours',()=>{
-  let lent=0,mended=0;
-  for(let i=0;i<12;i++){
-    const r=fight(wall(),enemyFleet(14,2,{n:14,kind:'fight',of:4,pic:4,task:'waves'}),{rng:dice(i),log:true});
+test('whoever comes later lends nothing before that, and comes with what the others lend',()=>{
+  let come=0,lent=0,early=0,mended=0;
+  const strong=()=>fleet([s('battleship',['armour'],6),s('battleship',['shield'],6),s('cruiser',['shield'],6),s('cruiser',['shield'],6)],[s('medic',['shield'],6),s('destroyer',['shield'],6)],[],['armour']);
+  for(let i=0;i<36;i++){
+    const f={kind:'fight',task:'waves',pic:i%10,of:i%4,...(i%2?{ground:'narrow'}:{})},r=fight([wall,strong][i%4>>1](),enemyFleet(14,2,{n:14,...f}),{rng:dice(i),log:true}),loans=(u,t,from=0)=>u.in.filter(l=>l.kind==='shield'&&(l.from.from??0)<=t+.01&&(l.from.from??0)>=from&&l.from.die>t).reduce((n,l)=>n+l.n,0);
     for(const u of r.units){
-      const own=u.own+u.in.filter(l=>l.kind==='shield'&&!l.from.from).reduce((n,l)=>n+l.n,0);if(!u.shieldMax||u.shieldMax<=own+1)continue;
-      const first=Math.min(...u.in.filter(l=>l.kind==='shield'&&l.from.from).map(l=>l.from.from));let soaked=0;
-      for(const m of r.marks)if(m.u===u&&m.t<first-.01){assert.ok(m.shield<=own+1,`${m.shield} of ${own} before ${first} s`);soaked+=m.soak??0;}
-      if(r.marks.some(m=>m.u===u&&m.t>=first&&m.shield>own+1))lent++;
+      if(!u.shieldMax)continue;const marks=r.marks.filter(m=>m.u===u),at=t=>marks.findLast(m=>m.t<=t)?.shield??u.shieldMax;
+      if(u.from){if(r.t<u.from+.1||u.die<u.from+.1||marks.some(m=>m.soak&&Math.abs(m.t-u.from)<.02))continue;come++;assert.equal(at(u.from+.01),u.own+loans(u,u.from),`${i} ${u.kind} comes at ${u.from}`);continue;}
+      for(const T of new Set(u.in.filter(l=>l.kind==='shield'&&l.from.from).map(l=>l.from.from))){
+        const had=at(T-.02);if(r.t<T+.1||u.die<T+.1||marks.some(m=>m.soak&&Math.abs(m.t-T)<.03))continue;
+        assert.ok(had<=u.own+loans(u,T-.02)+1,`${i} ${u.kind} has ${had} before ${T}`);early++;
+        if(had>1||!marks.some(m=>m.broke)){lent++;assert.ok(Math.abs(at(T+.01)-Math.min(u.own+loans(u,T),had+loans(u,T,T-.01)))<1,`${i} ${u.kind} at ${T}: ${had} and then ${at(T+.01)}`);}
+      }
     }
     const n=fight(fleet([s('cruiser',['repair']),s('battleship'),s('battleship'),s('cruiser',['repair'])]),enemyFleet(9,2,{n:9,kind:'fight',of:1,pic:1,ground:'narrow'}),{rng:dice(i),log:true});
-    for(const u of n.units)for(const l of u.in)if(l.kind==='repair'&&l.from.from){const at=watch(n,u),t=l.from.from-1;if(u.die>t){mended++;assert.ok(!at(t).boosts.some(b=>b.kind==='repair'&&b.on&&b.n>=u.in.filter(l=>l.kind==='repair').reduce((n,l)=>n+l.n,0)));}}
+    for(const u of n.units)for(const l of u.in)if(l.kind==='repair'&&l.from.from&&u.die>l.from.from-1){mended++;assert.ok(!watch(n,u)(l.from.from-1).boosts.some(b=>b.kind==='repair'&&b.on&&b.n>=u.in.filter(l=>l.kind==='repair').reduce((n,l)=>n+l.n,0)));}
   }
-  assert.ok(lent&&mended);
-  const g=R.fresh();g.battle=g.best=9;
-  for(let i=0;i<20;i++){
-    const h=structuredClone(g),r=fight(wall(),foe('mines','escort'),{rng:dice(i),log:true}),shots=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg&&!m.site).map(m=>m.dmg));log(h,9,r);
+  assert.ok(come>9&&lent>9&&early>9&&mended,[come,lent,early,mended].join());
+});
+test('a mine is no shot of yours, and a freighter is no ship of yours',()=>{
+  const g=R.fresh();g.battle=g.best=9;let fell=0,blown=0;
+  for(let i=0;i<40;i++){
+    const h=structuredClone(g),r=fight(i%2?wall():fleet([s('destroyer',[],2)]),foe('mines','escort'),{rng:dice(i),log:true}),shots=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg&&!m.site).map(m=>m.dmg));log(h,9,r);
     assert.equal(h.records.hit??0,shots);assert.equal(h.tour.fallen,r.sides[0].filter(u=>u.hp<=0&&u.row!=='flag'&&!u.guest).length);
+    fell+=r.sides[0].some(u=>u.guest&&u.hp<=0);blown+=r.marks.some(m=>m.u.side&&m.site&&m.dmg>shots);
   }
+  assert.ok(fell&&blown,`${fell} freighters and ${blown} mines`);
 });
 test('a restart that was studied counts for mines as well',()=>{
   const back=tech=>{const a={...fleet([s('battleship',['shield'],1)],[],[],['armour']),tech};for(let i=0;i<40;i++){const r=fight(a,foe('mines','',9,3),{rng:dice(i),log:true}),broke=r.marks.find(m=>!m.u.side&&m.site==='mines'&&m.broke),up=broke&&r.marks.find(m=>m.u===broke.u&&m.up&&m.t>broke.t);if(up)return up.t-broke.t;}};
@@ -190,8 +198,17 @@ test('two battles beside each other are never the same, and winning a raid weake
     const m=M.makeMap(k%4,k%10,dice(k)),say=c=>c.guard&&c.guard.kind!=='boss'?`${c.guard.ground??''}|${c.guard.task??''}`:null;
     m.cells.forEach((c,i)=>{for(const j of M.near(m,i))if(say(c)!==null&&say(m.cells[j])!==null)assert.notEqual(say(c),say(m.cells[j]),`${m.plan.shape} ${k}: ${i} and ${j}`);});
   }
-  const g=R.fresh();g.battle=g.best=8;R.deal(g);const m=M.realm(g),to=M.open(m).find(i=>m.cells[i].guard)??M.open(m)[0],from=M.near(m,to).find(i=>m.cells[i].guard);m.cells[to].own=true;delete m.cells[to].guard;m.at=to;
-  if(from!==undefined){m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];m.aim={to,raid:true};assert.equal(m.cells[from].guard.level,undefined);const out=M.fought(g,true);assert.ok(out.some(([ok,t])=>ok&&/weaker now/.test(t)));}
+  // With no luck at all there is still another one to find.
+  for(let k=0;k<40;k++){const m=M.makeMap(k%4,k%10,dice(k)),far=M.steps(m,[M.home(m)]);for(const c of m.cells){delete c.ground;delete c.task;delete c.perk;}strew(m,{near:i=>M.near(m,i),far,sector:sectors[m.pic],perks:Object.keys(M.perks)},()=>0);m.cells.forEach((c,i)=>{for(const j of M.near(m,i)){const d=m.cells[j];if([c,d].every(x=>x.kind==='fight'||x.kind==='elite'))assert.ok((c.ground??'')!==(d.ground??'')||(c.task??'')!==(d.task??''),`${k}: ${i} and ${j}`);}});}
+  let own=0,under=0;
+  for(let k=0;k<30;k++){
+    const g=R.fresh();g.battle=g.best=8;R.deal(g);g.map=M.makeMap(1,k%10,dice(k));const m=M.realm(g),to=M.open(m).find(i=>m.cells[i].guard&&M.near(m,i).some(j=>m.cells[j].guard&&m.cells[j].kind!=='boss'));if(to===undefined)continue;const from=M.near(m,to).find(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');
+    m.cells[to].own=true;delete m.cells[to].guard;m.at=to;m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];m.aim={to,raid:true};assert.equal(m.cells[from].guard.level,undefined);
+    // The boss may have come to stand over whoever sent it. It is not the one that lost.
+    if(k%2){m.chief.at=from;M.settle(g,from);}const boss=m.chief.guard.level,full=M.settle({...g,map:structuredClone(m)},from,structuredClone(m.cells[from].guard)).level;
+    const out=M.fought(g,true);assert.ok(out.some(([ok,t])=>ok&&/weaker now/.test(t)));assert.equal(m.chief.guard.level,boss);assert.ok(m.cells[from].guard.level<full);k%2?under++:own++;
+  }
+  assert.ok(own>9&&under>9);
 });
 test('thrusters that make a Wolf pack are worth a card where nobody can dodge',()=>{
   const g=R.fresh();g.battle=g.best=9;g.maps=1;g.extra=30;R.deal(g);const m=M.realm(g),to=M.open(m).find(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');M.aim(g,to);m.cells[to].guard.ground='well';

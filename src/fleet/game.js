@@ -147,7 +147,7 @@ root.innerHTML=`
   <header><button class="where"><b><span id="nr"></span></b><span id="foe"></span></button><button id="install" hidden>${icon('install')}Install</button>
     <button class="purse" id="purse">${scrap}<b>0</b></button><button id="menu" class="round" aria-label="Menu">${icon('menu')}</button></header>
   <section id="board">
-    <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div><button id="ways" hidden>${icon('fly')}<b>No target yet</b><span>Choose one on the map</span></button><div class="about"><button id="deed" hidden></button><button id="site" hidden></button></div></div>
+    <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div><button id="ways" hidden>${icon('fly')}<b>No target yet</b><span>Choose one on the map</span></button><div class="terms"><button id="deed" hidden></button><button id="site" hidden></button></div></div>
     <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span>${icon('more')}</div><div id="why"></div></button>
     <div id="berths"><div class="zone own">${rows}</div></div>
   </section>

@@ -10,7 +10,7 @@ const words={rail:['Charging rail gun','Firing rail gun'],ion:['','Firing ion ca
   stasis:['Charging stasis beam','Firing stasis beam'],longshot:['Loading long torpedo','Long torpedo away'],
   prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away'],seekers:['Loading missiles','Missiles away']};
 const kinds=['shield','medic','repair','cover','hangar'];
-const giver=(l,t)=>l.from.die>t&&(!l.from.from||t>=l.from.from)?l.from:undefined;
+const giver=(l,t)=>l.from.die>t&&(!l.from.from||t>=l.from.from-1e-6)?l.from:undefined;
 
 export function watch(record,u){
   const marks=record.marks.filter(m=>m.u===u),welds=record.welds.filter(e=>e.from===u||e.to===u),links=record.units.flatMap(v=>v.in);
@@ -68,14 +68,14 @@ export function watch(record,u){
     if(cheers(t))return rally;
     if(u.shieldMax&&!shield){
       const up=marks.find(m=>m.up&&m.t>t);
-      return up?{text:'Restarting shield',wait:up.t-t,part:Math.max(0,1-(up.t-t)/9)}:{text:'Shield down'};
+      return up?.lent?{text:'Holding without a shield',idle:true}:up?{text:'Restarting shield',wait:up.t-t,part:Math.max(0,1-(up.t-t)/9)}:{text:'Shield down'};
     }
     const rate=u.mend+u.in.filter(l=>l.kind==='repair'&&giver(l,t)).reduce((n,l)=>n+l.n,0),weld=welds.find(e=>e.to===u&&on(e,t));
     if(hp<u.max-.5&&weld)return {text:'Repair ship at work',part:(t-weld.t)/(weld.until-weld.t)};
     if(hp<u.max-.5&&rate)return {text:'Repairing hull',rate:Math.round(rate)};
     return {text:hp>=u.max-.5?'Hull whole':u.shieldMax?'Shield up':'Waiting for repairs',idle:true};
   }
-  const boosts=t=>kinds.map(kind=>({kind,n:u.in.filter(l=>l.kind===kind&&giver(l,t)).reduce((n,l)=>n+l.n,0),gives:t>=u.die?0:links.filter(l=>l.kind===kind&&giver(l,t)===u&&l.to.die>t).length}));
+  const boosts=t=>kinds.map(kind=>({kind,n:u.in.filter(l=>l.kind===kind&&giver(l,t)).reduce((n,l)=>n+l.n,0),gives:t>=u.die?0:links.filter(l=>l.kind===kind&&giver(l,t)===u&&l.to.die>t&&(!l.to.from||t>=l.to.from-1e-6)).length}));
   const first=boosts(-1);
   return t=>{
     const m=marks.findLast(m=>m.t<=t),hp=m?m.hp:u.hp0,shield=m?m.shield:u.shieldMax;

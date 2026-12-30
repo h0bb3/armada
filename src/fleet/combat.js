@@ -261,7 +261,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   // The risk of a battle is in the breaking points of the ships (land).
   const luck=(rng.days??[rng(),rng()]).map(x=>1+even*(2*x-1));
   let t=0,over=null;
-  const alive=u=>u.hp>0&&t>=u.from,seen=u=>alive(u)&&!u.hid;
+  const alive=u=>u.hp>0&&t>=u.from-1e-6,seen=u=>alive(u)&&!u.hid;
   // Nobody can aim at a cloaked ship. What is on its way already still lands.
   function hide(u){u.hid={from:t,until:Infinity};if(log)(u.cloaks??=[]).push(u.hid);}
   function reveal(u,by){u.hid.until=t;u.hid.by=by;u.hid=null;u.bare=t+bare-(tech[u.side].bare??0);if(by)note(u,{found:by});else u.ambush=t+(u.kind==='bombers'?0:volley);}
@@ -589,9 +589,13 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(t+step>stop+1e-6){t=stop;break;}
     t+=step;
     if(task?.until&&t>=task.until-1e-6){over={winner:task.key==='hold'||task.key==='escort'?0:1,t,why:'time'};break;}
-    for(const u of units)if(!u.here&&t>=u.from-1e-6){
-      u.here=true;
-      for(const l of u.out)if(l.kind==='shield'&&alive(l.to)&&l.to.back===Infinity){const had=l.to.shield;l.to.shield=Math.min(cap(l.to),had+l.n);note(l.to,had<1?{up:true}:{});}
+    // They come with what they have, and with what those who are there lend them. Then they lend.
+    const come=units.filter(u=>!u.here&&t>=u.from-1e-6);
+    if(come.length){
+      for(const u of come)u.here=true;
+      for(const u of come)if(u.shield!==cap(u)){u.shield=cap(u);note(u,{});}
+      const lent=new Map();for(const u of come)for(const l of u.out)if(l.kind==='shield'&&alive(l.to)&&!come.includes(l.to)&&l.to.back===Infinity)lent.set(l.to,(lent.get(l.to)??0)+l.n);
+      for(const [u,n] of lent){const none=u.shield<1;u.shield=Math.min(cap(u),u.shield+n);note(u,none?{up:true,lent:true}:{});}
     }
     if(ground){terrain();if(over)break;}
     for(const d of deeds){

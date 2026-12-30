@@ -132,14 +132,15 @@ export function hunt(m){
 // A map that nobody has flown on is taken back, and does not count as flown. The next one is then the
 // same whether this one was seen or not: in a daily run it has to be.
 export function undraw(g){const k=g.map?.plan?.shape;if(k)for(const l of [g.flown,g.daily?null:g.records?.shapes])if(l?.at(-1)===k)l.pop();delete g.map;}
-const flown=g=>[...new Set([...g.flown??[],...g.daily?[]:g.records?.shapes??[]])];
+// One more of each is kept than is asked about, for the day the last one is taken back.
+const flown=g=>[...new Set([...(g.flown??[]).slice(-4),...(g.daily?[]:g.records?.shapes??[]).slice(-7)])];
 // ---- the map of a game ----------------------------------------------------
 export function realm(g){
   const i=actOf(g.battle);
   if(g.map?.i!==i){
     g.map=makeMap(i,picAt(g,i),luck(g,'map',i),flown(g));
     // Not the same again in this war, nor in the ones right before it.
-    if(g.map.plan){g.flown=[...g.flown??[],g.map.plan.shape].slice(-4);if(!g.daily)g.records.shapes=[...g.records.shapes??[],g.map.plan.shape].slice(-7);}
+    if(g.map.plan){g.flown=[...g.flown??[],g.map.plan.shape].slice(-5);if(!g.daily)g.records.shapes=[...g.records.shapes??[],g.map.plan.shape].slice(-8);}
     if(R.holds(g,'hunters'))hunt(g.map);
     // The first battle of all needs no map.
     if(faces(g,'clock')&&i<last){g.map.chief.rest--;g.map.turn++;}
@@ -177,8 +178,8 @@ export const whole=[1.6,1.58,1.54,1.73]; // the boss of each act with nothing lo
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
-export function settle(g,i){
-  const f=guardAt(g.map,i);if(!f||f.level!==undefined)return f;
+export function settle(g,i,f=guardAt(g.map,i)){
+  if(!f||f.level!==undefined)return f;
   if(f.kind!=='fight'&&faces(g,'holes'))f.hole=true;
   f.level=enemyFleet(f.n,undefined,f).flag.level;
   if(f.kind==='elite'&&faces(g,'elites'))f.level=level(f.level,hard.elite);
@@ -361,7 +362,7 @@ export function fought(g,won){
   const m=g.map,told=intent(m),{to,raid,last:came}=m.aim,c=m.cells[to],chief=!raid&&to===boss(m),name=called(m,to),out=[];g.tries=won?0:g.tries+1;m.aim=null;trail(m,to,won?raid?'held':'won':'lost');
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);
-    if(won){out.push([true,`${c.name} is safe`]);const f=settle(g,r.from);if(f){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
+    if(won){out.push([true,`${c.name} is safe`]);const its=m.cells[r.from].guard,f=its&&settle(g,r.from,its);if(f){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
     else{fall(g,r);m.news=[`${c.name} was raided and lost`];out.push([false,`${c.name} is lost`]);}
     // The enemy has had its turn: this was it.
     plan(g);wage(g);return out;

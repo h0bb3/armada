@@ -426,7 +426,7 @@ def codex(width, height, b, errors):
     # The lights that are not found yet say what it takes, and change nothing.
     for _ in range(9):
         p.keyboard.press('Tab'); assert p.locator('.lamps button:focus').count()
-    p.keyboard.press('Enter'); p.wait_for_timeout(200); assert 'Win the war on Danger 10' in p.locator('#toast').text_content() and start == state()
+    p.keyboard.press('Enter'); p.wait_for_function("document.querySelector('#toast').textContent.includes('Win the war on Danger 10')", timeout=5000); assert start == state()
     p.keyboard.press('Tab'); assert p.locator('.codex .back:focus').count()
     p.keyboard.press('Escape'); assert p.locator('.menu .guide:focus').count()
     p.keyboard.press('Escape'); assert p.locator('#menu:focus').count()
