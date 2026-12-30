@@ -12,6 +12,7 @@ import {choose} from '../src/fleet/commission.js';
 import {empty} from '../src/fleet/daily.js';
 import {fight,muster,dice} from '../src/fleet/combat.js';
 import * as builds from '../src/fleet/builds.js';
+import * as chart from '../src/fleet/starmap.js';
 
 const ship=(kind,modules=[],level=3)=>({kind,level,modules:modules.map(kind=>({kind,level}))});
 const fleet=(more={})=>({...R.me,hull:1,flag:ship('flagship'),front:[ship('cruiser'),ship('cruiser')],back:[],wings:[],...more});
@@ -254,4 +255,48 @@ test('a sample of the stars in a battle: hull, guns, an opening the enemy sleeps
   // The tree is more choices and some strength: all of it lit is stronger, but no more than a few levels of the enemy.
   const all=T.tech(full()),wins=(tech,e)=>{let n=0;for(let i=0;i<80;i++)n+=fight(me(tech,{flag:ship('flagship',['armour']),back:[ship('cruiser',['rail'])]}),e,{rng:dice(i)}).winner===0;return n;};
   const even=enemyFleet(9,1.05);assert.ok(wins(all,even)>=wins({},even));
+});
+
+test('the chart is in levels: a star stands above what it needs, in its own lane, and no line is aslant or runs through a star',()=>{
+  // Tobias chose levels from the top down (30 December 2026): Home at the foot, the crowns at the top.
+  const at=id=>chart.place(T.star(id)),home=at('home');
+  const lanes=T.order.map(k=>at(`${k}.G`)[0]),wide=lanes[1]-lanes[0];
+  assert.ok(lanes.every((x,i)=>!i||Math.abs(x-lanes[i-1]-wide)<1e-6)&&wide>150,'eight lanes side by side, equally wide');
+  assert.ok(Math.abs(home[0]-(lanes[0]+lanes[7])/2)<1e-6&&T.stars.every(s=>s.id==='home'||at(s.id)[1]<home[1]-60),'Home is at the foot, in the middle');
+  for(const s of T.stars){
+    if(s.id==='home')continue;const [x,y]=at(s.id);
+    for(const id of [...s.needs??[],...s.any??[]])assert.ok(at(id)[1]>y+20,`${s.id} stands above ${id}`);
+    assert.ok(Math.abs(x-lanes[s.arm])<=wide/2+1e-6,`${s.id} is in its lane`);
+    if(s.slot==='C')assert.ok(T.stars.every(o=>at(o.id)[1]>=y),'the crowns are at the top');
+    if(['G','B','D','M','C'].includes(s.slot))assert.equal(x,lanes[s.arm],`${s.id} is on the trunk of its lane`);
+  }
+  // What stands on one level in one lane stands on that level in every lane.
+  for(const slot of ['G','L','R','X','B','FA','FB','D','Y','LA','RB','M','C'])assert.equal(new Set(T.stars.filter(s=>s.slot===slot).map(s=>at(s.id)[1])).size,1,slot);
+  // No two stars so near that their names or bodies meet close up (lay out the names as the chart writes them).
+  const boxes=[];for(const s of T.stars){const [x,y]=at(s.id),r=chart.radius(s);boxes.push([s.id,x-r-2,y-r-2,x+r+2,y+r+2]);if(s.id!=='home'){const w=s.name.length*7.6+10;boxes.push([s.id,x-w/2,y-r-21,x+w/2,y-r-4]);}if(s.price)boxes.push([s.id,x-20,y+r+4,x+20,y+r+24]);}
+  for(const a of boxes)for(const b of boxes)if(a[0]<b[0])assert.ok(!(a[1]<b[3]&&a[3]>b[1]&&a[2]<b[4]&&a[4]>b[2]),`${a[0]} and ${b[0]} lie over each other`);
+  // Every line goes along the lanes or across them, and through no star but the two it joins.
+  let gates=0;
+  for(const s of T.stars)for(const id of [...s.needs??[],...s.any??[]]){
+    const d=chart.way(T.star(id),s);assert.match(d,/^M-?[\d.]+ -?[\d.]+([HV]-?[\d.]+|M-?[\d.]+ -?[\d.]+)+$/,`${id} to ${s.id}: ${d}`);
+    const parts=d.split('M').filter(Boolean);if(parts.length>1)gates++;
+    const ends=[];
+    for(const part of parts){
+      let [x,y]=part.match(/^-?[\d.]+ -?[\d.]+/)[0].split(' ').map(Number);ends.push([x,y]);
+      for(const m of part.matchAll(/([HV])(-?[\d.]+)/g)){
+        const to=m[1]==='H'?[+m[2],y]:[x,+m[2]];
+        for(const o of T.stars){if(o.id===id||o.id===s.id)continue;const [u,v]=at(o.id),r=chart.radius(o)+3;
+          const near=Math.hypot(u-Math.max(Math.min(x,to[0]),Math.min(Math.max(x,to[0]),u)),v-Math.max(Math.min(y,to[1]),Math.min(Math.max(y,to[1]),v)));
+          assert.ok(near>r,`the line from ${id} to ${s.id} runs through ${o.id}`);}
+        [x,y]=to;
+      }
+      ends.push([x,y]);
+    }
+    // It begins at the one and ends at the other.
+    assert.deepEqual(ends[0],at(id).map(n=>+n.toFixed(1)));assert.deepEqual(ends.at(-1),at(s.id).map(n=>+n.toFixed(1)));
+  }
+  // The lanes are a ring: the two bridges beyond the last lane go on to the first, through a gate at each edge.
+  assert.equal(gates,2);
+  // The whole chart lies inside its box.
+  const [bx,by,bw,bh]=chart.box;for(const s of T.stars){const [x,y]=at(s.id);assert.ok(x>bx+60&&x<bx+bw-60&&y>by+60&&y<by+bh-60,s.id);}
 });

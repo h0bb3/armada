@@ -1496,7 +1496,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   // The star chart is one stop: inside it the arrows go from star to star (starmap.js).
   // Only what is there to be seen, and the text of a backup with the buttons.
-  const list=[...el.querySelectorAll('button:not([disabled]):not(.shy),.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
+  const list=[...el.querySelectorAll('button:not([disabled]):not(.shy):not(.s-title),.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
