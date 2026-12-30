@@ -226,7 +226,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   ready();pick(at??null);
   return {
     // Something was forged or lit: the stars are drawn again where they are.
-    redraw(focus){svg.querySelector('.s-live').innerHTML=live(rec);ready();trail();draw();write(focus);},
+    redraw(focus){svg.querySelector('.s-live').innerHTML=live(rec);ready();trail();draw();write(focus);shy();},
     pick,centre,get view(){return {...view};},get picked(){return picked;},stop(){size.disconnect();sized.disconnect();clearTimeout(shy.t);}
   };
 }

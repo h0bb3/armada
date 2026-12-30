@@ -388,9 +388,12 @@ export function lifted(g,seat,c,board=false,out=null){
   return combosOf(c.kind,x).find(k=>serves(k,kinds)&&power(k,n[k]+(there?0:1)-gone(k),x)>power(k,n[k]-(there?1:0)-gone(k),x))??'';
 }
 // A step of a synergy is a help only when somebody gets it (unite in combat.js): wings for Carriers, a
-// destroyer for Wolf pack, a bomber or a torpedo for Siege line, an ion weapon for Ion storm. With a bridge
+// destroyer for Wolf pack, a bomber or a torpedo for Siege line, an ion weapon for Ion storm, a shield for
+// Shield wall. With a bridge
 // of the star chart a card counts for a synergy that gives it nothing: three hangars are no siege.
-const gets={carrier:k=>cards[k]?.type==='wing',pack:k=>k==='destroyer',siege:k=>combos.siege.of.includes(k),ion:k=>combos.ion.of.includes(k)};
+const gets={carrier:k=>cards[k]?.type==='wing',pack:k=>k==='destroyer',siege:k=>combos.siege.of.includes(k),ion:k=>combos.ion.of.includes(k),wall:k=>k==='shield'||k==='reflector'};
+// What is missing when a synergy has its cards and nobody to give to.
+export const lacks={carrier:'no wings on the board',pack:'no destroyer on the board',siege:'no bombers or torpedoes on the board',ion:'no ion weapon on the board',wall:'no shield on the board'};
 const kindsIn=(g,board)=>board?kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...all(g).map(s=>card(g,s.id))]):g.cards.filter(c=>!c.lent&&!c.down).map(c=>c.kind);
 export const serves=(k,kinds)=>!gets[k]||kinds.some(gets[k]);
 export const served=(g,k,board=true)=>serves(k,kindsIn(g,board));

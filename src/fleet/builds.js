@@ -17,11 +17,13 @@ const law=(k,name=false)=>`<span class="law"><s>${icon(doctrines[k].icon)}</s>${
 const laws=g=>g.doctrines.length>3?`<span class="law"><s>${icon('book')}</s>${g.doctrines.length}</span>`:g.doctrines.map(k=>law(k)).join('');
 // Under the win chance.
 // What works in this battle, by name, and the one that is closest to it.
-export const strip=g=>{const n=R.fielded(g),l=begun(n),on=l.filter(k=>tier(k,n[k])),next=l.find(k=>!tier(k,n[k]));
+// One that has its cards and nobody to give to is not at work: three hangars over a bridge are no siege.
+const works=(g,n,k)=>tier(k,n[k])&&R.served(g,k);
+export const strip=g=>{const n=R.fielded(g),l=begun(n),on=l.filter(k=>works(g,n,k)),next=l.find(k=>!tier(k,n[k]));
   return laws(g)+on.slice(0,2).map(k=>chip(k,n[k],combos[k].name,true)).join('')+(on.length>2?`<span class="combo on">+${on.length-2}</span>`:'')+(next&&on.length<2?chip(next,n[next],`${goal(next,n[next])-n[next]} more for ${combos[next].name}`,false):'');};
 // In the battle there is only room for what holds.
-export const held=g=>{const n=R.fielded(g);return [...g.doctrines.map(k=>doctrines[k].name),...names.filter(k=>tier(k,n[k])).map(k=>combos[k].name)].join(', ');};
-export const badges=g=>{const n=R.fielded(g);return g.doctrines.map(k=>law(k)).join('')+names.filter(k=>tier(k,n[k])).map(k=>chip(k,n[k],'',true)).join('');};
+export const held=g=>{const n=R.fielded(g);return [...g.doctrines.map(k=>doctrines[k].name),...names.filter(k=>works(g,n,k)).map(k=>combos[k].name)].join(', ');};
+export const badges=g=>{const n=R.fielded(g);return g.doctrines.map(k=>law(k)).join('')+names.filter(k=>works(g,n,k)).map(k=>chip(k,n[k],'',true)).join('');};
 export const spoken=g=>{const n=R.fielded(g);return [...begun(n).map(k=>`${combos[k].name} ${n[k]} of ${goal(k,n[k])}`),...g.doctrines.map(k=>`Doctrine ${doctrines[k].name}`)].map(t=>`. ${t}`).join('');};
 // What Carriers adds to a wing on the board.
 export const lift=g=>power('carrier',R.fielded(g).carrier);
@@ -55,7 +57,7 @@ export const lines=(g,kinds,deck)=>names.filter(k=>kinds.some(x=>combosOf(x).inc
 // In this battle.
 export function now(g){
   const n=R.fielded(g),l=begun(n);
-  return `${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}${l.length?`<h3>Your synergies</h3>${l.map(k=>`<p class="boost combo ${tier(k,n[k])?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span><b>${combos[k].name}</b> ${n[k]} of ${goal(k,n[k])} on the board${tier(k,n[k])===stepsOf(k).length?'':`<small>${goal(k,n[k])-n[k]} more: ${combos[k].brief(givesOf(k)[tier(k,n[k])])}</small>`}</span><em>${tier(k,n[k])?combos[k].brief(power(k,n[k])):'not yet'}</em></p>`).join('')}`:''}`;
+  return `${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}${l.length?`<h3>Your synergies</h3>${l.map(k=>`<p class="boost combo ${works(g,n,k)?'on':''}" style="--c:${combos[k].hue}">${icon(combos[k].icon)}<span><b>${combos[k].name}</b> ${n[k]} of ${goal(k,n[k])} on the board${tier(k,n[k])===stepsOf(k).length?'':`<small>${goal(k,n[k])-n[k]} more: ${combos[k].brief(givesOf(k)[tier(k,n[k])])}</small>`}</span><em>${works(g,n,k)?combos[k].brief(power(k,n[k])):tier(k,n[k])?R.lacks[k]:'not yet'}</em></p>`).join('')}`:''}`;
 }
 export const creed=(k,pick=false)=>{const d=doctrines[k];return `<${pick?`button data-k="${k}"`:'div'} class="law-card"><s>${icon(d.icon)}</s><span><b>${d.name}</b><span class="good">${d.good}</span><span class="bad">${d.bad}</span></span></${pick?'button':'div'}>`;};
 export function sheet(g){

@@ -11,6 +11,7 @@ import {lesson} from '../src/fleet/lesson.js';
 import {choose} from '../src/fleet/commission.js';
 import {empty} from '../src/fleet/daily.js';
 import {fight,muster,dice} from '../src/fleet/combat.js';
+import * as builds from '../src/fleet/builds.js';
 
 const ship=(kind,modules=[],level=3)=>({kind,level,modules:modules.map(kind=>({kind,level}))});
 const fleet=(more={})=>({...R.me,hull:1,flag:ship('flagship'),front:[ship('cruiser'),ship('cruiser')],back:[],wings:[],...more});
@@ -131,7 +132,10 @@ test('a module is said to help only where it does: the card that makes room is g
   for(const r of ['front','back'])h[r]=h[r].map(()=>null);
   const bay=i=>{const c=R.give(h,'cruiser');c.modules.push(R.give(h,'hangar').id);h.front[i]=R.seatFor(h,c.id);};bay(0);bay(1);const mender=set('back',0,'medic');
   assert.equal(R.fielded(h).siege,2);assert.equal(R.fielded(h).carrier,2);assert.equal(R.lifted(h,mender,hangar,true),'');assert.equal(R.idle(h,mender,hangar,true),'No wings on the board');
-  assert.equal(R.served(h,'siege'),false);assert.equal(R.served(h,'carrier'),false);assert.equal(R.served(h,'crew'),true);
+  assert.equal(R.served(h,'siege'),false);assert.equal(R.served(h,'carrier'),false);assert.equal(R.served(h,'crew'),true);assert.equal(R.served(h,'wall'),false);
+  // The strip under the win chance and the page of what decides it say only what is at work.
+  R.card(h,mender.id).modules=[hangar.id];mender.modules=[hangar.id];assert.equal(R.fielded(h).siege,3);assert.doesNotMatch(builds.strip(h),/Siege line/);assert.match(builds.now(h),/Siege line<\/b> 3 of 5[^]*no bombers or torpedoes on the board/);assert.doesNotMatch(builds.held(h),/Siege|Carriers/);
+  R.card(h,mender.id).modules=[];mender.modules=[];
   // A module that already sits on a ship of the board is one card wherever it moves: three before, three after.
   const m=R.fresh();m.records.tree={v:2,cores:0,own:{'line.G':1},lit:{}};T.tidy(m.records);for(const r of ['front','back','wings'])m[r]=m[r].map(()=>null);
   const lay=(row,i,kind,...mods)=>{const c=R.give(m,kind);for(const k of mods)c.modules.push(R.give(m,k).id);return m[row][i]=R.seatFor(m,c.id);};

@@ -3917,6 +3917,11 @@ def techtree(width, height, part, b, errors):
         # After that wait the whole button answers, and not only the part away from the finger (Codex: 500 ms and 32 px forged, the same spot did not).
         star('pack.LA'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 700); press(x, y, 500)
         assert game('g.records.tree.cores') == 488 and game('g.records.tree.own["pack.FA"]') == 1, (width, 'Forge did not answer after the wait', game('g.records.tree'))
+        # «to forge» is aside exactly while it lies over the name of the chosen star, also after a forge has made it wider or narrower,
+        # and it is then out of the way of Tab (Codex: «10 to forge» took the press on a name that «8 to forge» left free).
+        aside = lambda: p.evaluate("""()=>{const j=document.querySelector('.s-jump'),n=document.querySelector('.s-star.is-picked:not(.no-name) .s-name');if(!j||j.hidden)return null;const q=j.getBoundingClientRect(),r=n?.getBoundingClientRect();
+          const over=!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)>Math.max(q.left,r.left)&&Math.min(q.bottom,r.bottom)>Math.max(q.top,r.top);return [over,j.classList.contains('shy'),j.inert]}""")
+        a = aside(); assert a is None or a[0] == a[1] == a[2], (width, 'to forge and the name of the chosen star', a)
         # Nor one a little beside it: the whole button waits (Codex got through 32 px away).
         for dx in (0, 32):
             star('pack.FB'); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 420); press(x+dx, y, 500)
@@ -3934,8 +3939,13 @@ def techtree(width, height, part, b, errors):
         tap('.techtree .x'); assert p.locator('.menu .grow').is_visible()
         # From a page to the chart, Forge comes up where «Show in the star chart» was: a second press there, or beside it, forges nothing (Codex: 420 ms and 32 px).
         for dx in (0, 32):
-            put(forged(cores=37)); tap('.menu .grow'); star('pack.G'); tap('.starcard .to-style'); p.locator('.path [data-star="pack.G"]').scroll_into_view_if_needed(); p.wait_for_timeout(300); b2 = p.locator('.path [data-star="pack.G"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
-            press(x, y, 420); press(x+dx, y, 600); assert game('g.records.tree.cores') == 37 and p.locator('.starmap').count(), (width, dx, 'a double tap on the way to the chart forged', game('g.records.tree'))
+            put(forged(cores=37)); tap('.menu .grow'); star('pack.G'); fb = p.locator('.forge').bounding_box(); tap('.starcard .to-style'); p.wait_for_timeout(300); b2 = p.locator('.to-chart').bounding_box()
+            # A point that is on both buttons, where there is one.
+            l, r, t, u = max(fb['x'], b2['x']), min(fb['x']+fb['width'], b2['x']+b2['width']), max(fb['y'], b2['y']), min(fb['y']+fb['height'], b2['y']+b2['height'])
+            x, y = ((l+r)/2-dx/2, (t+u)/2) if r-l > 40 and u > t else (b2['x']+b2['width']/2, b2['y']+b2['height']/2)
+            press(x, y, 420); hit = p.evaluate("([x,y])=>!!document.elementFromPoint(x,y)?.closest('.forge')", [x+dx, y]); assert hit or width not in (390, 360), (width, dx, 'Forge is not where Show in the star chart was', fb, b2)
+            press(x+dx, y, 600); assert game('g.records.tree.cores') == 37 and p.locator('.starmap').count(), (width, dx, 'a double tap on the way to the chart forged', game('g.records.tree'))
+            if dx and hit: press(x+dx, y, 700); assert game('g.records.tree.cores') == 27, (width, 'Forge did not answer after the wait by the way of the page', game('g.records.tree'))
             # Back the way it came: the chart, the page, the chart, the menu.
             for _ in range(4):
                 if p.locator('.menu .grow').is_visible(): break
