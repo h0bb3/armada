@@ -978,7 +978,7 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
   }
   // A second one can be too much where the first was not.
   const g=R.fresh(),c=R.give(g,'cruiser',1),s=R.seatFor(g,c.id),a=R.give(g,'brain',1),b=R.give(g,'brain',1);R.fit(g,a.id,s);
-  assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/takes no command as it is/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);
+  assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/costs no command/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);
 });
 
 test('the deck lies as the player likes',()=>{
@@ -1178,4 +1178,13 @@ test('a flagship that falls too soon could have left while the fleets closed in,
     assert.ok(Number.isInteger(7.5+x.t));const h=structuredClone(g);R.fallen(h,leaveAt(r,Math.max(0,x.t+charge)).units);assert.equal(x.home,1-(h.flag.hurt??0));
   }
   assert.ok(early>3,`${early}`);
+});
+
+test('of two ships alike the advice says which one',async()=>{
+  const {whichOf}=await import('../src/fleet/lesson.js'),g=R.fresh();g.battle=g.best=9;
+  const ids=['battleship','battleship','cruiser','destroyer','destroyer','destroyer'].map(k=>R.give(g,k,1).id);
+  const at=id=>({id,modules:[]});g.front=[at(ids[0]),at(ids[3]),at(ids[4]),at(ids[5])];g.back=[at(ids[1]),at(ids[2]),null];g.wings=[null,null];
+  assert.deepEqual([0,...ids].map(id=>whichOf(g,id)),['flagship','front battleship','back battleship','cruiser','front destroyer, left','front destroyer, middle','front destroyer, right']);
+  g.back[0]=null;assert.equal(whichOf(g,ids[0]),'battleship');
+  g.front[1]=g.front[2]=g.front[3]=null;g.front[3]=at(ids[1]);assert.deepEqual([ids[0],ids[1]].map(id=>whichOf(g,id)),['front battleship, left','front battleship, right']);
 });

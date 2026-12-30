@@ -122,13 +122,21 @@ function mend(g,x,had){
     ${why([`A damaged ship begins with less hull${worst?`, and its guns are up to ${Math.round(100-100*weak(worst))}% weaker`:''}.`,...(list.some(([c])=>c.id)?['Escorts that are damaged also break up more often in the battle.']:[]),`Repaired, you win ${x.p} of 100 such battles, not ${had}.`])}
     ${how(`In Refit, the page that opens after every battle, tap Repair under ${one?'that ship':'each of these ships'}, the button with a wrench and a price.`)}`;
 }
+// Which of two alike it is: its row, and its side when both are in that row.
+export function whichOf(g,id){
+  if(!id)return 'flagship';
+  const kind=R.card(g,id).kind,rows=['front','back','wings'].map(row=>[row,g[row].filter(s=>s&&R.card(g,s.id)?.kind===kind).map(s=>s.id)]).filter(([,l])=>l.length),[row,l]=rows.find(([,l])=>l.includes(id))??[];
+  if(!l||rows.length<2&&l.length<2)return low(kind);
+  const side=[,[],['left','right'],['left','middle','right'],['far left','left','right','far right']][l.length]?.[l.indexOf(id)];
+  return `${row==='wings'?'':row+' '}${low(kind)}${side?`, ${side}`:''}`;
+}
 function store(g,x,had){
   const list=(x.put??[]).map(([m,s])=>[R.card(g,m),shipOf(g,s)]).filter(([m,s])=>m&&s.kind),off=(x.off??[]).map(id=>R.card(g,id)).filter(Boolean),worth=(x.worth??[]).map(([id,p])=>[R.card(g,id),p]).filter(([m])=>m);
   const row=(m,to,small)=>`<li><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s><span><b>${cards[m.kind].name} → ${to}</b><small>${small}</small></span></li>`;
   // What such a module is good for is on the page of its way to play (tree.js).
   const style=list.flatMap(([m])=>combosOf(m.kind))[0],n=p=>Math.abs(p-had);
   return `<p>You were dealt these module cards, and the command for them. Other choices would have done more against this enemy.</p>
-    <ul class="bought">${list.map(([m,s])=>row(m,low(s.kind),fill(cards[m.kind].text,m.kind,m.level))).join('')}${off.map(m=>row(m,'left out',m.kind==='brain'?'It did not help here.':'Its command goes to the others.')).join('')}</ul>
+    <ul class="bought">${list.map(([m,s])=>row(m,whichOf(g,s.id),fill(cards[m.kind].text,m.kind,m.level))).join('')}${off.map(m=>row(m,'left out',m.kind==='brain'?'It did not help here.':'Its command goes to the others.')).join('')}</ul>
     ${why([`Fitted like this you win ${x.p} of 100 such battles, not ${had}.`,...worth.sort((a,b)=>b[1]-a[1]).map(([m,p])=>`Without your ${low(m.kind)}: ${p}%. ${n(p)<4?'It hardly mattered here.':p<had?'It was worth its command.':'It was in the way.'}`)])}
     ${how('Put a module card on a ship on the Battle page and see what the win chance does. It is free until you attack.')}${style?toStyle(style):''}`;
 }

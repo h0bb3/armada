@@ -2159,8 +2159,9 @@ def grip(width, height, b, errors):
         # On a phone on its side the other cards come to lie just above where Continue was.
         r = box('#result .next'); was = game('g.scrap'); x = 630; t = now_(); stamped('down', x, r[1]+4, t); stamped('up', x, r[1]+4, t+.05); p.wait_for_timeout(180); y = p.evaluate("()=>document.querySelector('.redraw')?.getBoundingClientRect().bottom") or 0
         if not r[0] < x < r[2] or not 0 < r[1]+4-y+3 < 18: return f'nothing to test: {r}, {y}'
-        t = max(now_(), t+.24); stamped('down', x, y-3, t); stamped('up', x, y-3, t+.05); p.wait_for_timeout(500)
-        return game('g.scrap') < was and f'{was-game("g.scrap")} scrap went to other cards'
+        first, t = t, max(now_(), t+.24); stamped('down', x, y-3, t); stamped('up', x, y-3, t+.05); p.wait_for_timeout(500)
+        # Later than that it is no double tap: on a busy machine it was meant.
+        return t-first < .6 and game('g.scrap') < was and f'{was-game("g.scrap")} scrap went to other cards'
     def between():
         # A browser gives a finger to a ship nearby. Redraw swaps the one under it, and none where none lies.
         if not small: return None
@@ -2711,7 +2712,25 @@ def haul(width, height, b, errors):
             if (k in on(s)) != can: bad.append((k, s, on(s), can))
     assert not bad, (width, bad); assert abs(p.locator('#deck').bounding_box()['y']-top) < 1.5, 'the cards lie still'
     # What it would do is said before it lands. Then it is said once more, and nothing is asked.
-    table(); assert carry('brain', seat('flag'), lambda: (said('flag'), said('battleship'), p.locator('.own .seat.over').count())) == ('No effect', '−2 command', 1) and on('flag') == ['brain'] and 'does nothing here' in title(), (width, title()); shot('dull')
+    table(); assert carry('brain', seat('flag'), lambda: (said('flag'), said('battleship'), p.locator('.own .seat.over').count())) == ('No effect', '−2 command', 1) and on('flag') == ['brain'] and 'he flagship takes no command' in title(), (width, title()); shot('dull')
+    # The card on its way says so itself, clear of the finger and inside the screen, and the line under the ships has room for why.
+    spoken = lambda: p.evaluate("()=>{const e=document.querySelector('.ghost.haul em'),r=e.getBoundingClientRect(),b=e.previousElementSibling.getBoundingClientRect(),o=document.querySelector('.own .seat.over .offer');return [e.innerText.replace(/\\n/g,' '),[e,...e.querySelectorAll('*')].every(x=>{const q=x.getBoundingClientRect(),i=x.closest('i')?.getBoundingClientRect()??q;return q.left>=0&&q.right<=innerWidth&&q.top>=0&&q.left>=i.left-1&&q.right<=i.right+1&&q.width<200&&q.height<60}),r.bottom<=b.top+1,o&&+getComputedStyle(o).opacity>.2?1:0]}")
+    whole = lambda: p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); assert whole(), (width, 'the line is cut', title())
+    table(); told = carry('brain', seat('flag'), lambda: (shot('told'), spoken())[1]); assert told == ['No effect', True, True, 0], (width, told)
+    for k in ('battleship', 'cruiser', 'bombers'): table(); told = carry('armour', seat(k), spoken); assert 'hull' in told[0] and told[1:] == [True, True, 0], (width, k, told)
+    table(); carry('loader', seat('medic')); assert 'he repair ship has nothing to fire' in title() and whole(), (width, title()); shot('idle')
+    # With Redraw beside it the line is shorter, and still whole. At the right edge the words come in.
+    table(); game("(g.front=[g.front[0],g.front[2],null,g.front[1]],g.pile=[1,2].map(()=>R.give(g,'destroyer',1).id),delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(500)
+    assert p.locator('#redraw').is_visible()
+    for k in ('flag', 'medic'): carry('brain' if k == 'flag' else 'loader', seat(k)); assert whole() and ('no command' if k == 'flag' else 'nothing to fire') in title(), (width, k, title())
+    shot('narrow')
+    for k in ('brain', 'cloak'): told = carry(k, seat('battleship'), lambda: (shot('edge-'+k), spoken())[1]); assert told[0] and told[1:] == [True, True, 0], (width, k, told)
+    # The one that would be crossed out is seen beside the card, with a mouse too.
+    table(); [carry(k, seat('battleship')) for k in ('rail', 'armour', 'cloak')]
+    seen_ = "()=>{const o=document.querySelector('.own .mods .outgoing')?.getBoundingClientRect(),b=document.querySelector('.ghost.haul b').getBoundingClientRect();return o&&Math.max(0,Math.min(o.right,b.right)-Math.max(o.left,b.left))*Math.max(0,Math.min(o.bottom,b.bottom)-Math.max(o.top,b.top))/(o.width*o.height)}"
+    hid = carry('loader', seat('battleship'), lambda: (shot('cross'), p.evaluate(seen_))[1]); assert hid is not None and hid < .3, (width, 'the crossed out module is hidden', hid)
+    # The places for modules lie where a wing has its name.
+    table(); (p.tap if small else p.click)(card('armour')); p.wait_for_timeout(250); assert p.evaluate("[...document.querySelectorAll('.own .seat.can .wn')].every(e=>getComputedStyle(e).visibility==='hidden')"); shot('wing'); p.keyboard.press('Escape'); p.wait_for_timeout(200); table()
     carry('brain', seat('battleship')); assert on('flag') == [] and on('battleship') == ['brain'] and '2 less command' in title() and p.locator(card('brain')+'.on').count() == 1, (width, title())
     # Full: the last one makes room and is a card again.
     for k in ('rail', 'armour'): carry(k, seat('battleship'))

@@ -380,7 +380,7 @@ export function move(g,c,seat,out=null){
 // would make room for it.
 export function idle(g,seat,c,board=false,out=null){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
-  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
+  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} costs no command`;
   // A card that is the one a synergy needs for its next step does something, whatever ship it is on.
   const x=lab(g),n=board?fielded(g):built(g),there=board?i>=0:true,lifts=combosOf(c.kind,x).some(k=>power(k,n[k]+(there?0:1),x)>power(k,n[k]-(there?1:0),x));
   if(c.kind==='hangar')return lifts||(board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
