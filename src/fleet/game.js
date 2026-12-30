@@ -2100,6 +2100,9 @@ function switchTo(to){
 // The run that is given up counts as far as it came.
 function startDaily(day){
   const run=diary.game;if(run&&!run.over&&run.battle)D.score(diary,run,cards);
+  // Played again: today's run had ended, or there was none and the war on screen
+  // had. A run of today that still flies is given up, which is not that.
+  if(run?.daily===day?run.over:g.over)playedAgain();
   // One that is begun again before the first battle was won is still the same try.
   const again=run?.daily===day&&!run.over&&!run.battle,tries=Math.max(1,(diary.days[day]?.tries??0)+(again?0:1));(diary.days[day]??={}).tries=tries;
   const n=R.fresh({daily:day});n.try=tries;n.seen={...campaign.seen,install:true};for(const k of [...R.firsts,'events'])delete n.seen[k];
@@ -2892,8 +2895,18 @@ function triumph(record){
   el.hidden=false;fillRank(el,was,xp);
   doze(el.querySelectorAll('.ends button,.roster button'),650);
 }
+// The one thing GoatCounter is told beside the visit: a new war was begun after
+// one that had ended. Once for a page, and the game adds nothing to what the
+// counter sends with a visit. Without the counter (no net, blocked, a browser
+// that keeps nothing) the game goes on.
+let toldAgain=false;
+function playedAgain(){
+  if(toldAgain)return;
+  try{const c=window.goatcounter;if(!c?.count)return;toldAgain=true;c.count({path:'fleet-again',title:'Armada Fleet: a new war after one that ended',event:true});}catch{}
+}
 // A new fleet from the first battle on. The records stay.
 function begin(who){
+  if(g.over)playedAgain();
   g=R.anew(g,who);g.seen.install=true;
   fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();
 }
