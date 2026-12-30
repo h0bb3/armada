@@ -60,6 +60,8 @@ export function placed(m,begun=false){
   for(const x of m.trail??[])if(!Number.isFinite(x.r))delete x.r;if(!Number.isFinite(m.from))delete m.from;
   const whole=n=>Number.isInteger(n)&&n>=0&&n<20;if(m.plan!==undefined&&!(m.plan&&['rest','back','raids'].every(k=>whole(m.plan[k]))&&m.plan.back))delete m.plan;
   const due=m.due===true;delete m.due;for(const c of m.cells)delete c.falls;
+  // What a system gives, and gates that lead to each other.
+  m.cells.forEach((c,i)=>{if(c.perk!==undefined&&!(typeof c.perk==='string'&&Object.hasOwn(perks,c.perk)))delete c.perk;if(c.gate!==undefined&&!(Number.isInteger(c.gate)&&c.gate!==i&&m.cells[c.gate]?.gate===i))c.gate=null;});for(const c of m.cells)if(c.gate===null)delete c.gate;
   hunter(m,begun);
   // Whoever is with a trader again has not given an order for it.
   if(m.stop?.kind==='trade'&&m.cells[m.stop.cell]?.again)m.stop.free=true;
@@ -127,6 +129,9 @@ export function hunt(m){
     const {place,pic,ground,task}=c.guard;c.kind='elite';c.guard={n:c.n,kind:'elite',of:of++%foes[pic??m.pic].elites.length,place,pic,...(ground?{ground}:{}),...(task?{task}:{})};
   });
 }
+// A map that nobody has flown on is taken back, and does not count as flown. The next one is then the
+// same whether this one was seen or not: in a daily run it has to be.
+export function undraw(g){const k=g.map?.plan?.shape;if(k)for(const l of [g.flown,g.daily?null:g.records?.shapes])if(l?.at(-1)===k)l.pop();delete g.map;}
 const flown=g=>[...new Set([...g.flown??[],...g.daily?[]:g.records?.shapes??[]])];
 // ---- the map of a game ----------------------------------------------------
 export function realm(g){
@@ -332,7 +337,7 @@ export function left(g){
   if(lost!==null){
     m.raids=m.raids.filter(r=>r.to!==lost);
     if(burned){burn(m,lost);if(m.at===lost)m.at=retreat(m,lost,told.to);}
-    else{fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost))},told.to);}
+    else{fall(g,{to:lost,foe:raider(c,m.pic,luck(g,'taken',m.i,lost),m.cells[lost].ground??'')},told.to);}
   }
   out.push(lost===null?[null,`${name} still stands`]:[false,`${m.cells[lost].name} is ${burned?'burned':'lost'}`]);
   const more=turn(g,told,true,given);if(lost!==null)m.news.unshift(out.at(-1)[1]);
@@ -356,7 +361,7 @@ export function fought(g,won){
   const m=g.map,told=intent(m),{to,raid,last:came}=m.aim,c=m.cells[to],chief=!raid&&to===boss(m),name=called(m,to),out=[];g.tries=won?0:g.tries+1;m.aim=null;trail(m,to,won?raid?'held':'won':'lost');
   if(raid){
     const r=raidOn(m,to);m.raids=m.raids.filter(x=>x!==r);
-    if(won){out.push([true,`${c.name} is safe`]);const f=m.cells[r.from].guard;if(f?.level!==undefined){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
+    if(won){out.push([true,`${c.name} is safe`]);const f=settle(g,r.from);if(f){f.level=level(f.level,.9);out.push([true,`${m.cells[r.from].name} is weaker now`]);}}
     else{fall(g,r);m.news=[`${c.name} was raided and lost`];out.push([false,`${c.name} is lost`]);}
     // The enemy has had its turn: this was it.
     plan(g);wage(g);return out;

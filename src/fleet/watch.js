@@ -10,7 +10,7 @@ const words={rail:['Charging rail gun','Firing rail gun'],ion:['','Firing ion ca
   stasis:['Charging stasis beam','Firing stasis beam'],longshot:['Loading long torpedo','Long torpedo away'],
   prism:['Charging prism','Firing prism'],gravity:['Charging black hole','Black hole away'],seekers:['Loading missiles','Missiles away']};
 const kinds=['shield','medic','repair','cover','hangar'];
-const giver=(l,t)=>l.from.die>t?l.from:undefined;
+const giver=(l,t)=>l.from.die>t&&(!l.from.from||t>=l.from.from)?l.from:undefined;
 
 export function watch(record,u){
   const marks=record.marks.filter(m=>m.u===u),welds=record.welds.filter(e=>e.from===u||e.to===u),links=record.units.flatMap(v=>v.in);

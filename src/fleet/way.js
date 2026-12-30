@@ -23,14 +23,15 @@ export const offer=c=>Math.round(cost(c.kind,c.level)*.5);
 // What a ship costs with what is on board.
 // off: what the stars of the tech tree take off, written down when the stock is laid out.
 export const priced=x=>Math.round((cost(x.kind,x.level)+(x.mods??[]).reduce((n,k)=>n+Math.round(cost(k,x.level)*.6),0))*(1-(x.off??0)));
-const known=g=>g.cards.filter(c=>!c.lent&&!c.down);
+// By number: how the deck happens to lie is no matter of luck.
+const known=g=>g.cards.filter(c=>!c.lent&&!c.down).sort((a,b)=>a.id-b.id);
 export const better=g=>known(g).filter(c=>R.price(g,c)<Infinity);
 // What can go up two steps. That leaves out the battle brain, which the fleet
 // may need to keep within its command.
 const ships=g=>better(g).filter(c=>c.modules);
 const twice=g=>better(g).filter(c=>R.price(g,{...c,level:c.level+1})<Infinity);
 const roll=(list,n,rng)=>mixed(list,rng).slice(0,n);
-const kinds=(type,g)=>Object.keys(cards).filter(k=>k!=='flagship'&&found(g.records,k)&&(type==='module'?cards[k].type==='module':cards[k].type!=='module'));
+const kinds=(type,g)=>Object.keys(cards).filter(k=>k!=='flagship'&&found(g.records,k)&&(type==='module'?cards[k].type==='module':type==='hull'?cards[k].type==='ship':cards[k].type!=='module'));
 // What the place holds. It is settled when the fleet arrives and stays that way.
 export function arrive(g){
   const s=g.map.stop,{kind}=s,n=g.battle;
@@ -170,7 +171,7 @@ export const events=[
     {label:'Let the crews ashore',sure:()=>'All ships mend 40% of their hull',win:g=>{rest(g,.4);return {say:'It takes a day to get them back on board.'};}},
     {label:'Follow the gardener',odds:.6,good:'a rare module',bad:'you lose a ship',win:g=>({card:find(g,'module',0,3),say:'He has no use for it. He only grows roses.'}),lose:g=>{const c=lose(g);return {say:'There was no gardener. '+lostText(c)};}}]},
   {title:'A thousand dead ships',text:'They hang in rows, as far as the lamps reach. Some of them are only asleep.',when:at(8),options:[
-    {label:'Wake one up',sure:()=>'A strong ship with half its hull',win:g=>{const c=find(g,'ship',2);if(cards[c.kind].type==='ship')R.batter(g,.5,[c]);return {card:c,say:'It starts on the third try, and never asks what year it is.'};}},
+    {label:'Wake one up',sure:()=>'A strong ship with half its hull',win:g=>{const c=find(g,'hull',2);R.batter(g,.5,[c]);return {card:c,say:'It starts on the third try, and never asks what year it is.'};}},
     {label:'Read their names aloud',sure:()=>'+80 to your rank',win:()=>({xp:80,say:'Nobody sleeps that night, but nobody complains.'})}]},
   {title:'The empty throne',text:'The hall is as large as a moon. The chair is just the right size.',when:at(9),options:[
     {label:'Sit down',odds:.6,good:'your flagship one level up',bad:`${hull(.25)} on your flagship`,win:g=>{g.flag.level++;return {say:'Every light in the hall comes on, and every door opens.'};},lose:g=>{R.batter(g,.25,[g.flag]);return {say:'Every gun in the hall wakes up.'};}},

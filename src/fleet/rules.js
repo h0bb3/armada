@@ -9,7 +9,7 @@ import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
 import {useless,sited} from './sites.js';
 import {shapes} from './charts.js';
 import {branches,blueprints,tech} from './tree.js';
-import {placed,owed,hunt,target,realm,guardOf,income,boss,held} from './realm.js';
+import {placed,owed,undraw,hunt,target,realm,guardOf,income,boss,held} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -133,7 +133,7 @@ export function adopt(g,k){
   (g.doctrines??=[]).push(k);
   if(k==='hunters'){if(at?.kind==='elite'&&at.picks.length)at.picks.splice(1,0,second(g,at));if(g.map)hunt(g.map);}
   // The page may have been opened again before the choice, and drawn the next map.
-  if(at?.kind==='boss'&&!g.map?.aim)delete g.map;
+  if(at?.kind==='boss'&&!g.map?.aim)undraw(g);
   if(k==='full'&&!g.spent)fill(g);
 }
 // How many cards of each synergy there are in the deck, and in the battle.
@@ -406,7 +406,8 @@ export function idle(g,seat,c,board=false,out=null,alone=false){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} costs no command`;
   // Some grounds switch a module off for everybody (sites.js).
-  if(board){const at=target(g)?.ground;if(useless[at]?.includes(c.kind))return at==='nebula'?'No shield works in the nebula':'Nobody can dodge here';}
+  // It still counts for a synergy, but in a nebula there is nothing for a Shield wall to help.
+  if(board){const at=target(g)?.ground,k=useless[at]?.includes(c.kind)&&!alone?lifted(g,seat,c,board,out):'';if(useless[at]?.includes(c.kind)&&(!k||at==='nebula'&&k==='wall'))return at==='nebula'?'No shield works in the nebula':'Nobody can dodge here';}
   // A card that is the one a synergy needs for its next step does something, whatever ship it is on.
   const lifts=!alone&&!!lifted(g,seat,c,board,out);
   // A hangar makes wings stronger, as Carriers do: without a wing it helps only another synergy that it counts for.
@@ -747,7 +748,7 @@ export function mend(g){
   if(g.taught&&g.gifts?.kind==='elite')delete g.gifts.doctrines;
   if(g.gifts?.doctrines){const l=laws(g.gifts.doctrines).filter(k=>!holds(g,k)).slice(0,3);if(l.length)g.gifts.doctrines=l;else delete g.gifts.doctrines;}
   // Nor is anything on offer that has not been found.
-  const real=k=>typeof k==='string'&&Object.hasOwn(cards,k)&&k!=='flagship'&&found(g.records,k),loose=k=>real(k)&&cards[k].type==='module';
+  const real=k=>typeof k==='string'&&Object.hasOwn(cards,k)&&k!=='flagship'&&!cards[k].guest&&found(g.records,k),loose=k=>real(k)&&cards[k].type==='module';
   const card_=o=>{
     if(!o||typeof o!=='object'||!real(o.kind))return false;
     o.level=o.level>=1?+o.level:1;if(o.mods!==undefined)o.mods=(Array.isArray(o.mods)?o.mods:[]).filter(k=>loose(k)&&suits(k,o.kind)).slice(0,cards[o.kind].slots??0);

@@ -311,7 +311,7 @@ test('who beat you is weaker the next time, the boss as well',()=>{
   let g,m,i;do{g=player(1);m=M.realm(g);i=M.open(m).find(i=>m.cells[i].guard);}while(i===undefined);const was=M.settle(g,i).level;
   M.aim(g,i);let out=M.fought(g,false);assert.ok(out.some(([ok,t])=>ok&&/weaker/.test(t))&&m.cells[i].guard.level<was);
   const boss=M.boss(m),full=M.might(m),level=M.guardOf(g,boss).level;M.aim(g,boss);out=M.fought(g,false);
-  assert.ok(out.some(([ok,t])=>ok&&/weaker/.test(t))&&M.might(m)<full&&M.guardOf(g,boss).level<level);saved(g);
+  assert.ok(out.some(([ok,t])=>ok&&/weaker/.test(t))&&M.might(m)<full&&M.guardOf(g,M.boss(m)).level<level);saved(g);
 });
 test('a retreat costs the ground and one ship, also from a boss that has come',()=>{
   const g=R.fresh();g.battle=g.best=5;g.xp=300;for(const k of ['cruiser','bombers','medic'])R.give(g,k,2,['shield']);const m=M.realm(g),b=M.boss(m);

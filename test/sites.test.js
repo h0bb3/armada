@@ -14,6 +14,9 @@ import {stepWorld} from '../src/world.js';
 import {director} from '../src/cinema.js';
 import * as M from '../src/fleet/realm.js';
 import * as R from '../src/fleet/rules.js';
+import * as W from '../src/fleet/way.js';
+import {log} from '../src/fleet/career.js';
+import {watch} from '../src/fleet/watch.js';
 
 // Where a battle is fought and what it is about (sites.js), and the maps they lie on.
 const s=(kind,modules=[],level=3)=>({kind,level,modules:modules.map(kind=>({kind,level}))});
@@ -132,4 +135,67 @@ test('a map asks for its luck in the same order everywhere',()=>{
     try{return ['2026-12-30','2027-01-04','2027-02-11'].map(day=>{const g=R.fresh({daily:day});return JSON.stringify([0,1,2,3].map(act=>{g.battle=g.best=act*7;g.maps=act;delete g.map;R.deal(g);const m=M.realm(g);return [m.cells,m.plan,m.raids,g.hand];}));});}finally{Array.prototype.sort=real;}
   };
   assert.deepEqual(drawn(true),drawn(false));
+});
+// Codex, 30 December 2026.
+test('whoever comes later gives nothing before that, and a mine is no shot of yours',()=>{
+  let lent=0,mended=0;
+  for(let i=0;i<12;i++){
+    const r=fight(wall(),enemyFleet(14,2,{n:14,kind:'fight',of:4,pic:4,task:'waves'}),{rng:dice(i),log:true});
+    for(const u of r.units){
+      const own=u.own+u.in.filter(l=>l.kind==='shield'&&!l.from.from).reduce((n,l)=>n+l.n,0);if(!u.shieldMax||u.shieldMax<=own+1)continue;
+      const first=Math.min(...u.in.filter(l=>l.kind==='shield'&&l.from.from).map(l=>l.from.from));let soaked=0;
+      for(const m of r.marks)if(m.u===u&&m.t<first-.01){assert.ok(m.shield<=own+1,`${m.shield} of ${own} before ${first} s`);soaked+=m.soak??0;}
+      if(r.marks.some(m=>m.u===u&&m.t>=first&&m.shield>own+1))lent++;
+    }
+    const n=fight(fleet([s('cruiser',['repair']),s('battleship'),s('battleship'),s('cruiser',['repair'])]),enemyFleet(9,2,{n:9,kind:'fight',of:1,pic:1,ground:'narrow'}),{rng:dice(i),log:true});
+    for(const u of n.units)for(const l of u.in)if(l.kind==='repair'&&l.from.from){const at=watch(n,u),t=l.from.from-1;if(u.die>t){mended++;assert.ok(!at(t).boosts.some(b=>b.kind==='repair'&&b.on&&b.n>=u.in.filter(l=>l.kind==='repair').reduce((n,l)=>n+l.n,0)));}}
+  }
+  assert.ok(lent&&mended);
+  const g=R.fresh();g.battle=g.best=9;
+  for(let i=0;i<20;i++){
+    const h=structuredClone(g),r=fight(wall(),foe('mines','escort'),{rng:dice(i),log:true}),shots=Math.max(0,...r.marks.filter(m=>m.u.side&&m.dmg&&!m.site).map(m=>m.dmg));log(h,9,r);
+    assert.equal(h.records.hit??0,shots);assert.equal(h.tour.fallen,r.sides[0].filter(u=>u.hp<=0&&u.row!=='flag'&&!u.guest).length);
+  }
+});
+test('a restart that was studied counts for mines as well',()=>{
+  const back=tech=>{const a={...fleet([s('battleship',['shield'],1)],[],[],['armour']),tech};for(let i=0;i<40;i++){const r=fight(a,foe('mines','',9,3),{rng:dice(i),log:true}),broke=r.marks.find(m=>!m.u.side&&m.site==='mines'&&m.broke),up=broke&&r.marks.find(m=>m.u===broke.u&&m.up&&m.t>broke.t);if(up)return up.t-broke.t;}};
+  const slow=back({}),quick=back({back:2});assert.ok(slow-quick>1.5&&slow-quick<2.6,`${slow} ${quick}`);
+});
+test('a map that was seen and taken back changes nothing, and a system keeps its own ground',()=>{
+  for(const day of ['2026-12-30','2027-01-02','2027-01-09']){
+    const at=look=>{const g=R.fresh({daily:day});R.deal(g);M.realm(g);g.battle=g.best=7;g.gifts={at:6,kind:'boss',picks:[],doctrines:['strike']};if(look)R.enemy(g);R.adopt(g,'strike');const m=M.realm(g);return [m.plan,m.cells.map(c=>[c.r,c.c,c.kind,c.ground]),g.flown];};
+    assert.deepEqual(at(true),at(false));
+  }
+  // Another ground where the battle was than where the fleet stood.
+  let n=0;for(let k=0;k<60;k++){
+    const g=R.fresh();g.battle=g.best=8;R.deal(g);const m=M.realm(g),h=M.home(m),a=M.near(m,h).find(i=>m.cells[i].guard);if(a===undefined)continue;
+    const b=M.near(m,a).find(i=>i!==h&&m.cells[i].guard&&m.cells[i].kind!=='boss'&&(m.cells[i].ground??'')!==(m.cells[a].ground??''));if(b===undefined)continue;
+    m.calm=99;m.chief.rest=9;Object.assign(m.cells[a],{own:true});delete m.cells[a].guard;m.at=a;M.aim(g,b);M.left(g);const c=m.cells[a];if(c.own||!c.guard)continue;n++;assert.equal(c.guard.ground??'',c.ground??'');
+  }
+  assert.ok(n>5,'given up '+n);
+});
+test('a guest is in no save, and what a system gives is known',()=>{
+  const g=R.fresh();g.battle=g.best=8;g.maps=1;R.deal(g);const m=M.realm(g);g.gifts={at:7,kind:'fight',picks:[[{kind:'freighter',level:2}]]};m.stop={kind:'trade',cell:1,stock:[{kind:'freighter',level:1},{kind:'cruiser',level:2}]};
+  const h=M.home(m);m.cells[h].perk='unknown';m.cells[h].gate=999;m.cells[2].perk='constructor';const x=JSON.parse(JSON.stringify(g));R.mend(x);
+  assert.equal(x.gifts,null);assert.deepEqual((x.map.stop?.stock??[]).map(o=>o.kind).filter(k=>k==='freighter'),[]);for(const c of x.map.cells)assert.ok((c.perk===undefined||M.perks[c.perk])&&(c.gate===undefined||x.map.cells[c.gate].gate!==undefined));
+  assert.ok(!('gate' in x.map.cells[h])&&!('perk' in x.map.cells[h]));
+});
+test('what an event says is what comes of it, however the deck lies',()=>{
+  const on=title=>W.events.find(e=>e.title===title),at=()=>{const g=R.fresh({daily:'2027-01-05'});g.battle=g.best=16;g.maps=2;R.deal(g);const m=M.realm(g);m.stop={kind:'event',cell:3};return g;};
+  for(let k=0;k<25;k++){const g=at();g.map.stop.cell=k%g.map.cells.length;const {card}=on('A thousand dead ships').options[0].win(g);assert.ok(cards[card.kind].type==='ship'&&card.hurt>=.4,card.kind);}
+  const duel=turned=>{const g=at();for(const k of ['bombers','fighters','bombers'])R.give(g,k,3);if(turned)g.cards.reverse();return on('The duel').options[0].win(g).card.id;};assert.equal(duel(true),duel(false));
+});
+test('two battles beside each other are never the same, and winning a raid weakens whoever sent it',()=>{
+  for(let k=0;k<240;k++){
+    const m=M.makeMap(k%4,k%10,dice(k)),say=c=>c.guard&&c.guard.kind!=='boss'?`${c.guard.ground??''}|${c.guard.task??''}`:null;
+    m.cells.forEach((c,i)=>{for(const j of M.near(m,i))if(say(c)!==null&&say(m.cells[j])!==null)assert.notEqual(say(c),say(m.cells[j]),`${m.plan.shape} ${k}: ${i} and ${j}`);});
+  }
+  const g=R.fresh();g.battle=g.best=8;R.deal(g);const m=M.realm(g),to=M.open(m).find(i=>m.cells[i].guard)??M.open(m)[0],from=M.near(m,to).find(i=>m.cells[i].guard);m.cells[to].own=true;delete m.cells[to].guard;m.at=to;
+  if(from!==undefined){m.raids=[{from,to,foe:{n:8,kind:'fight',of:1,level:1,place:24,hull:.8,plain:true,raid:true}}];m.aim={to,raid:true};assert.equal(m.cells[from].guard.level,undefined);const out=M.fought(g,true);assert.ok(out.some(([ok,t])=>ok&&/weaker now/.test(t)));}
+});
+test('thrusters that make a Wolf pack are worth a card where nobody can dodge',()=>{
+  const g=R.fresh();g.battle=g.best=9;g.maps=1;g.extra=30;R.deal(g);const m=M.realm(g),to=M.open(m).find(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');M.aim(g,to);m.cells[to].guard.ground='well';
+  const field=kinds=>{g.cards=g.cards.filter(c=>!c.modules);g.front=g.front.map(()=>null);g.back=g.back.map(()=>null);g.wings=g.wings.map(()=>null);g.flag.modules=[];g.hand=kinds.map(k=>R.give(g,k,3).id);kinds.forEach((_,i)=>{g.front[i]=R.seatFor(g,g.hand[i]);});return R.give(g,'engines',3);};
+  const engines=field(['destroyer','destroyer']);assert.equal(R.lifted(g,g.flag,engines,true),'pack');assert.equal(R.idle(g,g.flag,engines,true),'');assert.match(R.idle(g,g.flag,engines,true,null,true),/dodge/);
+  assert.match(R.idle(g,g.flag,field(['cruiser','battleship']),true),/dodge/);
 });

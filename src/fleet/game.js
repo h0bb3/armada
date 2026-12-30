@@ -2822,7 +2822,7 @@ function shipReport(record){
   const el=$('#result .roster');if(!el)return;
   const value=u=>u.dealt+u.mended;
   el.innerHTML=`<h3>Your fleet${live?'<span>Follow in replay</span>':''}</h3>`;
-  for(const u of [...record.sides[0]].sort((a,b)=>value(b)-value(a))){
+  for(const u of record.sides[0].filter(u=>!u.guest).sort((a,b)=>value(b)-value(a))){
     const film=!!live&&!!seenOf(u),tag=film?'button':'div',row={front:'Front',back:'Back',wing:'Wing'}[u.row],seat=row?` · ${row} ${u.n+1}`:'';
     const damage=u.arms.length||u.dealt>=1?`<span><b>${Math.round(u.dealt)}</b> damage</span>`:'';
     const repairs=u.weld||u.mend?`<span class="mended"><b>${Math.round(u.mended)}</b> mended</span>`:'';

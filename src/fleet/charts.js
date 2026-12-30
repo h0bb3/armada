@@ -149,20 +149,22 @@ export function chart(act,rng=Math.random,{not=[],rather=[],keys=Object.keys(sha
 const mix=[[.14,.46,.4,0],[.08,.3,.32,.3],[.04,.24,.27,.45],[0,.25,.25,.5]];
 export function strew(m,{near,far,sector:s,perks},rng){
   const {cells,i:act}=m,bag=(all,own)=>Object.keys(all).flatMap(k=>own?.includes(k)?[k,k,k,k]:[k]),G=bag(grounds,s.grounds),T=bag(tasks,s.tasks),one=l=>l[Math.floor(rng()*l.length)];
-  const has=cells.map(()=>null);
+  // The battle that begins the war is a plain one, and those beside it know that.
+  const has=cells.map(c=>c.first?{ground:'',task:''}:null);
   for(const i of mixed(cells.map((_,i)=>i),rng)){
     const c=cells[i];if(c.kind==='home')continue;
     if(c.kind==='boss'){if(s.lair)c.ground=s.lair;continue;}
     if(c.first)continue;
     const fights=c.kind==='fight'||c.kind==='elite',by=near(i),wide=new Set(by.flatMap(near));let best=null;
-    for(let k=0;k<7;k++){
+    const twin=o=>fights&&by.some(j=>j!==i&&(cells[j].kind==='fight'||cells[j].kind==='elite')&&has[j]&&has[j].ground===o.ground&&has[j].task===o.task);
+    for(let k=0;k<7||k<99&&twin(best);k++){
       let x=rng(),w=0;while(w<3&&x>=mix[act][w])x-=mix[act][w++];
       // The first ones of all have a ground at most, and an elite is never plain.
       if(c.kind==='elite'&&!w)w=act?3:2;if(!act&&far[i]<2&&w>1)w=1;
       const o={ground:w===1||w===3||!fights&&rng()<.5?one(G):'',task:fights&&w>1?one(T):''};
       const like=j=>{const b=has[j];return !b||j===i?0:(b.ground===o.ground?o.ground?1.5:.8:0)+(b.task===o.task?o.task?2:.6:0)+(b.ground===o.ground&&b.task===o.task?3:0);};
       const bad=by.reduce((n,j)=>n+like(j),0)+[...wide].reduce((n,j)=>n+.35*like(j),0);
-      if(!best||bad<best.bad)best={...o,bad};
+      if(!best||bad<best.bad||twin(best)&&!twin(o))best={...o,bad};
     }
     has[i]=best;if(best.ground)c.ground=best.ground;if(best.task)c.task=best.task;
   }

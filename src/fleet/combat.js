@@ -368,6 +368,8 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   const loaded=(u,s,e)=>{let n=0;while(s<e){const to=Math.min(e,turns(u,s));n+=(to-s)*pace(u,s);s=to;}return n;};
   const loadedAt=(u,s,n)=>{if(!(n<Infinity))return Infinity;for(;;){const to=turns(u,s),k=pace(u,s);if(n<=(to-s)*k)return s+n/k;n-=(to-s)*k;s=to;}};
   const note=(u,extra)=>{if(log)marks.push({t,u,hp:Math.max(0,u.hp),shield:u.shield,...extra});};
+  // Whoever has not come yet lends no shield. That is so before the first shot as well.
+  for(const u of units)if(u.in.some(l=>l.kind==='shield'&&!l.from.here)){u.shield=Math.min(u.shield,cap(u));note(u,{t:-60});}
   // What did the work, for the summary: the module, or the ship's own guns.
   function count(hit,n,what){
     if(log)hit.by.dealt+=n;
@@ -540,7 +542,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   function harm(u,n,key){
     if(has(laws[u.side],'charts'))n/=2;
     const soak=Math.min(u.shield,n);
-    if(soak>0){u.shield-=soak;n-=soak;if(u.shield<1){u.shield=0;u.back=t+back;}note(u,{soak:Math.round(soak),broke:!u.shield,site:key});}
+    if(soak>0){u.shield-=soak;n-=soak;if(u.shield<1){u.shield=0;u.back=t+back-(tech[u.side].back??0);}note(u,{soak:Math.round(soak),broke:!u.shield,site:key});}
     if(n<.5)return;
     const fate=strain(u,n),all=Math.min(u.hp,fate==='breaks'?u.hp:n);u.hp-=all;if(u.hp<=0)fell(u,key);
     note(u,{dmg:Math.round(n),site:key,kind:key,dead:u.hp<=0,...(fate==='breaks'?{breaks:true}:{})});
@@ -587,7 +589,10 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(t+step>stop+1e-6){t=stop;break;}
     t+=step;
     if(task?.until&&t>=task.until-1e-6){over={winner:task.key==='hold'||task.key==='escort'?0:1,t,why:'time'};break;}
-    for(const u of units)if(!u.here&&t>=u.from-1e-6)u.here=true;
+    for(const u of units)if(!u.here&&t>=u.from-1e-6){
+      u.here=true;
+      for(const l of u.out)if(l.kind==='shield'&&alive(l.to)&&l.to.back===Infinity){const had=l.to.shield;l.to.shield=Math.min(cap(l.to),had+l.n);note(l.to,had<1?{up:true}:{});}
+    }
     if(ground){terrain();if(over)break;}
     for(const d of deeds){
       const now=active(d,left());
