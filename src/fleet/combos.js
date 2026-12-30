@@ -5,30 +5,49 @@
 // they carry, the flagship too. At each number in `at` it gives what stands in
 // `gives` at the same place. Only the player's fleet has them: the enemies are
 // weighed as they are (tools/foes.mjs).
+//   more    the third step, for whoever has forged it in the tech tree (tree.js)
+//   sealed  it is not there at all until its first star is forged
 export const combos={
-  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers','carrier','pathfinder'],at:[3,5],gives:[.15,.32],
+  carrier:{name:'Carriers',icon:'craft',hue:'#c79bff',of:['fighters','bombers','hangar','decoys','seekers','carrier','pathfinder'],at:[3,5],gives:[.15,.32],more:[7,.5],
     say:n=>`Wings have ${pc(n)} more hull and damage`,brief:n=>`wings ${pc(n)} stronger`},
-  ion:{name:'Ion storm',icon:'ion',hue:'#7fd4ff',of:['ion','arc','stasis'],at:[2,3],gives:[.12,.22],
-    say:n=>`Ion and arc hits slow a ship's guns by ${pc(n)} each, up to ${pc(most)}, for ${thaw} s after the last`,brief:n=>`each ion hit slows guns ${pc(n)}`},
-  wall:{name:'Shield wall',icon:'shield',hue:'#86a8ff',of:['shield','reflector'],at:[2,4],gives:[.08,.2],
+  ion:{name:'Ion storm',icon:'ion',hue:'#7fd4ff',of:['ion','arc','stasis'],at:[2,3],gives:[.12,.22],more:[5,.3],
+    say:n=>`Ion and arc hits slow a ship's guns by ${pc(n)} each, up to ${pc(most+(lab()['ion.most']??0))}, for ${thaw+(lab().thaw??0)} s after the last`,brief:n=>`each ion hit slows guns ${pc(n)}`},
+  wall:{name:'Shield wall',icon:'shield',hue:'#86a8ff',of:['shield','reflector'],at:[2,4],gives:[.08,.2],more:[6,.28],
     say:n=>`Shields that hold recharge ${pc(n)} every second`,brief:n=>`shields refill ${pc(n)} a second`},
-  siege:{name:'Siege line',icon:'bomber',hue:'#ff9a5c',of:['bombers','torpedo','driver','busters','longshot'],at:[3,5],gives:[.3,.7],
-    say:n=>`Bombers, torpedoes and mass drivers hit battleships and flagships ${pc(n)} harder`,brief:n=>`${pc(n)} more damage to big ships`},
-  pack:{name:'Wolf pack',icon:'fly',hue:'#ffd76a',of:['destroyer','engines','packlink'],at:[3,5],gives:[.35,.75],
+  siege:{name:'Siege line',icon:'bomber',hue:'#ff9a5c',of:['bombers','torpedo','driver','busters','longshot'],at:[3,5],gives:[.3,.7],more:[7,1],
+    say:n=>`Bombers, torpedoes and mass drivers hit ${lab()['siege.rank']?'cruisers, ':''}battleships and flagships ${pc(n)} harder`,brief:n=>`${pc(n)} more damage to big ships`},
+  pack:{name:'Wolf pack',icon:'fly',hue:'#ffd76a',of:['destroyer','engines','packlink'],at:[3,5],gives:[.35,.75],more:[7,1],
     say:n=>`Destroyers fire ${pc(n)} faster`,brief:n=>`destroyers fire ${pc(n)} faster`},
-  crew:{name:'Engineers',icon:'wrench',hue:'#7fe3a1',of:['medic','repair','armour','control'],at:[3,5],gives:[.006,.014],
-    say:n=>`Every ship mends ${pc(n)} of its hull each second`,brief:n=>`hulls mend ${pc(n)} a second`}
+  crew:{name:'Engineers',icon:'wrench',hue:'#7fe3a1',of:['medic','repair','armour','control'],at:[3,5],gives:[.006,.014],more:[7,.022],
+    say:n=>`Every ship mends ${pc(n)} of its hull each second`,brief:n=>`hulls mend ${pc(n)} a second`},
+  // These two come with the tech tree.
+  ghost:{sealed:true,name:'Ghost fleet',icon:'cloak',hue:'#e6e9ff',of:['cloak','lance','shard','swarm','scope'],at:[2,4],gives:[.15,.35],more:[6,.5],
+    say:n=>`For the first ${dusk+(lab().dusk??0)} s of the battle your weapons hit ${pc(n)} harder`,brief:n=>`first ${dusk+(lab().dusk??0)} s ${pc(n)} harder`},
+  line:{sealed:true,name:'Broadside',icon:'gun',hue:'#ff9fd2',of:['battleship','rail','loader','plating','gundeck'],at:[4,6],gives:[.2,.45],more:[8,.62],
+    say:n=>`The guns your ships are built with hit ${pc(n)} harder`,brief:n=>`ship guns ${pc(n)} harder`}
 };
 const pc=n=>`${Math.round(n*1000)/10}%`;
 // So much of its rate of fire a ship can lose to ion, and for how long after a hit.
-export const most=.5,thaw=5;
+// dusk: how long the first strike of a ghost fleet lasts.
+export const most=.5,thaw=5,dusk=10;
 export const names=Object.keys(combos);
-export const combosOf=kind=>names.filter(k=>combos[k].of.includes(kind));
-export const count=kinds=>{const n=Object.fromEntries(names.map(k=>[k,0]));for(const kind of kinds)for(const k of combosOf(kind))n[k]++;return n;};
-export const tier=(k,n)=>combos[k].at.filter(a=>n>=a).length;
+// What the tech tree has made of them (tech in tree.js): which are open, which
+// have a third step, and which cards count for one more of them. A battle is told
+// by its fleet (fleet.tech), and the rules say it each time. The screens ask
+// without saying, and get what the game that is played has (study, in game.js).
+let source=()=>none;const none={};
+export const study=from=>{source=from;};
+export const lab=()=>source()??none;
+export const known=(x=lab())=>names.filter(k=>!combos[k].sealed||!!x.open?.includes(k));
+export const stepsOf=(k,x=lab())=>x.third?.includes(k)?[...combos[k].at,combos[k].more[0]]:combos[k].at;
+export const givesOf=(k,x=lab())=>x.third?.includes(k)?[...combos[k].gives,combos[k].more[1]]:combos[k].gives;
+// The synergies a card counts for. One that is not open yet has no cards.
+export const combosOf=(kind,x=lab())=>known(x).filter(k=>combos[k].of.includes(kind)||!!x.also?.[k]?.includes(kind));
+export const count=(kinds,x=lab())=>{const n=Object.fromEntries(names.map(k=>[k,0]));for(const kind of kinds)for(const k of combosOf(kind,x))n[k]++;return n;};
+export const tier=(k,n,x=lab())=>stepsOf(k,x).filter(a=>n>=a).length;
 // The number to reach next, or the last one.
-export const goal=(k,n)=>combos[k].at.find(a=>n<a)??combos[k].at.at(-1);
-export const power=(k,n)=>tier(k,n)?combos[k].gives[tier(k,n)-1]:0;
+export const goal=(k,n,x=lab())=>stepsOf(k,x).find(a=>n<a)??stepsOf(k,x).at(-1);
+export const power=(k,n,x=lab())=>tier(k,n,x)?givesOf(k,x)[tier(k,n,x)-1]:0;
 // Every card that is in the battle.
 export const aboard=fleet=>[fleet.flag,...fleet.front,...fleet.back,...fleet.wings].filter(Boolean).flatMap(s=>[s.kind,...(s.modules??[]).map(m=>m.kind)]);
 
@@ -59,6 +78,8 @@ export const doctrines={
   bulwark:{name:'Bulwark',icon:'shield',good:'Shields are 40% stronger',bad:'Your ships have 10% less hull'},
   bombard:{name:'Bombardment',icon:'bomber',good:'Bombers, torpedoes and mass drivers deal 25% more',bad:'The guns of your ships deal 20% less'},
   haul:{name:'Long haul',icon:'wrench',good:'Repairs mend 60% more hull',bad:'Your weapons deal 10% less, except black holes'},
+  behead:{name:'Cut the head',icon:'lance',good:'Your weapons hit flagships 25% harder, except black holes',bad:'They hit all other ships 10% less'},
+  battle:{name:'Line of battle',icon:'gun',good:'Your front row fires 25% faster',bad:'Your wings deal 25% less'},
   // These belong to an admiral (admirals.js) and are never offered.
   deck:{own:true,name:'Flight deck',icon:'hangar',good:'Wings deal 15% more, and come back for free when they fall',bad:'Battleships cost 1 more command'},
   iron:{own:true,name:'Iron wall',icon:'armour',good:'Battleships cost 1 less command',bad:'Wings cost 1 more command'},
@@ -69,7 +90,7 @@ const winged=kind=>kind==='fighters'||kind==='bombers';
 export const has=(list,k)=>!!list?.includes(k);
 // What the doctrines make of a ship's hull and its guns.
 export const hullBy=(list,kind)=>(has(list,'wings')&&(kind==='fighters'||kind==='bombers')?.7:1)*(has(list,'light')&&kind==='destroyer'?1.3:1)*(has(list,'guns')?.85:1)*(has(list,'shadow')&&!winged(kind)?.9:1)*(has(list,'wolves')&&kind==='flagship'?.85:1)*(has(list,'bulwark')&&!winged(kind)?.9:1)*(has(list,'wave')&&winged(kind)?1.25:1);
-export const gunsBy=(list,kind)=>(has(list,'guns')?1.2:1)*(has(list,'deck')&&winged(kind)?1.15:1)*(has(list,'light')&&kind==='destroyer'?1.3:1)*(has(list,'wave')?winged(kind)?1.25:.9:1)*(has(list,'haul')?.9:1);
+export const gunsBy=(list,kind)=>(has(list,'guns')?1.2:1)*(has(list,'deck')&&winged(kind)?1.15:1)*(has(list,'light')&&kind==='destroyer'?1.3:1)*(has(list,'wave')?winged(kind)?1.25:.9:1)*(has(list,'haul')?.9:1)*(has(list,'battle')&&winged(kind)?.75:1);
 // What they make of one weapon: module is what it came with, and without one it
 // is what the ship is built with.
 export const armBy=(list,kind,module)=>(has(list,'static')?combos.ion.of.includes(module)?1.45:.9:1)*(has(list,'bombard')?combos.siege.of.includes(module)||kind==='bombers'&&!module?1.25:module||winged(kind)?1:.8:1);

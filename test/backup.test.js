@@ -48,7 +48,8 @@ function fought(g,battles){
 function career(){
   let g=fought(R.fresh(),3);
   const before=copy(g.records);fell(g.records,'hammer',before);fell(g.records,'eclipse',before);g.records.beat={home:3};g.records.won={home:3};
-  g.records.tree={cores:37,at:{pack:3,wall:2,ion:1}};g.records.light='jade';
+  // The tree as the first one saved it: the star chart reads it as the stars those steps were (tidy in tree.js).
+  g.records.tree={cores:37,at:{pack:3,wall:2,ion:1}};T.tidy(g.records);g.records.light='jade';
   R.end(g,g.battle,'The Hammer',.4);g=R.anew(g,{admiral:'home',danger:1,blueprint:'pack'});
   g.records.someday={kept:[1,2,3],word:'yes'};
   fought(g,2);
@@ -74,7 +75,7 @@ test('a backup brings the whole career to another device',()=>{
   assert.deepEqual(copy(back.campaign),copy(mend(copy(campaign))));
   assert.deepEqual(copy(back.daily),copy(D.read(JSON.stringify(diary),mend)));
   const rec=back.campaign.records;
-  assert.deepEqual(rec.tree,{cores:campaign.records.tree.cores,at:{pack:3,wall:2,ion:1}});
+  assert.deepEqual(rec.tree,{v:2,cores:campaign.records.tree.cores,own:{'pack.G':1,'pack.B':1,'pack.D':1,'wall.G':1,'wall.B':1,'ion.G':1},lit:{}});
   assert.deepEqual(rec.felled,{hammer:1,eclipse:1});assert.equal(rec.light,'jade');assert.deepEqual(rec.won,{home:3});
   assert.equal(rec.games,1);assert.equal(rec.history.length,1);assert.ok(rec.fights>=5&&rec.wins===rec.fights);
   assert.equal(back.campaign.blueprint,'pack');assert.equal(back.campaign.danger,1);assert.ok(back.campaign.battle>0&&back.campaign.map?.cells.length);
@@ -215,9 +216,9 @@ test('rules that can not make sense of a game refuse it',()=>{
   assert.deepEqual(B.unpack(text,{...tools,read(){throw new Error('no');}}),{ok:false,error:B.errors.daily});
   assert.deepEqual(B.unpack(text,{...tools,read:()=>null}),{ok:false,error:B.errors.daily});
   // What mend would have to guess at is taken as the rules leave it.
-  const odd=JSON.parse(text),id=++odd.campaign.uid;odd.campaign.cards.push({id,kind:'dreadnought of tomorrow',level:3});odd.campaign.hand.push(id);odd.campaign.records.tree.at.pack=17;
+  const odd=JSON.parse(text),id=++odd.campaign.uid;odd.campaign.cards.push({id,kind:'dreadnought of tomorrow',level:3});odd.campaign.hand.push(id);odd.campaign.records.tree.own['pack.star of tomorrow']=1;odd.campaign.records.tree.lit={crown:'pack.G'};
   const got=B.unpack(JSON.stringify(odd),tools);
-  assert.equal(got.ok,true,got.error);assert.ok(!got.campaign.cards.some(c=>c.id===id)&&!got.campaign.hand.includes(id));assert.equal(got.campaign.records.tree.at.pack,T.steps);assert.equal(got.campaign.uid,id);
+  assert.equal(got.ok,true,got.error);assert.ok(!got.campaign.cards.some(c=>c.id===id)&&!got.campaign.hand.includes(id));assert.deepEqual(got.campaign.records.tree,{...odd.campaign.records.tree,own:{'pack.G':1,'pack.B':1,'pack.D':1,'wall.G':1,'wall.B':1,'ion.G':1},lit:{}});assert.equal(got.campaign.uid,id);
 });
 
 test('a backup is only taken when the game in it can be opened',()=>{
@@ -418,6 +419,21 @@ test('a restore can be taken back, by the page and by the player',()=>{
   assert.equal(B.kept(shelf({},{deaf:true})),null);assert.equal(B.undo(shelf({},{deaf:true})),false);B.forget(shelf({},{deaf:true}));B.shown(shelf({},{deaf:true}));
 });
 
+test('no backup is read in the middle of a war',()=>{
+  const g=R.fresh(),run=R.fresh({daily:day}),book=(game=null)=>({...D.empty(),game});
+  // Nothing fought yet, as on a new device: nothing is held.
+  assert.equal(B.held(g,book()),null);assert.equal(B.held(g,book(run)),null);assert.equal(B.held(g,undefined),null);
+  // From the first battle until the war is over, and that is what a new game counts as one given up.
+  g.battle=1;assert.equal(B.held(g,book()),'war');
+  const games=g.records.games??0,next=R.anew(g);assert.equal(next.records.games,games+1);assert.equal(B.held(next,book()),null);
+  R.end(g,3,'Hammer',40);assert.ok(g.over);assert.equal(B.held(g,book()),null);
+  // The daily run is a war as well, and the player's own goes first.
+  run.battle=2;assert.equal(B.held(next,book(run)),'daily');assert.equal(B.held({...next,battle:4},book(run)),'war');
+  run.over={n:2};assert.equal(B.held(next,book(run)),null);
+  // Each of them says where the war is ended.
+  for(const k of ['war','away'])assert.match(B.holds[k],/New game, in the menu\.$/);for(const k of ['daily','old'])assert.match(B.holds[k],/Daily run, in the menu\.$/);
+  assert.equal(Object.keys(B.holds).length,4);
+});
 test('the file is named after the day it was made',()=>{
   assert.match(B.fileName(now),/^armada-fleet-backup-2026-12-(29|30)\.json$/);
   const d=new Date(2027,0,5,9,30);assert.equal(B.fileName(d.getTime()),'armada-fleet-backup-2027-01-05.json');

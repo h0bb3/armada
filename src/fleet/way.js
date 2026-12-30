@@ -21,7 +21,8 @@ export const cost=(kind,level)=>Math.round(dearer([0,18,28,40][cards[kind].rarit
 // He takes module cards, but not the one a blueprint began with (rules.js). Nobody buys a ship: whoever wants one gone pays for it.
 export const offer=c=>Math.round(cost(c.kind,c.level)*.5);
 // What a ship costs with what is on board.
-export const priced=x=>cost(x.kind,x.level)+(x.mods??[]).reduce((n,k)=>n+Math.round(cost(k,x.level)*.6),0);
+// off: what the stars of the tech tree take off, written down when the stock is laid out.
+export const priced=x=>Math.round((cost(x.kind,x.level)+(x.mods??[]).reduce((n,k)=>n+Math.round(cost(k,x.level)*.6),0))*(1-(x.off??0)));
 const known=g=>g.cards.filter(c=>!c.lent&&!c.down);
 export const better=g=>known(g).filter(c=>R.price(g,c)<Infinity);
 // What can go up two steps. That leaves out the battle brain, which the fleet
@@ -36,6 +37,7 @@ export function arrive(g){
   if(s.stock||s.event!==undefined||s.room!==undefined)return s;
   if(kind==='wreck'){s.room=0;s.found=[];}
   if(kind==='trade')s.stock=[...roll(kinds('ship',g).filter(k=>k!=='carrier'||R.useful(g,k)),2,lot(g,'ships')).map(kind=>R.offer(g,kind,n,levelAt(n),lot(g,'aboard '+kind),.3)),...roll(kinds('module',g).filter(k=>R.useful(g,k)),3,lot(g,'modules')).map(kind=>({kind,level:levelAt(n)}))];
+  if(s.stock&&R.lab(g).trade)for(const x of s.stock)x.off=R.lab(g).trade;
   if(kind==='event'){
     const had=g.seen.events??=[],left=events.map((_,i)=>i).filter(i=>!had.includes(i)&&(events[i].when?.(g)??true));
     if(!left.length){had.length=0;left.push(0);}
