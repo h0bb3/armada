@@ -28,7 +28,7 @@ test('every ground and task is told in full, with a sign and with cards that exi
   for(const list of [grounds,tasks])for(const [key,x] of Object.entries(list)){
     assert.ok(x.name.length<=15,`${x.name} fits on a phone`);assert.ok(!icon(x.icon).endsWith('></svg>')||icon(x.icon).length>icon('nothing').length,`${key} has a picture`);
     for(const text of [x.brief(x),x.say(x),x.tip]){assert.ok(text&&!/undefined|NaN/.test(text),`${key}: ${text}`);assert.ok(!text.endsWith('.'));}
-    assert.ok(x.brief(x).length<=40,`${key}: ${x.brief(x)}`);
+    assert.ok(x.brief(x).length<=29,`${key}: ${x.brief(x)}`);
     for(const k of [...x.weak,...x.avoid])assert.ok(cards[k]&&!cards[k].guest,`${key} asks for ${k}`);
     assert.ok(!x.weak.some(k=>x.avoid.includes(k)));assert.ok(x.even>.6&&x.even<1.8);
     assert.deepEqual(JSON.parse(JSON.stringify(sited({[list===grounds?'ground':'task']:key}))),sited({[list===grounds?'ground':'task']:key}),'plain numbers, for the workers');

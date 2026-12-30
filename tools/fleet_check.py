@@ -1697,20 +1697,20 @@ def campaign(width, height, b, errors):
           panels++;tall.push(Math.round(panel.getBoundingClientRect().height));if(Math.abs(e.width-rim[0].width)>.5)bad.push(`${where}: the map changes its size at ${i} (${m.cells[i].kind}), ${tall.at(-1)} for ${tall[0]}: ${panel.innerText}`);
           const l=[...map.querySelectorAll('.both button')].filter(b=>!b.disabled&&b.getBoundingClientRect().width>60);if(!l.length)bad.push(`${where}: no way on from ${i}`);
           for(const x of panel.querySelectorAll('p,b,span,small'))if(x.offsetWidth&&x.scrollWidth>x.clientWidth+2&&getComputedStyle(x).display!=='inline')bad.push(`${where}: cut at ${i}: ${x.textContent}`);
-          if(/undefined|NaN|\\[object/.test(map.innerText))bad.push(`${where}: ${panel.innerText}`);const foot=map.querySelector('footer').getBoundingClientRect();if(foot.bottom>innerHeight+1)bad.push(`${where}: under the edge at ${i}`);}
+          if(/undefined|NaN|\\[object/.test(map.innerText))bad.push(`${where}: ${panel.innerText}`);const foot=map.querySelector('footer').getBoundingClientRect();if(foot.bottom>innerHeight+1)bad.push(`${where}: under the edge at ${i} by ${Math.round(foot.bottom-innerHeight)}: ${panel.innerText}`);}
         if(bad.length>12)break;await new Promise(r=>setTimeout(r));}
       return {bad:[...new Set(bad)].slice(0,12),maps,panels,least,far,shapes:[...shapes]}}""", small)
-    print('  ', width, {k: v for k, v in out.items() if k != 'bad'}); shot('map'); assert not out['bad'], (width, out['bad']); assert out['least'] >= 44 and len(out['shapes']) >= 4, out
+    print('  ', width, {k: v for k, v in out.items() if k != 'bad'}); shot('map'); assert not out['bad'], (width, '\n'.join(out['bad'])); assert out['least'] >= 44 and len(out['shapes']) >= 4, out
     # Every place and every task, from the map to the end of the battle.
     grounds, tasks = ['nebula', 'belt', 'mines', 'storm', 'narrow', 'well', 'heat', 'dust'], ['escort', 'hold', 'hunt', 'chase', 'waves', 'fort']
     for k, (ground, task) in enumerate([(g, tasks[i % 6]) for i, g in enumerate(grounds)]):
         name = p.evaluate("""([ground,task])=>{const {M}=fleetGame,g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});delete g.over;delete g.map;delete g.spent;fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
-          c.kind='fight';c.ground=ground;c.guard={n:c.n,kind:'fight',of:1,pic:m.pic,place:1,ground,task};delete c.perk;delete c.gate;const s=fleetGame.state;fleetGame.state=s;fleetGame.map();return i}""", [ground, task]); p.wait_for_timeout(500)
+          c.kind='fight';c.n=g.battle;c.ground=ground;c.guard={n:c.n,kind:'fight',of:1,pic:m.pic,place:1,ground,task};delete c.perk;delete c.gate;const s=fleetGame.state;fleetGame.state=s;fleetGame.map();return i}""", [ground, task]); p.wait_for_timeout(500)
         tap(f'#map .hex[data-i="{name}"]', 300); assert p.locator('#map .site span').count() == 2; seen('#map .site,#map .both button'); assert not cut('#map .choice *'), (width, ground, task, cut('#map .choice *'))
         tap('#map .site', 700); assert p.locator('#sheet .panel').is_visible() and 'undefined' not in text('#sheet .panel') and 'NaN' not in text('#sheet .panel'); assert not cut('#sheet .panel p,#sheet .panel b,#sheet .panel h2'), cut('#sheet .panel p,#sheet .panel b,#sheet .panel h2')
         if k < 6: shot(f'brief-{task}')
-        tap('#sheet .x', 700); assert p.locator('#sheet').is_hidden() and p.locator('#map').is_visible(); tap('#map .both .next' if p.locator('#map .both .next').count() else '#map .both .fleet', 900)
-        assert p.locator('#site').is_visible(); seen('#site,#foe'); assert not cut('#site,#site *'), cut('#site,#site *'); assert p.locator('.ship.guest').count() == (3 if task == 'hunt' else 1 if task == 'escort' else 0), (task, p.locator('.ship.guest').count())
+        tap('#sheet .x', 700); assert p.locator('#sheet').is_hidden() and p.locator('#map').is_visible(); tap('#map .both .fleet' if p.locator('#map .both .fleet').count() else '#map .both .next', 900)
+        assert p.locator('#site').is_visible(); seen('#site,#foe'); assert not cut('#site,#site *'), cut('#site,#site *'); assert p.locator('.ship.guest').count() == (2 if task == 'hunt' else 1 if task == 'escort' else 0), (task, p.locator('.ship.guest').count())
         if task in ('escort', 'hunt', 'waves') and k < 6: shot(f'board-{task}')
         tap('#site', 700); assert p.locator('#sheet .panel').is_visible(); tap('#sheet .x', 700)
         if k >= 6 and width != 390: continue

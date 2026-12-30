@@ -294,10 +294,10 @@ export const foes=[
 // Nothing here looks at the player's deck: a fleet that has been built well has an
 // easier war, and one that has not feels it. Set with tools/campaign.mjs.
 export const climb=[
-  .71,.63,.68,.74,.79,.83,.95,
-  .55,.6,.65,.69,.74,.77,.65,
-  .85,.89,.94,.98,1.04,1.09,.94,
-  .89,.92,.95,.99,1.02,1.05,1.02],harder={fight:1,elite:1.12,boss:1};
+  .71,.72,.78,.85,.91,.95,.95,
+  .63,.69,.75,.79,.85,.89,.65,
+  .98,1.02,1.08,1.13,1.2,1.25,.94,
+  1.02,1.06,1.09,1.14,1.17,1.21,1.02],harder={fight:1,elite:1.12,boss:1};
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
 export const strengthAt=n=>climb[Math.min(n,climb.length-1)];

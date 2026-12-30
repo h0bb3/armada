@@ -34,10 +34,10 @@ export const shapes={
 // are yours (perks in realm.js). rest, back and raids as in realm.js.
 //   far  how many steps there are at least between home and the boss
 export const acts=[
-  {rows:[6,7],size:[18,22],far:4,rest:[3,4],back:[3,3],raids:0,many:{elite:[2,2],yard:[1,1],dock:[1,1],trade:[1,1],wreck:[1,1],event:[2,3]},held:2},
-  {rows:[8,8],size:[24,29],far:5,rest:[4,4],back:[3,4],raids:1,many:{elite:[3,4],yard:[1,1],dock:[1,1],trade:[1,2],wreck:[1,2],event:[3,4]},held:3},
-  {rows:[9,9],size:[29,35],far:6,rest:[4,5],back:[3,4],raids:1,many:{elite:[4,5],yard:[1,2],dock:[1,2],trade:[2,2],wreck:[2,2],event:[3,5]},held:4},
-  {rows:[5,6],size:[13,17],far:3,rest:[2,2],back:[1,2],raids:0,many:{elite:[2,3],yard:[1,1],dock:[1,1],trade:[1,1],event:[1,2]},held:2}
+  {rows:[6,7],size:[18,22],far:4,rest:[1,2],back:[1,1],raids:0,many:{elite:[2,2],yard:[1,1],dock:[1,1],trade:[1,1],wreck:[1,1],event:[2,3]},held:2},
+  {rows:[8,8],size:[24,29],far:5,rest:[1,2],back:[1,1],raids:1,many:{elite:[3,4],yard:[1,1],dock:[1,1],trade:[1,2],wreck:[1,2],event:[3,4]},held:3},
+  {rows:[9,9],size:[29,35],far:6,rest:[2,2],back:[1,1],raids:1,many:{elite:[4,5],yard:[1,2],dock:[1,2],trade:[2,2],wreck:[2,2],event:[3,5]},held:4},
+  {rows:[5,6],size:[13,17],far:3,rest:[1,1],back:[1,1],raids:0,many:{elite:[2,3],yard:[1,1],dock:[1,1],trade:[1,1],event:[1,2]},held:2}
 ];
 const wide=5;
 // What touches what. Every second row lies half a system to the right.

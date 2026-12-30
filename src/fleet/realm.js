@@ -30,11 +30,11 @@ export const planOf=m=>m.plan??layouts[m.i];
 // What some systems give for as long as they are held (c.perk). rules.js asks for
 // them with held(), and depots are weighed in might().
 export const perks={
-  arsenal:{name:'Arsenal',icon:'loader',text:'One more module card for every battle'},
-  post:{name:'Command post',icon:'command',text:'2 more command'},
-  camp:{name:'Reserve camp',icon:'loadouts',text:'One more ship in every hand'},
-  colony:{name:'Colony',icon:'gem',text:'Pays three times as much'},
-  depot:{name:'War depot',icon:'boss',text:'The boss needs it. It counts as three systems'}
+  arsenal:{name:'Arsenal',icon:'loader',text:'One more module card for every battle',brief:'+1 module card'},
+  post:{name:'Command post',icon:'command',text:'2 more command',brief:'+2 command'},
+  camp:{name:'Reserve camp',icon:'loadouts',text:'One more ship in every hand',brief:'+1 ship a hand'},
+  colony:{name:'Colony',icon:'gem',text:'Pays three times as much',brief:'a colony'},
+  depot:{name:'War depot',icon:'boss',text:'The boss needs it. It counts as three systems',brief:'a war depot'}
 };
 export const isStop=c=>['yard','dock','trade','wreck','event'].includes(c.kind);
 const names=['Mira','Tarn','Rook','Halo','Orin','Vesta','Kolm','Nadir','Pell','Dune','Ivo','Skarn','Lumen','Oxide','Brim','Cass','Fenn','Garnet','Hollow','Juno','Kestrel','Lodestar','Marrow','Quill','Ridge','Sable','Thorn','Umber','Wick','Yarrow',
@@ -155,7 +155,7 @@ export const holds=(g,kind)=>g.map?.cells.filter(c=>c.own&&c.kind===kind).length
 export const held=(g,perk)=>g.map?.cells?.filter(c=>c.own&&c.perk===perk).length??0;
 // What a system pays every round, and every hour the game is closed.
 // The later maps are twice as large, so each system on them pays less for its size.
-export const yields=[.07,.07,.07,.07];
+export const yields=[.07,.054,.048,.048];
 export const pay=(c,g)=>{const n=c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*yields[Math.min(3,Math.floor(c.n/legs))]))*(c.perk==='colony'?3:1);return (g&&faces(g,'poor')?Math.max(1,Math.round(n/2)):n)+(g&&R.holds(g,'frontier')?1:0);};
 export const income=g=>g.map?mine(g.map).reduce((n,i)=>n+pay(g.map.cells[i],g),0):0;
 // How strong the boss is: all of it with nothing held, and less for every system
@@ -168,7 +168,7 @@ export const might=(m,more=[],less=[])=>{
   const all=m.cells.reduce((n,c)=>n+weight(c),0),held=m.cells.reduce((n,c,i)=>n+((c.own||c.ash||more.includes(i))&&!less.includes(i)?weight(c):0),0);
   return (1-.4*Math.min(1,held/all/enough(m)))*.92**(m.worn??0);
 };
-export const whole=[1.45,1.68,1.68,1.71]; // the boss of each act with nothing lost, against the one in cards.js
+export const whole=[1.6,1.58,1.54,1.73]; // the boss of each act with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
@@ -253,17 +253,18 @@ function trod(m,what,i){const h=m.chief;if(h.at!==i)h.path=[...h.path??[],h.at].
 function burn(m,i){const c=m.cells[i];Object.assign(c,{own:false,gone:true});delete c.guard;m.raids=m.raids.filter(r=>r.to!==i&&r.from!==i);(m.fell??=[]).push(i);}
 // ---- raids ----------------------------------------------------------------
 // An arrow from a system of theirs to one of yours. It strikes after the next
-// order. Whoever stands there by then defends it, and an empty system is lost. Once the boss
-// has set out it takes systems itself, and nobody else does.
+// order. Whoever stands there by then defends it, and an empty system is lost. There are none
+// in a round in which the boss takes something itself, none against the system it has set out
+// for (it would never arrive), and none any more once it hunts your fleet.
 export const raidOn=(m,i)=>m.raids.find(r=>r.to===i);
 export const raidFrom=(m,i)=>m.raids.find(r=>r.from===i);
 export const guarded=(g,i)=>g.map.at===i;
 const raider=(c,pic,rng=Math.random,ground=c.ground)=>{const f={pic,...(ground?{ground}:{}),n:c.n%legs===legs-1?c.n-1:Math.max(1,c.n),kind:'fight',of:1+Math.floor(rng()*(foes[pic].fights.length-1)),place:24+Math.floor(rng()*12)};return {...f,level:level(enemyFleet(f.n,undefined,f).flag.level,.8),hull:.8,plain:true,raid:true};};
 function plan(g){
   const m=g.map,bold=faces(g,'raids'),most=bold&&m.i<last?1:planOf(m).raids;
-  if(!most||m.raids.length||!m.chief.rest)return;
+  const out=!m.chief.rest,to=goal(m);if(!most||m.raids.length||out&&(stage(m)==='hunt'||to===null||m.cells[to].own))return;
   if(m.calm-->0||mine(m).length<3)return;
-  const rng=luck(g,'raids',m.i,m.turn),ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own).map(from=>({from,to}))),rng);
+  const rng=luck(g,'raids',m.i,m.turn),ways=shuffled(mine(m).filter(i=>i!==home(m)).flatMap(to=>near(m,to).filter(k=>m.cells[k].guard&&!m.cells[k].own&&(!out||k!==m.chief.at&&to!==m.chief.prey)).map(from=>({from,to}))),rng);
   // Rather where nobody stands, or where the player would miss it.
   const worth=w=>(guarded(g,w.to)?0:2)+(m.cells[w.to].kind!=='fight'?1:0)+rng()*2;
   // How often a list is compared while it is sorted differs between browsers, so in

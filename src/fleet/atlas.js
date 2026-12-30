@@ -250,7 +250,7 @@ export function show(el,g,ui,peek=false,look=false){
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(f)html+=type(f)+crowd(f);
         if(is)html+=good(m.i===end?'Win here and the war is won':`Win here and the act is won${M.early(m)&&M.toGo(m)?`. +${M.early(m)} scrap for striking first`:''}`);
-        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}${c.perk?`. ${M.perks[c.perk].text}`:''}${c.gate!==undefined?`. Jump gate to ${at(c.gate).name}`:''}`)+hunts(sel,[sel],lost.map(r=>r.to));
+        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}${c.perk?`, ${M.perks[c.perk].brief}`:''}${c.gate!==undefined?`, a jump gate to ${at(c.gate).name}`:''}`)+hunts(sel,[sel],lost.map(r=>r.to));
         if(stops&&!look)html+=good(`${f?'A win stops':'Stops'} the raid on ${at(stops.to).name}`);
         if(!look&&!is)html+=gone(lost);
         go=f?ready?'Attack':'Play my hand':'Fly there <small>one turn</small>';
