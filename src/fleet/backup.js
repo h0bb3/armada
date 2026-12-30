@@ -1,9 +1,10 @@
-import {summary,ranks,farthest} from './career.js';
+import {summary,ranks,farthest,log} from './career.js';
 import {tally as codex} from './finds.js';
 import * as T from './tree.js';
-import {tally as days,today,isDay} from './daily.js';
+import {tally as days,today,isDay,empty} from './daily.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
+import * as W from './way.js';
 import {fight} from './combat.js';
 
 // A backup of everything the player has: the own war with its records, finds and
@@ -13,8 +14,11 @@ import {fight} from './combat.js';
 //   {format, v, exportedAt, campaign, daily}
 // The saved game of the first version (armada-fleet-1) is another game's. It is
 // neither read nor written here.
+//   before  what the last restore replaced: {v, at, fresh, mark, campaign, daily},
+//           the two as the texts they were. It is in no backup. failed: that restore
+//           could not be shown, and what was here is back.
 export const format='armada-fleet-backup',version=1;
-export const keys={campaign:'armada-fleet-deck-1',daily:'armada-fleet-daily-1'};
+export const keys={campaign:'armada-fleet-deck-1',daily:'armada-fleet-daily-1',before:'armada-fleet-before-1'};
 // A saved game with a battle to explain is some hundred thousand characters.
 export const limit=2e6;
 const plain=x=>!!x&&typeof x==='object'&&!Array.isArray(x),copy=x=>JSON.parse(JSON.stringify(x));
@@ -31,9 +35,9 @@ export function fileName(now=Date.now()){
 // What a backup holds, in the numbers a player knows it by.
 export function describe(g,diary,now=Date.now()){
   const s=summary(g),rec=g.records??{},[found,finds]=codex(rec),d=days(diary?.days??{},today(now));
-  // A war that is over is counted already (end of rules.js), one that is fought is one more.
+  // Games as the records count them (recordsSheet of journey.js): the one that is next is one of them.
   // run: a daily run that is not over yet, which is in no day's result.
-  return {games:s.games+(!g.over&&g.battle?1:0),fights:s.fights,wins:s.wins,rank:ranks[s.rank].name,rankAt:s.rank,xp:s.xp,
+  return {games:s.fights||s.games?s.games+1:0,fights:s.fights,wins:s.wins,rank:ranks[s.rank].name,rankAt:s.rank,xp:s.xp,
     war:g.over?(g.over.won?'War won':'War lost'):g.battle?farthest(g.battle):'A new war',
     found,finds,steps:T.taken(rec),whole:T.whole,cores:T.cores(rec),days:d.played,dailyWon:d.won,run:!!diary?.game&&!diary.game.over};
 }
@@ -52,15 +56,37 @@ function clean(x,depth=0){
 // Every card has a number of its own, and the next one is counted on from uid.
 const game=g=>plain(g)&&g.v===1&&['battle','best','scrap'].every(k=>count(g[k]))&&plain(g.flag)&&plain(g.seen)&&plain(g.records)&&
   Array.isArray(g.cards)&&g.cards.every(c=>plain(c)&&Number.isSafeInteger(c.id)&&c.id>0&&typeof c.kind==='string')&&
-  new Set(g.cards.map(c=>c.id)).size===g.cards.length&&Number.isSafeInteger(g.uid)&&g.cards.every(c=>c.id<=g.uid);
-// What the first screen asks of a saved game: who is met, on which map, and a battle
-// between the two for the odds. One that can not answer would never open again, and
-// the game it replaced would be gone. then is the battle a lost war is explained by.
+  new Set(g.cards.map(c=>c.id)).size===g.cards.length&&Number.isSafeInteger(g.uid)&&g.uid<1e12&&g.cards.every(c=>c.id<=g.uid);
+// What the game asks of a saved game on its first screen and after its next battle:
+// who is met, on which map, a battle between the two, and what follows a win and a
+// loss. One that can not answer would never open again, or stop in the middle of a
+// war, and the game it replaced would be gone. then is the battle a lost war is
+// explained by, stop the place the fleet has just come to.
 // On a copy: asking who is met settles how strong they are (settle of realm.js).
+function settles(g,won){
+  const x=copy(g);M.realm(x);
+  // Nothing chosen yet: the first system that can be attacked, as the player would.
+  if(!M.target(x)){const to=M.open(x.map).find(i=>M.guardAt(x.map,i));if(to!==undefined)M.aim(x,to);}
+  const at=M.target(x);if(!at)return;
+  const r=fight(R.fleet(x),R.enemy(x),{log:true});r.winner=won?0:1;
+  x.scrap+=R.earns(x,at.n,won,at.kind);log(x,at.n,r);R.settled(x);R.fallen(x,r.units);
+  if(won&&!at.plain)x.gifts=R.rewards(x,at.n,{kind:at.kind,won:x.run.wins-1});
+  M.fought(x,won);if(!won&&x.battle)R.end(x,at.n,r.fleets[1].name,50);
+}
 export function plays(g){
   g=copy(g);const round=x=>{fight(R.fleet(x),R.enemy(x));};
   round(g);if(g.over?.then)round(g.over.then.was);
-  if(g.map){const m=g.map;for(const i of new Set([...M.mine(m),...M.open(m),M.home(m),M.boss(m),M.lair(m)]))if(!plain(m.cells[i]))throw new Error('map');M.income(g);if(g.battle)M.target(g);}
+  const m=g.map;
+  if(m){
+    for(const i of new Set([...M.mine(m),...M.open(m),M.home(m),M.boss(m),M.lair(m)]))if(!plain(m.cells[i]))throw new Error('map');
+    M.income(g);
+    if(m.stop){if(!M.isStop(m.stop)||m.stop.cell!==undefined&&!plain(m.cells[m.stop.cell]))throw new Error('stop');W.arrive(copy(g));}
+  }
+  // The battle that is next, or the one that was broken off, both ways. And the enemy's move, when the fleet waits for it.
+  if(!g.over&&!g.gifts&&!m?.stop){
+    settles(g,true);settles(g,false);
+    const x=copy(g);M.realm(x);if(x.battle&&!M.target(x)&&M.orders(x).some(o=>o.what==='wait')){M.wait(x);R.regroup(x);}
+  }
   return true;
 }
 const diaryOf=d=>plain(d)&&d.v===1&&plain(d.days)&&Object.entries(d.days).every(([day,x])=>isDay(day)&&plain(x))&&
@@ -75,7 +101,8 @@ export const errors={
   unsafe:'This backup has been changed by hand and can not be used.',
   game:'The saved game in this backup is damaged.',
   daily:'The daily runs in this backup are damaged.',
-  store:'This browser can not save here, so the backup was not restored.'
+  store:'This browser can not save here, so the backup was not restored.',
+  torn:'This browser stopped saving half-way. Export your game before you close this page.'
 };
 // Reads a backup and puts it right as the game would when it loads it (mend of
 // rules.js, read of daily.js). Nothing is kept anywhere: what comes back is what
@@ -103,22 +130,45 @@ export function unpack(text,{mend,read,now=Date.now()}){
   try{campaign=copy(campaign);daily=copy(daily);sum=describe(campaign,daily,now);}catch{return no(errors.game);}
   return {ok:true,campaign,daily,at:Date.parse(x.exportedAt),summary:sum};
 }
-// Both saved games, or neither. store is localStorage, or anything like it. was is
-// what lay there before, for the one who has to take it back (put). torn: the store
-// stopped taking anything half-way, so one of the two is new and the other old. The
-// page still has the game as it was, and writes both again when it next saves.
+// How far the two games have got, to tell whether anything was played since.
+export const markOf=(campaign,daily)=>[campaign,daily?.game].map(x=>x?`${x.battle??0}.${x.run?.fights??0}.${x.over?1:0}`:'-').join('/');
+// Both saved games, or neither. store is localStorage, or anything like it. What lay
+// there goes to a third place first (before), so that a restore can be taken back:
+// by the page, when the restored game can not be shown (undo), or by the player.
+// torn: the store stopped taking anything half-way, so one is new and another old.
+// The page still has the game as it was, and writes it again when it next saves.
+const places=[keys.campaign,keys.daily,keys.before];
 const put=(store,k,text)=>{if(text===null)store.removeItem(k);else store.setItem(k,text);};
-export function restore(store,{campaign,daily}){
+export function restore(store,{campaign,daily},now=Date.now()){
   let was;
-  try{was=[store.getItem(keys.campaign),store.getItem(keys.daily)];}catch{return no(errors.store);}
-  try{store.setItem(keys.campaign,JSON.stringify(campaign));store.setItem(keys.daily,JSON.stringify(daily));return {ok:true,was};}
-  catch{return {...no(errors.store),...(back(store,was)?{}:{torn:true})};}
+  try{was=places.map(k=>store.getItem(k));}catch{return no(errors.store);}
+  try{
+    store.setItem(keys.before,JSON.stringify({v:1,at:now,fresh:true,mark:markOf(campaign,daily),campaign:was[0],daily:was[1]}));
+    store.setItem(keys.campaign,JSON.stringify(campaign));store.setItem(keys.daily,JSON.stringify(daily));return {ok:true};
+  }catch{return back(store,was)?no(errors.store):{...no(errors.torn),torn:true};}
 }
-// The two saved games as they were (was of restore). True when both lie there again.
-// What is there is never taken away to make room: one that does not fit beside the
-// other's new text is tried again when that one is back.
+// The three as they were (was). True when all lie there again. What is there is
+// never taken away to make room: one that does not fit beside another's new text is
+// tried again when that one is back.
 export function back(store,was){
-  const all=[keys.campaign,keys.daily],left=new Set([0,1]);
-  for(let turn=0;turn<2;turn++)for(const i of [...left])try{put(store,all[i],was[i]);left.delete(i);}catch{}
-  try{return all.every((k,i)=>store.getItem(k)===was[i]);}catch{return false;}
+  const left=new Set(places.keys());
+  for(let turn=0;turn<places.length;turn++)for(const i of [...left])try{put(store,places[i],was[i]);left.delete(i);}catch{}
+  try{return places.every((k,i)=>store.getItem(k)===was[i]);}catch{return false;}
+}
+// What the last restore replaced, or null.
+export function kept(store){
+  try{const x=JSON.parse(store.getItem(keys.before));return plain(x)&&x.v===1?x:null;}catch{return null;}
+}
+// The restored game has been shown once: the page has said so.
+export function shown(store){const x=kept(store);if(x?.fresh){delete x.fresh;try{store.setItem(keys.before,JSON.stringify(x));}catch{}}}
+// The restore is taken back by the page: what was here lies here again, and the next page says why.
+export function undo(store){
+  const x=kept(store);if(!x||x.failed||!('campaign' in x))return false;
+  return back(store,[x.campaign??null,x.daily??null,JSON.stringify({v:1,failed:true})]);
+}
+export function forget(store){try{store.removeItem(keys.before);}catch{}}
+// What a restore replaced as a backup of its own, for the player who wants it back. null: there was no game.
+export function former(store){
+  const x=kept(store);if(!x||x.failed||typeof x.campaign!=='string')return null;
+  try{return {at:x.at,text:write({format,v:version,exportedAt:new Date(x.at).toISOString(),campaign:JSON.parse(x.campaign),daily:x.daily?JSON.parse(x.daily):empty()})};}catch{return null;}
 }

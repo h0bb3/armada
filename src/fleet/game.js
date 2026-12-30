@@ -903,7 +903,8 @@ function lookBack(record,then){
   const run=looking={},it=hindsight(then.was,record,{from:then.from});
   setTimeout(function part(){
     if(looking!==run||g.over!==o)return;const t0=performance.now();let x;
-    do x=it.next();while(!x.done&&performance.now()-t0<14);
+    // A battle that can not be looked back at is left unexplained.
+    try{do x=it.next();while(!x.done&&performance.now()-t0<14);}catch(e){console.warn(e);looking=null;delete o.then;save();drawChoices();return;}
     if(!x.done)return setTimeout(part,0);
     looking=null;o.why=x.value;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
   },60);
@@ -1869,25 +1870,30 @@ function openRecords(){
       more.setAttribute('aria-expanded',all);more.textContent=all?'Show fewer':label;
     };
   }
+  if(B.former(localStorage))panel.querySelector('.backup').replaceWith(make(backup(true)));
   keepsake(panel);
 }
 // ---- a backup of it all (backup.js) ---------------------------------------
 // Both saved games as a file or as text, and the way back from one. What is read is
 // put right as a saved game is when the page loads. Nothing is written before the
 // player has seen what it holds beside what is here, and said yes.
-// restored: this page began with a backup that was just put in (was: what lay here
-// before), or with the game that came back when that backup could not be shown.
-const restoredKey='armada-fleet-restored';
-const restored=(()=>{try{const s=sessionStorage.getItem(restoredKey);sessionStorage.removeItem(restoredKey);return s?JSON.parse(s):null;}catch{return null;}})();
-// The first screen of a restored game. unpack has fought a battle with it (plays of
-// backup.js), but if it can still not be shown the game that was here comes back.
+// What the last restore replaced is kept (before of backup.js). restored: this page
+// began with a backup that was just put in, or with the game that came back when that
+// backup could not be shown.
+const restored=(()=>{const x=B.kept(localStorage);if(x?.failed)B.forget(localStorage);else if(x?.fresh)B.shown(localStorage);return x&&(x.failed||x.fresh)?x:null;})();
+// The first screen. unpack has fought a battle with a restored game (plays of
+// backup.js), but if it can still not be shown, and nothing was played since, the
+// game that was here comes back. Before a daily run is put aside (safely): that
+// would only take the run, and leave the rest of what the restore brought.
 function shown(show){
-  try{safely(show);}
-  catch(e){
-    if(!restored?.was||!here||!B.back(localStorage,restored.was))throw e;
-    here=false;try{sessionStorage.setItem(restoredKey,'{"failed":true}');}catch{}
-    console.warn(e);location.reload();
-  }
+  safely(()=>{
+    try{show();}
+    catch(e){
+      const was=B.kept(localStorage);
+      if(!here||!was||was.mark!==B.markOf(campaign,diary)||!B.undo(localStorage))throw e;
+      here=false;console.warn(e);location.reload();
+    }
+  });
 }
 function keepsake(panel){
   const box=panel.querySelector('.backup'),q=k=>box.querySelector(k),no=q('.backup-no');let asking=false;
@@ -1895,7 +1901,7 @@ function keepsake(panel){
   const text=()=>{save();return B.write(B.pack(campaign,diary));};
   const say=why=>{no.textContent=why?`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
   // The buttons again, as they were before anything was read.
-  const again=why=>{const n=make(backup());box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
+  const again=why=>{const n=make(backup(!!B.former(localStorage)));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
   q('.save-out').onclick=e=>{
     if(tooSoon(e))return;wary();say();
     const name=B.fileName(),url=URL.createObjectURL(new Blob([text()],{type:'application/json'})),a=document.createElement('a');
@@ -1920,10 +1926,12 @@ function keepsake(panel){
   // A backup that is pasted whole is read at once.
   area.onpaste=()=>setTimeout(()=>{if(box.isConnected&&!asking&&area.value.trim())check(area.value);});
   read.onclick=e=>{if(tooSoon(e))return;wary();check(area.value);};
-  function check(t){
+  // What the last restore replaced goes the same way as any backup: read, shown beside what is here, and asked about.
+  const undo=q('.save-undo');if(undo)undo.onclick=e=>{if(tooSoon(e))return;wary();const was=B.former(localStorage);if(was)check(was.text,true);else say(B.errors.game);};
+  function check(t,undo=false){
     let got;try{got=B.unpack(t,{mend:mended,read:D.read});}catch{got={ok:false,error:B.errors.game};}
     if(!got.ok)return say(got.error);
-    asking=true;hush();const view=make(backupAsk(got,B.describe(campaign,diary)));box.replaceChildren(view);
+    asking=true;hush();const view=make(backupAsk(got,B.describe(campaign,diary),undo));box.replaceChildren(view);
     const yes=view.querySelector('.save-yes'),back=view.querySelector('.save-no');
     // It came up where the finger was: the one that can not be undone waits.
     doze([yes],650);back.focus({preventScroll:true});view.scrollIntoView({block:'nearest'});view.querySelector('.backup-acts').scrollIntoView({block:'nearest'});
@@ -1936,8 +1944,7 @@ function keepsake(panel){
       // Half of it may lie there (torn). The game as it is here is written over it, now or the next time anything is saved.
       if(!r.ok){saveOwn();saveDaily();return again(r.error);}
       // The page begins again with what was restored, and writes nothing on its way out.
-      here=false;try{sessionStorage.setItem(restoredKey,JSON.stringify({was:r.was}));}catch{try{sessionStorage.setItem(restoredKey,'{}');}catch{}}
-      location.reload();
+      here=false;location.reload();
     };
   }
   box.addEventListener('keydown',e=>{
@@ -3160,7 +3167,7 @@ function redraw(){drawFoes();drawOwn();showPick();}
 document.addEventListener('visibilitychange',()=>{if(!here)return;turner.finish();if(document.hidden){keepFight();save();}else welcome();});
 // Restore lies where Attack is on the page that follows. A second tap, or a finger
 // that was slow, is not an order to the game that has just come back.
-if(restored&&!restored.failed){
+if(restored?.fresh){
   const taps=['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','click'],hold=e=>{e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();};
   root.classList.add('settling');for(const k of taps)addEventListener(k,hold,{capture:true,passive:false});
   setTimeout(()=>{for(const k of taps)removeEventListener(k,hold,{capture:true});root.classList.remove('settling');},700);

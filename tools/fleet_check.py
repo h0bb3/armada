@@ -3619,11 +3619,11 @@ def backup(width, height, b, errors):
         # Restore lies where Attack is on the page that follows. A second tap sent from here can not be timed across the two pages (and one
         # sent to a page that is going never comes back), so Attack is pressed by the page itself, the moment it settles after a restore.
         p.add_init_script("""new MutationObserver((l,o)=>{const f=document.querySelector('#fleet.settling'),go=document.querySelector('#go');if(!f||!go)return;o.disconnect();
-          window.early=[go.getAttribute('aria-disabled'),!!sessionStorage.getItem('armada-fleet-restored')];go.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));go.click();}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});""")
+          window.early=[go.getAttribute('aria-disabled'),!!JSON.parse(localStorage.getItem('armada-fleet-before-1')??'{}').fresh];go.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}));go.click();}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});""")
         p.clock.set_fixed_time(DAY+'T10:00:00Z'); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
         # The saved game of the first version lies beside the two, and nobody touches it.
         p.evaluate('([k,v])=>localStorage.setItem(k,v)', [V1, OLD]); return p
-    p = device(); loads = []; gaps = []
+    p = device(); loads = []; gaps = []; SLOT = 'armada-fleet-before-1'
     def use(page):
         nonlocal p; p = page
     shot = lambda name: p.screenshot(path=f'review/fleet-backup-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
@@ -3696,6 +3696,7 @@ def backup(width, height, b, errors):
     assert p.evaluate("document.querySelector('.records .pages').lastElementChild.matches('.backup')") and text('.backup h3') == 'Save backup'
     assert [text(q) for q in ('.save-out', '.save-copy', '.save-in')] == ['Export save', 'Copy save', 'Import save'] and p.locator('.backup-in').is_hidden() and not alert()
     seen('.backup h3,.backup .backup-say,.save-out,.save-copy,.save-in'); cut('.backup,.backup *'); shot('section')
+    assert not p.locator('.save-undo').count() and not kept(SLOT), 'nothing was restored here yet'
     sizes = p.locator('.backup-acts button').evaluate_all('l=>l.map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height]})'); assert all(w >= 90 and h >= 44 for w, h in sizes), (width, sizes)
     # ---- out: a file named after the day, with both saved games as they are ----
     p.on('download', lambda d: loads.append(d))
@@ -3780,7 +3781,7 @@ def backup(width, height, b, errors):
         # The second press on Restore itself, before the page has gone, is not a second restore.
         if ready is None: tap('.save-yes', 0)
         else:
-            try: p.evaluate("()=>{const b=document.querySelector('.save-yes'),was=Storage.prototype.setItem;let n=0;Storage.prototype.setItem=function(k,v){if(this===localStorage)n++;return was.call(this,k,v)};b.click();b.click();if(n!==2)throw new Error('written '+n+' times')}")
+            try: p.evaluate("()=>{const b=document.querySelector('.save-yes'),was=Storage.prototype.setItem;let n=0;Storage.prototype.setItem=function(k,v){if(this===localStorage)n++;return was.call(this,k,v)};b.click();b.click();if(n!==3)throw new Error('written '+n+' times')}")
             except Exception as e: assert 'written' not in str(e), (width, str(e))
         try: p.wait_for_function("!window.before&&document.querySelector('#toast.on')?.textContent===%s" % json.dumps(words), timeout=30000)
         except Exception: shot('lost'); raise AssertionError((width, 'no word of the restore', p.evaluate("[window.before,document.querySelector('#toast')?.outerHTML,sessionStorage.getItem('armada-fleet-restored')?.slice(0,80),!!document.querySelector('.backup-ask'),document.querySelector('.backup-no')?.textContent]")))
@@ -3794,6 +3795,14 @@ def backup(width, height, b, errors):
     assert p.evaluate("getComputedStyle(document.querySelector('#fleet')).getPropertyValue('--me')").strip() == '#6fe6b4' and p.locator('#go[aria-disabled=false]').count()
     # It was said once.
     back(); assert not p.locator('#toast.on').count() and own() == was
+    # What the restore replaced is kept, and can be had back from the same place: asked about like any backup.
+    slot = json.loads(kept(SLOT)); assert {k: v for k, v in json.loads(slot['campaign']).items() if k not in ('away', 'news', 'seen')} == new and 'fresh' not in slot and slot['at'] == 1798538400000, slot.keys()
+    records(); seen('.save-undo'); cut('.backup,.backup *'); assert text('.save-undo') == 'Undo the last restore'; shot('undo')
+    p.locator('.save-in').focus(); p.keyboard.press('Tab'); assert p.locator('.save-undo:focus').count(); p.keyboard.press('Tab'); assert p.locator('.records .back:focus').count()
+    close('.save-undo'); assert text('.backup-ask h4') == 'Undo the last restore?' and text('.backup-when') == 'Replaced 30 Dec 2026, 00:00' and p.locator('.backup-ask thead th').all_text_contents() == ['Before', 'Here now'], text('.backup-ask')
+    assert table()[0] == ['Games', '0', '4'] and table()[7] == ['War', 'A new war', 'Act 2, step 3 of 7'] and len(p.locator('.backup-ask .fewer').all()) >= 5 and [text('.save-no'), text('.save-yes')] == ['Cancel', 'Bring it back'] and own() == was
+    seen('.save-no,.save-yes'); cut('.backup-ask,.backup-ask *'); shot('undo-ask'); p.locator('.save-no').focus(); p.keyboard.press('Escape'); assert p.locator('.save-undo').count() and own() == was
+    tap('.records .x')
     # ---- played on, and then an older backup: what would be lost is marked ----
     p.evaluate("()=>{const g=fleetGame.state;g.records.wins=30;g.records.fights=40;g.records.tree.cores=50;fleetGame.state=g}"); ahead = own()
     records()
@@ -3818,14 +3827,27 @@ def backup(width, height, b, errors):
     records(); offer(file1, 'file'); assert table()[6] == ['Daily runs', '2', '2, 1 open'] and 'Daily runs' in p.locator('.backup-ask tr:has(.fewer) th').all_text_contents(), table()
     restored('false')
     assert own() == was and not game('!!g.daily') and kept(V1) == OLD
+    # ---- the player takes the last restore back: the daily run is the game again, and that can be taken back too ----
+    records(); tap('.save-undo'); assert text('.backup-ask h4') == 'Undo the last restore?' and table()[6] == ['Daily runs', '2, 1 open', '2'], table()
+    restored(); assert game('g.daily') == DAY and own() == was and kept(V1) == OLD
+    records(); tap('.save-undo'); assert table()[6] == ['Daily runs', '2', '2, 1 open'], table()
+    restored('false'); assert own() == was and not game('!!g.daily') and kept(V1) == OLD and json.loads(kept(SLOT))['campaign']
     # ---- a game that still can not be shown gives way to the one that was here ----
-    good, run = kept(OWN), kept(RUN); bad = json.loads(good); bad['map'].pop('cells')
-    # Put there as the page begins, after the page before it has saved its own on the way out.
-    p.add_init_script("if(!sessionStorage.getItem('planted')){sessionStorage.setItem('planted','1');localStorage.setItem(%s,%s);sessionStorage.setItem('armada-fleet-restored',%s);}" % (json.dumps(OWN), json.dumps(json.dumps(bad)), json.dumps(json.dumps({'was': [good, run]}))))
-    p.reload()
+    assert not errors, errors
+    good, run = kept(OWN), kept(RUN); bad = json.loads(good); bad['map'].pop('cells'); mark = '%d.%d.0/-' % (bad['battle'], bad['run']['fights']); assert json.loads(kept(SLOT))['mark'] == mark, (mark, json.loads(kept(SLOT))['mark'])
+    # Put there as the page begins, after the page before it has saved its own on the way out. First with a war that has been
+    # fought on since the restore: that is not the restore's doing, and nothing is taken back.
+    plant = lambda name, mark: p.add_init_script("if(!sessionStorage.getItem(%s)){sessionStorage.setItem(%s,'1');localStorage.setItem(%s,%s);localStorage.setItem(%s,%s);}" % (
+        json.dumps(name), json.dumps(name), json.dumps(OWN), json.dumps(json.dumps(bad)), json.dumps(SLOT), json.dumps(json.dumps({'v': 1, 'at': 1, 'mark': mark, 'campaign': good, 'daily': run}))))
+    plant('later', '8.1.0/-'); p.reload(); p.wait_for_timeout(4000)
+    assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good and errors and not p.locator('#toast.on').count(), (width, 'a game that was played on was taken back', errors)
+    del errors[:] # what the broken game said
+    # Nothing played since: the game that was here is back, and the page says so.
+    plant('at once', mark); p.reload()
     p.wait_for_function("document.querySelector('#toast.on')?.textContent==='That backup can not be opened here. Your game is as it was.'", timeout=60000)
-    assert kept(OWN) == good and kept(RUN) == run and kept(V1) == OLD and game('g.battle') == 9 and p.locator('#go[aria-disabled=false]').count() and not p.evaluate("sessionStorage.getItem('armada-fleet-restored')"), (width, 'the game that was is not back')
-    shot('back'); del errors[:] # what the broken game said on its way out
+    assert kept(OWN) == good and kept(RUN) == run and kept(V1) == OLD and game('g.battle') == 9 and p.locator('#go[aria-disabled=false]').count() and not kept(SLOT), (width, 'the game that was is not back')
+    shot('back'); assert not errors, errors
+    records(); assert not p.locator('.save-undo').count(); tap('.records .x')
     # Now Attack is an order again.
     p.wait_for_timeout(800); tap('#go', 0); p.wait_for_function("!document.querySelector('#hud').hidden", timeout=60000)
     p.context.close(); first.context.close()
