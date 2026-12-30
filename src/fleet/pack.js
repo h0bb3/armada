@@ -14,11 +14,16 @@ const tile=(g,c,face,on)=>`<button class="${shape(c)} ${on?'on':''}" data-id="${
 // What the colour of a frame means. It is how rare the card is and nothing else.
 export const legend=()=>`<p class="legend"><b>Frames</b>${['Common','Uncommon','Rare'].map((t,i)=>`<span class="r${i+1}"><i></i>${t}</span>`).join('')}</p>`;
 
+// The other pile: all the module cards, those of this battle first.
+function mods(g,face){
+  const dealt=c=>!g.gifts&&!!g.kit?.includes(c.id),l=R.modules(g).sort((a,b)=>dealt(b)-dealt(a)||cards[b.kind].rarity-cards[a.kind].rarity||a.id-b.id),n=R.kitSize(g);
+  return l.length?`<h3>Module cards<b>${l.length}</b></h3><p>${l.length>n?`You are dealt ${n} of them for each battle.`:'You are dealt all of them for each battle.'}</p><div class="tiles">${l.map(c=>`<button class="${shape(c)} ${dealt(c)?'on':''}" data-mod="${c.id}" aria-label="${cards[c.kind].name}, level ${c.level}${dealt(c)?', dealt for this battle':''}">${face(c)}${dealt(c)?`<span class="tick">${icon('check')}</span>`:''}</button>`).join('')}</div>`:'';
+}
 export function overview(g,face){
   const own=R.lies(g),out=new Set(R.all(g).map(s=>s.id)),at=ids=>ids.map(id=>R.card(g,id)).filter(c=>!c.lent).sort((a,b)=>own(a.id)-own(b.id)||best(a,b));
   const part=(title,note,list)=>list.length?`${title?`<h3>${title}<b>${list.length}</b></h3>`:''}${note?`<p>${note}</p>`:''}<div class="tiles">${list.map(c=>tile(g,c,face,!g.gifts&&out.has(c.id))).join('')}</div>`:'';
-  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="deck-title"><div class="top"><h2 id="deck-title">Your deck</h2><span>${R.deck(g).length} ships</span>${close}</div>
-    <div class="pages">${chips(g)}${legend()}${g.gifts?part('','',at(R.deck(g).map(c=>c.id))):part('In your hand','',at(g.hand))+part('Not in this hand','All of them are shuffled again after the battle.',at([...g.pile,...g.rest]))}</div></div>`;
+  return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="deck-title"><div class="top"><h2 id="deck-title">Your deck</h2><span>${R.deck(g).length} ships${R.modules(g).length?`, ${R.modules(g).length} modules`:''}</span>${close}</div>
+    <div class="pages">${chips(g)}${legend()}${g.gifts?part('','',at(R.deck(g).map(c=>c.id))):part('In your hand','',at(g.hand))+part('Not in this hand','All of them are shuffled again after the battle.',at([...g.pile,...g.rest]))}${mods(g,face)}</div></div>`;
 }
 // How many there are of each, while a new one is picked.
 export function census(g){

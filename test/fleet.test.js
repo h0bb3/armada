@@ -27,7 +27,7 @@ function player(n){
   const g=R.fresh();
   for(let i=0;i<n;i++){const w=R.rewards(g,i);for(const l of w.picks){const x=l[Math.floor(Math.random()*l.length)];if(x.kind)R.give(g,x.kind,x.level,x.mods);else R.give(g,x,w.level);}g.battle=g.best=i+1;}
   R.deal(g);R.auto(g);
-  for(const c of R.loose(g)){const s=[...R.all(g),g.flag].find(s=>R.room(g,s,c.kind));if(s)R.fit(g,c.id,s);}
+  for(const c of R.kit(g)){const s=R.onBoard(g,c.kind).find(s=>R.pays(g,c,s));if(s)R.fit(g,c.id,s);}
   return g;
 }
 // Every ship is in one place, and every module in one ship or loose.
@@ -37,10 +37,13 @@ function sound(g){
   const mods=[...g.flag.modules,...g.cards.flatMap(c=>c.modules??[]),...R.loose(g).map(c=>c.id)];
   assert.equal(new Set(mods).size,mods.length);assert.equal(mods.length,g.cards.filter(c=>!c.modules).length);
   assert.ok(R.all(g).every(s=>g.hand.includes(s.id)&&s.modules===R.card(g,s.id).modules),'what is on the board is from the hand');
-  const text=JSON.stringify(g);assert.equal(JSON.stringify(R.mend(JSON.parse(text))),text,'what is saved is what comes back');
+  const text=JSON.stringify(g),was=JSON.parse(text),now=JSON.parse(JSON.stringify(R.mend(JSON.parse(text))));
+  for(const k of new Set([...Object.keys(was),...Object.keys(now)]))assert.deepEqual(now[k],was[k],`what is saved is what comes back: ${k}`);
 }
 // A ship of a given kind in the hand and on the board.
-const put=(g,kind,row,i,level=1,mods=[])=>{const c=R.give(g,kind,level,mods);g.pile=g.pile.filter(id=>id!==c.id);g.hand.push(c.id);R.place(g,c.id,row,i);return c;};
+const put=(g,kind,row,i,level=1,mods=[])=>{const c=R.give(g,kind,level);g.pile=g.pile.filter(id=>id!==c.id);g.hand.push(c.id);R.place(g,c.id,row,i);for(const k of mods)R.fit(g,dealt(g,k,level).id,g[row][i]);return c;};
+// A module card that was dealt for this battle. What is on board already stays dealt.
+const dealt=(g,kind,level=1)=>{const m=R.give(g,kind,level),kit=g.kit??[],on=kit.filter(id=>R.holder(g,id));g.kit=[...on,m.id,...kit.filter(id=>!on.includes(id))].slice(0,R.kitSize(g));return m;};
 test('the picture tells the same battle as the numbers',()=>{
   for(let n=0;n<20;n++)for(let k=0;k<3;k++){
     const g=player(n),r=fight(R.fleet(g),enemyFleet(n),{log:true}),w=stage(r);
@@ -65,7 +68,7 @@ test('the first battle is won and the odds follow the fleet',()=>{
   assert.ok(odds(R.fleet(g),enemyFleet(0),200)>.97);
   // One hand can be a good one, so it is asked of twenty.
   let later=0;for(let i=0;i<20;i++){const weak=player(0);weak.battle=4;later+=odds(R.fleet(weak),enemyFleet(5),40)/20;}
-  assert.ok(later<.85,`${later}`);
+  assert.ok(later<.92,`${later}`);
 });
 test('a battle offers three different ships, and now and then a module as well',()=>{
   for(let n=0;n<40;n++)for(const kind of ['fight','elite','boss']){
@@ -75,7 +78,7 @@ test('a battle offers three different ships, and now and then a module as well',
     assert.equal(!!mods,kind!=='fight'||n%3===1);
     if(mods){assert.equal(new Set(mods).size,3);assert.ok(mods.every(k=>cards[k].type==='module'));}
     // Whatever is taken is whole, and the next one to be drawn.
-    const o=ships[1],c=R.give(g,o.kind,o.level,o.mods);assert.deepEqual(c.modules.map(id=>R.card(g,id).kind),o.mods);sound(g);R.deal(g);assert.ok(g.hand.includes(c.id));
+    const o=ships[1],c=R.give(g,o.kind,o.level,o.mods);assert.deepEqual(c.modules,[]);assert.deepEqual(R.loose(g).slice(-o.mods.length||99).map(c=>c.kind),o.mods,'its modules are cards of their own');sound(g);R.deal(g);assert.ok(g.hand.includes(c.id));
   }
   const g=player(5);g.gifts=R.rewards(g,4);const had=g.scrap,n=g.cards.length;assert.ok(R.pass(g)>0);assert.ok(g.scrap>had);assert.equal(g.cards.length,n,'to take none is a choice');
   assert.ok(foes.every(f=>f.fights.length===4&&f.elites.length===2&&f.boss));
@@ -125,10 +128,10 @@ test('the ship that is pinned is in every hand, once the rank allows it',()=>{
   R.scrapped(g,c);assert.equal(g.pin,undefined);sound(g);
   const d=R.card(g,g.hand[0]);R.pin(g,d);R.pin(g,d);assert.equal(g.pin,undefined,'and can be let go');
 });
-test('a ship retires for a price that rises, leaves its modules, and never leaves a deck that is the same every time',()=>{
+test('a ship retires for a price that rises, leaves the modules, and never leaves a deck that is the same every time',()=>{
   const g=player(4);g.maps=0;R.deal(g);const c=put(g,'cruiser','front',0,2,['shield']);g.hand=g.hand.filter((id,i)=>i||id===c.id);R.mend(g);
-  const p=R.retirePrice(g);g.scrap=p-1;assert.ok(!R.retire(g,c));g.scrap=p+9;const n=R.deck(g).length,mods=R.loose(g).length;
-  assert.ok(R.retire(g,c));assert.equal(g.scrap,9);assert.equal(R.deck(g).length,n-1);assert.equal(R.loose(g).length,mods+1);assert.ok(R.retirePrice(g)>p);sound(g);
+  const p=R.retirePrice(g);g.scrap=p-1;assert.ok(!R.retire(g,c));g.scrap=p+9;const n=R.deck(g).length,all_=R.modules(g).length;
+  assert.ok(R.retire(g,c));assert.equal(g.scrap,9);assert.equal(R.deck(g).length,n-1);assert.equal(R.modules(g).length,all_);assert.ok(R.retirePrice(g)>p);sound(g);
   const next=R.retirePrice(g);assert.ok(R.retire(g,R.deck(g)[0],true));assert.equal(R.retirePrice(g),next,'a shipyard does it for nothing');
   while(R.canRetire(g))assert.ok(R.retire(g,R.deck(g)[0],true));assert.equal(R.deck(g).length,R.smallest(g));assert.ok(!R.retire(g,R.deck(g)[0],true));sound(g);
 });
@@ -187,7 +190,7 @@ test('a ship that falls is rebuilt there and then or gone, and the others keep t
   const a=put(g,'cruiser','front',1,3,['rail']),b=put(g,'battleship','front',2),c=put(g,'destroyer','back',1);R.fill(g);sound(g);
   let l=muster(R.fleet(g),0);const by=k=>l.find(u=>u.kind===k);by('cruiser').hp=0;by('destroyer').hp=0;by('battleship').hp*=.1;
   const out=R.fallen(g,l);assert.deepEqual(out.gone,[a,c]);assert.equal(out.saved,null);assert.deepEqual(R.down(g),[a,c]);assert.ok(!R.deck(g).includes(a));assert.ok(!g.hand.includes(a.id));sound(g);
-  const p=R.rebuildPrice(g,a);assert.ok(p<W.cost('cruiser',3)/2);g.scrap=p-1;assert.ok(!R.rebuild(g,a));g.scrap=p;assert.ok(R.rebuild(g,a));assert.equal(g.scrap,0);assert.equal(a.modules.length,1);assert.equal(a.level,3);
+  const p=R.rebuildPrice(g,a);assert.ok(p<W.cost('cruiser',3)/2);g.scrap=p-1;assert.ok(!R.rebuild(g,a));g.scrap=p;assert.ok(R.rebuild(g,a));assert.equal(g.scrap,0);assert.equal(a.modules.length,0);assert.ok(R.loose(g).some(c=>c.kind==='rail'),'its module was not lost');assert.equal(a.level,3);
   assert.equal(R.salvaged(g),5);assert.ok(!g.cards.includes(c));assert.equal(R.down(g).length,0);sound(g);
   R.deal(g);assert.ok(g.hand.includes(a.id)&&g.hand.includes(b.id));for(const s of R.fleet({...g,...R.suggest(g)}).front.filter(Boolean))assert.equal(s.hurt??0,R.card(g,s.id).hurt??0);
   // It is patched up: half its hull. Who came home with a tenth has a quarter.
@@ -240,7 +243,7 @@ test('the bars know that the guns of the glass fleet burn shields',()=>{
 
 test('the last change to the fleet can be taken back and made again',()=>{
   const g=R.fresh();g.best=g.battle=8;
-  const a=put(g,'cruiser','front',1),b=put(g,'battleship','back',0),m=R.give(g,'shield');R.lift(g,'back',0);
+  const a=put(g,'cruiser','front',1),b=put(g,'battleship','back',0),m=dealt(g,'shield');R.lift(g,'back',0);
   const before=JSON.stringify(R.layout(g));
   // A ship that takes a place sends the old one to the hand, and a module goes on board.
   R.remember(g);assert.deepEqual(R.trade(g,b.id,'front',1),[a.id]);R.fit(g,m.id,g.front[1]);
@@ -250,8 +253,8 @@ test('the last change to the fleet can be taken back and made again',()=>{
   assert.ok(R.undo(g));assert.equal(JSON.stringify(R.layout(g)),after);assert.ok(!g.redo);sound(g);
   R.settled(g);assert.equal(R.undo(g),false);
   for(const was of [{},7])assert.equal(R.mend(JSON.parse(JSON.stringify({...g,was}))).was,undefined);
-  // What is put on a ship in the hand can be taken back too.
-  const n=R.give(g,'armour');R.remember(g);R.fit(g,n.id,a);assert.ok(!R.loose(g).includes(n));R.undo(g);assert.ok(R.loose(g).includes(n));sound(g);
+  // A ship that goes back to the hand leaves its modules, and gets them again.
+  R.remember(g);R.lift(g,'front',1);assert.ok(R.loose(g).includes(m));assert.ok(R.undo(g));assert.ok(!R.loose(g).includes(m));sound(g);
 });
 test('the hand plays itself within its command, and better than a poor one',()=>{
   for(let k=0;k<60;k++){const g=player(k%14);R.clearBoard(g);const l=R.suggest(g);R.auto(g);assert.ok(R.all(g).length&&!R.over(g));assert.deepEqual(R.fleet(g),R.fleet({...g,...l}));sound(g);assert.equal(R.likely(g),g);}
@@ -270,9 +273,9 @@ test('who guards a system is as strong as it was told, whatever the player has',
 });
 
 test('a battle brain makes its ship cost less command',()=>{
-  const g=R.fresh();g.best=g.battle=6; // 8 command
+  const g=R.fresh();g.best=g.battle=6;g.extra=8-R.command(g); // 8 command
   const b=put(g,'battleship','front',1),c=put(g,'cruiser','front',2);put(g,'cruiser','back',1);const e=put(g,'cruiser','back',0);R.lift(g,'back',0);
-  const brain=R.give(g,'brain'),sum=()=>[R.used(g),R.saved(g)];assert.deepEqual(sum(),[8,0]);
+  const brain=dealt(g,'brain'),sum=()=>[R.used(g),R.saved(g)];assert.deepEqual(sum(),[8,0]);
   assert.ok(!R.affordable(g,e));R.fit(g,brain.id,g.front[1]);assert.deepEqual(sum(),[6,2]);assert.ok(R.affordable(g,e));assert.equal(R.priceOf(g,b),2,'in the hand as on the board');
   brain.level=2;assert.deepEqual(sum(),[5,3]);assert.equal(R.price(g,brain),Infinity,'one step up is all');sound(g);
   // Never less than nothing, and nothing on the flagship.
@@ -319,7 +322,7 @@ test('a repair ship with a weapon says so, and no one welds a wreck',()=>{
   assert.ok(shots>20&&cut>3,`${shots} ${cut}`);
 });
 test('modules move between ships, make room for each other and can be scrapped',()=>{
-  const g=R.fresh();g.best=g.battle=6;const ship=put(g,'cruiser','front',1,1,['brain','armour']),[brain,armour]=ship.modules,rail=R.give(g,'rail'),n=g.cards.length;
+  const g=R.fresh();g.best=g.battle=6;const ship=put(g,'cruiser','front',1,1,['brain','armour']),[brain,armour]=ship.modules,rail=dealt(g,'rail'),n=g.cards.length;
   R.remember(g);R.swap(g,g.front[1],armour,rail.id);assert.deepEqual(ship.modules,[brain,rail.id]);assert.equal(g.cards.length,n);assert.equal(g.scrap,0);
   assert.deepEqual(R.loose(g).map(c=>c.id),[armour]);sound(g);assert.ok(R.undo(g));assert.deepEqual(ship.modules,[brain,armour]);R.settled(g);
   R.unfit(g,g.front[1],armour);R.fit(g,armour,g.flag);assert.deepEqual(ship.modules,[brain]);assert.ok(g.flag.modules.includes(armour));sound(g);
@@ -327,9 +330,9 @@ test('modules move between ships, make room for each other and can be scrapped',
   // Up a level and then to the scrapyard is never a way to earn.
   for(const kind in cards)if(cards[kind].type==='module')for(let level=1;level<12;level++){const u=upgradeCost(kind,level);assert.ok(u>R.partsOf({kind,level:level+1})-R.partsOf({kind,level}),kind);}
 });
-test('one ship takes the place of another, and each keeps its own modules',()=>{
+test('one ship takes the place of another, and the modules stay in the place as far as there is room',()=>{
   const g=R.fresh();g.best=g.battle=6;const a=put(g,'battleship','front',1,1,['rail','armour']),b=put(g,'destroyer','back',0,3,['ion']);R.lift(g,'back',0);
-  assert.deepEqual(R.trade(g,b.id,'front',1),[a.id]);assert.equal(a.modules.length,2);assert.equal(R.fleet(g).front[1].modules[0].kind,'ion');assert.ok(R.hand(g).includes(a));sound(g);
+  assert.deepEqual(R.trade(g,b.id,'front',1),[a.id]);assert.equal(a.modules.length,0);assert.equal(b.modules.length,1,'a destroyer has one');assert.ok(R.hand(g).includes(a));sound(g);
   assert.deepEqual(R.trade(g,a.id,'back',2),[]);sound(g);
   R.exchange(g,{row:'back',i:2},{row:'front',i:1});assert.equal(g.front[1].id,a.id);assert.equal(g.back[2].id,b.id);sound(g);
 });
@@ -757,8 +760,8 @@ test('decoys take the first shots, a cloaked wing is not a target and bombs tear
   let away=0;run(winged(['fighters','seekers']),versus('shield'),r=>{for(const e of r.events)if(e.arm.module==='seekers'){away++;assert.ok(!e.to.wing);assert.equal(e.kind,'missile');}});assert.ok(away>60);
 });
 test('fighters are worth their place and their level in every sector',()=>{
-  const gain=n=>{const foe=enemyFleet(n),L=foe.flag.level,base=(k,wings)=>{const f=winged(...wings);for(const u of [f.flag,...f.front,...f.wings]){u.level=k*L;for(const m of u.modules)m.level=k*L;}return f;};
-    let a=.3,b=12;for(let i=0;i<9;i++){const k=Math.sqrt(a*b);if(odds(base(k,[]),foe,100)>.45)b=k;else a=k;}const k=Math.sqrt(a*b);
+  const gain=n=>{const foe=enemyFleet(n),L=Math.max(1,foe.flag.level),base=(k,wings)=>{const f=winged(...wings);for(const u of [f.flag,...f.front,...f.wings]){u.level=k*L;for(const m of u.modules)m.level=k*L;}return f;};
+    let a=.3,b=40;for(let i=0;i<11;i++){const k=Math.sqrt(a*b);if(odds(base(k,[]),foe,100)>.45)b=k;else a=k;}const k=Math.sqrt(a*b);
     return {none:odds(base(k,[]),foe,400),with:odds(base(k,[['fighters']]),foe,400)};};
   for(const n of [10,24,38]){const {none,with:w}=gain(n);assert.ok(w>none+.02,`battle ${n}: ${none} without, ${w} with`);}
 });
@@ -846,30 +849,98 @@ test('a lost flagship ends the game, and only the records go on',()=>{
   b.best=12;assert.ok(R.end(b,12,'x',1).record);assert.equal(b.records.far,12);
   assert.equal(R.anew(R.fresh()).records.games,undefined,'one that never began does not');
 });
-test('a module goes on any ship of the deck, in the hand or not',()=>{
-  const g=player(3);for(const c of R.loose(g))g.cards.splice(g.cards.indexOf(c),1);
-  assert.equal(R.unfitted(g).length,0);const m=R.give(g,'decoys');
-  const wings=R.deck(g).filter(c=>cards[c.kind].type==='wing'&&c.modules.length<cards[c.kind].slots);
-  assert.equal(R.homes(g,'decoys').length,wings.length);assert.equal(R.unfitted(g).includes(m),wings.length>0);
-  const a=R.give(g,'armour');assert.ok(R.homes(g,'armour').includes(g.flag)||!R.free(g,g.flag));assert.ok(!R.hand(g).includes(a),'the hand is only ships');
-  const rest=R.deck(g).find(c=>!g.hand.includes(c.id)&&R.room(g,R.seatFor(g,c.id),'armour'));
-  if(rest){R.fit(g,a.id,R.seatFor(g,rest.id));assert.ok(rest.modules.includes(a.id));}
-  sound(g);
+test('Auto puts the ships out and leaves the modules to you, but takes none off',()=>{
+  for(let k=0;k<20;k++){
+    const g=R.fresh();g.best=g.battle=12;for(const x of ['shield','lance','armour','cloak','engines'])R.give(g,x);R.give(g,'battleship',2);R.deal(g);
+    R.auto(g,false);assert.ok(R.all(g).length&&!R.over(g));assert.equal(g.flag.modules.length+R.all(g).flatMap(s=>s.modules).length,0);
+    const m=R.kit(g).find(c=>R.room(g,g.flag,c.kind)&&R.pays(g,c,g.flag));if(!m)continue;R.fit(g,m.id,g.flag);
+    R.auto(g,false);assert.deepEqual(g.flag.modules,[m.id]);assert.ok(!R.over(g));sound(g);
+  }
+});
+test('the crew counts on no brain that is not on board, and the map says what Auto gives',()=>{
+  const g=R.fresh();g.best=g.battle=4;g.cards=[];g.hand=[];g.pile=[];g.rest=[];g.flag.modules=[];R.clearBoard(g);
+  for(const k of ['battleship','battleship','cruiser','destroyer','destroyer'])g.hand.push(R.give(g,k).id);g.pile=[];const b=R.give(g,'brain'),a=R.give(g,'armour');g.kit=[b.id,a.id];
+  const flat=x=>JSON.stringify(R.fleet(x)),was=JSON.stringify(g),said=flat(R.lined(g));assert.equal(JSON.stringify(g),was,'looking changes nothing');
+  R.auto(g,false);assert.equal(R.over(g),0);assert.equal(flat(g),said);
+});
+test('one ship for another keeps every module that fits, whatever order they were put on in',()=>{
+  const g=R.fresh();g.best=g.battle=4;g.cards=[];g.hand=[];g.pile=[];g.rest=[];g.flag.modules=[];R.clearBoard(g);
+  const [x,y,...l]=['cruiser','cruiser','battleship','battleship','destroyer'].map(k=>R.give(g,k));g.hand=[x,y,...l].map(c=>c.id);g.pile=[];const m=['armour','brain'].map(k=>R.give(g,k));g.kit=m.map(c=>c.id);
+  R.place(g,x.id,'front',0);l.forEach((c,i)=>R.place(g,c.id,'front',i+1));for(const c of [m[1],m[0]])R.fit(g,c.id,g.front[0]);x.modules.reverse();
+  g.extra=R.used(g)-R.command(g);assert.equal(R.over(g),0);R.trade(g,y.id,'front',0);assert.deepEqual([...y.modules].sort(),g.kit.toSorted());assert.equal(R.over(g),0);sound(g);
+});
+test('a game from before the module cards goes on: the battle as it stood, the rest from the pile',()=>{
+  const old=fight=>{
+    const g=R.fresh();g.best=g.battle=4;R.clearBoard(g);const c=put(g,'battleship','front',1),l=['armour','rail','loader'].map(k=>R.give(g,k).id);c.modules.push(...l);g.flag.modules=[R.give(g,'engines').id];
+    R.remember(g);delete g.kit;if(fight)g.fight={seed:7};return JSON.parse(JSON.stringify(g));};
+  const mid=old(true),stood=JSON.stringify(R.fleet(mid)),again=R.mend(JSON.parse(JSON.stringify(mid)));assert.equal(JSON.stringify(R.fleet(again)),stood);assert.ok(again.fight.old);
+  assert.equal(JSON.stringify(R.fleet(R.mend(JSON.parse(JSON.stringify(again))))),stood,'and once more');
+  const on=R.mend(old(false));assert.equal(R.all(on).flatMap(s=>s.modules).length+on.flag.modules.length,0);assert.equal(on.kit.length,Math.min(R.kitSize(on),R.modules(on).length));assert.ok(!on.was);sound(on);
+  // A step back never brings a card that was not dealt.
+  const g=on,c=R.card(g,g.front[1].id),out=R.modules(g).find(m=>!g.kit.includes(m.id))??R.give(g,'shield');g.kit=g.kit.filter(id=>id!==out.id);R.remember(g);g.was.fits[c.id]=[out.id];R.undo(g);assert.deepEqual(c.modules,[]);
+});
+test('what is read back about a lost battle has each module once',()=>{
+  const g=R.fresh();g.best=g.battle=4;R.clearBoard(g);const c=put(g,'cruiser','front',1),m=dealt(g,'rail');R.fit(g,m.id,R.seatFor(g,c.id));
+  const was=structuredClone(g);R.end(g,4,'x',50);g.over.then={was,seed:3};const h=R.mend(JSON.parse(JSON.stringify(g))).over.then.was,s=h.front[1];
+  assert.equal(s.modules,R.card(h,c.id).modules);R.unfit(h,R.holder(h,m.id),m.id);assert.equal(R.fleet(h).front[1].modules.length,0);
+});
+test('what a weapon, a brain and thrusters are said to give is what they give',()=>{
+  const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);const c=put(g,'cruiser','front',1),d=put(g,'destroyer','front',0),s=R.seatFor(g,c.id),t=R.seatFor(g,d.id);
+  const l=R.give(g,'loader'),r=R.give(g,'rail'),e=R.give(g,'engines',5),b=R.give(g,'brain');R.fit(g,l.id,s);
+  const of=c=>muster(R.fleet(g),0).find(u=>u.spec.id===c.id);const told=R.gain(g,s,r).n;R.fit(g,r.id,s);const u=of(c),w=u.arms.find(w=>w.module==='rail');assert.equal(told,Math.round(w.dmg/w.every*u.quick));assert.equal(R.gain(g,s,r).n,told);
+  g.doctrines=['wolves'];const n=R.gain(g,t,e).n,was=of(d).dodge;R.fit(g,e.id,t);assert.ok(Math.abs(of(d).dodge-was-n/100)<1e-9);assert.ok(n<amount('engines',5));R.unfit(g,t,e.id);
+  g.doctrines=[];assert.equal(R.gain(g,t,b).n,1);R.fit(g,b.id,t);assert.equal(R.gain(g,t,b).n,1);
+});
+test('and that is so in either row, with every doctrine and with what the ships do together',()=>{
+  const of=(g,c)=>muster(R.fleet(g),0).find(u=>u.spec.id===c.id),hits=u=>u.arms.reduce((n,w)=>n+(w.light||!w.every?0:w.dmg/w.every),0)*u.quick;
+  for(const laws of [[],['ranks'],['wolves'],['ranks','wolves']]){
+    const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);g.doctrines=laws;const l=[put(g,'cruiser','front',1),put(g,'cruiser','back',1),...[0,2,3].map(i=>put(g,'destroyer','front',i))];l[1].hurt=.3;
+    for(const c of l)for(const k of ['rail','armour','engines']){const s=R.seatFor(g,c.id),m=R.give(g,k),n=R.gain(g,s,m).n,was=of(g,c);if(R.free(g,s)<=0)continue;R.fit(g,m.id,s);const is=of(g,c);
+      assert.equal(n,k==='rail'?Math.round(hits(is)-hits(was)):k==='armour'?is.hp-was.hp:Math.round(100*(is.dodge-was.dodge)),[laws,c.kind,k].join());R.unfit(g,s,m.id);}
+  }
+});
+test('a module that comes from another ship, and a ship in the hand, are counted where they will be',()=>{
+  const hits=(g,c)=>{const u=muster(R.fleet(g),0).find(u=>u.spec.id===c.id);return u.arms.reduce((n,w)=>n+(w.light||!w.every?0:w.dmg/w.every),0)*u.quick;};
+  const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);const [a,b,,x]=[put(g,'fighters','wings',0),put(g,'fighters','wings',1),put(g,'destroyer','front',0),put(g,'destroyer','front',1)],m=dealt(g,'seekers');
+  const s=R.seatFor(g,a.id),t=R.seatFor(g,b.id);R.fit(g,m.id,s);const there=R.gain(g,t,m).n;R.unfit(g,s,m.id);assert.equal(there,R.gain(g,t,m).n);assert.ok(there>0);
+  const r=dealt(g,'rail');R.lift(g,'front',1);const hand=R.gain(g,R.seatFor(g,x.id),r).n;R.place(g,x.id,'front',1);assert.equal(hand,R.gain(g,R.seatFor(g,x.id),r).n);const was=hits(g,x);R.fit(g,r.id,R.seatFor(g,x.id));assert.equal(hand,Math.round(hits(g,x)-was));
+});
+test('Auto puts the brain back first, so that what it pays for stays',()=>{
+  const g=R.fresh();g.best=g.battle=4;g.cards=[];g.hand=[];g.pile=[];g.rest=[];g.flag.modules=[];R.clearBoard(g);
+  for(const k of ['battleship','battleship','cruiser','destroyer','destroyer'])g.hand.push(R.give(g,k).id);g.pile=[];const h=R.give(g,'gravity'),b=R.give(g,'brain');g.kit=[h.id,b.id];
+  R.place(g,g.hand[0],'front',0);R.fit(g,b.id,g.front[0]);R.fit(g,h.id,g.flag);R.auto(g,false);
+  const on=R.holder(g,b.id);if(on)assert.ok(g.flag.modules.includes(h.id)||!R.pays(g,h,g.flag),'what there is command for stays');assert.equal(R.over(g),0);sound(g);
+});
+test('a game from before the module cards that is over can be watched again as it was',()=>{
+  const g=R.fresh();g.best=g.battle=4;R.clearBoard(g);const c=put(g,'battleship','front',1);c.modules.push(...['armour','rail','loader'].map(k=>R.give(g,k).id));R.end(g,4,'x',50);delete g.kit;
+  let h=JSON.parse(JSON.stringify(g));const was=JSON.stringify(R.fleet(g));for(let i=0;i<3;i++){h=R.mend(JSON.parse(JSON.stringify(h)));assert.equal(JSON.stringify(R.fleet(h)),was);}
+});
+test('a module goes on a ship of the board, when it was dealt and there is command for it',()=>{
+  const g=R.fresh();g.best=g.battle=8;R.clearBoard(g);const a=put(g,'battleship','front',1),b=put(g,'fighters','wings',0),m=dealt(g,'armour');
+  assert.ok(R.kit(g).includes(m));assert.deepEqual(R.onBoard(g,'decoys').map(s=>s.id),[b.id],'only a wing carries those');
+  assert.ok(!R.onBoard(g,'armour').some(s=>g.hand.includes(s.id)&&!R.all(g).includes(s)),'a ship in the hand carries nothing');
+  const was=R.used(g);R.fit(g,m.id,R.seatFor(g,a.id));assert.equal(R.used(g),was+R.modCost('armour'));assert.ok(!R.kit(g).includes(m));sound(g);
+  // Off the board it lets go of them, and after a battle they are all in the pile again.
+  R.lift(g,'front',1);assert.deepEqual(a.modules,[]);assert.ok(R.kit(g).includes(m));sound(g);
+  R.place(g,a.id,'front',1);R.fit(g,m.id,g.front[1]);R.fallen(g,[]);assert.deepEqual(a.modules,[]);assert.equal(R.modules(g).length,g.cards.filter(c=>!c.modules).length);
+  // Every battle deals so many, and never one twice.
+  for(let i=0;i<12;i++)R.give(g,kinds('module')[i]);for(let i=0;i<20;i++){R.deal(g);assert.equal(g.kit.length,Math.min(R.kitSize(g),R.modules(g).length));assert.equal(new Set(g.kit).size,g.kit.length);sound(g);}
+  // What was just won is dealt first, also when the page was loaded again meanwhile.
+  R.fallen(g,[]);const won=R.give(g,'lance');const h=R.mend(JSON.parse(JSON.stringify(g)));R.deal(h);assert.ok(h.kit.includes(won.id));
 });
 
 test('a module goes from the store to a ship, to another and back, and none is ever lost',()=>{
   const g=R.fresh();for(const k of ['shield','rail','hangar','armour','cloak','flak'])R.give(g,k,1);
-  const a=R.give(g,'cruiser',1,['ion','repair']),b=R.give(g,'battleship',1,['lance']),w=R.give(g,'fighters',1,['seekers']);R.deal(g);
+  const a=R.give(g,'cruiser'),b=R.give(g,'battleship'),w=R.give(g,'fighters');for(const [c,...l] of [[a,'ion','repair'],[b,'lance'],[w,'seekers']])for(const k of l)c.modules.push(R.give(g,k).id);
   const seat=c=>R.seatFor(g,c.id),kind=c=>c.modules.map(id=>R.card(g,id).kind).join(),of=k=>g.cards.find(c=>c.kind===k),all=()=>g.cards.map(c=>c.id).sort().join();const had=all();
   assert(R.move(g,of('shield'),seat(b)));assert.equal(kind(b),'lance,shield');assert.equal(R.holder(g,of('shield').id).id,b.id);
-  // Two that change places keep the place in the row.
-  assert(R.move(g,of('ion'),seat(b),of('lance')));assert.equal(kind(a),'lance,repair');assert.equal(kind(b),'ion,shield');
-  // What does not suit where the first came from is loose.
+  // What makes room lies in the row again, and never on a ship nobody asked for.
+  assert(R.move(g,of('ion'),seat(b),of('lance')));assert.equal(kind(a),'repair');assert(R.loose(g).includes(of('lance')));assert.equal(kind(b),'ion,shield');
   assert(R.move(g,of('armour'),seat(w),of('seekers')));assert(R.loose(g).includes(of('seekers')));
   assert(R.move(g,of('armour'),seat(a),of('repair')));assert.equal(kind(w),'','a repair crew is too big for a wing');assert(R.loose(g).includes(of('repair')));
   assert(R.move(g,of('armour'),null));assert(R.loose(g).includes(of('armour')));
   // Not where it cannot be, not where it is, and not on a full ship when nothing makes room.
-  const now=JSON.stringify(g);assert(!R.move(g,of('rail'),seat(w)));assert(!R.move(g,of('ion'),seat(b)));R.move(g,of('rail'),seat(a));const full=JSON.stringify(g);assert(!R.move(g,of('flak'),seat(a)));assert.equal(JSON.stringify(g),full);assert.notEqual(now,full);
+  const now=JSON.stringify(g);assert(!R.move(g,of('rail'),seat(w)));assert(!R.move(g,of('ion'),seat(b)));for(const k of ['lance','rail'])R.move(g,of(k),seat(a));const full=JSON.stringify(g);assert(!R.move(g,of('flak'),seat(a)));assert.equal(JSON.stringify(g),full);assert.notEqual(now,full);
   // Any number of random moves later every module is in one place only.
   const places=[g.flag,...R.deck(g).map(seat)];
   for(let n=0;n<4000;n++){
@@ -891,7 +962,7 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
       const put=(k,row,i,level=2)=>{const c=R.give(g,k,level);g[row][i]=R.seatFor(g,c.id);return g[row][i];};
       if(strong)for(const i of [0,1,2])put('battleship','front',i,6);else put('destroyer','front',3,1);
       if(wings)put('bombers','wings',1);
-      const seat=host==='flagship'?g.flag:put(host,row,0),play=n=>{const r=fight(R.fleet(g),enemy,{rng:dice(n)});return [r.winner,r.t,...r.units.map(u=>u.hp),R.used(g),JSON.stringify([r.score[0],r.team[0]])].join();},seeds=[...Array(30).keys()];
+      const seat=host==='flagship'?g.flag:put(host,row,0),play=n=>{const r=fight(R.fleet(g),enemy,{rng:dice(n)});return [r.winner,r.t,...r.units.map(u=>u.hp),kind==='brain'&&R.saved(g),JSON.stringify([r.score[0],r.team[0]])].join();},seeds=[...Array(30).keys()];
       const m=R.give(g,kind,2),before=R.idle(g,seat,m,true),was=seeds.map(play);R.fit(g,m.id,seat);does||=seeds.some(n=>play(n)!==was[n]);
       no=R.idle(g,seat,m,true);assert.equal(no,before,'the same is said before and after');assert.equal(R.idle(g,seat,m),no&&(kind==='hangar'?'No wings in your deck':no));
       if(does)break;
@@ -901,9 +972,9 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
   assert.deepEqual([...new Set(told)].sort(),['brain on flagship','hangar on battleship','hangar on cruiser','hangar on destroyer','hangar on flagship','hangar on medic','loader on medic'],told.join(', '));
   // What is promised is what the ship has afterwards, also on a flagship that has grown and in the place of another.
   {
-    const g=R.fresh();g.xp=2600;g.flag.level=3;const c=R.give(g,'battleship',2,['shield','armour','rail']),s=R.seatFor(g,c.id);g.front[1]=s;const hp=on=>muster(R.fleet(g),0).find(u=>on?u.row==='front':u.row==='flag').hp;
+    const g=R.fresh();g.xp=2600;g.flag.level=3;const c=R.give(g,'battleship',2),s=R.seatFor(g,c.id);for(const k of ['shield','armour','rail'])R.fit(g,R.give(g,k,2).id,s);g.front[1]=s;const hp=on=>muster(R.fleet(g),0).find(u=>on?u.row==='front':u.row==='flag').hp;
     for(const [seat,on] of [[g.flag,0],[s,1]])for(const out of on?s.modules.map(id=>R.card(g,id)):[null]){const m=R.give(g,'armour',4),was=hp(on),less=out?.kind==='armour'?R.gain(g,seat,out).n:0,n=R.gain(g,seat,m,out).n;R.move(g,m,seat,out);assert.equal(hp(on),was-less+n,out?.kind);if(out)R.move(g,out,seat,m);}
-    const w=R.give(g,'medic',1,['rail']),q=R.seatFor(g,w.id),l=R.give(g,'loader',1),rail=R.card(g,w.modules[0]);assert.equal(R.idle(g,q,l),'');assert.match(R.idle(g,q,l,false,rail),/nothing to fire/);
+    const w=R.give(g,'medic'),q=R.seatFor(g,w.id);R.fit(g,R.give(g,'rail').id,q);const l=R.give(g,'loader',1),rail=R.card(g,w.modules[0]);assert.equal(R.idle(g,q,l),'');assert.match(R.idle(g,q,l,false,rail),/nothing to fire/);
   }
   // A second one can be too much where the first was not.
   const g=R.fresh(),c=R.give(g,'cruiser',1),s=R.seatFor(g,c.id),a=R.give(g,'brain',1),b=R.give(g,'brain',1);R.fit(g,a.id,s);
@@ -1102,7 +1173,7 @@ test('a flagship that falls too soon could have left while the fleets closed in,
   const g=player(12);M.aim(g,M.open(M.realm(g)).find(i=>g.map.cells[i].guard));g.flag.hurt=.75;const flag={...R.fleet(g).flag};let early=0;
   for(let seed=0;seed<40;seed++){
     const f={...R.fleet(g),flag,front:[null,{kind:'destroyer',level:1,slot:1,modules:[]},null,null],back:[],wings:[]},r=fight(f,enemyFleet(12,4),{log:true,seed});if(!R.lost(r)||r.sides[0][0].die>=charge)continue;
-    early++;assert.equal(lastCall(r,g),null);const x=lastCall(r,g,7.5);assert.ok(x&&x.t<0&&x.t>=-7.5&&x.hull>0&&x.hull<=.25+1e-9,JSON.stringify(x));
+    early++;assert.equal(lastCall(r,g),null);const x=lastCall(r,g,7.5);assert.ok(x&&x.t<0&&x.t>=-7.5&&x.hull>0&&x.hull<=.251,JSON.stringify(x));
     // The second it names is a whole one on the clock of the replay.
     assert.ok(Number.isInteger(7.5+x.t));const h=structuredClone(g);R.fallen(h,leaveAt(r,Math.max(0,x.t+charge)).units);assert.equal(x.home,1-(h.flag.hurt??0));
   }

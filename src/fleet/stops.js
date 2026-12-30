@@ -26,7 +26,7 @@ export const pickOne=(title,list,face,note='')=>`<div class="panel"><h1>${title}
 export const trader=(stock,spare,held,face)=>`<div class="panel"><h1>Trader</h1><p class="gain">${scrap}<b>${held}</b> scrap</p>
   <div class="shelf stock">${stock.map((x,i)=>{const p=priced(x);return `<button class="buy ${x.sold?'sold':p>held?'poor':''}" data-i="${i}" ${x.sold?'disabled':''} aria-label="Buy ${cards[x.kind].name} for ${p} scrap"><span class="card r${cards[x.kind].rarity} t-${cards[x.kind].type}">${face(x.kind,x.level,{mods:(x.mods??[]).map(kind=>({kind,level:x.level}))})}</span><b>${x.sold?'Yours':scrap+p}</b></button>`;}).join('')}</div>
   <p class="hold">Hold a card to read about it.</p>
-  ${spare.length?`<h2>He buys loose modules</h2><div class="shelf spare">${spare.map((c,i)=>`<button class="sell" data-i="${i}" aria-label="Sell ${cards[c.kind].name} for ${offer(c)} scrap"><span class="card r${cards[c.kind].rarity} t-${cards[c.kind].type}">${face(c.kind,c.level,{id:c.id})}</span><b>+${offer(c)}</b></button>`).join('')}</div>`:''}
+  ${spare.length?`<h2>He buys module cards</h2><div class="shelf spare">${spare.map((c,i)=>`<button class="sell" data-i="${i}" aria-label="Sell ${cards[c.kind].name} for ${offer(c)} scrap"><span class="card r${cards[c.kind].rarity} t-${cards[c.kind].type}">${face(c.kind,c.level,{id:c.id})}</span><b>+${offer(c)}</b></button>`).join('')}</div>`:''}
   <div class="pay"><button class="next">Fly on</button></div></div>`;
 export function happening(i,g){
   const e=events[i];

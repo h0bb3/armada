@@ -12,7 +12,7 @@ import {log} from '../src/fleet/career.js';
 
 const copy=x=>JSON.parse(JSON.stringify(x)),now=Date.parse('2026-12-29T21:15:00Z'),day='2026-12-29',v1='armada-fleet-1';
 // As game.js reads the two saved games when the page loads.
-const mend=x=>{const m=R.mend(x);if(m.was?.fit&&!R.open(m))R.settled(m);return m;},tools={mend,read:D.read,now};
+const mend=x=>R.mend(x),tools={mend,read:D.read,now};
 const loaded=store=>({campaign:mend(JSON.parse(store.getItem(B.keys.campaign))),daily:D.read(store.getItem(B.keys.daily),mend)});
 // localStorage, and everything that was asked of it.
 // room: how many characters it holds.

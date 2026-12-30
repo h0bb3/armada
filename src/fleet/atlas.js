@@ -151,7 +151,7 @@ export function show(el,g,ui,peek=false,look=false){
   }
   // ---- chances --------------------------------------------------------------
   // For this very hand: as it stands on the board, or as Auto would play it.
-  const mine=look?R.samples(g):R.fleet(R.likely(g)),mark=JSON.stringify([mine,R.over(g)]);
+  const mine=look?R.samples(g):R.fleet(R.lined(g)),mark=JSON.stringify([mine,R.over(g)]);
   const key=foe=>mark+JSON.stringify(foe);
   function chance(foe,tell){
     const k=key(foe);if(known.has(k))return tell(known.get(k));
@@ -171,7 +171,7 @@ export function show(el,g,ui,peek=false,look=false){
     if(!pending)next();marks();
   }
   // What the numbers were worked out with.
-  const basis=()=>look?'with a hand of this deck, set up by Auto':R.all(g).length?'with your board as it stands':'with this hand, set up by Auto';
+  const basis=()=>look?'with hands and modules of this deck':R.all(g).length?'with your board as it stands':R.kit(g).length?'set up by Auto, before modules':'with this hand, set up by Auto';
   // The same number in the panel.
   function marks(){
     for(const b of choice.querySelectorAll('[data-chance]')){

@@ -123,13 +123,14 @@ function mend(g,x,had){
     ${how(`In Refit, the page that opens after every battle, tap Repair under ${one?'that ship':'each of these ships'}, the button with a wrench and a price.`)}`;
 }
 function store(g,x,had){
-  const list=(x.put??[]).map(([m,s])=>[R.card(g,m),shipOf(g,s)]).filter(([m,s])=>m&&s.kind);
+  const list=(x.put??[]).map(([m,s])=>[R.card(g,m),shipOf(g,s)]).filter(([m,s])=>m&&s.kind),off=(x.off??[]).map(id=>R.card(g,id)).filter(Boolean),worth=(x.worth??[]).map(([id,p])=>[R.card(g,id),p]).filter(([m])=>m);
+  const row=(m,to,small)=>`<li><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s><span><b>${cards[m.kind].name} → ${to}</b><small>${small}</small></span></li>`;
   // What such a module is good for is on the page of its way to play (tree.js).
-  const style=list.flatMap(([m])=>combosOf(m.kind))[0];
-  return `<p>A module only works on a ship. ${list.length===1?'This one was':'These were'} yours, but lay in the store while there were free slots.</p>
-    <ul class="bought">${list.map(([m,s])=>`<li><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s><span><b>${cards[m.kind].name} → ${low(s.kind)}</b><small>${fill(cards[m.kind].text,m.kind,m.level)}</small></span></li>`).join('')}</ul>
-    ${why([`With ${list.length===1?'it':'them'} on board you win ${x.p} of 100 such battles, not ${had}.`])}
-    ${how('Drag a module to a ship in Refit, the page that opens after every battle. It is free.')}${style?toStyle(style):''}`;
+  const style=list.flatMap(([m])=>combosOf(m.kind))[0],n=p=>Math.abs(p-had);
+  return `<p>You were dealt these module cards, and the command for them. Other choices would have done more against this enemy.</p>
+    <ul class="bought">${list.map(([m,s])=>row(m,low(s.kind),fill(cards[m.kind].text,m.kind,m.level))).join('')}${off.map(m=>row(m,'left out',m.kind==='brain'?'It did not help here.':'Its command goes to the others.')).join('')}</ul>
+    ${why([`Fitted like this you win ${x.p} of 100 such battles, not ${had}.`,...worth.sort((a,b)=>b[1]-a[1]).map(([m,p])=>`Without your ${low(m.kind)}: ${p}%. ${n(p)<4?'It hardly mattered here.':p<had?'It was worth its command.':'It was in the way.'}`)])}
+    ${how('Put a module card on a ship on the Battle page and see what the win chance does. It is free until you attack.')}${style?toStyle(style):''}`;
 }
 
 // ---- getting away ---------------------------------------------------------

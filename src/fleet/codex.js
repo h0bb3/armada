@@ -61,12 +61,12 @@ export function specimen(g,kind,level){
 const tactics={
   flagship:'A shield on your flagship protects the entire back row.',
   destroyer:'Put it in front to give a ship behind it cover for just one command.',
-  cruiser:'Fit armour and keep a repair ship nearby to hold the line longer.',
+  cruiser:'Put Armour on it and keep a repair ship nearby to hold the line longer.',
   carrier:'Bring two wings. Without any it is a battleship with small guns.',
-  battleship:'Fit a Battle brain to free up command for another ship.',
-  medic:'Keep it behind a ship in the front row to boost repairs. Fit a weapon if you want it to fire.',
+  battleship:'Put a Battle brain on it to free up command for another ship.',
+  medic:'Keep it behind a ship in the front row to boost repairs. Give it a weapon if you want it to fire.',
   fighters:'Fighters attack ships once the enemy runs out of wings. Seekers give them a harder punch.',
-  bombers:'Fit a Hangar on any ship to boost the damage of both wings, and a Cloak on the bombers to get past flak.'
+  bombers:'Put a Hangar on any ship to boost the damage of both wings, and a Cloak on the bombers to get past flak.'
 };
 export function facts({u,slots,cost,guns},counters){
   const c=cards[u.kind],s=shipStats(u.kind,u.level);
