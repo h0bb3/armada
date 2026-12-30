@@ -286,9 +286,11 @@ export function show(el,g,ui,peek=false,look=false){
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     // One tap too many must not end a war: the button lay where "Wait a turn" had been.
     // Yes is a tap that began well after the question stood there, wherever on the button it is.
-    let sure=0,waits=false;
+    let sure=0,waits=false,keyed=0;
+    // The space bar clicks when it is let go, so what counts is when it went down.
+    if(go)el.querySelector('.both .next').onkeydown=e=>{if(!e.repeat)keyed=e.timeStamp;};
     if(go)on('.both .next',e=>{
-      if(waits||sure&&(e.detail?pressOf(e).t:e.timeStamp)<sure)return;ui.guard(e);if(go!=='Attack'||sure)return act();
+      if(waits||sure&&(e.detail?pressOf(e).t:keyed)<sure)return;ui.guard(e);if(go!=='Attack'||sure)return act();
       const b=e.currentTarget,k=key(M.guardOf(g,sel)),since=performance.now();
       const ask=word=>{sure=performance.now()+600;b.innerHTML=`Attack ${word}?`;};
       // The chance may still be on its way. The tap waits for it, but not for long, and not when

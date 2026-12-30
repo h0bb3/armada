@@ -1742,7 +1742,10 @@ def campaign(width, height, b, errors):
     p.wait_for_timeout(1500); assert text('#map .both .next') == 'Attack' and not p.evaluate('!!fleetGame.live'); p.mouse.move(*at); p.mouse.down(); p.wait_for_function("document.querySelector('#map .both .next').textContent==='Attack now?'", timeout=10000)
     # A finger that was down already when the question came has not said yes to it.
     p.mouse.up(); p.wait_for_timeout(900); assert not p.evaluate('!!fleetGame.live') and text('#map .both .next') == 'Attack now?', text('#map .both .next')
-    tap('#map .both .next', 1200); assert p.locator('#map').is_hidden()
+    # Yes with the space bar, where there is one.
+    if small: tap('#map .both .next', 1200)
+    else: p.focus('#map .both .next'); p.keyboard.press('Space'); p.wait_for_timeout(1200)
+    assert p.locator('#map').is_hidden()
     p.close()
 
 
