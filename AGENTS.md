@@ -69,6 +69,13 @@ Går före allt nedan som talar om fyra kartor, sex sektorer eller att varje sla
 - Bara den första kartan i kriget är snäll: en sak i taget nära Home, och första slaget är alltid öppen rymd och går att vinna.
 - **Proven:** `test/sites.test.js` spelar varje terräng, uppdrag och slut. `campaign` i `tools/fleet_check.py` går igenom kartor ur alla akter, trycker på varje system och kontrollerar att panelen aldrig flyttar kartan. De äldre proven får de fyra gamla kartorna genom `handMade`, eftersom de behöver veta vad som ligger var. `freshMaps=true` ger spelets egna.
 - `node tools/variety.mjs 50` mäter variationen, även i en annan kopia av spelet.
+- **Tempot:** bossen ger sig av efter 1–2 rundor (akt 3: 2, sista akten: 1), tar tillbaka ett system och jagar sedan. Med de gamla 3+3 och de större kartorna blev ett vunnet krig 48 slag. Nu är det 37–39, mot 27 före ändringen: längre, som Tobias bad om, men på fyra dubbelt så stora kartor. Man hinner alltså ungefär en tredjedel av systemen, och därför är vägvalet ett riktigt val.
+- **Räder** kommer även medan bossen är på väg (`plan` i `realm.js`), annars hade de aldrig hunnit komma och Danger 6 varit tom. Aldrig samma runda som bossen själv tar något, aldrig mot systemet den gett sig av mot (då kom den aldrig fram) och aldrig under jakten. En förlust per runda, som förut.
+- Fiendens styrka (`climb`) är höjd med 15 % utom i krigets första slag och för bossarna (`whole` styr dem). Utan det vanns vanliga slag i 99–100 % av fallen: på en stor karta väljer man bort det svåra. `climb` gäller även bossarna, så dela `whole` med det du höjer. Systemens inkomst (`yields`) är lägre i akt 2–4, eftersom man håller fler system.
+- **Mätt 30 december 2026** med `tools/campaign.mjs` (vunna krig, klok spelare, 40–96 spelare per rad): Danger 0 46 %, Danger 2 45, Danger 4 35, Danger 10 4, hela stjärnkartan 90 på Danger 0 och 83 på Danger 4. Den som bara trycker vinner 18. Före ändringen, med samma verktyg: 40, 34, 25, 0 och 22. Tre körningar av samma sak på Danger 0 gav 59, 42 och 39 (80–96 spelare var), så dra inga slutsatser av en.
+- Sex kolumner på 390 px ger rutor på 52 px. Där ryms ett tecken för platsen överst, fiendens i mitten och chansen nederst, men inget namn. Lägg inte till något mer i en ruta. Namnen står i panelen.
+- Kartorna är olika stora. Ett svar som kommer sent (vinstchansen räknas i en arbetstråd) kan därför fråga efter ett system som inte finns på nästa karta: jämför `g.map.cells` med det som ritades.
+- `fleetGame.sail()` i proven byter mål om systemets `n` inte är slagets nummer. Sätt `c.n=g.battle` på en ruta som provet själv har gjort, annars spelas ett annat slag.
 
 ## Kriget (t1391 och t1390)
 

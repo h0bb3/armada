@@ -8,11 +8,39 @@ Det fanns ingen generator. `layouts` i `realm.js` var fyra handritade kartor, en
 
 ## Vad som är nytt
 
-1. **Kartorna ritas av regler** (`src/fleet/charts.js`). Elva former, var och en med sitt eget sätt att spelas, i slumpad storlek och med slumpade luckor. Kartan bär själv sin plan (`m.plan`: form, bossens tider, räder). En gammal sparad karta saknar `plan` och följer de gamla talen (`layouts`).
+1. **Kartorna ritas av regler** (`src/fleet/charts.js`). Tolv former, var och en med sitt eget sätt att spelas, i slumpad storlek och med slumpade luckor. Kartan bär själv sin plan (`m.plan`: form, bossens tider, räder). En gammal sparad karta saknar `plan` och följer de gamla talen (`layouts`).
 2. **Platsen avgör slaget** (`src/fleet/sites.js`). Varje bevakat system har en terräng och ett uppdrag. Terrängen gäller båda flottorna. Uppdraget säger hur man vinner. De ligger i fiendens flotta som ren data, så att vinstchans, repris och råd efter Game over räknar med dem av sig själva.
 3. **Tio sektorer i stället för sex**, så att varje akt och även slutstriden kan utkämpas på minst två ställen. Varje sektor har egna flottor, terränger, uppdrag, kartformer och en egen boss med ett eget grepp.
-4. **System som ger något medan man håller dem**: vapenlager, varvsö, koloni, förråd och hoppportar som binder ihop två ställen på kartan.
-5. **Fler händelser**, några bara i vissa sektorer.
+4. **System som ger något medan man håller dem**: en modul till före varje slag (Arsenal), 2 command (Command post), ett skepp till i handen (Reserve camp), tredubbel inkomst (Colony), ett förråd som räknas tredubbelt mot bossen (War depot) och hoppportar som binder ihop två ställen på kartan.
+5. **Tretton nya händelser**, några bara i vissa sektorer.
+6. **Räder även medan bossen är på väg**, men aldrig samma runda som den själv tar något.
+
+## Före och efter
+
+Mätt över 50 krig med samma verktyg i den gamla och den nya koden (`node tools/variety.mjs 50`):
+
+| | Före | Efter |
+|---|---|---|
+| System per akt | 11 / 16 / 16 / 6, alltid | 20 (18–22) / 27 (24–29) / 32 (29–35) / 15 (13–17) |
+| System i ett krig | 49 | 94 |
+| Olika kartbilder av 50, per akt | 1 / 1 / 1 / 1 | 48 / 46 / 45 / 48 |
+| Samma karta som i kriget innan | 49 gånger av 49 | 0 |
+| Grannar som är lika (plats, uppdrag, fiende) | 0 / 3 / 7 / 0 % | 0 % i alla akter |
+| Sektorer och bossar | 6 | 10 |
+| Olika slag (plats, uppdrag, fiende) | 10 | 600 |
+
+Balansen, med `tools/campaign.mjs` (den kloka spelaren utan stjärnkarta):
+
+| Vunna krig | Före | Efter |
+|---|---|---|
+| Danger 0 | 40 % | 46 % |
+| Danger 2 | 34 % | 45 % |
+| Danger 4 | 25 % | 35 % |
+| Danger 10 | 0 % | 4 % |
+| Den som bara trycker, Danger 0 | 22 % | 18 % |
+| Slag i ett vunnet krig | 27 | 38 |
+
+Felmarginalen är ungefär ±6 procentenheter.
 
 ## Regler som inte får brytas
 
