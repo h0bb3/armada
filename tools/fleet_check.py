@@ -3319,7 +3319,7 @@ def finds(width, height, b, errors):
     # The Codex counts, and says of each thing what it takes.
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;g.records.won={home:3};g.records.beat={home:3};fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     p.evaluate("()=>{const g=fleetGame.state;g.gifts=null;delete g.map;fleetGame.state=g;document.querySelector('#menu').click()}"); p.wait_for_timeout(500); assert text('#sheet .guide em') == '4 of 16 found'; tap('#sheet .guide', 900)
-    assert p.locator('.codex .card.unfound').count() == 9 and p.locator('.all-laws .unfound').count() == 8 and p.locator('.trophies li').count() == 6 and p.locator('.trophies .beaten').count() == 1 and p.locator('.lamps .unfound').count() == 7
+    counts = [p.locator(q).count() for q in ('.codex .card.unfound', '.all-laws .unfound', '.trophies li', '.trophies .beaten', '.lamps .unfound')]; assert counts == [11, 10, 6, 1, 7], counts  # with the two modules and the two doctrines that the tech tree opens
     assert not cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *'), cut('.codex .name,.codex .rarity,.all-laws *,.trophies *,.lamps *,.honours *')
     assert not p.evaluate("[...document.querySelectorAll('div.unfound')].filter(e=>{const a=e.querySelector('em').getBoundingClientRect(),b=e.querySelector('.law-card').getBoundingClientRect(),c=e.querySelector('.bad').getBoundingClientRect();return a.bottom>b.bottom||a.top<c.bottom-1}).length")
     tap('.codex .card[data-kind=vortex]', 1200); assert text('.crown small') == 'Beat The Eclipse to find it' and p.locator('.does').count(); shot('locked'); tap('.crown .back', 700)

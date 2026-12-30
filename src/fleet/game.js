@@ -180,7 +180,7 @@ function hullOf(kind,level,mods,hull=1){
 }
 // What a ship of mine is worth under the doctrines and the stars that are forged, as the battle counts it (muster in combat.js).
 const starred=k=>R.lab(g)[k]??0,hullMine=kind=>hullBy(g.doctrines,kind)*(1+starred(`hull.${kind}`));
-const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullMine(kind)),dps:every?Math.round(s.dmg/every*ownBy(g.doctrines,kind)*(1+starred(`dmg.${kind}`))*(1+starred(`gun.${kind}`))*(1+starred('rate.gun'))):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines)*(1+starred('weld')))}:{})};};
+const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullMine(kind)),dps:every?Math.round(s.dmg/every*ownBy(g.doctrines,kind)*(1+starred(`dmg.${kind}`))*(1+starred(`gun.${kind}`))*(1+starred('rate.gun'))):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines)*(1+starred('weld'))*(cards[kind].per?cards[kind].per/(cards[kind].per-starred('per')):1))}:{})};};
 const shieldOf=(mods,k=1)=>Math.round(mods.filter(m=>m.kind==='shield'||m.kind==='reflector').reduce((n,m)=>n+amount(m.kind,m.level),0)*k);
 const numbers=(hp,shield,hurt=0)=>`<span class="hp" ${hurt?`data-hurt="${hurt>.55?'low':hurt>.25?'mid':'high'}" style="--p:${hullLeft({hurt})}%"`:''}>${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,id=0,hurt=0}={}){

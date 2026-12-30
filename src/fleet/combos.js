@@ -23,7 +23,7 @@ export const combos={
   // These two come with the tech tree.
   ghost:{sealed:true,name:'Ghost fleet',icon:'cloak',hue:'#e6e9ff',of:['cloak','lance','shard','swarm','scope'],at:[2,4],gives:[.15,.35],more:[6,.5],
     say:n=>`For the first ${dusk+(lab().dusk??0)} s of the battle your weapons hit ${pc(n)} harder`,brief:n=>`first ${dusk+(lab().dusk??0)} s ${pc(n)} harder`},
-  line:{sealed:true,name:'Broadside',icon:'gun',hue:'#ff9fd2',of:['battleship','rail','loader','plating','gundeck'],at:[3,5],gives:[.2,.45],more:[7,.62],
+  line:{sealed:true,name:'Broadside',icon:'gun',hue:'#ff9fd2',of:['battleship','rail','loader','plating','gundeck'],at:[4,6],gives:[.2,.45],more:[8,.62],
     say:n=>`The guns your ships are built with hit ${pc(n)} harder`,brief:n=>`ship guns ${pc(n)} harder`}
 };
 const pc=n=>`${Math.round(n*1000)/10}%`;
