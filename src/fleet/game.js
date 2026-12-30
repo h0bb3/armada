@@ -679,7 +679,7 @@ function outfit(c,row,i,held){
   g.seen.kit=1;chosen=null;sound('fit');change(row,i);
   const no=R.idle(g,seat,c,true),name=cards[c.kind].name,off=out&&!R.holder(g,out.id);
   // What the neighbours do is only news when the module changed it.
-  reason=no?`${name} does nothing here. ${no}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:gained&&reason||meaning(c,seat)||`${name} is on the ${holderName(c)}`;mark();
+  reason=no?root.clientWidth<375?no:`${name}: ${no[0].toLowerCase()+no.slice(1)}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:gained&&reason||meaning(c,seat)||`${name} is on the ${holderName(c)}`;mark();
   const there=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);there.classList.add('landed');if(held)there.classList.add('set');
 }
 function drawHand(){
@@ -1390,6 +1390,8 @@ function drag(el,taken,open){
     const sign=signOf(taken,e),what=sign?{mod:sign}:taken;if(what.seat?.row==='flag')return null;
     const touch=e.pointerType!=='mouse',who=what.seat&&seatAt(what.seat.row,what.seat.i)?.id;let ghost=null,over=null,hit=null,along=null;
     return {
+      // Above the mouse as well: what it would cross out lies low on the ship.
+      dy:what.mod?-34:undefined,
       // Along the hand is a scroll, out of it is a card on its way.
       along(went,e){
         if(!what.card||!along&&Math.abs(went.dx)<=Math.abs(went.dy)*1.4)return null;
@@ -1409,14 +1411,15 @@ function drag(el,taken,open){
         if(busy||(what.mod?!g.kit?.includes(what.mod.id):what.card?!R.hand(g).includes(what.card):!who||seatAt(what.seat.row,what.seat.i)?.id!==who))return null;
         closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;root.classList.add('carrying');
         const c=what.mod??what.card??R.card(g,who);
-        if(what.mod){if(sign)$(`#kit [data-kit="${c.id}"]`)?.classList.add('gone');ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b></div>`);root.append(ghost);el.classList.add('gone');return ghost;}
+        if(what.mod){if(sign)$(`#kit [data-kit="${c.id}"]`)?.classList.add('gone');ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b><em></em></div>`);root.append(ghost);el.classList.add('gone');return ghost;}
         ghost=make(`<div class="ghost held">${vessel(c.kind,{id:c.id,level:c.level})}</div>`);root.append(ghost);el.classList.add('gone');return ghost;
       },
       // The finger itself says which place, not the picture above it.
       over(at){
         hit=document.elementFromPoint(at.x,at.y);const seat=hit?.closest('.own .seat');
         const now=seat?seat.classList.contains('can')?seat:null:hit?.closest('#deck')?null:nearest(own.querySelectorAll('.seat.can'),at,over);
-        if(now!==over){over?.classList.remove('over');over=now;over?.classList.add('over');preview(over);}
+        if(now!==over){over?.classList.remove('over');over=now;over?.classList.add('over');preview(over);if(what.mod)ghost.querySelector('em').innerHTML=over?.querySelector('.offer')?.innerHTML??'';}
+        if(what.mod)tuck(ghost.querySelector('em'),at.x);
         return over;
       },
       drop(at){
@@ -1443,6 +1446,10 @@ function drag(el,taken,open){
 }
 function takeOff({row,i}){
   remember();recent=new Set([seatAt(row,i).id]);R.lift(g,row,i);$('#hand').scrollLeft=0;closeSheet();change();}
+
+// A module on its way lies over what it would do there, so it says that itself.
+// Near an edge of the screen the words move in as far as they have to.
+function tuck(el,x){const half=el.offsetWidth/2+6;el.style.marginLeft=Math.min(root.clientWidth-half,Math.max(half,x))-x+'px';}
 
 // ---- looking at a ship ----------------------------------------------------
 // The keyboard goes into the sheet, and stays there until it is closed.

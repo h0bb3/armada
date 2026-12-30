@@ -374,7 +374,7 @@ export function move(g,c,seat,out=null){
 // would make room for it.
 export function idle(g,seat,c,board=false,out=null){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
-  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
+  if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} costs no command`;
   if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   // It counts for Carriers, with or without bombers.
   if(c.kind==='pathfinder'){const n=fielded(g).carrier;return !board||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')||power('carrier',n)>power('carrier',n-1)?'':'No bombers on the board';}
