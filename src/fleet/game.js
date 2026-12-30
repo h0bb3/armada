@@ -2702,7 +2702,7 @@ function countdown(el,r,t){
   if(k==='escort'||k==='hunt'){
     const all=r.units.filter(u=>u.guest),hull=u=>{const m=r.marks.findLast(m=>m.u===u&&m.t<=t);return Math.max(0,m?m.hp:u.hp0)/u.max;};
     if(k==='escort')return say('convoy',`Freighter ${Math.ceil(100*hull(all[0]))}%`,s(f.task.until-t),hull(all[0])<.35);
-    return say('hit',`Transports ${all.filter(u=>u.die>t).length}`,s(f.task.until-t),f.task.until-t<6);
+    return say('hit',`Transports ${f.task.marks-all.filter(u=>u.die<=t).length}`,s(f.task.until-t),f.task.until-t<6);
   }
   if(f.ground?.key==='storm'){const {from,every}=f.ground,next=t<from?from:from+every*(Math.floor((t-from)/every)+1);if(next-t<3)return say('arc','Lightning',s(next-t));}
   el.hidden=true;

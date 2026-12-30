@@ -1,4 +1,4 @@
-import {cards,enemyFleet,foes,lowest,strengthAt} from './cards.js';
+import {cards,enemyFleet,foes,lowest} from './cards.js';
 import {legs,sector,sectors,actOf,picAt,last} from './career.js';
 import {chart,strew} from './charts.js';
 import * as R from './rules.js';
@@ -177,15 +177,14 @@ export const might=(m,more=[],less=[])=>{
 export const whole=[1.65,1.49,1.38,1.68]; // the boss of each act with nothing lost, against the one in cards.js
 // A map from before t1544 is flown to its end as strong as it was when it was drawn: the
 // others in the same daily run, and whoever has looked at half of it, meet the same.
-const earlier={climb:[.71,.63,.68,.74,.79,.83,.95,.55,.6,.65,.69,.74,.77,.65,.85,.89,.94,.98,1.04,1.09,.94,.89,.92,.95,.99,1.02,1.05,1.02],whole:[1.45,1.68,1.68,1.71]};
+const earlier={lowest:-.9,climb:[.71,.63,.68,.74,.79,.83,.95,.55,.6,.65,.69,.74,.77,.65,.85,.89,.94,.98,1.04,1.09,.94,.89,.92,.95,.99,1.02,1.05,1.02],whole:[1.45,1.68,1.68,1.71]};
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
 export function settle(g,i,f=guardAt(g.map,i)){
   if(!f||f.level!==undefined)return f;
   if(f.kind!=='fight'&&faces(g,'holes'))f.hole=true;
-  f.level=enemyFleet(f.n,undefined,f).flag.level;
-  if(!g.map.plan)f.level=level(f.level,earlier.climb[Math.min(f.n,earlier.climb.length-1)]/strengthAt(f.n));
+  f.level=g.map.plan?enemyFleet(f.n,undefined,f).flag.level:Math.max(earlier.lowest,enemyFleet(f.n,undefined,f,earlier.climb).flag.level);
   if(f.kind==='elite'&&faces(g,'elites'))f.level=level(f.level,hard.elite);
   return f;
 }

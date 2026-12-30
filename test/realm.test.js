@@ -475,4 +475,6 @@ test('a map from before the campaign keeps the strengths it was drawn with',()=>
     const h=structuredClone(g);delete h.map.plan;const now=M.settle(g,n).level,then=M.settle(h,n).level;assert.ok(then<now,`${then} and ${now}`);
     const again=structuredClone(h);assert.equal(M.settle(again,n).level,then);
   }
+  // As the game published before it had them, to the last figure.
+  for(const [n,kind,of,pic,level] of [[12,'fight',3,0,.31],[25,'fight',0,1,1.07],[10,'elite',0,1,-.56],[23,'fight',1,2,1.4],[21,'fight',2,3,.6],[6,'fight',0,4,.52]])assert.equal(M.settle({map:{cells:[]},danger:0},0,{n,kind,of,pic}).level,level);
 });

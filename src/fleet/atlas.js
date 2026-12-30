@@ -286,9 +286,16 @@ export function show(el,g,ui,peek=false,look=false){
     // One tap too many must not end a war: the button lay where "Wait a turn" had been.
     let sure=false;
     if(go)on('.both .next',e=>{
-      ui.guard(e);const p=go==='Attack'?known.get(key(M.guardOf(g,sel))):1;
-      if(!sure&&p>=0&&p<.1){sure=true;e.currentTarget.innerHTML=`Attack at ${percent(p)}?`;return;}
-      act();
+      ui.guard(e);if(go!=='Attack'||sure)return act();
+      // The chance may still be on its way. The tap waits for it, but never for long.
+      const b=e.currentTarget,k=key(M.guardOf(g,sel)),since=performance.now();
+      const decide=()=>{
+        if(!b.isConnected||el.hidden)return;
+        if(!known.has(k)&&performance.now()-since<3000){b.disabled=true;setTimeout(decide,50);return;}
+        b.disabled=false;const p=known.get(k);if(p>=0&&p<.1){sure=true;b.innerHTML=`Attack at ${percent(p)}?`;b.focus({preventScroll:true});return;}
+        act();
+      };
+      decide();
     });on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
     on('.deal',e=>{ui.guard(e);deal();});on('.site',e=>{ui.guard(e);const f=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel);if(f)ui.brief(f,e.currentTarget);});
     // What it would lead to is told before it is done.

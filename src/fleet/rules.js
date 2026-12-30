@@ -555,9 +555,9 @@ export function toll(g,fates,a){
   const lent=c=>{const x=card(g,c.id);return !x||!!x.lent;},mine=c=>c&&!lent(c)&&!(holds(g,'deck')&&cards[c.kind].type==='wing');
   for(const [key,k] of list){
     const at=key?key.split(' '):[],gone=at.map(p=>own.get(p)).filter(mine).sort((x,y)=>rebuildPrice(g,y)-rebuildPrice(g,x));
-    const n=gone.filter(c=>cards[c.kind].type==='ship').length;fell[n]=(fell[n]??0)+k/won;
     if(holds(g,'yards')){sum+=k*gone.reduce((n,c)=>n+half(c),0);continue;}
     if(gone.length&&[...own].some(([p,c])=>c.kind==='medic'&&!at.includes(p)))sum+=k*half(gone.shift());
+    const n=gone.filter(c=>cards[c.kind].type==='ship').length;fell[n]=(fell[n]??0)+k/won;
     for(const c of gone){ships+=k*(cards[c.kind].type==='ship');sum+=k*(rebuildPrice(g,c)+half(c));}
   }
   for(const [p,c] of [['flag0',a.flag],...own]){

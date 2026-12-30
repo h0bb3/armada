@@ -261,7 +261,8 @@ test('what a victory costs is what the ones who win it pay',()=>{
     seen++;lost+=is.ships;assert.ok(Math.abs(said.ships-is.ships)<1e-9,`${law} ${danger}: ${said.ships} ships and ${is.ships}`);
     assert.ok(Math.abs(said.scrap-is.scrap)<=3+.15*is.scrap,`${law} ${danger} ${level}: ${said.scrap} scrap and ${is.scrap}`);
     if(law[0]==='yards')assert.equal(said.ships,0);
-    assert.ok(Math.abs(said.fell.reduce((a,b)=>a+b,0)-1)<1e-9);
+    // The spread and the average count the same ships, also the one that the repair ship saves.
+    assert.ok(Math.abs(said.fell.reduce((a,b)=>a+b,0)-1)<1e-9&&Math.abs(said.fell.reduce((a,x,i)=>a+x*i,0)-said.ships)<1e-9);
   }
   assert.ok(seen>5&&lost>.5,`${seen} fleets won, and lost ${lost}`);
   const g=R.fresh(),fates={};R.deal(g);R.auto(g);assert.equal(R.toll(g,{},R.fleet(g)),null,'nothing to say before anything is counted');

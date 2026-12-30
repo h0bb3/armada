@@ -300,7 +300,7 @@ export const climb=[
   1.02,1.06,1.09,1.14,1.17,1.21,1.02],harder={fight:1,elite:1.12,boss:1};
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
-export const strengthAt=n=>climb[Math.min(n,climb.length-1)];
+export const strengthAt=(n,by=climb)=>by[Math.min(n,by.length-1)];
 // An enemy can be weaker than level 1: at this one it has 43 % of that.
 export const lowest=-1.6;
 export const levelOf=power=>Math.max(lowest,Math.round(100*(1+(power-1)/.3))/100);
@@ -310,10 +310,10 @@ const side=(text,level)=>(text??'').trim().split(' ').filter(Boolean).map(t=>{co
 // The fleet that waits at a place on the map. rules.js says at which level.
 // hole: its flagship carries a black hole, unless one of its ships does (admirals.js).
 // ground, task: where it is and what the battle is about (sites.js).
-export function enemyFleet(n,level,{kind,of,place,hole,pic,ground,task}=usual(n)){
+export function enemyFleet(n,level,{kind,of,place,hole,pic,ground,task}=usual(n),by=climb){
   pic??=plain[actOf(n)];const at=sector(actOf(n),pic),them=foes[pic],c=kind==='boss'?them.boss:them[kind+'s'][of],boss=kind==='boss';
   const site=sited({ground,task});
-  level??=levelOf(c.power*strengthAt(n)*harder[kind]*evenAt({ground,task}));
+  level??=levelOf(c.power*strengthAt(n,by)*harder[kind]*evenAt({ground,task}));
   const [f,b,w,m=[]]=c.line.split('/').map(t=>side(t,level));
   if(hole&&![{modules:m},...f,...b??[],...w??[]].some(u=>u.modules.some(x=>x.kind==='gravity')))m.push({kind:'gravity'});
   const flag={kind:'flagship',level,modules:m.map(({kind})=>({kind,level}))},bulk=site.task?.key==='fort'?site.task.hull:1;
