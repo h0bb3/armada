@@ -3769,6 +3769,8 @@ def backup(width, height, b, errors):
     for off in ("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('off','SecurityError')}})",
                 "for(const k of ['getItem','setItem','removeItem'])Storage.prototype[k]=function(){throw new DOMException('off','SecurityError')}"):
         cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); q = cx.new_page(); q.add_init_script(off); late = []; q.on('pageerror', lambda e: late.append(str(e)))
+        # Only the game is asked: on the public address the visitor counter reads the storage too, and says so in its own way.
+        cx.route('**/*', lambda r: r.continue_() if r.request.url.split('/')[2] == URL.split('/')[2] else r.abort())
         q.goto(URL); q.wait_for_function('window.fleetGame?.theatre', timeout=60000); q.wait_for_timeout(600)
         assert not q.locator('#rescue,#elsewhere').count() and q.locator('#hand .card').count() and not q.evaluate("document.querySelector('#fleet').inert") and not late, (width, 'no game without storage', off[:40], late)
         cx.close()
