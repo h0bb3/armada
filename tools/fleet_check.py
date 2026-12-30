@@ -3286,7 +3286,8 @@ def wear(width, height, b, errors):
     tap('.tile[data-id="0"] .card', 700); shot('ship'); assert '69% of its hull is left' in p.locator('#sheet').inner_text() and ' of ' in p.locator('#sheet .stats').inner_text(); tap('#sheet .fix'); assert game('!g.flag.hurt') and p.locator('#sheet .worn').count() == 0; tap('#sheet .x', 600)
     # Too little scrap: nothing happens, and it says so. Then all at once.
     game('(g.scrap=1)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(500); assert p.locator('.mendall.poor').count(); tap('.mendall'); assert game('R.hurts(g).length') == 2 and game('g.scrap') == 1
-    game('(g.scrap=90)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(500); cost = game('R.repairSum(g)'); tap('.mendall'); assert game('R.hurts(g).length') == 0 and game('g.scrap') == 90-cost and p.locator('#build :is(.damage,.mend,.plate)').count() == 0
+    game('(g.scrap=90)'); p.evaluate('fleetGame.build()'); p.wait_for_timeout(500); cost = game('R.repairSum(g)'); high = "document.querySelector('#build .tiles .tile').getBoundingClientRect().top"; lay = p.evaluate(high); tap('.mendall'); assert game('R.hurts(g).length') == 0 and game('g.scrap') == 90-cost and p.locator('#build :is(.damage:not(.allwell),.mend,.plate)').count() == 0
+    assert abs(p.evaluate(high)-lay) < 1, ('the ships moved', lay, p.evaluate(high))
     # The map: every enemy has its type, and the panel says what it is and what to bring.
     p.evaluate(setup); p.evaluate("()=>{fleetGame.M.realm(fleetGame.state);fleetGame.map()}"); p.wait_for_selector('.hex'); p.wait_for_timeout(1200); shot('map')
     assert p.evaluate("()=>{const M=fleetGame.M,m=M.realm(fleetGame.state);return document.querySelectorAll('.hex .type').length===m.cells.filter((c,i)=>M.guardAt(m,i)&&(!c.own||i===M.boss(m))).length}"); assert '69%' in p.locator('#map .state').inner_text(); assert p.locator('.choice .held .plate').count() >= 1 or small and height < 700

@@ -1209,12 +1209,12 @@ function drawBuild(){
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];deep=1;tall=notice=0;}
   const m=R.open(g)&&g.battle&&!g.over?M.realm(g):null;
-  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:M.toGo(m)<2},raided:shutIn(0,1),lie,grew:R.open(g)?R.command(g)-(g.known??R.command(g)):0,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,isNew:c=>fresh.has(c.id)});
+  el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:M.toGo(m)<2},raided:shutIn(0,1),lie,grew:R.open(g)?R.command(g)-(g.known??R.command(g)):0,view:g.view,tell:(g.seen.refit??0)<3,lead:!g.seen.upgrade,mended:notice>0,isNew:c=>fresh.has(c.id)});
   // The cards keep their places while the page is open, whatever is bought.
   lie=[...el.querySelectorAll('.tile .card')].map(b=>+b.dataset.id);
   // Two rows for many, and not fewer again while the page is open.
   {const l=el.querySelector('.lying');if(broad!==innerWidth){broad=innerWidth;tall=notice=0;}deep=Math.max(deep,l?.children.length>4?2:1);l?.style.setProperty('--rows',deep);if(l){l.style.minHeight=tall?tall+'px':'';tall=Math.max(tall,l.offsetHeight);}}
-  // Its words get fewer as ships are mended, but the rows below stay where they are.
+  // Its words get fewer as ships are mended, and at last there are none to mend, but the rows below stay where they are.
   {const d=el.querySelector('.damage');if(d){d.style.minHeight=notice+'px';notice=Math.max(notice,d.offsetHeight);}}
   rolls();{const l=el.querySelector('.lying');if(l){
     l.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))sight(e.target);});

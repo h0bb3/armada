@@ -1092,3 +1092,4 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .ship:has(>.aim)>.later{top:20px}
 .ship>.sink{position:absolute;left:50%;top:2px;transform:translateX(-50%);padding:0 7px;border-radius:8px;background:#0b1530e0;box-shadow:inset 0 0 0 1px #ffd47988;color:#ffe0a0;font-size:12px;font-weight:700;line-height:17px;white-space:nowrap}.ship>.sink.low{top:auto;bottom:3px}
 @media(orientation:landscape) and (max-height:380px){#fleet #map .choice>p{font-size:13px;letter-spacing:-.1px}#fleet #map:not(.look) .both :is(button,.next){height:44px;min-height:44px}#map .choice+*,#map .both{margin-top:4px}}
+.damage.allwell{background:#12302a;box-shadow:inset 0 0 0 1px #5fd0a055}.damage.allwell>.i{width:20px;height:20px;color:#7fe3b4}

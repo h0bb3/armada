@@ -41,7 +41,7 @@ Balansen, med `tools/campaign.mjs` (den kloka spelaren utan stjärnkarta):
 | Slag i ett vunnet krig | 27 | 30 |
 | Chanser mellan 10 och 90 % i akt 1, 2 och 3 | – | 46 / 42 / 42 % |
 
-Felmarginalen är 3–5 procentenheter. Med hela stjärnkartan vinner den kloka 87 % på Danger 0 och 70 % på Danger 4.
+Felmarginalen är 3–5 procentenheter. En sista mätning på det färdiga bygget gav 50, 27 och 2 % på Danger 0, Danger 4 och för den som bara trycker. Med hela stjärnkartan vinner den kloka 87 % på Danger 0 och 70 % på Danger 4.
 
 ## Regler som inte får brytas
 

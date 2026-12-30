@@ -21,7 +21,7 @@ export function owned(g){
 // tell: what a refit is has not been said often enough yet. lead: the first upgrade.
 // lie is the order the ships lie in already, or else it is the player's own.
 // view: cards side by side, or a list with a row for each.
-export function page(g,face,{raided=false,lie=[],view='cards',tell=false,lead=false,coming=null,grew=0,isNew=()=>false}={}){
+export function page(g,face,{raided=false,lie=[],view='cards',tell=false,lead=false,mended=false,coming=null,grew=0,isNew=()=>false}={}){
   const own=R.lies(g),at=c=>{if(!lie.length)return own(c.id);const i=lie.indexOf(c.id);return i<0?lie.length:i;},order=(a,b)=>at(a)-at(b)||best(a,b);
   const open=R.open(g),hand=open?[]:g.hand.map(id=>R.card(g,id)).filter(c=>!c.lent).sort(order),others=R.deck(g).filter(c=>!hand.includes(c)).sort(order);
   const flag={id:0,kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,modules:g.flag.modules},laid=list=>[flag,...list].sort((a,b)=>at(a)-at(b)||!!a.id-!!b.id||order(a,b));
@@ -35,7 +35,7 @@ export function page(g,face,{raided=false,lie=[],view='cards',tell=false,lead=fa
   return `<header class="plan"><div><h2>${open?'Refit':'Your deck'}</h2><p class="state"><b class="purse">${scrap}<span>${g.scrap}</span></b>${open?'':`<b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>`}<b class="most">${star}${n} command${grew>0?` <i class="more">+${grew}</i>`:''}</b></p></div>
       <button class="menu round" aria-label="Menu">${icon('menu')}</button></header>
     <div class="scroll" tabindex="-1">${open?tell?'<p class="tell">Spend your scrap on ships and modules. Then both piles are shuffled and dealt.</p>':'':`<p class="tell">${icon('lock')}Locked until the next battle is over</p>`}${open&&coming?`<button class="coming">${icon('boss')}<span><b>${coming.text}</b><small>${coming.next?'Next turn. Power 100 is an even fight':'Power 100 is an even fight'}</small></span><em>…</em><i></i></button>`:''}${chips(g)}${tray}
-      ${open&&R.hurts(g).length?damage(g):''}
+      ${!open?'':R.hurts(g).length?damage(g):mended?`<div class="damage allwell">${icon('check')}<p><b>Every ship is whole</b></p></div>`:''}
       ${open?`<div class="views"><p><span class="coarse">Hold a ship to move it</span><span class="fine">Drag a ship to move it</span></p><div role="group" aria-label="View">${[['cards','Cards'],['list','List']].map(([v,t])=>`<button data-view="${v}" aria-pressed="${v===view}">${t}</button>`).join('')}</div></div><div class="tiles as-${view}">${laid(others).map(tile).join('')}</div>`:`<h3>Flagship and this hand</h3><div class="tiles">${laid(hand).map(tile).join('')}</div>
       ${others.length?`<h3>Not in this hand<b>${others.length}</b></h3><div class="tiles">${others.map(tile).join('')}</div>`:''}`}
       ${open&&p<Infinity?`<div class="deals"><button class="star">${star}<span><b>One more command</b><small>${n} → ${n+1}. Play more of each hand, for good</small></span><b class="due ${p>g.scrap?'poor':''}">${scrap}${p}</b></button></div>`:''}</div>
