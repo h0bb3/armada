@@ -2,7 +2,9 @@ import {cards} from './cards.js';
 import {sector} from './career.js';
 import {icon,scrap} from './icons.js';
 import {vessel,plate,hullLeft} from './vessels.js';
-import {threatOf,nameOf} from './threat.js';
+import {threatOf,nameOf,answers} from './threat.js';
+import {groundOf,taskOf} from './sites.js';
+import {shapes} from './charts.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
 import {chip} from './commission.js';
@@ -35,6 +37,10 @@ export const places={
   event:{icon:'event',name:'Unknown',text:'Something out there. It may help, or hurt.'},
   boss:{icon:'boss',name:'Boss',text:'Take it and the act is won.'}
 };
+// Where a battle is fought and what it is about, in two short lines. Nothing for a
+// plain one. A tap on them tells all of it (brief in game.js).
+const special=f=>[taskOf(f),groundOf(f)].filter(x=>x.key);
+export const site=f=>{const l=special(f);return l.length?`<button class="site" aria-label="${l.map(x=>`${x.name}. ${x.say(x)}`).join('. ')}. More about it">${l.map(x=>`<span>${icon(x.icon)}<b>${x.name}</b><small>${x.brief(x)}</small></span>`).join('')}${icon('more')}</button>`:'';};
 const good=t=>`<p class="plus">${icon('up')}<span>${t}</span></p>`,bad=t=>`<p class="minus">${icon('down')}<span>${t}</span></p>`,flat=t=>`<p>${icon('more')}<span>${t}</span></p>`;
 export const told=list=>list.map(([ok,t])=>(ok===null?flat:ok?good:bad)(t)).join('');
 const percent=p=>`${Math.round(100*p)}%`,mood=p=>p<.4?'low':p<.65?'mid':'high';
@@ -101,10 +107,11 @@ export function show(el,g,ui,peek=false,look=false){
     cells.innerHTML=m.cells.map((c,i)=>{
       // Where the boss is there is nothing else to see, and its lair is empty then.
       const is=i===boss,foe=foeAt(i),t=is?places.boss:places[c.kind],near=open.includes(i),raid=c.own&&M.raidOn(m,i),special=is||c.kind!=='fight',mine=c.own&&!is;
-      const prey=i===goal,safe=hide.includes(i);
+      const prey=i===goal,safe=hide.includes(i),land=c.ground&&!is&&!c.gone?groundOf(c):null,task=foe&&!is&&!mine&&foe.task?taskOf(foe):null,perk=c.perk&&!is&&!c.gone?M.perks[c.perk]:null,gate=c.gate!==undefined&&!c.gone;
+      const signs=[land&&!mine?`<i class="land">${icon(land.icon)}</i>`:'',perk?`<i class="perk">${icon(perk.icon)}</i>`:'',gate?`<i class="gate">${icon('gate')}</i>`:''].join('');
       const state=is?`${came?'it has caught you':near?'in reach':'out of reach'}`:c.gone?'burned':c.own?`yours, ${safe?'safe, ':''}pays ${M.pay(c,g)} a turn${raid?', raiders strike here next':''}`:c.kind==='boss'?'empty':near?foe?'in reach':'in reach, nobody guards it':'out of reach';
-      return `<button class="hex ${is?'boss':c.kind==='boss'?'lair':c.kind==='home'?'base':c.kind} ${mine?'ours':c.gone&&!is?'gone':near?'open':'far'} ${foe?'held':''} ${prey?'prey':''} ${safe?'safe':''} ${i===haven?'haven':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${is?s.boss:c.name}, ${is?t.name:c.kind==='boss'?`the lair of ${s.boss}`:t.name}${foe?`, ${threatOf(foe).name}`:''}, ${state}${prey?`, ${s.boss} comes here next`:''}"><i class="tile"></i>${
-        is?`<span class="type">${icon(threatOf(foe).icon)}</span>`:mine&&!special?'':foe&&!mine?`${special?icon(t.icon):''}<span class="type">${icon(threatOf(foe).icon)}</span>`:icon(t.icon)}${
+      return `<button class="hex ${is?'boss':c.kind==='boss'?'lair':c.kind==='home'?'base':c.kind} ${mine?'ours':c.gone&&!is?'gone':near?'open':'far'} ${foe?'held':''} ${land?'on-'+land.key:''} ${prey?'prey':''} ${safe?'safe':''} ${i===haven?'haven':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${is?s.boss:c.name}, ${is?t.name:c.kind==='boss'?`the lair of ${s.boss}`:t.name}${foe?`, ${threatOf(foe).name}`:''}${task?`, ${task.name}`:''}${land?`, ${land.name}`:''}${perk?`, ${perk.name}`:''}${gate?', jump gate':''}, ${state}${prey?`, ${s.boss} comes here next`:''}"><i class="tile"></i>${
+        signs?`<span class="signs">${signs}</span>`:''}${is?`<span class="type">${icon(threatOf(foe).icon)}</span>`:mine&&!special?'':foe&&!mine?`${special?icon(t.icon):''}<span class="type ${task?'task':''}">${icon(task?.icon??threatOf(foe).icon)}</span>`:icon(t.icon)}${
         mine?`<span class="yield">${i===haven?c.name:scrap+M.pay(c,g)+(safe?icon('shield'):'')}</span>`:near?foe?pending?'':'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}</button>`;
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
@@ -186,7 +193,7 @@ export function show(el,g,ui,peek=false,look=false){
   const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text?`<span>${text}</span>`:''}</div></div>`;
   // What waits there, and what of this hand or the deck is good against it.
   const kindsIn=list=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>R.card(g,id).kind)]),onHand=look?[]:kindsIn([{kind:'flagship',modules:g.flag.modules},...g.hand.map(id=>R.card(g,id))]),inDeck=kindsIn([...R.deck(g),...look?[{kind:'flagship',modules:g.flag.modules},...R.loose(g)]:[]]);
-  const type=f=>{const t=threatOf(f);return `<div class="threat">${icon(t.icon)}<p><b>${t.name}</b> ${t.line(f)}</p>${t.weak.length?`<p class="weakto"><span>Bring</span>${t.weak.map(k=>`<i class="${onHand.includes(k)?'got':inDeck.includes(k)?'some':''}" title="${nameOf(k)}">${icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k)}<b>${nameOf(k)}</b>${onHand.includes(k)?icon('check'):''}</i>`).join('')}</p>`:''}</div>`;};
+  const type=f=>{const t=threatOf(f),l=special(f),bring=answers(f,g.records).bring;return `${site(f)}<div class="threat ${l.length?'short':''}">${icon(t.icon)}<p><b>${t.name}</b>${l.length?'':` ${t.line(f)}`}</p>${bring.length?`<p class="weakto"><span>Bring</span>${bring.map(k=>`<i class="${onHand.includes(k)?'got':inDeck.includes(k)?'some':''}" title="${nameOf(k)}">${icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k)}<b>${nameOf(k)}</b>${onHand.includes(k)?icon('check'):''}</i>`).join('')}</p>`:''}</div>`;};
   // Who waits there, ship by ship, so that the refit can be made for it.
   const crowd=f=>{if(!look)return '';const e=R.met(f);return `<div class="crowd" role="img" aria-label="${[e.flag,...e.front,...e.back,...e.wings].map(u=>[cards[u.kind].name,...u.modules.map(c=>cards[c.kind].name)].join(' with ')).join('. ')}">${[e.flag,...e.front,...e.back,...e.wings].map(u=>`<span class="${u.kind}">${vessel(u.kind,{side:1,family:e.family,light:e.light,level:u.level})}<em>${u.modules.map(c=>icon(c.kind)).join('')}</em></span>`).join('')}</div>`;};
   // Why a system falls: the fleet leaves it, or is not there.
@@ -211,7 +218,7 @@ export function show(el,g,ui,peek=false,look=false){
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
-        :M.mine(m).length<3&&!news.length&&m.chief.rest?ask1(icon('fly'),m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,advice())
+        :M.mine(m).length<3&&!news.length&&m.chief.rest?ask1(m.plan&&!m.turn?face(m.chief.guard):icon('fly'),m.plan&&!m.turn?shapes[m.plan.shape]?.name??s.boss:m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,m.plan&&!m.turn?`${shapes[m.plan.shape]?.say??''}. ${advice()}`:advice())
         :news.length?ask1(icon('down','warn'),news.join('. '),advice())
         :ask1(icon(did()?'boss':'fly',M.goal(m)===m.at?'warn':''),did()||(M.goal(m)===m.at?`${s.boss} comes for you`:'Where to?'),advice());
       html+=held();
@@ -221,7 +228,7 @@ export function show(el,g,ui,peek=false,look=false){
       else if(!is&&c.kind==='boss')html=ask1(icon('boss'),`The lair of ${s.boss}`,`Empty. It is out to get your systems.`);
       else if(!is&&c.own){
         const r=M.raidOn(m,sel),now=M.guarded(g,sel);
-        const perk=c.kind==='yard'?good('Rebuilding a ship costs half while you hold it'):c.kind==='dock'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'turn':'turns'}`):'';
+        const own=c.perk?good(`${M.perks[c.perk].name}. ${M.perks[c.perk].text}`):'',perk=own+(c.gate!==undefined?flat(`Jump gate to ${at(c.gate).name}`):'')+(c.kind==='yard'?good('Rebuilding a ship costs half while you hold it'):c.kind==='dock'?good('Repairs cost half while you hold it'):c.kind==='elite'?good(`Counts three times against ${s.boss}`):c.kind==='trade'&&c.wait>0?flat(`New goods in ${c.wait} ${c.wait===1?'turn':'turns'}`):'');
         if(r){
           // To wait for one is to let the others do as they please.
           // They are met with the next hand, so there is no chance to tell for this one.
@@ -243,7 +250,7 @@ export function show(el,g,ui,peek=false,look=false){
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(f)html+=type(f)+crowd(f);
         if(is)html+=good(m.i===end?'Win here and the war is won':`Win here and the act is won${M.early(m)&&M.toGo(m)?`. +${M.early(m)} scrap for striking first`:''}`);
-        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}`)+hunts(sel,[sel],lost.map(r=>r.to));
+        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}${c.perk?`. ${M.perks[c.perk].text}`:''}${c.gate!==undefined?`. Jump gate to ${at(c.gate).name}`:''}`)+hunts(sel,[sel],lost.map(r=>r.to));
         if(stops&&!look)html+=good(`${f?'A win stops':'Stops'} the raid on ${at(stops.to).name}`);
         if(!look&&!is)html+=gone(lost);
         go=f?ready?'Attack':'Play my hand':'Fly there <small>one turn</small>';
@@ -265,7 +272,7 @@ export function show(el,g,ui,peek=false,look=false){
     choice.innerHTML=html;both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
-    on('.deal',e=>{ui.guard(e);deal();});
+    on('.deal',e=>{ui.guard(e);deal();});on('.site',e=>{ui.guard(e);const f=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel);if(f)ui.brief(f,e.currentTarget);});
     // What it would lead to is told before it is done.
     if(rest)on('.stay',e=>{ui.guard(e);sel=here;ui.sound('place');panel();tile(here).scrollIntoView({block:'nearest',behavior:'smooth'});});
     if(look)on('.both .next',e=>{ui.guard(e);ui.back();});

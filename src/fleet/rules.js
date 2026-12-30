@@ -1,4 +1,4 @@
-import {dice,muster} from './combat.js';
+import {dice,muster,lie} from './combat.js';
 import {cards,amount,done,suits,dearer as steeper,upgradeCost,enemyFleet,usual,grow,weak,shipStats} from './cards.js';
 import {rankOf,slotsAt,sizeAt,hullAt,earned,legs,pinAt,draft,acts,actOf,last,ranks,finishWar,warLimit} from './career.js';
 import {cost} from './way.js';
@@ -6,6 +6,7 @@ import {power,doctrines,has,dearer,freed,hullBy,gunsBy,armBy,dodgeBy,count,combo
 import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} from './admirals.js';
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
+import {useless,sited} from './sites.js';
 import {branches,blueprints} from './tree.js';
 import {placed,owed,hunt,target,realm,guardOf,income,boss,held} from './realm.js';
 
@@ -377,6 +378,8 @@ export function move(g,c,seat,out=null){
 export function idle(g,seat,c,board=false,out=null){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} costs no command`;
+  // Some grounds switch a module off for everybody (sites.js).
+  if(board){const at=target(g)?.ground;if(useless[at]?.includes(c.kind))return at==='nebula'?'No shield works in the nebula':'Nobody can dodge here';}
   if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   // It counts for Carriers, with or without bombers.
   if(c.kind==='pathfinder'){const n=fielded(g).carrier;return !board||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')||power('carrier',n)>power('carrier',n-1)?'':'No bombers on the board';}
@@ -399,7 +402,7 @@ function begins(g,seat,mods,c){
   let spec=id===undefined?f.flag:[...f.front,...f.back,...f.wings].find(s=>s?.id===id);
   // A ship that is not on the board joins the first row that takes it.
   if(!spec){const s=card(g,id);spec={kind:s.kind,level:s.level,hurt:s.hurt??0,id};const l=f[rowsFor(s.kind)[0]],i=Math.max(0,l.indexOf(null));spec.slot=i;l[i]=spec;}
-  spec.modules=modules;const u=muster(f,0).find(u=>u.spec===spec);
+  spec.modules=modules;const u=lie(muster(f,0),sited(target(g)).ground).find(u=>u.spec===spec);
   return {u,hits:u.arms.reduce((n,w)=>n+(w.light||w.kind==='gravity'||!w.every?0:w.dmg/w.every),0)*u.quick};
 }
 // What it gives there, for those that give more on one ship than on another.

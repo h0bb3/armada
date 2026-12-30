@@ -1,6 +1,8 @@
 import {cards,amount,enemyFleet} from './cards.js';
 import {bossAt,tell} from './bosses.js';
 import {plain,actOf} from './career.js';
+import {groundOf,taskOf} from './sites.js';
+import {found} from './finds.js';
 
 // What kind of fleet waits somewhere, in one word, one picture and one line, so
 // that the way over the map can be chosen after what is in the deck. No pictures
@@ -38,3 +40,10 @@ export function threatOf(f){
   seen.set(id,out);return out;
 }
 export const nameOf=k=>cards[k].name;
+// What to bring for a battle: what the place and the task ask for goes before what
+// that fleet is weak to, and nothing that is worth less there. Only what can be had.
+export function answers(f,records={}){
+  const at=[taskOf(f),groundOf(f)],less=new Set(at.flatMap(x=>x.avoid)),have=k=>found(records,k);
+  const want=at.flatMap(x=>x.weak.filter(have).slice(0,2)),list=[...want,...threatOf(f).weak.filter(have)].filter((k,i,l)=>!less.has(k)&&l.indexOf(k)===i);
+  return {bring:list.slice(0,4),leave:[...less].filter(have)};
+}

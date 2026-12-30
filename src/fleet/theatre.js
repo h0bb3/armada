@@ -14,6 +14,7 @@ import {prepareFire} from '../fireControl.js';
 import {flight} from '../flight.js';
 import {stage,firstTear,openAt} from './stage.js';
 import {demo} from './demo.js';
+import {terrain} from './terrain.js';
 import {nerves} from './nerves.js';
 import {handSounds} from './sounds.js';
 
@@ -64,7 +65,7 @@ export function theatre(canvas,{stick,up,down}){
     if(next!==scale){scale=next;slow=fast=0;resize();}
   }
   const pause=()=>new Promise(done=>setTimeout(done,0));
-  function clear(){loads++;shown=null;sky?.dispose();ships?.dispose();fx?.dispose();net?.dispose();sky=ships=fx=net=w=null;}
+  function clear(){loads++;shown=null;sky?.dispose();ships?.dispose();fx?.dispose();net?.dispose();w?.terrain?.dispose();sky=ships=fx=net=w=null;}
   // Between the steps the page gets to draw its own animation.
   // Another load, or a stop, ends the one that is under way: it gives nothing.
   async function load(record,step=()=>{},seed,single){
@@ -75,7 +76,7 @@ export function theatre(canvas,{stick,up,down}){
     ships=armada(scene,world,renderer,noise,atlas,bounds,plates);step(.7);await pause();if(mine!==loads)return;
     fx=effects(scene,world,noise,small,bounds,true);
     prepareFire(world,0);step(.85);await pause();if(mine!==loads)return;
-    if(!single){dir=director(world);audio.battle(world);}
+    if(!single){dir=director(world);audio.battle(world);world.terrain=terrain(scene,world,small);}
     w=world;t=0;warm=4;paused=false;pilot.battle(world);fly(false);timing=frames=0;resize();
     if(single)(single.record?perform:present)(single);
     draw(0,0);step(1);

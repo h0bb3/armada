@@ -33,7 +33,7 @@ export const perks={
   arsenal:{name:'Arsenal',icon:'loader',text:'One more module card for every battle'},
   post:{name:'Command post',icon:'command',text:'2 more command'},
   camp:{name:'Reserve camp',icon:'loadouts',text:'One more ship in every hand'},
-  colony:{name:'Colony',icon:'scrap',text:'Pays three times as much'},
+  colony:{name:'Colony',icon:'gem',text:'Pays three times as much'},
   depot:{name:'War depot',icon:'boss',text:'The boss needs it. It counts as three systems'}
 };
 export const isStop=c=>['yard','dock','trade','wreck','event'].includes(c.kind);
@@ -166,7 +166,7 @@ export const might=(m,more=[],less=[])=>{
   const all=m.cells.reduce((n,c)=>n+weight(c),0),held=m.cells.reduce((n,c,i)=>n+((c.own||c.ash||more.includes(i))&&!less.includes(i)?weight(c):0),0);
   return (1-.4*Math.min(1,held/all/enough(m)))*.92**(m.worn??0);
 };
-const whole=[1.45,1.68,1.68,1.71]; // the boss of each act with nothing lost, against the one in cards.js
+export const whole=[1.45,1.68,1.68,1.71]; // the boss of each act with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.

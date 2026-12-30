@@ -1,5 +1,5 @@
 import {cards,fill,weak} from './cards.js';
-import {muster,strength,matchups} from './combat.js';
+import {muster,lie,strength,matchups} from './combat.js';
 import {charge,clock,stand,told} from './hindsight.js';
 import {icon,scrap} from './icons.js';
 import {vessel,hullLeft} from './vessels.js';
@@ -16,6 +16,8 @@ import * as M from './realm.js';
 //   g      the game that is over      o      g.over
 //   loss   what a retreat costs: {name, came, ship}, the system, if a boss burns it, and if a ship stays
 //   tried  how the battles went that were fought again, by the key of the line
+// The fleet as it lay there: some grounds take the shields or the thrusters away.
+const laid=(g,f)=>lie(muster(f,0),R.enemy(g).ground);
 const low=kind=>cards[kind].name.toLowerCase();
 const signs={mend:'wrench',places:'swap',store:'loader',target:'hit',leave:'retreat',scrap:'gem',away:'retreat'};
 const why=list=>list.length?`<h4>Why it is better</h4><ul class="why">${list.map(t=>`<li>${t}</li>`).join('')}</ul>`:'';
@@ -58,7 +60,7 @@ function others(g,x,had,tried){
   const name=id=>{const k=shipOf(g,id).kind;return nr.has(id)?`your ${low(k)} <s class="nr">${nr.get(id)}</s>`:twins(id,k)?`the ${low(k)} that stays`:`your ${low(k)}`;},upper=t=>t[0].toUpperCase()+t.slice(1);
   const list=[],falls=[...x.falls??[]],less=falls.filter(([,a,b])=>a-b>=15).sort((a,b)=>b[1]-b[2]-a[1]+a[2]).slice(0,2),more=falls.filter(([,a,b])=>b-a>=15).sort((a,b)=>b[2]-b[1]-a[2]+a[1])[0];
   for(const [id,a,b] of less)list.push(`${upper(name(id))} falls in ${b} of 100 battles, not in ${a}.`);
-  const links=f=>new Map(muster(f,0).flatMap(u=>u.in).filter(l=>gives[l.kind]&&!l.from.wing&&!l.to.wing).map(l=>[[l.kind,l.from.spec.id??0,l.to.spec.id??0].join(),l])),before=links(f),after=links(y);
+  const links=f=>new Map(laid(g,f).flatMap(u=>u.in).filter(l=>gives[l.kind]&&!l.from.wing&&!l.to.wing).map(l=>[[l.kind,l.from.spec.id??0,l.to.spec.id??0].join(),l])),before=links(f),after=links(y);
   const fresh=[...after].filter(([k])=>!before.has(k)).map(([,l])=>l),told=new Set();
   for(const l of fresh.sort((a,b)=>(a.kind==='cover')-(b.kind==='cover'))){
     // Everybody in front of a ship covers it, and that adds up.
@@ -102,7 +104,7 @@ function spare(g,x,had){
   const list=x.bought??[],f=R.fleet(g),flag=x.on==='flag',cost=list.reduce((n,b)=>n+b[3],0);
   const better={...f,flag:{...f.flag},front:f.front.map(s=>s&&{...s}),back:f.back.map(s=>s&&{...s}),wings:f.wings.map(s=>s&&{...s})},spec=(f,id)=>id?[...f.front,...f.back,...f.wings].find(s=>s?.id===id):f.flag;
   for(const [id,,to] of list){const s=spec(better,id);if(s)s.level=to;}
-  const a=muster(f,0),b=muster(better,0),unit=(l,id)=>l.find(u=>(u.spec.id??0)===id),guns=u=>u.arms.filter(w=>w.kind==='gun'||w.wing).reduce((n,w)=>n+w.dmg/w.every,0);
+  const a=laid(g,f),b=laid(g,better),unit=(l,id)=>l.find(u=>(u.spec.id??0)===id),guns=u=>u.arms.filter(w=>w.kind==='gun'||w.wing).reduce((n,w)=>n+w.dmg/w.every,0);
   const line=([id,from,to,n])=>{
     const c=shipOf(g,id),u=unit(a,id),v=unit(b,id);
     return `<li>${pic({...c,hurt:0,level:to})}<span><b>${cards[c.kind].name} level ${from} → ${to}</b>${u&&v?`<small>Hull ${Math.round(u.hp0)} → ${Math.round(v.hp0)}${guns(u)?`<br>Guns ${Math.round(guns(u))} → ${Math.round(guns(v))} a second`:u.weld?`<br>Mends ${Math.round(u.weld/u.per)} → ${Math.round(v.weld/v.per)} a second`:''}</small>`:''}</span><em>${scrap}${n}</em></li>`;

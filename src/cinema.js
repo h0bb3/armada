@@ -292,8 +292,8 @@ function gameTimeline(w,rand){
     }
   };
   for(const c of placed){fillUp(c.start);segments.push(c);cursor=c.end;}
-  fillUp(endStart);
-  segments.push({start:endStart,end:w.end,shot:'end',side:1-w.winner});
+  fillUp(w.leaves?w.finale-1:endStart);
+  segments.push(w.leaves?{start:w.finale-1,end:w.end,shot:'leave',side:w.leaves.f.side,ship:w.leaves}:{start:endStart,end:w.end,shot:'end',side:1-w.winner});
   return {segments,departStart:Infinity};
 }
 // Build an event-driven cut list from what actually happens in this battle.
@@ -673,7 +673,7 @@ export function director(w) {
     f.view=sets.map(set=>set.reduce((a,b)=>b.cost<a.cost?b:a));
   }
   function clearEnding(seg){
-    const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0],fallen=w.fleets[1-w.winner].ships[0];
+    const last=seg.shot==='departure',winner=w.fleets[w.winner].ships[0],fallen=w.last??w.fleets[1-w.winner].ships[0];
     // First one height for the whole shot: from the side unless something hits
     // the lens there. Then the way to the winner.
     const heights=last?[0,0]:clearest(()=>[0,.4,-.4,.75].map(raise=>({sway:[1,1,1,raise],cost:Math.abs(raise)*30})),
@@ -790,7 +790,7 @@ export function director(w) {
     if(seg.shot==='ram')clearRam(seg);
     if(seg.shot==='wreck')clearWreck(seg);
   }
-  for(const seg of segments.slice(w.game?-1:-2))clearEnding(seg);
+  if(!w.leaves)for(const seg of segments.slice(w.game?-1:-2))clearEnding(seg);
   function compose(camera,t){
     const i=Math.max(0,cuts.findLastIndex(start=>t>=start));
     const seg=segments[i],shot=fall(t)?.hold?'fall':shots[i];
@@ -981,7 +981,7 @@ export function director(w) {
     }else if(shot==='heavy'){
       ({mode,fov,roll}=weapon(opts.heavy,t,narrow,opts.flank));
     }else if(kill || shot==='end'){
-      const ship=kill||w.fleets[1-w.winner].ships[0];
+      const ship=kill||w.last||w.fleets[1-w.winner].ships[0];
       const a=t-ship.die;
       const len=ship.length*(1+.72*narrow);
       const angle=falling?.view?.[narrow>.5?1:0];
@@ -1020,6 +1020,13 @@ export function director(w) {
       p.multiplyScalar(growth*ship.length).applyQuaternion(ship.rot).add(ship.pos);
       onHull(ship,zone.x*.83,bridge?.08:.048,zone.z*.72,look);
       fov=(guns?51:48)+narrow*14;roll=(u-.5)*.11;mode='system';
+    }else if(shot==='leave'){
+      // It gets away. The camera stays where it was, and then looks at who is left.
+      const {ship}=seg,a=t-ship.depart,s=ship.f.sign,len=Math.max(46,ship.length)*(1+.75*narrow),home=w.fleets[0].ships[0],pan=smoothstep(a,1.5,5.5);
+      p.set(-.95*s*len,len*.62,1.25*s*len).add(ship.pos);
+      look.copy(ship.pos);look.x+=s*len*.25;look.lerp(home.pos,pan*.9);
+      p.addScaledVector(temp.set(.1,.55,.3),len*pan);
+      fov=46+6*narrow;roll=.03;mode='leave';
     }else if(shot==='retreat'){
       // The flagship has lost the network. Hold the line of battle in
       // frame as the carrier withdraws and its escorts scatter.

@@ -970,6 +970,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       line(a,b,.085*size,i%3?gold:white,heat*2.7*(1-age/1.92),1);
     }
   }
+  const kit={dot,line,fragment,flash,onHull};
   function arrival(u,t){
     const leaving=t>u.depart-1.15;
     const age=t-(leaving?u.depart:u.arrive),L=u.length,c=u.f.color;
@@ -1177,6 +1178,8 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       clash(c,t,low);
     }
     for(const m of w.rams)if(t>m.from&&t<m.to+.05)runaway(m,t,low);
+    // What the ground of a battle looks like (src/fleet/terrain.js).
+    w.terrain?.update(t,kit);
     for(const u of w.ships){
       const age=t-u.die;
       if(age>=0){detonate(u,age,low);continue;}

@@ -27,6 +27,8 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   w.sky=record.fleets[1].sky;
   w.boss=!!record.fleets[1].boss;
   w.departBase=w.finale+99;w.end=w.finale+16;
+  // Where it is, and whom that has struck when (terrain.js draws it).
+  w.ground=record.fleets[1].ground;
   w.fleets=record.fleets.map((f,side)=>({side,sign:1-side*2,name:f.name,light:f.light,family:f.family,
     sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25),plan:'game',arrival:'echelon',blackout:Infinity,
     ships:[],wings:[],squadrons:[],heavy:[]}));
@@ -37,13 +39,14 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     const y=levels[u.row][u.index]??0,z=u.z+r.range(-9,9);
     // A flagship grows with its admiral, and a boss is larger than any. It stays
     // clear of the row in front of it.
-    const length=lengths[u.rank]*(u.row==='flag'?record.fleets[u.side].big??1:r.range(.97,1.03)),back=u.row==='flag'?Math.max(0,length-lengths[4])/2:0;
-    const ship=u.ship={id:uid++,f,rank:u.rank,origin:vec((u.x-back+r.range(-16,16))*s,y+r.range(-8,8),z*s),
+    // What is nobody's card is a large, unarmed ship, built as the repair ship is.
+    const rank=u.guest?1:u.rank,length=lengths[u.rank]*(u.guest?.86:1)*(u.row==='flag'?record.fleets[u.side].big??1:r.range(.97,1.03)),back=u.row==='flag'?Math.max(0,length-lengths[4])/2:0;
+    const ship=u.ship={id:uid++,f,rank,origin:vec((u.x-back+r.range(-16,16))*s,y+r.range(-8,8),z*s),
       length,die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
-      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.kind==='medic'||(u.kind==='carrier'&&'carrier'),strain:0,refit:refit(u.level),dent:Math.floor(r()*16),
+      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.kind==='medic'||!!u.guest||(u.kind==='carrier'&&'carrier'),strain:0,refit:refit(u.level),dent:Math.floor(r()*16),
       link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
     ship.maneuver={wing:0,flank:1,approach:record.approach??approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
-    ship.arrive=wave[u.side]+(u.row==='flag'?0:r.range(...after));
+    ship.arrive=u.from>0?time(u.from)-.4:wave[u.side]+(u.row==='flag'?0:r.range(...after));
     f.ships.push(ship);w.ships.push(ship);
     if(ship.die<Infinity)w.kills.push(ship);
   }
@@ -174,6 +177,16 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   for(const u of w.fighters)if(u.unit.cloaks)u.veils=u.unit.cloaks.map(c=>({from:c.from?time(c.from):u.arrive+1.2,until:Math.min(time(Math.min(c.until,record.t)),u.die)})).filter(v=>v.from<v.until);
   w.welds=record.welds.map(e=>({from:e.from.ship,to:e.to.ship,t:time(e.t),until:time(e.until)}));
   w.marks=record.marks.map(m=>({...m,t:time(m.t)}));
+  w.struck=(record.struck??[]).map(h=>({t:time(h.t),key:h.key,ship:h.u.ship}));
+  // Not every battle ends with a flagship (sites.js). When the time is up, whoever
+  // got what it came for jumps away: the camera is with the first of them.
+  if(record.why==='guest')w.last=record.units.filter(u=>u.guest&&u.side!==record.winner&&u.die<Infinity).sort((a,b)=>b.die-a.die)[0]?.ship;
+  if(record.why==='time'){
+    const task=record.fleets[1].task?.key,off=task==='hold'?w.fleets[1].ships:task==='chase'?[w.fleets[1].ships[0]]:record.units.filter(u=>u.guest).map(u=>u.ship);
+    const gone=off.filter(u=>u.die===Infinity&&u.arrive<w.finale);gone.forEach((u,i)=>{u.depart=w.finale+1.5+i*.28;});
+    w.leaves=gone[0];
+    if(task==='hold')for(const u of w.fleets[1].wings)if(u.die===Infinity)u.depart=w.finale+2+(u.id%7)*.12;
+  }
   return w;
 }
 // When a large ship first comes apart, and which one: a moment after the first
