@@ -201,7 +201,7 @@ footer{flex:none;padding:2px 12px 10px}
 #hud.over .tools,#hud.over #steer,#hud.over #tags,#hud.over #news{opacity:0;pointer-events:none}#hud.over button,#hud.over #stick{pointer-events:none}
 #jump{position:absolute;inset:0;z-index:35;background:#02050f;display:grid;place-items:center;transition:opacity .26s;animation:in .2s}
 @keyframes in{from{opacity:0}}#jump.out{opacity:0}
-#jump canvas{position:absolute;inset:0;width:100%;height:100%}
+#jump>canvas{position:absolute;inset:0;width:100%;height:100%}
 #jump>div{position:relative;text-align:center;display:flex;flex-direction:column;gap:3px}
 #jump small{font-size:16px;color:#cbd9f3}#jump b{font-size:33px}
 .load{width:190px;height:5px;margin:15px auto 0;border-radius:3px;background:#ffffff26;overflow:hidden}
@@ -547,7 +547,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .promo .badge{display:block;width:92px;height:92px;margin:8px auto 4px;animation:medal .7s both cubic-bezier(.2,1.5,.4,1)}@keyframes medal{from{transform:scale(2.6);opacity:0}}
 .promo h1{color:var(--gold)}.promo ul{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:4px 0 6px;padding:0}.promo li{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:11px;background:#1a2a50;font-weight:700;font-size:14.500px}.promo li .i{color:var(--gold)}
 .grown{height:128px;display:grid;place-items:center}.grown .vessel{height:128px;max-width:100%;animation:grown 1s .55s both cubic-bezier(.2,1.4,.4,1)}@keyframes grown{from{transform:scale(calc(var(--a)*.86))}}
-#jump .face{display:none}#jump.boss .face{display:block}#jump .face .vessel{--light:#ff6d5c;height:min(34vh,270px);margin:0 auto 12px;animation:loom 1.6s both cubic-bezier(.1,.7,.2,1)}@keyframes loom{from{transform:scale(.55);opacity:0}}
+#jump .face{display:none}#jump.boss .face{display:block}#jump .face .vessel{display:block;--light:#ff6d5c;height:min(34vh,270px);margin:0 auto 12px;animation:loom 1.6s both cubic-bezier(.1,.7,.2,1)}@keyframes loom{from{transform:scale(.55);opacity:0}}
 #jump.boss b{color:#ffb3a6}
 .chance{font-style:normal;font-size:14px;margin-left:9px;color:#ffd479;white-space:nowrap}.chance[data-mood=low]{color:#ff9a8b}.chance[data-mood=high]{color:var(--good)}
 #fleet #ways{position:absolute;inset:0;z-index:2;margin:auto;width:max-content;height:max-content;padding:13px 22px 13px 50px;text-align:left;border-radius:15px;background:#101f45f0;border:1.5px solid #8fb4f5}#fleet #ways[hidden]{display:none}#ways .i{position:absolute;left:15px;top:50%;margin-top:-12px;width:24px;height:24px}#ways b{display:block;font-size:17px}#ways span{font-size:13.500px;color:#c3d0ea}
@@ -699,7 +699,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .legend .r2 i,.frame.r2 i{border-color:#a689f5}.legend .r3 i,.frame.r3 i{border-color:var(--gold)}
 #fleet .crown .frame{display:inline-flex;align-items:center;gap:6px;height:28px;margin-top:5px;padding:0 11px 0 8px;border-radius:14px;background:#0b1530c9;font-size:13px;font-weight:700;color:#cfdcf4;position:relative;pointer-events:auto}.crown .frame::after{content:'';position:absolute;inset:-8px -6px}.crown .frame.r2{color:#dccfff}.crown .frame.r3{color:var(--gold)}
 @media(max-height:690px){#hand .card .roll{font-size:0;gap:0;padding:0 3px;right:auto;left:calc(50% + 2px);top:3px;transform:translateX(-50%)}}
-@media(max-width:480px){#deck.says .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}#deck.rolling.says #redraw span{display:inline}}
+@media(max-width:480px){#deck.says:not(.rolling) .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}}
 /* The battle brain moves the cost to the right, so that corner is free. */
 #hand .card:has(.cost.less) .roll{left:3px;right:auto;top:4px;transform:none;padding:0 4px 0 3px}
 
@@ -1067,3 +1067,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .hex>b:not(.chance){font-size:min(13.5px,calc(var(--w)*.205))}.hex.open:not(.ours):has(.signs)>b:not(.chance){display:none}
 .hex.open:not(.ours) .signs{position:absolute;top:10%;margin:0}.hex.open:not(.ours):has(.signs) :is(.type .i,.tile~.i){width:min(24px,calc(var(--w)*.4));height:min(24px,calc(var(--w)*.4))}.hex.open:not(.ours):has(.signs) .chance{position:absolute;bottom:10%;font-size:clamp(15px,calc(var(--w)*.31),19px);line-height:1}
 #fleet .hex.held.open:has(>.i):has(.signs) :is(.type .i,.tile~.i){width:min(20px,calc(var(--w)*.34));height:min(20px,calc(var(--w)*.34))}.hex.open:not(.ours):not(.held):has(.signs)>.i{translate:0 14%}
+/* What winning costs, beside the chance of it. The number that rises there comes first. */
+.meter .toll{position:absolute;right:29px;top:0;bottom:0;margin:0;display:flex;align-items:center;line-height:1;font-size:12.5px;font-weight:600;color:#e6eeff;text-shadow:0 1px 3px #000c;pointer-events:none}.meter:has(em) .toll{opacity:0}
+#fleet .ask em.chance:has(+.toll){display:inline-block}.ask .toll{display:inline-block;margin-left:9px;font-size:14px;color:#c3d0ea;white-space:nowrap}.ask .toll:empty{display:none}
+@media(max-width:480px){.meter:has(.toll:not(:empty)) span{justify-content:flex-start;padding-left:14px}}
+/* Done keeps its place while the numbers beside it change under the finger. */
+#deck.rolling #redraw{order:9}
+/* A convoy: the two places in front of the freighter. */
+.zone.own.convoy .seat[data-seat=front]:is([data-i="2"],[data-i="3"]){box-shadow:inset 0 0 0 1.5px #ffd479a6;border-radius:12px}.offer i.guard{color:#ffe0a0}
+/* The task is told in the corner: whoever flies beside their flagship moves aside. */
+.zone.foe.told .row.flag{padding-left:min(30%,132px)}

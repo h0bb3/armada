@@ -6,6 +6,8 @@
 //       fleet then beats, in percent, and in brackets how much more that is than in
 //       open space. The words Bring are the ones with the most in brackets, of those
 //       that are worth something at all.
+// A convoy is fought with the toughest ships in front of the freighter. PLAIN=1 leaves
+// them where they stand in any other battle, which shows what the places are worth.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import {cards,enemyFleet,suits,foes} from '../src/fleet/cards.js';
@@ -47,8 +49,8 @@ if(isMainThread){
   const out=[];
   for(let i=workerData.k;i<fleets;i+=threads){
     const rng=dice(1000+i*7919);for(let k=0;k<5;k++)rng();
-    const m=mine(rng),pic=2+Math.floor(rng()*(foes.length-2)),of=1+Math.floor(rng()*(foes[pic].fights.length-1)),n=14;
-    out.push(sites.map(s=>{const f=l=>enemyFleet(n,l,{kind:'fight',of,pic,...s}),is=even(m,f),e=f(at(is)),p=odds(m,e,60),by=slope(m,f,is);
+    const field=mine(rng),guard={...field,front:field.front.map((x,i)=>({...x,slot:[2,3,1][i]})),back:field.back.map((x,i)=>({...x,slot:[2,1][i]}))},pic=2+Math.floor(rng()*(foes.length-2)),of=1+Math.floor(rng()*(foes[pic].fights.length-1)),n=14;
+    out.push(sites.map(s=>{const m=s.task==='escort'&&!process.env.PLAIN?guard:field,f=l=>enemyFleet(n,l,{kind:'fight',of,pic,...s}),is=even(m,f),e=f(at(is)),p=odds(m,e,60),by=slope(m,f,is);
       return {even:is,gain:Object.fromEntries(more.flatMap(k=>{const x=add(m,k);return x?[[k,(odds(x,e,60)-p)/by]]:[];}))};}));
   }
   parentPort.postMessage(out);

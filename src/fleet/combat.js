@@ -149,6 +149,8 @@ export function lie(units,ground){
     units.filter(u=>u.side===side&&u.row==='front').sort((a,b)=>Math.abs(a.z)-Math.abs(b.z)||a.index-b.index).slice(2).forEach(u=>{u.from=Math.max(u.from,ground.late);});
   return units;
 }
+// The two places in front of the freighter.
+export const guarding=u=>!u.side&&u.row==='front'&&u.index>=2;
 // The ships that fly with a fleet for the task of a battle, by the enemy that sets it.
 export const guestsOf=(foe,side)=>{const {key,marks,hull}=foe?.task??{},level=foe?.flag?.level??1,one=end=>({kind:'freighter',level,end,modules:[],...(hull?{frail:hull/100}:{})});
   return key==='escort'&&!side?[one(1)]:key==='hunt'&&side?[one(1),one(-1)].slice(0,marks):[];};
@@ -282,6 +284,13 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     }
     return [];
   }
+  // In a convoy every other shot of theirs is meant for the freighter. It lands on
+  // whoever stands in one of the two places in front of it, for as long as they last.
+  const ward=task?.key==='escort'?units.find(u=>u.guest&&!u.side):null,guards=ward?sides[0].filter(u=>guarding(u)):[];
+  function prey(u,w){
+    if(!ward||!u.side||(w.shots+u.n)%2||!alive(ward))return null;
+    const l=guards.filter(seen);return l.length?[l[(w.shots+u.n>>1)%l.length]]:[ward];
+  }
   const wings=side=>sides[1-side].filter(u=>u.wing&&seen(u));
   const ready=list=>{const l=list.filter(open);return l.length?l:list;};
   const far=(u,v)=>Math.hypot(u.x+v.x,u.z+v.z);
@@ -305,7 +314,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     }else{
       // A long torpedo goes past the front, at whatever is big.
       const big=w.module==='longshot'?sides[1-side].filter(v=>v.rank>=3&&seen(v)):[];
-      const list=ready(big.length?big:line(side,finders.includes(w.kind)));
+      const list=ready(big.length?big:prey(u,w)??line(side,finders.includes(w.kind)));
       if(!list.length)return .5;
       to=w.kind==='lance'?list.reduce((a,b)=>b.hp+b.shield<a.hp+a.shield?b:a):turn(list,u,w);
     }
@@ -673,11 +682,13 @@ function name(units){
 export function wins(a,b,from,to,fates,brittle){
   let won=0;
   for(let i=from;i<to;i++){
-    const r=fight(a,b,{rng:dice(i),brittle});won+=r.winner===0;
+    const r=fight(a,b,{rng:dice(i),brittle}),ok=r.winner===0;won+=ok;
     if(fates)for(const u of r.sides[0]){
-      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0,left:0};
+      const f=fates[place(u)]??={n:0,lived:0,fell:0,at:0,flak:0,left:0,won:0,home:0,hull:0};
       f.n++;f.left+=Math.max(0,u.hp)/u.max;f.lived+=Math.min(1,u.die/r.t);
       if(u.die<=r.t){f.fell++;f.at+=u.die;f.flak+=u.by==='flak';}
+      // What a victory costs: who comes home from one, and with how much hull.
+      if(ok){f.won++;if(u.die>r.t){f.home++;f.hull+=Math.max(0,u.hp)/u.max;}}
     }
   }
   return won;

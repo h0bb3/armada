@@ -469,7 +469,9 @@ export function scrapped(g,c){
 const strong=(g,c)=>{const mods=c.modules.map(id=>card(g,id));
   return ({destroyer:1,cruiser:2.1,battleship:4.5,carrier:3.2,medic:1.7,fighters:.9,bombers:1.8}[c.kind])*grow(c.level)*(1+.22*mods.reduce((n,m)=>n+(m.kind==='brain'?0:grow(m.level)/grow(c.level)*(cards[m.kind].rarity>1?1.2:1)),0))*(1-.7*(c.hurt??0));};
 const tough=(g,c)=>c.kind==='medic'?0:cards[c.kind].hp*grow(c.level)*(1-(c.hurt??0))*c.modules.map(id=>card(g,id)).reduce((n,m)=>n*(m.kind==='armour'?1+amount('armour',m.level)/100:m.kind==='engines'?1.3:m.kind==='cloak'?.4:cards[m.kind].weapon?.85:1),1)+c.modules.map(id=>card(g,id)).reduce((n,m)=>n+(m.kind==='shield'||m.kind==='reflector'?amount(m.kind,m.level):0),0);
-export function suggest(g,ids=g.hand,kitIds=g.kit??[]){
+const convoy=g=>!!g.map?.aim&&target(g)?.task==='escort';
+// ward: a convoy, where the toughest ships belong in front of the freighter.
+export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g)){
   const list=ids.map(id=>card(g,id)).filter(Boolean).map(c=>({...c,modules:[]})),most=command(g),wing=c=>cards[c.kind].type==='wing',flag={id:0,kind:'flagship',level:g.flag.level,hurt:g.flag.hurt,modules:[]};
   const mods=kitIds.map(id=>card(g,id)).filter(Boolean),base=c=>c.id?strong(g,c):3.6*grow(c.level)*(1-.7*(c.hurt??0)),places=c=>c.id?cards[c.kind].slots??0:flagSlots(g),shipCost=c=>costIn(g,c.kind);
   // What the rest of the command does on these ships. The best for its price first.
@@ -504,16 +506,16 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[]){
   const out={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
   best.filter(wing).forEach((c,i)=>{out.wings[i]=seatFor(g,c.id);});
   const line=best.filter(c=>!wing(c)).sort((a,b)=>tough(g,b)-tough(g,a)),front=Math.min(seats.front,Math.max(1,line.length-seats.back,Math.ceil(line.length/2)));
-  line.slice(0,front).forEach((c,i)=>{out.front[[1,2,0,3][i]]=seatFor(g,c.id);});
-  line.slice(front).forEach((c,i)=>{out.back[[1,0,2][i]]=seatFor(g,c.id);});
+  line.slice(0,front).forEach((c,i)=>{out.front[(ward?[2,3,1,0]:[1,2,0,3])[i]]=seatFor(g,c.id);});
+  line.slice(front).forEach((c,i)=>{out.back[(ward?[2,1,0]:[1,0,2])[i]]=seatFor(g,c.id);});
   return {...out,flag:{...g.flag,modules:on.get(0)??[]}};
 }
 // Without the modules the crew leaves command for them: who gets which is yours.
 // What you have fitted stays on the ships that are still there, as far as it is paid for.
 // A brain in the row saves nothing yet, so they do not count on it. One on a ship
 // goes back first, since it may be what pays for the others.
-export function auto(g,dressed=true){
-  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),x=suggest(g,g.hand,dressed?g.kit:kinds),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id])).sort((a,b)=>(card(g,b[1]).kind==='brain')-(card(g,a[1]).kind==='brain'));clearBoard(g);
+export function auto(g,dressed=true,ward=convoy(g)){
+  const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),x=suggest(g,g.hand,dressed?g.kit:kinds,ward),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id])).sort((a,b)=>(card(g,b[1]).kind==='brain')-(card(g,a[1]).kind==='brain'));clearBoard(g);
   for(const r of Object.keys(seats))g[r]=x[r].map(s=>s&&seatFor(g,s.id));
   if(dressed)for(const [s,to] of [[x.flag,g.flag],...Object.keys(seats).flatMap(r=>x[r].map((s,i)=>[s,g[r][i]]))])if(s)to.modules.push(...s.modules);
   for(const [on,id] of had){const s=on?all(g).find(s=>s.id===on):g.flag;if(s&&room(g,s,card(g,id).kind)&&pays(g,card(g,id),s))fit(g,id,s);}
@@ -526,15 +528,27 @@ export function samples(g,n=8){
   const ids=deck(g).map(c=>c.id).sort((a,b)=>a-b),mods=modules(g).map(c=>c.id).sort((a,b)=>a-b),size=handSize(g),pin=ids.includes(g.pin)?g.pin:null,none={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
   return Array.from({length:n},(_,i)=>{
     const rng=dice(977+i),l=ids.filter(id=>id!==pin).map(id=>[rng(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
-    const h={...g,...none,cards:g.cards.filter(c=>!c.lent),uid:1e6,pile:[],rest:[],hand:[...(pin?[pin]:[]),...l].slice(0,size)};h.kit=mods.map(id=>[rng(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,kitSize(g));fill(h);return fleet({...h,...suggest(h,h.hand,h.kit)});
+    const h={...g,...none,cards:g.cards.filter(c=>!c.lent),uid:1e6,pile:[],rest:[],hand:[...(pin?[pin]:[]),...l].slice(0,size)};h.kit=mods.map(id=>[rng(),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,kitSize(g));fill(h);return fleet({...h,...suggest(h,h.hand,h.kit,false)});
   });
 }
 export const likely=g=>all(g).length?g:{...g,...suggest(g)};
 // The same, but as the crew really lines up: without the modules, which are yours to place.
-export function lined(g){if(all(g).length)return g;const h=structuredClone(g);auto(h,false);return h;}
+// What a victory costs, on average: how many ships do not come home from one, and the scrap
+// that mends the fleet and builds them again. fates is kept by wins (combat.js), a is the fleet.
+export function toll(g,fates,a){
+  let ships=0,sum=0,won=0;
+  for(const [row,list] of [['flag',[a.flag]],['front',a.front],['back',a.back]])list.forEach((c,i)=>{
+    const f=c&&fates[row+i];if(!f?.won)return;won=1;
+    const home=f.home/f.won,of=row==='flag'?{level:c.level}:{kind:c.kind,level:c.level};if(row!=='flag')ships+=1-home;
+    if(f.home)sum+=home*Math.max(0,repairPrice(g,{...of,hurt:1-f.hull/f.home})-repairPrice(g,{...of,hurt:c.hurt??0}));
+    if(row!=='flag')sum+=(1-home)*rebuildPrice(g,of);
+  });
+  return won?{ships,scrap:Math.round(sum)}:null;
+}
+export function lined(g,ward){if(all(g).length)return g;const h=structuredClone(g);auto(h,false,ward);return h;}
 // Some hands this deck could give.
 export function hands(g,n){
-  return Array.from({length:n},()=>{const all=shuffled(deck(g).map(c=>c.id)),ids=[...all.filter(id=>id===g.pin),...all.filter(id=>id!==g.pin)].slice(0,handSize(g)),h={...g,cards:[...g.cards],hand:ids,pile:[],rest:[],kit:shuffled(modules(g).map(c=>c.id)).slice(0,kitSize(g))};fill(h);return fleet({...h,...suggest(h,h.hand,h.kit)});});
+  return Array.from({length:n},()=>{const all=shuffled(deck(g).map(c=>c.id)),ids=[...all.filter(id=>id===g.pin),...all.filter(id=>id!==g.pin)].slice(0,handSize(g)),h={...g,cards:[...g.cards],hand:ids,pile:[],rest:[],kit:shuffled(modules(g).map(c=>c.id)).slice(0,kitSize(g))};fill(h);return fleet({...h,...suggest(h,h.hand,h.kit,false)});});
 }
 // Where everything stands, without what the cards themselves have become. A
 // step back therefore keeps the upgrades made in between.

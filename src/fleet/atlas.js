@@ -45,7 +45,9 @@ const good=t=>`<p class="plus">${icon('up')}<span>${t}</span></p>`,bad=t=>`<p cl
 export const told=list=>list.map(([ok,t])=>(ok===null?flat:ok?good:bad)(t)).join('');
 const percent=p=>`${Math.round(100*p)}%`,mood=p=>p<.4?'low':p<.65?'mid':'high';
 // Known chances, so that a second look at the map is not a second wait.
-const known=new Map();
+const known=new Map(),tolls=new Map();
+// What a victory would cost, in a few words: ships first, then what the repairs take.
+export const price=t=>!t?'':t.ships>=.5?`costs ${Math.round(t.ships)===1?'a ship':`${Math.round(t.ships)} ships`}`:t.scrap?`${t.scrap} scrap to mend`:'hardly a scratch';
 let last=null; // where the fleets stood when the map was last seen
 
 // One more with every order, also with a retreat, which is no turn of its own.
@@ -158,11 +160,13 @@ export function show(el,g,ui,peek=false,look=false){
   }
   // ---- chances --------------------------------------------------------------
   // For this very hand: as it stands on the board, or as Auto would play it.
-  const mine=look?R.samples(g):R.fleet(R.lined(g)),mark=JSON.stringify([mine,R.over(g)]);
+  // In a convoy the crew lines up in front of the freighter.
+  const plain=look?R.samples(g):R.fleet(R.lined(g,false)),wards=()=>wards.of??=R.fleet(R.lined(g,true)),mineFor=foe=>!look&&foe?.task==='escort'&&!R.all(g).length?wards():plain,mark=JSON.stringify([plain,R.over(g)]);
   const key=foe=>mark+JSON.stringify(foe);
+  const learn=(k,p,cost)=>{if(known.size>400){known.clear();tolls.clear();}known.set(k,p);tolls.set(k,cost);};
   function chance(foe,tell){
     const k=key(foe);if(known.has(k))return tell(known.get(k));
-    ui.chance(foe,p=>{if(known.size>400)known.clear();known.set(k,p);tell(p);},mine);
+    ui.chance(foe,(p,cost)=>{learn(k,p,cost);tell(p);},mineFor(foe));
   }
   // The ones in reach, one after the other.
   let round=0;
@@ -186,13 +190,13 @@ export function show(el,g,ui,peek=false,look=false){
     for(const b of choice.querySelectorAll('[data-chance]')){
       const foe=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel),k=foe&&key(foe);
       if(!foe||b.dataset.k===k)continue;
-      if(known.has(k)){const p=known.get(k);b.dataset.k=k;b.textContent=p<0?`${-p} command too much`:`${b.dataset.word??''}${percent(p)}`;b.dataset.mood=mood(p);}
-      else if(!b.dataset.asked){b.dataset.asked=1;ui.chance(foe,p=>{known.set(k,p);marks();},mine);}
+      if(known.has(k)){const p=known.get(k);b.dataset.k=k;b.textContent=p<0?`${-p} command too much`:`${b.dataset.word??''}${percent(p)}`;b.dataset.mood=mood(p);const t=b.nextElementSibling;if(t?.matches('.toll'))t.textContent=price(tolls.get(k));}
+      else if(!b.dataset.asked){b.dataset.asked=1;ui.chance(foe,(p,cost)=>{learn(k,p,cost);marks();},mineFor(foe));}
     }
   }
   // ---- what a tap would lead to ---------------------------------------------
   const face=f=>{const e=R.met(f);return vessel('flagship',{side:1,family:e.family,light:e.light});};
-  const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em>`}${text?`<span>${text}</span>`:''}</div></div>`;
+  const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em><small class="toll"></small>`}${text?`<span>${text}</span>`:''}</div></div>`;
   // What waits there, and what of this hand or the deck is good against it.
   const kindsIn=list=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>R.card(g,id).kind)]),onHand=look?[]:kindsIn([{kind:'flagship',modules:g.flag.modules},...g.hand.map(id=>R.card(g,id))]),inDeck=kindsIn([...R.deck(g),...look?[{kind:'flagship',modules:g.flag.modules},...R.loose(g)]:[]]);
   const type=f=>{const t=threatOf(f),l=special(f),bring=answers(f,g.records).bring;return `${site(f)}<div class="threat ${l.length?'short':''}">${icon(t.icon)}<p><b>${t.name}</b>${l.length?'':` ${t.line(f)}`}</p>${bring.length?`<p class="weakto"><span>Bring</span>${bring.map(k=>`<i class="${onHand.includes(k)?'got':inDeck.includes(k)?'some':''}" title="${nameOf(k)}">${icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k)}<b>${nameOf(k)}</b>${onHand.includes(k)?icon('check'):''}</i>`).join('')}</p>`:''}</div>`;};

@@ -115,7 +115,8 @@ test('nor does any way of winning systems and giving them up',()=>{
     go(g,0);assert.ok(most<150,'it ends: '+most);
   }
   // Codex, 29 December 2026: win one, flee from the next, and again.
-  const [g,m]=long(0);m.calm=99;hold(m,...M.near(m,M.home(m)));m.chief.rest=0;m.chief.hunted=1;m.at=M.near(m,M.home(m))[0];
+  // Not every map has a guard beyond the systems around Home.
+  let g,m;do{[g,m]=long(0);m.calm=99;hold(m,...M.near(m,M.home(m)));m.chief.rest=0;m.chief.hunted=1;m.at=M.near(m,M.home(m))[0];}while(!M.open(m).some(i=>i!==M.boss(m)&&M.guardAt(m,i)));
   M.aim(g,M.open(m).find(i=>i!==M.boss(m)&&M.guardAt(m,i)));const lost=M.ground(g);M.left(g);assert.ok(m.chief.hunted>=2&&!m.cells[lost].own&&!m.cells[lost].gone);
   // The move that was told is still the one it makes: what was to be taken back is not burned.
   for(let k=0;k<200;k++){

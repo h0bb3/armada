@@ -148,7 +148,7 @@ root.innerHTML=`
     <button class="purse" id="purse">${scrap}<b>0</b></button><button id="menu" class="round" aria-label="Menu">${icon('menu')}</button></header>
   <section id="board">
     <div class="zone foe"><div class="row flag" data-row="flag"></div><div class="row back" data-row="back"></div><div class="row front" data-row="front"></div><button id="ways" hidden>${icon('fly')}<b>No target yet</b><span>Choose one on the map</span></button><div class="terms"><button id="deed" hidden></button><button id="site" hidden></button></div></div>
-    <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span>${icon('more')}</div><div id="why"></div></button>
+    <button id="line"><div class="meter"><i></i><span>Win chance <b>0%</b></span><small class="toll"></small>${icon('more')}</div><div id="why"></div></button>
     <div id="berths"><div class="zone own">${rows}</div></div>
   </section>
   <section id="deck"><div class="bar"><span id="title"></span><button id="more" hidden>Details</button>
@@ -212,7 +212,7 @@ function drawFoes(){
   const lost=M.undecided(g);foes.classList.toggle('lost',lost);$('#ways').hidden=!lost;for(const el of foes.querySelectorAll('.row'))el.inert=lost;
   {const b=$('#deed'),d=!lost&&e.acts?.[0];b.hidden=!d;if(d){b.innerHTML=`${icon(d.icon)}<b>${e.acts.length>1?'Three phases':d.name}</b>${icon('more')}`;b.setAttribute('aria-label',`${e.name}: ${e.acts.map(d=>d.name).join(', then ')}. What it does`);}}
   // Where this is and what it is about, for as long as it is anything of its own.
-  {const b=$('#site'),l=lost?[]:[taskIn(e),groundIn(e)].filter(x=>x.key);b.hidden=!l.length;b.innerHTML=l.map(x=>`<span>${icon(x.icon)}<b>${x.name}</b></span>`).join('')+icon('more');b.setAttribute('aria-label',`${l.map(x=>`${x.name}. ${x.say(x)}`).join('. ')}. What it means`);}
+  {const b=$('#site'),l=lost?[]:[taskIn(e),groundIn(e)].filter(x=>x.key);b.hidden=!l.length;foes.classList.toggle('told',!!l.length||!$('#deed').hidden);b.innerHTML=l.map(x=>`<span>${icon(x.icon)}<b>${x.name}</b></span>`).join('')+icon('more');b.setAttribute('aria-label',`${l.map(x=>`${x.name}. ${x.say(x)}`).join('. ')}. What it means`);}
   foes.style.setProperty('--light',e.light);foes.dataset.family=e.family;foes.classList.toggle('boss',!!e.boss);
   const set=(row,list)=>{
     const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
@@ -261,6 +261,7 @@ function drawOwn(){
     }
   }
   for(const u of now)if(u.guest)own.querySelector('[data-row=back]').append(freighter(u));
+  own.classList.toggle('convoy',convoy());
   drawLinks(own);
   frees();mark();drawFates();
 }
@@ -268,7 +269,7 @@ function drawOwn(){
 const place=u=>(u.wing?'wings':u.row)+u.n;
 const nameOf=u=>cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
-const linkIcon={shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak',plating:'plating',control:'control'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
+const linkIcon={guard:'convoy',shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak',plating:'plating',control:'control'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
 // Everything of one kind that a ship gets.
 const total=(u,kind)=>u.in.filter(l=>l.kind===kind).reduce((n,l)=>n+l.n,0);
@@ -340,6 +341,7 @@ function offer(what,row,i){
   if(what.card){const then=supposed(what,row,i),was=R.fielded(g),now=R.fielded(then);for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k])&&R.served(then,k))out.unshift(['combo',combos[k].name]);}
   const covers=u.out.filter(l=>l.kind==='cover');
   if(covers.length)out.push(['cover',`covers ${covers.length}`]);
+  if(what.card&&row==='front'&&i>=2&&convoy())out.unshift(['guard','Guards it']);
   if(!out.length&&row==='front')out.push(['','Takes hits']);
   if(!out.length&&row==='back')out.push(['','No ship in front']);
   return out.slice(0,3);
@@ -364,7 +366,7 @@ function newLinks(row,i){
   const units=unitsOf(0),list=linksOf(units),fresh=list.filter(l=>!before.has(linkKey(l))),u=units.find(u=>place(u)===row+i);
   before=new Set(list.map(linkKey));
   clearTimeout(glowing);previewing=false;
-  reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
+  reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':row==='front'&&i>=2&&convoy()?'It guards the freighter: their shots land here':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
   gained=fresh.length>0;
   // Of the synergies that took a step, the one that somebody gets: with a bridge a card counts for one that gives it nothing.
   {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0)&&R.served(g,k));stood=n;gained||=!!k;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
@@ -393,7 +395,10 @@ function versus(kind){
   return e.some(u=>u.kind==='fighters')?'Bombers hit big ships. Fighters hunt them':'Bombers fly past the front to the big ships';
 }
 // What the enemy has that this fleet has no answer to yet, once there is a choice.
+// A convoy: the two places in front of the freighter take the hits for it.
+const convoy=()=>!M.undecided(g)&&M.target(g)?.task==='escort';
 function warning(){
+  if(convoy()&&!g.front.slice(2).some(Boolean))return 'Nobody guards the freighter';
   if(g.battle<2)return '';
   const e=unitsOf(1),mine=unitsOf(0),arms=kind=>mine.some(u=>u.arms.some(w=>w.kind===kind&&!w.light));
   const flak=arms('flak')||mine.some(u=>u.rank===3),fighters=mine.some(u=>u.kind==='fighters');
@@ -639,17 +644,19 @@ function arrive(b,wait=0){
   b.classList.add('turned');b.style.setProperty('--wait',wait+200+'ms');
   if(!still)b.animate([{transform:'perspective(700px) rotateY(-95deg) scale(.92)',opacity:0},{transform:'perspective(700px) rotateY(-80deg) scale(.94)',opacity:1,offset:.12},{transform:'perspective(700px) rotateY(12deg) scale(1.03)',offset:.75},{transform:'none'}],{duration:400,delay:wait+170,easing:'ease-out',fill:'backwards'});
 }
-// The button goes away when the hand is out, and Attack comes to lie there.
+// With all ships out it lines them up once more, as the crew would for this battle.
 $('#auto').onclick=e=>{
   if(e.detail)once(e,650,true);
   if(busy||grip.id!==null)return;
+  const stands=()=>JSON.stringify(Object.keys(R.seats).map(r=>g[r].map(s=>s?.id))),had=stands();
   roll(false);unpick();chosen=null;remember();R.auto(g,false);sound('place');change();
-  reason=R.unfitted(g).length?'Ships are out. The modules are yours to place':'Played for you. Move the ships as you like';mark();glow();
+  reason=had===stands()?'This is how your crew lines up':R.unfitted(g).length?'Ships are out. The modules are yours to place':'Played for you. Move the ships as you like';mark();glow();
 };
 // Once for every hand the ships stand on the board already. What is left to do is
-// the part that matters: where they stand. Not while the first battles teach it.
+// the part that matters: where they stand. Not while the first battles of the first
+// war teach it.
 function lineUp(){
-  if(g.lined||g.battle<3||M.undecided(g)||R.all(g).length)return false;
+  if(g.lined||g.battle<3&&!g.records.games||M.undecided(g)||R.all(g).length)return false;
   g.lined=true;R.auto(g,false);save();return true;
 }
 function board(){const on=lineUp();draw();if(on){plainLinks();reason='Your crew lined up. Where they stand is up to you';mark();glow();}}
@@ -872,7 +879,7 @@ function drawOdds(){
   if(wait){
     // No battle, no chance of winning it.
     const m=$('.meter'),el=m.querySelector('b');
-    el.textContent='–';for(const d of m.querySelectorAll('em'))d.remove();m.classList.remove('counting');
+    el.textContent='–';for(const d of m.querySelectorAll('em'))d.remove();m.classList.remove('counting');m.querySelector('.toll').textContent='';
     m.style.setProperty('--p',0);delete m.dataset.mood;delete go.dataset.mood;lastOdds=null;return;
   }
   // The number of another fleet or another enemy is gone at once: 99% from the
@@ -889,8 +896,9 @@ function drawOdds(){
     }
     if(counted.size>60)counted.delete(counted.keys().next().value);
     counted.set(now.key,[p,fates]);explain({...now,fates},v);drawFates();
+    meter.querySelector('.toll').textContent=g.battle?atlas.price(R.toll(g,fates,R.fleet(g))):'';
   };
-  for(const d of meter.querySelectorAll('em'))d.remove();
+  for(const d of meter.querySelectorAll('em'))d.remove();meter.querySelector('.toll').textContent='';
   if(counted.has(now.key))return done(...counted.get(now.key));
   meter.classList.add('counting');b.textContent='…';meter.style.setProperty('--p',0);delete meter.dataset.mood;delete go.dataset.mood;
   chance(R.enemy(g),()=>run===meterRun,done,undefined,p=>{b.textContent=`~${Math.round(p*100)}%`;mood(p);});
@@ -1048,7 +1056,8 @@ function mark(){
   $('#deck').classList.toggle('rolling',rolling);$('#pack').hidden=!plans||looks||rolling;$('#pack span').textContent=R.deck(g).length;$('#pack').setAttribute('aria-label',`Your deck, ${R.deck(g).length} ships`);
   {const b=$('#redraw');b.hidden=!plans||looks||!R.redrawable(g).length;b.setAttribute('aria-pressed',rolling);b.querySelector('span').textContent=rolling?'Done':'Redraw';b.setAttribute('aria-label',rolling?'Done with other ships':'Redraw: swap ships for others, free');}
   $('#deck').classList.toggle('says',busyLine);
-  $('#auto').hidden=!plans||!nextShip();
+  // It stays where it is when all ships are out: Attack once came to lie under the finger that meant Auto.
+  $('#auto').hidden=!plans||M.undecided(g);
   const m=chosen?.mod;$('#title').textContent=m?`${cards[m.kind].name}: ${R.holder(g,m.id)?'tap a ship to move it, or the card to take it off':fill(cards[m.kind].tag,m.kind,m.level)}`:c?g.battle?about(c):'Tap a place. The front takes the hits.':R.over(g)?tooMany():reason||(needed()||M.undecided(g)?'':warning());
   if(picked)$('#title').innerHTML=aboutPick();
   else if(rolling)$('#title').innerHTML=rolled||'Tap a ship to swap it. Free, once each';
@@ -2538,7 +2547,7 @@ function finish(){
   for(const u of live.record.units)if(fate(u).hp<=0){u.gone=true;const tag=live.tags.get(u);if(tag)tag.el.hidden=true;}
   ships();plainHud();
 }
-function plainHud(){$('#whatif').hidden=true;$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#done').hidden=$('#reel').hidden=$('#tear').hidden=true;}
+function plainHud(){$('#whatif').hidden=true;$('#hud').classList.remove('replay');$('#skip').hidden=false;$('#skip').textContent='Skip';$('#done').hidden=$('#reel').hidden=$('#tear').hidden=true;}
 const fighting=()=>live&&!live.done&&!$('#hud').classList.contains('over');
 addEventListener('keydown',e=>{
   if(!fighting()||e.metaKey||e.altKey||e.ctrlKey)return;
@@ -2651,11 +2660,11 @@ function frame(t,w,eye){
   omen(t-w.firstShot);
   if(live.replay||live.done)return;
   if(t>=w.finale)book(live.record);
-  if(t>w.finale+(live.skipped?3.6:4.6)){live.done=true;settle(live.record,live.e);}
+  if(t>w.finale+(live.skipped?2.2:4.2)){live.done=true;settle(live.record,live.e);}
 }
 // What the boss does next, and how long until then. A new phase is told once.
 function omen(t){
-  const el=$('#omen'),r=live.record,list=r.deeds??[];if(t<-1||t>=r.t){el.hidden=true;return;}
+  const el=$('#omen'),r=live.record,list=r.deeds??[];if(t<-1||t>=r.t){if(t>=r.t&&!live.replay)$('#skip').textContent='Result';el.hidden=true;return;}
   const turned=list.findLast(d=>d.phase&&d.t<=t),next=list.find(d=>!d.phase&&d.t>t),left=next?next.t-t:Infinity,fresh=turned&&turned.t>.5&&t-turned.t<2.5;
   const last=list.findLast(d=>!d.phase&&d.t<=t),struck=last&&t-last.t<1.2;
   const key=fresh?turned.key:struck?last.key:left<6?next.key:null;if(!key){countdown(el,r,t);return;}el.hidden=false;
@@ -2664,6 +2673,8 @@ function omen(t){
 // What the battle is about, for as long as it lasts: how much time is left, and how
 // the freighter does. Without a task, what the ground is about to do.
 function countdown(el,r,t){
+  // It begins with the first shot, so that it never says more than was promised.
+  t=Math.max(0,t);
   const f=r.fleets[1],k=f.task?.key,s=x=>`<em>${Math.max(0,Math.ceil(x))} s</em>`,say=(sign,text,rest='',now=false)=>{el.hidden=false;put(el,`${icon(sign)}<b>${text}</b>${rest}`);el.classList.toggle('now',now);};
   if(k==='waves'&&t<f.task.at+1.4){const left=f.task.at-t;return left>0?say('waves','Second wave',s(left)):say('waves','They are here','',true);}
   if(k==='hold')return say('hold','Help arrives',s(f.task.until-t));
@@ -2781,7 +2792,7 @@ function skip(){
   if(live.out!==undefined&&live.out<live.record.t)return flee();
   stage3d.hold(false);if(watched)stage3d.fly(false);
   const w=live.w,t=stage3d.t,to=w.finale-1.6;
-  if(t<to-1){live.jumping=true;live.skipped=true;stage3d.seek(to);pop($('#skip'));}
+  if(t<to-1){live.jumping=true;live.skipped=true;stage3d.seek(to);$('#skip').textContent='Result';pop($('#skip'));}
   else{live.done=true;settle(live.record,live.e);}
 }
 function leave(){unfollow();stage3d?.stop();plainHud();$('#hud').hidden=true;$('#space').hidden=true;live=null;}
@@ -2972,7 +2983,7 @@ function playedAgain(){
 function begin(who){
   if(g.over)playedAgain();
   g=R.anew(g,who);g.seen.install=true;
-  fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();
+  fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();board();
 }
 // The bar runs to the end when there is a new rank. The next screen shows it.
 function fillRank(el,was,xp){
@@ -2981,6 +2992,9 @@ function fillRank(el,was,xp){
 }
 // A new rank gets the screen for itself, between the outcome and the cards.
 function promote(from,to,then){
+  // Once for each rank. In the next war the bar tells it.
+  if(to<=(g.seen.rank??0))return then();
+  g.seen.rank=to;save();
   const el=$('#result');el.className='promo';el.innerHTML=promotion(from,to);sound('power');
   const b=el.querySelector('.next');doze([b],450,()=>b.focus({preventScroll:true}));
   b.onclick=()=>then();
@@ -3019,7 +3033,7 @@ function glance(){
   let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';sound('place');
   atlas.show(el,g,{still:true,sound,ready,bill,save(){},forget(){run++;},
     // As many battles as for one hand, shared by some hands of the deck.
-    chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0;for(const a of hands)chance(b,()=>mine===run&&!el.hidden,p=>{sum+=p;if(++n===hands.length)tell(sum/n);},a,undefined,150);},
+    chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0;const all={ships:0,scrap:0};for(const a of hands)chance(b,()=>mine===run&&!el.hidden,(p,fates)=>{sum+=p;const t=R.toll(g,fates,a);if(t){all.ships+=t.ships;all.scrap+=t.scrap;}if(++n===hands.length)tell(sum/n,{ships:all.ships/n,scrap:Math.round(all.scrap/n)});},a,undefined,150);},
     guard(e){if(e.detail)once(e,650,true);},
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},brief(f,b){openBrief(f,b);},
@@ -3049,7 +3063,7 @@ function chart(peek=false,stirred=false){
     turned(){R.regroup(g);marks=null;lastOdds=null;save();},
     rest(){shut();onto();},stirred:stirred&&(()=>{shut();onto();}),
     // The chance of a fleet against somebody, as long as the map is open.
-    chance(foe,tell,fleet){const mine=run;if(R.over(g))return tell(-R.over(g));chance(R.met(foe),()=>mine===run&&!el.hidden,tell,fleet);},
+    chance(foe,tell,fleet){const mine=run;if(R.over(g))return tell(-R.over(g));chance(R.met(foe),()=>mine===run&&!el.hidden,(p,fates)=>tell(p,R.toll(g,fates,fleet)),fleet);},
     forget(){run++;}},peek);
   drawPages();return atlasNow;
 }

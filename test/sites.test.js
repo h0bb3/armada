@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds,drawn,dice} from '../src/fleet/combat.js';
+import {fight,odds,wins,drawn,dice} from '../src/fleet/combat.js';
 import {cards,enemyFleet,foes} from '../src/fleet/cards.js';
 import {grounds,tasks,groundOf,taskOf,sited,evenAt,spares,useless} from '../src/fleet/sites.js';
 import {answers} from '../src/fleet/threat.js';
@@ -221,4 +221,30 @@ test('thrusters that make a Wolf pack are worth a card where nobody can dodge',(
   const field=kinds=>{g.cards=g.cards.filter(c=>!c.modules);g.front=g.front.map(()=>null);g.back=g.back.map(()=>null);g.wings=g.wings.map(()=>null);g.flag.modules=[];g.hand=kinds.map(k=>R.give(g,k,3).id);kinds.forEach((_,i)=>{g.front[i]=R.seatFor(g,g.hand[i]);});return R.give(g,'engines',3);};
   const engines=field(['destroyer','destroyer']);assert.equal(R.lifted(g,g.flag,engines,true),'pack');assert.equal(R.idle(g,g.flag,engines,true),'');assert.match(R.idle(g,g.flag,engines,true,null,true),/dodge/);
   assert.match(R.idle(g,g.flag,field(['cruiser','battleship']),true),/dodge/);
+});
+test('whoever stands in front of the freighter takes the hits for it',()=>{
+  const wide=fleet([s('cruiser'),s('destroyer'),s('battleship',['armour']),s('battleship',['armour'])],[s('medic'),null,null]);
+  const away={...wide,front:[wide.front[2],wide.front[3],null,null],back:[s('medic'),wide.front[0],wide.front[1]]},e=foe('','escort',9,4);
+  const hits=a=>{const l=all(a,e,40).flatMap(r=>r.events.filter(x=>x.u.side&&x.to&&!x.to.side));assert.ok(l.length>400);return l.filter(x=>x.to.guest).length/l.length;};
+  const kept=a=>all(a,e,60).filter(r=>r.units.find(u=>u.guest).hp>0).length;
+  assert.ok(kept(wide)>kept(away)+6,`${kept(wide)} and ${kept(away)} of 60 freighters are brought home`);
+  assert.ok(hits(wide)<hits(away)*.7,`${hits(wide)} and ${hits(away)} of the shots are for it`);
+  // Without a convoy the same two places are like all others.
+  const plain=foe('','',9,4);assert.ok(Math.abs(odds(wide,plain,200)-odds({...wide,front:[...wide.front].reverse()},plain,200))<.2);
+});
+test('the crew lines up for a convoy, on the map as on the board',()=>{
+  for(let k=0;k<30;k++){
+    const g=R.fresh();g.battle=g.best=9;g.maps=1;for(const kind of ['battleship','cruiser','cruiser','destroyer'])R.give(g,kind,3,[]);R.deal(g);const m=M.realm(g),i=M.open(m).find(i=>m.cells[i].guard);if(i===undefined)continue;
+    const c=m.cells[i];delete c.ground;c.guard={...c.guard,task:'escort'};delete c.guard.ground;M.aim(g,i);const said=R.lined(g,true);R.auto(g,false);
+    assert.deepEqual(R.fleet(said).front.map(x=>x?.kind),R.fleet(g).front.map(x=>x?.kind));
+    const at=g.front.map(s=>s&&cards[R.card(g,s.id).kind]);if(R.all(g).some(s=>cards[R.card(g,s.id).kind].type!=='wing'))assert.ok(at[2],'somebody guards it');
+    delete c.guard.task;R.clearBoard(g);R.auto(g,false);if(R.all(g).some(s=>cards[R.card(g,s.id).kind].type!=='wing'))assert.ok(g.front[1],'and in any other battle the middle comes first');
+  }
+});
+test('what a victory costs is what the ones who win it pay',()=>{
+  const g=R.fresh();g.battle=g.best=9;g.maps=1;for(const kind of ['battleship','cruiser','destroyer'])R.give(g,kind,3,[]);R.deal(g);R.auto(g);
+  const a=R.fleet(g),cost=level=>{const fates={};const p=wins(a,foe('','',9,level),0,200,fates);return [p,R.toll(g,fates,a)];};
+  const [,easy]=cost(1.05),[,hard]=cost(6);assert.ok(easy&&easy.ships>=0&&easy.scrap>=0);if(hard)assert.ok(hard.ships>=easy.ships&&hard.scrap>=easy.scrap);
+  assert.equal(R.toll(g,{},a),null,'nothing to say before anything is counted');
+  const [,none]=cost(60);assert.equal(none,null,'nor when nobody wins');
 });

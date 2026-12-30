@@ -1037,7 +1037,7 @@ test('when it is over the game says which choice it was',t=>{
   const run=(g,r)=>{const it=hindsight(g,r,{from:7,rng:()=>.4});for(;;){const x=it.next();if(x.done)return x.value;}};
   const g=R.fresh();g.battle=g.best=9;g.extra=9;g.flag.level=5;for(const k of ['battleship','battleship','cruiser'])R.give(g,k,4,['armour','rail']);g.cards=g.cards.filter(c=>c.level===4);g.hand=[];g.rest=[];g.pile=g.cards.filter(c=>c.modules).map(c=>c.id);
   g.flag.hurt=.96;for(const c of R.deck(g))c.hurt=.93;g.scrap=5000;R.deal(g);R.auto(g);const m=M.realm(g);M.aim(g,M.open(m).find(i=>m.cells[i].guard));
-  for(const i of M.open(m))if(m.cells[i].guard&&m.cells[i].kind!=='boss'){M.guardOf(g,i);m.cells[i].guard.level=1.3;}
+  for(const i of M.open(m))if(m.cells[i].guard&&m.cells[i].kind!=='boss'){M.guardOf(g,i);m.cells[i].guard.level=1.3;delete m.cells[i].guard.task;delete m.cells[i].guard.ground;delete m.cells[i].ground;}
   const text=JSON.stringify(g);
   let r,i=0;do r=fight(R.fleet(g),R.enemy(g),{log:true,seed:i++});while(!R.lost(r)&&i<200);
   const {had,out}=run(g,r);assert.equal(JSON.stringify(g),text,'looking back changes nothing');assert.ok(out.length<=3);
