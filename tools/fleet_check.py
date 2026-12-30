@@ -424,7 +424,7 @@ def codex(width, height, b, errors):
         assert abs(scroll()-y) <= 1, (width, kind, y, scroll())
     assert start == state(), 'browsing changes neither the fleet nor tutorial progress'
     # The lights that are not found yet say what it takes, and change nothing.
-    for _ in range(9):
+    for _ in range(p.locator('.lamps button').count()):
         p.keyboard.press('Tab'); assert p.locator('.lamps button:focus').count()
     p.keyboard.press('Enter'); p.wait_for_function("document.querySelector('#toast').textContent.includes('Win the war on Danger 10')", timeout=5000); assert start == state()
     p.keyboard.press('Tab'); assert p.locator('.codex .back:focus').count()
@@ -2274,12 +2274,15 @@ def grip(width, height, b, errors):
         tap('#redraw'); p.wait_for_timeout(700); n = game('R.all(g).length'); took = two(mid('#hand .card'), .34, .03, .18)
         if game('g.redrawn.length') != 5: return 'the last ship was not swapped'
         if took < .37 and (game('R.all(g).length') != n or p.locator('#hand .held').count()): return 'what came for the last ship was taken at once'
-        # Done, and the second finger lies a little beside it, and longer.
-        board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); c = box('#redraw'); tap('#redraw'); p.wait_for_timeout(900); a = box('#redraw'); x, off = (a[0]+4, min(0, c[2]-4-a[0]-4)) # Redraw is narrower than Done
+        # Done lies at the end of the row, where it stays whatever the numbers beside it say. What comes
+        # to lie there takes no second tap, also when that finger rests longer.
+        board(); game("(R.clearBoard(g),g.hand=g.cards.filter(c=>c.modules).map(c=>c.id).slice(0,5),g.pile=g.cards.filter(c=>c.modules&&!g.hand.includes(c.id)).map(c=>c.id),g.rest=[],delete g.redrawn,fleetGame.state=g,fleetGame.sail(),1)"); p.wait_for_timeout(700); tap('#redraw'); p.wait_for_timeout(900); a = box('#redraw')
         if p.locator('#redraw').get_attribute('aria-pressed') != 'true': return 'Redraw did not open'
-        took = two((x, (a[1]+a[3])/2), .33, .025, .28, off)
-        if off <= -29: return f'nothing to test: {a}, {c}'
-        if took < .4 and p.locator('#redraw').get_attribute('aria-pressed') == 'true': return 'Done tapped twice opened Redraw again'
+        game("(document.querySelector('#command em').hidden=false,document.querySelector('#command em').textContent='−2',1)")
+        if abs(box('#redraw')[2]-a[2]) > 1: return f"Done moves: {a}, {box('#redraw')}"
+        took = two(((a[0]+a[2])/2, (a[1]+a[3])/2), .33, .025, .28)
+        if took < .4 and (p.locator('#redraw').get_attribute('aria-pressed') == 'true' or p.locator('#sheet').is_visible()): return 'Done tapped twice opened something'
+        if p.locator('#sheet').is_visible(): p.keyboard.press('Escape')
         # A price is paid once, also when the second finger rests a little longer.
         deck('list'); game('(g.scrap=300,g.flag.level=1,fleetGame.state=g,fleetGame.build(),1)'); p.wait_for_timeout(700); price = game('R.price(g,g.flag)'); took = two(mid('#build .tile[data-id="0"] .raise'), .27, .025, .13)
         if took < .33 and game('g.scrap') != 300-price: return f'one costs {price}, and {300-game("g.scrap")} was paid'
@@ -3707,7 +3710,7 @@ def backup(width, height, b, errors):
     records(); offer(file1, 'file')
     # Nothing is written before the player has seen what it holds beside what is here.
     assert text('.backup-ask h4') == 'Restore this backup?' and text('.backup-when') == 'Saved 30 Dec 2026, 00:00' and 'replaces the game in this browser' in text('.backup-warn')
-    assert table() == [['Games', '4', '0'], ['Battles won', '24 of 31', '0 of 0'], ['Rank', rank, 'Ensign'], ['Codex', '5 of 16', '0 of 16'], ['Tech tree', '5 of 104', '0 of 104'], ['Cores', '37', '0'], ['Daily runs', '2', '0'], ['War', 'Act 2, step 3 of 7', 'A new war']], table()
+    assert table() == [['Games', '4', '0'], ['Battles won', '24 of 31', '0 of 0'], ['Rank', rank, 'Ensign'], ['Codex', '5 of 20', '0 of 20'], ['Tech tree', '5 of 104', '0 of 104'], ['Cores', '37', '0'], ['Daily runs', '2', '0'], ['War', 'Act 2, step 3 of 7', 'A new war']], table()
     assert not p.locator('.backup-ask .fewer').count() and p.locator('.save-no:focus').count() and [text('.save-no'), text('.save-yes')] == ['Cancel', 'Restore this backup'] and own() == new and not kept(RUN)
     seen('.save-no,.save-yes'); cut('.backup-ask,.backup-ask *'); shot('ask')
     box = p.locator('.backup-ask').bounding_box(); room = p.locator('.records .pages').bounding_box(); assert box['height'] <= room['height'] or height < 500, (width, 'the question does not fit', box['height'], room['height'])

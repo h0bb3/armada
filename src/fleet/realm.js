@@ -174,7 +174,7 @@ export const might=(m,more=[],less=[])=>{
   const all=m.cells.reduce((n,c)=>n+weight(c),0),held=m.cells.reduce((n,c,i)=>n+((c.own||c.ash||more.includes(i))&&!less.includes(i)?weight(c):0),0);
   return (1-.4*Math.min(1,held/all/enough(m)))*.92**(m.worn??0);
 };
-export const whole=[1.6,1.58,1.54,1.73]; // the boss of each act with nothing lost, against the one in cards.js
+export const whole=[1.65,1.49,1.45,1.68]; // the boss of each act with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
