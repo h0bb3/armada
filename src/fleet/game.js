@@ -2019,8 +2019,9 @@ function openTree(from,{style,back,star}={}){
     // down and `once` only near that point, and between them a part of Forge answered before the rest (Codex).
     // The clock starts when the button is there (`chosen`, after the card is written): forging, saving and
     // drawing take their time first. And the press that brought the chart is still guarded near its point
-    // (`once`): the whole button waits for the later of the two.
-    let ready=performance.now()+550,need=550;const fresh=e=>e.detail&&pressOf(e).t<Math.max(ready,tapped?.until??0),rest=ms=>{need=ms;ready=Math.max(ready,performance.now()+ms);};
+    // (`once`): the whole button waits for the later of the two. That time is kept here, as the next press
+    // 32 px aside ends the guard near the point before the button is asked.
+    let ready=Math.max(performance.now()+550,tapped.until),need=550;const fresh=e=>e.detail&&pressOf(e).t<ready,rest=ms=>{need=ms;ready=Math.max(ready,performance.now()+ms);};
     map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
     el.querySelector('.x').onclick=away;
     // To the page of a way to play, and back to the chart as it is by then: nothing that was drawn before is put back.
@@ -2031,7 +2032,7 @@ function openTree(from,{style,back,star}={}){
     map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,450);once(e,450,true);rest(550);}},chosen(id,card){
       const forge=card.querySelector('.forge'),light=card.querySelector('.light');
       // A star pressed in the chart brings its card below the chart, away from the finger: nothing to wait for.
-      ready=Math.max(ready,performance.now()+need);need=0;
+      ready=Math.max(ready,performance.now()+need,need?tapped.until:0);need=0;
       if(forge)forge.onclick=e=>{
         if(tooSoon(e)||fresh(e))return;const s=T.star(id),short=s.price-T.cores(rec);
         if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}

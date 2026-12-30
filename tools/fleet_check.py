@@ -3938,14 +3938,22 @@ def techtree(width, height, part, b, errors):
         assert p.locator('.starmap').count() and text('.techtree .taken') == '1 of 104' and text('.techtree .cores b') == '0' and not p.locator('.forge').count() and 'Yours' in text('.sc-have') and p.locator('.s-star.is-own[data-id="pack.G"]').count(), (width, 'the chart is an old one')
         tap('.techtree .x'); assert p.locator('.menu .grow').is_visible()
         # From a page to the chart, Forge comes up where «Show in the star chart» was: a second press there, or beside it, forges nothing (Codex: 420 ms and 32 px).
-        for dx in (0, 32):
-            put(forged(cores=37)); tap('.menu .grow'); star('pack.G'); fb = p.locator('.forge').bounding_box(); tap('.starcard .to-style'); p.wait_for_timeout(300); b2 = p.locator('.to-chart').bounding_box()
+        # The press that brought the chart is guarded for 650 ms near its point, and the card for 550 ms from when it is there: between
+        # the two a press 32 px aside went through (Codex, 640 ms). A machine at work cannot time a press, so the gap is read from the
+        # page, and a try that came too late to tell is made again.
+        told = hit = False
+        for dx, gap in ((0, 420), (32, 420), (32, 565), (32, 565), (32, 565), (32, 565)):
+            if gap > 500 and (told or not hit): continue
+            put(forged(cores=37)); p.evaluate("()=>{window.__d=[];window.__dl??=(addEventListener('pointerdown',e=>window.__d.push(e.timeStamp),true),1)}"); tap('.menu .grow'); star('pack.G'); fb = p.locator('.forge').bounding_box(); tap('.starcard .to-style'); p.wait_for_timeout(300); b2 = p.locator('.to-chart').bounding_box()
             # A point that is on both buttons, where there is one.
             l, r, t, u = max(fb['x'], b2['x']), min(fb['x']+fb['width'], b2['x']+b2['width']), max(fb['y'], b2['y']), min(fb['y']+fb['height'], b2['y']+b2['height'])
             x, y = ((l+r)/2-dx/2, (t+u)/2) if r-l > 40 and u > t else (b2['x']+b2['width']/2, b2['y']+b2['height']/2)
-            press(x, y, 420); hit = p.evaluate("([x,y])=>!!document.elementFromPoint(x,y)?.closest('.forge')", [x+dx, y]); assert hit or width not in (390, 360), (width, dx, 'Forge is not where Show in the star chart was', fb, b2)
-            press(x+dx, y, 600); assert game('g.records.tree.cores') == 37 and p.locator('.starmap').count(), (width, dx, 'a double tap on the way to the chart forged', game('g.records.tree'))
-            if dx and hit: press(x+dx, y, 700); assert game('g.records.tree.cores') == 27, (width, 'Forge did not answer after the wait by the way of the page', game('g.records.tree'))
+            press(x, y, gap)
+            if gap < 500: hit = p.evaluate("([x,y])=>!!document.elementFromPoint(x,y)?.closest('.forge')", [x+dx, y]); assert hit or width not in (390, 360), (width, dx, 'Forge is not where Show in the star chart was', fb, b2)
+            press(x+dx, y, 600); went = p.evaluate("()=>window.__d.at(-1)-window.__d.at(-2)"); assert p.locator('.starmap').count(), (width, dx)
+            late = gap > 500 and went > 635; told = told or gap > 500 and 590 < went <= 635
+            assert late or game('g.records.tree.cores') == 37, (width, dx, round(went), 'a double tap on the way to the chart forged', game('g.records.tree'))
+            if dx and hit and not late: press(x+dx, y, 700); assert game('g.records.tree.cores') == 27, (width, 'Forge did not answer after the wait by the way of the page', game('g.records.tree'))
             # Back the way it came: the chart, the page, the chart, the menu.
             for _ in range(4):
                 if p.locator('.menu .grow').is_visible(): break
