@@ -384,9 +384,16 @@ export function move(g,c,seat,out=null){
 // wherever it moves. Carriers make wings stronger: without a wing that is no help.
 export function lifted(g,seat,c,board=false,out=null){
   const x=lab(g),n=board?fielded(g):built(g),on=board&&holder(g,c.id),there=board?!!on&&(on===g.flag||all(g).some(s=>s.id===on.id)):true,gone=k=>board&&out&&combosOf(out.kind,x).includes(k)?1:0;
-  const wings=board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing');
-  return combosOf(c.kind,x).find(k=>(k!=='carrier'||wings)&&power(k,n[k]+(there?0:1)-gone(k),x)>power(k,n[k]-(there?1:0)-gone(k),x))??'';
+  const kinds=[...kindsIn(g,board),c.kind];if(out){const i=kinds.indexOf(out.kind);if(i>=0)kinds.splice(i,1);}
+  return combosOf(c.kind,x).find(k=>serves(k,kinds)&&power(k,n[k]+(there?0:1)-gone(k),x)>power(k,n[k]-(there?1:0)-gone(k),x))??'';
 }
+// A step of a synergy is a help only when somebody gets it (unite in combat.js): wings for Carriers, a
+// destroyer for Wolf pack, a bomber or a torpedo for Siege line, an ion weapon for Ion storm. With a bridge
+// of the star chart a card counts for a synergy that gives it nothing: three hangars are no siege.
+const gets={carrier:k=>cards[k]?.type==='wing',pack:k=>k==='destroyer',siege:k=>combos.siege.of.includes(k),ion:k=>combos.ion.of.includes(k)};
+const kindsIn=(g,board)=>board?kindsOn(g,[{kind:'flagship',modules:g.flag.modules},...all(g).map(s=>card(g,s.id))]):g.cards.filter(c=>!c.lent&&!c.down).map(c=>c.kind);
+export const serves=(k,kinds)=>!gets[k]||kinds.some(gets[k]);
+export const served=(g,k,board=true)=>serves(k,kindsIn(g,board));
 // alone: what it does on that ship by itself, whatever it counts for.
 export function idle(g,seat,c,board=false,out=null,alone=false){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);

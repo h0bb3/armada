@@ -3905,6 +3905,14 @@ def techtree(width, height, part, b, errors):
         for gap, dx in ((90, 20), (400, 0), (137, 32)):
             star('pack.LA'); assert 'Needs' in text('.sc-why'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
             press(x, y, gap); press(x+dx, y, 500); assert game('g.records.tree.cores') == 500 and p.locator('.starcard[data-id="pack.FA"]').count() and p.locator('.forge').count(), (width, gap, 'a double tap forged', game('g.records.tree'))
+        # A finger that rests on the name before it lets go: Forge is counted from when it came up, and the whole of it answers
+        # at the same time (Codex: 300 ms held and 280 ms more, 32 px aside forged and the same spot did not).
+        def held(x, y, ms):
+            if small: fingers([(x, y)], 'touchStart'); p.wait_for_timeout(ms); fingers([], 'touchEnd')
+            else: p.mouse.move(x, y); p.mouse.down(); p.wait_for_timeout(ms); p.mouse.up()
+        for dx in (0, 32):
+            star('pack.LA'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
+            held(x, y, 300); p.wait_for_timeout(250); press(x+dx, y, 700); assert game('g.records.tree.cores') == 500 and p.locator('.starcard[data-id="pack.FA"]').count() and p.locator('.forge').count(), (width, dx, 'a press after a held one forged', game('g.records.tree'))
         # And a second press on Forge does not go on to use the star in place of the other.
         # After that wait the whole button answers, and not only the part away from the finger (Codex: 500 ms and 32 px forged, the same spot did not).
         star('pack.LA'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 700); press(x, y, 500)

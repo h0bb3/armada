@@ -151,7 +151,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   // buttons stay, as they are pressed again and again while the chart moves under them.
   function shy(){
     const star=picked&&el_(picked),name=star&&!star.classList.contains('no-name')&&star.querySelector('.s-name'),r=name?name.getBoundingClientRect():null;
-    for(const c of [jump]){const q=c.getBoundingClientRect();c.classList.toggle('shy',!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>0&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>0);}
+    for(const c of [jump]){const q=c.getBoundingClientRect();const away=!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>0&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>0;c.classList.toggle('shy',away);c.inert=away;if(away&&document.activeElement===c)map.focus({preventScroll:true});}
   }
   function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);
     {const more=cardEl.querySelector('.sc-more');if(more)more.onscroll=shade;shade();}

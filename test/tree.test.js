@@ -127,6 +127,11 @@ test('a module is said to help only where it does: the card that makes room is g
   h.records.tree={v:2,cores:0,own:{'carrier.G':1,'siege.G':1,y1:1},lit:{}};T.tidy(h.records);for(const r of ['front','back'])h[r]=h[r].map(()=>null);
   const arm=(i)=>{const c=R.give(h,'cruiser');c.modules.push(R.give(h,'torpedo').id);h.front[i]=R.seatFor(h,c.id);};arm(0);arm(1);const ship=set('back',0,'medic');
   assert.equal(R.fielded(h).siege,2);assert.equal(R.lifted(h,ship,hangar,true),'siege');assert.equal(R.idle(h,ship,hangar,true),'');
+  // Three hangars are a third card for Siege line too, and no siege: nothing aboard hits harder for it.
+  for(const r of ['front','back'])h[r]=h[r].map(()=>null);
+  const bay=i=>{const c=R.give(h,'cruiser');c.modules.push(R.give(h,'hangar').id);h.front[i]=R.seatFor(h,c.id);};bay(0);bay(1);const mender=set('back',0,'medic');
+  assert.equal(R.fielded(h).siege,2);assert.equal(R.fielded(h).carrier,2);assert.equal(R.lifted(h,mender,hangar,true),'');assert.equal(R.idle(h,mender,hangar,true),'No wings on the board');
+  assert.equal(R.served(h,'siege'),false);assert.equal(R.served(h,'carrier'),false);assert.equal(R.served(h,'crew'),true);
   // A module that already sits on a ship of the board is one card wherever it moves: three before, three after.
   const m=R.fresh();m.records.tree={v:2,cores:0,own:{'line.G':1},lit:{}};T.tidy(m.records);for(const r of ['front','back','wings'])m[r]=m[r].map(()=>null);
   const lay=(row,i,kind,...mods)=>{const c=R.give(m,kind);for(const k of mods)c.modules.push(R.give(m,k).id);return m[row][i]=R.seatFor(m,c.id);};

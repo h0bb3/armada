@@ -323,7 +323,7 @@ function offer(what,row,i){
     out.push(k&&(R.idle(g,s,what.mod,true,off,true)||gain.text&&!gain.n)?['combo',combos[k].name]:[linkIcon[what.mod.kind]?what.mod.kind:'',gain.text||inShort(what.mod)]);return out;}
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
   for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n}`:`helps ${n}`]);}
-  if(what.card){const was=R.fielded(g),now=R.fielded(supposed(what,row,i));for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k]))out.unshift(['combo',combos[k].name]);}
+  if(what.card){const then=supposed(what,row,i),was=R.fielded(g),now=R.fielded(then);for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k])&&R.served(then,k))out.unshift(['combo',combos[k].name]);}
   const covers=u.out.filter(l=>l.kind==='cover');
   if(covers.length)out.push(['cover',`covers ${covers.length}`]);
   if(!out.length&&row==='front')out.push(['','Takes hits']);
@@ -352,7 +352,8 @@ function newLinks(row,i){
   clearTimeout(glowing);previewing=false;
   reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
   gained=fresh.length>0;
-  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0));stood=n;gained||=!!k;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
+  // Of the synergies that took a step, the one that somebody gets: with a bridge a card counts for one that gives it nothing.
+  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0)&&R.served(g,k));stood=n;gained||=!!k;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
   if(u?.wing)aim(u.kind);
   drawLinks(own,units,new Set(fresh.map(linkKey)));
   glow();
@@ -1495,7 +1496,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   // The star chart is one stop: inside it the arrows go from star to star (starmap.js).
   // Only what is there to be seen, and the text of a backup with the buttons.
-  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
+  const list=[...el.querySelectorAll('button:not([disabled]):not(.shy),.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
@@ -2013,8 +2014,10 @@ function openTree(from,{style,back,star}={}){
   const swap=()=>!campaign.battle||!!campaign.over;
   const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
   function sky(at){
-    // However the chart came, by a name on a page or by closing one, its card lies where the finger was.
-    const born=performance.now(),fresh=e=>e.detail&&pressOf(e).t<born+550;
+    // However the chart came, by a name on a page or by closing one, its card lies where the finger was. A button
+    // of the card takes a press that began after `ready`, wherever on it: `wary` counts from when the finger came
+    // down and `once` only near that point, and between them a part of Forge answered before the rest (Codex).
+    let ready=performance.now()+550;const fresh=e=>e.detail&&pressOf(e).t<ready,rest=ms=>{ready=Math.max(ready,performance.now()+ms);};
     map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
     el.querySelector('.x').onclick=away;
     // To the page of a way to play, and back to the chart as it is by then: nothing that was drawn before is put back.
@@ -2022,14 +2025,14 @@ function openTree(from,{style,back,star}={}){
       const b=e.target.closest('.to-style');if(!b)return;e.stopPropagation();if(tooSoon(e))return;if(e.detail)once(e,650,true);
       const id=map.picked,was=back;back=()=>{back=was;openTree(from,{star:id,back:was});};hush();show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});});
     // A press on a star's name in the card brings another card, and its button lies where the finger was.
-    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,550);once(e,550,true);}},chosen(id,card){
+    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,450);once(e,450,true);rest(550);}},chosen(id,card){
       const forge=card.querySelector('.forge'),light=card.querySelector('.light');
       if(forge)forge.onclick=e=>{
         if(tooSoon(e)||fresh(e))return;const s=T.star(id),short=s.price-T.cores(rec);
         if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
-        wary(null,650);if(e.detail)once(e,650,true);if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
+        wary(null,550);if(e.detail){once(e,550,true);rest(650);}if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
         toast(`${s.name}: ${T.stateOf(rec,id)==='dark'?'forged. You use the other one for now':'yours from now on'}.`);};
-      if(light)light.onclick=e=>{if(tooSoon(e)||fresh(e)||!swap())return;wary(null,650);if(e.detail)once(e,650,true);T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
+      if(light)light.onclick=e=>{if(tooSoon(e)||fresh(e)||!swap())return;wary(null,550);if(e.detail){once(e,550,true);rest(650);}T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
     }});
   }
   const show=(k,y=0)=>{
