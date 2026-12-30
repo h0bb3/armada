@@ -14,7 +14,7 @@ import {fight} from './combat.js';
 //   {format, v, exportedAt, campaign, daily}
 // The saved game of the first version (armada-fleet-1) is another game's. It is
 // neither read nor written here.
-//   before  what the last restore replaced: {v, at, fresh, mark, campaign, daily},
+//   before  what the last restore replaced: {v, at, fresh, campaign, daily},
 //           the two as the texts they were. It is in no backup. failed: that restore
 //           could not be shown, and what was here is back.
 export const format='armada-fleet-backup',version=1;
@@ -80,7 +80,7 @@ export function plays(g){
   if(m){
     for(const i of new Set([...M.mine(m),...M.open(m),M.home(m),M.boss(m),M.lair(m)]))if(!plain(m.cells[i]))throw new Error('map');
     M.income(g);
-    if(m.stop){if(!M.isStop(m.stop)||m.stop.cell!==undefined&&!plain(m.cells[m.stop.cell]))throw new Error('stop');W.arrive(copy(g));}
+    if(m.stop){if(!M.isStop(m.stop)||m.stop.cell!==undefined&&!plain(m.cells[m.stop.cell])||m.stop.event!==undefined&&!W.events[m.stop.event])throw new Error('stop');W.arrive(copy(g));}
   }
   // The battle that is next, or the one that was broken off, both ways. And the enemy's move, when the fleet waits for it.
   if(!g.over&&!g.gifts&&!m?.stop){
@@ -130,30 +130,35 @@ export function unpack(text,{mend,read,now=Date.now()}){
   try{campaign=copy(campaign);daily=copy(daily);sum=describe(campaign,daily,now);}catch{return no(errors.game);}
   return {ok:true,campaign,daily,at:Date.parse(x.exportedAt),summary:sum};
 }
-// How far the two games have got, to tell whether anything was played since.
-export const markOf=(campaign,daily)=>[campaign,daily?.game].map(x=>x?`${x.battle??0}.${x.run?.fights??0}.${x.over?1:0}`:'-').join('/');
 // Both saved games, or neither. store is localStorage, or anything like it. What lay
 // there goes to a third place first (before), so that a restore can be taken back:
 // by the page, when the restored game can not be shown (undo), or by the player.
 // torn: the store stopped taking anything half-way, so one is new and another old.
 // The page still has the game as it was, and writes it again when it next saves.
-const places=[keys.campaign,keys.daily,keys.before];
+const two=[keys.campaign,keys.daily],places=[...two,keys.before];
 const put=(store,k,text)=>{if(text===null)store.removeItem(k);else store.setItem(k,text);};
+// The two saved games as they were (was). True only when both are read back so. What
+// is there is never taken away to make room: one that does not fit beside the
+// other's new text is tried again when that one is back.
+function lay(store,was){
+  const left=new Set(two.keys());
+  for(let turn=0;turn<two.length;turn++)for(const i of [...left])try{put(store,two[i],was[i]);left.delete(i);}catch{}
+  try{return two.every((k,i)=>store.getItem(k)===was[i]);}catch{return false;}
+}
 export function restore(store,{campaign,daily},now=Date.now()){
   let was;
   try{was=places.map(k=>store.getItem(k));}catch{return no(errors.store);}
   try{
-    store.setItem(keys.before,JSON.stringify({v:1,at:now,fresh:true,mark:markOf(campaign,daily),campaign:was[0],daily:was[1]}));
+    store.setItem(keys.before,JSON.stringify({v:1,at:now,fresh:true,campaign:was[0],daily:was[1]}));
     store.setItem(keys.campaign,JSON.stringify(campaign));store.setItem(keys.daily,JSON.stringify(daily));return {ok:true};
   }catch{return back(store,was)?no(errors.store):{...no(errors.torn),torn:true};}
 }
-// The three as they were (was). True when all lie there again. What is there is
-// never taken away to make room: one that does not fit beside another's new text is
-// tried again when that one is back.
+// The three as they were (was), the kept copy last: it holds the two until they are
+// seen to lie there again, and stays when they are not. True when the two are back.
 export function back(store,was){
-  const left=new Set(places.keys());
-  for(let turn=0;turn<places.length;turn++)for(const i of [...left])try{put(store,places[i],was[i]);left.delete(i);}catch{}
-  try{return places.every((k,i)=>store.getItem(k)===was[i]);}catch{return false;}
+  if(!lay(store,was))return false;
+  try{put(store,keys.before,was[2]);}catch{forget(store);}
+  return true;
 }
 // What the last restore replaced, or null.
 export function kept(store){
@@ -161,14 +166,24 @@ export function kept(store){
 }
 // The restored game has been shown once: the page has said so.
 export function shown(store){const x=kept(store);if(x?.fresh){delete x.fresh;try{store.setItem(keys.before,JSON.stringify(x));}catch{}}}
-// The restore is taken back by the page: what was here lies here again, and the next page says why.
+// The restore is taken back as it is, unread: what was here lies here again, and the
+// next page says why. The kept copy stays until both are seen to be back, so that a
+// store that fails in the middle can be asked again.
 export function undo(store){
   const x=kept(store);if(!x||x.failed||!('campaign' in x))return false;
-  return back(store,[x.campaign??null,x.daily??null,JSON.stringify({v:1,failed:true})]);
+  if(!lay(store,[x.campaign??null,x.daily??null]))return false;
+  try{store.setItem(keys.before,JSON.stringify({v:1,failed:true}));}catch{forget(store);}
+  return true;
 }
 export function forget(store){try{store.removeItem(keys.before);}catch{}}
-// What a restore replaced as a backup of its own, for the player who wants it back. null: there was no game.
-export function former(store){
+// What a restore replaced as a backup of its own, for the player who wants it back,
+// put right as the game would on reading it. null: there was no game, or not one
+// that can be read.
+export function former(store,{mend,read}={}){
   const x=kept(store);if(!x||x.failed||typeof x.campaign!=='string')return null;
-  try{return {at:x.at,text:write({format,v:version,exportedAt:new Date(x.at).toISOString(),campaign:JSON.parse(x.campaign),daily:x.daily?JSON.parse(x.daily):empty()})};}catch{return null;}
+  try{
+    const campaign=mend?mend(JSON.parse(x.campaign)):JSON.parse(x.campaign);
+    const daily=x.daily?read?read(x.daily,mend):JSON.parse(x.daily):empty();
+    return {at:x.at,text:write({format,v:version,exportedAt:new Date(x.at).toISOString(),campaign,daily})};
+  }catch{return null;}
 }

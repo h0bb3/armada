@@ -394,7 +394,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 #fleet .backup .save-undo{flex-direction:row;gap:8px;width:100%;min-height:44px;margin-top:8px;background:none;border:1px solid #86c6f447;color:#b9d6f2;font-weight:600}
 .backup-in label{font-size:13px;color:var(--soft)}#fleet .backup-in .by-hand{margin:0;font:12px/16px ui-monospace,monospace;word-break:break-all}#fleet .backup>.by-hand{font:12px/16px ui-monospace,monospace;word-break:break-all}
 #fleet .backup-in button{min-height:46px;flex-direction:row}
-.records .backup-no{margin:9px 0 0;padding:9px 12px;border-radius:11px;background:#3a1a1e;border:1px solid #ff7a6b80;color:#ffd9d3;font-size:13.5px;line-height:1.35}
+.records .backup-no,.rescue .backup-no{margin:9px 0 0;padding:9px 12px;border-radius:11px;background:#3a1a1e;border:1px solid #ff7a6b80;color:#ffd9d3;font-size:13.5px;line-height:1.35}
 .backup-ask{padding:11px 12px 12px;border-radius:14px;background:#101b38;border:1.5px solid #86c6f470}
 .records .backup-ask h4{margin:0;font-size:16px;color:#fff;font-weight:700}.records .backup-when{margin:2px 0 8px;font-size:13px;color:var(--soft)}
 .backup-ask table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;font-variant-numeric:tabular-nums}

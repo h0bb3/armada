@@ -1462,6 +1462,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(e.key!=='Tab'&&e.key!=='Escape')return;
+  if(e.key==='Escape'&&el.matches('.rescue')){e.preventDefault();return;}
   if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x,button.stay').click();return;}
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   // Only what is there to be seen, and the text of a backup with the buttons.
@@ -1766,7 +1767,7 @@ function openRecords(){
       more.setAttribute('aria-expanded',all);more.textContent=all?'Show fewer':label;
     };
   }
-  if(B.former(localStorage))panel.querySelector('.backup').replaceWith(make(backup(true)));
+  if(formerly())panel.querySelector('.backup').replaceWith(make(backup(true)));
   keepsake(panel);
 }
 // ---- a backup of it all (backup.js) ---------------------------------------
@@ -1775,21 +1776,47 @@ function openRecords(){
 // player has seen what it holds beside what is here, and said yes.
 // What the last restore replaced is kept (before of backup.js). restored: this page
 // began with a backup that was just put in, or with the game that came back when that
-// backup could not be shown.
-const restored=(()=>{const x=B.kept(localStorage);if(x?.failed)B.forget(localStorage);else if(x?.fresh)B.shown(localStorage);return x&&(x.failed||x.fresh)?x:null;})();
-// The first screen. unpack has fought a battle with a restored game (plays of
-// backup.js), but if it can still not be shown, and nothing was played since, the
-// game that was here comes back. Before a daily run is put aside (safely): that
-// would only take the run, and leave the rest of what the restore brought.
+// backup could not be shown. A browser that keeps nothing has no shelf at all.
+const shelf=(()=>{try{return localStorage;}catch{return null;}})();
+const restored=(()=>{const x=B.kept(shelf);if(x?.failed)B.forget(shelf);else if(x?.fresh)B.shown(shelf);return x&&(x.failed||x.fresh)?x:null;})();
+const formerly=()=>B.former(shelf,{mend:mended,read:D.read});
+// The first screen. unpack has played on with a restored game (plays of backup.js),
+// but if it can still not be shown the game that was here comes back: by itself on
+// the first page after the restore, when nothing can have been played, and otherwise
+// when the player says so (rescue). Not through safely then: that would write the
+// diary of the game that failed over the one that has just come back.
 function shown(show){
-  safely(()=>{
-    try{show();}
-    catch(e){
-      const was=B.kept(localStorage);
-      if(!here||!was||was.mark!==B.markOf(campaign,diary)||!B.undo(localStorage))throw e;
-      here=false;console.warn(e);location.reload();
-    }
-  });
+  const was=here&&B.kept(shelf);
+  if(!was||was.failed||!('campaign' in was))return safely(show);
+  try{restored?.fresh?show():safely(show);}
+  catch(e){
+    console.warn(e);here=false;
+    if(restored?.fresh&&B.undo(shelf))return location.reload();
+    rescue(was);
+  }
+}
+// A restored game that can not be shown, on a later day or when the store failed in
+// the middle of taking it back: Records can not be reached, so the way back is here.
+// Nothing is saved from this page any more (here), so what is kept stays as it is.
+function rescue(was){
+  const el=$('#sheet'),when=Number.isFinite(was.at)?` on ${new Date(was.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}`:'';
+  el.className='rescue';
+  el.innerHTML=`<div class="panel menu" role="alertdialog" aria-modal="true" aria-labelledby="rescue-title"><h2 id="rescue-title">This game can not be shown</h2>
+    <p>The game that your last restore replaced${when} is still kept in this browser.</p>
+    <div class="acts"><button class="save-out">Export this one</button><button class="next save-yes">Bring it back</button></div>
+    <p class="backup-no" role="alert" hidden></p></div>`;
+  const no=el.querySelector('.backup-no'),yes=el.querySelector('.save-yes');
+  el.querySelector('.save-out').onclick=()=>{try{download(B.write(B.pack(campaign,diary)));}catch{no.textContent='This one can not be exported.';no.hidden=false;}};
+  yes.onclick=()=>{
+    if(B.undo(shelf))return location.reload();
+    no.textContent='This browser can not save here right now. Try once more.';no.hidden=false;
+  };
+  $('#yard').inert=$('#pages').inert=true;$('#coach').hidden=true;el.hidden=false;yes.focus({preventScroll:true});
+}
+function download(text){
+  const name=B.fileName(),url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download=name;a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  return name;
 }
 function keepsake(panel){
   const box=panel.querySelector('.backup'),q=k=>box.querySelector(k),no=q('.backup-no');let asking=false;
@@ -1797,12 +1824,10 @@ function keepsake(panel){
   const text=()=>{save();return B.write(B.pack(campaign,diary));};
   const say=why=>{no.textContent=why?`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
   // The buttons again, as they were before anything was read.
-  const again=why=>{const n=make(backup(!!B.former(localStorage)));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
+  const again=why=>{const n=make(backup(!!formerly()));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
   q('.save-out').onclick=e=>{
     if(tooSoon(e))return;wary();say();
-    const name=B.fileName(),url=URL.createObjectURL(new Blob([text()],{type:'application/json'})),a=document.createElement('a');
-    a.href=url;a.download=name;a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-    toast(`Downloading ${name}`);
+    toast(`Downloading ${download(text())}`);
   };
   q('.save-copy').onclick=e=>{if(tooSoon(e))return;wary();say();copyResult(q('.save-copy'),text(),{label:'Copy save',after:q('.backup-acts'),name:'Your backup, to copy',rows:4,done:'Copied. Paste it somewhere safe.'});};
   const into=q('.backup-in'),open=q('.save-in'),area=q('.save-text'),read=q('.save-read'),file=make('<input type="file" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true">');
@@ -1823,7 +1848,7 @@ function keepsake(panel){
   area.onpaste=()=>setTimeout(()=>{if(box.isConnected&&!asking&&area.value.trim())check(area.value);});
   read.onclick=e=>{if(tooSoon(e))return;wary();check(area.value);};
   // What the last restore replaced goes the same way as any backup: read, shown beside what is here, and asked about.
-  const undo=q('.save-undo');if(undo)undo.onclick=e=>{if(tooSoon(e))return;wary();const was=B.former(localStorage);if(was)check(was.text,true);else say(B.errors.game);};
+  const undo=q('.save-undo');if(undo)undo.onclick=e=>{if(tooSoon(e))return;wary();const was=formerly();if(was)check(was.text,true);else say(B.errors.game);};
   function check(t,undo=false){
     let got;try{got=B.unpack(t,{mend:mended,read:D.read});}catch{got={ok:false,error:B.errors.game};}
     if(!got.ok)return say(got.error);
@@ -1836,9 +1861,10 @@ function keepsake(panel){
     back.onclick=e=>{if(e.detail&&e.timeStamp-born<450)return;if(e.detail)once(e,450,true);again();};
     yes.onclick=e=>{
       if(tooSoon(e))return;wary();
-      let r;try{r=B.restore(localStorage,got);}catch{r={ok:false,error:B.errors.store};}
+      let r;try{r=B.restore(shelf,got);}catch{r={ok:false,error:B.errors.store};}
       // Half of it may lie there (torn). The game as it is here is written over it, now or the next time anything is saved.
-      if(!r.ok){saveOwn();saveDaily();return again(r.error);}
+      // A copy of what was here that could not be taken away again is no news for the next page.
+      if(!r.ok){B.shown(shelf);saveOwn();saveDaily();return again(r.error);}
       // The page begins again with what was restored, and writes nothing on its way out.
       here=false;location.reload();
     };

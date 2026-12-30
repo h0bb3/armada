@@ -4,6 +4,7 @@ import * as B from '../src/fleet/backup.js';
 import * as D from '../src/fleet/daily.js';
 import * as R from '../src/fleet/rules.js';
 import * as M from '../src/fleet/realm.js';
+import * as W from '../src/fleet/way.js';
 import * as T from '../src/fleet/tree.js';
 import {fell,tally} from '../src/fleet/finds.js';
 import {cards} from '../src/fleet/cards.js';
@@ -17,11 +18,14 @@ const loaded=store=>({campaign:mend(JSON.parse(store.getItem(B.keys.campaign))),
 // localStorage, and everything that was asked of it.
 // room: how many characters it holds.
 // first: it takes one thing more and then nothing, also not what it had.
-function shelf(items={},{room=Infinity,deaf=false,first=false}={}){
-  const m=new Map(Object.entries(items)),asked=[],size=()=>[...m.values()].reduce((n,v)=>n+v.length,0);let writes=0;
+function shelf(items={},{room=Infinity,deaf=false,first=false,takes=Infinity}={}){
+  const m=new Map(Object.entries(items)),asked=[],size=()=>[...m.values()].reduce((n,v)=>n+v.length,0);let writes=0,reads=0,trip=0;
   return {asked,size,get writes(){return writes;},items:()=>Object.fromEntries(m),
-    getItem(k){asked.push(k);if(deaf)throw new Error('SecurityError');return m.has(k)?m.get(k):null;},
-    setItem(k,v){asked.push(k);writes++;if(deaf||first&&writes>1||size()-(m.get(k)?.length??0)+String(v).length>room)throw new Error('QuotaExceededError');m.set(k,String(v));},
+    // The nth time something is read from now on, the browser fails, once.
+    trip(n){trip=reads+n;},
+    getItem(k){asked.push(k);if(deaf||++reads===trip)throw new Error('SecurityError');return m.has(k)?m.get(k):null;},
+    // takes: so many writes go well, and none after them.
+    setItem(k,v){asked.push(k);writes++;if(deaf||first&&writes>1||writes>takes||size()-(m.get(k)?.length??0)+String(v).length>room)throw new Error('QuotaExceededError');m.set(k,String(v));},
     removeItem(k){asked.push(k);if(first&&writes>1)throw new Error('SecurityError');m.delete(k);}};
 }
 // Some battles of a war, all won, with the prizes taken.
@@ -79,7 +83,7 @@ test('a backup brings the whole career to another device',()=>{
   assert.deepEqual([...new Set(store.asked)].sort(),[B.keys.before,B.keys.daily,B.keys.campaign].sort());
   assert.equal(B.keys.campaign,'armada-fleet-deck-1');assert.equal(B.keys.daily,'armada-fleet-daily-1');assert.equal(B.keys.before,'armada-fleet-before-1');
   // What was there before is kept beside them, as the texts it was, and is in no backup.
-  assert.deepEqual(B.kept(store),{v:1,at:now,fresh:true,mark:B.markOf(got.campaign,got.daily),campaign:JSON.stringify(there),daily:null});
+  assert.deepEqual(B.kept(store),{v:1,at:now,fresh:true,campaign:JSON.stringify(there),daily:null});
   assert.ok(!B.write(B.pack(back.campaign,back.daily,now)).includes('armada-fleet-before'));assert.deepEqual(Object.keys(B.pack(back.campaign,back.daily,now)),['format','v','exportedAt','campaign','daily']);
 });
 
@@ -156,6 +160,7 @@ test('a file that is damaged, or something else, is refused and nothing is writt
     // It opens, but the next battle could not be settled, or the place the fleet has come to is no place.
     [change(x=>{delete x.campaign.map.raids;}),E.game],[change(x=>{x.campaign.map.stop={};}),E.game],[change(x=>{x.campaign.map.stop={kind:'palace',cell:1};}),E.game],
     [change(x=>{x.campaign.map.stop={kind:'trade',cell:9999};}),E.game],[change(x=>{x.campaign.fight={seed:42,rule:1};delete x.campaign.map.raids;}),E.game],
+    [change(x=>{x.campaign.map.stop={kind:'event',cell:1,event:99};}),E.game],
     [change(x=>{x.daily.game.map.stop={};}),E.daily],[change(x=>{delete x.daily.game.map.raids;}),E.daily],
     [change(x=>{x.campaign.cards[1].id=x.campaign.cards[0].id;}),E.game],[change(x=>{x.campaign.cards[0].id=0;}),E.game],
     // A game that passes for one but can not be opened: who is met is asked of the map.
@@ -241,10 +246,59 @@ test('a backup is only taken when the game in it can be opened',()=>{
   assert.equal(B.plays(R.fresh()),true);
 });
 
+// Whole wars as the game plays them, with the modules the deck fits, saved at every point where a page can be closed:
+// before a battle, in the middle of one, with gifts waiting, at each kind of place, won and lost, own and daily.
+test('no game that was really played is refused',()=>{
+  const kinds={};let n=0,fitted=0;
+  function play(of,lose){
+    const g=of?R.fresh({daily:of}):R.fresh(),snaps=[JSON.stringify(g)];R.deal(g);
+    const refit=()=>{for(const c of R.down(g))R.letGo(g,c);R.deal(g);};let k=0;
+    function battle(){
+      R.auto(g);for(const c of R.kit(g)){const s=R.onBoard(g,c.kind).find(s=>R.pays(g,c,s));if(s)R.fit(g,c.id,s);}
+      M.realm(g);const at=M.target(g);snaps.push(JSON.stringify({...g,fight:{seed:7,rule:1}}));
+      const was=copy(g),r=fight(R.fleet(g),R.enemy(g),{log:true,seed:7});
+      if(k++===lose){r.winner=1;log(g,at.n,r);R.end(g,at.n,r.fleets[1].name,40);g.over.then={was,seed:7,rule:1};snaps.push(JSON.stringify(g));return false;}
+      r.winner=0;log(g,at.n,r);g.scrap+=R.earns(g,at.n,true,at.kind);R.fallen(g,r.units);
+      if(!at.plain){
+        const w=g.gifts=R.rewards(g,at.n,{kind:at.kind,won:g.run.wins-1});R.suited(g);snaps.push(JSON.stringify(g));
+        if(w.doctrines)R.adopt(g,w.doctrines[0]);
+        for(const [x] of w.picks)typeof x==='object'?R.give(g,x.kind,x.level,x.mods):R.give(g,x,w.level);g.gifts=null;
+      }
+      M.fought(g,true);refit();snaps.push(JSON.stringify(g));return true;
+    }
+    if(!battle())return snaps;
+    for(let i=0;i<60&&!g.won;i++){
+      const m=M.realm(g);
+      if(M.pressed(m)){if(!battle())return snaps;continue;}
+      const to=M.open(m)[0];if(to===undefined){M.wait(g);R.regroup(g);refit();snaps.push(JSON.stringify(g));continue;}
+      if(M.guardAt(m,to)){M.aim(g,to);if(!battle())return snaps;continue;}
+      if(M.land(g,to)){
+        snaps.push(JSON.stringify(g));const s=W.arrive(g);snaps.push(JSON.stringify(g));
+        if(s.kind==='trade')W.buy(g,0);if(s.kind==='wreck'){W.search(g);snaps.push(JSON.stringify(g));W.search(g);}if(s.kind==='event')W.choose(g,0)||W.choose(g,1);delete g.map.stop;
+      }
+      R.regroup(g);refit();snaps.push(JSON.stringify(g));
+    }
+    if(g.won){R.end(g,g.battle,'The Hammer',0,true);snaps.push(JSON.stringify(g));}
+    return snaps;
+  }
+  for(const [d,lose] of [[null,-1],[null,6],['2026-12-29',-1],['2026-12-30',9]])for(const text of play(d,lose)){
+    const snap=JSON.parse(text),diary=D.empty();let campaign=R.fresh();
+    if(d){diary.game=snap;diary.on=!snap.over;diary.days[d]={tries:1};if(snap.over)D.score(diary,snap,cards);}else campaign=snap;
+    // As the game holds them when it exports: read, and put right.
+    const got=B.unpack(B.write(B.pack(mend(copy(campaign)),D.read(JSON.stringify(diary),mend),now)),tools);n++;
+    const kind=snap.over?snap.over.won?'won':'lost':snap.gifts?'gifts':snap.map?.stop?snap.map.stop.kind:snap.fight?'fight':'plain';kinds[kind]=(kinds[kind]??0)+1;
+    if([snap.flag,...snap.front,...snap.back].some(s=>s?.modules?.length))fitted++;
+    assert.equal(got.ok,true,`${d??'own'} battle ${snap.battle} ${kind}: ${got.error}`);
+    // And it comes out as it went in.
+    assert.deepEqual(copy(d?got.daily.game:got.campaign),copy(mend(copy(snap))),`${d??'own'} battle ${snap.battle} ${kind}`);
+  }
+  assert.ok(n>100&&fitted>10,`${n} games, ${fitted} with modules`);
+  for(const k of ['plain','fight','gifts','won','lost','trade','wreck','event','yard','dock'])assert.ok(kinds[k],`${k}: ${JSON.stringify(kinds)}`);
+});
 test('both saved games are written, or neither',()=>{
   const {campaign,diary}=career(),got=B.unpack(B.write(B.pack(campaign,diary,now)),tools);
   const mine=JSON.stringify(R.fresh()),days=JSON.stringify(D.empty()),K=B.keys;
-  const big=JSON.stringify(got.campaign).length,slot=s=>JSON.stringify({v:1,at:now,fresh:true,mark:B.markOf(got.campaign,got.daily),campaign:s[0],daily:s[1]}).length;
+  const big=JSON.stringify(got.campaign).length,slot=s=>JSON.stringify({v:1,at:now,fresh:true,campaign:s[0],daily:s[1]}).length;
   assert.ok(big>mine.length+200&&JSON.stringify(got.daily).length>200);
   const before={[K.campaign]:mine,[K.daily]:days,[v1]:'old'};
   // The second one does not fit: the first is put back, and so is the place for what was.
@@ -265,11 +319,16 @@ test('both saved games are written, or neither',()=>{
   const older=JSON.stringify({v:1,at:1,campaign:'{"older":1}',daily:null});
   store=shelf({...before,[K.before]:older},{room:older.length+mine.length+days.length+3+big});
   assert.equal(B.restore(store,got,now).ok,false);assert.deepEqual(store.items(),{...before,[K.before]:older});
-  // The first is written and then the browser takes nothing more, not even what was there: that is said (torn),
-  // and the page, which still has the game as it was, writes it again. What was here lies in its place of its own.
+  // Only the copy of what was here is written, and then the browser takes nothing more: both games are as they
+  // were, which is what is said. The copy can not be taken away again, and holds what lies there anyway.
   store=shelf(before,{first:true});
-  assert.deepEqual(B.restore(store,got,now),{ok:false,error:B.errors.torn,torn:true});assert.equal(store.items()[v1],'old');
+  assert.deepEqual(B.restore(store,got,now),{ok:false,error:B.errors.store});assert.equal(store.items()[v1],'old');
   assert.equal(store.items()[K.daily],days);assert.equal(store.items()[K.campaign],mine);assert.equal(B.kept(store).campaign,mine);
+  // The copy of what was here and the game are written, and then nothing more: the game can not be put back, so the
+  // copy must not be taken away either (Codex: it was, and the game that was here was gone).
+  store=shelf(before,{takes:2});
+  assert.deepEqual(B.restore(store,got,now),{ok:false,error:B.errors.torn,torn:true});
+  assert.equal(B.kept(store).campaign,mine);assert.equal(B.kept(store).daily,days);assert.equal(store.items()[K.daily],days);assert.equal(B.undo(shelf(store.items())),true);
   // back: the three as they were. Nothing that is there is taken away to make room.
   assert.equal(B.back(shelf(before,{room:0}),[mine,days,null]),true);
   store=shelf(before,{room:0});assert.equal(B.back(store,['other',days,null]),false);assert.deepEqual(store.items(),before);
@@ -288,16 +347,12 @@ test('a restore can be taken back, by the page and by the player',()=>{
   assert.deepEqual(B.restore(store,got,now),{ok:true});
   // The page that follows says it once.
   assert.equal(B.kept(store).fresh,true);B.shown(store);assert.equal(B.kept(store).fresh,undefined);B.shown(store);assert.equal(B.kept(store).campaign,had);
-  // Nothing played since: the mark of what was restored is the mark of what is loaded.
-  const now2=loaded(store);assert.equal(B.kept(store).mark,B.markOf(now2.campaign,now2.daily));
-  const on=copy(now2.campaign);fought(on,1);assert.notEqual(B.markOf(on,now2.daily),B.kept(store).mark);
-  assert.notEqual(B.markOf(R.anew(copy(now2.campaign)),now2.daily),B.kept(store).mark);assert.notEqual(B.markOf(now2.campaign,{...now2.daily,game:null}),B.kept(store).mark);
   // By the player: what was replaced is a backup like any other, read and compared the same way.
-  const was=B.former(store);assert.equal(was.at,now);const again=B.unpack(was.text,tools);
+  const was=B.former(store,tools);assert.equal(was.at,now);const again=B.unpack(was.text,tools);
   assert.equal(again.ok,true,again.error);assert.equal(again.at,now);assert.deepEqual(copy(again.campaign),copy(mend(JSON.parse(had))));
   assert.deepEqual(B.restore(store,again,now+5),{ok:true});assert.deepEqual(copy(loaded(store).campaign),copy(mend(JSON.parse(had))));
   // And that can be taken back in its turn: what the first restore brought.
-  assert.deepEqual(copy(B.unpack(B.former(store).text,tools).campaign),copy(got.campaign));assert.equal(store.items()[v1],'old');assert.ok(!store.asked.includes(v1));
+  assert.deepEqual(copy(B.unpack(B.former(store,tools).text,tools).campaign),copy(got.campaign));assert.equal(store.items()[v1],'old');assert.ok(!store.asked.includes(v1));
   // By the page, when the restored game can not be shown: the two are as they were, and the next page is told.
   store=shelf({[K.campaign]:had,[K.daily]:days,[v1]:'old'});B.restore(store,got,now);
   assert.equal(B.undo(store),true);assert.deepEqual(store.items(),{[K.campaign]:had,[K.daily]:days,[K.before]:'{"v":1,"failed":true}',[v1]:'old'});
@@ -306,7 +361,23 @@ test('a restore can be taken back, by the page and by the player',()=>{
   // Where nothing had been played there is nothing afterwards, and nothing for the player to ask back.
   store=shelf({[v1]:'old'});B.restore(store,got,now);assert.equal(B.former(store),null);assert.equal(B.undo(store),true);
   assert.deepEqual(store.items(),{[K.before]:'{"v":1,"failed":true}',[v1]:'old'});
-  // A place that holds something else is nothing.
+  // The kept copy stays until both are seen to lie there again (Codex). The game is written and then nothing more:
+  // one is back, the other not, and what was here can still be asked for.
+  store=shelf({[K.campaign]:had,[K.daily]:days});B.restore(store,got,now);const full=store.items();
+  const stuck=shelf(full,{takes:1});assert.equal(B.undo(stuck),false);assert.equal(B.kept(stuck).campaign,had);assert.equal(B.kept(stuck).daily,days);
+  // The browser fails once while it is read back: nothing is certain, so nothing is dropped. The next try does it.
+  for(const n of [2,3]){
+    const s=shelf(full);s.trip(n);assert.equal(B.undo(s),false,`read ${n}`);assert.equal(B.kept(s).campaign,had);assert.equal(B.undo(s),true);
+    assert.deepEqual(s.items(),{[K.campaign]:had,[K.daily]:days,[K.before]:'{"v":1,"failed":true}'});
+  }
+  // What was here is put right as the game would have, before it is offered: one from before the records.
+  const old=JSON.parse(had);delete old.records;delete old.run;
+  store=shelf({[K.campaign]:JSON.stringify(old),[K.daily]:days});B.restore(store,got,now);
+  const raw=B.former(store);assert.equal(B.unpack(raw.text,tools).ok,false);const right=B.unpack(B.former(store,tools).text,tools);assert.equal(right.ok,true,right.error);
+  assert.equal(B.former(store,{mend(){throw new Error('no');},read:D.read}),null);
+  // A place that holds something else is nothing. Nor is a browser without any storage at all.
+  assert.equal(B.kept(null),null);assert.equal(B.undo(null),false);assert.equal(B.former(null,tools),null);B.forget(null);B.shown(null);
+  assert.deepEqual(B.restore(null,got,now),{ok:false,error:B.errors.store});assert.equal(B.back(null,[null,null,null]),false);
   for(const t of ['','null','[]','{"v":2}','{nope','7'])assert.equal(B.kept(shelf({[K.before]:t})),null,t);
   assert.equal(B.kept(shelf({},{deaf:true})),null);assert.equal(B.undo(shelf({},{deaf:true})),false);B.forget(shelf({},{deaf:true}));B.shown(shelf({},{deaf:true}));
 });
