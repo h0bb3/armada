@@ -978,7 +978,7 @@ test('a module is said to do nothing exactly where it does nothing',()=>{
   }
   // A second one can be too much where the first was not.
   const g=R.fresh(),c=R.give(g,'cruiser',1),s=R.seatFor(g,c.id),a=R.give(g,'brain',1),b=R.give(g,'brain',1);R.fit(g,a.id,s);
-  assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/takes no command as it is/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);
+  assert.equal(R.gain(g,s,a).text,'−2 command');assert.match(R.idle(g,s,b),/costs no command/);assert.equal(R.gain(g,R.seatFor(g,R.give(g,'destroyer',1).id),b).n,1);
 });
 
 test('the deck lies as the player likes',()=>{

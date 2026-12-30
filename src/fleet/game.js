@@ -672,7 +672,7 @@ function outfit(c,row,i,held){
   g.seen.kit=1;chosen=null;sound('fit');change(row,i);
   const no=R.idle(g,seat,c,true),name=cards[c.kind].name,off=out&&!R.holder(g,out.id);
   // What the neighbours do is only news when the module changed it.
-  reason=no?`${name}: ${no[0].toLowerCase()+no.slice(1)}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:gained&&reason||meaning(c,seat)||`${name} is on the ${holderName(c)}`;mark();
+  reason=no?root.clientWidth<375?no:`${name}: ${no[0].toLowerCase()+no.slice(1)}`:off?`${name} for ${cards[out.kind].name.toLowerCase()}`:gained&&reason||meaning(c,seat)||`${name} is on the ${holderName(c)}`;mark();
   const there=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);there.classList.add('landed');if(held)there.classList.add('set');
 }
 function drawHand(){
@@ -1382,6 +1382,8 @@ function drag(el,taken,open){
     const sign=signOf(taken,e),what=sign?{mod:sign}:taken;if(what.seat?.row==='flag')return null;
     const touch=e.pointerType!=='mouse',who=what.seat&&seatAt(what.seat.row,what.seat.i)?.id;let ghost=null,over=null,hit=null,along=null;
     return {
+      // Above the mouse as well: what it would cross out lies low on the ship.
+      dy:what.mod?-34:undefined,
       // Along the hand is a scroll, out of it is a card on its way.
       along(went,e){
         if(!what.card||!along&&Math.abs(went.dx)<=Math.abs(went.dy)*1.4)return null;

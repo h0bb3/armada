@@ -391,7 +391,8 @@ test('there is always an order to give, whatever happened before, and it does so
     else if(o.what==='defend')M.fought(g,won);else if(o.what==='retreat')M.left(g);else M.wait(g,o.to);
   };
   let stranded=0,states=0;
-  for(let k=0;k<100;k++){
+  // Chance seldom takes them all past a dead end, so it goes on until enough have been there.
+  for(let k=0;k<100||stranded<=20&&k<400;k++){
     const g=player(k%4),lazy=k%5;if(k%3===0)g.danger=k%7;
     // Half of them late in the hunt, with much of the map burned already.
     if(k%2){const m=M.realm(g);for(const c of m.cells)if(!['home','boss'].includes(c.kind)&&Math.random()<.65){c.gone=true;delete c.guard;}Object.assign(m.chief,{rest:0,hunted:9});}
