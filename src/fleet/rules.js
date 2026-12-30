@@ -216,7 +216,9 @@ export const mending={rate:.5,flag:28},rebuilt=.5;
 const wholePrice=c=>c.kind?cost(c.kind,c.level):steeper(mending.flag,1.45,c.level);
 export const holdsDock=g=>!!g.map?.cells?.some(x=>x.kind==='dock'&&x.own);
 export const cheaper=g=>holdsDock(g)||g.spent&&!!g.docked;
-export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1))):0;
+// What the doctrines put on a repair and on a ship that is built again.
+const dues=g=>(holds(g,'raider')?1.5:1)*(holds(g,'charts')?1.25:1);
+export const repairPrice=(g,c)=>isHurt(c)?Math.max(1,Math.round(wholePrice(c)*mending.rate*c.hurt*(cheaper(g)?.5:1)*(faces(g,'dear')?hard.dear:1)*dues(g))):0;
 export const repairSum=g=>hurts(g).reduce((n,c)=>n+repairPrice(g,c),0);
 export function repair(g,c){const p=repairPrice(g,c);if(!p||g.scrap<p)return false;g.scrap-=p;delete c.hurt;return true;}
 export function mendAll(g){for(const c of [g.flag,...g.cards])delete c.hurt;}
@@ -274,7 +276,7 @@ export function based(g){g.half=yard(g);g.docked=holdsDock(g);}
 export function regroup(g){settled(g);based(g);g.spent=true;bare(g);}
 export const down=g=>g.cards.filter(c=>c.down);
 // A shipyard that is held does it for half.
-export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)*(holds(g,'raider')?1.5:1)));
+export const rebuildPrice=(g,c)=>Math.max(2,Math.round(cost(c.kind,c.level)*((g.spent?g.half??yard(g):yard(g))?.15:.3)*(faces(g,'dear')?hard.dear:1)*dues(g)));
 export function rebuild(g,c){
   const p=rebuildPrice(g,c);if(!c.down||g.scrap<p)return false;
   g.scrap-=p;delete c.down;g.rest.push(c.id);
@@ -635,7 +637,7 @@ export function feature(g,keys){
 export const passPay=g=>Math.round(spoils(g.gifts.at,true,g.gifts.kind)*.4);
 export function pass(g){const got=passPay(g);g.scrap+=got;return got;}
 // What a battle brings home.
-export const earns=(g,n,won,kind)=>Math.round(spoils(n,won,kind)*(holds(g,'raider')?1.5:1));
+export const earns=(g,n,won,kind)=>Math.round(spoils(n,won,kind)*(holds(g,'raider')?1.5:1)*(holds(g,'frontier')?.85:1));
 export const spoils=(n,won,kind='fight')=>Math.round(won?(12+3.6*n)*(kind==='fight'?1:1.6):8+2.4*n);
 const natural=n=>Number.isSafeInteger(n)&&n>=0;
 function validWar(w,daily){

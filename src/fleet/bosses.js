@@ -33,7 +33,16 @@ export const deeds={
     say:d=>`Guns and beams that hit its ships take ${pc(d.back)} of the damage back`,tip:'Torpedoes, drones, arcs and wings are not thrown back'},
   // Late in the battle everything goes faster.
   frenzy:{name:'Feeding frenzy',icon:'loader',quick:1.6,feast:.08,
-    say:d=>`Its ships fire ${pc(d.quick-1)} faster, and each of yours that falls gives its flagship ${pc(d.feast)} hull`,tip:'Keep your fleet together until here, then hit it with everything'}
+    say:d=>`Its ships fire ${pc(d.quick-1)} faster, and each of yours that falls gives its flagship ${pc(d.feast)} hull`,tip:'Keep your fleet together until here, then hit it with everything'},
+  // One of its friends each time, for as long as there are any.
+  tide:{name:'Reinforcements',icon:'waves',from:9,every:9,many:3,
+    say:d=>`Every ${d.every} s another ship jumps in to help it, ${d.many} in all`,tip:'Win before they are all there. Hit hard from the first second'},
+  // The guns of a whole row, for a moment.
+  flash:{name:'Blinding light',icon:'day',from:6,every:9,still:3,bite:.02,
+    say:d=>`Every ${d.every} s it blinds your front row. Those ships can not fire for ${d.still} s`,tip:'Put your best guns in the back row, or bring wings'},
+  // All of them behind the guards.
+  aegis:{name:'Royal guard',icon:'crown',takes:.6,
+    say:d=>`While one of its battleships lives, all its other ships take ${pc(1-d.takes)} less damage`,tip:'Break the two battleships first. The rest is a court without a guard'}
 };
 // Plain numbers and words: a fleet is sent to the workers that fight for the odds.
 const does=(key,more={})=>{const {say,...d}=deeds[key];return {key,...d,...more};};
@@ -44,7 +53,11 @@ export const bosses=[
   {key:'warden',line:'It has never lost a gate. It has never opened one either.',acts:[does('relay')],weak:['driver','prism']},
   {key:'leviathan',line:'Old, slow and full of young.',acts:[does('brood')],weak:['flak','fighters']},
   {key:'executioner',line:'It is patient. It waits until you bleed.',acts:[does('axe')],weak:['cloak','driver']},
-  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],anchor:.5,weak:['medic','loader']}
+  {key:'devourer',line:'It put out six suns. Yours is the next.',acts:[does('mirror',{above:.66}),does('core',{above:.33,below:.66,from:0,every:8}),does('frenzy',{below:.33})],anchor:.5,weak:['medic','loader']},
+  {key:'harvester',line:'It takes what others leave behind. It is never alone for long.',acts:[does('tide')],weak:['loader','bombers']},
+  {key:'mirage',line:'What you see is where it was.',acts:[does('flash')],weak:['bombers','prism']},
+  {key:'regent',line:'The king is dead. It has not told anybody.',acts:[does('aegis')],weak:['loader','driver']},
+  {key:'sovereign',line:'Every fleet that came here is still here.',acts:[does('flash',{above:.66}),does('hammer',{above:.33,below:.66,from:0,every:8}),does('axe',{below:.33,from:1})],anchor:.5,weak:['bombers','loader']}
 ];
 export const bossAt=pic=>bosses[pic];
 // When a deed is on, for a boss with so much of its fleet left.

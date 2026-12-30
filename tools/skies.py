@@ -14,7 +14,7 @@ with sync_playwright() as pw:
     b = launch(pw); p = b.new_page(viewport={'width': 508, 'height': 1100}); handle(p)
     p.goto(url); p.wait_for_function('window.fleetGame?.backdrop', timeout=30000)
     p.add_style_tag(content='#fleet>:not(#backdrop){visibility:hidden!important}#backdrop canvas{transition:none!important;opacity:1!important}')
-    for i, seed in enumerate(['shallows2', 'ember1', 'jade', 'violet3', 'pale3', 'blacksun']):
+    for i, seed in enumerate(['shallows2', 'ember1', 'jade', 'violet3', 'pale3', 'blacksun', 'amber7', 'rose8', 'iron9', 'throne10']):
         p.evaluate(EMPTY, seed); p.wait_for_timeout(80); p.evaluate('fleetGame.backdrop.time=0')
         Image.open(io.BytesIO(p.screenshot())).convert('RGB').save(f'{out}/sky{i+1}.webp', quality=74, method=6)
     b.close()

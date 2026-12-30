@@ -14,22 +14,31 @@ import {aboard,count,names,tier} from './combos.js';
 //   lair: the ground the boss waits on
 export const legs=7;
 export const sectors=[
-  {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Corsairs','Shield wall','Carrier group'],elites:['Red Talon','Night raiders'],boss:'The Hammer',
+  {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Corsairs','Shield wall','Carrier group','Scavengers','Drone runners'],elites:['Red Talon','Night raiders','The Press Gang'],boss:'The Hammer',
     sky:{seed:'shallows2'},grounds:['belt','dust'],tasks:['chase','waves'],shapes:['open','shoals']},
-  {name:'Ember Gate',hue:'#ff9a5c',big:1.32,fights:['Storm coven','Glass choir','Hornets','Iron line'],elites:['Cinder court','Ash widow'],boss:'The Eclipse',
+  {name:'Ember Gate',hue:'#ff9a5c',big:1.32,fights:['Storm coven','Glass choir','Hornets','Iron line','Fire eaters','Ash runners'],elites:['Cinder court','Ash widow','The Furnace'],boss:'The Eclipse',
     sky:{seed:'ember1'},grounds:['heat','storm'],tasks:['waves','fort'],shapes:['ring','coil'],lair:'heat'},
-  {name:'Jade Reach',hue:'#6fe0c4',big:1.34,fights:['Frost scouts','Wolf pack','Mirror guard','Sky hunters'],elites:['Jade blades','The Gardener'],boss:'The Warden',
+  {name:'Jade Reach',hue:'#6fe0c4',big:1.34,fights:['Frost scouts','Wolf pack','Mirror guard','Sky hunters','Quiet monks','Needle swarm'],elites:['Jade blades','The Gardener','Green mirror'],boss:'The Warden',
     sky:{seed:'jade'},grounds:['nebula','dust'],tasks:['escort','hunt'],shapes:['delta','crescent'],lair:'dust'},
-  {name:'Violet Deep',hue:'#c79bff',big:1.36,fights:['Thunder kin','Crystal court','Locusts','The Bastion'],elites:['Violet twins','The Deep One'],boss:'The Leviathan',
+  {name:'Violet Deep',hue:'#c79bff',big:1.36,fights:['Thunder kin','Crystal court','Locusts','The Bastion','Deep guns','No lights'],elites:['Violet twins','The Deep One','The Hush'],boss:'The Leviathan',
     sky:{seed:'violet3'},grounds:['storm','well'],tasks:['hold','hunt'],shapes:['coil','siege'],lair:'storm'},
-  {name:'Pale Shore',hue:'#d6e6f5',big:1.38,fights:['Grave riders','Night pack','White glass','Black wings'],elites:['Bone choir','Pale riders'],boss:'The Executioner',
+  {name:'Pale Shore',hue:'#d6e6f5',big:1.38,fights:['Grave riders','Night pack','White glass','Black wings','The Undying','Splinter court'],elites:['Bone choir','Pale riders','Tomb guard'],boss:'The Executioner',
     sky:{seed:'pale3'},grounds:['narrow','mines'],tasks:['chase','hold'],shapes:['roads','waist'],lair:'narrow'},
-  {name:'The Black Sun',hue:'#ff6a5e',big:1.42,fights:['Last storm','Silent choir','The Plague','Final wall'],elites:['Solar guard','The Hollow'],boss:'The Devourer',
-    sky:{seed:'blacksun'},grounds:['well','heat'],tasks:['fort','waves'],shapes:['siege','funnel'],lair:'well'}
+  {name:'The Black Sun',hue:'#ff6a5e',big:1.42,fights:['Last storm','Silent choir','The Plague','Final wall','Eclipse choir','Comet riders'],elites:['Solar guard','The Hollow','The Maw'],boss:'The Devourer',
+    sky:{seed:'blacksun'},grounds:['well','heat'],tasks:['fort','waves'],shapes:['siege','funnel'],lair:'well'},
+  // These came with the campaign (docs/fleet-campaign.md).
+  {name:'Amber Drift',hue:'#ffd27a',big:1.3,fights:['Toll keepers','Smugglers','Wreckers','Mine layers','Barge train','Quick hands'],elites:['The Collector','Gilded sons','Old salvage'],boss:'The Harvester',
+    sky:{seed:'amber7'},grounds:['mines','belt'],tasks:['escort','chase'],shapes:['waist','roads'],lair:'belt'},
+  {name:'Rose Veil',hue:'#ff9ac6',big:1.35,fights:['Petal guard','Thorn riders','Soft knives','Pollen','Dancing lights','The Gallery'],elites:['Rose knights','The Masque','Night garden'],boss:'The Mirage',
+    sky:{seed:'rose8'},grounds:['nebula','dust'],tasks:['waves','chase'],shapes:['ring','gates'],lair:'nebula'},
+  {name:'Iron Graves',hue:'#c3cf9c',big:1.38,fights:['Rust brothers','Chain gang','Grave robbers','Bell ringers','Carrion wings','Last convoy'],elites:['The Foundry','Iron widows','Nine graves'],boss:'The Regent',
+    sky:{seed:'iron9'},grounds:['belt','mines'],tasks:['fort','escort'],shapes:['march','coil'],lair:'mines'},
+  {name:'The White Throne',hue:'#ffe9ae',big:1.42,fights:['Palace guard','Heralds','Crown jewels','The Oath','White wings','Silent court'],elites:['The Swords','The Crowned','Last light'],boss:'The Sovereign',
+    sky:{seed:'throne10'},grounds:['storm','narrow'],tasks:['hold','fort'],shapes:['delta','waist'],lair:'storm'}
 ];
 export const sectorOf=n=>Math.floor(n/legs);
 // Which sectors an act can be fought in.
-export const acts=[[0,1],[2,3],[4],[5]],last=acts.length-1;
+export const acts=[[0,1,6],[2,3,7],[4,8],[5,9]],last=acts.length-1;
 export const actOf=n=>Math.min(last,sectorOf(n));
 export const plain=[0,2,4,5];
 export const draft=(rng=Math.random)=>acts.map(l=>l[Math.floor(rng()*l.length)]);

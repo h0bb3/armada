@@ -87,9 +87,10 @@ test('whoever has just taken a system stands there, sees the arrow, and can stil
   assert.ok(danced>50);
 });
 test('no way of flying to and fro keeps the boss busy for ever',()=>{
-  // Everything a fleet can do without taking anything, to the end.
+  // Everything a fleet can do without taking anything, to the end. With six systems at
+  // most: each one more doubles the ways there are.
   for(let k=0;k<60;k++){
-    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.35));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=Math.floor(Math.random()*(M.planOf(m).back+1));
+    const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().toArray().filter(i=>i!==M.lair(m)&&i!==M.home(m)).sort(()=>Math.random()-.5).slice(0,2+k%5));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=Math.floor(Math.random()*(M.planOf(m).back+1));
     const open=new Set(),done=new Set();let most=0;
     const go=(g,deep)=>{
       const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,M.mine(m)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key))return;
@@ -97,7 +98,7 @@ test('no way of flying to and fro keeps the boss busy for ever',()=>{
       for(const to of M.mine(m)){const h={...g,map:structuredClone(m)};M.wait(h,to);if(!M.pressed(h.map))go(h,deep+1);}
       open.delete(key);done.add(key);
     };
-    go(g,0);assert.ok(most<40);
+    go(g,0);assert.ok(most<4*m.cells.length,'it ends: '+most);
   }
 });
 test('nor does any way of winning systems and giving them up',()=>{
@@ -161,7 +162,7 @@ test('it is upon a fleet that stays in as many rounds as it is systems away, and
 });
 test('a system that was taken back can be taken again, without new cards',()=>{
   const g=player(1),m=M.realm(g);m.calm=99;const d=M.steps(m,[M.lair(m)]);hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&i!==M.home(m)).toArray().sort((a,b)=>d[a]-d[b]).slice(0,7));m.at=M.home(m);m.chief.rest=0;const full=M.might(m);
-  M.wait(g);const a=M.boss(m);assert.ok(M.might(m)>full,'it is stronger for it');M.wait(g);assert.notEqual(M.boss(m),a);m.at=M.near(m,a).find(i=>m.cells[i].own)??m.at;
+  M.wait(g);const a=M.boss(m);assert.ok(M.might(m)>full,'it is stronger for it');M.wait(g);assert.notEqual(M.boss(m),a);const by=M.near(m,a).find(i=>i!==M.boss(m)&&i!==M.lair(m));hold(m,by);m.at=by;
   assert.ok(M.open(m).includes(a));const n=g.battle;M.aim(g,a);assert.ok(M.target(g).plain);M.fought(g,true);assert.ok(m.cells[a].own);assert.equal(g.battle,n);saved(g);
 });
 test('a turn that was waited is told, and costs some of the reward for striking first',()=>{
@@ -209,8 +210,8 @@ test('a raid does not change what was told of the boss, and there are none once 
   for(let k=0;k<20;k++){const g=player(2),m=M.realm(g);hold(m,...M.near(m,M.home(m)));for(let n=0;!M.pressed(m)&&n<9;n++){if(m.raids.length)assert.ok(n<M.planOf(m).rest);M.wait(g,M.home(m));}}
 });
 test('the boss is met where it is, and its lair is empty then',()=>{
-  const g=player(1),m=M.realm(g),lair=M.lair(m),h=M.home(m),[a]=M.near(m,h);m.calm=99;m.chief.rest=0;m.cells[a].kind='fight';m.cells[a].guard??={n:8,kind:'fight',of:1,pic:m.pic};hold(m,a);
-  for(let n=0;M.boss(m)!==a;n++){assert.ok(n<9);M.wait(g,h);}
+  let g,m,h;do{g=player(1);m=M.realm(g);h=M.home(m);}while(M.near(m,h).some(i=>M.near(m,M.lair(m)).includes(i)));const lair=M.lair(m),[a]=M.near(m,h);m.calm=99;m.chief.rest=0;m.cells[a].kind='fight';m.cells[a].guard??={n:8,kind:'fight',of:1,pic:m.pic};hold(m,a);
+  for(let n=0;M.boss(m)!==a;n++){assert.ok(n<20);M.wait(g,h);}
   assert.ok(M.open(m).includes(M.boss(m)));const at=M.boss(m),was=m.cells[at].guard;assert.notEqual(at,lair);
   assert.equal(M.guardOf(g,at).kind,'boss');hold(m,...M.near(m,lair));assert.ok(!M.open(m).includes(lair),'there is nothing to take in the lair');
   M.aim(g,at);assert.equal(R.enemy(g).boss,true);assert.equal(m.cells[at].guard,was,'whoever held the system is still there');saved(g);

@@ -394,7 +394,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(to.decoys>0){to.decoys--;hit.event.decoy=true;note(to,{miss:true,decoy:true});return;}
     // Late in the battle everything hits harder, so that it ends.
     // A black hole takes a share of what is left, so it never kills alone.
-    let dmg=(hit.bite?to.max*hit.bite:hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06))*to.guard;
+    let dmg=(hit.bite?to.max*hit.bite:hit.share?to.hp*hit.share:hit.dmg*(1+Math.max(0,t-32)*.06))*held(to);
     if(hit.bite)dmg=Math.min(to.hp,dmg);
     // Ion in the wiring: it fires slower for a while, and more with every hit.
     if(hit.by.slows&&(kind==='ion'||kind==='arc')){
@@ -403,7 +403,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
       to.arms.forEach((w,i)=>{if(left[i])w.next=loadedAt(to,t,left[i]);});
     }
     // A stasis beam stops the guns, but several at once do not add up.
-    if(hit.event.arm.module==='stasis'){const from=Math.max(t,to.still??0),until=t+quiet;if(until>from)for(const w of to.arms)if(w.next<Infinity)w.next=Math.max(w.next,from)+until-from;to.still=until;}
+    if(hit.event.arm.module==='stasis'||hit.still){const from=Math.max(t,to.still??0),until=t+(hit.still??quiet);if(until>from)for(const w of to.arms)if(w.next<Infinity)w.next=Math.max(w.next,from)+until-from;to.still=until;}
     if(kind==='shard')dmg*=2-to.hp/to.max;
     if(has(laws[hit.by.side],'quarter')&&!hit.bite)dmg*=to.hp<to.max/2?1.35:.9;
     const e=hit.event;
@@ -421,7 +421,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(to.plate&&!hit.share&&!hit.bite){const n=Math.min(to.plate,dmg*2/3);dmg-=n;helped(to,'plating',n);}
     count(hit,Math.min(dmg,to.hp));
     // What a siege bomb tears off is a share of what the bomb left.
-    if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*to.guard;count(hit,more,'busters');dmg+=more;}
+    if(hit.by.bust&&to.hp>dmg){const more=(to.hp-dmg)*hit.by.bust*held(to);count(hit,more,'busters');dmg+=more;}
     // What is left when a ship breaks up goes with the shot that did it.
     const shot=dmg,fate=strain(to,dmg);if(fate==='breaks'){count(hit,to.hp-dmg);dmg=to.hp;}
     to.hp-=dmg;e.dealt=dmg;
@@ -487,6 +487,8 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   };
   function perform(d){
     if(d.key==='brood')return true;
+    if(d.key==='tide')return sides[1].some(u=>u.from>0&&Math.abs(u.from-t)<d.every/2);
+    if(d.key==='flash'){const row=sides[0].filter(u=>u.row==='front'&&alive(u)&&u.here);for(const u of row)strike(d,u,'ion',{bite:d.bite,still:d.still});return row.length>0;}
     const them=sides[0].filter(u=>!u.wing&&alive(u)),low=u=>u.hp/u.max;
     if(d.key==='hammer'){const row=them.filter(u=>u.row==='front'),to=(row.length?row:them).reduce((a,b)=>b.hp>a.hp?b:a);strike(d,to,'driver',{bite:d.bite});}
     if(d.key==='core')strike(d,sides[0][0],'gravity',{bite:d.share*(1-sides[0][0].dodge)});
@@ -501,6 +503,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   // Nobody fired it. A shield takes it up as it does a shot.
   const struck=[];
   function harm(u,n,key){
+    if(has(laws[u.side],'charts'))n/=2;
     const soak=Math.min(u.shield,n);
     if(soak>0){u.shield-=soak;n-=soak;if(u.shield<1){u.shield=0;u.back=t+back;}note(u,{soak:Math.round(soak),broke:!u.shield,site:key});}
     if(n<.5)return;
@@ -509,7 +512,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(fate==='rallies'||fate==='saved')rally(u,fate==='saved');
   }
   // Fire eats at every hull, past the shields, and leaves the last of it.
-  function scorch(){for(const u of units)if(!u.wing&&alive(u)){const n=Math.min(u.max*ground.burn,u.hp-u.max*.04);if(n>0){u.hp-=n;note(u,{burnt:n});}}}
+  function scorch(){for(const u of units)if(!u.wing&&alive(u)){const n=Math.min(u.max*ground.burn*(has(laws[u.side],'charts')?.5:1),u.hp-u.max*.04);if(n>0){u.hp-=n;note(u,{burnt:n});}}}
   let bolt=ground?.key==='storm'?ground.from:Infinity;
   // A mine for each ship of the front rows, as it gets there. Wings have cleared
   // some of them, for the largest ships first.
@@ -533,6 +536,8 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   const hulls=sides[1].filter(u=>!u.wing),whole=hulls.reduce((n,u)=>n+u.max,0);
   // What was mended does not bring back a phase that is over.
   let least=1;const left=()=>least=Math.min(least,hulls.reduce((n,u)=>n+Math.max(0,u.hp),0)/whole);
+  // Behind the guards of their king the others take less.
+  const held=u=>u.guard*(u.side&&u.kind!=='battleship'&&doing('aegis')&&sides[1].some(v=>v.kind==='battleship'&&alive(v))?deeds.find(d=>d.key==='aegis').takes:1);
   const doing=key=>deeds.some(d=>d.key===key&&active(d,left()));
   const on=new Map(deeds.map(d=>[d,false]));
   const step=.1;let mend=0;

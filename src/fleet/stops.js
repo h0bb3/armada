@@ -30,7 +30,7 @@ export const trader=(stock,spare,held,face)=>`<div class="panel"><h1>Trader</h1>
   <div class="pay"><button class="next">Fly on</button></div></div>`;
 export function happening(i,g){
   const e=events[i];
-  return `<div class="panel">${icon('event','big')}<h1>${e.title}</h1><p>${e.text}</p><div class="deals">${e.options.map((o,k)=>`<button data-i="${k}" ${o.can&&!o.can(g)?'disabled':''}><span><b>${o.label}</b>${o.odds?`<small class="good"><em>${Math.round(100*o.odds)}%</em>${o.good}</small><small class="bad"><em>${Math.round(100-100*o.odds)}%</em>${o.bad}</small>`:`<small>${o.sure(g)}</small>`}</span></button>`).join('')}</div></div>`;
+  return `<div class="panel">${icon('event','big')}<h1>${e.title}</h1><p>${e.text}</p><div class="deals">${e.options.map((o,k)=>`<button data-i="${k}" ${o.can&&!o.can(g)?'disabled':''}><span><b>${o.label}</b>${o.odds?`<small class="good"><em>${Math.round(100*o.odds)}%</em>${typeof o.good==="function"?o.good(g):o.good}</small><small class="bad"><em>${Math.round(100-100*o.odds)}%</em>${o.bad}</small>`:`<small>${o.sure(g)}</small>`}</span></button>`).join('')}</div></div>`;
 }
 export const outcome=(title,{won,sure,say,scrap:got,xp,card},face)=>`<div class="panel ${sure?'':won?'luck':'bust'}"><h1>${sure?title:won?'It worked':'It went wrong'}</h1><p>${say}</p>${got||xp?`<p class="gain">${got?`${scrap}<b>${got>0?'+':'−'}${Math.abs(got)}</b> scrap`:''}${xp?` <b>+${xp}</b> to your rank`:''}</p>`:''}
   ${card?`<div class="three"><span class="card big r${cards[card.kind].rarity??2} t-${cards[card.kind].type}">${face(card.kind,card.level,{big:true,hurt:card.hurt})}</span></div>`:''}<div class="pay"><button class="next">Fly on</button></div></div>`;

@@ -35,7 +35,23 @@ const systems={
   blacksun:{gas:[0x33220f,0x1d1410,0xc99a5a],star:[1.08,.93,.74],
     worlds:[{air:0xffb765,ground:0x020202,land:0x020202,cloud:0x020202,clouds:0,corona:1},
       {air:0xc97a45,ground:0x17110f,land:0x33251d,cloud:0x4a3a30,hot:0xff8a2a,clouds:.35,storm:.3}],
-    extras:['belt','pulsar','comet']}
+    extras:['belt','pulsar','comet']},
+  amber7:{gas:[0x4a3313,0x3c2a2e,0xe0b868],star:[1.06,.94,.76],
+    worlds:[{gas:1,air:0xf0c878,ground:0x7a5426,cloud:0xf4dfb0,ring:.95,storm:.1},
+      {air:0xd9a45a,ground:0x3a2a1c,land:0x7c6238,cloud:0xd8c8a4,clouds:.5}],
+    extras:['belt','comet','moons']},
+  rose8:{gas:[0x5a2548,0x3a2a5e,0xf0a0c4],star:[1.0,.9,.94],
+    worlds:[{air:0xf09ac0,ground:0x4a2440,land:0x8a5a70,cloud:0xf2d4e2,clouds:1.15,aurora:.8},
+      {gas:1,air:0xe8a8d0,ground:0x6a3560,cloud:0xf6dcea,ring:.6,storm:.4}],
+    extras:['pulsar','comet','moons']},
+  iron9:{gas:[0x2f3a34,0x3a342c,0xa8b090],star:[.98,.95,.84],
+    worlds:[{air:0xa8b48c,ground:0x2a2c28,land:0x5c584a,cloud:0x8c8c7c,clouds:.4,thin:1,cities:.25},
+      {gas:1,air:0xb8c0a0,ground:0x5a6048,cloud:0xdcdcc4,ring:1,storm:.2}],
+    extras:['belt','moons','pulsar']},
+  throne10:{gas:[0x2c3a5c,0x5a4a2c,0xf4e6c0],star:[1.1,1.04,.92],
+    worlds:[{gas:1,air:0xfff0c8,ground:0x8a7a58,cloud:0xfffaec,ring:1,storm:.6},
+      {air:0xbcd4f4,ground:0x24364c,land:0xa8a89c,cloud:0xf4f6fa,clouds:.9,aurora:1,cities:.6}],
+    extras:['moons','pulsar','comet']}
 };
 export const seeds=Object.keys(systems);
 // Where the near world stands as seen from behind the player's own line, which

@@ -50,6 +50,8 @@ export const doctrines={
   quarter:{name:'No quarter',icon:'lance',good:'You hit ships with less than half their hull 35% harder',bad:'You hit all others 10% less'},
   raider:{name:'Privateers',icon:'trade',good:'Battles pay 50% more scrap',bad:'Repairs and rebuilding cost 50% more'},
   heavy:{name:'Few but heavy',icon:'armour',good:'4 more command',bad:'One card less in every hand'},
+  charts:{name:'Old charts',icon:'rocks',good:'Mines, lightning and fire hurt your ships half as much',bad:'Repairs and rebuilding cost 25% more'},
+  frontier:{name:'Frontier law',icon:'home',good:'Every system you hold pays 1 more scrap',bad:'Battles pay 15% less scrap'},
   // These come with the tech tree (tree.js), one for each way to play.
   wolves:{name:'Hunting party',icon:'fly',good:'Destroyers dodge 25% of shots',bad:'Your flagship has 15% less hull'},
   wave:{name:'First wave',icon:'craft',good:'Wings have 25% more hull and damage',bad:'Your ships deal 10% less, except black holes'},

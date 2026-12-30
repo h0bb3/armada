@@ -13,11 +13,15 @@ export const hues=[
   {key:'jade',name:'Jade lights',light:'#6fe6b4'},{key:'rose',name:'Rose lights',light:'#ff9fd2'},{key:'lime',name:'Lime lights',light:'#c9ef6c'},{key:'violet',name:'Violet lights',light:'#b9a4ff'},
   {key:'ivory',name:'Ivory lights',light:'#f3ead2'},{key:'sea',name:'Deep sea lights',light:'#5aa2ff'},{key:'snow',name:'Snow lights',light:'#ffffff'},{key:'gold',name:'Golden lights',light:'#ffd45c'}
 ];
+// These come from a boss, and the ones above from the dangers.
+const trophies=[{key:'steel',name:'Steel lights',light:'#a9bccf',boss:'regent'},{key:'pearl',name:'Pearl lights',light:'#ffe6f4',boss:'sovereign'}];
 export const finds=[
   {key:'plating',type:'card',boss:'hammer'},{key:'vortex',type:'card',boss:'eclipse'},{key:'hold',type:'doctrine',boss:'warden'},
   {key:'carrier',type:'card',boss:'leviathan'},{key:'quarter',type:'doctrine',boss:'executioner'},{key:'shard',type:'card',boss:'devourer'},
+  {key:'charts',type:'doctrine',boss:'harvester'},{key:'frontier',type:'doctrine',boss:'mirage'},...trophies.map(h=>({key:h.key,type:'hue',boss:h.boss})),
   {key:'raider',type:'doctrine',danger:1},{key:'heavy',type:'doctrine',danger:2},...hues.map((h,i)=>({key:h.key,type:'hue',danger:3+i}))
 ];
+hues.unshift(...trophies);
 const by=new Map(finds.map(f=>[f.key,f]));
 const topWon=rec=>Math.max(-1,...Object.values(rec?.won??{}));
 const has=(rec,f)=>f.boss?rec?.felled?.[f.boss]>0:topWon(rec)>=f.danger;

@@ -153,7 +153,7 @@ if(isMainThread){
   }
   function sector(g){
     const m=M.realm(g),i=m.i,seen=new Set(),log={i,plan:m.plan,size:m.cells.length,first:{},turns:0,fights:0,lost:0,raids:0,fell:0,tries:0,came:0,chose:0,waited:0,done:false,played:0,fellWon:0,fellLost:0,rebuilt:0,mended:0,mendCost:0,hurt:0,flagHurt:0,passed:0,lent:0,thin:99};
-    let could=0;while(log.turns<90&&log.fights<20){
+    let could=0;while(log.turns<90&&log.fights<40){
       if(M.pressed(m)){const boss=M.cornered(m);if(boss){log.tries++;log.came++;log.chose+=could;}else log.raids++;battle(g,log,boss?'boss':'raid');if(log.over&&rules.over!==false){log.at=boss?'boss':'raid';break;}if(g.map!==m||g.won){log.done=true;break;}continue;}
       log.fell+=(m.fell??[]).length;m.fell=[];
       const d=R.deck(g);log.thin=Math.min(log.thin,d.length);

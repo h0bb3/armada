@@ -1,6 +1,7 @@
 import {cards,dearer} from './cards.js';
 import * as R from './rules.js';
 import {found} from './finds.js';
+import {sector} from './career.js';
 import {luck,mixed} from './daily.js';
 
 // The places without a battle: a shipyard, a trader and what happens out there.
@@ -85,6 +86,10 @@ export function search(g,rng=lot(g,'odds')){
   const {scrap=0,card}=r.find(g);g.scrap+=scrap;s.room++;
   const got={scrap,card:card?{id:card.id,kind:card.kind,level:card.level}:null};s.found.push(got);return {won:true,...got};
 }
+// What an event can do to the war: only while the boss gathers its fleet can it be
+// made to wait, and there is always a boss to wear down.
+const gathers=g=>!!g.map?.chief?.rest,at=pic=>g=>g.map?.pic===pic,chief=g=>sector(g.map.i,g.map.pic).boss,worn='8%';
+const wear=g=>{g.map.worn=(g.map.worn??0)+1;};
 // A gamble says its odds. Each choice has what it may bring (good) and what it
 // may cost (bad), and says what came of it.
 export const events=[
@@ -128,7 +133,46 @@ export const events=[
     {label:'Fly on',sure:g=>`+${Math.round(pay(g)*.2)} scrap`,win:g=>({scrap:Math.round(pay(g)*.2),say:'She waves with a wrench.'})}]},
   {title:'Last stand',text:'A small station holds out against raiders. They ask for one day of your guns.',options:[
     {label:'Stand with them',sure:g=>bears(g,.25)?`A ship joins you, but ${hull(.25)} on your flagship`:tired,can:g=>bears(g,.25),win:g=>{R.batter(g,.25,[g.flag]);return {card:find(g,'ship',1),say:'They fly your colours now.'};}},
-    {label:'Take the families out',sure:()=>'+40 to your rank',win:()=>({xp:40,say:'The station is gone in the morning. They are not.'})}]}
+    {label:'Take the families out',sure:()=>'+40 to your rank',win:()=>({xp:40,say:'The station is gone in the morning. They are not.'})}]},
+  // Here the war itself changes: when the boss sets out, and how strong it is.
+  {title:'Listening post',text:'A relay of theirs, manned by two men and a card game. All its orders pass through here.',when:gathers,options:[
+    {label:'Send false orders',sure:g=>`${chief(g)} sets out one turn later`,win:g=>{g.map.chief.rest++;return {say:'It turns back to look for a fleet that was never there.'};}},
+    {label:'Copy its plans',sure:g=>`${chief(g)} is ${worn} weaker`,win:g=>{wear(g);return {say:'Now you know which plates are only paint.'};}}]},
+  {title:'Refugees',text:'Forty small ships with no guns. They come from where you are going.',when:g=>!!g.map?.chief&&!g.map.aim,options:[
+    {label:'Fill their holds',sure:g=>`${Math.round(pay(g)*.8)} scrap, and ${chief(g)} is ${worn} weaker`,can:g=>g.scrap>=Math.round(pay(g)*.8),win:g=>{wear(g);return {scrap:-Math.round(pay(g)*.8),say:'They tell you all they saw, down to the last gun.'};}},
+    {label:'Show them the way home',sure:()=>'+50 to your rank',win:()=>({xp:50,say:'You see their lights for a long time.'})}]},
+  {title:'Empty shipyard',text:'Everybody left in a hurry. One dock is still warm.',when:gathers,options:[
+    {label:'Take a ship and go',sure:()=>'A ship joins your deck',win:g=>({card:find(g,'ship'),say:'The paint is still wet.'})},
+    {label:'Blow up the fuel',sure:g=>`${chief(g)} sets out one turn later`,win:g=>{g.map.chief.rest++;return {say:'It was not your fuel. It was meant for something much bigger.'};}}]},
+  {title:'Two freighters',text:'They leave the dock at the same time, in different directions. You can only follow one.',options:[
+    {label:'The slow one',sure:g=>bears(g,.1)?`A strong ship, but ${hull(.1)} on all ships`:tired,can:g=>bears(g,.1),win:g=>{R.batter(g,.1);return {card:find(g,'ship',1),say:'Slow, because of what it had in tow. And it had guns.'};}},
+    {label:'The fast one',sure:()=>'A module',win:g=>({card:find(g,'module'),say:'It dropped its cargo to get away.'})}]},
+  {title:'The duel',text:'“My best wing against yours. No shields, no excuses.”',when:g=>twice(g).some(c=>cards[c.kind].type==='wing'),options:[
+    {label:'Fly',odds:.65,good:'a wing of yours, two levels up',bad:'you lose that wing',win:g=>{const c=rand(g,twice(g).filter(c=>cards[c.kind].type==='wing'));c.level+=2;return {card:c,say:'They will talk about that turn for years.'};},
+      lose:g=>{const c=rand(g,twice(g).filter(c=>cards[c.kind].type==='wing'));R.scrapped(g,c);R.fill(g);return {say:`Your ${name(c)} did not come back.`};}},
+    {label:'Buy a round instead',sure:()=>'+50 to your rank',win:()=>({xp:50,say:'Both crews remember it differently.'})}]},
+  {title:'Black market',text:'No names, no lights, and nobody asks where it comes from.',when:g=>g.scrap>=Math.round(pay(g)),options:[
+    {label:'Buy the sealed box',sure:g=>`${Math.round(pay(g))} scrap for a rare module`,can:g=>g.scrap>=Math.round(pay(g)),win:g=>({scrap:-Math.round(pay(g)),card:find(g,'module',1,3),say:'It hums when you hold it.'})},
+    {label:'Sell what you know',sure:g=>`+${Math.round(pay(g)*.5)} scrap`,win:g=>({scrap:Math.round(pay(g)*.5),say:'They knew half of it already.'})}]},
+  // And these happen in one sector only.
+  {title:'Ash rain',text:'Glass falls from a burning sky. It cuts plates, and it sells well.',when:at(1),options:[
+    {label:'Hold out the nets',sure:g=>bears(g,.15)?`+${Math.round(pay(g)*1.6)} scrap, but ${hull(.15)} on all ships`:tired,can:g=>bears(g,.15),win:g=>{R.batter(g,.15);return {scrap:Math.round(pay(g)*1.6),say:'The nets are ruined. The holds are full.'};}},
+    {label:'Wait for it to end',sure:()=>'All ships mend 20% of their hull',win:g=>{rest(g,.2);return {say:'It is almost beautiful, from under a roof.'};}}]},
+  {title:'The deep signal',text:'Something down there answers every ping, a little too soon.',when:at(3),options:[
+    {label:'Go down',odds:.55,good:'a rare module',bad:`${hull(.2)} on all ships`,win:g=>({card:find(g,'module',1,3),say:'Nobody was there. Somebody had been.'}),lose:g=>{R.batter(g,.2);return {say:'It was not a signal. It was breathing.'};}},
+    {label:'Drop it a bomb',sure:g=>`+${Math.round(pay(g)*.6)} scrap`,win:g=>({scrap:Math.round(pay(g)*.6),say:'What floats up is worth something.'})}]},
+  {title:'Toll gate',text:'A chain across the lane, and a small man in a large hat.',when:at(6),options:[
+    {label:'Pay him',sure:g=>`${Math.round(pay(g)*.4)} scrap, and he throws in a module`,can:g=>g.scrap>=Math.round(pay(g)*.4),win:g=>({scrap:-Math.round(pay(g)*.4),card:find(g,'module'),say:'He bows. The hat falls off.'})},
+    {label:'Fly through the chain',odds:.5,good:g=>`${Math.round(pay(g)*1.5)} scrap`,bad:`${hull(.15)} on all ships`,win:g=>({scrap:Math.round(pay(g)*1.5),say:'It was a very thin chain, and he had a very full safe.'}),lose:g=>{R.batter(g,.15);return {say:'It was a very thick chain.'};}}]},
+  {title:'The garden',text:'Under the fog there is a moon that somebody has planted.',when:at(7),options:[
+    {label:'Let the crews ashore',sure:()=>'All ships mend 40% of their hull',win:g=>{rest(g,.4);return {say:'It takes a day to get them back on board.'};}},
+    {label:'Follow the gardener',odds:.6,good:'a rare module',bad:'you lose a ship',win:g=>({card:find(g,'module',0,3),say:'He has no use for it. He only grows roses.'}),lose:g=>{const c=lose(g);return {say:'There was no gardener. '+lostText(c)};}}]},
+  {title:'A thousand dead ships',text:'They hang in rows, as far as the lamps reach. Some of them are only asleep.',when:at(8),options:[
+    {label:'Wake one up',sure:()=>'A strong ship with half its hull',win:g=>{const c=find(g,'ship',2);if(cards[c.kind].type==='ship')R.batter(g,.5,[c]);return {card:c,say:'It starts on the third try, and never asks what year it is.'};}},
+    {label:'Read their names aloud',sure:()=>'+80 to your rank',win:()=>({xp:80,say:'Nobody sleeps that night, but nobody complains.'})}]},
+  {title:'The empty throne',text:'The hall is as large as a moon. The chair is just the right size.',when:at(9),options:[
+    {label:'Sit down',odds:.6,good:'your flagship one level up',bad:`${hull(.25)} on your flagship`,win:g=>{g.flag.level++;return {say:'Every light in the hall comes on, and every door opens.'};},lose:g=>{R.batter(g,.25,[g.flag]);return {say:'Every gun in the hall wakes up.'};}},
+    {label:'Take the candlesticks',sure:g=>`+${Math.round(pay(g))} scrap`,win:g=>({scrap:Math.round(pay(g)),say:'There are four hundred of them.'})}]}
 ];
 export function choose(g,i,rng=lot(g,'odds')){
   const s=g.map.stop,o=events[s.event].options[i];

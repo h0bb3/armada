@@ -81,7 +81,7 @@ test('a battle offers three different ships, and now and then a module as well',
     const o=ships[1],c=R.give(g,o.kind,o.level,o.mods);assert.deepEqual(c.modules,[]);assert.deepEqual(R.loose(g).slice(-o.mods.length||99).map(c=>c.kind),o.mods,'its modules are cards of their own');sound(g);R.deal(g);assert.ok(g.hand.includes(c.id));
   }
   const g=player(5);g.gifts=R.rewards(g,4);const had=g.scrap,n=g.cards.length;assert.ok(R.pass(g)>0);assert.ok(g.scrap>had);assert.equal(g.cards.length,n,'to take none is a choice');
-  assert.ok(foes.every(f=>f.fights.length===4&&f.elites.length===2&&f.boss));
+  assert.ok(foes.length===sectors.length&&foes.every(f=>f.fights.length===6&&f.elites.length===3&&f.boss));
 });
 test('the wait for the next module pick is what the rewards say',()=>{
   // As game.js counts: the wins include the one that is just being paid for.
@@ -490,12 +490,12 @@ test('every module has a scene that shows what it does',()=>{
 test('the sectors, the ranks and the records lead somewhere',()=>{
   // Every sector ends with a boss of its own, larger than any flagship.
   const names=new Set();
-  for(let pic=0;pic<sectors.length;pic++)for(const at of [0,1,2,3].map(of=>({kind:'fight',of})).concat([0,1].map(of=>({kind:'elite',of})),{kind:'boss',of:0})){
+  for(let pic=0;pic<sectors.length;pic++)for(const at of [0,1,2,3,4,5].map(of=>({kind:'fight',of})).concat([0,1,2].map(of=>({kind:'elite',of})),{kind:'boss',of:0})){
     const act=acts.findIndex(l=>l.includes(pic)),e=enemyFleet(act*legs+(at.kind==='boss'?legs-1:2),undefined,{...at,pic}),s=sector(act,pic);
     assert.equal(!!e.boss,at.kind==='boss');assert.equal(!!e.acts,!!e.boss);assert.deepEqual(structuredClone(e),e,'a worker can take it');assert.ok([...s.fights,...s.elites,s.boss].includes(e.name));[...s.fights,...s.elites,s.boss].forEach(n=>names.add(n));
     if(e.boss){assert.ok(e.big>sizeAt(ranks.length-1),'a boss is larger than the largest flagship');}
   }
-  assert.equal(names.size,sectors.length*7,'no two battles share a name');
+  assert.equal(names.size,sectors.length*10,'no two battles share a name');
   assert.deepEqual([6,13,20,27].map(n=>enemyFleet(n).name),['The Hammer','The Warden','The Executioner','The Devourer']);
   // The size reaches the battle on screen, and nothing stands inside it.
   const g=player(9);g.xp=6500;

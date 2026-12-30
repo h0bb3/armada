@@ -2,10 +2,10 @@
 // fleet can then beat, in percent. In brackets how much more that is than against
 // the same boss without its deeds. The win chance itself says little: it is either
 // near none or near all. The words Bring in src/fleet/bosses.js come from here.
-//   node tools/bosses.mjs [boss 0-5] [fleets]
+//   node tools/bosses.mjs [boss 0-9] [fleets]
 import {cards,enemyFleet,suits} from '../src/fleet/cards.js';
 import {odds} from '../src/fleet/combat.js';
-const only=process.argv[2],fleets=+(process.argv[3]??6),acts=[0,0,1,1,2,3];
+const only=process.argv[2],fleets=+(process.argv[3]??6),acts=[0,0,1,1,2,3,0,1,2,3];
 let s=7;const rng=()=>(s=s*16807%2147483647)/2147483647,pick=l=>l[Math.floor(rng()*l.length)];
 const mods=Object.keys(cards).filter(k=>cards[k].type==='module'&&!['brain','hangar'].includes(k)),level=4;
 const ship=(kind,...m)=>({kind,level,hurt:0,modules:m.map(kind=>({kind,level}))});
@@ -21,7 +21,7 @@ const add=(m,k)=>{const n=structuredClone(m);
   else if(!suits(k,'cruiser')){if(!suits(k,n.wings[0].kind))return null;n.wings[0].modules.push({kind:k,level});}
   else (suits(k,'flagship')&&['engines','shield','armour','repair'].includes(k)?n.flag:n.front[0]).modules.push({kind:k,level});
   return n;};
-for(let pic=0;pic<6;pic++){
+for(let pic=0;pic<acts.length;pic++){
   if(only!==undefined&&+only!==pic)continue;
   const n=acts[pic]*7+6,f=l=>enemyFleet(n,l,{kind:'boss',of:0,pic}),bare=l=>{const {acts,...e}=f(l);return e;},sum={};let cost=0;
   for(let i=0;i<fleets;i++){const m=mine(),foe=even(m,f),was=even(m,bare);cost+=foe-was;

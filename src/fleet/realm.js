@@ -154,7 +154,7 @@ export const guardAt=(m,i)=>i===boss(m)?m.chief.guard:m.cells[i].guard;
 export const holds=(g,kind)=>g.map?.cells.filter(c=>c.own&&c.kind===kind).length??0;
 export const held=(g,perk)=>g.map?.cells?.filter(c=>c.own&&c.perk===perk).length??0;
 // What a system pays every round, and every hour the game is closed.
-export const pay=(c,g)=>{const n=c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*.07))*(c.perk==='colony'?3:1);return g&&faces(g,'poor')?Math.max(1,Math.round(n/2)):n;};
+export const pay=(c,g)=>{const n=c.kind==='home'?2:Math.max(1,Math.round(R.spoils(c.n,true)*.07))*(c.perk==='colony'?3:1);return (g&&faces(g,'poor')?Math.max(1,Math.round(n/2)):n)+(g&&R.holds(g,'frontier')?1:0);};
 export const income=g=>g.map?mine(g.map).reduce((n,i)=>n+pay(g.map.cells[i],g),0):0;
 // How strong the boss is: all of it with nothing held, and less for every system
 // that is, but not for one it has burned. An elite counts for three. A lost battle
