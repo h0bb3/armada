@@ -3821,8 +3821,8 @@ def techtree(width, height, part, b, errors):
         raise AssertionError((width, id, 'the star can not be reached', where(id)))
     def star(id):
         at = reach(id); press(at['x'], at['y']); assert p.locator(f'.starcard[data-id="{id}"]').count(), (width, id, 'pressed, and the card is', p.locator('.starcard').first.get_attribute('data-id'))
-        # The keys are with the star that was chosen, or with none: Enter forged the star whose name had been pressed (Codex).
-        has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert has in (None, id), (width, id, 'chosen, and the keys are with', has)
+        # The keys are with the star that was chosen, however it was pressed: Enter forged the star whose name had been pressed (Codex).
+        has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert has == id, (width, id, 'chosen, and the keys are with', has)
     def chart():
         # The chart fills its room, the card never lies over it, and nothing is cut off or too small to read.
         # The sheet may still be on its way in on a busy machine, and the chart still gliding: wait for them to stand still, not for a time.
@@ -3912,7 +3912,15 @@ def techtree(width, height, part, b, errors):
         assert len(names) >= (2 if min(width, height) < 400 else 3), (width, 'names to press', names)
         for t in names[:6]:
             press(t['x'], t['y'], 300); assert p.locator(f'.starcard[data-id="{t["id"]}"]').count(), (width, 'the name of', t['id'], 'chose', p.locator('.starcard').first.get_attribute('data-id'))
-            has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert has in (None, t['id']), (width, t['id'], 'chosen by its name, and the keys are with', has)
+            has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert has == t['id'], (width, t['id'], 'chosen by its name, and the keys are with', has)
+        # A drag that begins on another star chooses nothing and gives it no keys (Codex: Enter then forged the star the drag began on).
+        was = names[0]['id']; press(names[0]['x'], names[0]['y'], 300); other = p.evaluate("""id=>{const m=document.querySelector('.starmap').getBoundingClientRect();for(const e of document.querySelectorAll('.s-star')){if(e.dataset.id===id||e.dataset.id==='home')continue;const b=e.querySelector('.s-body').getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+          if(x>m.left+70&&x<m.right-70&&y>m.top+90&&y<m.bottom-90&&document.elementFromPoint(x,y)?.closest('.s-star')===e)return [x,y,e.dataset.id]}return null}""", was)
+        if other:
+            drag(34, -22, (other[0], other[1])); p.wait_for_timeout(200)
+            has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert p.locator(f'.starcard[data-id="{was}"]').count() and has in (None, was), (width, 'a drag from', other[2], 'left the card at', p.locator('.starcard').first.get_attribute('data-id'), 'and the keys with', has)
+        # The gap between the round buttons is the chart's, not theirs (Codex: a star in it could not be pressed).
+        gap = p.evaluate("()=>{const a=document.querySelector('.z-home').getBoundingClientRect(),b=document.querySelector('.z-in').getBoundingClientRect();if(!a.width||!b.width)return null;const e=document.elementFromPoint(a.x+a.width/2,(a.bottom+b.top)/2);return !!e?.closest('.starmap')}"); assert gap in (None, True), (width, 'the gap between the buttons')
         # A press while the chart glides chooses what is under the finger then, not what the glide brings there (Codex). Made by the page, as the glide is 0,38 s.
         glid = p.evaluate("""async()=>{document.querySelector('.s-jump').click();await new Promise(r=>setTimeout(r,90));const m=document.querySelector('.starmap').getBoundingClientRect();
           const s=[...document.querySelectorAll('.s-star')].map(e=>({id:e.dataset.id,b:e.querySelector('.s-body').getBoundingClientRect()})).filter(q=>{const x=q.b.x+q.b.width/2,y=q.b.y+q.b.height/2;return q.id!=='home'&&x>m.left+60&&x<m.right-60&&y>m.top+90&&y<m.bottom-90&&document.elementFromPoint(x,y)?.closest('.s-star')?.dataset.id===q.id})[0];if(!s)return null;
@@ -3945,6 +3953,9 @@ def techtree(width, height, part, b, errors):
                 drag(0, max(-200, min(200, top+14-y))); p.wait_for_timeout(350)
             at = where('ghost.D'); assert abs(at['y']-room()['y']-14) < 6 and p.locator('.s-heads.pinned').count(), (width, 'ghost.D behind the names', at, room())
             press(at['x'], room()['y']+int(p.evaluate("()=>parseFloat(getComputedStyle(document.querySelector('.skyroom')).getPropertyValue('--band'))"))+9, 350); assert not p.locator('.starcard[data-id="ghost.D"]').count(), (width, 'a star behind the names was chosen')
+            # And a press on the band of the names, between two of them, chooses nothing and changes nothing (Codex: a name behind it took the press).
+            card = p.locator('.starcard').first.get_attribute('data-id'); free = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect(),y=m.top+9;for(let x=m.left+12;x<m.right-12;x+=6)if(!document.elementFromPoint(x,y)?.closest('.s-title'))return [x,y];return null}")
+            if free: press(free[0], free[1], 300); assert p.locator('.starcard').first.get_attribute('data-id') == card, (width, 'a press on the band of the names', card, p.locator('.starcard').first.get_attribute('data-id'))
             seat = p.evaluate("()=>document.querySelector('.s-world').style.transform")
             p.wait_for_timeout(500); press(t['x'], t['y'], 700); assert text('.techtree h2').strip().upper() == t['name'], (width, 'the name of a lane leads to', text('.techtree h2'))
             tap('.techtree .back'); assert p.locator('.starmap').count()
