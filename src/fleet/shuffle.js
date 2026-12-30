@@ -65,7 +65,7 @@ export function shuffle(root,{cards,hand,ready,land,sound,asked}){
     };
     // The second tap of a double tap on the button is no wish to skip it. When
     // the finger was there counts: a slow phone hands it over late.
-    const skip=e=>{if(e.timeStamp-began>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(e.timeStamp-asked>450)finish();},key=e=>{if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}};
+    const skip=e=>{if(e.timeStamp-began>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(e.timeStamp-asked>450)finish();},key=e=>{if(root.inert)return;if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}};
     addEventListener('keydown',key,true);el.onclick=e=>{e.stopPropagation();skip(e);};
     // From where they are held up to where they lie on the page behind.
     const lay=()=>{
