@@ -3619,7 +3619,7 @@ def backup(width, height, b, errors):
         # The second press on Restore itself, before the page has gone, is not a second restore.
         if ready is None: tap('.save-yes', 0)
         else:
-            try: p.evaluate("()=>{const b=document.querySelector('.save-yes'),was=Storage.prototype.setItem;let n=0;Storage.prototype.setItem=function(k,v){if(this===localStorage)n++;return was.call(this,k,v)};b.click();b.click();if(n!==3)throw new Error('written '+n+' times')}")
+            try: p.evaluate("()=>{const b=document.querySelector('.save-yes'),was=Storage.prototype.setItem;let n=0;Storage.prototype.setItem=function(k,v){if(this===localStorage)n++;return was.call(this,k,v)};b.click();b.click();if(n!==4)throw new Error('written '+n+' times')}")
             except Exception as e: assert 'written' not in str(e), (width, str(e))
         try: p.wait_for_function("!window.before&&document.querySelector('#toast.on')?.textContent===%s" % json.dumps(words), timeout=30000)
         except Exception: shot('lost'); raise AssertionError((width, 'no word of the restore', p.evaluate("[window.before,document.querySelector('#toast')?.outerHTML,sessionStorage.getItem('armada-fleet-restored')?.slice(0,80),!!document.querySelector('.backup-ask'),document.querySelector('.backup-no')?.textContent]")))
@@ -3673,30 +3673,38 @@ def backup(width, height, b, errors):
     # ---- a game that still can not be shown gives way to the one that was here ----
     assert not errors, errors
     good, run = kept(OWN), kept(RUN); bad = json.loads(good); bad['map'].pop('cells')
+    # One that fails with the screen half drawn: a wreck with nothing in it, whose layer lies over the board by then (Codex).
+    half = json.loads(good); half['map']['stop'] = {'kind': 'wreck', 'cell': game('M.home(g.map)'), 'room': 1}
     # Put there as the page begins, after the page before it has saved its own on the way out.
-    plant = lambda name, fresh: p.add_init_script("if(!sessionStorage.getItem(%s)){sessionStorage.setItem(%s,'1');localStorage.setItem(%s,%s);localStorage.setItem(%s,%s);}" % (
-        json.dumps(name), json.dumps(name), json.dumps(OWN), json.dumps(json.dumps(bad)), json.dumps(SLOT), json.dumps(json.dumps({'v': 1, 'at': 1798538400000, 'campaign': good, 'daily': run} | ({'fresh': True} if fresh else {})))))
-    # On a later day, when it may have been played on: nothing is taken back unasked. Records can not be reached
-    # behind a screen that is not there, so the way back is offered at once, and nothing else can be pressed.
-    plant('later', False); p.reload(); p.wait_for_selector('#sheet.rescue .save-yes:focus', timeout=60000)
-    assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good and not p.locator('#toast.on').count(), (width, 'a game that may have been played on was taken back')
-    assert text('#rescue-title') == 'This game can not be shown' and text('#sheet.rescue p') == 'The game that your last restore replaced on 30 Dec 2026 is still kept in this browser.' and p.evaluate("yard.inert&&pages.inert"), text('#sheet.rescue')
-    seen('#sheet.rescue .save-out,#sheet.rescue .save-yes'); cut('#sheet.rescue .panel,#sheet.rescue .panel *'); shot('rescue')
-    p.keyboard.press('Escape'); p.keyboard.press('Tab'); assert p.locator('#sheet.rescue .save-out:focus').count(); p.keyboard.press('Tab'); assert p.locator('#sheet.rescue .save-yes:focus').count()
-    # The one that can not be shown can still be taken along, and this page saves nothing over what is kept.
-    with p.expect_download() as d: tap('#sheet.rescue .save-out', 300)
-    assert json.loads(open(d.value.path()).read())['campaign']['battle'] == 9 and 'cells' not in json.loads(kept(OWN))['map']
-    p.evaluate("()=>{document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pagehide'))}"); assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good
-    # A browser that takes nothing just then says so, and it can be asked again.
-    p.evaluate("()=>{window.put=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')}}"); tap('#sheet.rescue .save-yes', 300)
-    assert text('#sheet.rescue .backup-no') == 'This browser can not save here right now. Try once more.' and json.loads(kept(SLOT))['campaign'] == good; p.evaluate('()=>{Storage.prototype.setItem=window.put}')
+    plant = lambda name, save, fresh, at=1798538400000: p.add_init_script("if(!sessionStorage.getItem(%s)){sessionStorage.setItem(%s,'1');localStorage.setItem(%s,%s);localStorage.setItem(%s,%s);}" % (
+        json.dumps(name), json.dumps(name), json.dumps(OWN), json.dumps(json.dumps(save)), json.dumps(SLOT), json.dumps(json.dumps({'v': 1, 'at': at, 'campaign': good, 'daily': run} | ({'fresh': True} if fresh else {})))))
     back_again = lambda: p.wait_for_function("document.querySelector('#toast.on')?.textContent==='That backup can not be opened here. Your game is as it was.'", timeout=60000)
-    p.locator('#sheet.rescue .save-yes').click(); back_again()
-    assert kept(OWN) == good and kept(RUN) == run and kept(V1) == OLD and game('g.battle') == 9 and p.locator('#go[aria-disabled=false]').count() and not kept(SLOT) and p.locator('#sheet').is_hidden(), (width, 'the game that was is not back')
+    def is_back(): assert kept(OWN) == good and kept(RUN) == run and kept(V1) == OLD and game('g.battle') == 9 and p.locator('#go[aria-disabled=false]').count() and not kept(SLOT) and not p.locator('#rescue').count(), (width, 'the game that was is not back')
+    # On a later day, when it may have been played on: nothing is taken back unasked. Records can not be reached
+    # behind a screen that is not there, so the way back is offered at once, over everything, and nothing else can be pressed.
+    plant('later', half, False); p.reload(); p.wait_for_selector('#rescue .save-yes:focus', timeout=60000)
+    assert json.loads(kept(OWN))['map'].get('stop') and json.loads(kept(SLOT))['campaign'] == good and not p.locator('#toast.on').count(), (width, 'a game that may have been played on was taken back')
+    assert text('#rescue-title') == 'This game can not be shown' and text('#rescue-say') == 'The game that your last restore replaced on 30 Dec 2026 is still kept in this browser.' and p.evaluate("document.querySelector('#fleet').inert"), text('#rescue')
+    seen('#rescue-title,#rescue-say,#rescue .save-out,#rescue .save-yes'); cut('#rescue,#rescue *'); shot('rescue')
+    p.keyboard.press('Escape'); assert p.locator('#rescue .save-yes:focus').count(); p.keyboard.press('Shift+Tab'); assert p.locator('#rescue .save-out:focus').count(); p.keyboard.press('Tab'); assert p.locator('#rescue .save-yes:focus').count()
+    # The one that can not be shown can still be taken along, and this page saves nothing over what is kept.
+    with p.expect_download() as d: tap('#rescue .save-out', 300)
+    assert json.loads(open(d.value.path()).read())['campaign']['battle'] == 9 and json.loads(kept(OWN))['map'].get('stop')
+    p.evaluate("()=>{document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pagehide'))}"); assert json.loads(kept(OWN))['map'].get('stop') and json.loads(kept(SLOT))['campaign'] == good
+    # A browser that takes nothing just then says so, and it can be asked again.
+    p.evaluate("()=>{window.put=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')}}"); tap('#rescue .save-yes', 300)
+    assert text('#rescue .backup-no') == 'This browser can not save here right now. Try once more.' and json.loads(kept(SLOT))['campaign'] == good; p.evaluate('()=>{Storage.prototype.setItem=window.put}')
+    seen('#rescue .backup-no,#rescue .save-yes'); p.locator('#rescue .save-yes').click(); back_again(); is_back()
     assert not errors, errors
+    # A note that still says "just restored" long afterwards was never cleared: that is no reason to take anything back unasked.
+    plant('stale', bad, True, 1798538400000-600000); p.reload(); p.wait_for_selector('#rescue .save-yes:focus', timeout=60000)
+    assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good; p.keyboard.press('Enter'); back_again(); is_back()
+    # A restore that the page before began and did not finish is taken back before anything is read.
+    plant('unfinished', bad, True); p.add_init_script("if(!sessionStorage.getItem('note')){sessionStorage.setItem('note','1');const k=%s,x=JSON.parse(localStorage.getItem(k));x.older=null;localStorage.setItem(k,JSON.stringify(x));}" % json.dumps(SLOT))
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(1200)
+    assert kept(OWN) == good and kept(RUN) == run and not kept(SLOT) and game('g.battle') == 9 and not p.locator('#toast.on').count() and not p.locator('#rescue').count(), (width, 'a restore left half-way')
     # On the first page after the restore nothing can have been played: the game that was here is back by itself.
-    plant('at once', True); p.reload(); back_again()
-    assert kept(OWN) == good and kept(RUN) == run and kept(V1) == OLD and game('g.battle') == 9 and p.locator('#go[aria-disabled=false]').count() and not kept(SLOT), (width, 'the game that was is not back')
+    plant('at once', bad, True); p.reload(); back_again(); is_back()
     shot('back'); assert not errors, errors
     records(); assert not p.locator('.save-undo').count(); tap('.records .x')
     # Now Attack is an order again.

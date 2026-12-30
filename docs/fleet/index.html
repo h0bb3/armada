@@ -148,8 +148,11 @@ footer{flex:none;padding:2px 12px 10px}
 #coach{position:fixed;z-index:30;transform:translate(-50%,-100%);background:#fff;color:#0a1530;font-weight:700;font-size:15px;padding:7px 13px;border-radius:12px;pointer-events:none;white-space:nowrap;animation:bob .7s infinite alternate ease-in-out}
 #coach.acts{pointer-events:auto;touch-action:none;cursor:pointer}#coach::after{content:"";position:absolute;left:calc(50% + var(--nib,0px));bottom:-6px;width:13px;height:13px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:2px}
 @keyframes bob{to{margin-top:-6px}}
-#elsewhere{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:28px;text-align:center;background:#050a18;color:#eef4ff;font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif}
-#elsewhere h1{margin:0;font-size:25px;line-height:1.25;max-width:320px}#elsewhere button{border:0;border-radius:16px;padding:15px 34px;font-family:inherit;font-size:20px;font-weight:700;color:#2a1204;background:linear-gradient(#ffb163,#f0702f);cursor:pointer}
+#elsewhere,#rescue{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:28px;text-align:center;background:#050a18;color:#eef4ff;font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif}
+#elsewhere h1,#rescue h1{margin:0;font-size:25px;line-height:1.25;max-width:320px}#elsewhere button,#rescue button{border:0;border-radius:16px;padding:15px 34px;font-family:inherit;font-size:20px;font-weight:700;color:#2a1204;background:linear-gradient(#ffb163,#f0702f);cursor:pointer}
+#rescue{gap:16px;overflow:auto}#rescue p{margin:0;max-width:340px;font-size:16px;line-height:1.4;color:#b9c6e0}#rescue .ways{display:flex;flex-wrap:wrap-reverse;gap:12px;justify-content:center}
+#rescue button{padding:15px 26px;font-size:18px}#rescue .save-out{color:#eef4ff;background:#1c2b4f}#rescue button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#rescue .backup-no{padding:9px 12px;border-radius:11px;background:#3a1a1e;border:1px solid #ff7a6b80;color:#ffd9d3;font-size:14px}
 #toast{position:fixed;z-index:50;left:50%;bottom:226px;transform:translateX(-50%);max-width:88%;width:max-content;background:#0a1530f5;border:1px solid #ffffff40;padding:9px 15px;border-radius:14px;opacity:0;pointer-events:none;text-align:center;font-weight:600}
 #toast.on{animation:toast 2.6s}@keyframes toast{0%{opacity:0}8%{opacity:1}80%{opacity:1}100%{opacity:0}}
 #sheet{pointer-events:none;position:absolute;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
@@ -408,7 +411,7 @@ footer{display:flex;gap:9px}#go{flex:1}
 #fleet .backup .save-undo{flex-direction:row;gap:8px;width:100%;min-height:44px;margin-top:8px;background:none;border:1px solid #86c6f447;color:#b9d6f2;font-weight:600}
 .backup-in label{font-size:13px;color:var(--soft)}#fleet .backup-in .by-hand{margin:0;font:12px/16px ui-monospace,monospace;word-break:break-all}#fleet .backup>.by-hand{font:12px/16px ui-monospace,monospace;word-break:break-all}
 #fleet .backup-in button{min-height:46px;flex-direction:row}
-.records .backup-no,.rescue .backup-no{margin:9px 0 0;padding:9px 12px;border-radius:11px;background:#3a1a1e;border:1px solid #ff7a6b80;color:#ffd9d3;font-size:13.5px;line-height:1.35}
+.records .backup-no{margin:9px 0 0;padding:9px 12px;border-radius:11px;background:#3a1a1e;border:1px solid #ff7a6b80;color:#ffd9d3;font-size:13.5px;line-height:1.35}
 .backup-ask{padding:11px 12px 12px;border-radius:14px;background:#101b38;border:1.5px solid #86c6f470}
 .records .backup-ask h4{margin:0;font-size:16px;color:#fff;font-weight:700}.records .backup-when{margin:2px 0 8px;font-size:13px;color:var(--soft)}
 .backup-ask table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px;font-variant-numeric:tabular-nums}
@@ -1020,6 +1023,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=4de431d829"></script>
+<script type="module" src="./fleet.js?v=9a8db9a2dc"></script>
 </body>
 </html>

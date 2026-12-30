@@ -16,7 +16,8 @@ import {fight} from './combat.js';
 // neither read nor written here.
 //   before  what the last restore replaced: {v, at, fresh, campaign, daily},
 //           the two as the texts they were. It is in no backup. failed: that restore
-//           could not be shown, and what was here is back.
+//           could not be shown, and what was here is back. older: a restore is under
+//           way, and this is the text that lay in this place before it began.
 export const format='armada-fleet-backup',version=1;
 export const keys={campaign:'armada-fleet-deck-1',daily:'armada-fleet-daily-1',before:'armada-fleet-before-1'};
 // A saved game with a battle to explain is some hundred thousand characters.
@@ -133,43 +134,64 @@ export function unpack(text,{mend,read,now=Date.now()}){
 // Both saved games, or neither. store is localStorage, or anything like it. What lay
 // there goes to a third place first (before), so that a restore can be taken back:
 // by the page, when the restored game can not be shown (undo), or by the player.
+// That place is also the note of a restore under way: what it held before rides
+// along in it (older) until both games and the note itself are written, so there is
+// no moment when what was here, or what an earlier restore replaced, lies nowhere.
+// A restore that stopped half-way is taken back from the note (settle), at once or
+// when the page next begins.
 // torn: the store stopped taking anything half-way, so one is new and another old.
 // The page still has the game as it was, and writes it again when it next saves.
-const two=[keys.campaign,keys.daily],places=[...two,keys.before];
+const two=[keys.campaign,keys.daily];
 const put=(store,k,text)=>{if(text===null)store.removeItem(k);else store.setItem(k,text);};
-// The two saved games as they were (was). True only when both are read back so. What
-// is there is never taken away to make room: one that does not fit beside the
-// other's new text is tried again when that one is back.
+// The two saved games as they were (was). True only when both are read back so. One
+// that lies there already is not written again, and what is there is never taken away
+// to make room: one that does not fit beside the other's new text is tried again when
+// that one is back.
 function lay(store,was){
   const left=new Set(two.keys());
-  for(let turn=0;turn<two.length;turn++)for(const i of [...left])try{put(store,two[i],was[i]);left.delete(i);}catch{}
+  for(let turn=0;turn<two.length;turn++)for(const i of [...left])try{if(store.getItem(two[i])!==was[i])put(store,two[i],was[i]);left.delete(i);}catch{}
   try{return two.every((k,i)=>store.getItem(k)===was[i]);}catch{return false;}
 }
+const text=x=>typeof x==='string'||x===null;
+const note=t=>{try{const x=JSON.parse(t);return plain(x)&&x.v===1?x:null;}catch{return null;}};
 export function restore(store,{campaign,daily},now=Date.now()){
+  if(!settle(store))return no(errors.store);
   let was;
-  try{was=places.map(k=>store.getItem(k));}catch{return no(errors.store);}
+  try{was=[...two,keys.before].map(k=>store.getItem(k));}catch{return no(errors.store);}
+  const slot={v:1,at:now,fresh:true,campaign:was[0],daily:was[1]};
+  // Refused here, nothing has changed.
+  try{store.setItem(keys.before,JSON.stringify({...slot,older:was[2]}));}catch{return no(errors.store);}
   try{
-    store.setItem(keys.before,JSON.stringify({v:1,at:now,fresh:true,campaign:was[0],daily:was[1]}));
-    store.setItem(keys.campaign,JSON.stringify(campaign));store.setItem(keys.daily,JSON.stringify(daily));return {ok:true};
-  }catch{return back(store,was)?no(errors.store):{...no(errors.torn),torn:true};}
+    store.setItem(keys.campaign,JSON.stringify(campaign));store.setItem(keys.daily,JSON.stringify(daily));
+    store.setItem(keys.before,JSON.stringify(slot));return {ok:true};
+  }catch{return settle(store)?no(errors.store):{...no(errors.torn),torn:true};}
 }
-// The three as they were (was), the kept copy last: it holds the two until they are
-// seen to lie there again, and stays when they are not. True when the two are back.
-export function back(store,was){
-  if(!lay(store,was))return false;
-  try{put(store,keys.before,was[2]);}catch{forget(store);}
+// A restore that was begun and not finished is taken back: the two games as the note
+// has them, and then the place as it was before. True when no restore is under way
+// any more, or the two games at least lie there as they were. False: ask again.
+export function settle(store){
+  let x;
+  try{x=note(store.getItem(keys.before));}catch{return false;}
+  if(!x||!('older' in x))return true;
+  if(!text(x.campaign??null)||!text(x.daily??null)||!lay(store,[x.campaign??null,x.daily??null]))return false;
+  try{put(store,keys.before,text(x.older)?x.older:null);}catch{}
   return true;
 }
-// What the last restore replaced, or null.
+// What the last restore replaced, or null. While a restore is under way: what the one before it replaced.
 export function kept(store){
-  try{const x=JSON.parse(store.getItem(keys.before));return plain(x)&&x.v===1?x:null;}catch{return null;}
+  const of=t=>{const x=note(t);return x&&'older' in x?of(x.older):x;};
+  try{return of(store.getItem(keys.before));}catch{return null;}
 }
 // The restored game has been shown once: the page has said so.
-export function shown(store){const x=kept(store);if(x?.fresh){delete x.fresh;try{store.setItem(keys.before,JSON.stringify(x));}catch{}}}
+export function shown(store){
+  if(!settle(store))return;
+  const x=kept(store);if(x?.fresh){delete x.fresh;try{store.setItem(keys.before,JSON.stringify(x));}catch{}}
+}
 // The restore is taken back as it is, unread: what was here lies here again, and the
 // next page says why. The kept copy stays until both are seen to be back, so that a
 // store that fails in the middle can be asked again.
 export function undo(store){
+  if(!settle(store))return false;
   const x=kept(store);if(!x||x.failed||!('campaign' in x))return false;
   if(!lay(store,[x.campaign??null,x.daily??null]))return false;
   try{store.setItem(keys.before,JSON.stringify({v:1,failed:true}));}catch{forget(store);}
