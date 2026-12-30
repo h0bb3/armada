@@ -3747,6 +3747,19 @@ def backup(width, height, b, errors):
     plant('unfinished', bad, True, older=True); p.reload(); p.wait_for_timeout(2500)
     p.wait_for_function('!localStorage.getItem(%s)&&window.fleetGame?.theatre' % json.dumps(SLOT), timeout=60000); p.wait_for_timeout(800)
     assert kept(OWN) == good and kept(RUN) == run and not kept(SLOT) and game('g.battle') == 9 and not p.locator('#toast.on').count() and not p.locator('#rescue').count(), (width, 'a restore left half-way')
+    # And when the browser takes nothing as that page begins, nothing of the half game is shown or played: it could
+    # be saved over the one that is put back (Codex). There is one thing to do, and it is said when it can not be done.
+    plant('stranded', bad, True, older=True)
+    p.add_init_script("if(!sessionStorage.getItem('stuck')){sessionStorage.setItem('stuck','1');const put=Storage.prototype.setItem,del=Storage.prototype.removeItem;Storage.prototype.setItem=function(k,v){if(this===localStorage&&!window.ok)throw new DOMException('full','QuotaExceededError');return put.call(this,k,v)};Storage.prototype.removeItem=function(k){if(this===localStorage&&!window.ok)throw new DOMException('no','SecurityError');return del.call(this,k)};}")
+    p.reload(); p.wait_for_selector('#rescue .save-yes:focus', timeout=60000); p.wait_for_timeout(800)
+    assert text('#rescue-title') == 'A restore was left half-way' and text('#rescue-say') == 'This browser is not saving right now, so your game can not be put back yet. Nothing is lost.' and [b.inner_text() for b in p.locator('#rescue button').all()] == ['Try again'] and p.evaluate("document.querySelector('#fleet').inert"), text('#rescue')
+    assert 'cells' not in json.loads(kept(OWN))['map'] and 'older' in json.loads(kept(SLOT)) and json.loads(kept(SLOT))['campaign'] == good
+    seen('#rescue-title,#rescue-say,#rescue .save-yes'); cut('#rescue,#rescue *'); shot('stranded')
+    p.evaluate("()=>{document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pagehide'))}"); tap('#rescue .save-yes', 300)
+    assert text('#rescue .backup-no') == 'Not yet. Make room in this browser, or try again later.' and 'cells' not in json.loads(kept(OWN))['map'] and 'older' in json.loads(kept(SLOT))
+    p.evaluate('()=>{window.ok=true}'); p.keyboard.press('Enter'); p.wait_for_timeout(2500)
+    p.wait_for_function('!localStorage.getItem(%s)&&window.fleetGame?.theatre' % json.dumps(SLOT), timeout=60000); p.wait_for_timeout(800)
+    assert kept(OWN) == good and kept(RUN) == run and not kept(SLOT) and game('g.battle') == 9 and not p.locator('#rescue').count(), (width, 'a restore left half-way, with a browser that took nothing')
     # Nothing saved since the restore, so nothing can have been played: the game that was here is back by itself.
     plant('at once', bad, True); p.reload(); back_again(); is_back()
     shot('back'); assert not errors, errors

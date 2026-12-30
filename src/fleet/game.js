@@ -89,8 +89,8 @@ const saveOwn=()=>{if(here&&settled())try{wrote=true;localStorage.setItem(key,JS
 // That it can not be kept is said once, each time the daily run is taken up.
 let unkept=false;
 function saveDaily(){
-  if(!here||!settled())return;
-  try{wrote=true;localStorage.setItem(dayKey,JSON.stringify(diary));unkept=false;}
+  if(!here)return;
+  try{if(!settled())throw new Error('unsettled');wrote=true;localStorage.setItem(dayKey,JSON.stringify(diary));unkept=false;}
   catch{if(diary.on&&!unkept){unkept=true;setTimeout(()=>toast('This browser can not save. Your run is lost if you close the page.'));}}
 }
 // A daily run that can not be shown is put aside, and the player's own war is there again.
@@ -1823,17 +1823,30 @@ function shown(show){
 // A restore that was left half-way: the page closed in the middle, or the browser stopped taking anything. It is
 // taken back by the page that has the game (the lock), and then the page begins again with what lies there.
 // Another window that has the game may be in the middle of that very restore, and is left to finish it.
+// Until it is taken back nothing of the game is shown: what lies there is half of one game and half of another,
+// and played on it would be saved over the one that is put back (Codex).
 function unfinished(){
   here=false;
-  const mend=()=>{
-    if(B.settle(shelf)&&!B.pending(shelf))return location.reload();
-    // The browser takes nothing just now. The game as it lies there, and nothing saved until that is done.
-    unsettled=true;here=true;g=load();fresh=new Set(g.news);shown(()=>{paint();welcome();});
-  };
+  const mend=()=>B.settle(shelf)&&!B.pending(shelf)?location.reload():stranded();
   let asked;
   // Without locks, as in a sandboxed frame, there is nothing to share either.
   try{asked=lock({ifAvailable:true},mend);}catch{return mend();}
   asked.then(got=>{if(got===false)elsewhere();},e=>e?.name==='AbortError'?elsewhere():mend());
+}
+function stranded(){
+  adrift=true;here=false;
+  if(document.getElementById('rescue'))return;
+  root.inert=true;$('#sheet').hidden=true;
+  const el=make(`<div id="rescue" role="alertdialog" aria-modal="true" aria-labelledby="rescue-title" aria-describedby="rescue-say"><h1 id="rescue-title">A restore was left half-way</h1>
+    <p id="rescue-say">This browser is not saving right now, so your game can not be put back yet. Nothing is lost.</p>
+    <div class="ways"><button class="save-yes">Try again</button></div>
+    <p class="backup-no" role="alert" hidden></p></div>`);
+  const no=el.querySelector('.backup-no'),yes=el.querySelector('.save-yes');
+  yes.onclick=()=>{
+    if(B.settle(shelf)&&!B.pending(shelf))return location.reload();
+    no.textContent='Not yet. Make room in this browser, or try again later.';no.hidden=false;
+  };
+  document.body.append(el);yes.focus({preventScroll:true});
 }
 // A restored game that can not be shown, on a later day or when the store failed in
 // the middle of taking it back: Records can not be reached, so the way back is here.
@@ -3151,7 +3164,7 @@ else{claim();shown(()=>{paint();welcome();});}
 // The page is new, so it says what happened.
 if(restored)setTimeout(()=>toast(restored.failed?'That backup can not be opened here. Your game is as it was.':'Backup restored.'),500);
 // Whoever played the first version hears once what became of it.
-if(!g.battle&&!g.seen.old&&(()=>{try{return !!localStorage.getItem(before1);}catch{}})()){
+if(!adrift&&!g.battle&&!g.seen.old&&(()=>{try{return !!localStorage.getItem(before1);}catch{}})()){
   const el=$('#sheet');
   el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Your ships are a deck now</h2>
     <p>Each battle deals you a new hand of ships. This is a new game, so you begin with a new deck.</p><p>Your old fleet is safe and plays on in the first version.</p>
