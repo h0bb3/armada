@@ -1912,7 +1912,8 @@ function keepsake(panel){
   // The rows below come up under the finger when the page scrolls to show them.
   open.onclick=e=>{
     if(e.detail)once(e,450,true);say();
-    if(warOn())return say(warOn(),true);
+    // The words a screen reader was given follow the day as well: Records may have stood open over midnight (Codex).
+    if(warOn()){const told=q('#backup-held');if(told)told.textContent=warOn();return say(warOn(),true);}
     into.hidden=!into.hidden;open.setAttribute('aria-expanded',!into.hidden);
     if(!into.hidden){q('.save-file').focus({preventScroll:true});into.scrollIntoView({block:'nearest'});}
   };
