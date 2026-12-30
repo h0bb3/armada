@@ -519,6 +519,11 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g),held=null){
 // A brain in the row saves nothing yet, so they do not count on it. One on a ship
 // goes back first, since it may be what pays for the others.
 export function auto(g,dressed=true,ward=convoy(g)){
+  const at=()=>JSON.stringify(Object.keys(seats).map(r=>g[r].map(s=>s&&[s.id,s.modules])));lineOut(g,dressed,ward);
+  // A module that had to come off made its ship look tougher than it is now.
+  if(!dressed)for(let n=0,was='';n<3&&(was=at());n++){lineOut(g,false,ward);if(at()===was)break;}
+}
+function lineOut(g,dressed,ward){
   const kinds=(g.kit??[]).filter(id=>card(g,id)?.kind!=='brain'),had=dressed?[]:[g.flag,...all(g)].flatMap(s=>s.modules.map(id=>[s.id,id])).sort((a,b)=>(card(g,b[1]).kind==='brain')-(card(g,a[1]).kind==='brain'));
   const x=suggest(g,g.hand,dressed?g.kit:kinds,ward,dressed?null:new Map(all(g).map(s=>[s.id,[...s.modules]])));clearBoard(g);
   for(const r of Object.keys(seats))g[r]=x[r].map(s=>s&&seatFor(g,s.id));

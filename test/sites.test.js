@@ -286,6 +286,9 @@ test('a second Auto changes nothing that the first one put there',()=>{
     if(line.length===2&&rest.length)assert.ok(Math.min(...line)*2>Math.max(...rest),`the weak ones stand in front: ${line} before ${rest}`);
   }
   assert.ok(n===60);
+  // One that had to come off for lack of command had been counted all the same.
+  const g=R.fresh();g.battle=g.best=5;g.cards=[];for(const k of ['battleship','cruiser','cruiser','fighters','medic'])R.give(g,k,1,[]);const cloak=R.give(g,'cloak',1);g.hand=g.cards.filter(c=>c.modules).map(c=>c.id);g.pile=[];g.rest=[];g.kit=[cloak.id];
+  R.place(g,g.hand[0],'front',0);R.fit(g,cloak.id,g.front[0]);const at=()=>JSON.stringify(['front','back','wings'].map(r=>g[r].map(s=>s&&[s.id,s.modules])));R.auto(g,false,true);const was=at();R.auto(g,false,true);assert.equal(at(),was);
 });
 test('a reserve that falls costs nothing, in a sample of the deck as in the battle',()=>{
   const g=R.fresh();g.battle=g.best=9;g.cards=g.cards.filter(c=>!c.modules).concat(g.cards.filter(c=>c.modules).slice(0,2));g.flag.level=4;R.deal(g);

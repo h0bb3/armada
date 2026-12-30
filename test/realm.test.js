@@ -462,7 +462,17 @@ test('while it takes back it does not turn round for a fleet in its way',()=>{
     const leaves=M.route(m);if(leaves[0]!==was)continue;some++;
     assert.equal(leaves.at(-1),far,'it leaves the fleet alone while there is something else');
     m.chief.was=was;assert.equal(M.goal(m),front,'but not when it has just come from there');assert.equal(M.toGo(m),1);
+    m.chief.prey=far;assert.equal(M.goal(m),front,'nor for what it set out for, when that lies behind it now');
     M.wait(g,front);assert.ok(M.pressed(m),'and what the arrow says is what it does');
   }
   assert.ok(some>20,some+' such places');
+});
+test('a map from before the campaign keeps the strengths it was drawn with',()=>{
+  // Else a war in the middle got harder over night, and two in the same daily run met
+  // different enemies when one had looked at a system and the other had not.
+  for(let i=0;i<4;i++){
+    const g=player(i),m=M.realm(g),n=m.cells.findIndex(c=>c.kind==='fight'&&c.guard);if(n<0)continue;const f=m.cells[n].guard,step=[2,9,16,23][i];Object.assign(f,{n:step,kind:'fight'});for(const o of [f,m.cells[n]]){delete o.ground;delete o.task;}delete f.level;
+    const h=structuredClone(g);delete h.map.plan;const now=M.settle(g,n).level,then=M.settle(h,n).level;assert.ok(then<now,`${then} and ${now}`);
+    const again=structuredClone(h);assert.equal(M.settle(again,n).level,then);
+  }
 });

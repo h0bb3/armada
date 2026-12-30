@@ -975,12 +975,13 @@ function choices(o){
 }
 // Drawn again when another number arrives. What is open stays open.
 let refought={};
+// What was worked out under other rules can no longer be watched: the battle could end in another way than it says.
+function unwatched(el){if(g.over?.why?.rule!==rules)for(const b of el.querySelectorAll('.tryout'))b.remove();}
 function drawChoices(){
   const el=$('#result .hindsight');if(!el||!g.over)return;
   const open=el.querySelector('details[open]')?.dataset.key,held=el.contains(document.activeElement)&&document.activeElement,key=held&&held.closest('details')?.dataset.key,button=held&&held.matches('.tryout');
   el.innerHTML=choices(g.over);
-  // What was worked out under other rules can no longer be watched: the battle could end in another way than it says.
-  if(g.over.why?.rule!==rules)for(const b of el.querySelectorAll('.tryout'))b.remove();
+  unwatched(el);
   const row=k=>el.querySelector(`details[data-key="${k}"]`);
   if(open&&row(open))row(open).open=true;
   if(key)row(key)?.querySelector(button?'.tryout':'summary')?.focus({preventScroll:true});
@@ -2970,7 +2971,7 @@ function gameOver(record,e){
   $('#hud').classList.add('over');$('#hud').inert=true;
   $('#coach').hidden=true;el.className='lost over';el.style.setProperty('--hue',at.hue);
   el.innerHTML=`<div class="panel"><small>${g.daily?`${at.act}, `:''}${at.title}${dangerOf(g)?`, ${helm.levelName(dangerOf(g))}`:''}</small><h1>Game over</h1><p>Your flagship is lost.${o.by?` ${o.by} had ${o.left}% hull left.`:''}</p>${dayEnd()}<p class="verdict">${verdict(o)}</p><div class="hindsight">${choices(o)}</div>${tree.harvest(g)}${reached(o,!!g.daily)}${record?`<p class="tip">${tip(e)}</p>${more(report('What hit you most',record.score[1]))}`:''}${acts(g.daily?'Continue':'New game')}</div>`;
-  const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);g.daily?openDaily(next):askAgain(next);};dailyEnd(el);
+  unwatched(el);const next=el.querySelector('.next');next.onclick=e=>{if(e.detail)once(e,650,true);g.daily?openDaily(next):askAgain(next);};dailyEnd(el);
   if(record)shipReport(record);
   if(record&&live)el.querySelector('.again').onclick=()=>live?replay():screen(record);
   el.hidden=false;
