@@ -2003,7 +2003,7 @@ function openMenu(){
 }
 // The tech tree, or the page of one way to play in it. back is what was open before.
 // star: the star of the chart to begin at.
-function openTree(from,{style,back,star}={}){
+function openTree(from,{style,back,star,see}={}){
   // The tree is the player's own, also when a daily run is what is played now.
   const el=$('#sheet'),{records:rec}=campaign,keep=()=>{if(g.daily)saveOwn();save();for(const b of root.querySelectorAll('.harvest'))b.replaceWith(make(tree.harvest(g)));};closeSheet();unpick();if(chosen){chosen=null;change();}
   // What is forged works at once, so the board and its odds are counted again.
@@ -2013,7 +2013,7 @@ function openTree(from,{style,back,star}={}){
   // One of two is changed between two wars: before the first battle, or when it is over.
   const swap=()=>!campaign.battle||!!campaign.over;
   const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
-  function sky(at){
+  function sky(at,see){
     // However the chart came, by a name on a page or by closing one, its card lies where the finger was. A button
     // of the card takes a press that began after `ready`, wherever on it: `wary` counts from when the finger came
     // down and `once` only near that point, and between them a part of Forge answered before the rest (Codex).
@@ -2024,12 +2024,12 @@ function openTree(from,{style,back,star}={}){
     let ready=Math.max(performance.now()+550,tapped.until),need=550;const fresh=e=>e.detail&&pressOf(e).t<ready,rest=ms=>{need=ms;ready=Math.max(ready,performance.now()+ms);};
     map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
     el.querySelector('.x').onclick=away;
-    // To the page of a way to play, and back to the chart as it is by then: nothing that was drawn before is put back.
+    // To the page of a way to play, and back to the chart as it is by then, at the part of it that was read: nothing that was drawn before is put back.
     for(const host of [el.querySelector('.skyroom'),el.querySelector('.s-below')])host.addEventListener('click',e=>{
       const b=e.target.closest('.to-style');if(!b)return;e.stopPropagation();if(tooSoon(e))return;if(e.detail)once(e,650,true);
-      const id=map.picked,was=back;back=()=>{back=was;openTree(from,{star:id,back:was});};hush();show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});});
+      const id=map.picked,seat=map.seat,was=back;back=()=>{back=was;openTree(from,{star:id,see:seat,back:was});};hush();show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});});
     // A press on a star's name in the card brings another card, and its button lies where the finger was.
-    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,450);once(e,450,true);rest(550);}},chosen(id,card){
+    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,see,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,450);once(e,450,true);rest(550);}},chosen(id,card){
       const forge=card.querySelector('.forge'),light=card.querySelector('.light');
       // A star pressed in the chart brings its card below the chart, away from the finger: nothing to wait for.
       ready=Math.max(ready,performance.now()+need,need?tapped.until:0);need=0;
@@ -2042,7 +2042,7 @@ function openTree(from,{style,back,star}={}){
     }});
   }
   const show=(k,y=0)=>{
-    if(!k)return sky(star);
+    if(!k)return sky(star,see);
     map?.stop();map=null;el.className='pack techtree style';el.innerHTML=tree.page(g,rec,k);const pages=el.querySelector('.pages');pages.scrollTop=y;
     el.querySelector('.x').onclick=away;
     for(const b of el.querySelectorAll('[data-star]'))b.onclick=e=>{if(tooSoon(e))return;wary();if(e.detail)once(e,650,true);hush();style=null;const was=back;back=()=>{back=was;openTree(from,{style:k,back:was});};sky(b.dataset.star);el.querySelector('.x').focus({preventScroll:true});};

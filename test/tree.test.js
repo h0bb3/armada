@@ -328,4 +328,25 @@ test('a star that is brought to the middle of the room lies free: not at the edg
     const [cx,cy]=chart.held(...far,k,w,h),seen=T.stars.filter(s=>{const [x,y]=chart.place(s),sx=w/2+(x-cx)*k,sy=h/2+(y-cy)*k,r=chart.radius(s)*k-4;return sx>-r&&sx<w+r&&sy>-r&&sy<h+r;});
     assert.ok(seen.length>=(k>1?1:2),`${w} x ${h} at ${k}, dragged to ${far}: ${seen.length} in sight`);
   }
+  // And wherever it is dragged, at any zoom, the middle of a star is in the room and under no name of a lane:
+  // there is always a star to press. Close up in the corner by the last lane, on a phone that lies down, the
+  // two modules were behind the names and Home was out at the side (Codex).
+  for(const [w,h] of [[390,537],[360,355],[544,349],[1110,851]])for(const k of [.5,.7,1,1.4,1.7])for(let x=-600;x<=2000;x+=65)for(let y=-1500;y<=400;y+=47){
+    const [cx,cy]=chart.held(x,y,k,w,h),head=chart.headAt(k,h/2-cy*k),top=head<5?5+chart.rows(k)*17+8:0;
+    const seen=T.stars.filter(s=>{const [a,b]=chart.place(s),sx=w/2+(a-cx)*k,sy=h/2+(b-cy)*k;return sx>12&&sx<w-12&&sy>top+6&&sy<h-12;});
+    assert.ok(seen.length,`${w} x ${h} at ${k}, dragged to ${x},${y}: no star to press`);
+  }
+});
+test('with the arrow keys every star is reached from Home, a way leads back, and a star close by is not passed',()=>{
+  const ways=[[-1,0],[1,0],[0,-1],[0,1]],next=id=>ways.map(w=>chart.toward(id,...w)).filter(Boolean);
+  const from=start=>{const seen=new Set([start]),todo=[start];while(todo.length)for(const id of next(todo.pop()))if(!seen.has(id)){seen.add(id);todo.push(id);}return seen;};
+  assert.equal(from('home').size,T.stars.length);
+  for(const s of T.stars)assert.ok(from(s.id).has('home'),`no way back from ${s.id}`);
+  // Up from Home is a module, and down from a module is Home or a module beside it: never a jump over a level.
+  assert.equal(T.star(chart.toward('home',0,-1)).slot,'G');
+  for(const k of T.order)assert.equal(chart.toward(`${k}.G`,0,1),'home');
+  // From a bridge, right is the doctrine just beside it, not the next bridge along the row (Codex).
+  assert.equal(chart.toward('y0',1,0),'carrier.D');
+  // Up a trunk no level is skipped: each step is at most a level and a half.
+  for(const s of T.stars)for(const w of ways){const to=chart.toward(s.id,...w);if(!to||!w[1])continue;const d=Math.abs(chart.place(T.star(to))[1]-chart.place(s)[1]);assert.ok(d<=190,`${s.id} to ${to}: ${d}`);}
 });

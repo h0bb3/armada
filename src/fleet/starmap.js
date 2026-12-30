@@ -33,17 +33,20 @@ const land=[-.5*W,crowns-70,7.75*W,46];
 export function held(x,y,k,w,h){
   const wide=w/2/k,tall=h/2/k,hold=(c,a,b)=>a>b?(a+b)/2:Math.max(a,Math.min(b,c));
   // As near as it goes a lane is as wide as a phone: the trunk of the outermost lane is then kept in the room.
-  return [hold(x,Math.max(gates[0]-30/k+wide,40/k-wide),Math.min(gates[1]+30/k-wide,7*W+wide-40/k)),hold(y,land[1]-110/k+tall,land[3]+64/k-tall)];
+  // As low as it goes the first level is still in sight under the names of the lanes: in a corner Home is out
+  // at the side, and close up in a low room the modules were behind the names (Codex).
+  const low=Math.max(30/k,Math.min(land[3]+64/k,2*tall-H-(rows(k)*17+42)/k));
+  return [hold(x,Math.max(gates[0]-30/k+wide,40/k-wide),Math.min(gates[1]+30/k-wide,7*W+wide-40/k)),hold(y,land[1]-124/k+tall,low-tall)];
 }
 // The names of the lanes keep their size on the screen: on how many lines they stand at a zoom, how much room
 // they and the words over the crowns take above the crowns, and where their first line is in a room.
-export const rows=k=>W*k>=132?1:W*k>=62?2:3,over=k=>(k<.42?10:32*k+45)+rows(k)*17+6;
+export const rows=k=>W*k>=132?1:W*k>=62?2:3,over=k=>32*k+(k<.42?24:45)+rows(k)*17+6;
 export const headAt=(k,viewY)=>crowns*k+viewY-over(k)+6;
 // The whole chart, in its own measures.
 export const box=[land[0]-W-80,land[1]-250,land[2]-land[0]+2*W+160,land[3]-land[1]+500];
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const rnd=(s=>()=>{s=s+0x6d2b79f5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;});
-// ---- what never changes: the sky behind, the rings and the names of the constellations
+// ---- what never changes: the sky behind, the lines of the levels and the names of the constellations
 const defs=`<defs>${T.order.map((k,i)=>`<radialGradient id="neb${i}"><stop offset="0" stop-color="${combos[k].hue}" stop-opacity=".3"/><stop offset=".5" stop-color="${combos[k].hue}" stop-opacity=".11"/><stop offset="1" stop-color="${combos[k].hue}" stop-opacity="0"/></radialGradient>`).join('')}
   <radialGradient id="nebh"><stop offset="0" stop-color="${teal}" stop-opacity=".3"/><stop offset="1" stop-color="${teal}" stop-opacity="0"/></radialGradient>
   <radialGradient id="halo"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".22" stop-color="currentColor" stop-opacity=".65"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>`;
@@ -79,18 +82,28 @@ export function way(a,b){
 // A gate is pressed to go through it: the chart glides to the star at the other end. Without words, or the room
 // would have to reach far beyond the lanes for them. The card of either star names the other.
 const gate=(x,y,to,hue)=>`<g class="s-gate" data-go="${to}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="--c:${hue}" aria-hidden="true"><g class="s-sized"><circle class="s-hit" r="22"/><circle r="9"/><path d="M-2 -4l4 4-4 4"${x<0?' transform="scale(-1 1)"':''}/></g></g>`;
+// Each gate leads to the star at the other end of its line: where it stands, where it leads, its colour.
+const ports=T.stars.flatMap(s=>lines(s).map(id=>[T.star(id),s])).filter(([a,b])=>Math.abs(place(a)[0]-place(b)[0])>4*W).flatMap(([a,b])=>[[gates[0],place(a)[1],b.id,teal],[gates[1],place(b)[1],a.id,hueOf(a)]]);
 function lanes(rec){
-  let h='';
+  // The lines are a group of their own: the way to the chosen star is drawn last in it (trail), under the gates and the stars.
+  let h='<g class="s-lines">';
   for(const s of T.stars)for(const id of lines(s)){
-    const a=T.star(id),st=T.stateOf(rec,s.id),[x,y]=place(a),[u,v]=place(s);
+    const a=T.star(id),st=T.stateOf(rec,s.id);
     h+=`<path class="s-lane ${T.has(rec,id)&&T.has(rec,s.id)?'is-lit':T.has(rec,id)&&(st==='able'||st==='near')?'is-ready':'is-dim'}" data-a="${id}" data-b="${s.id}" d="${way(a,s)}" style="--c:${s.kind==='bridge'?teal:hueOf(s)}"/>`;
-    // Each gate leads to the star at the other end.
-    if(Math.abs(x-u)>4*W)h+=gate(gates[0],y,s.id,teal)+gate(gates[1],v,id,hueOf(a));
   }
+  h+=`</g>${ports.map(g=>gate(...g)).join('')}`;
   // One of two: the word, on the trunk between them, at the height of the lower one so that it meets neither name.
   for(const s of T.stars)if(s.slot==='FA'){const [x,y]=place(s),[u,v]=place(T.rivals(s.id)[0]);
     h+=`<g class="s-or" transform="translate(${((x+u)/2).toFixed(1)} ${Math.max(y,v).toFixed(1)})"><g class="s-sized"><circle r="12" class="s-orb"/><text class="s-ort" y="4.5">or</text></g></g>`;}
   return h;
+}
+// With the arrow keys: the nearest star that way. What is to the side counts for a little more than what is
+// ahead, so that a row is followed, but a star close by is not passed for one far along the row (Codex).
+export function toward(id,dx,dy){
+  const from=T.star(id),[x,y]=place(from);let best=null,least=Infinity;
+  for(const s of T.stars){if(s===from)continue;const [a,b]=place(s),u=a-x,v=b-y,along=u*dx+v*dy,side=Math.abs(u*dy-v*dx);if(along<=0||side>along*1.6)continue;const d=along+side*1.3;if(d<least){least=d;best=s;}}
+  // Down from a module at the side nothing is near enough: its line goes to Home, and so does the key.
+  return best?.id??(dy>0&&id!=='home'?'home':null);
 }
 const words={own:'Forged.',dark:'Forged, not in use.',able:s=>`Can be forged for ${s.price} cores.`,near:s=>`Costs ${s.price} cores.`,far:(s,rec)=>`Needs ${T.lacks(rec,s.id).join(', and ')}.`};
 const where=s=>s.kind==='bridge'?'':s.style?combos[s.style].name:'';
@@ -110,8 +123,8 @@ export function card(rec,id,{swap=true,daily=false}={}){
   const s=id&&T.star(id);
   if(!s||id==='home')return `<div class="starcard sc-idle"><p>${daily?'This is for your own war. A daily run uses nothing from here and brings no cores.':`Cores forge the stars that pulse, and they stay with you from war to war. A battle won gives ${T.pays.fight}, an elite ${T.worth('elite',0,rec)}, a boss ${T.pays.boss}.`}</p><small>Drag to move. Pinch or scroll to zoom. Tap a star.</small></div>`;
   const st=T.stateOf(rec,id),others=T.rivals(id),inUse=s.group&&T.litOf(rec,s.group),used=inUse&&inUse!==id?T.star(inUse):null,short=s.price-T.cores(rec),mate=s.with&&T.star(s.with);
-  // What it leads to: the way on along its constellation first, then the stars beside it.
-  const next=T.stars.filter(x=>lines(x).includes(id)).sort((a,b)=>(a.style===s.style?0:1)-(b.style===s.style?0:1)||place(a)[1]-place(b)[1]);
+  // What it leads to: the way on along its constellation first, the lowest first, then the stars beside it.
+  const next=T.stars.filter(x=>lines(x).includes(id)).sort((a,b)=>(a.style===s.style?0:1)-(b.style===s.style?0:1)||place(b)[1]-place(a)[1]);
   const need=st==='far'?(s.needs??[]).filter(x=>!T.has(rec,x)):[],either=st==='far'&&s.any&&!s.any.some(x=>T.has(rec,x))?s.any:[];
   const go=x=>`<button data-go="${x.id}" style="--c:${hueOf(x)}">${esc(x.name)}</button>`;
   const rule=s.kind==='fork'?`One of two with ${others[0].name}: one is in use, and ${T.stars.find(x=>x.with===id).name} works with this one.`:s.kind==='crown'?'One crown is worn at a time.':mate?`It works while ${mate.name} is the one in use.`:'';
@@ -136,22 +149,24 @@ export const shell=rec=>`<div class="starmap" tabindex="0" role="group" aria-lab
 // written again, so that game.js can give its buttons their work.
 //   at  the star to begin at (default: something that can be forged, or Home)
 //   went(e)  a press in the card led to another star: the game guards the place against a second press
-export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}){
+//   see  the part of the chart to begin at, as `seat` gave it: the way back from a page shows what was read
+export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=>{}}){
   const map=el.querySelector('.starmap'),world=el.querySelector('.s-world'),svg=el.querySelector('.s-chart'),mini=el.querySelector('.minimap'),jump=el.querySelector('.s-jump'),heads=el.querySelector('.s-heads');
   let view={x:0,y:0,k:1},picked=null,rect=map.getBoundingClientRect(),turn=0;
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // All of it: every lane with the gates at its sides, from the names over the crowns down to Home. The names
   // keep their size on the screen, so their room is counted in the screen's measures and the rest in the chart's.
-  const whole=[gates[0]-22,crowns-24,gates[1]+22,34],small=()=>Math.min(rect.width,rect.height)<520;
+  // In a big room «to forge» has the corner over the names, so the chart begins under it: it lay on the first crown (Codex).
+  const whole=[gates[0]-22,crowns-24,gates[1]+22,34],small=()=>Math.min(rect.width,rect.height)<520,lead=()=>small()?0:52;
   function fit(){
     // The name of the first lane is wider than its stars, and the middle of the room is the middle between the gates.
     const a=Math.min(rect.width/(whole[2]-whole[0]),(rect.width/2-50)/((gates[0]+gates[1])/2)),tall=whole[3]-whole[1],foot=small()?52:8;let k=a;
-    for(let n=0;n<4;n++)k=Math.min(a,(rect.height-over(k)-foot)/tall);
+    for(let n=0;n<4;n++)k=Math.min(a,(rect.height-over(k)-lead()-foot)/tall);
     return Math.max(.05,k);
   }
   const least=()=>Math.min(.5,fit()*.85);
   // The whole chart in the room: in the middle, but in a small room clear of the button in the corner.
-  function all(smooth=true){const k=fit(),top=over(k),left=rect.height-top-(whole[3]-whole[1])*k,up=Math.max(2,Math.min(left/2,left-(small()?52:8)));
+  function all(smooth=true){const k=fit(),top=over(k)+lead(),left=rect.height-top-(whole[3]-whole[1])*k,up=Math.max(2,Math.min(left/2,left-(small()?52:8)));
     centre((whole[0]+whole[2])/2,whole[1]+(rect.height/2-top-up)/k,k,smooth);}
   function apply(){
     const k=view.k,[x,y]=held((rect.width/2-view.x)/k,(rect.height/2-view.y)/k,k,rect.width,rect.height);
@@ -183,11 +198,12 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   // grow over the chart: the chosen star is named first, then what can be forged, then what is forged, each
   // where no name stands yet. What is far away in the tree waits until the chart is closer.
   function named(){
-    const k=named.k=view.k,u=Math.max(1,1/k),put=[],order={able:1,near:2,own:3,dark:3,far:4},rank=s=>s.id===picked?0:order[T.stateOf(rec,s.id)];
+    // No name lies over another star either: it took the press on that star (Codex). Only the chosen one always has its name.
+    const k=named.k=view.k,u=Math.max(1,1/k),put=T.stars.map(s=>{const [x,y]=place(s),r=radius(s);return [x-r,y-r,x+r,y+r,s.id];}),order={able:1,near:2,own:3,dark:3,far:4},rank=s=>s.id===picked?0:order[T.stateOf(rec,s.id)];
     for(const s of T.stars.filter(s=>s.id!=='home').sort((a,b)=>rank(a)-rank(b)||far(a)-far(b))){
       const [x,y]=place(s),r=radius(s),w=s.name.length*7.6*u+10,at=[x-w/2,y-r-8-13*u,x+w/2,y-r-8+4*u];
-      const out=k<.995&&(k<.42&&rank(s)||rank(s)===4&&k<.8||put.some(b=>at[0]<b[2]&&at[2]>b[0]&&at[1]<b[3]&&at[3]>b[1]));
-      el_(s.id)?.classList.toggle('no-name',!!out);if(!out)put.push(at);
+      const out=k<.995&&rank(s)&&(k<.42||rank(s)===4&&k<.8||put.some(b=>b[4]!==s.id&&at[0]<b[2]&&at[2]>b[0]&&at[1]<b[3]&&at[3]>b[1]));
+      el_(s.id)?.classList.toggle('no-name',!!out);if(!out)put.push([...at,s.id]);
     }
   }
   // The way from Home to the chosen star is marked, and what it leads on to.
@@ -196,6 +212,8 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
     named();if(!picked)return;el_(picked)?.classList.add('is-picked');
     const seen=new Set(),walk=id=>{if(seen.has(id))return;seen.add(id);const s=T.star(id),any=s.any&&(s.any.find(x=>T.stateOf(rec,x)==='own')??s.any.find(x=>T.has(rec,x))??s.any[0]);for(const x of [...s.needs??[],...any?[any]:[]]){svg.querySelector(`.s-lane[data-a="${x}"][data-b="${id}"]`)?.classList.add('is-trail');walk(x);}};
     walk(picked);for(const x of svg.querySelectorAll(`.s-lane[data-a="${picked}"]`))x.classList.add('is-onward');
+    // Lines share the trunk of a lane: the way is drawn last, or a line that came later lay over it (Codex).
+    const group=svg.querySelector('.s-lines');for(const q of ['.is-onward','.is-trail'])for(const x of group.querySelectorAll(q))group.appendChild(x);
   }
   function ready(){const n=T.able(rec).length;jump.hidden=jump.disabled=!n;jump.innerHTML=n?`${core}<b>${n}</b> to forge${icon('more')}`:'';jump.setAttribute('aria-label',`${n} ${n===1?'star':'stars'} can be forged. Show the next one`);}
   // Only the words of the card scroll, and they fade where there are more of them: also when the card gets another size.
@@ -213,12 +231,20 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
     picked=id&&id!=='home'?id:null;trail();write(focus);shy();
     if(show&&id){const [x,y]=place(T.star(id));centre(x,y,Math.max(view.k,.7),true);}
   }
-  function seen(id){const [x,y]=place(T.star(id)),a=x*view.k+view.x,b=y*view.k+view.y;return a>40&&b>40&&a<rect.width-40&&b<rect.height-40;}
+  // In sight: the star, its name and its price are in the room, and under no button or name of a lane. With the
+  // keys a star could be chosen behind «to forge» or the small chart (Codex).
+  function seen(id){
+    const s=T.star(id),k=view.k,u=Math.max(1,k),[x,y]=place(s),a=x*k+view.x,b=y*k+view.y,r=radius(s)*k,w=Math.max(r,s.name.length*3.8*u+5);
+    if(!(a>40&&b>40&&a<rect.width-40&&b<rect.height-40))return false;
+    const mine=[a-w,b-r-8*k-13*u,a+w,b+r+24*u],o=map.getBoundingClientRect();
+    if(heads.classList.contains('pinned')&&mine[1]<rows(k)*17+13)return false;
+    return ![jump,mini,...el.querySelectorAll('.zoom button')].some(c=>{const q=c.getBoundingClientRect();return q.width>0&&!c.classList.contains('shy')&&getComputedStyle(c).visibility!=='hidden'&&mine[0]<q.right-o.left&&mine[2]>q.left-o.left&&mine[1]<q.bottom-o.top&&mine[3]>q.top-o.top;});
+  }
   // ---- hands
-  const pts=new Map();let moved=0,pinch=null,dragged=false,ended=false;
+  const pts=new Map();let moved=0,pinch=null,dragged=false,ended=false,down=null,passed=-1e9;
   // Where the room is on the screen is asked for at each touch: the sheet may still have been on its way in when the chart was made.
   const here=()=>{const r=map.getBoundingClientRect();if(r.width)rect=r;};
-  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;here();pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;ended=false;}still();
+  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;here();pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;ended=false;down={x:e.clientX,y:e.clientY,t:e.timeStamp};}still();
     if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,k:view.k};for(const id of pts.keys())map.setPointerCapture(id);dragged=true;}});
   map.addEventListener('pointermove',e=>{
     const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];
@@ -235,21 +261,33 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   map.addEventListener('wheel',e=>{e.preventDefault();here();still();zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
   // The click a mouse makes when it lets go after a drag chooses nothing. A finger makes none, and the next
   // press, however soon, is a press of its own. A press that just misses a star takes the nearest.
+  // What was pressed is asked of where the finger came down, not of the click: Chrome gives a press to something
+  // beside it, and a press in the middle of a gate chose the star next to it; and a name over another star
+  // took the press on that star (Codex). The nearest star or gate within reach is the one.
   map.addEventListener('click',e=>{
     if(ended&&e.detail&&e.timeStamp-turn<120){ended=false;e.stopPropagation();e.preventDefault();return;}
     ended=false;
     if(e.target.closest('.s-title'))return;here();
-    {const through=e.target.closest('.s-gate');if(through){pick(through.dataset.go,{show:true});return;}}
-    let id=e.target.closest('.s-star')?.dataset.id;
-    if(!id&&e.detail){const x=(e.clientX-rect.left-view.x)/view.k,y=(e.clientY-rect.top-view.y)/view.k;let best=34/view.k;for(const s of T.stars){const [a,b]=place(s),d=Math.hypot(a-x,b-y);if(d<best){best=d;id=s.id;}}}
+    const at=e.detail&&down?down:{x:e.clientX,y:e.clientY,t:e.timeStamp};down=null;
+    // Through a gate the chart glides away under the finger: its second press, of two in a row, is no press of its own.
+    if(e.detail&&at.t-passed<450){e.stopPropagation();e.preventDefault();return;}
+    let id=null,through=null;
+    if(e.detail){
+      const k=view.k,x=(at.x-rect.left-view.x)/k,y=(at.y-rect.top-view.y)/k;let best=Infinity;
+      for(const s of T.stars){const [a,b]=place(s),d=Math.hypot(a-x,b-y)*k;if(d<best&&d<=Math.max(34,Math.max(24,radius(s)+8)*k)){best=d;id=s.id;}}
+      for(const [a,b,to] of ports){const d=Math.hypot(a-x,b-y)*k;if(d<best&&d<=Math.max(22,22*k)){best=d;id=null;through=to;}}
+    }
+    // A name or a price that was pressed further out than that is its star's. With the keys it is the star that has them.
+    id??=through?null:e.target.closest('.s-star')?.dataset.id;
+    if(through){passed=at.t;pick(through,{show:true});return;}
     pick(id??null,{focus:!e.detail&&!!id});
   },true);
   // With keys: the arrows go to the nearest star that way, and the chart follows.
   function step(dx,dy){
-    const from=T.star(map.querySelector('.s-star:focus')?.dataset.id??picked??'home'),[x,y]=place(from);let best=null,least=Infinity;
-    for(const s of T.stars){if(s===from)continue;const [a,b]=place(s),u=a-x,v=b-y,along=u*dx+v*dy,side=Math.abs(u*dy-v*dx);if(along<=0||side>along*1.6)continue;const d=along+side*1.8;if(d<least){least=d;best=s;}}
-    if(!best)return;const [a,b]=place(best);if(!seen(best.id))centre(a,b,Math.max(view.k,.62),true);
-    el_(best.id).focus({preventScroll:true});pick(best.id);
+    const best=toward(map.querySelector('.s-star:focus')?.dataset.id??picked??'home',dx,dy);
+    if(!best)return;el_(best).focus({preventScroll:true});pick(best);
+    // After the card is written, which may change «to forge» and what it covers.
+    if(!seen(best))centre(...place(T.star(best)),Math.max(view.k,.62),true);
   }
   map.addEventListener('keydown',e=>{
     const star=e.target.closest?.('.s-star');
@@ -269,18 +307,31 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   cardEl.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){went(e);pick(b.dataset.go,{show:true,focus:!e.detail});}});
   // Escape in the card goes back to its star, and from there it closes the tree.
   cardEl.addEventListener('keydown',e=>{if(e.key==='Escape'&&picked){e.stopPropagation();e.preventDefault();el_(picked)?.focus({preventScroll:true});}});
-  const sized=new ResizeObserver(shade);sized.observe(cardEl);
-  const size=new ResizeObserver(()=>{const was=rect,cx=(was.width/2-view.x)/view.k,cy=(was.height/2-view.y)/view.k;rect=map.getBoundingClientRect();if(!rect.width)return;view.k=Math.max(least(),view.k);centre(cx,cy);
-    // A phone that is turned keeps the chosen star in sight.
-    if(picked&&(!seen(picked)||Math.abs(rect.width-was.width)>80))centre(...place(T.star(picked)));});size.observe(map);
-  // Where it begins: at what was asked for, at something to forge, or at Home.
-  {const s=at&&T.star(at)||T.able(rec).sort((a,b)=>far(a)-far(b))[0]||T.star('home'),[x,y]=place(s),k=1;
+  // Where it begins: at the part that was read, at the star that was asked for, at something to forge, or at Home.
+  function begin(){
+    if(see)return centre(see.x,see.y,Math.max(least(),Math.min(1.7,see.k)));
+    const s=at&&T.star(at)||T.able(rec).sort((a,b)=>far(a)-far(b))[0]||T.star('home'),[x,y]=place(s);
     // Half the way to Home, so that it is seen where the star belongs.
-    centre(at?x:homeAt[0]+(x-homeAt[0])*.6,at?y:y*.6,k);}
-  ready();pick(at??null);
+    centre(at?x:homeAt[0]+(x-homeAt[0])*.6,at?y:y*.6,1);
+  }
+  const sized=new ResizeObserver(shade);sized.observe(cardEl);
+  const size=new ResizeObserver(()=>{const was=rect,cx=(was.width/2-view.x)/view.k,cy=(was.height/2-view.y)/view.k,wasAll=Math.abs(view.k-fit())<fit()*.03,had=!!picked&&seen(picked);rect=map.getBoundingClientRect();if(!rect.width)return;
+    // The chart is made before its sheet is shown, in a room without a size: it begins when the room is there.
+    if(!was.width){begin();return;}
+    // The first word of the observer is no change: the chart stays where it was put, also when the chosen star is out of sight (see).
+    if(Math.abs(rect.width-was.width)<1&&Math.abs(rect.height-was.height)<1)return;
+    // The whole chart stays the whole chart in the new room: with the old zoom the crowns were behind the names (Codex).
+    if(wasAll){all(false);return;}
+    view.k=Math.max(least(),view.k);centre(cx,cy);
+    // A phone that is turned keeps the chosen star in sight, and so does a room that the card makes smaller. A
+    // star that was out of sight stays there: the chart was put where it was read (see).
+    if(picked&&(had&&!seen(picked)||Math.abs(rect.width-was.width)>80))centre(...place(T.star(picked)));});size.observe(map);
+
+  begin();ready();pick(at??null);
   return {
     // Something was forged or lit: the stars are drawn again where they are.
     redraw(focus){svg.querySelector('.s-live').innerHTML=live(rec);ready();trail();draw();write(focus);shy();},
-    pick,centre,get view(){return {...view};},get picked(){return picked;},stop(){size.disconnect();sized.disconnect();clearTimeout(shy.t);}
+    // seat: the part of the chart that is shown, for `see` when the chart is made again.
+    pick,centre,get view(){return {...view};},get seat(){return {x:(rect.width/2-view.x)/view.k,y:(rect.height/2-view.y)/view.k,k:view.k};},get picked(){return picked;},stop(){size.disconnect();sized.disconnect();clearTimeout(shy.t);}
   };
 }

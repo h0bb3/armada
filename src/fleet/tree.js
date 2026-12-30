@@ -2,7 +2,7 @@ import {combos,names,doctrines,tier,lab} from './combos.js';
 import {cards,fill} from './cards.js';
 
 // The tech tree: what goes on from one war to the next. It is a chart of stars,
-// Home in the middle and a constellation for each way to play. A star is forged
+// Home at the foot and a constellation for each way to play, in lanes that rise from it. A star is forged
 // with cores when the stars it needs are forged, and it is the player's from then
 // on. Nothing is ever taken back.
 //   spine   module, blueprint, doctrine: the three steps the first tree had, for
