@@ -3562,7 +3562,8 @@ def backup(width, height, b, errors):
     seen('.save-file,.save-text,.save-read'); cut('.backup,.backup *:not(textarea)'); shot('import')
     p.keyboard.press('Tab'); assert p.locator('.save-text:focus').count(); p.keyboard.type('ab c'); p.wait_for_timeout(250); y = p.locator('.records .pages').evaluate('e=>e.scrollTop')
     # Home in the records goes to the top of the page. In the text it goes to the start of the line, and the page only follows the caret.
-    for k in ('ArrowUp', 'Home', 'PageUp'): p.keyboard.press(k)
+    # (Not PageUp: in a text that has nothing to scroll the browser itself turns the page, when it gets the time to.)
+    for k in ('ArrowUp', 'Home'): p.keyboard.press(k)
     assert y < 100 or p.locator('.records .pages').evaluate('e=>e.scrollTop') > y-100, (width, 'the page took the keys of the text', y, p.locator('.records .pages').evaluate('e=>e.scrollTop'))
     for k in ('ArrowDown', 'End', 'ArrowLeft'): p.keyboard.press(k)
     p.keyboard.type('!'); assert p.locator('.save-text').input_value() == 'ab !c' and p.locator('#sheet.records').count(), (width, p.locator('.save-text').input_value())
