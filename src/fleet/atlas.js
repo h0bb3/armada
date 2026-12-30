@@ -7,6 +7,7 @@ import {groundOf,taskOf} from './sites.js';
 import {shapes} from './charts.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
+import {pressOf} from './hand.js';
 import {chip} from './commission.js';
 import {last as end} from './career.js';
 
@@ -281,14 +282,15 @@ export function show(el,g,ui,peek=false,look=false){
       else if(sel!==null||!m.chief.rest||!M.open(m).length){rest=true;extra=mineBtn+'<button class="stay">Wait a turn</button>';}
     }
     if(look){go=null;extra='<button class="next">Back to Refit</button>';}
-    choice.innerHTML=html;both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
+    choice.innerHTML=html;choice.classList.toggle('dense',!!(sel!==null&&!at(sel).own&&at(sel).perk&&at(sel).gate!==undefined));both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     // One tap too many must not end a war: the button lay where "Wait a turn" had been.
-    let sure=false,waits=false;
+    // Yes is a tap that began well after the question stood there, wherever on the button it is.
+    let sure=0,waits=false;
     if(go)on('.both .next',e=>{
-      if(waits)return;ui.guard(e);if(go!=='Attack'||sure)return act();
+      if(waits||sure&&(e.detail?pressOf(e).t:e.timeStamp)<sure)return;ui.guard(e);if(go!=='Attack'||sure)return act();
       const b=e.currentTarget,k=key(M.guardOf(g,sel)),since=performance.now();
-      const ask=word=>{sure=true;b.innerHTML=`Attack ${word}?`;};
+      const ask=word=>{sure=performance.now()+600;b.innerHTML=`Attack ${word}?`;};
       // The chance may still be on its way. The tap waits for it, but not for long, and not when
       // something else is done meanwhile.
       const calls=['pointerdown','click','keydown'],drop=e=>{if(e.type==='keydown'||!b.contains(e.target))waits=false;};
