@@ -2711,7 +2711,15 @@ def haul(width, height, b, errors):
             if (k in on(s)) != can: bad.append((k, s, on(s), can))
     assert not bad, (width, bad); assert abs(p.locator('#deck').bounding_box()['y']-top) < 1.5, 'the cards lie still'
     # What it would do is said before it lands. Then it is said once more, and nothing is asked.
-    table(); assert carry('brain', seat('flag'), lambda: (said('flag'), said('battleship'), p.locator('.own .seat.over').count())) == ('No effect', '−2 command', 1) and on('flag') == ['brain'] and 'does nothing here' in title(), (width, title()); shot('dull')
+    table(); assert carry('brain', seat('flag'), lambda: (said('flag'), said('battleship'), p.locator('.own .seat.over').count())) == ('No effect', '−2 command', 1) and on('flag') == ['brain'] and 'the flagship takes no command' in title(), (width, title()); shot('dull')
+    # The card on its way says so itself, clear of the finger and inside the screen, and the line under the ships has room for why.
+    spoken = lambda: p.evaluate("()=>{const e=document.querySelector('.ghost.haul em'),r=e.getBoundingClientRect(),b=e.previousElementSibling.getBoundingClientRect(),o=document.querySelector('.own .seat.over .offer');return [e.innerText.replace(/\\n/g,' '),r.left>=0&&r.right<=innerWidth&&r.top>=0,r.bottom<=b.top+1,o?+getComputedStyle(o).opacity:0]}")
+    whole = lambda: p.evaluate("(e=>e.scrollHeight<=e.clientHeight+1)(document.querySelector('#title'))"); assert whole(), (width, 'the line is cut', title())
+    table(); told = carry('brain', seat('flag'), lambda: (shot('told'), spoken())[1]); assert told == ['No effect', True, True, 0], (width, told)
+    for k in ('battleship', 'cruiser', 'bombers'): table(); told = carry('armour', seat(k), spoken); assert 'hull' in told[0] and told[1:] == [True, True, 0], (width, k, told)
+    table(); carry('loader', seat('medic')); assert 'the repair ship has nothing to fire' in title() and whole(), (width, title()); shot('idle')
+    # The places for modules lie where a wing has its name.
+    table(); (p.tap if small else p.click)(card('armour')); p.wait_for_timeout(250); assert p.evaluate("[...document.querySelectorAll('.own .seat.can .wn')].every(e=>getComputedStyle(e).visibility==='hidden')"); shot('wing'); p.keyboard.press('Escape'); p.wait_for_timeout(200); table()
     carry('brain', seat('battleship')); assert on('flag') == [] and on('battleship') == ['brain'] and '2 less command' in title() and p.locator(card('brain')+'.on').count() == 1, (width, title())
     # Full: the last one makes room and is a card again.
     for k in ('rail', 'armour'): carry(k, seat('battleship'))

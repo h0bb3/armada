@@ -1179,3 +1179,12 @@ test('a flagship that falls too soon could have left while the fleets closed in,
   }
   assert.ok(early>3,`${early}`);
 });
+
+test('of two ships alike the advice says which one',async()=>{
+  const {whichOf}=await import('../src/fleet/lesson.js'),g=R.fresh();g.battle=g.best=9;
+  const ids=['battleship','battleship','cruiser','destroyer','destroyer','destroyer'].map(k=>R.give(g,k,1).id);
+  const at=id=>({id,modules:[]});g.front=[at(ids[0]),at(ids[3]),at(ids[4]),at(ids[5])];g.back=[at(ids[1]),at(ids[2]),null];g.wings=[null,null];
+  assert.deepEqual([0,...ids].map(id=>whichOf(g,id)),['flagship','front battleship','back battleship','cruiser','front destroyer, left','front destroyer, middle','front destroyer, right']);
+  g.back[0]=null;assert.equal(whichOf(g,ids[0]),'battleship');
+  g.front[1]=g.front[2]=g.front[3]=null;g.front[3]=at(ids[1]);assert.deepEqual([ids[0],ids[1]].map(id=>whichOf(g,id)),['front battleship, left','front battleship, right']);
+});
