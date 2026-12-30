@@ -47,8 +47,15 @@ const dayKey=B.keys.daily;
 const mended=x=>R.mend(x);
 // A browser that keeps nothing has no shelf at all: even naming localStorage can throw.
 const shelf=(()=>{try{return localStorage;}catch{return null;}})();
-// A restore that the page before this one began and did not finish is taken back first (backup.js).
-B.settle(shelf);
+// A restore that was begun and not finished (backup.js) waits for the page that has the game: unfinished, below.
+// unsettled: this page could not take it back yet, and saves nothing until it has. Otherwise what is played on
+// would be taken back with it when the page next begins (Codex: 287 scrap saved, 245 after the reload).
+let unsettled=false,wrote=false;
+function settled(){
+  if(!unsettled)return true;
+  if(!B.settle(shelf)||B.pending(shelf))return false;
+  unsettled=false;return true;
+}
 let campaign=null,diary=null,g=load();
 function load(){
   campaign=loadOwn();diary=loadDaily();
@@ -78,12 +85,12 @@ function save(){
   campaign=g;saveOwn();
   if(diary.on){diary.on=false;saveDaily();}
 }
-const saveOwn=()=>{if(here)try{localStorage.setItem(key,JSON.stringify(campaign));}catch{}};
+const saveOwn=()=>{if(here&&settled())try{wrote=true;localStorage.setItem(key,JSON.stringify(campaign));}catch{}};
 // That it can not be kept is said once, each time the daily run is taken up.
 let unkept=false;
 function saveDaily(){
-  if(!here)return;
-  try{localStorage.setItem(dayKey,JSON.stringify(diary));unkept=false;}
+  if(!here||!settled())return;
+  try{wrote=true;localStorage.setItem(dayKey,JSON.stringify(diary));unkept=false;}
   catch{if(diary.on&&!unkept){unkept=true;setTimeout(()=>toast('This browser can not save. Your run is lost if you close the page.'));}}
 }
 // A daily run that can not be shown is put aside, and the player's own war is there again.
@@ -1789,26 +1796,44 @@ function openRecords(){
 // backup could not be shown. Just: the page loads again within seconds of a restore,
 // so a note that says so minutes later was only never cleared (a read that failed).
 const restored=(()=>{
+  if(B.pending(shelf))return null;
   const x=B.kept(shelf);if(x?.failed)B.forget(shelf);else if(x?.fresh)B.shown(shelf);
   return x&&(x.failed||x.fresh&&Math.abs(Date.now()-x.at)<120000)?x:null;
 })();
 const formerly=()=>B.former(shelf,{mend:mended,read:D.read});
 // The first screen. unpack has played on with a restored game (plays of backup.js),
-// but if it can still not be shown the game that was here comes back: by itself on
-// the first page after the restore, when nothing can have been played, and otherwise
-// when the player says so (rescue). Not through safely then: that would write the
-// diary of the game that failed over the one that has just come back.
+// but if it can still not be shown the game that was here comes back: by itself when
+// nothing has been saved since the restore (untouched: letter for letter what it
+// wrote, so nothing can have been played), and otherwise when the player says so
+// (rescue). Not through safely then: that would write the diary of the game that
+// failed over the one that has just come back.
 let adrift=false;
 function shown(show){
   if(adrift)return;
   const was=here&&B.kept(shelf);
   if(!was||was.failed||!('campaign' in was))return safely(show);
-  try{restored?.fresh?show():safely(show);}
+  const auto=!wrote&&B.untouched(shelf);
+  try{auto?show():safely(show);}
   catch(e){
     console.warn(e);adrift=true;here=false;
-    if(restored?.fresh&&B.undo(shelf))return location.reload();
+    if(auto&&B.undo(shelf))return location.reload();
     rescue(was);
   }
+}
+// A restore that was left half-way: the page closed in the middle, or the browser stopped taking anything. It is
+// taken back by the page that has the game (the lock), and then the page begins again with what lies there.
+// Another window that has the game may be in the middle of that very restore, and is left to finish it.
+function unfinished(){
+  here=false;
+  const mend=()=>{
+    if(B.settle(shelf)&&!B.pending(shelf))return location.reload();
+    // The browser takes nothing just now. The game as it lies there, and nothing saved until that is done.
+    unsettled=true;here=true;g=load();fresh=new Set(g.news);shown(()=>{paint();welcome();});
+  };
+  let asked;
+  // Without locks, as in a sandboxed frame, there is nothing to share either.
+  try{asked=lock({ifAvailable:true},mend);}catch{return mend();}
+  asked.then(got=>{if(got===false)elsewhere();},e=>e?.name==='AbortError'?elsewhere():mend());
 }
 // A restored game that can not be shown, on a later day or when the store failed in
 // the middle of taking it back: Records can not be reached, so the way back is here.
@@ -1820,7 +1845,7 @@ function rescue(was){
   if(document.getElementById('rescue'))return;
   if(live)live.done=true;
   try{stage3d?.stop();}catch{}
-  root.inert=true;
+  root.inert=true;$('#sheet').hidden=true;
   const when=Number.isFinite(was.at)?` on ${new Date(was.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}`:'';
   const el=make(`<div id="rescue" role="alertdialog" aria-modal="true" aria-labelledby="rescue-title" aria-describedby="rescue-say"><h1 id="rescue-title">This game can not be shown</h1>
     <p id="rescue-say">The game that your last restore replaced${when} is still kept in this browser.</p>
@@ -1884,7 +1909,8 @@ function keepsake(panel){
       if(tooSoon(e))return;wary();
       let r;try{r=B.restore(shelf,got);}catch{r={ok:false,error:B.errors.store};}
       // Half of it may lie there (torn). The game as it is here is written over it, now or the next time anything is saved.
-      if(!r.ok){saveOwn();saveDaily();B.settle(shelf);return again(r.error);}
+      // What could not be taken back at once is, before this page saves anything again (settled).
+      if(!r.ok){unsettled=B.pending(shelf);saveOwn();saveDaily();return again(r.error);}
       // The page begins again with what was restored, and writes nothing on its way out.
       adrift=true;here=false;location.reload();
     };
@@ -3120,8 +3146,8 @@ if(restored?.fresh){
   root.classList.add('settling');for(const k of taps)addEventListener(k,hold,{capture:true,passive:false});
   setTimeout(()=>{for(const k of taps)removeEventListener(k,hold,{capture:true});root.classList.remove('settling');},700);
 }
-claim();
-shown(()=>{paint();welcome();});
+if(B.pending(shelf))unfinished();
+else{claim();shown(()=>{paint();welcome();});}
 // The page is new, so it says what happened.
 if(restored)setTimeout(()=>toast(restored.failed?'That backup can not be opened here. Your game is as it was.':'Backup restored.'),500);
 // Whoever played the first version hears once what became of it.

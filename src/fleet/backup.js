@@ -14,10 +14,12 @@ import {fight} from './combat.js';
 //   {format, v, exportedAt, campaign, daily}
 // The saved game of the first version (armada-fleet-1) is another game's. It is
 // neither read nor written here.
-//   before  what the last restore replaced: {v, at, fresh, campaign, daily},
-//           the two as the texts they were. It is in no backup. failed: that restore
-//           could not be shown, and what was here is back. older: a restore is under
-//           way, and this is the text that lay in this place before it began.
+//   before  what the last restore replaced: {v, at, fresh, to, campaign, daily},
+//           the two as the texts they were. It is in no backup. to: the mark of the
+//           two texts that took their place, to tell whether anything was saved since.
+//           failed: that restore could not be shown, and what was here is back.
+//           older: a restore is under way, and this is the text that lay in this
+//           place before it began.
 export const format='armada-fleet-backup',version=1;
 export const keys={campaign:'armada-fleet-deck-1',daily:'armada-fleet-daily-1',before:'armada-fleet-before-1'};
 // A saved game with a battle to explain is some hundred thousand characters.
@@ -153,16 +155,18 @@ function lay(store,was){
   try{return two.every((k,i)=>store.getItem(k)===was[i]);}catch{return false;}
 }
 const text=x=>typeof x==='string'||x===null;
+// A text told apart from any other that the game would save in its place.
+const mark=t=>{let h=0x811c9dc5;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),0x01000193);return `${t.length}:${h>>>0}`;};
 const note=t=>{try{const x=JSON.parse(t);return plain(x)&&x.v===1?x:null;}catch{return null;}};
 export function restore(store,{campaign,daily},now=Date.now()){
   if(!settle(store))return no(errors.store);
   let was;
   try{was=[...two,keys.before].map(k=>store.getItem(k));}catch{return no(errors.store);}
-  const slot={v:1,at:now,fresh:true,campaign:was[0],daily:was[1]};
+  const next=[JSON.stringify(campaign),JSON.stringify(daily)],slot={v:1,at:now,fresh:true,to:next.map(mark),campaign:was[0],daily:was[1]};
   // Refused here, nothing has changed.
   try{store.setItem(keys.before,JSON.stringify({...slot,older:was[2]}));}catch{return no(errors.store);}
   try{
-    store.setItem(keys.campaign,JSON.stringify(campaign));store.setItem(keys.daily,JSON.stringify(daily));
+    store.setItem(keys.campaign,next[0]);store.setItem(keys.daily,next[1]);
     store.setItem(keys.before,JSON.stringify(slot));return {ok:true};
   }catch{return settle(store)?no(errors.store):{...no(errors.torn),torn:true};}
 }
@@ -177,6 +181,19 @@ export function settle(store){
   try{put(store,keys.before,text(x.older)?x.older:null);}catch{}
   return true;
 }
+// A restore is under way, or was left so. Only the page that has the game settles it (game.js): another page that
+// begins in the same moment would take half of it back under the one that is writing. Not known is as good as yes.
+export function pending(store){
+  try{const x=note(store.getItem(keys.before));return !!x&&'older' in x;}catch{return true;}
+}
+// Nothing has been saved since the last restore: the two lie there letter for letter as it wrote them. Then nothing
+// can have been played either, and the page may take the restore back unasked when it can not be shown.
+export function untouched(store){
+  try{
+    const x=note(store.getItem(keys.before));
+    return !!x&&!('older' in x)&&!x.failed&&'campaign' in x&&Array.isArray(x.to)&&two.every((k,i)=>{const t=store.getItem(k);return typeof t==='string'&&mark(t)===x.to[i];});
+  }catch{return false;}
+}
 // What the last restore replaced, or null. While a restore is under way: what the one before it replaced.
 export function kept(store){
   const of=t=>{const x=note(t);return x&&'older' in x?of(x.older):x;};
@@ -184,7 +201,7 @@ export function kept(store){
 }
 // The restored game has been shown once: the page has said so.
 export function shown(store){
-  if(!settle(store))return;
+  if(pending(store))return;
   const x=kept(store);if(x?.fresh){delete x.fresh;try{store.setItem(keys.before,JSON.stringify(x));}catch{}}
 }
 // The restore is taken back as it is, unread: what was here lies here again, and the

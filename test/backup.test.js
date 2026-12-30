@@ -83,7 +83,7 @@ test('a backup brings the whole career to another device',()=>{
   assert.deepEqual([...new Set(store.asked)].sort(),[B.keys.before,B.keys.daily,B.keys.campaign].sort());
   assert.equal(B.keys.campaign,'armada-fleet-deck-1');assert.equal(B.keys.daily,'armada-fleet-daily-1');assert.equal(B.keys.before,'armada-fleet-before-1');
   // What was there before is kept beside them, as the texts it was, and is in no backup.
-  assert.deepEqual(B.kept(store),{v:1,at:now,fresh:true,campaign:JSON.stringify(there),daily:null});
+  {const {to,...slot}=B.kept(store);assert.deepEqual(slot,{v:1,at:now,fresh:true,campaign:JSON.stringify(there),daily:null});assert.equal(to.length,2);}
   assert.ok(!B.write(B.pack(back.campaign,back.daily,now)).includes('armada-fleet-before'));assert.deepEqual(Object.keys(B.pack(back.campaign,back.daily,now)),['format','v','exportedAt','campaign','daily']);
 });
 
@@ -299,7 +299,7 @@ test('both saved games are written, or neither',()=>{
   const {campaign,diary}=career(),got=B.unpack(B.write(B.pack(campaign,diary,now)),tools);
   const mine=JSON.stringify(R.fresh()),days=JSON.stringify(D.empty()),K=B.keys;
   // The note of a restore under way: what was here, and what lay in its place before.
-  const big=JSON.stringify(got.campaign).length,note=(s,older=null)=>JSON.stringify({v:1,at:now,fresh:true,campaign:s[0],daily:s[1],older});
+  const big=JSON.stringify(got.campaign).length,note=(s,older=null)=>JSON.stringify({v:1,at:now,fresh:true,to:['3219:2111495031','3305:9199358280'],campaign:s[0],daily:s[1],older});
   assert.ok(big>mine.length+200&&JSON.stringify(got.daily).length>200);
   const before={[K.campaign]:mine,[K.daily]:days,[v1]:'old'};
   // The second one does not fit: the first is put back, and so is the place for what was.
@@ -336,6 +336,8 @@ test('both saved games are written, or neither',()=>{
     // Undo still offers the game that was here first, with its diary.
     assert.equal(B.kept(s).campaign,mine,`${takes} writes`);assert.equal(B.kept(s).daily,days,`${takes} writes`);assert.equal(B.kept(s).at,now);
     if(!takes)assert.deepEqual(s.items(),full);
+    // Left under way, it is known to be, and is no restore to take back by itself. The page saves nothing until it is settled.
+    assert.equal(B.pending(s),takes>0,`${takes} writes`);assert.equal(B.untouched(s),!takes);
     const next=shelf(s.items());assert.equal(B.settle(next),true);assert.deepEqual(next.items(),full,`${takes} writes`);
     // And a browser that still takes nothing loses nothing by being asked.
     const dead=shelf(s.items(),{takes:0}),was=dead.items();B.settle(dead);B.shown(dead);B.undo(dead);assert.deepEqual(dead.items(),was,`${takes} writes`);
@@ -348,6 +350,7 @@ test('both saved games are written, or neither',()=>{
   store=shelf({[K.campaign]:'new',[K.daily]:'new too',[K.before]:note([mine,days],older),[v1]:'old'});
   assert.equal(B.kept(store).campaign,'{"older":1}');assert.equal(B.settle(store),true);assert.deepEqual(store.items(),{...before,[K.before]:older});
   store=shelf({[K.campaign]:'new',[K.before]:note([null,null])});assert.equal(B.settle(store),true);assert.deepEqual(store.items(),{});
+  assert.equal(B.pending(store),false);assert.equal(B.pending(null),true);assert.equal(B.pending(shelf({},{deaf:true})),true);assert.equal(B.pending(shelf({})),false);
   // Nothing under way: nothing is written.
   store=shelf({...before,[K.before]:older});assert.equal(B.settle(store),true);assert.equal(store.writes,0);assert.equal(B.settle(shelf(before)),true);
   assert.equal(B.settle(shelf({},{deaf:true})),false);assert.equal(B.settle(null),false);
@@ -367,6 +370,12 @@ test('a restore can be taken back, by the page and by the player',()=>{
   assert.deepEqual(B.restore(store,got,now),{ok:true});
   // The page that follows says it once.
   assert.equal(B.kept(store).fresh,true);B.shown(store);assert.equal(B.kept(store).fresh,undefined);B.shown(store);assert.equal(B.kept(store).campaign,had);
+  // Nothing saved since: the two lie there as the restore wrote them, whatever the note has been told meanwhile.
+  // One letter of either saved again, and something may have been played.
+  assert.equal(B.untouched(store),true);assert.equal(B.pending(store),false);
+  for(const k of [K.campaign,K.daily]){const s=shelf(store.items());s.setItem(k,s.getItem(k).replace('"scrap":','"scrap": '));assert.equal(B.untouched(s),false,k);}
+  {const s=shelf(store.items());s.removeItem(K.daily);assert.equal(B.untouched(s),false);const x=JSON.parse(store.getItem(K.before));delete x.to;s.setItem(K.before,JSON.stringify(x));assert.equal(B.untouched(s),false);}
+  assert.equal(B.untouched(shelf({[K.campaign]:had,[K.daily]:days})),false);assert.equal(B.untouched(null),false);assert.equal(B.untouched(shelf({},{deaf:true})),false);
   // By the player: what was replaced is a backup like any other, read and compared the same way.
   const was=B.former(store,tools);assert.equal(was.at,now);const again=B.unpack(was.text,tools);
   assert.equal(again.ok,true,again.error);assert.equal(again.at,now);assert.deepEqual(copy(again.campaign),copy(mend(JSON.parse(had))));
