@@ -171,7 +171,7 @@ export function show(el,g,ui,peek=false,look=false){
     if(!pending)next();marks();
   }
   // What the numbers were worked out with.
-  const basis=()=>look?'with hands and modules of this deck':R.all(g).length?'with your board as it stands':'with this hand, set up by Auto'+(R.kit(g).length?' before its modules':'');
+  const basis=()=>look?'with hands and modules of this deck':R.all(g).length?'with your board as it stands':R.kit(g).length?'set up by Auto, before modules':'with this hand, set up by Auto';
   // The same number in the panel.
   function marks(){
     for(const b of choice.querySelectorAll('[data-chance]')){
