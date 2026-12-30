@@ -4053,7 +4053,8 @@ def count(width, height, b, errors):
     """What GoatCounter is told beside the visit: one fleet-again when a new war is begun after one that ended, once for a page. Its script is kept out and a stand-in notes what the game hands it, so nothing is sent."""
     small = min(width, height) < 700
     def page(counter=True, more=''):
-        cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); cx.route(lambda u: 'zgo.at' in u or 'goatcounter.com' in u, lambda r: r.abort())
+        # No service worker: what it fetches goes past the route, and at the public address the script must stay out.
+        cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, service_workers='block'); cx.route(lambda u: 'zgo.at' in u or 'goatcounter.com' in u, lambda r: r.abort())
         if counter: cx.add_init_script(COUNTER+more)
         p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'zgo.at' not in m.location.get('url', '') else None)
         p.goto(URL); p.wait_for_function('window.fleetGame?.R', timeout=60000)
