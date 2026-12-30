@@ -932,8 +932,8 @@ const often=x=>x>.95?'almost always':x<.05?'almost never':`in ${Math.round(10*x)
 // What a red number means, once, and never over something else that was said.
 let redly=0;
 function warn(){
-  if(g.seen.dire||redly)return;
-  redly=setTimeout(()=>{redly=0;if(busy||g.fight||$('#toast').classList.contains('on')||!$('#sheet').hidden||!$('#map').hidden||!own.querySelector('.hp.dire'))return;g.seen.dire=1;save();toast('A red number: that ship will probably fall');},900);
+  if(g.seen.dire||campaign.seen.dire||redly)return;
+  redly=setTimeout(()=>{redly=0;if(busy||g.fight||$('#toast').classList.contains('on')||!$('#sheet').hidden||!$('#map').hidden||!own.querySelector('.hp.dire'))return;g.seen.dire=campaign.seen.dire=1;if(g.daily)saveOwn();save();toast('A red number: that ship will probably fall');},900);
 }
 function drawFates(){
   for(const u of unitsOf(0)){
@@ -979,6 +979,8 @@ function drawChoices(){
   const el=$('#result .hindsight');if(!el||!g.over)return;
   const open=el.querySelector('details[open]')?.dataset.key,held=el.contains(document.activeElement)&&document.activeElement,key=held&&held.closest('details')?.dataset.key,button=held&&held.matches('.tryout');
   el.innerHTML=choices(g.over);
+  // What was worked out under other rules can no longer be watched: the battle could end in another way than it says.
+  if(g.over.why?.rule!==rules)for(const b of el.querySelectorAll('.tryout'))b.remove();
   const row=k=>el.querySelector(`details[data-key="${k}"]`);
   if(open&&row(open))row(open).open=true;
   if(key)row(key)?.querySelector(button?'.tryout':'summary')?.focus({preventScroll:true});
@@ -1007,7 +1009,7 @@ function lookBack(record,then){
     // A battle that can not be looked back at is left unexplained.
     try{do x=it.next();while(!x.done&&performance.now()-t0<14);}catch(e){console.warn(e);looking=null;delete o.then;save();drawChoices();return;}
     if(!x.done)return setTimeout(part,0);
-    looking=null;o.why=x.value;o.why.stars=R.fleet(then.was).tech;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
+    looking=null;o.why=x.value;o.why.rule=rules;o.why.stars=R.fleet(then.was).tech;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
   },60);
 }
 function explain(now,v){
@@ -1351,10 +1353,12 @@ function tapSeat(row,i,e={}){
   if(rolling&&row!=='flag'){const s=seatAt(row,i),b=own.querySelector(`[data-seat=${row}][data-i="${i}"]`);return s?reroll(R.card(g,s.id),b,e):roll(false);}
   if(!chosen&&seatAt(row,i))return pick({side:0,row,i});
   // A ship that is looked at goes to the empty place that is tapped, as a card does.
-  if(!chosen&&picked?.side===0&&picked.row!=='flag'){const from={seat:{row:picked.row,i:picked.i}};if(seatAt(picked.row,picked.i)&&takes(from,row,i)){unpick();return apply(from,row,i);}}
+  // The second tap of a double tap does not take up what the first put down.
+  const put=(what)=>{if(e.detail)once(e,450,true);apply(what,row,i);};
+  if(!chosen&&picked?.side===0&&picked.row!=='flag'&&seatAt(picked.row,picked.i)){const from={seat:{row:picked.row,i:picked.i}};unpick();return takes(from,row,i)?put(from):refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),row==='wings'?'Fighter and bomber cards go here.':'Ship cards go here.');}
   hush();
   if(chosen){
-    if(takes(chosen,row,i))return apply(chosen,row,i);
+    if(takes(chosen,row,i))return put(chosen);
     const same=chosen.seat&&isHere(chosen.seat,row,i);
     if(chosen.mod){const c=chosen.mod,s=seatAt(row,i);if(s?.modules.includes(c.id))return unload(c);if(!s){chosen=null;change();return;}return refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),unfit(c,s.id));}
     if(!same&&chosen.card){refuse(own.querySelector(`[data-seat=${row}][data-i="${i}"]`),wrong(chosen.card,row,i));return;}
@@ -1365,7 +1369,7 @@ function tapSeat(row,i,e={}){
     const ship=stacks().map(s=>s[0]).find(c=>R.rowsFor(c.kind).includes(row));
     if(!ship)return refuse(null,row==='wings'?'Fighter and bomber cards go here.':'Ship cards go here.');
     if(!R.affordable(g,ship))return refuse($('#command'),`${Math.max(0,R.command(g)-R.used(g))} command left. Tap the card you want here`);
-    apply({card:ship},row,i);
+    put({card:ship});
   }
 }
 
@@ -1542,6 +1546,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'&&rolling&&!e.defaultPrevented){e.preventDefault();roll(false);$('#redraw').focus({preventScroll:true});return;}
   if(e.key!=='Escape'||e.defaultPrevented||!$('#sheet').hidden)return;
   if(chosen&&!busy&&page()===2){e.preventDefault();chosen=null;holdOut();mark();coach();}
+  else if(picked&&!busy&&page()===2){e.preventDefault();unpick();coach();}
 });
 function closeSheet(){
   hush();undock();
@@ -3349,7 +3354,7 @@ setTimeout(dawn,900);
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
 setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250);
-window.fleetGame={get state(){return g;},set state(v){g=v;delete g.fight;if($('#hud').hidden){begun++;starfield.run(false);$('#jump').hidden=true;$('#yard').classList.remove('leaving');}save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
+window.fleetGame={rules,get state(){return g;},set state(v){g=v;delete g.fight;if($('#hud').hidden){begun++;starfield.run(false);$('#jump').hidden=true;$('#yard').classList.remove('leaving');}save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
   // For the checks: the fleet is heading for a battle of this kind, or has come
   // to a place without one.
   to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>i!==M.boss(g.map)))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>i!==M.boss(m))??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];

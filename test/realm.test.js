@@ -93,7 +93,7 @@ test('no way of flying to and fro keeps the boss busy for ever',()=>{
     const g=player(k%4),m=M.realm(g);m.calm=99;hold(m,...m.cells.keys().toArray().filter(i=>i!==M.lair(m)&&i!==M.home(m)).sort(()=>Math.random()-.5).slice(0,2+k%5));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=Math.floor(Math.random()*(M.planOf(m).back+1));
     const open=new Set(),done=new Set();let most=0;
     const go=(g,deep)=>{
-      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,M.mine(m)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key))return;
+      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.was,m.chief.hunted,M.mine(m)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key))return;
       open.add(key);most=Math.max(most,deep);
       for(const to of M.mine(m)){const h={...g,map:structuredClone(m)};M.wait(h,to);if(!M.pressed(h.map))go(h,deep+1);}
       open.delete(key);done.add(key);
@@ -107,7 +107,7 @@ test('nor does any way of winning systems and giving them up',()=>{
     const [g,m]=long(k%4);m.calm=99;hold(m,...m.cells.keys().filter(i=>i!==M.lair(m)&&Math.random()<.3));m.at=M.mine(m).at(-1);m.chief.rest=0;m.chief.hunted=k%5;
     const open=new Set(),done=new Set();let left=350,most=0;
     const go=(g,deep)=>{
-      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.hunted,m.cells.map(c=>c.own?1:c.gone?2:0)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key)||left--<0)return;
+      const m=g.map,key=JSON.stringify([m.at,m.chief.at,m.chief.prey,m.chief.was,m.chief.hunted,m.cells.map(c=>c.own?1:c.gone?2:0)]);assert.ok(!open.has(key),'round in a circle: '+key);if(done.has(key)||left--<0)return;
       open.add(key);most=Math.max(most,deep);const to=(f,...a)=>{const h=structuredClone(g);f(h,...a);if(h.map&&!M.pressed(h.map))go(h,deep+1);};
       const ways=[...M.mine(m).map(i=>()=>to(M.wait,i)),...M.open(m).filter(i=>i!==M.boss(m)).flatMap(i=>M.guardAt(m,i)?[()=>to(h=>{M.aim(h,i);M.fought(h,true);}),()=>to(h=>{M.aim(h,i);M.left(h);})]:[()=>to(h=>{M.land(h,i);delete h.map.stop;})])];
       ways.sort(()=>Math.random()-.5);for(const f of ways)f();open.delete(key);done.add(key);
@@ -317,7 +317,8 @@ test('who beat you is weaker the next time, the boss as well',()=>{
 test('a retreat costs the ground and one ship, also from a boss that has come',()=>{
   const g=R.fresh();g.battle=g.best=5;g.xp=300;for(const k of ['cruiser','bombers','medic'])R.give(g,k,2,['shield']);const m=M.realm(g),b=M.boss(m);
   const mine=m.cells.map((c,i)=>i).filter(i=>!['home','boss','elite'].includes(m.cells[i].kind)).slice(0,3);for(const i of mine){m.cells[i].own=true;delete m.cells[i].guard;}
-  m.at=mine[1];m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own)??M.lair(m);R.deal(g);assert.equal(M.toGo(m),1);assert.equal(M.goal(m),m.at,'the arrow says so');M.wait(g);assert.ok(M.cornered(m));
+  // Now and then all the systems around the middle one are yours as well.
+  m.at=[mine[1],...mine].find(i=>M.near(m,i).some(k=>!m.cells[k].own));m.calm=99;m.chief.rest=0;m.chief.hunted=9;m.chief.at=M.near(m,m.at).find(i=>!m.cells[i].own);R.deal(g);assert.equal(M.toGo(m),1);assert.equal(M.goal(m),m.at,'the arrow says so');M.wait(g);assert.ok(M.cornered(m));
   for(let n=0;M.escape(g);n++){
     assert.ok(n<40,'it ends');const i=M.ground(g),told=M.refuge(g),ships=R.deck(g).length,mods=g.cards.filter(c=>!c.modules).length;assert.ok(m.cells[i].own&&m.cells[i].kind!=='home');
     R.regroup(g);const gone=R.rearguard(g,()=>.5),said=M.left(g);
@@ -446,4 +447,22 @@ test('Home with every system next to it burned is not the end (Tobias, 29 Decemb
   const x=structuredClone(m),far=M.lair(m),door=past(m,home)[0];x.cells[door].gone=false;assert.ok(M.within(x,far));x.chief.at=door;assert.ok(!M.within(x,far)&&M.within(x,door),'and not past the boss');
   const h=R.mend(JSON.parse(JSON.stringify(g)));M.wait(h);assert.deepEqual(M.orders(h).map(o=>o.what),['attack','wait'],'the war that was saved goes on, and the boss can be struck first');
   M.wait(h);assert.ok(M.cornered(h.map));assert.deepEqual(M.orders(h).map(o=>o.what),['defend']);
+});
+test('while it takes back it does not turn round for a fleet in its way',()=>{
+  // Two blind players, 30 December 2026: whoever took the system in front of it sent it
+  // back the way it came, and on a ring it went to and fro for as long as one liked.
+  let some=0;
+  for(let k=0;k<400;k++){
+    const g=player(k%4),m=M.realm(g),h=M.home(m),any=l=>l[Math.floor(Math.random()*l.length)],at=any(m.cells.keys().toArray().filter(i=>i!==h&&M.near(m,i).length>2)),was=any(M.near(m,at)),front=any(M.near(m,at).filter(i=>i!==was));
+    if([was,front].includes(h))continue;
+    // Yours: where the fleet stands, and one that is behind the boss.
+    const far=any(M.near(m,was).filter(i=>i!==at&&i!==h&&!M.near(m,at).includes(i)));if(far===undefined)continue;
+    for(const c of m.cells)c.own=false;for(const i of [h,front,far]){m.cells[i].own=true;delete m.cells[i].guard;}
+    Object.assign(m.chief,{at,rest:0,hunted:0,was:undefined,prey:undefined});m.at=front;m.raids=[];m.aim=null;if(M.stage(m)!=='retake')continue;
+    const leaves=M.route(m);if(leaves[0]!==was)continue;some++;
+    assert.equal(leaves.at(-1),far,'it leaves the fleet alone while there is something else');
+    m.chief.was=was;assert.equal(M.goal(m),front,'but not when it has just come from there');assert.equal(M.toGo(m),1);
+    M.wait(g,front);assert.ok(M.pressed(m),'and what the arrow says is what it does');
+  }
+  assert.ok(some>20,some+' such places');
 });

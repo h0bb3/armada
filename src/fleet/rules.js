@@ -506,7 +506,7 @@ export function suggest(g,ids=g.hand,kitIds=g.kit??[],ward=convoy(g),held=null){
   const seatFor=(_,id)=>({id,modules:on.get(id)??[]});
   const out={front:Array(seats.front).fill(null),back:Array(seats.back).fill(null),wings:Array(seats.wings).fill(null)};
   best.filter(wing).forEach((c,i)=>{out.wings[i]=seatFor(g,c.id);});
-  const hard=c=>tough(g,held?.has(c.id)?{...c,modules:held.get(c.id)}:c),line=best.filter(c=>!wing(c)).sort((a,b)=>hard(b)-hard(a)),guards=ward?Math.min(2,line.filter(c=>c.kind!=='medic').length):1;
+  const hard=c=>tough(g,held?{...c,modules:held.get(c.id)??[]}:c),line=best.filter(c=>!wing(c)).sort((a,b)=>hard(b)-hard(a)),guards=ward?Math.min(2,line.filter(c=>c.kind!=='medic').length):1;
   const front=Math.min(seats.front,Math.max(1,guards,line.length-seats.back,Math.ceil(line.length/2)));
   line.slice(0,front).forEach((c,i)=>{out.front[(ward?[2,3,1,0]:[1,2,0,3])[i]]=seatFor(g,c.id);});
   // In a convoy the repair ship stands beside the freighter.
@@ -545,7 +545,8 @@ export function toll(g,fates,a){
   const list=Object.entries(fates.gone??{}),won=list.reduce((n,[,k])=>n+k,0);if(!won)return null;
   const own=new Map(),half=c=>cards[c.kind].type==='ship'?repairPrice(g,{kind:c.kind,level:c.level,hurt:rebuilt}):0;let ships=0,sum=0;
   for(const [row,l] of [['front',a.front],['back',a.back],['wing',a.wings]])l.forEach((c,i)=>{if(c)own.set(row+i,c);});
-  const mine=c=>c&&!card(g,c.id)?.lent&&!(holds(g,'deck')&&cards[c.kind].type==='wing');
+  // A reserve that only stood in for a sample (samples) is no card of this game.
+  const lent=c=>{const x=card(g,c.id);return !x||!!x.lent;},mine=c=>c&&!lent(c)&&!(holds(g,'deck')&&cards[c.kind].type==='wing');
   for(const [key,k] of list){
     const at=key?key.split(' '):[],gone=at.map(p=>own.get(p)).filter(mine).sort((x,y)=>rebuildPrice(g,y)-rebuildPrice(g,x));
     if(holds(g,'yards')){sum+=k*gone.reduce((n,c)=>n+half(c),0);continue;}
@@ -553,7 +554,7 @@ export function toll(g,fates,a){
     for(const c of gone){ships+=k*(cards[c.kind].type==='ship');sum+=k*(rebuildPrice(g,c)+half(c));}
   }
   for(const [p,c] of [['flag0',a.flag],...own]){
-    const f=fates[p];if(!f?.home||p.startsWith('wing')||p!=='flag0'&&card(g,c.id)?.lent)continue;
+    const f=fates[p];if(!f?.home||p.startsWith('wing')||p!=='flag0'&&lent(c))continue;
     const of=p==='flag0'?{level:c.level}:{kind:c.kind,level:c.level},price=hurt=>repairPrice(g,{...of,hurt});
     sum+=f.home*Math.max(0,price(brings(g,{hp:f.hull/f.home,max:1}))-price(c.hurt??0));
   }

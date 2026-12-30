@@ -174,7 +174,7 @@ export const might=(m,more=[],less=[])=>{
   const all=m.cells.reduce((n,c)=>n+weight(c),0),held=m.cells.reduce((n,c,i)=>n+((c.own||c.ash||more.includes(i))&&!less.includes(i)?weight(c):0),0);
   return (1-.4*Math.min(1,held/all/enough(m)))*.92**(m.worn??0);
 };
-export const whole=[1.65,1.49,1.45,1.68]; // the boss of each act with nothing lost, against the one in cards.js
+export const whole=[1.65,1.49,1.38,1.68]; // the boss of each act with nothing lost, against the one in cards.js
 const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100);
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
@@ -201,22 +201,30 @@ export const spared=m=>Math.max(0,planOf(m).back-m.chief.hunted);
 // Which system of yours it is on its way to, with these yours and your fleet in one
 // of them, and the way there, one step a round. It goes for the closest one, and of
 // two as close for the one closest to your fleet. While it takes back it leaves your
-// fleet alone, as long as there is something else. Later your fleet goes before all
+// fleet alone, as long as there is something else that it need not turn round for: a
+// fleet that takes the system in front of it stands in its way. Later your fleet goes before all
 // when it is next to it. Home can not be taken, so it only goes there for the fleet.
 // While it takes back it goes on to the one it set out for (prey), also when your
 // fleet has flown there: two of yours to fly between would keep it in the middle for
 // ever. Later whatever is closer than what it went for is new, or yours for the last
 // time. So it always arrives somewhere, and in the end there is nothing left.
 const roads=(m,own)=>i=>!own.has(i)&&i!==home(m);
-function pick(m,own,to,{at,hunted,prey}){
+// The way to one of yours, step by step.
+function lead(m,own,to,at,prey){
+  const free=roads(m,own),from=steps(m,[to]),d=steps(m,[prey],free),way=[];
+  for(let i=at;d[i]>0&&d[i]<Infinity;way.push(i))i=near(m,i).filter(k=>d[k]===d[i]-1&&(k===prey||free(k))).sort((a,b)=>from[a]-from[b]||a-b)[0];
+  return way;
+}
+function pick(m,own,to,{at,hunted,prey,was}){
   const by=steps(m,[at],roads(m,own)),from=steps(m,[to]),calm=hunted<planOf(m).back,there=i=>own.has(i)&&i!==home(m)&&by[i]<Infinity;
   if(calm?there(prey):near(m,at).includes(to))return calm?prey:to;
-  return [...own].filter(i=>there(i)&&!(calm&&i===to)).sort((a,b)=>by[a]-by[b]||from[a]-from[b]||weight(m.cells[b])-weight(m.cells[a])||a-b)[0]??to;
+  const next=[...own].filter(i=>there(i)&&!(calm&&i===to)).sort((a,b)=>by[a]-by[b]||from[a]-from[b]||weight(m.cells[b])-weight(m.cells[a])||a-b)[0]??to;
+  const back=i=>lead(m,own,to,at,i)[0]===was;
+  return calm&&was!==undefined&&next!==to&&there(to)&&back(next)&&!back(to)?to:next;
 }
 function course(m,own,to,x){
   if(x.rest)return [];
-  const {at}=x,free=roads(m,own),from=steps(m,[to]),prey=pick(m,own,to,x),d=steps(m,[prey],free),way=[];
-  for(let i=at;d[i]>0&&d[i]<Infinity;way.push(i))i=near(m,i).filter(k=>d[k]===d[i]-1&&(k===prey||free(k))).sort((a,b)=>from[a]-from[b]||a-b)[0];
+  const {at}=x,prey=pick(m,own,to,x),way=lead(m,own,to,at,prey);
   // On a map that is broken it gets there all the same.
   return way.length||at===prey?way:[prey];
 }
@@ -231,8 +239,9 @@ const intent=m=>({to:goal(m),prey:m.aim?.last||m.chief.rest?null:pick(m,new Set(
 const eyed=(m,i)=>course(m,new Set(mine(m)),i,m.chief)[0]===i;
 // It makes the move that was told. took: what it takes. met: it is upon your fleet.
 // idle: there is nobody to meet at Home.
+// was: where it stood before this move.
 function stride(m,own,to,{at,rest,hunted},{to:goal,prey}){
-  const next={at,rest,hunted,prey,took:null,met:false,idle:false};
+  const next={at,rest,hunted,prey,was:at,took:null,met:false,idle:false};
   if(rest)return {...next,rest:rest-1};
   // In a save that is broken it can stand where your fleet does.
   if(goal===null)return {...next,met:at===to};
@@ -402,13 +411,14 @@ function turn(g,told,paid=true,given=0){
   const here=m.raids.find(r=>guarded(g,r.to));
   for(const r of m.raids)if(r!==here){fall(g,r);say(false,`${m.cells[r.to].name} was raided and lost`);}
   m.raids=here?[here]:[];
-  const {at,rest,hunted,prey,took,met,idle}=stride(m,new Set(mine(m)),m.at,m.chief,told),hunt=was==='hunt';
+  const {at,rest,hunted,prey,was:left,took,met,idle}=stride(m,new Set(mine(m)),m.at,m.chief,told),hunt=was==='hunt';
   if(met)m.chief.from=m.chief.at;
   // What it takes back is guarded again. Later it burns all it takes.
   if(took!==null){if(hunt)burn(m,took);else fall(g,{to:took,foe:raider(m.cells[took],m.pic,luck(g,'taken',m.i,took))});say(false,hunt?`${who} burned ${m.cells[took].name}`:`${who} took ${m.cells[took].name} back`);}
   if(idle)say(null,`${who} found nobody at Home`);
   if(!met&&took===null&&at!==m.chief.at)say(null,`${who} moved to ${m.cells[at].name}`);
   if(was!=='gather')trod(m,took!==null?hunt?'burned':'took':idle?'idle':at===m.chief.at?'none':'moved',took??at);
+  if(left!==at)m.chief.was=left;
   Object.assign(m.chief,{at,rest,hunted:hunted+given,prey});m.chief.prey=intent(m).prey;m.turn++;
   if(met){m.aim={to:m.at,last:true};say(false,`${who} has caught you`);}
   else if(here)m.aim={to:here.to,raid:true};

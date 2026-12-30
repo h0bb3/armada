@@ -1392,7 +1392,7 @@ const m=handMade(g),o=M.open(m).filter(i=>m.cells[i].guard&&m.cells[i].kind!=='b
 const b=id('battleship'),d=id('destroyer'),c=id('cruiser'),e=id('cruiser',1),r=id('medic');
 const out=[{key:'places',p:87,put:{front:[b,d,null,c],back:[null,e,r]},falls:[[b,90,60],[d,95,90],[c,97,50],[e,80,70],[r,100,30]]},{key:'target',p:91,name:m.cells[o[1]].name,to:o[1]},{key:'scrap',p:77,n:86,on:'flag',bought:[[0,1,3,44]]},{key:'mend',p:70,cost:25,ids:[0,b]},{key:'store',p:66,put:[[mod.id,d]]},{key:'away',p:0,ship:true},{key:'leave',t:41,hull:55,home:25}];
 g.could={...g.could,hurt:{0:[.5,20],[b]:[.4,12]}};
-g.over={n:8,by:R.enemy(g).name,left:19,best:8,maps:1,wins:7,kills:24,deck:6,xp:600,was:8,broke:[[1,2],[1,2]],why:{v:2,seed:3,had:13,out}};fleetGame.state=g;return m.cells[o[1]].name}"""
+g.over={n:8,by:R.enemy(g).name,left:19,best:8,maps:1,wins:7,kills:24,deck:6,xp:600,was:8,broke:[[1,2],[1,2]],why:{v:2,rule:fleetGame.rules,seed:3,had:13,out}};fleetGame.state=g;return m.cells[o[1]].name}"""
 
 def over(width, height, b, errors):
     """Every line about a lost battle opens and explains itself, and the better places can be watched."""
@@ -1605,7 +1605,7 @@ def chase(width, height, b, errors):
     assert 'Sets out in 2 turns' in on(game('M.boss(g.map)')); tap('.plan .chief'); assert 'moves one system a turn and takes your closest ones back. After 3 it hunts you' in text('#sheet .clock') and 'shows its next move before you make yours' in text('#sheet .clock'); seen('#sheet .x'); shot('dossier'); tap('#sheet .x')
     assert wait(game('g.map.at'))['took'] is None and 'sets out in 1 turn' in clock()
     # It comes one system a turn, to what is closest to it. Behind it lies its trail, and what it did last is said.
-    p.evaluate(JOURNEY, [9, 300, 4]); l = put(6, 1, 0, 1); assert about() in clock() and 'moves to' in text('.choice') and 'It hunts you once it has 2 back' in text('.choice'), (clock(), text('.choice')); drawn(); pictured(); shot('retake')
+    p.evaluate(JOURNEY, [9, 300, 4]); l = put(6, 1, 0, 1); assert about() in clock() and 'moves to' in text('.choice') and 'When it has taken 2 back it hunts you' in text('.choice'), (clock(), text('.choice')); drawn(); pictured(); shot('retake')
     for i in l: says(told(i), on(i))
     for i in game('M.open(g.map).filter(i=>i!==M.boss(g.map))'): says(told(i), on(i))
     shot('open'); far = game('M.route(g.map).length'); left = []
@@ -3409,7 +3409,9 @@ def finds(width, height, b, errors):
     for law in ('hold', 'quarter'):
         p.evaluate("""law=>{const g=fleetGame.state,{R}=fleetGame;Object.assign(g,{battle:9,best:9,doctrines:[law],gifts:null});g.records.felled={hammer:1,eclipse:1,warden:1,leviathan:1,executioner:1,devourer:1};delete g.map;g.cards=[];let id=0;const c=(kind,level=6)=>{g.cards.push({id:++id,kind,level,modules:[]});return id;};
           const ship=(kind,...mods)=>{const n=c(kind);g.cards.at(-1).modules=mods.map(k=>c(k));return {id:n,modules:[...g.cards.find(x=>x.id===n).modules]};};
-          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.extra=40;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};delete g.kit;g.fight={};R.mend(g);delete g.fight;fleetGame.state=g;fleetGame.to('elite',0,4);}""", law)
+          g.front=[null,ship('battleship','shard','plating'),ship('carrier','plating','vortex'),null];g.back=[null,ship('cruiser','vortex'),null];g.wings=[ship('fighters'),ship('bombers')];g.uid=id;g.extra=40;g.hand=[...g.front,...g.back,...g.wings].filter(Boolean).map(s=>s.id);g.flag={level:6,modules:[]};delete g.kit;g.fight={};R.mend(g);delete g.fight;fleetGame.state=g;fleetGame.to('elite',0,4);
+          // In open space: elsewhere the ship with the needles may come late, or fall before they fly.
+          const s=fleetGame.state,x=s.map.cells[s.map.aim.to];for(const o of [x,x.guard]){delete o.ground;delete o.task;}fleetGame.state=s;}""", law)
         p.wait_for_timeout(500); shot(f'{law}-board'); battle(p); p.wait_for_function('fleetGame.theatre.t>13', timeout=60000); shot(law)
         assert p.locator('#flee').is_visible() == (law == 'quarter'), law
         fired = p.evaluate("[...new Set(fleetGame.live.record.events.filter(e=>!e.u.side).map(e=>e.kind))]"); assert 'vortex' in fired and 'shard' in fired, fired

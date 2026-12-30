@@ -33,14 +33,15 @@ Balansen, med `tools/campaign.mjs` (den kloka spelaren utan stjärnkarta):
 
 | Vunna krig | Före | Efter |
 |---|---|---|
-| Danger 0 | 40 % | 48 % |
-| Danger 2 | 34 % | 45 % |
-| Danger 4 | 25 % | 35 % |
-| Danger 10 | 0 % | 4 % |
-| Den som bara trycker, Danger 0 | 22 % | 18 % |
-| Slag i ett vunnet krig | 27 | 38 |
+| Danger 0 | 40 % | 46 % |
+| Danger 2 | 34 % | 36 % |
+| Danger 4 | 25 % | 25 % |
+| Danger 10 | 0 % | 6 % |
+| Den som bara trycker, Danger 0 | 22 % | 5 % |
+| Slag i ett vunnet krig | 27 | 30 |
+| Chanser mellan 10 och 90 % i akt 1, 2 och 3 | – | 46 / 42 / 42 % |
 
-Felmarginalen är ungefär ±6 procentenheter.
+Felmarginalen är 3–5 procentenheter. Med hela stjärnkartan vinner den kloka 87 % på Danger 0 och 70 % på Danger 4.
 
 ## Regler som inte får brytas
 
@@ -50,3 +51,14 @@ Felmarginalen är ungefär ±6 procentenheter.
 - Terräng och uppdrag syns på kartan innan man väljer, på brädet och som nedräkning i slaget. Allt som sägs räknas fram ur samma siffror som striden använder.
 - Hur mycket svårare ett ställe gör slaget är uppmätt (`tools/sites.mjs`) och dras av från fiendens styrka. Det är alltså inte svårare att slåss i ett asteroidbälte, men det kräver en annan flotta.
 - Ett slag som förloras utan att flaggskeppet faller är inte Game over.
+- Vad en seger kostar står bredvid chansen, på kartan och på brädet, och är räknat ur samma slag.
+
+## Blindrundorna
+
+Fyra spelare som aldrig sett spelet, ur tre modellfamiljer, bara med skärmbilder. Frågan var bland annat ”vill du spela igen?”, 1–10.
+
+| Spelare | Bygge | Betyg | Det som drog ned mest, och vad som gjordes |
+|---|---|---|---|
+| A (Codex) | första | 6 | 99 % utan att veta vad det kostar; uppdrag som inte krävde något. Kostnaden står bredvid chansen, och konvojen kräver en uppställning. |
+| B (Gemini) | första | 7 | Akt 1 för lätt, bossen vandrade fram och tillbaka, vyn i Refit gick sönder. Allt tre rättat. |
+| C (Claude) | andra | 6 | Akt 1 avgjord i förväg, tomma rundor efter bossen. Akt 2 kallades ”a different and better game”. Akt 1 gjordes brantare, och bossen vänder inte längre om. |

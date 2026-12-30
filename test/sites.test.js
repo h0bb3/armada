@@ -274,3 +274,26 @@ test('both places before the freighter are taken, by the toughest as they are fi
     if(kinds(g.back).includes('medic'))assert.equal(R.card(g,g.back[2]?.id)?.kind,'medic','the repair ship beside the freighter');
   }
 });
+test('a second Auto changes nothing that the first one put there',()=>{
+  // Codex, 30 December 2026: ships still in the hand were weighed with modules nobody had fitted.
+  const kinds=['battleship','cruiser','cruiser','destroyer','medic','fighters','bombers','flak'],mods=['cloak','shield','armour','rail','repair'];let n=0;
+  for(let k=0;k<60;k++){
+    const g=R.fresh();g.battle=g.best=9;g.maps=1;for(let i=0;i<5;i++)R.give(g,kinds[(k*(i+1)+i)%8],1+(k+i)%3,[mods[(k+i)%5]]);R.deal(g);const ward=k%3>0;
+    const at=()=>JSON.stringify(['front','back','wings'].map(r=>g[r].map(s=>s&&[s.id,s.modules])));
+    R.auto(g,false,ward);const was=at();R.auto(g,false,ward);assert.equal(at(),was);n++;
+    if(!ward)continue;
+    const hull=id=>R.fleet(g).front.concat(R.fleet(g).back).find(c=>c?.id===id),line=[2,3].map(i=>g.front[i]).filter(Boolean).map(s=>cards[hull(s.id).kind].hp??0),rest=g.back.filter(Boolean).map(s=>hull(s.id)).filter(c=>c.kind!=='medic').map(c=>cards[c.kind].hp??0);
+    if(line.length===2&&rest.length)assert.ok(Math.min(...line)*2>Math.max(...rest),`the weak ones stand in front: ${line} before ${rest}`);
+  }
+  assert.ok(n===60);
+});
+test('a reserve that falls costs nothing, in a sample of the deck as in the battle',()=>{
+  const g=R.fresh();g.battle=g.best=9;g.cards=g.cards.filter(c=>!c.modules).concat(g.cards.filter(c=>c.modules).slice(0,2));g.flag.level=4;R.deal(g);
+  const own=new Set(R.deck(g).map(c=>c.id));let some=0;
+  for(const a of R.samples(g)){
+    const fates={};wins(a,foe('','',9,.9),0,120,fates);const said=R.toll(g,fates,a);if(!said)continue;
+    const mine=[...a.front.map((c,i)=>['front'+i,c]),...a.back.map((c,i)=>['back'+i,c])].filter(([,c])=>c&&own.has(c.id)).map(([p])=>p),lost=Object.entries(fates.gone).reduce((n,[k,m])=>n+m*k.split(' ').filter(p=>mine.includes(p)).length,0),won=Object.values(fates.gone).reduce((n,m)=>n+m,0);
+    assert.ok(said.ships<=lost/won+1e-9,`${said.ships} of ${lost/won}`);some+=a.front.concat(a.back).filter(c=>c&&!own.has(c.id)).length;
+  }
+  assert.ok(some,'there were reserves in it');
+});
