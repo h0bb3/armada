@@ -115,7 +115,14 @@ export const cards={
     gives:'Damage',tip:'The front does not stop it. It reaches the flagship from the first shot.',fact:true},
   control:{type:'module',name:'Rescue crew',rarity:2,tag:'+{n}% at half hull',n:25,step:4,max:45,
     text:'Once, when half the hull it began with is gone, the crew brings back {n}% of a full hull. It never breaks up then.',
-    gives:'Hull brought back',tip:'Best on a big ship in the front, and on the flagship. One hit that destroys the ship is too much for it.',fact:true}
+    gives:'Hull brought back',tip:'Best on a big ship in the front, and on the flagship. One hit that destroys the ship is too much for it.',fact:true},
+  // And one for each of the two ways to play that the tree opens.
+  scope:{type:'module',name:'Hunter scope',rarity:2,tag:'+{n}% to the hurt',n:30,
+    text:'The ship hits ships that are already hurt {n}% harder.',
+    gives:'Damage to hurt ships',tip:'Best on a ship with many guns. It does nothing to a shield, or to a hull that is whole.'},
+  gundeck:{type:'module',name:'Gun deck',rarity:2,tag:'own guns +{n}%',n:40,
+    text:'The guns the ship is built with hit {n}% harder.',
+    gives:'Own guns',tip:'Best on a battleship or the flagship. A Repair ship has no guns of its own.'}
 };
 // How long the guns are quiet after a stasis beam, and how much a mirror shield
 // throws back of what it soaked up.
@@ -152,6 +159,8 @@ export const looks=4,gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<wrecked?2:3;
 export const dents={destroyer:5,cruiser:8,battleship:3,carrier:6,medic:2,flagship:3};
 export const wrecked=.5,damaged=.25,weak=hurt=>1-(hurt??0)/2;
 export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
+// Ion burns shields four times as fast, unless a star says otherwise.
+export const ionTold=(text,n=4)=>text.replace(/([Ff])our times that/,(m,f)=>{const w=`${({3.5:'Three and a half',4:'Four',5:'Five'})[n]??n} times that`;return f==='f'?w[0].toLowerCase()+w.slice(1):w;});
 export const fill=(text,kind,level)=>text.replaceAll('{n}',cards[kind].deck?amount('hangar',level):cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
 export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);

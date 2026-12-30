@@ -139,6 +139,18 @@ const scenes={
     every(.8,1.1,9,(t,i)=>{miss+=n/100;const out=miss>=1;if(out)miss--;const e=shot(c,a,'plasma',t,18,{miss:out});if(out)dodges.push([a,e.end,i%2?1:-1]);});
     return {length:10.4,on:[a,c]};
   },
+  // The same guns at two ships that are hurt alike.
+  scope(k){
+    const [a,b]=k.side(0,[['cruiser',k.mod('scope'),-62,-46],['cruiser',[],-62,46]]),[c,d]=k.side(1,[['cruiser',[],75,-46,.7],['cruiser',[],75,46,.7]]);
+    k.labels.push([a,cards.scope.name,'with'],[b,'Without','']);
+    every(.6,1.7,9,t=>{k.shot(a,c,'cannon',t,Math.round(18*(1+k.n/100)));k.shot(b,d,'cannon',t+.2,18);});
+    return {length:10,on:[a,b,c,d]};
+  },
+  gundeck(k){
+    const [a,b,c]=pair(k,'cruiser','battleship');
+    every(.6,1.7,9,t=>{k.shot(a,c,'cannon',t,Math.round(18*(1+k.n/100)));k.shot(b,c,'cannon',t+.3,18);});
+    return {length:10,on:[a,b,c]};
+  },
   loader(k){
     const [a,b,c]=pair(k,'cruiser','battleship');
     every(.6,1.7/(1+k.n/100),9,t=>k.shot(a,c,'cannon',t,18));

@@ -7,6 +7,7 @@ const p={
   home:'<path d="M4 11.500L12 4.500l8 7M6.500 10v9.500h11V10M10 19.500v-5h4v5"/>',
   pin:'<path d="M9 3.500h6M10 3.500v6l-3.500 4h11L14 9.500v-6M12 13.500V21"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  minus:'<path d="M5 12h14"/>',
   back:'<path d="M15 6l-6 6 6 6"/>',
   dice:'<path d="M7 4h10q3 0 3 3v10q0 3-3 3H7q-3 0-3-3V7q0-3 3-3z"/><circle cx="9" cy="9" r=".8"/><circle cx="15" cy="15" r=".8"/><circle cx="12" cy="12" r=".8"/>',
   check:'<path d="M5 13l4.500 4.500L19 7"/>',
@@ -36,6 +37,12 @@ const p={
   craft:'<path d="M12 3l3 9 6 5-6-1-3 4-3-4-6 1 6-5z"/>',
   bomber:'<path d="M12 6l9 9-4 1-2-1.500L12 18l-3-3.500L7 16l-4-1z"/>',
   gun:'<path d="M4 15h8v4H4zM8 15l2-5M10 10l10-4"/>',
+  scope:'<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.200"/>',
+  gundeck:'<path d="M3 17h18M5 17v-4h14v4M7 13l-2-5M12 13V7M17 13l2-5"/>',
+  star:'<path d="M12 3l2.700 5.600 6.100.800-4.500 4.300 1.100 6.100L12 16.900 6.600 19.800l1.100-6.100L3.200 9.400l6.100-.800z"/>',
+  crown:'<path d="M3.500 18.500L2 7l5.500 4.500L12 4l4.500 7.500L22 7l-1.500 11.500z"/>',
+  fork:'<path d="M12 21v-7M12 14L5 5M12 14l7-9"/>',
+  bridge:'<path d="M12 4l8 8-8 8-8-8z"/>',
   sound:'<path d="M4 9v6h4l5 4V5L8 9zM16 9c1.500 1.500 1.500 4.500 0 6M18.500 6.500c3 3 3 8 0 11"/>',
   mute:'<path d="M4 9v6h4l5 4V5L8 9zM16 9.500l5 5M21 9.500l-5 5"/>',
   elite:'<path d="M12 3c-5 0-8 3-8 7.500 0 2.500 1.200 4.300 3 5.300V20h10v-4.200c1.800-1 3-2.800 3-5.300C20 6 17 3 12 3zM10 20v-3M14 20v-3"/><circle cx="8.800" cy="11" r="1.600"/><circle cx="15.200" cy="11" r="1.600"/>',
@@ -81,6 +88,8 @@ const p={
   fly:'<path d="M12 2.500L20 20.500l-8-4-8 4zM12 16.500V10"/>',
   camera:'<path d="M4 6.500h10q2 0 2 2v7q0 2-2 2H4q-2 0-2-2v-7q0-2 2-2zM16 10.500l6-3v9l-6-3"/>'
 };
+// Only what is drawn, for whoever has a picture of its own to put it in (starmap.js).
+export const paths=name=>p[name]??'';
 export const icon=(name,extra='')=>`<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${p[name]??''}</svg>`;
 export const scrap='<svg class="i scrap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8.500 5v9L12 21.500l-8.500-5v-9z"/><circle cx="12" cy="12" r="3.300"/></svg>';
 export const star='<svg class="i cmd" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.700 6 6.300.700-4.700 4.300 1.300 6.300L12 17l-5.600 3.300 1.300-6.300L3 9.700 9.300 9z"/></svg>';

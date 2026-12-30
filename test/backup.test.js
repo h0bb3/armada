@@ -45,7 +45,8 @@ function fought(g,battles){
 function career(){
   let g=fought(R.fresh(),3);
   const before=copy(g.records);fell(g.records,'hammer',before);fell(g.records,'eclipse',before);g.records.beat={home:3};g.records.won={home:3};
-  g.records.tree={cores:37,at:{pack:3,wall:2,ion:1}};g.records.light='jade';
+  // The tree as the first one saved it: the star chart reads it as the stars those steps were (tidy in tree.js).
+  g.records.tree={cores:37,at:{pack:3,wall:2,ion:1}};T.tidy(g.records);g.records.light='jade';
   R.end(g,g.battle,'The Hammer',.4);g=R.anew(g,{admiral:'home',danger:1,blueprint:'pack'});
   g.records.someday={kept:[1,2,3],word:'yes'};
   fought(g,2);
@@ -71,7 +72,7 @@ test('a backup brings the whole career to another device',()=>{
   assert.deepEqual(copy(back.campaign),copy(mend(copy(campaign))));
   assert.deepEqual(copy(back.daily),copy(D.read(JSON.stringify(diary),mend)));
   const rec=back.campaign.records;
-  assert.deepEqual(rec.tree,{cores:campaign.records.tree.cores,at:{pack:3,wall:2,ion:1}});
+  assert.deepEqual(rec.tree,{v:2,cores:campaign.records.tree.cores,own:{'pack.G':1,'pack.B':1,'pack.D':1,'wall.G':1,'wall.B':1,'ion.G':1},lit:{}});
   assert.deepEqual(rec.felled,{hammer:1,eclipse:1});assert.equal(rec.light,'jade');assert.deepEqual(rec.won,{home:3});
   assert.equal(rec.games,1);assert.equal(rec.history.length,1);assert.ok(rec.fights>=5&&rec.wins===rec.fights);
   assert.equal(back.campaign.blueprint,'pack');assert.equal(back.campaign.danger,1);assert.ok(back.campaign.battle>0&&back.campaign.map?.cells.length);
@@ -212,9 +213,9 @@ test('rules that can not make sense of a game refuse it',()=>{
   assert.deepEqual(B.unpack(text,{...tools,read(){throw new Error('no');}}),{ok:false,error:B.errors.daily});
   assert.deepEqual(B.unpack(text,{...tools,read:()=>null}),{ok:false,error:B.errors.daily});
   // What mend would have to guess at is taken as the rules leave it.
-  const odd=JSON.parse(text),id=++odd.campaign.uid;odd.campaign.cards.push({id,kind:'dreadnought of tomorrow',level:3});odd.campaign.hand.push(id);odd.campaign.records.tree.at.pack=17;
+  const odd=JSON.parse(text),id=++odd.campaign.uid;odd.campaign.cards.push({id,kind:'dreadnought of tomorrow',level:3});odd.campaign.hand.push(id);odd.campaign.records.tree.own['pack.star of tomorrow']=1;odd.campaign.records.tree.lit={crown:'pack.G'};
   const got=B.unpack(JSON.stringify(odd),tools);
-  assert.equal(got.ok,true,got.error);assert.ok(!got.campaign.cards.some(c=>c.id===id)&&!got.campaign.hand.includes(id));assert.equal(got.campaign.records.tree.at.pack,T.steps);assert.equal(got.campaign.uid,id);
+  assert.equal(got.ok,true,got.error);assert.ok(!got.campaign.cards.some(c=>c.id===id)&&!got.campaign.hand.includes(id));assert.deepEqual(got.campaign.records.tree,{...odd.campaign.records.tree,own:{'pack.G':1,'pack.B':1,'pack.D':1,'wall.G':1,'wall.B':1,'ion.G':1},lit:{}});assert.equal(got.campaign.uid,id);
 });
 
 test('a backup is only taken when the game in it can be opened',()=>{

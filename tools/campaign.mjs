@@ -8,8 +8,8 @@
 // at the same time. PREFER=ion takes what belongs to that synergy (combos.js)
 // when it can, DOCTRINE=wings begins with that doctrine and takes no other
 // (none: never one). AWAY=.4 is the chance below which the boss that came is fled from. ADMIRAL=iron and DANGER=3 are chosen as when a game begins (admirals.js). RULES='{"rebuild":false}' plays without rebuilding.
-// TREE=full plays with everything in the tech tree (tree.js), and BLUEPRINT=pack
-// begins with that blueprint.
+// TREE=full plays with every star of the tech tree (tree.js; spine, inner, or the
+// names of constellations: see treeOf), and BLUEPRINT=pack begins with that blueprint.
 // DRESS=none lets Auto place the ships and leaves the modules in the hand.
 // DUMP=file keeps the games as they were before each battle, for tools/spread.mjs.
 import {writeFileSync} from 'node:fs';
@@ -22,7 +22,21 @@ import * as W from '../src/fleet/way.js';
 import {charge,deserted,leaveAt} from '../src/fleet/hindsight.js';
 import {readiness,scale} from '../src/fleet/ready.js';
 import {combosOf} from '../src/fleet/combos.js';
-import {worth as coresFor,branches} from '../src/fleet/tree.js';
+import * as T from '../src/fleet/tree.js';
+const coresFor=T.worth;
+// The stars a player begins with. full: all of them. spine: the module, the
+// blueprint and the doctrine of every constellation, which is what the first
+// tree had. inner: what lies nearest Home, and the bridges there. A name of a
+// constellation (pack, ion ...): all of its own stars. Several with commas.
+// LIT=pack.FB,ion.C says which of two, and which crown, is in use.
+function treeOf(spec){
+  const rec={},own={};if(!spec||spec==='none')return rec;
+  for(const part of spec.split(',')){
+    const l=part==='full'?T.stars:part==='spine'?T.stars.filter(s=>['G','B','D'].includes(s.slot)):part==='inner'?T.stars.filter(s=>['G','L','R'].includes(s.slot)||/^x/.test(s.id)):T.stars.filter(s=>s.style===part||s.id===part);
+    if(!l.length)throw new Error(`TREE=${part}: no such stars`);for(const s of l)if(s.id!=='home')own[s.id]=1;
+  }
+  rec.tree={v:2,cores:0,own,lit:Object.fromEntries((process.env.LIT??'').split(',').filter(Boolean).map(id=>[T.star(id).group,id]))};T.tidy(rec);return rec;
+}
 import {bosses} from '../src/fleet/bosses.js';
 import {fame,legs,actOf} from '../src/fleet/career.js';
 // REST=3,3,3,1 and BACK=3,3,3,1: how long each boss gathers its fleet and takes
@@ -131,14 +145,14 @@ if(isMainThread){
     // Who plays well leaves a battle that goes badly, a moment after seeing it (hindsight.js).
     if((smart&&style!=='taps'||process.env.LEAVES)&&g.battle&&rules.flee!==false&&rules.away!==false&&M.escape(g)){const x=calls(r);if(x!==null&&x+charge<r.t)r=leaveAt(r,Math.max(0,x+charge));}
     if(r.fled){log.fights++;log.lost++;log.fled=(log.fled??0)+1;log.played+=R.all(g).length;const {gone}=R.fallen(g,r.units);log.fellLost+=gone.length;const cover=R.rearguard(g);M.left(g);R.based(g);for(const c of gone)if(c.id!==cover?.id&&R.rebuildPrice(g,c)<=g.scrap*.8&&R.rebuild(g,c))log.rebuilt++;R.salvaged(g);spend(g,log);deal(g);return false;}
-    const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;
-    g.scrap+=gain;g.xp+=fame(f.n,won,{left:.5,elite:f.kind==='elite'});log.fights++;log.played+=size;
+    const won=!g.battle||r.winner===0,gain=R.earns(g,f.n,won,f.kind),size=R.all(g).length;if(r.spared)(g.run??={}).spared=true;
+    g.scrap+=gain;g.xp+=Math.round(fame(f.n,won,{left:.5,elite:f.kind==='elite'})*(1+(R.lab(g).xp??0)));log.fights++;log.played+=size;
     if(g.battle&&r.sides[0][0].hp<=0)log.over=true;
     const {gone}=R.fallen(g,r.units);log[won?'fellWon':'fellLost']+=gone.length;if(!won)log.lost++;
     // Rebuild what is worth it, the best first.
     if(rules.rebuild!==false)for(const c of [...gone].sort((a,b)=>worthOf(g,b)-worthOf(g,a))){const thin=worthOf(g,c)<mean(R.deck(g).map(c=>worthOf(g,c)))*(style==='thin'?1:.75)&&R.deck(g).length>R.handSize(g);if((!smart||!thin)&&R.rebuildPrice(g,c)<=g.scrap*(smart?.8:1)&&R.rebuild(g,c))log.rebuilt++;}
     R.salvaged(g);
-    if(won)log.cores=(log.cores??0)+coresFor(f.plain?'fight':f.kind,g.danger);
+    if(won)log.cores=(log.cores??0)+coresFor(f.plain?'fight':f.kind,g.danger,g.records);
     if(won&&!f.plain){
       g.wins=(g.wins??-1)+1;const w=g.gifts=R.rewards(g,f.n,{kind:f.kind,won:g.wins});for(const k of R.firsts)if(w.picks.at(-1)?.includes(k))g.seen[k]=true;
       if(w.doctrines&&!doctrine){R.adopt(g,pick(w.doctrines));if(w.kind==='elite')g.taught=true;}
@@ -202,7 +216,7 @@ if(isMainThread){
     out.push(log);return log.done;
   }
   {
-    for(let p=0;p<players;p++){const g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0),blueprint:process.env.BLUEPRINT});if(process.env.TREE==='full')g.records.tree={cores:0,at:Object.fromEntries(Object.keys(branches).map(k=>[k,3]))};if(process.env.FOUND!=='none'){g.records.felled=Object.fromEntries(bosses.map(b=>[b.key,1]));g.records.won={home:+(process.env.DANGER??0)-1};}g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
+    for(let p=0;p<players;p++){const rec=treeOf(process.env.TREE),g=R.fresh({admiral:process.env.ADMIRAL||'home',danger:+(process.env.DANGER??0),blueprint:process.env.BLUEPRINT,stars:T.tech(rec)});if(rec.tree)g.records.tree=structuredClone(rec.tree);if(process.env.FOUND!=='none'){g.records.felled=Object.fromEntries(bosses.map(b=>[b.key,1]));g.records.won={home:+(process.env.DANGER??0)-1};}g.maps=tier;if(doctrine&&doctrine!=='none')R.adopt(g,doctrine);while(!g.won&&actOf(g.battle)<last&&sector(g));}
     parentPort.postMessage(out);
   }
 }

@@ -1,4 +1,4 @@
-import {goesOn,cards,finders,amount,fill,shipStats,done,weak,refit,refits} from './cards.js';
+import {goesOn,cards,finders,amount,fill,ionTold,shipStats,done,weak,refit,refits} from './cards.js';
 import {course,charge,deserted,hindsight,leaveAt,stand} from './hindsight.js';
 import {lessons,turnName,turns} from './lesson.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
@@ -26,7 +26,8 @@ import * as T from './tree.js';
 import * as tree from './treeview.js';
 import * as helm from './commission.js';
 import {admirals,admiralOf,dangerOf,bossFell} from './admirals.js';
-import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,ownBy,mendBy,shieldBy} from './combos.js';
+import {combos,doctrines,names as combosAll,combosOf,tier,power,hullBy,ownBy,mendBy,shieldBy,study as stars} from './combos.js';
+import * as starmap from './starmap.js';
 import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 import * as D from './daily.js';
@@ -57,6 +58,8 @@ function settled(){
   unsettled=false;return true;
 }
 let campaign=null,diary=null,g=load();
+// What the tech tree has made of the synergies, for every screen that counts them (combos.js).
+stars(()=>R.lab(g));
 function load(){
   campaign=loadOwn();diary=loadDaily();
   if(!diary.on)return campaign;
@@ -189,13 +192,18 @@ function hullOf(kind,level,mods,hull=1){
   const plate=mods.filter(m=>m.kind==='armour').reduce((n,m)=>n+amount('armour',m.level),0);
   return Math.round(shipStats(kind,level).hp*(1+plate/100)*hull);
 }
-// What a ship of mine is worth under the doctrines.
-const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullBy(g.doctrines,kind)),dps:every?Math.round(s.dmg/every*ownBy(g.doctrines,kind)):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines))}:{})};};
+// What a ship of mine is worth under the doctrines and the stars that are forged, as the battle counts it (muster in combat.js).
+const starred=k=>R.lab(g)[k]??0,hullMine=kind=>hullBy(g.doctrines,kind)*(1+starred(`hull.${kind}`));
+// Only the guns a ship is built with fire faster with Rolling fire: a wing has bolts and bombs.
+const fireMine=kind=>ownBy(g.doctrines,kind)*(1+starred(`dmg.${kind}`))*(1+starred(`gun.${kind}`))*(cards[kind].type==='wing'?1:1+starred('rate.gun'));
+// Ion burns shields four times as fast, unless a star says otherwise: mine on theirs, or theirs on mine.
+const burnOf=(ours=true)=>4+(ours?starred('ion.burn'):-starred('ion.proof')),ionSaid=(text,ours=true)=>ionTold(text,burnOf(ours));
+const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullMine(kind)),dps:every?Math.round(s.dmg/every*fireMine(kind)):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines)*(1+starred('weld'))*(cards[kind].per?cards[kind].per/(cards[kind].per-starred('per')):1))}:{})};};
 const shieldOf=(mods,k=1)=>Math.round(mods.filter(m=>m.kind==='shield'||m.kind==='reflector').reduce((n,m)=>n+amount(m.kind,m.level),0)*k);
 const numbers=(hp,shield,hurt=0)=>`<span class="hp" ${hurt?`data-hurt="${hurt>.55?'low':hurt>.25?'mid':'high'}" style="--p:${hullLeft({hurt})}%"`:''}>${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,id=0,hurt=0}={}){
   const c=cards[kind];
-  return `${vessel(kind,{side,family,light,id,big,level,hurt,cls:`k${c.rank??0}`})}${numbers(Math.round(hullOf(kind,level,mods,side?hull:hull*hullBy(g.doctrines,kind))*(1-hurt)),shieldOf(mods,side?1:shieldBy(g.doctrines)),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,id,big,level,hurt,cls:`k${c.rank??0}`})}${numbers(Math.round(hullOf(kind,level,mods,side?hull:hull*hullMine(kind))*(1-hurt)),shieldOf(mods,side?1:shieldBy(g.doctrines)),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -309,10 +317,13 @@ const inShort=m=>{const c=cards[m.kind],t=fill(c.tag,m.kind,m.level),own={contro
 function offer(what,row,i){
   const units=suppose(what,row,i),u=units.find(u=>place(u)===(row==='flag'?'flag0':row+i)),out=[];
   if(!u)return out;
-  if(what.mod){const s=seatAt(row,i),off=roomFor(what.mod,s);out.push(R.idle(g,s,what.mod,true,off)?['none','No effect']:[linkIcon[what.mod.kind]?what.mod.kind:'',R.gain(g,s,what.mod,off).text||inShort(what.mod)]);return out;}
+  if(what.mod){const s=seatAt(row,i),off=roomFor(what.mod,s);if(R.idle(g,s,what.mod,true,off)){out.push(['none','No effect']);return out;}
+    // When it is the synergy that it helps, and not this ship, that is what it says.
+    const k=R.lifted(g,s,what.mod,true,off),gain=R.gain(g,s,what.mod,off);
+    out.push(k&&(R.idle(g,s,what.mod,true,off,true)||gain.text&&!gain.n)?['combo',combos[k].name]:[linkIcon[what.mod.kind]?what.mod.kind:'',gain.text||inShort(what.mod)]);return out;}
   for(const kind of kinds)if(total(u,kind))out.push([kind,linkGain({kind,to:u,n:total(u,kind)})]);
   for(const kind of ['medic','shield','repair']){const n=u.out.filter(l=>l.kind===kind).length;if(n)out.unshift([kind,kind==='medic'?`mends ${n}`:`helps ${n}`]);}
-  if(what.card){const was=R.fielded(g),now=R.fielded(supposed(what,row,i));for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k]))out.unshift(['combo',combos[k].name]);}
+  if(what.card){const then=supposed(what,row,i),was=R.fielded(g),now=R.fielded(then);for(const k of combosAll)if(tier(k,now[k])>tier(k,was[k])&&R.served(then,k))out.unshift(['combo',combos[k].name]);}
   const covers=u.out.filter(l=>l.kind==='cover');
   if(covers.length)out.push(['cover',`covers ${covers.length}`]);
   if(!out.length&&row==='front')out.push(['','Takes hits']);
@@ -341,7 +352,8 @@ function newLinks(row,i){
   clearTimeout(glowing);previewing=false;
   reason=u?.weld&&!u.out.length?'Repair ship: needs a ship beside it':sentence(fresh)||(u?.wing?versus(u.kind):sentence(u?.in??[]))||(row==='front'?'Front: takes the hits, so be strong here':row==='back'?'Back: no ship in front of it, so no boost':'');
   gained=fresh.length>0;
-  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0));stood=n;gained||=!!k;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
+  // Of the synergies that took a step, the one that somebody gets: with a bridge a card counts for one that gives it nothing.
+  {const n=R.fielded(g),k=combosAll.find(k=>tier(k,n[k])>tier(k,stood[k]??0)&&R.served(g,k));stood=n;gained||=!!k;if(k)reason=`${combos[k].name}: ${combos[k].brief(power(k,n[k]))}`;}
   if(u?.wing)aim(u.kind);
   drawLinks(own,units,new Set(fresh.map(linkKey)));
   glow();
@@ -355,8 +367,8 @@ function aim(kind){
   if(!kind)return;
   const units=muster(R.enemy(g),1),wings=units.some(u=>u.wing),flak=u=>u.arms.some(w=>w.kind==='flak'&&!w.light);
   for(const u of units){
-    const good=kind==='longshot'?u.rank>=3&&'target':kind==='stasis'?u.shield&&'×4 shield':kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'||kind==='carrier'?u.wing&&'shoots it':
-      kind==='ion'?u.shield&&'×4 shield':kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&(u.dodge?`${Math.round(u.dodge*100)}% less`:'target'):kind==='engines'?u.arms.some(w=>w.kind==='gravity')&&'black hole':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
+    const good=kind==='longshot'?u.rank>=3&&'target':kind==='stasis'?u.shield&&`×${burnOf()} shield`:kind==='fighters'?u.kind==='bombers'&&'×2':kind==='bombers'?u.rank>=3&&'target':kind==='flak'||kind==='battleship'||kind==='carrier'?u.wing&&'shoots it':
+      kind==='ion'?u.shield&&`×${burnOf()} shield`:kind==='prism'?u.shield&&'×2 shield':kind==='torpedo'?u.shield&&'past shield':kind==='gravity'?u.row==='flag'&&(u.dodge?`${Math.round(u.dodge*100)}% less`:'target'):kind==='engines'?u.arms.some(w=>w.kind==='gravity')&&'black hole':kind==='busters'?u.rank>=3&&'target':kind==='decoys'?(flak(u)||u.rank===3||u.kind==='fighters')&&'fooled':finders.includes(kind)?spots(kind,u,units)&&'finds it':'';
     const bad=(kind==='bombers'||kind==='fighters')&&(flak(u)?'flak':u.rank===3?'flak':kind==='bombers'&&u.kind==='fighters'?'hunts it ×2':'');
     if(good||bad)foes.querySelector(`[data-seat=${u.wing?'wings':u.row}][data-i="${u.row==='flag'?0:u.n}"]`)?.append(make(`<span class="aim ${bad?good?'both':'bad':''}">${good&&bad?`${good}, ${bad}`:good||bad}</span>`));
   }
@@ -378,7 +390,7 @@ function warning(){
 // Who to send against it.
 const nemesis={fighters:[['flak','Flak'],['gun','Battleships']],bombers:[['craft','Fighters ×2'],['flak','Flak']],battleship:[['bomber','Bombers']],flagship:[['bomber','Bombers'],['gravity','Black hole']],medic:[['swarm','Drones']]};
 function weakness(u){
-  const list=(nemesis[u.kind]??[]).map(([p,t])=>[p,p==='gravity'&&u.dodge?`${t} ${Math.round(u.dodge*100)}% less`:t]);if(u.arms.some(w=>w.kind==='gravity'))list.unshift(['engines','Thrusters on your flagship']);if(u.shield)list.unshift(['ion','Ion ×4'],['torpedo','Torpedoes']);for(const [kind,text] of [['swarm','Drones find it'],['arc','Arc finds it']])if(spots(kind,u,unitsOf(1)))list.unshift([kind,text]);
+  const list=(nemesis[u.kind]??[]).map(([p,t])=>[p,p==='gravity'&&u.dodge?`${t} ${Math.round(u.dodge*100)}% less`:t]);if(u.arms.some(w=>w.kind==='gravity'))list.unshift(['engines','Thrusters on your flagship']);if(u.shield)list.unshift(['ion',`Ion ×${burnOf()}`],['torpedo','Torpedoes']);for(const [kind,text] of [['swarm','Drones find it'],['arc','Arc finds it']])if(spots(kind,u,unitsOf(1)))list.unshift([kind,text]);
   return list.length?`<p class="weak"><span>Good against it</span>${list.slice(0,4).map(([p,t])=>`<i>${icon(p)}${t}</i>`).join('')}</p>`:'';
 }
 // ---- the ship that is picked ----------------------------------------------
@@ -469,7 +481,7 @@ function openWhy(){
   el.innerHTML=`<div class="panel" style="--foe:${e.light}"><button class="x round" aria-label="Close">${icon('close')}</button><h2>What decides it</h2>
     <div class="force head"><b></b><span class="you">You</span><span class="them">Them</span></div>
     ${row('Firepower',Math.round(a.fire),Math.round(b.fire),'damage a second that gets through to them')}${row('Protection',Math.round(a.guard/10)*10,Math.round(b.guard/10)*10,'hull, shields and repairs. The front counts most')}${row('Synergy',`+${a.synergy}%`,`+${b.synergy}%`,'extra from cards that help each other')}
-    <div class="risk">${risk()}</div><p class="point">${icon('heart')}<span><b>Breaking point</b> Once, below half of its starting hull, a ship breaks up, gets that hull back or fights on. A third each. A damaged ship breaks up more often. Flagships and wings never do.</span></p><div class="mendable"></div>${danger()}<div class="rivals">${rivals()}</div><div class="costs">${costs()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
+    <div class="risk">${risk()}</div><p class="point">${icon('heart')}<span><b>Breaking point</b> Once, below half of its starting hull, a ship breaks up, gets that hull back or fights on. A third each. A damaged ship breaks up more often. Flagships and wings never do.${[...new Set(unitsOf(0).map(u=>u.kind))].filter(k=>starred(`firm.${k}`)).map(k=>` Your ${cards[k].name.toLowerCase()}s never break up.`).join('')}${starred('bulk')?` Your ships break up ${Math.round(100*starred('bulk'))}% less often.`:''}</span></p><div class="mendable"></div>${danger()}<div class="rivals">${rivals()}</div><div class="costs">${costs()}</div>${builds.now(g)}<h3>Your boosts</h3>${[...new Set(lines)].join('')||'<p>None yet. Put a ship behind another, or a shield on a ship with neighbours.</p>'}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();coach();};opened();
   // What the damage costs in this battle: the same fleet with every ship whole.
   const f=R.fleet(g),sound_=s=>s&&{...s,hurt:0},out=el.querySelector('.mendable');
@@ -480,7 +492,7 @@ function openWhy(){
 }
 // What stands against what in this very battle.
 function rivals(){
-  const all=matchups(R.fleet(g),R.enemy(g)),bad=all.filter(m=>!m.good);
+  const all=matchups(R.fleet(g),R.enemy(g)).map(m=>m.pic==='ion'?{...m,note:`×${burnOf(m.good)} damage`}:m),bad=all.filter(m=>!m.good);
   // Flak that ends your wings before they do anything comes first.
   const wings=unitsOf(0).filter(u=>u.wing),end=ends(),shot=wings.filter(u=>end(u)?.flak),flak=shot.length&&bad.find(m=>m.pic==='flak');
   if(flak){
@@ -637,12 +649,12 @@ function cardPicture(kind,level,id=0,hurt=0){
   return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level,hurt})}</span>`;
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false,hand=false,hurt=0,own=false}={}){
-  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),whole=!s?0:own?hullOf(kind,level,mods,hullBy(g.doctrines,kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
+  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),whole=!s?0:own?hullOf(kind,level,mods,hullMine(kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
   return `${cardPicture(kind,level,id,hurt)}${plate({hurt})}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span><span class="cost mod ${kind==='brain'?'less':''}">${kind==='brain'?`−${amount(kind,level)}`:R.modCost(kind)}${star}</span>`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
-    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*ownBy(g.doctrines,kind)*weak(hurt)):0}`}/s</span>`:''}
-    ${big?`<span class="text">${fill(c.text,kind,level)}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'With':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
+    ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${Math.round(s.mend*weak(hurt))}`:`${icon('hit')}${c.every?Math.round(s.dmg/c.every*fireMine(kind)*weak(hurt)):0}`}/s</span>`:''}
+    ${big?`<span class="text">${ionSaid(fill(c.text,kind,level))}</span>${c.type==='module'?'':`<span class="withs"><small>${mods.length?own?'Carries':'With':'No modules'}</small>${mods.map(m=>`<span class="with"><s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>${cards[m.kind].name}</span>`).join('')}</span>`}`:''}`;
 }
 const rollable=may=>may?`<span class="roll">${icon('dice')}Free</span>`:'';
 // The card that lies on top of a pile, and the one a card is under.
@@ -654,7 +666,7 @@ const holderName=c=>{const s=R.holder(g,c.id);return s?s===g.flag?'flagship':car
 const afford=c=>[g.flag,...R.all(g)].some(s=>R.carries(g,s,c.kind)&&R.sockets(g,s)&&R.pays(g,c,s,roomFor(c,s)));
 // Six cards lie side by side on the narrowest phone, so the row never rolls and
 // any stroke takes the card along. The whole name is said when it is tapped.
-const brief={engines:'Thrust',loader:'Loader',repair:'Repair',brain:'Brain',rail:'Rail',ion:'Ion',torpedo:'Torpedo',driver:'Driver',swarm:'Drones',vortex:'Plasma',gravity:'Hole',busters:'Bombs',packlink:'Link',pathfinder:'Paths',stasis:'Stasis',reflector:'Mirror',longshot:'Long',control:'Rescue'};
+const brief={engines:'Thrust',loader:'Loader',repair:'Repair',brain:'Brain',rail:'Rail',ion:'Ion',torpedo:'Torpedo',driver:'Driver',swarm:'Drones',vortex:'Plasma',gravity:'Hole',busters:'Bombs',packlink:'Link',pathfinder:'Paths',stasis:'Stasis',reflector:'Mirror',longshot:'Long',control:'Rescue',scope:'Scope',gundeck:'Guns'};
 function drawKit(){
   const el=$('#kit'),list=(g.kit??[]).map(id=>R.card(g,id)).filter(Boolean);el.hidden=!list.length;$('#deck').classList.toggle('kitted',!!list.length);el.innerHTML='';
   for(const c of list){
@@ -962,7 +974,7 @@ function lookBack(record,then){
     // A battle that can not be looked back at is left unexplained.
     try{do x=it.next();while(!x.done&&performance.now()-t0<14);}catch(e){console.warn(e);looking=null;delete o.then;save();drawChoices();return;}
     if(!x.done)return setTimeout(part,0);
-    looking=null;o.why=x.value;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
+    looking=null;o.why=x.value;o.why.stars=R.fleet(then.was).tech;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
   },60);
 }
 function explain(now,v){
@@ -1000,7 +1012,7 @@ function refuse(el,text){if(el){el.classList.remove('shake');void el.offsetWidth
 // What the card you hold can do. The places say what they would add.
 function about(c){
     const s=mine(c.kind,c.level);
-  return `${hullOf(c.kind,c.level,modsOf(c),hullBy(g.doctrines,c.kind))} hull, ${s.mend||s.dps} ${s.mend?'mending':'damage'}/s`;
+  return `${hullOf(c.kind,c.level,modsOf(c),hullMine(c.kind))} hull, ${s.mend||s.dps} ${s.mend?'mending':'damage'}/s`;
 }
 // Which places can take what is picked up.
 function mark(){
@@ -1482,8 +1494,9 @@ addEventListener('keydown',e=>{
   if(e.key!=='Tab'&&e.key!=='Escape')return;
   if(e.key==='Escape'&&el.matches('.module,.reference,.codex,.records,.pack,.leads')){e.preventDefault();el.querySelector('.back,.x,button.stay').click();return;}
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
+  // The star chart is one stop: inside it the arrows go from star to star (starmap.js).
   // Only what is there to be seen, and the text of a backup with the buttons.
-  const list=[...el.querySelectorAll('button:not([disabled]),.pages[tabindex="0"],.backup textarea')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement);
+  const list=[...el.querySelectorAll('button:not([disabled]):not(.shy),.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
@@ -1565,7 +1578,7 @@ function alone(id){
 function openShip(row,i,back){
   const edit=page()===0&&R.open(g);
   const card=row==='hand'||row==='deck',seat=card?R.seatFor(g,i):seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind],own=c??g.flag,hurt=own.hurt??0,fix=edit?R.repairPrice(g,own):0;
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),team=def.type==='wing'&&!card?builds.lift(g):0,hull=(row==='flag'?R.grown(g).hull:1)*hullBy(g.doctrines,kind)*(1+team);
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),team=def.type==='wing'&&!card?builds.lift(g):0,hull=(row==='flag'?R.grown(g).hull:1)*hullMine(kind)*(1+team);
   const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),gun=u.arms.find(w=>w.kind==='gun'||w.wing),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
   // What its own guns do in this battle, or alone when it is only a card, and what
   // one level more makes of that. The battle counts with the same (muster).
@@ -1574,7 +1587,7 @@ function openShip(row,i,back){
   const move=row==='hand'?'<button class="move">Place</button>':card||row==='flag'?'':`${swaps?'<button class="trade">Replace</button>':''}<button class="move">Move</button><button class="off">Take off</button>`;
   details({side:0,row,i},u,`<p>${fill(def.text,u.kind,u.level??1)}${row==='front'?' Front: takes the hits.':row==='back'?' Back: safe while the front stands.':''}</p>${c?.lent?'<p class="nogo">A reserve. It fights one battle and is not a part of your deck.</p>':''}${able?'':`<p class="nogo">Needs ${cost} command. You have ${Math.max(0,R.command(g)-R.used(g))} left, so swap it for another.</p>`}
     <p class="stats">${icon('heart')}<b>${hurt?`${Math.round((card?hullOf(kind,level,mods,hull):u.max)*(1-hurt))}<small> of ${card?hullOf(kind,level,mods,hull):u.max}</small>`:card?hullOf(kind,level,mods,hull):u.max}</b>${next?`<i>→ ${Math.round(hullOf(kind,level+1,mods,hull)*(1-hurt))}</i>`:''} ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>${next?`<i>→ ${next.mend}/s</i>`:''}`:`${icon('hit')}<b>${s.dps}/s</b>${next?`<i>→ ${next.dps}/s</i>`:''}`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}${c?` <span class="takes" aria-label="Command ${cost}">${star}<b>${cost}</b>${cost<def.cost?`<s>${def.cost}</s>`:''}</span>`:''}</p>
-    ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':` It breaks up more often. ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
+    ${hurt?`<div class="worn"><p>${hullLeft(own)}% of its hull is left, and its guns do ${Math.round(100-100*weak(hurt))}% less.${row==='flag'?'':`${starred(`firm.${kind}`)?'':' It breaks up more often.'} ${R.restsIn(g)?`It mends ${Math.round(100*R.restsIn(g))}% in every battle it sits out.`:'It does not mend by itself.'}`}</p>${edit?`<button class="fix ${fix>g.scrap?'poor':''}">${icon('wrench')}Repair<b>${scrap}${fix}</b></button>`:''}</div>`:''}
     ${edit||move?`<div class="acts">${edit?upButton(kind,level):''}${move}</div>`:''}
     ${edit&&cards[kind].type==='ship'&&refits.some(l=>l>level&&l<=level+3)?`<p class="soon">${icon('up')}New plating and lights at level ${refits.find(l=>l>level)}</p>`:''}
     ${!card&&(u.wing||!u.side)?`<div class="end" data-of="${berthOf(u)}"></div>`:''}<div class="fitted-list"></div>`,units,undefined,back);reopen=()=>openShip(row,i,back);drawEnd();
@@ -1583,7 +1596,7 @@ function openShip(row,i,back){
   const list=el.querySelector('.fitted-list');
   boosts(list,u,row==='deck'||!onBoard());
   for(const m of mods){
-    const no=c?.lent?'':R.idle(g,seat,m,!card),r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${fill(cards[m.kind].text,m.kind,m.level)}</span>${no?`<em class="nothing">No effect. ${no}.</em>`:''}</div>${onBoard()&&row!=='deck'?`<div class="does2"><button class="unfit" aria-label="Take off the ${cards[m.kind].name.toLowerCase()}">Take off</button></div>`:''}</div>`);
+    const no=c?.lent?'':R.idle(g,seat,m,!card),r=make(`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}${levelMark(m.level)}</b><span>${ionSaid(fill(cards[m.kind].text,m.kind,m.level))}</span>${no?`<em class="nothing">No effect. ${no}.</em>`:''}</div>${onBoard()&&row!=='deck'?`<div class="does2"><button class="unfit" aria-label="Take off the ${cards[m.kind].name.toLowerCase()}">Take off</button></div>`:''}</div>`);
     press(r,()=>openModule(m,{back:here,deck:row==='deck'}));
     {const b=r.querySelector('.unfit');if(b)b.onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);closeSheet();unload(m);};}
     list.append(r);
@@ -1625,7 +1638,7 @@ function openModule(card,{foe=false,back,reference=false,deck=false}={}){
   el.className='full module';el.style.setProperty('--light',c.rarity===3?'#ffd27a':c.rarity===2?'#b79bff':'#86c6f4');
   el.innerHTML=`<div class="view"><span style="background-image:url(${art('m-'+kind)})"></span></div><div class="over3d" aria-hidden="true"></div>
     ${crown(kind,foe?1:level,foe?'Enemy module':'Module',mine,reference)}
-    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(fill(c.text,kind,level))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}<p class="goes">${icon(wingOnly(kind)?'craft':'fly')}${goesOn(kind)}</p>${foe?'':builds.lines(g,[kind],deck||reference||!onBoard()).join('')}
+    <div class="panel about"><p class="does"><s class="r${c.rarity}">${icon(kind)}</s><span>${say(ionSaid(fill(c.text,kind,level),!foe))}</span></p>${foe&&!c.fact?'':`<p class="when">${c.tip}</p>`}<p class="goes">${icon(wingOnly(kind)?'craft':'fly')}${goesOn(kind)}</p>${foe?'':builds.lines(g,[kind],deck||reference||!onBoard()).join('')}
     ${foe?'':`<h3>${c.gives}</h3><ol class="rungs">${rungs}</ol>`}${mine?`<div class="acts">${upButton(kind,level)}${idle?`<button class="melt">Scrap it ${scrap}+${R.partsOf(card)}</button>`:''}</div>`:''}</div>`;
   el.querySelector('.x').onclick=()=>{closeSheet();if(back)back();else coach();};
   if(mine){
@@ -1716,7 +1729,7 @@ function inspectFoe(at){
   const e=R.enemy(g),u=unitAt(at),def=cards[u.kind],s=shipStats(u.kind,u.level);
   details(at,u,`<p>${u.row==='flag'?'Destroy it to win.':def.text}</p>${u.row==='flag'&&e.boss?chief.deedList(M.realm(g).pic):''}
     <p class="stats">${icon('heart')}<b>${u.max}</b> ${s.mend?`${icon('wrench')}<b>${s.mend}/s</b>`:`${icon('hit')}<b>${s.dps}/s</b>`}${u.shield?` ${icon('shield')}<b>${u.shield}</b>`:''}</p>${weakness(u)}
-    <div class="fitted-list">${(u.spec.modules??[]).map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${fill(cards[m.kind].text,m.kind,m.level).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div>`);
+    <div class="fitted-list">${(u.spec.modules??[]).map(m=>`<div class="mod r${cards[m.kind].rarity}"><s>${icon(m.kind)}</s><div><b>${cards[m.kind].name}</b><span>${ionSaid(fill(cards[m.kind].text,m.kind,m.level),false).replace('the enemy flagship','your flagship')}</span></div></div>`).join('')}</div>`);
   boosts($('#sheet .fitted-list'),u);
   $('#sheet').querySelectorAll('.mod').forEach((b,i)=>press(b,()=>openModule(u.spec.modules[i],{foe:true,back:()=>inspectFoe(at)})));
 }
@@ -1726,7 +1739,7 @@ function inspectFoe(at){
 let quiet=0,quietAt=null,began=0;
 // It counts from when the finger came down for the first one, however long it lay
 // there, and never before that one was answered.
-const wary=(it=null)=>{quiet=Math.max(performance.now()+100,began+380);quietAt=it;};
+const wary=(it=null,ms=380)=>{quiet=Math.max(performance.now()+100,began+ms);quietAt=it;};
 // By when the finger came down: a slow phone hands over the second tap late, and
 // it may rest there longer than the first one did.
 const tooSoon=e=>(began=e.detail?pressOf(e).t:e.timeStamp)<quiet;
@@ -1979,7 +1992,7 @@ function openMenu(){
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     ${g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
-    ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to nothing found and no cores</small></span></button>`:''}
+    ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to no stars and no cores</small></span></button>`:''}
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
@@ -1995,27 +2008,57 @@ function openMenu(){
   // Gone for good, so it asks once. What the deck has stays in it.
   const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
     if(tooSoon(e))return;
-    if(!wipe.classList.contains('sure')){wary();wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} steps and ${T.cores(g.records)} cores are gone for good`;return;}
-    if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;save();sound('power');openMenu();toast('The tech tree is empty again.');};
+    if(!wipe.classList.contains('sure')){wary(null,650);wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} stars and ${T.cores(g.records)} cores are gone for good`;return;}
+    if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;stale=true;save();sound('power');if(!busy&&$('#hud').hidden&&$('#result').hidden)change();openMenu();toast('The tech tree is empty again.');};
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
 // The tech tree, or the page of one way to play in it. back is what was open before.
-function openTree(from,{style,back}={}){
+// star: the star of the chart to begin at.
+function openTree(from,{style,back,star}={}){
   // The tree is the player's own, also when a daily run is what is played now.
   const el=$('#sheet'),{records:rec}=campaign,keep=()=>{if(g.daily)saveOwn();save();for(const b of root.querySelectorAll('.harvest'))b.replaceWith(make(tree.harvest(g)));};closeSheet();unpick();if(chosen){chosen=null;change();}
-  const away=()=>{if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  // What is forged works at once, so the board and its odds are counted again.
+  let map=null,dirty=false;
+  // The board is drawn again at once when it is what lies under. A sheet of prices (Refit, the workshop) reads them when it comes back.
+  const away=()=>{map?.stop();if(dirty){stale=true;if(!busy&&$('#hud').hidden&&$('#result').hidden)change();}if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  // One of two is changed between two wars: before the first battle, or when it is over.
+  const swap=()=>!campaign.battle||!!campaign.over;
+  const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
+  function sky(at){
+    // However the chart came, by a name on a page or by closing one, its card lies where the finger was. A button
+    // of the card takes a press that began after `ready`, wherever on it: `wary` counts from when the finger came
+    // down and `once` only near that point, and between them a part of Forge answered before the rest (Codex).
+    // The clock starts when the button is there (`chosen`, after the card is written): forging, saving and
+    // drawing take their time first. And the press that brought the chart is still guarded near its point
+    // (`once`): the whole button waits for the later of the two. That time is kept here, as the next press
+    // 32 px aside ends the guard near the point before the button is asked.
+    let ready=Math.max(performance.now()+550,tapped.until),need=550;const fresh=e=>e.detail&&pressOf(e).t<ready,rest=ms=>{need=ms;ready=Math.max(ready,performance.now()+ms);};
+    map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
+    el.querySelector('.x').onclick=away;
+    // To the page of a way to play, and back to the chart as it is by then: nothing that was drawn before is put back.
+    for(const host of [el.querySelector('.skyroom'),el.querySelector('.s-below')])host.addEventListener('click',e=>{
+      const b=e.target.closest('.to-style');if(!b)return;e.stopPropagation();if(tooSoon(e))return;if(e.detail)once(e,650,true);
+      const id=map.picked,was=back;back=()=>{back=was;openTree(from,{star:id,back:was});};hush();show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});});
+    // A press on a star's name in the card brings another card, and its button lies where the finger was.
+    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,450);once(e,450,true);rest(550);}},chosen(id,card){
+      const forge=card.querySelector('.forge'),light=card.querySelector('.light');
+      // A star pressed in the chart brings its card below the chart, away from the finger: nothing to wait for.
+      ready=Math.max(ready,performance.now()+need,need?tapped.until:0);need=0;
+      if(forge)forge.onclick=e=>{
+        if(tooSoon(e)||fresh(e))return;const s=T.star(id),short=s.price-T.cores(rec);
+        if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
+        wary(null,550);if(e.detail){once(e,550,true);rest(650);}if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
+        toast(`${s.name}: ${T.stateOf(rec,id)==='dark'?'forged. You use the other one for now':'yours from now on'}.`);};
+      if(light)light.onclick=e=>{if(tooSoon(e)||fresh(e)||!swap())return;wary(null,550);if(e.detail){once(e,550,true);rest(650);}T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
+    }});
+  }
   const show=(k,y=0)=>{
-    el.className='pack techtree'+(k?' style':'');el.innerHTML=k?tree.page(g,rec,k):tree.overview(g,rec);const pages=el.querySelector('.pages');pages.scrollTop=y;
-    el.querySelector('.x').onclick=()=>k&&!style?(hush(),show(null,down),forged&&el.querySelectorAll(`[data-style="${k}"] .node`)[forged-1].classList.add('fresh'),forged=0,el.querySelector(`[data-style="${k}"]`).focus({preventScroll:true})):away();
-    for(const b of el.querySelectorAll('.limb'))b.onclick=e=>{if(e.detail)once(e,450,true);down=pages.scrollTop;show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});};
-    const forge=el.querySelector('.forge');if(forge)forge.onclick=e=>{
-      if(tooSoon(e))return;const n=T.next(rec,k),short=n.price-T.cores(rec);
-      if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
-      wary();const at=el.querySelector('.pages').scrollTop;T.forge(rec,k);forged=n.step;keep();sound('power');show(k,at);el.querySelector('.panel').classList.add('stay');
-      const done=el.querySelectorAll('.path li')[n.step-1];done.classList.add('won');done.scrollIntoView({block:'nearest'});pop(el.querySelector('.cores'));(el.querySelector('.forge')??el.querySelector('.x')).focus({preventScroll:true});
-      toast(`${T.nameAt(k,n.step)}: yours from now on.`);};
+    if(!k)return sky(star);
+    map?.stop();map=null;el.className='pack techtree style';el.innerHTML=tree.page(g,rec,k);const pages=el.querySelector('.pages');pages.scrollTop=y;
+    el.querySelector('.x').onclick=away;
+    for(const b of el.querySelectorAll('[data-star]'))b.onclick=e=>{if(tooSoon(e))return;wary();if(e.detail)once(e,650,true);hush();style=null;const was=back;back=()=>{back=was;openTree(from,{style:k,back:was});};sky(b.dataset.star);el.querySelector('.x').focus({preventScroll:true});};
   };
-  let down=0,forged=0;show(style);cover(from);
+  show(style);cover(from);
 }
 // From any text about a way to play to its page, and back to the text again.
 root.addEventListener('click',e=>{
@@ -2276,7 +2319,9 @@ function tryOut(key){
   const o=g.over,x=o?.why?.out.find(x=>x.key===key);if(!x?.put)return;
   // Not seed(): in a daily run that is the same for everybody, and every time.
   const any=()=>Math.floor(Math.random()*2**32);
-  const record=fight(stand(R.fleet(g),x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?any():o.why.seed??any()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
+  // With the stars as they were in the battle: what is forged after it is for the next one.
+  // A loss from before the star chart had none that count in a battle.
+  const record=fight(stand({...R.fleet(g),tech:o.why.stars??{}},x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?any():o.why.seed??any()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
   screen(record,{what:'Your ships in other places',then(){
     refought[key]=record.winner?`That one was lost as well. They had ${them}% hull left. With ${x.p}% to win, ${100-x.p} in 100 still go wrong.`:`That one was won. Your flagship had ${us}% hull left.`;
     drawChoices();const b=$(`#result details[data-key="${key}"]`);if(b){b.open=true;b.querySelector('.tryout').focus({preventScroll:true});b.querySelector('.outcome').scrollIntoView({block:'center'});}
@@ -2769,7 +2814,7 @@ function book(record){
     R.settled(g);marks=null;scored();save();
     return record.booked={over:true,won,n,was,xp:was};
   }
-  if(!fled)g.xp+=fame(n,won,{whole,elite,left:foe.hp/foe.max});
+  if(!fled)g.xp+=Math.round(fame(n,won,{whole,elite,left:foe.hp/foe.max})*(1+(R.lab(g).xp??0)));if(record.spared)g.run.spared=true;
   g.scrap+=gain;R.settled(g);marks=null;
   // The modules leave the ships now, and what is said afterwards is about the battle.
   const mine=R.fleet(g),unused=R.unfitted(g).length,worn=Object.assign(R.fallen(g,record.units),{mine,unused});
@@ -2962,7 +3007,7 @@ function visit(){
         for(const b of el.querySelectorAll('.shelf .card'))b.onclick=()=>{const c=ships[+b.dataset.i];R.retire(g,c,true);sound('power');toast(`${cards[c.kind].name} retired. ${R.deck(g).length} ships in your deck.`);leave();};});
     },
     trade(){
-      const spare=W.wanted(g),read=c=>()=>toast(`${cards[c.kind].name}: ${fill(cards[c.kind].text,c.kind,c.level)}`),y=el.querySelector('.panel')?.scrollTop??0;
+      const spare=W.wanted(g),read=c=>()=>toast(`${cards[c.kind].name}: ${ionSaid(fill(cards[c.kind].text,c.kind,c.level))}`),y=el.querySelector('.panel')?.scrollTop??0;
       put(stops.trader(s.stock,spare,g.scrap,cardFace),'trade');el.querySelector('.panel').scrollTop=y;
       for(const b of el.querySelectorAll('.buy')){const x=s.stock[+b.dataset.i];press(b,read(x));b.onclick=()=>{
         const c=W.buy(g,+b.dataset.i);if(!c){toast(`You need ${W.priced(x)-g.scrap} more scrap.`);return;}
@@ -3211,5 +3256,5 @@ window.fleetGame={get state(){return g;},set state(v){g=v;delete g.fight;if($('#
   to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>i!==M.boss(g.map)))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>i!==M.boss(m))??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];
     if(['yard','dock','trade','wreck','event'].includes(kind)){Object.assign(c,{kind,used:false});delete c.guard;M.land(g,i);save();home();visit();return;}
     if(kind==='boss')Object.assign(m.chief.guard,{level});else{c.n=g.battle;Object.assign(c,{kind,guard:{n:c.n,kind,of,level}});}M.aim(g,i);save();home();},
-  sail(){if(g.battle&&(M.undecided(g)||!g.map.aim.raid&&M.target(g).n!==g.battle))this.to(g.battle%7===6?'boss':'fight');},M,R:{...R,typeOf:k=>cards[k].type},map:()=>{shut();openMap();},build:()=>{shut();openBuild();},get page(){return at;},
+  sail(){if(g.battle&&(M.undecided(g)||!g.map.aim.raid&&M.target(g).n!==g.battle))this.to(g.battle%7===6?'boss':'fight');},M,T,R:{...R,typeOf:k=>cards[k].type},map:()=>{shut();openMap();},build:()=>{shut();openBuild();},get page(){return at;},
   odds:()=>odds(R.fleet(g),R.enemy(g),200)};

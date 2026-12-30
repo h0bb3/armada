@@ -8,6 +8,7 @@ import {doctrines} from './combos.js';
 import {short,long,plan,today,hoursLeft,tally,reachedIn,empty} from './daily.js';
 import {plans} from './treeview.js';
 import * as R from './rules.js';
+import {tech} from './tree.js';
 
 // Where a game begins: who leads the fleet, and at which danger. And what was
 // chosen, for as long as the game lasts. Only pictures here; admirals.js has the
@@ -23,8 +24,9 @@ export const perils=n=>`<ul class="perils">${dangers.map((d,i)=>`<li class="${i<
 const twists=l=>`<ul class="perils">${dangers.filter(d=>l.includes(d.key)).map(d=>`<li class="on">${icon(d.icon)}<span><b>${d.name}</b><small>${d.text}</small></span></li>`).join('')}</ul>`;
 // The ships to begin with, one picture for each kind and how many there are. A
 // blueprint changes them, so it is asked of the rules what such a game begins with.
-const first=(k,blueprint)=>{
-  const g=R.fresh({admiral:k,blueprint}),kinds=new Map();for(const {kind} of R.deck(g))kinds.set(kind,(kinds.get(kind)??0)+1);
+// rec: the player's own war, where the stars that are forged add to it. A daily run has none.
+const first=(k,blueprint,rec)=>{
+  const g=R.fresh({admiral:k,blueprint,stars:rec&&tech(rec)}),kinds=new Map();for(const {kind} of R.deck(g))kinds.set(kind,(kinds.get(kind)??0)+1);
   const mods=g.cards.filter(c=>cards[c.kind].type==='module').map(c=>c.kind);
   return `<div class="starters" aria-label="Ships to begin with">${[...kinds].sort((a,b)=>cards[b[0]].cost-cards[a[0]].cost).map(([kind,n])=>`<span>${vessel(kind)}<b>${n}</b><small>${cards[kind].name.replace(' wing','s')}</small></span>`).join('')}</div>
     ${mods.length?`<p class="cargo">${[...new Set(mods)].map(m=>`<span>${icon(m)}${cards[m].name}${mods.filter(x=>x===m).length>1?` ×${mods.filter(x=>x===m).length}`:''}</span>`).join('')}</p>`:''}`;
@@ -37,7 +39,7 @@ export function choose(rec,{admiral,danger,blueprint},losing,book){
     <div class="pages" tabindex="0">${dailyLine(book)}
     <div><div class="captains" role="group" aria-label="Admiral">${Object.entries(admirals).map(([k,x])=>{const can=free(rec,k),best=wonAt(rec,k);
       return `<button data-who="${k}" aria-pressed="${k===admiral}" class="${can?'':'locked'}" aria-label="${x.name}, ${x.title}${can?best>=0?`. Has won the war on ${levelName(best)}`:'':'. Locked'}">${vessel(x.ship,{view:'card'})}<b>${x.name}</b>${can?best>=0?`<small>${icon('boss')}${best}</small>`:'<small>New</small>':`<small>${icon('lock')}</small>`}</button>`;}).join('')}</div>
-    <div class="stack">${Object.entries(admirals).map(([k,a])=>`<div class="briefing" ${k===admiral?'':'inert'}><p class="motto"><b>${a.title}</b> ${a.text}</p>${free(rec,k)?'':`<p class="unlocks">${icon('lock')}${needs(a.after)} to unlock</p>`}${rule(k)}${first(k,blueprint)}</div>`).join('')}</div>${plans(rec,blueprint)}</div>
+    <div class="stack">${Object.entries(admirals).map(([k,a])=>`<div class="briefing" ${k===admiral?'':'inert'}><p class="motto"><b>${a.title}</b> ${a.text}</p>${free(rec,k)?'':`<p class="unlocks">${icon('lock')}${needs(a.after)} to unlock</p>`}${rule(k)}${first(k,blueprint,rec)}</div>`).join('')}</div>${plans(rec,blueprint)}</div>
     <div><div class="steps" role="group" aria-label="Danger"><span>Danger</span>${Array.from({length:levels+1},(_,n)=>`<button data-level="${n}" aria-pressed="${n===danger}" class="${n<=top?'':'locked'}" aria-label="${levelName(n)}${n<=top?'':', locked'}">${n<=top?n:icon('lock')}</button>`).join('')}</div>
     ${open?`<p class="unlocks free">${danger===top&&top<levels?`Win the war here to open ${levelName(top+1)}${givenAt(danger)&&!found(rec,givenAt(danger).key)?` and ${nameOf(givenAt(danger))}`:''}`:danger?danger>1?`With the first ${danger} dangers`:'With the first danger':'Without any of the dangers'}</p>`:`<p class="unlocks">${icon('lock')}${needs(danger-1)} to unlock</p>`}
     ${perils(danger)}</div></div>
