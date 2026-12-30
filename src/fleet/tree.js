@@ -35,7 +35,7 @@ export const branches={
     beware:'Slow against many small ships. Keep some fast guns.',
     example:{front:['cruiser'],back:['cruiser+torpedo'],wings:['bombers'],flag:['driver']}},
   ghost:{module:'scope',doctrine:'behead',pitch:'Strike first and hardest, then finish what is hurt.',
-    build:['Take Lances and a Hunter scope. A Cloak, Needles and drones count too.','The first seconds decide: put your heaviest weapons where they fire at once.','Lances and scopes look for hurt ships. Let them finish what the first strike began.'],
+    build:['Take Lances and a Hunter scope. A Cloak, Needles and drones count too.','The first seconds decide: put your heaviest weapons where they fire at once.','A Lance picks the weakest ship, and a scope makes every hit on a hurt hull count for more. Let them finish what the first strike began.'],
     beware:'A long battle against a tough fleet outlasts the first strike.',
     example:{front:['cruiser+lance'],back:['cruiser+cloak'],flag:[]}},
   ion:{module:'stasis',doctrine:'static',pitch:'Burn their shields and slow their guns.',
@@ -62,51 +62,51 @@ export const prices={G:10,L:6,R:6,B:15,FA:12,FB:12,D:25,LA:14,RB:14,M:30,C:45,X:
 // The spine (G, B, D) and the third step (M) are the same for all and made below.
 const pc=n=>`${Math.round(n*1000)/10}%`;
 const own={
-  pack:{L:['Light hulls','Destroyers have 8% more hull.',{'hull.destroyer':.08}],R:['Spare destroyer','Every war begins with one more destroyer.',{'start.destroyer':1}],
-    FA:['Bared teeth','Destroyers hit 12% harder.',{'dmg.destroyer':.12}],FB:['Slippery','Destroyers dodge 10% of shots.',{'dodge.destroyer':.1}],
-    LA:['Kill order','Destroyers hit ships that are already hurt 12% harder.',{'cull.destroyer':.12}],RB:['Scatter','Destroyers never break up at half hull.',{'firm.destroyer':1}],
-    M:['Great pack'],C:["Wolf's hour",'Every time one of your destroyers falls, the others fire 12% faster for the rest of the battle.',{howl:.12}]},
-  carrier:{L:['Flight school','Fighters have 10% more hull.',{'hull.fighters':.1}],R:['Bomb racks','Bombers hit 8% harder.',{'dmg.bombers':.08}],
+  pack:{L:['Light hulls','Destroyers have 5% more hull.',{'hull.destroyer':.05}],R:['Spare destroyer','Every war begins with one more destroyer.',{'start.destroyer':1}],
+    FA:['Bared teeth','Destroyers hit 8% harder.',{'dmg.destroyer':.08}],FB:['Slippery','Destroyers dodge 7% of shots.',{'dodge.destroyer':.07}],
+    LA:['Kill order','Destroyers hit ships that are already hurt 10% harder.',{'cull.destroyer':.1}],RB:['Scatter','Destroyers never break up at half hull. They may still rally.',{'firm.destroyer':1}],
+    M:['Great pack'],C:["Wolf's hour",'Every time one of your destroyers falls, the others fire 8% faster for the rest of the battle.',{howl:.08}]},
+  carrier:{L:['Flight school','Fighters have 10% more hull.',{'hull.fighters':.1}],R:['Bomb racks','Bombers hit 6% harder.',{'dmg.bombers':.06}],
     FA:['Scramble','Wings are out and firing 1.5 seconds sooner.',{scramble:1.5}],FB:['Armoured cockpits','The first 4 shots at each of your wings miss.',{decoys:4}],
-    LA:['Ace pilots','Fighters hit 15% harder.',{'dmg.fighters':.15}],RB:['Relaunch','A wing that fell is rebuilt for free.',{'free.wing':1}],
+    LA:['Ace pilots','Fighters hit 12% harder.',{'dmg.fighters':.12}],RB:['Relaunch','A wing that fell is rebuilt for free.',{'free.wing':1}],
     M:['Air supremacy'],C:['Fighter screen','While one of your wings flies, your flagship takes 12% less damage.',{screen:.12}]},
-  siege:{L:['Heavy warheads','Torpedoes and Long torpedoes hit 10% harder.',{'arm.torpedo':.1,'arm.longshot':.1}],R:['Fast chargers','Mass drivers charge 10% faster.',{'rate.driver':.1}],
-    FA:['Armour piercing','What Siege line gives against big ships counts against cruisers too.',{'siege.rank':1}],FB:['Decapitation','Bombers, torpedoes and mass drivers hit flagships 15% harder.',{'siege.flag':.15}],
-    LA:['Quick reload','Torpedoes and Long torpedoes fire 15% faster.',{'rate.torpedo':.15,'rate.longshot':.15}],RB:['Opening salvo','Torpedoes and mass drivers fire their first shot 2 seconds sooner.',{'early.torpedo':2,'early.longshot':2,'early.driver':2}],
-    M:['Siege masters'],C:['Breaking shot','A ship that reaches its breaking point under a bomb, a torpedo or a mass driver always breaks up. Never a flagship.',{crack:1}]},
-  ghost:{L:['Dark paint','An ambush from a Cloak hits 10% harder.',{'mod.cloak':.1}],R:['Lance focus','Lances hit 10% harder.',{'arm.lance':.1}],
-    FA:['Patience','The first strike of Ghost fleet lasts 4 seconds longer.',{dusk:4}],FB:['Sudden death','Lances and Needles fire their first shot 2 seconds sooner.',{'early.lance':2,'early.shard':2}],
-    LA:['Ghost crews','A Cloak hides again after 2 seconds, not 3.',{bare:1}],RB:['Mercy shot','Lances hit ships that are already hurt 15% harder.',{'cull.lance':.15}],
-    M:['Dead of night'],C:['Dead silence','The enemy holds its fire for the first 2 seconds of every battle.',{hush:2}]},
-  ion:{L:['Capacitors','Ion cannons and Stasis beams hit 10% harder.',{'arm.ion':.1,'arm.stasis':.1}],R:['Conductors','The lightning of an Arc jumps to one more ship.',{'arc.jumps':1}],
-    FA:['Deep freeze','Guns slowed by ion stay slow for 3 seconds longer.',{thaw:3}],FB:['Overload','Your ion burns shields five times as fast, not four.',{'ion.burn':1}],
-    LA:['Brownout','Ion can slow a ship\'s guns by up to 65%, not 50%.',{'ion.most':.15}],RB:['Feedback','A shield that breaks under your ion takes 30 hull with it.',{'ion.snap':30}],
-    M:['Eye of the storm'],C:['Storm front','The guns of every enemy ship begin the battle 25% slower, as if hit by ion.',{front:.25}]},
-  wall:{L:['Field coils','Shields and Mirror shields are 8% stronger.',{'mod.shield':.08,'mod.reflector':.08}],R:['Shared grid','Ships next to a Shield get 40% of it, not 30%.',{'share.shield':.1}],
-    FA:['Hardened fields','Ion burns your shields three times as fast, not four.',{'ion.proof':1}],FB:['Quick restart','A shield that broke is back after 6 seconds, not 9.',{back:3}],
-    LA:['Torpedo nets','A torpedo that hits a ship of yours with its shield up does 30% less.',{nets:.3}],RB:['Flash restart','A shield comes back at 80% of its strength, not 60%.',{restart:.2}],
+  siege:{L:['Heavy warheads','Torpedoes and Long torpedoes hit 8% harder.',{'arm.torpedo':.08,'arm.longshot':.08}],R:['Fast chargers','Mass drivers charge 10% faster.',{'rate.driver':.1}],
+    FA:['Armour piercing','What Siege line gives against big ships counts against cruisers too.',{'siege.rank':1}],FB:['Decapitation','Bombers, torpedoes and mass drivers hit flagships 12% harder.',{'siege.flag':.12}],
+    LA:['Quick reload','Torpedoes and Long torpedoes fire 12% faster.',{'rate.torpedo':.12,'rate.longshot':.12}],RB:['Opening salvo','The first shot of every Torpedo, Long torpedo and Mass driver hits 25% harder.',{'first.torpedo':.25,'first.longshot':.25,'first.driver':.25}],
+    M:['Siege masters'],C:['Breaking shot','A ship that reaches its breaking point under a bomb, a torpedo or a mass driver breaks up twice as often. Never a flagship.',{crack:1}]},
+  ghost:{L:['Dark paint','An ambush from a Cloak hits 8% harder.',{'mod.cloak':.08}],R:['Lance focus','Lances hit 8% harder.',{'arm.lance':.08}],
+    FA:['Patience','The first strike of Ghost fleet lasts 3 seconds longer.',{dusk:3}],FB:['Sudden death','The first shot of every Lance and of Needles hits 25% harder.',{'first.lance':.25,'first.shard':.25}],
+    LA:['Ghost crews','A Cloak hides again after 2 seconds, not 3.',{bare:1}],RB:['Mercy shot','Lances hit ships that are already hurt 12% harder.',{'cull.lance':.12}],
+    M:['Dead of night'],C:['Dead silence','The enemy holds its fire for the first second of every battle.',{hush:1}]},
+  ion:{L:['Capacitors','Ion cannons and Stasis beams hit 8% harder.',{'arm.ion':.08,'arm.stasis':.08}],R:['Conductors','The lightning of an Arc jumps to one more ship.',{'arc.jumps':1}],
+    FA:['Deep freeze','Guns slowed by ion stay slow for 2 seconds longer.',{thaw:2}],FB:['Overload','Your ion burns shields five times as fast, not four.',{'ion.burn':1}],
+    LA:['Brownout','Ion can slow a ship\'s guns by up to 60%, not 50%.',{'ion.most':.1}],RB:['Feedback','A shield that breaks under your ion takes 30 hull with it.',{'ion.snap':30}],
+    M:['Eye of the storm'],C:['Storm front','The guns of every enemy ship begin the battle 15% slower, as if hit by ion.',{front:.15}]},
+  wall:{L:['Field coils','Shields and Mirror shields are 5% stronger.',{'mod.shield':.05,'mod.reflector':.05}],R:['Shared grid','Ships next to a Shield get 35% of it, not 30%.',{'share.shield':.05}],
+    FA:['Hardened fields','Ion burns your shields three and a half times as fast, not four.',{'ion.proof':.5}],FB:['Quick restart','A shield that broke is back after 7 seconds, not 9.',{back:2}],
+    LA:['Torpedo nets','A torpedo or a bomb that hits a ship of yours with its shield up does 30% less.',{nets:.3}],RB:['Flash restart','A shield comes back at 80% of its strength, not 60%.',{restart:.2}],
     M:['Wall of light'],C:['Aegis','While a shield holds in your front row, your flagship takes 15% less damage.',{aegis:.15}]},
-  crew:{L:['Spare parts','Repairs between battles cost 20% less.',{repair:.2}],R:['Weld teams','Repair ships mend 10% more.',{weld:.1}],
-    FA:['Thick skin','Armour gives 10% more.',{'mod.armour':.1}],FB:['Field surgery','Repair crews mend 20% more.',{'mod.repair':.2}],
+  crew:{L:['Spare parts','Repairs between battles cost 15% less.',{repair:.15}],R:['Weld teams','Repair ships mend 10% more.',{weld:.1}],
+    FA:['Thick skin','Armour gives 10% more.',{'mod.armour':.1}],FB:['Field surgery','Repair crews mend 15% more.',{'mod.repair':.15}],
     LA:['Bulkheads','Your ships break up a quarter less often at half hull.',{bulk:.25}],RB:['Triage','Repair ships weld every 2 seconds, not 2.5.',{per:.5}],
     M:['Master builders'],C:['Unsinkable','Once in every war, your flagship survives the blow that would have destroyed it, with a fifth of its hull.',{last:.2}]},
   line:{L:['Gunnery drills','The guns cruisers are built with hit 8% harder.',{'gun.cruiser':.08}],R:['Keel plates','Battleships have 6% more hull.',{'hull.battleship':.06}],
-    FA:['Rolling fire','The guns your ships are built with fire 12% faster.',{'rate.gun':.12}],FB:['Deck armour','Cruisers and battleships take 6% less damage.',{'guard.cruiser':.06,'guard.battleship':.06}],
-    LA:['Crossing the T','The guns your ships are built with hit their front row 15% harder.',{'gun.front':.15}],RB:['Citadel','Plating takes 3 more off every hit.',{'plus.plating':3}],
-    M:['Ship of the line'],C:['Full broadside','The first volley from the guns each of your ships is built with hits three times as hard.',{volley:2}]}
+    FA:['Rolling fire','The guns your ships are built with fire 6% faster.',{'rate.gun':.06}],FB:['Deck armour','Cruisers and battleships take 4% less damage.',{'guard.cruiser':.04,'guard.battleship':.04}],
+    LA:['Crossing the T','The guns your ships are built with hit their front row 8% harder.',{'gun.front':.08}],RB:['Citadel','Plating takes 3 more off every hit.',{'plus.plating':3}],
+    M:['Ship of the line'],C:['Full broadside','The first volley from the guns each of your ships is built with hits 75% harder.',{volley:.75}]}
 };
 // Between two constellations. The inner ones are about the war around the
 // battles, the outer ones let a card count for the neighbour as well.
-const inner=[['Quartermaster','Every war begins with 15 more scrap.',{'scrap.start':15}],['Prize crews','Battles pay 8% more scrap.',{'scrap.win':.08}],['Scout reports','An elite gives 1 more core.',{'cores.elite':1}],['Black market','Traders sell for 15% less.',{trade:.15}],
-  ['Dry docks','Upgrades cost 6% less.',{upgrade:.06}],['Field yards','Rebuilding a ship that fell costs 15% less.',{rebuild:.15}],['Veteran crews','Battles give 15% more experience.',{xp:.15}],['Flag officer','1 more command.',{command:1}]];
+const inner=[['Quartermaster','Every war begins with 10 more scrap.',{'scrap.start':10}],['Prize crews','Battles pay 5% more scrap.',{'scrap.win':.05}],['Scout reports','An elite gives 1 more core.',{'cores.elite':1}],['Black market','Traders sell for 10% less.',{trade:.1}],
+  ['Dry docks','Upgrades cost 4% less.',{upgrade:.04}],['Field yards','Rebuilding a ship that fell costs 15% less.',{rebuild:.15}],['Veteran crews','Battles give 10% more experience.',{xp:.1}],['Flag officer','1 more command.',{command:1}]];
 const outer=[['Escort wings','fighters','pack'],['Strike carriers','hangar','siege'],['Sniper line','driver','ghost'],['Silent storm','cloak','ion'],['Charged fields','shield','ion'],['Fortress','armour','wall'],['Ironclads','plating','crew'],['Gunboats','destroyer','line']];
 export const kinds={G:'module',L:'passive',R:'passive',B:'plan',FA:'fork',FB:'fork',D:'law',LA:'passive',RB:'passive',M:'master',C:'crown',X:'bridge',Y:'bridge'};
 export const kindWord={home:'',module:'Module',passive:'Passive',plan:'Blueprint',fork:'Either-or',law:'Doctrine',master:'Mastery',crown:'Crown',bridge:'Bridge'};
 const plural=kind=>({fighters:'Fighter wings',hangar:'Hangars',driver:'Mass drivers',cloak:'Cloaks',shield:'Shields',armour:'Armour',plating:'Plating',destroyer:'Destroyers'})[kind];
 // ---- the chart -------------------------------------------------------------
-// Every star: {id, arm, slot, kind, name, text, price, needs, any, group, fx}.
+// Every star: {id, arm, slot, kind, name, text, price, needs, any, group, with, fx}.
 //   needs  all of these must be forged first     any  and one of these
-//   group  the stars of which one is lit
+//   group  the stars of which one is lit           with  it works while this star is lit
 export const stars=(()=>{
   const l=[{id:'home',arm:-1,slot:'H',kind:'home',name:'Home',text:'Where every war begins. Your cores are kept here.',price:0}];
   order.forEach((k,i)=>{
@@ -117,7 +117,8 @@ export const stars=(()=>{
     add('B',`${c.name} blueprint`,`Begin a war with a ${m.name} in your deck. Cards for ${c.name} turn up more often. You choose it under New game.`,{needs:[id('G')],plan:k});
     for(const s of ['FA','FB'])add(s,own[k][s][0],own[k][s][1],{needs:[id('B')],group:id('fork'),fx:own[k][s][2]});
     add('D',d.name,`${d.good}. ${d.bad}. One of the doctrines you may be offered after an elite or a boss.`,{needs:[id('B')],law:b.doctrine});
-    add('LA',own[k].LA[0],own[k].LA[1],{needs:[id('FA')],fx:own[k].LA[2]});add('RB',own[k].RB[0],own[k].RB[1],{needs:[id('FB')],fx:own[k].RB[2]});
+    // What follows one of the two works while that one is in use: the choice is a path, not a single star.
+    add('LA',own[k].LA[0],own[k].LA[1],{needs:[id('FA')],with:id('FA'),fx:own[k].LA[2]});add('RB',own[k].RB[0],own[k].RB[1],{needs:[id('FB')],with:id('FB'),fx:own[k].RB[2]});
     add('M',own[k].M[0],`A third step for ${c.name}. With ${c.more[0]} cards: ${c.say(c.more[1]).replace(/^./,x=>x.toLowerCase())}.`,{needs:[id('D')],any:[id('LA'),id('RB')],fx:{[`third.${k}`]:1}});
     add('C',own[k].C[0],own[k].C[1],{needs:[id('M')],group:'crown',fx:own[k].C[2]});
     l.push({id:`x${i}`,arm:i,slot:'X',kind:'bridge',name:inner[i][0],text:inner[i][1],price:prices.X,needs:[id('R'),`${next}.L`],fx:inner[i][2]});
@@ -139,13 +140,13 @@ export const shut=rec=>rec?.all===true;
 export const cores=rec=>rec?.tree?.cores??0;
 export const has=(rec,id)=>id==='home'||!!rec?.tree?.own?.[id];
 // Of a fork and of the crowns one is lit. Everything else that is forged is.
-export const lit=(rec,id)=>{const s=by.get(id);return has(rec,id)&&(!s.group||rec.tree.lit?.[s.group]===id);};
+export const lit=(rec,id)=>{const s=by.get(id);return has(rec,id)&&(!s.group||rec.tree.lit?.[s.group]===id)&&(!s.with||lit(rec,s.with));};
 export const taken=rec=>stars.reduce((n,s)=>n+(s.id!=='home'&&has(rec,s.id)),0);
 export const opened=(rec,key)=>!shut(rec)&&has(rec,from.get(key).id);
 // The stars before it are forged.
 export const reached=(rec,id)=>{const s=by.get(id);return (s.needs??[]).every(x=>has(rec,x))&&(!s.any||s.any.some(x=>has(rec,x)));};
 // What a star is to the player now.
-//   own    forged and at work       dark   forged, and the other of its group is lit
+//   own    forged and at work       dark   forged, and the other of its group is lit, or the star it works with is not
 //   able   can be forged now        near   the stars before it are forged, the cores are not there
 //   far    stars before it are missing
 export const stateOf=(rec,id)=>has(rec,id)?lit(rec,id)?'own':'dark':!reached(rec,id)?'far':by.get(id).price<=cores(rec)?'able':'near';
@@ -213,6 +214,7 @@ export function tidy(rec){
   for(const k of order){const steps=Number.isInteger(old[k])?old[k]:0;for(let i=0;i<Math.min(3,steps);i++)out.own[`${k}.${spine[i]}`]=1;}
   for(const s of stars)if(s.id!=='home'&&Object.hasOwn(had,s.id)&&had[s.id])out.own[s.id]=1;
   // One of each group is lit: the one that was, or the first that is forged.
-  for(const s of stars)if(s.group&&out.own[s.id]&&(was[s.group]===s.id||!out.lit[s.group]&&!out.own[was[s.group]]))out.lit[s.group]=s.id;
+  const said=g=>{const id=was[g];return typeof id==='string'&&by.get(id)?.group===g&&out.own[id]?id:null;};
+  for(const s of stars)if(s.group&&out.own[s.id]&&(said(s.group)===s.id||!out.lit[s.group]&&!said(s.group)))out.lit[s.group]=s.id;
   rec.tree=out;
 }

@@ -381,12 +381,14 @@ export function move(g,c,seat,out=null){
 export function idle(g,seat,c,board=false,out=null){
   const kind=kindOf(g,seat),i=seat.modules.indexOf(c.id),on=seat.modules.map(id=>card(g,id)).filter(m=>m!==out),before=i<0?on:on.slice(0,i);
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} takes no command as it is`;
-  if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
+  // A card that is the one a synergy needs for its next step does something, whatever ship it is on.
+  const x=lab(g),n=board?fielded(g):built(g),there=board?i>=0:true,lifts=combosOf(c.kind,x).some(k=>power(k,n[k]+(there?0:1),x)>power(k,n[k]-(there?1:0),x));
+  if(c.kind==='hangar')return lifts||(board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   // It counts for Carriers, with or without bombers.
-  if(c.kind==='pathfinder'){const n=fielded(g).carrier,x=lab(g);return !board||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')||power('carrier',n,x)>power('carrier',n-1,x)?'':'No bombers on the board';}
-  if(c.kind==='gundeck')return cards[kind].dmg?'':`The ${cards[kind].name.toLowerCase()} has no guns of its own`;
-  if(c.kind==='loader')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
-  if(c.kind==='scope')return cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&m.kind!=='gravity')?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
+  if(c.kind==='pathfinder')return !board||lifts||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')?'':'No bombers on the board';
+  if(c.kind==='gundeck')return lifts||cards[kind].dmg?'':`The ${cards[kind].name.toLowerCase()} has no guns of its own`;
+  if(c.kind==='loader')return lifts||cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
+  if(c.kind==='scope')return lifts||cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&m.kind!=='gravity')?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
   // Thrusters count for the Wolf pack, whatever ship they are on. How many
   // destroyers will be on the board the deck cannot tell.
   if(c.kind==='engines'){

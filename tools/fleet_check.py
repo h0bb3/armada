@@ -3495,8 +3495,13 @@ def techtree(width, height, part, b, errors):
           for(const e of document.querySelectorAll('.zoom button,.minimap,.s-jump:not([hidden]),#sheet .x')){const b=e.getBoundingClientRect();if(b.width<40||b.height<40)out.push('small button: '+e.className+' '+Math.round(b.width)+'x'+Math.round(b.height));}
           const card=q('.s-below');if(card.scrollWidth>card.clientWidth+1)out.push('the card goes sideways');
           for(const e of card.querySelectorAll('*'))if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<13)out.push('small text: '+e.textContent);
-          for(const e of card.querySelectorAll('button')){const b=e.getBoundingClientRect();if(b.bottom>c.bottom+1&&card.scrollHeight<=card.clientHeight+1)out.push('a button is cut off: '+e.textContent);if(b.height<36)out.push('a low button: '+e.textContent);}
-          // A name that is shown can be read.
+          for(const e of card.querySelectorAll('button')){const b=e.getBoundingClientRect(),f=e.closest('.sc-more')?.getBoundingClientRect()??c;if(b.bottom>Math.min(c.bottom,f.bottom)+1||b.top<f.top-1)out.push('a button is cut off: '+e.textContent);if(b.height<36)out.push('a low button: '+e.textContent);}
+          // What is written on the chart is never smaller than 13 px on the screen, at any zoom.
+          for(const e of document.querySelectorAll('.s-name,.s-ort,.s-cost text,.s-title text,.s-ringt')){const b=e.getBoundingClientRect();if(!b.width||b.right<m.left||b.left>m.right||b.bottom<m.top||b.top>m.bottom)continue;const px=parseFloat(getComputedStyle(e).fontSize)*b.width/e.getBBox().width;if(px<12.9)out.push('text of '+px.toFixed(1)+' px: '+e.textContent);}
+          // Close up every star in sight has its name, and no two names lie over each other when the chart is further out.
+          {const l=[...document.querySelectorAll('.s-name')].map(e=>e.getBoundingClientRect()).filter(b=>b.width&&b.right>m.left&&b.left<m.right&&b.bottom>m.top&&b.top<m.bottom);
+           if(+q('.starmap').dataset.k>=.995&&!l.length)out.push('no names in sight');
+           if(+q('.starmap').dataset.k<.995)for(let i=0;i<l.length;i++)for(let j=0;j<i;j++)if(Math.min(l[i].right,l[j].right)-Math.max(l[i].left,l[j].left)>4&&Math.min(l[i].bottom,l[j].bottom)-Math.max(l[i].top,l[j].top)>5)out.push('two names lie over each other');}
           if(!q('.starmap').matches('.far-out')){let n=0;for(const e of document.querySelectorAll('.s-star:not(.is-far) .s-name')){const b=e.getBoundingClientRect();if(b.right<m.left||b.left>m.right||b.bottom<m.top||b.top>m.bottom)continue;n++;if(b.height<9.5)out.push('a name is '+b.height.toFixed(1)+' px high');}if(!n)out.push('no name is seen');}
           if(document.documentElement.scrollWidth>w+1)out.push('the page goes sideways');return [...new Set(out)]}"""); assert not said, (width, height, said)
     forged = lambda *ids, cores=0, lit=None: {'v': 2, 'cores': cores, 'own': {i: 1 for i in ids}, 'lit': lit or {}}
@@ -3516,6 +3521,8 @@ def techtree(width, height, part, b, errors):
         # A drag moves the chart and chooses nothing, a press beside a star takes it, and one in empty space lets go.
         was = where('home'); drag(-90, 60); now = where('home'); assert abs(now['x']-was['x']+90) < 3 and abs(now['y']-was['y']-60) < 3, (was, now); assert p.locator('.starcard[data-id="pack.G"]').count(), 'a drag chose something'
         at = reach('carrier.G'); press(at['x']+13, at['y']+9); assert p.locator('.starcard[data-id="carrier.G"]').count(), 'a press just beside a star'
+        # A press straight after a drag is a press of its own (Codex: five of five were lost).
+        reach('siege.G'); drag(-35, 0); at = where('siege.G'); press(at['x'], at['y']); assert p.locator('.starcard[data-id="siege.G"]').count(), (width, 'the press after a drag was lost')
         # It can not be dragged away: after any number of drags Home is the same distance from the middle at most.
         for _ in range(9): drag(room()['width']*.45, room()['height']*.4)
         p.wait_for_timeout(200); r = room(); lost = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-star .s-hit')].filter(e=>{const b=e.getBoundingClientRect();return b.right>m.left&&b.left<m.right&&b.bottom>m.top&&b.top<m.bottom}).length}"); assert lost >= 3, (width, 'the chart is lost', lost)
@@ -3526,7 +3533,7 @@ def techtree(width, height, part, b, errors):
             for d in (50, 60, 70, 80): fingers([(x-d, y), (x+d, y)])
             fingers([], 'touchEnd'); p.wait_for_timeout(200)
         else: p.mouse.move(at['x'], at['y']); p.mouse.wheel(0, -420); p.wait_for_timeout(200)
-        assert zoom() > k*1.3, (width, k, zoom()); now = where('pack.G'); assert abs(now['x']-at['x']) < 6 and abs(now['y']-at['y']) < 6, (width, 'the zoom slid away', at, now); assert p.locator('.starcard[data-id="carrier.G"]').count(), 'a pinch chose something'; chart()
+        assert zoom() > k*1.3, (width, k, zoom()); now = where('pack.G'); assert abs(now['x']-at['x']) < 6 and abs(now['y']-at['y']) < 6, (width, 'the zoom slid away', at, now); assert p.locator('.starcard[data-id="siege.G"]').count(), 'a pinch chose something'; chart()
         for _ in range(8): tap('.z-in', 60)
         assert zoom() <= 1.7; p.wait_for_timeout(400); chart()
         for _ in range(14): tap('.z-out', 60)
@@ -3552,15 +3559,30 @@ def techtree(width, height, part, b, errors):
         for _ in range(3): tap('.s-jump', 520); id = p.locator('.starcard').get_attribute('data-id'); seen.add(id); assert p.locator('.forge:not(.poor)').count() and where(id)['clear'], (width, id)
         assert len(seen) == 3 and n == p.locator('.s-star.is-able').count()
         # One of two: both can be forged, the first is in use, and the other is lit before a war begins.
-        p.evaluate("()=>{fleetGame.state.records.tree.cores=60}"); star('pack.FA'); assert 'One of two' in text('.starcard p'); tap('.forge'); assert 'In use' not in text('.sc-act') and 'Yours' in text('.sc-act')
+        p.evaluate("()=>{fleetGame.state.records.tree.cores=60}"); star('pack.FA'); assert 'One of two' in text('.starcard p'); tap('.forge'); assert 'In use' not in text('.sc-have') and 'Yours' in text('.sc-have')
         star('pack.FB'); tap('.forge'); assert game('g.records.tree.lit') == {'pack.fork': 'pack.FA'} and p.locator('.s-star.is-dark[data-id="pack.FB"]').count() and 'Use this instead of Bared teeth' in text('.light'); chart()
-        tap('.light'); assert game('g.records.tree.lit') == {'pack.fork': 'pack.FB'} and 'In use' in text('.sc-act') and p.locator('.s-star.is-dark[data-id="pack.FA"]').count(); assert game('g.records.tree.cores') == 36
+        tap('.light'); assert game('g.records.tree.lit') == {'pack.fork': 'pack.FB'} and 'In use' in text('.sc-have') and p.locator('.s-star.is-dark[data-id="pack.FA"]').count(); assert game('g.records.tree.cores') == 36
         p.reload(); ready(); assert game('g.records.tree.lit') == {'pack.fork': 'pack.FB'}
         # In a war it stays as it is.
         p.evaluate("()=>{const g=fleetGame.state;g.battle=3;g.best=3;fleetGame.state=g}"); tap('#menu'); tap('.menu .grow'); star('pack.FA'); assert not p.locator('.light').count() and 'before your next war' in text('.sc-why'); tap('.techtree .x'); tap('.menu .x')
+        # A press on the star that is needed brings its card, with Forge where the finger was: a second press there forges nothing (Codex lost 12 cores so).
+        put(forged('pack.G', 'pack.B', cores=500)); tap('#menu'); tap('.menu .grow')
+        for gap, dx in ((90, 20), (400, 0)):
+            star('pack.LA'); assert 'Needs' in text('.sc-why'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
+            press(x, y, gap); press(x+dx, y, 500); assert game('g.records.tree.cores') == 500 and p.locator('.starcard[data-id="pack.FA"]').count() and p.locator('.forge').count(), (width, gap, 'a double tap forged', game('g.records.tree'))
+        # And a second press on Forge does not go on to use the star in place of the other.
+        tap('.forge'); star('pack.FB'); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 420); press(x, y, 500)
+        assert game('g.records.tree.lit') == {'pack.fork': 'pack.FA'} and game('g.records.tree.own["pack.FB"]') == 1, (width, 'a double tap on Forge lit the other one', game('g.records.tree'))
+        # What follows one of the two waits while the other is in use, and says so.
+        star('pack.RB'); tap('.forge'); assert p.locator('.s-star.is-dark[data-id="pack.RB"]').count() and 'waits for' in text('.sc-why') and 'Slippery' in text('.sc-why'); chart()
+        # The way round through a page and back: the chart is read again, and says what was forged on the way (Codex saw the old cores and an old Forge).
+        put(forged(cores=10)); tap('.techtree .x'); tap('.menu .grow'); star('pack.G'); assert p.locator('.forge:not(.poor)').count(); tap('.starcard .to-style'); tap('.path [data-star="pack.G"]'); tap('.forge')
+        assert game('g.records.tree') == forged('pack.G', lit={}) or game('g.records.tree') == forged('pack.G'); tap('.techtree .x'); assert text('.techtree h2').strip() == 'Wolf pack' and p.locator('.path li.own').count() == 1; tap('.techtree .x')
+        assert p.locator('.starmap').count() and text('.techtree .taken') == '1 of 104' and text('.techtree .cores b') == '0' and not p.locator('.forge').count() and 'Yours' in text('.sc-have') and p.locator('.s-star.is-own[data-id="pack.G"]').count(), (width, 'the chart is an old one')
+        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible(); tap('.menu .x')
         # All of it forged: every star is lit or waits, and nothing is left to buy.
         p.evaluate("()=>{const {T}=fleetGame,rec={tree:{v:2,cores:9,own:Object.fromEntries(T.stars.filter(s=>s.id!=='home').map(s=>[s.id,1])),lit:{}}};T.tidy(rec);fleetGame.state.records.tree=rec.tree}")
-        tap('#menu'); assert '104 of 104' in text('.menu .grow'); tap('.menu .grow'); assert p.locator('.s-star.is-own').count() == 105-8-7 and p.locator('.s-star.is-dark').count() == 15 and p.locator('.s-jump').is_hidden(); tap('.minimap', 600); shot('all')
+        tap('#menu'); assert '104 of 104' in text('.menu .grow'); tap('.menu .grow'); assert p.locator('.s-star.is-own').count() == 105-8-7-8 and p.locator('.s-star.is-dark').count() == 15+8 and p.locator('.s-jump').is_hidden(); tap('.minimap', 600); shot('all')
         if not small:
             # With keys: the arrows go from star to star, Enter goes to what the star offers, Escape back, and Tab stays in the sheet.
             tap('.z-home', 500); p.locator('.starmap').focus(); p.keyboard.press('ArrowUp'); first = p.evaluate("document.activeElement.dataset.id"); assert first and p.locator(f'.starcard[data-id="{first}"]').count(), first
@@ -3572,7 +3594,12 @@ def techtree(width, height, part, b, errors):
             stops = set()
             for _ in range(12): p.keyboard.press('Tab'); assert p.evaluate("!!document.activeElement.closest('#sheet')"), 'Tab left the sheet'; stops.add(p.evaluate("document.activeElement.className.baseVal??document.activeElement.className"))
             assert {'starmap', 'minimap', 'z-home', 'z-in', 'z-out'} <= {c.split(' ')[0] for c in stops} and any('x' in c.split(' ') for c in stops), stops
-            p.keyboard.press('Escape'); p.wait_for_timeout(400); assert p.locator('.menu .grow').is_visible(); tap('.menu .grow')
+            p.keyboard.press('Escape'); p.wait_for_timeout(400); assert p.locator('.menu .grow').is_visible()
+            # A crown forged with the keys: the card has no button left, and the keys go on from the star (Codex: they were lost on the page).
+            p.evaluate("()=>{const {T}=fleetGame,rec={tree:{v:2,cores:45,own:Object.fromEntries(T.stars.filter(s=>s.style==='pack'&&s.slot!=='C').map(s=>[s.id,1])),lit:{}}};T.tidy(rec);fleetGame.state.records.tree=rec.tree}")
+            tap('.menu .grow'); star('pack.C'); p.locator('.forge').focus(); p.keyboard.press('Enter'); p.wait_for_timeout(300); assert game('g.records.tree.own["pack.C"]') == 1 and p.evaluate("document.activeElement.dataset.id") == 'pack.C', p.evaluate("document.activeElement.outerHTML.slice(0,80)")
+            p.keyboard.press('ArrowDown'); p.wait_for_timeout(420); assert p.evaluate("document.activeElement.dataset.id") not in (None, 'pack.C'); p.keyboard.press('Escape'); p.wait_for_timeout(400); assert p.locator('.menu .grow').is_visible()
+            p.evaluate("()=>{const {T}=fleetGame,rec={tree:{v:2,cores:9,own:Object.fromEntries(T.stars.filter(s=>s.id!=='home').map(s=>[s.id,1])),lit:{}}};T.tidy(rec);fleetGame.state.records.tree=rec.tree}"); tap('.menu .grow')
         # Other sizes than those of the parts, and a phone that is turned with the chart open.
         star('wall.D'); sizes = {360: ((320, 568), (600, 900), (640, 360)), 844: ((667, 375), (740, 360), (915, 412), (390, 844)), 390: ((412, 915), (844, 390)), 1440: ((1024, 768), (1920, 1080), (800, 600))}.get(width, ())
         for size in sizes:
@@ -3593,10 +3620,18 @@ def techtree(width, height, part, b, errors):
         p.evaluate("()=>{const g=fleetGame.state;g.records.tree.cores=90}")
         if small: p.touchscreen.tap(x, y); p.touchscreen.tap(x, y)
         else: p.mouse.dblclick(x, y)
-        p.wait_for_timeout(600); assert game('g.records.tree') == forged('pack.G', 'pack.B', 'pack.D', cores=65), game('g.records.tree'); assert 'Yours' in text('.sc-act')
+        p.wait_for_timeout(600); assert game('g.records.tree') == forged('pack.G', 'pack.B', 'pack.D', cores=65), game('g.records.tree'); assert 'Yours' in text('.sc-have')
         # What is forged works at once: the board counts again when the chart is closed.
         star('x7'); assert 'Needs' in text('.sc-why'); p.evaluate("()=>{fleetGame.state.records.tree.own['line.G']=1;fleetGame.state.records.tree.own['line.R']=1;fleetGame.state.records.tree.own['pack.L']=1}"); was = game('R.command(g)')
         tap('.techtree .x'); tap('.menu .grow'); star('x7'); tap('.forge'); assert game('R.command(g)') == was+1; tap('.techtree .x'); tap('.menu .x'); assert text('#command b').endswith(f'/{was+1}'), text('#command b')
+        # Prices in Refit are read again when the tree changes them: what a button says is what it takes (Codex paid 150 for what said 141).
+        before = game('({tree:g.records.tree,level:g.flag.level,scrap:g.scrap})')
+        said = lambda: int(re.search(r'for (\d+) scrap', p.locator('#build .raise[data-id="0"]').get_attribute('aria-label')).group(1)); takes = lambda: game('R.price(g,g.flag)')
+        p.evaluate("()=>{const g=fleetGame.state;g.flag.level=6;g.scrap=5000;g.records.tree={v:2,cores:10,own:{'ion.G':1,'ion.R':1,'wall.G':1,'wall.L':1},lit:{}};fleetGame.state=g}"); build(p); dear = takes(); assert said() == dear
+        tap('#build .menu'); tap('.menu .grow'); star('x4'); tap('.forge'); tap('.techtree .x'); tap('.menu .x'); assert takes() < dear and said() == takes(), (width, 'Refit says', said(), 'and takes', takes())
+        tap('#build .menu'); tap('.menu .wipe'); tap('.menu .wipe'); tap('.menu .x'); assert takes() == dear and said() == dear, (width, 'after the reset Refit says', said(), 'and takes', takes())
+        was = game('g.scrap'); tap('#build .raise[data-id="0"]'); assert game('g.scrap') == was-dear; board(p)
+        p.evaluate("b=>{const g=fleetGame.state;g.records.tree=b.tree;g.flag.level=b.level;g.scrap=b.scrap;fleetGame.state=g}", before)
         # A new war may begin with a blueprint, and the chart is one tap from there and back.
         tap('#menu'); tap('.menu .again'); assert p.locator('[data-plan]').count() == 2; tap('[data-plan=pack]'); assert 'Target link' in text('.plans p'); tidy('.plans *'); shot('setup')
         tap('.to-tree'); assert p.locator('.starmap').count(); tap('.techtree .x'); assert p.locator('[data-plan=pack][aria-pressed=true]').count() == 1; p.wait_for_timeout(700); tap('.setup .over', 900)

@@ -178,13 +178,14 @@ function hullOf(kind,level,mods,hull=1){
   const plate=mods.filter(m=>m.kind==='armour').reduce((n,m)=>n+amount('armour',m.level),0);
   return Math.round(shipStats(kind,level).hp*(1+plate/100)*hull);
 }
-// What a ship of mine is worth under the doctrines.
-const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullBy(g.doctrines,kind)),dps:every?Math.round(s.dmg/every*ownBy(g.doctrines,kind)):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines))}:{})};};
+// What a ship of mine is worth under the doctrines and the stars that are forged, as the battle counts it (muster in combat.js).
+const starred=k=>R.lab(g)[k]??0,hullMine=kind=>hullBy(g.doctrines,kind)*(1+starred(`hull.${kind}`));
+const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullMine(kind)),dps:every?Math.round(s.dmg/every*ownBy(g.doctrines,kind)*(1+starred(`dmg.${kind}`))*(1+starred(`gun.${kind}`))*(1+starred('rate.gun'))):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines)*(1+starred('weld')))}:{})};};
 const shieldOf=(mods,k=1)=>Math.round(mods.filter(m=>m.kind==='shield'||m.kind==='reflector').reduce((n,m)=>n+amount(m.kind,m.level),0)*k);
 const numbers=(hp,shield,hurt=0)=>`<span class="hp" ${hurt?`data-hurt="${hurt>.55?'low':hurt>.25?'mid':'high'}" style="--p:${hullLeft({hurt})}%"`:''}>${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
 function shipFace(kind,level,mods,side,{family,light,hull=1,big=1,slots=0,id=0,hurt=0}={}){
   const c=cards[kind];
-  return `${vessel(kind,{side,family,light,id,big,level,hurt,cls:`k${c.rank??0}`})}${numbers(Math.round(hullOf(kind,level,mods,side?hull:hull*hullBy(g.doctrines,kind))*(1-hurt)),shieldOf(mods,side?1:shieldBy(g.doctrines)),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
+  return `${vessel(kind,{side,family,light,id,big,level,hurt,cls:`k${c.rank??0}`})}${numbers(Math.round(hullOf(kind,level,mods,side?hull:hull*hullMine(kind))*(1-hurt)),shieldOf(mods,side?1:shieldBy(g.doctrines)),hurt)}${c.type==='wing'&&!mods.length?`<span class="wn">${c.name.split(' ')[0]}s</span>`:''}${moduleDots(mods,side?mods.length:slots)}${side?'':levelMark(level)}`;
 }
 function drawFoes(){
   const e=R.enemy(g);
@@ -626,7 +627,7 @@ function cardPicture(kind,level,id=0,hurt=0){
   return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level,hurt})}</span>`;
 }
 function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false,hand=false,hurt=0,own=false}={}){
-  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),whole=!s?0:own?hullOf(kind,level,mods,hullBy(g.doctrines,kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
+  const c=cards[kind],s=c.type==='module'?null:mine(kind,level),whole=!s?0:own?hullOf(kind,level,mods,hullMine(kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
   return `${cardPicture(kind,level,id,hurt)}${plate({hurt})}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span><span class="cost mod ${kind==='brain'?'less':''}">${kind==='brain'?`−${amount(kind,level)}`:R.modCost(kind)}${star}</span>`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
@@ -643,7 +644,7 @@ const holderName=c=>{const s=R.holder(g,c.id);return s?s===g.flag?'flagship':car
 const afford=c=>[g.flag,...R.all(g)].some(s=>R.carries(g,s,c.kind)&&R.sockets(g,s)&&R.pays(g,c,s,roomFor(c,s)));
 // Six cards lie side by side on the narrowest phone, so the row never rolls and
 // any stroke takes the card along. The whole name is said when it is tapped.
-const brief={engines:'Thrust',loader:'Loader',repair:'Repair',brain:'Brain',rail:'Rail',ion:'Ion',torpedo:'Torpedo',driver:'Driver',swarm:'Drones',vortex:'Plasma',gravity:'Hole',busters:'Bombs',packlink:'Link',pathfinder:'Paths',stasis:'Stasis',reflector:'Mirror',longshot:'Long',control:'Rescue'};
+const brief={engines:'Thrust',loader:'Loader',repair:'Repair',brain:'Brain',rail:'Rail',ion:'Ion',torpedo:'Torpedo',driver:'Driver',swarm:'Drones',vortex:'Plasma',gravity:'Hole',busters:'Bombs',packlink:'Link',pathfinder:'Paths',stasis:'Stasis',reflector:'Mirror',longshot:'Long',control:'Rescue',scope:'Scope',gundeck:'Guns'};
 function drawKit(){
   const el=$('#kit'),list=(g.kit??[]).map(id=>R.card(g,id)).filter(Boolean);el.hidden=!list.length;$('#deck').classList.toggle('kitted',!!list.length);el.innerHTML='';
   for(const c of list){
@@ -950,7 +951,7 @@ function lookBack(record,then){
     if(looking!==run||g.over!==o)return;const t0=performance.now();let x;
     do x=it.next();while(!x.done&&performance.now()-t0<14);
     if(!x.done)return setTimeout(part,0);
-    looking=null;o.why=x.value;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
+    looking=null;o.why=x.value;o.why.stars=R.fleet(then.was).tech;if(then.old)delete o.why.seed;if(then.keep&&o.why.out.length<3)o.why.out.push(then.keep);delete o.then;save();drawChoices();
   },60);
 }
 function explain(now,v){
@@ -988,7 +989,7 @@ function refuse(el,text){if(el){el.classList.remove('shake');void el.offsetWidth
 // What the card you hold can do. The places say what they would add.
 function about(c){
     const s=mine(c.kind,c.level);
-  return `${hullOf(c.kind,c.level,modsOf(c),hullBy(g.doctrines,c.kind))} hull, ${s.mend||s.dps} ${s.mend?'mending':'damage'}/s`;
+  return `${hullOf(c.kind,c.level,modsOf(c),hullMine(c.kind))} hull, ${s.mend||s.dps} ${s.mend?'mending':'damage'}/s`;
 }
 // Which places can take what is picked up.
 function mark(){
@@ -1546,7 +1547,7 @@ function alone(id){
 function openShip(row,i,back){
   const edit=page()===0&&R.open(g);
   const card=row==='hand'||row==='deck',seat=card?R.seatFor(g,i):seatAt(row,i),c=row==='flag'?null:R.card(g,seat.id),kind=c?.kind??'flagship',level=c?.level??g.flag.level,def=cards[kind],own=c??g.flag,hurt=own.hurt??0,fix=edit?R.repairPrice(g,own):0;
-  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),team=def.type==='wing'&&!card?builds.lift(g):0,hull=(row==='flag'?R.grown(g).hull:1)*hullBy(g.doctrines,kind)*(1+team);
+  const cost=c&&R.costOf(g,seat),mods=seat.modules.map(id=>R.card(g,id)),s=mine(kind,level),next=edit&&mine(kind,level+1),team=def.type==='wing'&&!card?builds.lift(g):0,hull=(row==='flag'?R.grown(g).hull:1)*hullMine(kind)*(1+team);
   const units=card?alone(i):unitsOf(0),u=card?units.find(u=>u.spec.id===i):unitAt({side:0,row,i},units),gun=u.arms.find(w=>w.kind==='gun'||w.wing),el=$('#sheet'),able=row!=='hand'||R.affordable(g,c),swaps=!card&&row!=='flag'&&spares(row).length,here=()=>openShip(row,i,back);
   // What its own guns do in this battle, or alone when it is only a card, and what
   // one level more makes of that. The battle counts with the same (muster).
@@ -1815,7 +1816,7 @@ function openMenu(){
   const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
     if(tooSoon(e))return;
     if(!wipe.classList.contains('sure')){wary();wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} stars and ${T.cores(g.records)} cores are gone for good`;return;}
-    if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;save();sound('power');openMenu();toast('The tech tree is empty again.');};
+    if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;stale=true;save();sound('power');openMenu();toast('The tech tree is empty again.');};
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
 }
 // The tech tree, or the page of one way to play in it. back is what was open before.
@@ -1825,21 +1826,27 @@ function openTree(from,{style,back,star}={}){
   const el=$('#sheet'),{records:rec}=campaign,keep=()=>{if(g.daily)saveOwn();save();for(const b of root.querySelectorAll('.harvest'))b.replaceWith(make(tree.harvest(g)));};closeSheet();unpick();if(chosen){chosen=null;change();}
   // What is forged works at once, so the board and its odds are counted again.
   let map=null,dirty=false;
-  const away=()=>{map?.stop();if(dirty&&!busy&&$('#hud').hidden&&$('#result').hidden)change();if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  // The board is drawn again at once when it is what lies under. A sheet of prices (Refit, the workshop) reads them when it comes back.
+  const away=()=>{map?.stop();if(dirty){stale=true;if(!busy&&$('#hud').hidden&&$('#result').hidden)change();}if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
   // One of two is changed between two wars: before the first battle, or when it is over.
   const swap=()=>!campaign.battle||!!campaign.over;
   const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
   function sky(at){
     map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
     el.querySelector('.x').onclick=away;
-    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),chosen(id,card){
+    // To the page of a way to play, and back to the chart as it is by then: nothing that was drawn before is put back.
+    for(const host of [el.querySelector('.skyroom'),el.querySelector('.s-below')])host.addEventListener('click',e=>{
+      const b=e.target.closest('.to-style');if(!b)return;e.stopPropagation();if(tooSoon(e))return;if(e.detail)once(e,650,true);
+      const id=map.picked,was=back;back=()=>{back=was;openTree(from,{star:id,back:was});};hush();show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});});
+    // A press on a star's name in the card brings another card, and its button lies where the finger was.
+    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail)once(e,650,true);},chosen(id,card){
       const forge=card.querySelector('.forge'),light=card.querySelector('.light');
       if(forge)forge.onclick=e=>{
         if(tooSoon(e))return;const s=T.star(id),short=s.price-T.cores(rec);
         if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
-        wary();if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
+        wary();if(e.detail)once(e,650,true);if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
         toast(`${s.name}: ${T.stateOf(rec,id)==='dark'?'forged. You use the other one for now':'yours from now on'}.`);};
-      if(light)light.onclick=e=>{if(tooSoon(e)||!swap())return;wary();T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
+      if(light)light.onclick=e=>{if(tooSoon(e)||!swap())return;wary();if(e.detail)once(e,650,true);T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
     }});
   }
   const show=(k,y=0)=>{
@@ -2108,7 +2115,8 @@ function tryOut(key){
   const o=g.over,x=o?.why?.out.find(x=>x.key===key);if(!x?.put)return;
   // Not seed(): in a daily run that is the same for everybody, and every time.
   const any=()=>Math.floor(Math.random()*2**32);
-  const record=fight(stand(R.fleet(g),x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?any():o.why.seed??any()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
+  // With the stars as they were in the battle: what is forged after it is for the next one.
+  const record=fight(stand({...R.fleet(g),...o.why.stars?{tech:o.why.stars}:{}},x.put),R.enemy(g),{log:true,brittle:!o.why.solid,seed:refought[key]?any():o.why.seed??any()}),[us,them]=record.sides.map(l=>Math.max(1,Math.round(100*l[0].hp/l[0].max)));
   screen(record,{what:'Your ships in other places',then(){
     refought[key]=record.winner?`That one was lost as well. They had ${them}% hull left. With ${x.p}% to win, ${100-x.p} in 100 still go wrong.`:`That one was won. Your flagship had ${us}% hull left.`;
     drawChoices();const b=$(`#result details[data-key="${key}"]`);if(b){b.open=true;b.querySelector('.tryout').focus({preventScroll:true});b.querySelector('.outcome').scrollIntoView({block:'center'});}

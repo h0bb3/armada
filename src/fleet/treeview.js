@@ -33,7 +33,7 @@ export const counted=k=>{const e=T.branches[k].example;return [...e.front,...e.b
 const stateWord={own:'Yours',dark:'Forged',able:'Can be forged',near:'',far:''};
 export function page(g,rec,k){
   const c=combos[k],b=T.branches[k],deck=R.built(g)[k],open=R.open(g),here=open?0:R.fielded(g)[k],shut=c.sealed&&!T.has(rec,`${k}.G`);
-  const mine=T.stars.filter(s=>s.style===k),got=mine.filter(s=>T.has(rec,s.id)).length,steps=stepsOf(k),gives=givesOf(k),third=!T.has(rec,`${k}.M`);
+  const mine=T.stars.filter(s=>s.style===k),got=mine.filter(s=>T.has(rec,s.id)).length,steps=stepsOf(k),gives=givesOf(k),third=steps.length===c.at.length;
   const row=s=>{const st=T.stateOf(rec,s.id);return `<li class="${st}"><button data-star="${s.id}"><s ${s.card?`style="background-image:url(${art()}m-${s.card}.webp)"`:''}>${s.card?'':icon({plan:'plan',law:'book',master:'star',crown:'crown',fork:'fork',passive:'plus'}[s.kind])}</s><span><small>${T.kindWord[s.kind]}</small><b>${s.name}</b></span><em>${st==='own'||st==='dark'?icon('check'):`${core}${s.price}`}</em></button></li>`;};
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="tree-title" style="--c:${c.hue}"><div class="top"><button class="x back" aria-label="Back">${icon('back')}</button><h2 id="tree-title">${icon(c.icon)}${c.name}</h2>${purse(rec)}</div>
     <div class="pages" tabindex="0"><div class="learn"><p class="lead">${b.pitch}</p>${shut?`<p class="note sealed">${icon('lock')}<span>A way to play that the tech tree opens. Forge <b>${cards[b.module].name}</b> and its cards begin to count.</span></p>`:''}

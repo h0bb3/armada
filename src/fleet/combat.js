@@ -227,7 +227,6 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
   for(const u of units)for(const w of u.arms){
     w.shots=0;rng.turn?.(w.id,0);
     w.next=u.from+(w.once?range(6,10):w.every>4?range(1.2,3.2):range(.1,1.3))+(u.wing?scramble-(tech[u.side].scramble??0):0)+(has(laws[1-u.side],'shadow')?silence:0)+(tech[1-u.side].hush??0);
-    const early=tech[u.side][`early.${w.module}`];if(early)w.next=Math.max(u.from+.1,w.next-early);
   }
   // Every shot is much like the last, so that it shows who fights whom and where
   // they stand: the crews are almost as good every day, a lucky hit is worth half as
@@ -287,7 +286,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(u.hid)reveal(u);
     const T=tech[side];
     launch(kind,to,w.dmg*(1+boost)*(w.kind!=='gravity'&&t<=u.ambush?1+u.cloak:1)*(w.kind==='bolt'&&to.kind==='bombers'?hunt:1)*(w.siege&&to.rank>=3-(T['siege.rank']??0)?1+w.siege:1)
-      *(w.sieger&&to.row==='flag'?1+(T['siege.flag']??0):1)*(u.dusk&&w.kind!=='gravity'&&t<=dusk+(T.dusk??0)?1+u.dusk:1)*(w.own?(w.shots?1:1+(T.volley??0))*(to.row==='front'?1+(T['gun.front']??0):1):1));
+      *(w.sieger&&to.row==='flag'?1+(T['siege.flag']??0):1)*(u.dusk&&w.kind!=='gravity'&&t<=dusk+(T.dusk??0)?1+u.dusk:1)*(w.own?(w.shots?1:1+(T.volley??0))*(to.row==='front'?1+(T['gun.front']??0):1):1)*(w.module&&!w.shots?1+(T[`first.${w.module}`]??0):1));
     return w.every/u.quick*range(.97,1.03);
 
     function guns(){
@@ -295,7 +294,7 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
       const foes=ready(line(side));
       if(!foes.length)return .5;
       if(u.hid)reveal(u);
-      launch('cannon',turn(foes,u,w),w.dmg*.4*(1+boost)*(t<=u.ambush?1+u.cloak:1));
+      launch('cannon',turn(foes,u,w),w.dmg*.4*(1+boost)*(t<=u.ambush?1+u.cloak:1)*(u.dusk&&t<=dusk+(tech[side].dusk??0)?1+u.dusk:1));
       return w.every*2/u.quick;
     }
     function launch(kind,to,dmg){
@@ -396,8 +395,6 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(kind==='shard')dmg*=2-to.hp/to.max;
     if(has(laws[hit.by.side],'quarter')&&!hit.bite)dmg*=to.hp<to.max/2?1.35:.9;
     if(has(laws[hit.by.side],'behead')&&!hit.bite&&!hit.share)dmg*=to.row==='flag'?1.25:.9;
-    // A scope, and the stars that are like one: more for a ship that is hurt already.
-    if(!hit.bite&&!hit.share&&to.hp<to.max){const cull=(hit.by.cull??0)+(T[`cull.${hit.by.kind}`]??0)+(T[`cull.${hit.event.arm.module}`]??0);if(cull)dmg*=1+cull;}
     if(kind==='missile'&&to.shield>0&&G.nets&&!hit.bite)dmg*=1-G.nets;
     const e=hit.event;
     if(to.shield>0&&kind!=='missile'&&kind!=='gravity'&&!hit.bite){
@@ -411,7 +408,9 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
       if(!to.shield&&kind==='ion'&&T['ion.snap'])dmg+=T['ion.snap'];
       if(dmg<.5)return;
       if(to.shield)return;
-    }else if(kind==='gravity'){to.shield=0;to.back=t+back;}
+    }else if(kind==='gravity'){to.shield=0;to.back=t+back-(G.back??0);}
+    // A scope, and the stars that are like one: what reaches a hull that is hurt already does more. A shield takes what it took.
+    if(!hit.bite&&!hit.share&&to.hp<to.max){const cull=(hit.by.cull??0)+(T[`cull.${hit.by.kind}`]??0)+(T[`cull.${hit.event.arm.module}`]??0);if(cull)dmg*=1+cull;}
     if(to.plate&&!hit.share&&!hit.bite){const n=Math.min(to.plate,dmg*2/3);dmg-=n;helped(to,'plating',n);}
     count(hit,Math.min(dmg,to.hp));
     // What a siege bomb tears off is a share of what the bomb left.
@@ -451,10 +450,10 @@ export function fight(a,b,{log=false,seed,brittle=true,rng=seed===undefined?Math
     if(u.control)return u.broke='saved';
     if(!brittle||u.row==='flag')return;
     const mine=tech[u.side];
-    if(mine[`firm.${u.kind}`])return u.broke='holds';
-    if(hit?.event.arm.sieger&&tech[hit.by.side].crack)return u.broke='breaks';
-    rng.turn?.(u.id,1);const x=rng(),{breaks,rallies}=breakOf(u.hurt);
-    return u.broke=x<breaks*(1-(mine.bulk??0))?'breaks':x>1-rallies?'rallies':'holds';
+    // The stars: a kind that never breaks up may still rally, bulkheads make it rarer, and a siege weapon with the crown makes it likelier.
+    rng.turn?.(u.id,1);const x=rng(),{breaks,rallies}=breakOf(u.hurt),crack=hit?.event.arm.sieger?tech[hit.by.side].crack??0:0;
+    const risk=mine[`firm.${u.kind}`]?0:Math.min(1-rallies,breaks*(1-(mine.bulk??0))*(1+crack));
+    return u.broke=x<risk?'breaks':x>1-rallies?'rallies':'holds';
   }
   function rally(u,saved){const to=saved?Math.min(u.max,u.hp+u.max*u.control):u.hp0,n=to-u.hp;u.hp=to;if(saved)helped(u,'control',n);note(u,{mend:Math.round(n),rallies:true});}
   function fell(u,by){
