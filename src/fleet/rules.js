@@ -7,7 +7,7 @@ import {admirals,admiralOf,dangers,faces,hard,levels,free as unlocked,openTo} fr
 import {found,tidy} from './finds.js';
 import {luck,mixed as shuffled,plan,isDay,today} from './daily.js';
 import {branches,blueprints} from './tree.js';
-import {placed,owed,hunt,target,realm,guardOf,income,boss} from './realm.js';
+import {placed,owed,hunt,target,realm,guardOf,income,boss,held} from './realm.js';
 
 // What the player owns and what may be done with it. No pictures here, so the
 // balance test can play the whole campaign in Node.
@@ -85,7 +85,7 @@ export function give(g,kind,level=1,mods=[]){
 }
 // ---- the deck --------------------------------------------------------------
 // The first boss makes room for one more in the hand.
-export const handSize=g=>5+Math.min(1,g.maps??0)+(holds(g,'full')?2:0)-(holds(g,'heavy')?1:0);
+export const handSize=g=>5+Math.min(1,g.maps??0)+(holds(g,'full')?2:0)-(holds(g,'heavy')?1:0)+held(g,'camp');
 export const deck=g=>g.cards.filter(c=>isShip(c)&&!c.lent&&!c.down);
 // ---- module cards ---------------------------------------------------------
 // They are a pile of their own. Every battle deals some of them beside the hand
@@ -93,7 +93,7 @@ export const deck=g=>g.cards.filter(c=>isShip(c)&&!c.lent&&!c.down);
 // from the same as the ships, and go back to the pile when it is fought.
 export const modules=g=>g.cards.filter(c=>!isShip(c));
 
-export const kitSize=g=>4+Math.min(2,g.maps??0);
+export const kitSize=g=>4+Math.min(2,g.maps??0)+held(g,'arsenal');
 export const modCost=kind=>kind==='brain'?0:cards[kind].rarity>2?2:1;
 const bare=g=>{for(const s of [g.flag,...g.cards])s.modules?.splice(0);};
 export function supply(g,rng=luck(g,'kit',g.deals??0)){
@@ -190,7 +190,7 @@ export function pin(g,c){if(!canPin(g)||c.lent)return;if(g.pin===c.id)delete g.p
 // modules stay. A deck is never thinner than a hand.
 // Two whole hands: with seven ships whoever redrew well had the same five in 78 %
 // of the battles, with ten in 13 %.
-export const smallest=g=>2*handSize(g);
+export const smallest=g=>2*(handSize(g)-held(g,'camp'));
 export const canRetire=g=>deck(g).length>smallest(g);
 export const retirePrice=g=>Math.round(spoils(g.best,true)*(.8+.35*(g.retired??0)));
 export function retire(g,c,free=false){
@@ -289,7 +289,7 @@ export function letGo(g,c){const got=worth(c);g.scrap+=got;scrapped(g,c);return 
 export const salvaged=g=>down(g).reduce((n,c)=>n+letGo(g,c),0);
 // ---- the fleet -------------------------------------------------------------
 // Two steps of four let you command one more, until a full hand can be played.
-export const command=g=>5+(g.battle?3:0)+(holds(g,'heavy')?4:0)+Math.min(Math.ceil(g.best/2),15)+(g.extra??0);
+export const command=g=>5+(g.battle?3:0)+(holds(g,'heavy')?4:0)+Math.min(Math.ceil(g.best/2),15)+(g.extra??0)+2*held(g,'post');
 export const all=g=>[...g.front,...g.back,...g.wings].filter(Boolean);
 // What a ship or a wing takes of it. A battle brain on board makes that less.
 export const costIn=(g,kind)=>freed(g.doctrines,kind)?0:cards[kind].cost+dearer(g.doctrines,kind);

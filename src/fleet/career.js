@@ -10,20 +10,22 @@ import {aboard,count,names,tier} from './combos.js';
 // last one has won.
 //   sky  which system of systems.js it lies in
 //   big  how much larger than a flagship the boss is
+//   grounds, tasks (sites.js) and shapes (charts.js) that are common there, and
+//   lair: the ground the boss waits on
 export const legs=7;
 export const sectors=[
   {name:'The Shallows',hue:'#8fb8ff',big:1.28,fights:['Pirate patrol','Corsairs','Shield wall','Carrier group'],elites:['Red Talon','Night raiders'],boss:'The Hammer',
-    sky:{seed:'shallows2'}},
+    sky:{seed:'shallows2'},grounds:['belt','dust'],tasks:['chase','waves'],shapes:['open','shoals']},
   {name:'Ember Gate',hue:'#ff9a5c',big:1.32,fights:['Storm coven','Glass choir','Hornets','Iron line'],elites:['Cinder court','Ash widow'],boss:'The Eclipse',
-    sky:{seed:'ember1'}},
+    sky:{seed:'ember1'},grounds:['heat','storm'],tasks:['waves','fort'],shapes:['ring','coil'],lair:'heat'},
   {name:'Jade Reach',hue:'#6fe0c4',big:1.34,fights:['Frost scouts','Wolf pack','Mirror guard','Sky hunters'],elites:['Jade blades','The Gardener'],boss:'The Warden',
-    sky:{seed:'jade'}},
+    sky:{seed:'jade'},grounds:['nebula','dust'],tasks:['escort','hunt'],shapes:['delta','crescent'],lair:'dust'},
   {name:'Violet Deep',hue:'#c79bff',big:1.36,fights:['Thunder kin','Crystal court','Locusts','The Bastion'],elites:['Violet twins','The Deep One'],boss:'The Leviathan',
-    sky:{seed:'violet3'}},
+    sky:{seed:'violet3'},grounds:['storm','well'],tasks:['hold','hunt'],shapes:['coil','siege'],lair:'storm'},
   {name:'Pale Shore',hue:'#d6e6f5',big:1.38,fights:['Grave riders','Night pack','White glass','Black wings'],elites:['Bone choir','Pale riders'],boss:'The Executioner',
-    sky:{seed:'pale3'}},
+    sky:{seed:'pale3'},grounds:['narrow','mines'],tasks:['chase','hold'],shapes:['roads','waist'],lair:'narrow'},
   {name:'The Black Sun',hue:'#ff6a5e',big:1.42,fights:['Last storm','Silent choir','The Plague','Final wall'],elites:['Solar guard','The Hollow'],boss:'The Devourer',
-    sky:{seed:'blacksun'}}
+    sky:{seed:'blacksun'},grounds:['well','heat'],tasks:['fort','waves'],shapes:['siege','funnel'],lair:'well'}
 ];
 export const sectorOf=n=>Math.floor(n/legs);
 // Which sectors an act can be fought in.

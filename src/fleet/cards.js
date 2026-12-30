@@ -1,4 +1,5 @@
 import {bosses} from './bosses.js';
+import {evenAt,sited} from './sites.js';
 import {sector,sectorOf,actOf,plain,legs} from './career.js';
 
 // Every card in the game. Ships and wings go into the fleet and cost command.
@@ -117,6 +118,9 @@ export const cards={
     text:'Once, when half the hull it began with is gone, the crew brings back {n}% of a full hull. It never breaks up then.',
     gives:'Hull brought back',tip:'Best on a big ship in the front, and on the flagship. One hit that destroys the ship is too much for it.',fact:true}
 };
+// A ship of nobody's deck, that some battles are about (sites.js). It is no card, so
+// whoever goes through the cards never meets it.
+Object.defineProperty(cards,'freighter',{value:{type:'ship',guest:true,rank:3,pic:'m',frame:1,name:'Freighter',cost:0,hp:100,dmg:0,every:1,slots:0,rarity:1,text:'It has no guns. Keep it alive.'}});
 // How long the guns are quiet after a stasis beam, and how much a mirror shield
 // throws back of what it soaked up.
 export const quiet=2,mirrored=1;
@@ -230,18 +234,24 @@ export const climb=[
 const built=[.3,.45,.6,.75,.85,.95];
 export const strengthAt=n=>climb[Math.min(n,climb.length-1)];
 // An enemy can be weaker than level 1: at this one it has 43 % of that.
-export const lowest=-.9;
+export const lowest=-1.6;
 export const levelOf=power=>Math.max(lowest,Math.round(100*(1+(power-1)/.3))/100);
 // Without a map: the fleets of a sector one after the other.
 export const usual=n=>n%legs===legs-1?{kind:'boss',of:0}:n%legs?{kind:'fight',of:1+(n%legs-1)%3}:{kind:'fight',of:0};
 const side=(text,level)=>(text??'').trim().split(' ').filter(Boolean).map(t=>{const [kind,...m]=t.split('+');return {kind,level,modules:m.map(kind=>({kind,level}))};});
 // The fleet that waits at a place on the map. rules.js says at which level.
 // hole: its flagship carries a black hole, unless one of its ships does (admirals.js).
-export function enemyFleet(n,level,{kind,of,place,hole,pic}=usual(n)){
+// ground, task: where it is and what the battle is about (sites.js).
+export function enemyFleet(n,level,{kind,of,place,hole,pic,ground,task}=usual(n)){
   pic??=plain[actOf(n)];const at=sector(actOf(n),pic),them=foes[pic],c=kind==='boss'?them.boss:them[kind+'s'][of],boss=kind==='boss';
-  level??=levelOf(c.power*strengthAt(n)*harder[kind]);
+  const site=sited({ground,task});
+  level??=levelOf(c.power*strengthAt(n)*harder[kind]*evenAt({ground,task}));
   const [f,b,w,m=[]]=c.line.split('/').map(t=>side(t,level));
   if(hole&&![{modules:m},...f,...b??[],...w??[]].some(u=>u.modules.some(x=>x.kind==='gravity')))m.push({kind:'gravity'});
-  return {name:boss?at.boss:at[kind+'s'][of],kind,boss,...(boss?{acts:bosses[pic].acts,...(bosses[pic].anchor?{anchor:bosses[pic].anchor}:{})}:{}),big:boss?at.big:kind==='elite'?1.12:1,family:c.family,light:c.light,hull:built[n]??1,pic,sky:{...at.sky,lap:0,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
-    flag:{kind:'flagship',level,modules:m.map(({kind})=>({kind,level}))},front:f,back:b??[],wings:w??[]};
+  const flag={kind:'flagship',level,modules:m.map(({kind})=>({kind,level}))},bulk=site.task?.key==='fort'?site.task.hull:1;
+  if(site.task?.guns)flag.fierce=site.task.guns;
+  // Every other ship of theirs is in the second wave.
+  if(site.task?.key==='waves')[...f,...b??[],...w??[]].forEach((s,i,l)=>{if(i%2||l.length<2)s.from=site.task.at;});
+  return {...site,name:boss?at.boss:at[kind+'s'][of],kind,boss,...(boss?{acts:bosses[pic].acts,...(bosses[pic].anchor?{anchor:bosses[pic].anchor}:{})}:{}),big:(boss?at.big:kind==='elite'?1.12:1)*(bulk>1?1.3:1),family:c.family,light:c.light,hull:(built[n]??1)*bulk,pic,sky:{...at.sky,lap:0,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
+    flag,front:f,back:b??[],wings:w??[]};
 }

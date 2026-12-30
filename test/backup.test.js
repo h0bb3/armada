@@ -32,7 +32,10 @@ function shelf(items={},{room=Infinity,deaf=false,first=false,takes=Infinity}={}
 function fought(g,battles){
   R.deal(g);
   for(let i=0;i<battles;i++){
-    R.auto(g);M.realm(g);const to=M.open(g.map).find(j=>M.guardAt(g.map,j));if(to===undefined)break;
+    R.auto(g);const m=M.realm(g),near=()=>M.open(m).find(j=>M.guardAt(m,j)&&j!==M.boss(m));
+    // Past the places nobody guards, when there is nothing else next door.
+    while(near()===undefined){const j=M.open(m).find(j=>!M.guardAt(m,j));if(j===undefined)break;M.land(g,j);delete m.stop;}
+    const to=near();if(to===undefined)break;
     M.aim(g,to);const at=M.target(g),r=fight(R.fleet(g),R.enemy(g),{log:true});
     r.winner=0;log(g,at.n,r);g.scrap+=R.earns(g,at.n,true,at.kind);R.fallen(g,r.units);T.earn(g.records,at.kind,0);
     if(!at.plain){const w=g.gifts=R.rewards(g,at.n,{kind:at.kind,won:g.run.wins-1});R.suited(g);for(const [x] of w.picks)typeof x==='object'?R.give(g,x.kind,x.level,x.mods):R.give(g,x,w.level);g.gifts=null;}

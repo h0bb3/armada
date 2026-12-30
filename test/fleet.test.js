@@ -1054,7 +1054,7 @@ test('every line about a lost battle is explained, and explaining changes nothin
   const id=(k,n=0)=>g.cards.filter(c=>c.kind===k)[n].id,seat=x=>R.seatFor(g,x);
   g.front=[seat(id('medic')),seat(id('destroyer')),null,seat(id('cruiser'))];g.back=[seat(id('battleship')),null,seat(id('cruiser',1))];g.wings=[seat(id('bombers')),null];
   R.give(g,'rail',2,[]);const spare=R.unfitted?.(g)[0]??g.cards.find(c=>c.kind==='rail');
-  const m=M.realm(g),open=M.open(m).filter(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');M.aim(g,open[0]);for(const i of open)M.guardOf(g,i);const b=id('battleship'),d=id('medic'),c0=id('cruiser'),c1=id('cruiser',1),x=id('destroyer');
+  let m,open;do{delete g.map;m=M.realm(g);open=M.open(m).filter(i=>m.cells[i].guard&&m.cells[i].kind!=='boss');}while(open.length<2);M.aim(g,open[0]);for(const i of open)M.guardOf(g,i);const b=id('battleship'),d=id('medic'),c0=id('cruiser'),c1=id('cruiser',1),x=id('destroyer');
   const put={front:[b,x,null,c0],back:[null,c1,d]},f=R.fleet(g),better=stand(f,put);
   assert.deepEqual([...better.front,...better.back].map(s=>s?.id??null),[b,x,null,c0,null,c1,d]);assert.deepEqual(better.flag,f.flag);assert.deepEqual(better.wings,f.wings);
   assert.deepEqual(movesOf(f,better).map(m=>m.id??m[0]).sort((a,b)=>a-b),[b,c1,d].sort((a,b)=>a-b),'only those that move get an arrow');
