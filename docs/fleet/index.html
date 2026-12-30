@@ -969,6 +969,10 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .fitting .can .mods .empty{display:block}.fitting .can .offer{justify-content:flex-start;padding-top:26px}.fitting .can .offer i{max-width:100%;white-space:normal;text-align:center;line-height:14px;padding-block:2px}
 .mods .outgoing{border-color:var(--bad)!important;color:#ffb39f;background:linear-gradient(135deg,#2a1220 46%,var(--bad) 46% 54%,#2a1220 54%)}
 .own .offer .none{color:#ffb39f}.card .cost.mod{left:auto;right:4px}.card .cost.mod~.lv,.card.big .cost.mod~.lv{top:30px}#build .tray .card .cost.mod~.lv{top:23px}.card.big .cost.mod.less{left:auto;right:4px}
+/* What the module would do goes with it, above the finger. The places for modules lie where a wing has its name. */
+.ghost.haul em{position:absolute;left:0;bottom:32px;width:max-content;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-style:normal;color:#dce8ff}.ghost.haul em i{display:flex;align-items:center;gap:3px;font-style:normal;font-size:13px;font-weight:800;line-height:22px;padding:0 8px;border-radius:11px;background:#060d1ff2;white-space:nowrap}
+.ghost.haul em .i{font-size:14px;width:1em;height:1em;flex:none}.ghost.haul em :is(.none,.over){color:#ffb39f}.ghost.haul em .brain{color:var(--good)}
+.carrying:has(.ghost.haul) .seat.over .offer{opacity:0}.carrying:has(.ghost.haul) .own:has(.seat.over) .seat:not(.over) .offer{opacity:.2}.fitting .can .wn{visibility:hidden}
 /* As tall as Attack beside it, or the board jumps when it goes */
 @media(max-height:690px){#auto{height:48px}}
 @media(max-height:690px) and (orientation:portrait){.own .mods{bottom:13px}.own .mods s{width:17px;height:17px;font-size:12px}.fitting .can .hp{visibility:hidden}.fitting .can .mods{bottom:1px}.fitting .can .offer{padding-top:17px}#kit{height:48px}.chip{height:44px;grid-template-rows:23px 15px}}
@@ -994,6 +998,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=3e4d8d2456"></script>
+<script type="module" src="./fleet.js?v=2ecba7ca48"></script>
 </body>
 </html>
