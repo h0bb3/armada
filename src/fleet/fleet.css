@@ -963,7 +963,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .s-star.is-picked .s-body{stroke:#fff;stroke-width:3;stroke-dasharray:none}.s-star:focus-visible .s-hit{stroke:#fff;stroke-width:2;stroke-dasharray:4 4}
 /* Further out the names that have room are written (named in starmap.js), and the prices wait in the card.
    Far out only the stars and the names of the constellations are left. */
-.s-star.no-name .s-name,.wide .s-cost,.mid .s-or,.far-out .s-or{display:none}.s-star.is-picked .s-name{fill:#fff}
+.s-star.no-name .s-name,.s-star.hushed .s-name,.wide .s-cost,.mid .s-or,.far-out .s-or{display:none}.s-star.is-picked .s-name{fill:#fff}
 .far-out .s-ringt{display:none}#fleet .all .minimap,#fleet .all .s-jump,#fleet .all .z-out,#fleet .all .z-home{display:none}.far-out .s-orbit{stroke-width:2.5}.far-out .s-lane{stroke-width:3}.far-out .s-lane.is-lit{stroke-width:6}.far-out .s-star .s-body{stroke-width:3}
 #fleet .minimap{position:absolute;left:10px;bottom:10px;width:68px;height:58px;padding:0;border-radius:11px;border:1.5px solid #2b3d6e;background:#081022cc;display:grid;place-items:center;overflow:hidden}
 .zoom{position:absolute;right:10px;bottom:10px;display:grid;gap:8px;pointer-events:none}#fleet .zoom button{pointer-events:auto;width:44px;height:44px;padding:0;border-radius:50%;border:1.5px solid #2b3d6e;background:#0b1430e6;color:#dbe6fb;font-size:20px;display:grid;place-items:center}

@@ -3798,6 +3798,8 @@ def techtree(width, height, part, b, errors):
       const at=document.elementFromPoint(x,y);return {x,y,clear:x>m.left+24&&x<m.right-24&&y>m.top+24&&y<m.bottom-24&&!!at?.closest('.s-chart')}}""", id)
     def press(x, y, ms=260): (p.touchscreen.tap if small else p.mouse.click)(x, y); p.wait_for_timeout(ms)
     def inward():
+        # The buttons rest for 0,45 s after a press on a gate, as the button for Home comes up under the finger there.
+        p.wait_for_timeout(480)
         if not p.locator('.z-home').is_visible(): tap('.z-in', 450)
         tap('.z-home', 500)
     def fingers(pts, kind='touchMove'): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(pts)]})
@@ -3903,7 +3905,19 @@ def techtree(width, height, part, b, errors):
             if p.locator('.starcard[data-id="x7"]').count() and where('x7')['clear']: break
             p.wait_for_timeout(200)
         assert p.locator('.starcard[data-id="x7"]').count() and where('x7')['clear'], (width, 'through the gate in the whole view', p.locator('.starcard').first.get_attribute('data-id'))
-        inward(); assert where('home')['clear'] and zoom() >= .8
+        # The button for Home is not in the whole view and comes up under the finger there: the second press of two does not press it,
+        # and does not get the keys (Codex: the chart went on to Home, or Enter did). Made by the page, right after the first.
+        tap('.minimap', 900)
+        two = p.evaluate("""()=>{const fire=(t,type,o,M=PointerEvent)=>{const e=new M(type,o);t.dispatchEvent(e);return e.defaultPrevented};const b=document.querySelector('.s-gate[data-go="x7"] circle:not(.s-hit)').getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2,o={clientX:x,clientY:y,bubbles:true,cancelable:true,pointerId:7,isPrimary:true,pointerType:'touch'},t=document.elementFromPoint(x,y);
+          fire(t,'pointerdown',o);fire(t,'pointerup',o);fire(t,'click',{...o,detail:1},MouseEvent);
+          const h=document.querySelector('.z-home'),q=h.getBoundingClientRect();if(!q.width)return 'no button for Home';const c={clientX:q.x+q.width/2,clientY:q.y+q.height/2,bubbles:true,cancelable:true,pointerId:8,isPrimary:true,pointerType:'touch'};
+          fire(h,'pointerdown',c);const kept=fire(h,'mousedown',{...c,detail:1},MouseEvent);fire(h,'pointerup',c);fire(h,'click',{...c,detail:1},MouseEvent);return [kept,document.querySelector('.starcard')?.dataset.id]}""")
+        assert two == [True, 'x7'], (width, 'the second press of two on a gate, on the button for Home', two)
+        for _ in range(25):
+            if where('x7')['clear']: break
+            p.wait_for_timeout(200)
+        assert p.locator('.starcard[data-id="x7"]').count() and where('x7')['clear'], (width, 'the second press on a gate went on to Home', where('x7'))
+        p.wait_for_timeout(500); inward(); assert where('home')['clear'] and zoom() >= .8, (width, 'back to Home', where('home'), zoom())
         # Levels from the top down: Home at the foot, every star above what it needs, and the eight lanes side by side in their order.
         levels = p.evaluate("()=>{const at=id=>{const b=document.querySelector(`.s-star[data-id=\"${id}\"] .s-body`).getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]},T=fleetGame.T,bad=[];for(const s of T.stars)for(const id of [...s.needs??[],...s.any??[]])if(at(id)[1]<=at(s.id)[1]+10)bad.push(s.id+' is not above '+id);const l=T.order.map(k=>at(k+'.G')[0]);if(l.some((x,i)=>i&&x<=l[i-1]+40))bad.push('the lanes are not side by side');if(Math.abs(at('home')[0]-(l[0]+l[7])/2)>2)bad.push('Home is not in the middle');for(const e of document.querySelectorAll('.s-lane'))if(/[LCQAlcqa]/.test(e.getAttribute('d')))bad.push('a line is aslant');return bad}"); assert not levels, (width, levels[:5])
         # A press on a name chooses the star of that name, also when another star is nearer (Codex: the H of Heavy warheads chose Bomb racks).
@@ -3919,6 +3933,23 @@ def techtree(width, height, part, b, errors):
         if other:
             drag(34, -22, (other[0], other[1])); p.wait_for_timeout(200)
             has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert p.locator(f'.starcard[data-id="{was}"]').count() and has in (None, was), (width, 'a drag from', other[2], 'left the card at', p.locator('.starcard').first.get_attribute('data-id'), 'and the keys with', has)
+        # The name of a chosen star at the edge of the room is moved in, and lies over no other name (Codex: two names on each other, and a press on the one chose the other).
+        clash = """()=>{const m=document.querySelector('.starmap').getBoundingClientRect(),n=document.querySelector('.s-star.is-picked .s-name').getBoundingClientRect(),out=[];if(n.left<m.left-1||n.right>m.right+1)out.push('cut off');
+          for(const e of document.querySelectorAll('.s-star:not(.is-picked) .s-name')){const b=e.getBoundingClientRect();if(b.width&&Math.min(b.right,n.right)-Math.max(b.left,n.left)>1&&Math.min(b.bottom,n.bottom)-Math.max(b.top,n.top)>1)out.push(e.closest('.s-star').dataset.id)}return out}"""
+        star('ghost.G')
+        for edge in (lambda r: r['x']+16, lambda r: r['x']+r['width']-16):
+            for _ in range(6):
+                x = where('ghost.G')['x']; to = edge(room())
+                if abs(x-to) < 6: break
+                drag(max(-260, min(260, to-x)), 0); p.wait_for_timeout(300)
+            at = where('ghost.G'); bad = p.evaluate(clash); assert (abs(at['x']-edge(room())) < 30 or not small) and not bad, (width, 'the chosen name at the edge of the room', at, bad)   # a wide room ends before the star is at its edge
+        # After Tab away and back the chart itself has the keys: Enter there is Enter on the chosen star (Codex: nothing happened).
+        if not small:
+            p.evaluate("()=>document.querySelector('.starmap').focus()"); p.keyboard.press('Enter'); p.wait_for_timeout(250)
+            assert p.evaluate("()=>!!document.activeElement?.closest?.('.starcard')") and p.locator('.starcard[data-id="ghost.G"]').count(), (width, 'Enter on the chart', p.evaluate("()=>document.activeElement?.className"))
+        # What is pressed in the card is gone with it: the keys go to the star the new card shows (Codex: they fell to the page).
+        lead = p.locator('.sc-leads [data-go]').first.get_attribute('data-go'); tap('.sc-leads [data-go]', 700)
+        has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??document.activeElement?.tagName"); assert p.locator(f'.starcard[data-id="{lead}"]').count() and has == lead, (width, 'after Leads to', lead, 'the keys are with', has)
         # The gap between the round buttons is the chart's, not theirs (Codex: a star in it could not be pressed).
         gap = p.evaluate("()=>{const a=document.querySelector('.z-home').getBoundingClientRect(),b=document.querySelector('.z-in').getBoundingClientRect();if(!a.width||!b.width)return null;const e=document.elementFromPoint(a.x+a.width/2,(a.bottom+b.top)/2);return !!e?.closest('.starmap')}"); assert gap in (None, True), (width, 'the gap between the buttons')
         # A press while the chart glides chooses what is under the finger then, not what the glide brings there (Codex). Made by the page, as the glide is 0,38 s.

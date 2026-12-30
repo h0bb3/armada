@@ -223,12 +223,19 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
   }
   // The name of the chosen star is moved in from the edge of the room when it would be cut there: far out the
   // letters keep their size, and the name of a star in the first lane was wider than the room beside it (Codex).
+  // The names it then lies over are left out for as long: two names were written on each other, and a press on
+  // the end of the one chose the other (Codex).
+  const label=(s,u,by=0)=>{const [x,y]=place(s),r=radius(s),w=s.name.length*7.6*u+10;return [x-w/2+by,y-r-8-13*u,x+w/2+by,y-r-8+4*u];};
   function tuck(){
     for(const n of svg.querySelectorAll('.s-name[x]'))n.removeAttribute('x');
+    for(const n of svg.querySelectorAll('.s-star.hushed'))n.classList.remove('hushed');
     const n=picked&&!el_(picked)?.classList.contains('no-name')&&el_(picked)?.querySelector('.s-name');if(!n)return;
     const s=T.star(picked),k=view.k,a=place(s)[0]*k+view.x,w=s.name.length*3.8*Math.max(1,k)+5;
     if(a<0||a>rect.width||2*w>rect.width-8)return;
-    const by=a-w<4?4-(a-w):a+w>rect.width-4?rect.width-4-(a+w):0;if(by)n.setAttribute('x',(by/k).toFixed(1));
+    const by=a-w<4?4-(a-w):a+w>rect.width-4?rect.width-4-(a+w):0;if(!by)return;
+    n.setAttribute('x',(by/k).toFixed(1));
+    const u=Math.max(1,1/k),mine=label(s,u,by/k);
+    for(const o of T.stars){if(o.id===picked||o.id==='home')continue;const b=label(o,u);if(mine[0]<b[2]+4*u&&mine[2]>b[0]-4*u&&mine[1]<b[3]&&mine[3]>b[1])el_(o.id)?.classList.add('hushed');}
   }
   function ready(){const n=T.able(rec).length;jump.hidden=jump.disabled=!n;jump.innerHTML=n?`${core}<b>${n}</b> to forge${icon('more')}`:'';jump.setAttribute('aria-label',`${n} ${n===1?'star':'stars'} can be forged. Show the next one`);}
   // Only the words of the card scroll, and they fade where there are more of them: also when the card gets another size.
@@ -241,17 +248,22 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     const tight=small()&&view.k>1.25;
     for(const c of [jump]){const q=c.getBoundingClientRect();const away=!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>0&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>0;c.classList.toggle('shy',away||tight);c.inert=away||tight;if((away||tight)&&document.activeElement===c)map.focus({preventScroll:true});}
   }
-  function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);
+  // What was pressed in the card is gone with the card that is written: the keys then go to the star it shows, and
+  // do not fall to the page (Codex: after «Leads to» the arrows, Enter and Tab began from nothing).
+  function write(focus){const had=cardEl.contains(document.activeElement);cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);
+    if(had&&!focus)(picked?el_(picked):map)?.focus({preventScroll:true});
     {const more=cardEl.querySelector('.sc-more');if(more)more.onscroll=shade;shade();}
     if(focus)(cardEl.querySelector('.sc-act button')??cardEl.querySelector('.sc-leads button')??cardEl.querySelector('button')??(picked?el_(picked):map))?.focus({preventScroll:true});}
   function pick(id,{focus=false,show=false}={}){
     picked=id&&id!=='home'?id:null;trail();tuck();write(focus);shy();
     if(show&&id){const [x,y]=place(T.star(id));centre(x,y,Math.max(view.k,.7),true);}
   }
-  // What lies over the chart, in the room's own measures: the names of the lanes when they are held at the top, and the buttons that show.
+  // The band of the lanes' names, when they are held at the top: how much of the room it takes.
+  const band=()=>heads.classList.contains('pinned')?rows(view.k)*17+13:0;
+  // What lies over the chart, in the room's own measures (the last is 1 for a round button): the names of the lanes when they are held at the top, and the buttons that show.
   function covers(){
-    const o=map.getBoundingClientRect(),shown=c=>{const q=c.getBoundingClientRect();return q.width>0&&!c.classList.contains('shy')&&getComputedStyle(c).visibility!=='hidden'?[[q.left-o.left,q.top-o.top,q.right-o.left,q.bottom-o.top]]:[];};
-    return [...heads.classList.contains('pinned')?[[0,0,rect.width,rows(view.k)*17+13]]:[],...[jump,mini,...el.querySelectorAll('.zoom button')].flatMap(shown)];
+    const o=map.getBoundingClientRect(),shown=c=>{const q=c.getBoundingClientRect();return q.width>0&&!c.classList.contains('shy')&&getComputedStyle(c).visibility!=='hidden'?[[q.left-o.left,q.top-o.top,q.right-o.left,q.bottom-o.top,c.closest('.zoom')?1:0]]:[];};
+    return [...band()?[[0,0,rect.width,band()]]:[],...[jump,mini,...el.querySelectorAll('.zoom button')].flatMap(shown)];
   }
   // In sight: the star, its name and its price are in the room, and under no button or name of a lane. With the
   // keys a star could be chosen behind «to forge» or the small chart, or with its name cut off at the side (Codex).
@@ -286,7 +298,15 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
   // A press gives the keys to no star by itself: the browser gave them to the star under the pointer, also when
   // the press became a drag or was the second of two on a gate, and Enter then forged a star that the card did
   // not show (Codex, twice). The keys are given where a star is chosen, and nowhere else.
-  map.addEventListener('mousedown',e=>{if(!e.target.closest('.s-title'))e.preventDefault();});
+  // Nor to the name of a lane: a drag that began on one left the keys there, and Space opened its page (Codex).
+  map.addEventListener('mousedown',e=>e.preventDefault());
+  // What comes up under the finger when the chart goes through a gate is not pressed by the second of two presses:
+  // the button for Home took it, and the chart left the star it had just come to (Codex). Counted from when the
+  // finger came down, as on the chart itself.
+  let pressed=-1e9;const sleeps=e=>pressed-passed<450&&!!e.target.closest?.('.zoom,.minimap,.s-jump');
+  el.addEventListener('pointerdown',e=>{pressed=e.timeStamp;},true);
+  el.addEventListener('mousedown',e=>{if(sleeps(e))e.preventDefault();},true);
+  el.addEventListener('click',e=>{if(e.detail&&sleeps(e)){e.stopPropagation();e.preventDefault();}},true);
   const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size<2)pinch=null;if(!pts.size){map.classList.remove('dragging');if(dragged){turn=e.timeStamp;ended=true;}}};
   map.addEventListener('pointerup',up);map.addEventListener('pointercancel',up);
   map.addEventListener('wheel',e=>{e.preventDefault();here();halt();zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
@@ -309,10 +329,14 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
       // price is; and else the nearest star or gate within reach. What lies behind the names of the lanes or a
       // button is not there to be pressed, and nor is what is near but outside the room (Codex: a gate out of
       // sight took a press on the sky at the edge).
-      const k=view.k,px=at.x-rect.left,py=at.y-rect.top,x=(px-view.x)/k,y=(py-view.y)/k,over=covers(),under=(sx,sy)=>over.some(c=>sx>c[0]&&sx<c[2]&&sy>c[1]&&sy<c[3]);
+      const k=view.k,px=at.x-rect.left,py=at.y-rect.top,x=(px-view.x)/k,y=(py-view.y)/k,over=covers();
+      // A round button covers its circle, not the corners of its box: a star in sight beside it did not answer (Codex).
+      const under=(sx,sy)=>over.some(c=>c[4]?Math.hypot(sx-(c[0]+c[2])/2,sy-(c[1]+c[3])/2)<(c[2]-c[0])/2:sx>c[0]&&sx<c[2]&&sy>c[1]&&sy<c[3]);
       // A press on the band of the names, between two of them, is a press on nothing: what is chosen stays.
-      if(under(px,py))return;
-      const near=(l,reach,inside)=>l.map(q=>({...q,d:Math.hypot(q.a-x,q.b-y)*k,sx:q.a*k+view.x,sy:q.b*k+view.y})).filter(q=>q.d<=reach(q)&&!under(q.sx,q.sy)&&!(inside&&(q.sx<0||q.sy<0||q.sx>rect.width||q.sy>rect.height))).sort((p,q)=>p.d-q.d)[0];
+      if(py<band())return;
+      // A press that reached the chart is on no button. What it lies on is in sight there and is chosen; what is only
+      // near it is not chosen from behind a button or the names, or from outside the room.
+      const near=(l,reach,beside)=>l.map(q=>({...q,d:Math.hypot(q.a-x,q.b-y)*k,sx:q.a*k+view.x,sy:q.b*k+view.y})).filter(q=>q.d<=reach(q)&&!(beside&&(under(q.sx,q.sy)||q.sx<0||q.sy<0||q.sx>rect.width||q.sy>rect.height))).sort((p,q)=>p.d-q.d)[0];
       const stars=T.stars.map(s=>{const [a,b]=place(s);return {a,b,id:s.id,r:radius(s)};}),doors=ports.map(([a,b,to])=>({a,b,to}));
       // The name or the price that lies where the finger came down, also under the unseen ring of the star beside it.
       // Asked of the place, not of the event: Chrome moves the target of a touch to something near, already at the press (Codex).
@@ -323,6 +347,9 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     }
     if(through)passed=at.t;
     pick(through??id,through?{show:true}:{focus:!e.detail&&!!id});
+    // A star pressed at the top of the room has its name behind the names of the lanes: the chart comes down by that much.
+    if(e.detail&&!through&&picked&&band()){const s=T.star(picked),k=view.k,top=place(s)[1]*k+view.y-radius(s)*k-8*k-13*Math.max(1,k),by=band()+4-top;
+      if(by>0&&!el_(picked).classList.contains('no-name'))centre((rect.width/2-view.x)/k,(rect.height/2-view.y-by)/k,k,true);}
     // The keys go with what was chosen, however it was chosen: Enter then leads to its card (keydown).
     if(e.detail)(picked?el_(picked):map)?.focus({preventScroll:true});
   },true);
@@ -334,7 +361,8 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     if(!seen(best))centre(...place(T.star(best)),Math.max(view.k,.62),true);
   }
   map.addEventListener('keydown',e=>{
-    const star=e.target.closest?.('.s-star');
+    // The chart itself has the keys after Tab and back: Enter there is Enter on the chosen star (Codex).
+    const star=e.target.closest?.('.s-star')??(e.target===map&&picked?el_(picked):null);
     if(star&&(e.key==='Enter'||e.key===' ')){e.preventDefault();star.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:0}));return;}
     const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
     if(way){e.preventDefault();step(...way);}
@@ -346,7 +374,7 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
   map.addEventListener('scroll',()=>{map.scrollTop=map.scrollLeft=0;});
   el.querySelector('.z-in').onclick=()=>{glide();zoom(1.4);apply();};el.querySelector('.z-out').onclick=()=>{glide();zoom(1/1.4);apply();};
   el.querySelector('.z-home').onclick=()=>centre(...homeAt,Math.max(.8,Math.min(view.k,1)),true);
-  mini.onclick=()=>all();
+  mini.onclick=()=>{all();(picked?el_(picked):map)?.focus({preventScroll:true});};
   let nth=0;jump.onclick=()=>{const l=T.able(rec);if(!l.length)return;const s=l[nth++%l.length];pick(s.id,{show:true});};
   cardEl.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){went(e);pick(b.dataset.go,{show:true,focus:!e.detail});}});
   // Escape in the card goes back to its star, and from there it closes the tree.
