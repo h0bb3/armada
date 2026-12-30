@@ -23,7 +23,7 @@ const size={home:26,module:17,plan:15,law:17,master:19,crown:24,fork:13,passive:
 export const radius=s=>size[s.kind];
 const glyphOf=s=>s.kind==='home'?'<path d="M3.500 12L12 3.500 20.500 12M6 10v9.500h12V10"/>':paths({module:s.card,plan:'plan',law:'book',master:'star',crown:'crown',fork:'fork',bridge:'bridge'}[s.kind]);
 // The gates at the two edges, where the ring of lanes closes (way).
-const gates=[-.95*W,8.2*W];
+const gates=[-.62*W,7.92*W];
 // Where the stars are: from the first lane to the bridge beyond the last, and from the crowns down to Home.
 const land=[-.5*W,crowns-70,7.75*W,46];
 // Never so far that the chart is lost: the room ends a little beyond the gates at the sides, a little above the
@@ -33,7 +33,7 @@ const land=[-.5*W,crowns-70,7.75*W,46];
 export function held(x,y,k,w,h){
   const wide=w/2/k,tall=h/2/k,hold=(c,a,b)=>a>b?(a+b)/2:Math.max(a,Math.min(b,c));
   // As near as it goes a lane is as wide as a phone: the trunk of the outermost lane is then kept in the room.
-  return [hold(x,Math.max(gates[0]-76/k+wide,40/k-wide),Math.min(gates[1]+76/k-wide,7*W+wide-40/k)),hold(y,land[1]-110/k+tall,land[3]+64/k-tall)];
+  return [hold(x,Math.max(gates[0]-30/k+wide,40/k-wide),Math.min(gates[1]+30/k-wide,7*W+wide-40/k)),hold(y,land[1]-110/k+tall,land[3]+64/k-tall)];
 }
 // The names of the lanes keep their size on the screen: on how many lines they stand at a zoom, how much room
 // they and the words over the crowns take above the crowns, and where their first line is in a room.
@@ -76,14 +76,16 @@ export function way(a,b){
   if(Math.abs(x-u)>4*W)return `M${f(x)} ${f(y)}H${f(gates[0])}M${f(gates[1])} ${f(v)}H${f(u)}`;
   return b.kind==='bridge'?`M${f(x)} ${f(y)}H${f(u)}V${f(v)}`:`M${f(x)} ${f(y)}V${f(v)}H${f(u)}`;
 }
-const gate=(x,y,name,hue)=>`<g class="s-gate" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="--c:${hue}" aria-hidden="true"><g class="s-sized"><circle r="9"/><path d="M-2 -4l4 4-4 4"${x<0?' transform="scale(-1 1)"':''}/><text y="-16">${esc(name)}</text></g></g>`;
+// A gate is pressed to go through it: the chart glides to the star at the other end. Without words, or the room
+// would have to reach far beyond the lanes for them. The card of either star names the other.
+const gate=(x,y,to,hue)=>`<g class="s-gate" data-go="${to}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="--c:${hue}" aria-hidden="true"><g class="s-sized"><circle class="s-hit" r="22"/><circle r="9"/><path d="M-2 -4l4 4-4 4"${x<0?' transform="scale(-1 1)"':''}/></g></g>`;
 function lanes(rec){
   let h='';
   for(const s of T.stars)for(const id of lines(s)){
     const a=T.star(id),st=T.stateOf(rec,s.id),[x,y]=place(a),[u,v]=place(s);
     h+=`<path class="s-lane ${T.has(rec,id)&&T.has(rec,s.id)?'is-lit':T.has(rec,id)&&(st==='able'||st==='near')?'is-ready':'is-dim'}" data-a="${id}" data-b="${s.id}" d="${way(a,s)}" style="--c:${s.kind==='bridge'?teal:hueOf(s)}"/>`;
-    // Each gate says what is at the other end.
-    if(Math.abs(x-u)>4*W)h+=gate(gates[0],y,s.name,teal)+gate(gates[1],v,a.name,hueOf(a));
+    // Each gate leads to the star at the other end.
+    if(Math.abs(x-u)>4*W)h+=gate(gates[0],y,s.id,teal)+gate(gates[1],v,id,hueOf(a));
   }
   // One of two: the word, on the trunk between them, at the height of the lower one so that it meets neither name.
   for(const s of T.stars)if(s.slot==='FA'){const [x,y]=place(s),[u,v]=place(T.rivals(s.id)[0]);
@@ -140,9 +142,10 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // All of it: every lane with the gates at its sides, from the names over the crowns down to Home. The names
   // keep their size on the screen, so their room is counted in the screen's measures and the rest in the chart's.
-  const whole=[land[0]-.8*W,crowns-24,land[2]+.8*W,34],small=()=>Math.min(rect.width,rect.height)<520;
+  const whole=[gates[0]-22,crowns-24,gates[1]+22,34],small=()=>Math.min(rect.width,rect.height)<520;
   function fit(){
-    const a=rect.width/(whole[2]-whole[0]),tall=whole[3]-whole[1],foot=small()?52:8;let k=a;
+    // The name of the first lane is wider than its stars, and the middle of the room is the middle between the gates.
+    const a=Math.min(rect.width/(whole[2]-whole[0]),(rect.width/2-50)/((gates[0]+gates[1])/2)),tall=whole[3]-whole[1],foot=small()?52:8;let k=a;
     for(let n=0;n<4;n++)k=Math.min(a,(rect.height-over(k)-foot)/tall);
     return Math.max(.05,k);
   }
@@ -236,6 +239,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
     if(ended&&e.detail&&e.timeStamp-turn<120){ended=false;e.stopPropagation();e.preventDefault();return;}
     ended=false;
     if(e.target.closest('.s-title'))return;here();
+    {const through=e.target.closest('.s-gate');if(through){pick(through.dataset.go,{show:true});return;}}
     let id=e.target.closest('.s-star')?.dataset.id;
     if(!id&&e.detail){const x=(e.clientX-rect.left-view.x)/view.k,y=(e.clientY-rect.top-view.y)/view.k;let best=34/view.k;for(const s of T.stars){const [a,b]=place(s),d=Math.hypot(a-x,b-y);if(d<best){best=d;id=s.id;}}}
     pick(id??null,{focus:!e.detail&&!!id});

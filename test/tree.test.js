@@ -273,8 +273,13 @@ test('the chart is in levels: a star stands above what it needs, in its own lane
   // What stands on one level in one lane stands on that level in every lane.
   for(const slot of ['G','L','R','X','B','FA','FB','D','Y','LA','RB','M','C'])assert.equal(new Set(T.stars.filter(s=>s.slot===slot).map(s=>at(s.id)[1])).size,1,slot);
   // No two stars so near that their names or bodies meet close up (lay out the names as the chart writes them).
-  const boxes=[];for(const s of T.stars){const [x,y]=at(s.id),r=chart.radius(s);boxes.push([s.id,x-r-2,y-r-2,x+r+2,y+r+2]);if(s.id!=='home'){const w=s.name.length*7.6+10;boxes.push([s.id,x-w/2,y-r-21,x+w/2,y-r-4]);}if(s.price)boxes.push([s.id,x-20,y+r+4,x+20,y+r+24]);}
-  for(const a of boxes)for(const b of boxes)if(a[0]<b[0])assert.ok(!(a[1]<b[3]&&a[3]>b[1]&&a[2]<b[4]&&a[4]>b[2]),`${a[0]} and ${b[0]} lie over each other`);
+  const boxes=[];for(const d of T.stars.flatMap(s=>[...s.needs??[]].map(id=>chart.way(T.star(id),s))).filter(d=>d.split('M').length>2)){
+    // The gates stand at the ends of the two lines that leave the chart, and meet no star or name.
+    const [,a,b]=d.split('M'),[x,y]=[+a.match(/H(-?[\d.]+)$/)[1],+a.split(/[ HV]/)[1]],[u,v]=b.split(/[ HV]/).map(Number);
+    boxes.push(['gate',x-11,y-11,x+11,y+11],['gate',u-11,v-11,u+11,v+11]);}
+  assert.equal(boxes.length,4);
+  for(const s of T.stars){const [x,y]=at(s.id),r=chart.radius(s);boxes.push([s.id,x-r-2,y-r-2,x+r+2,y+r+2]);if(s.id!=='home'){const w=s.name.length*7.6+10;boxes.push([s.id,x-w/2,y-r-21,x+w/2,y-r-4]);}if(s.price)boxes.push([s.id,x-20,y+r+4,x+20,y+r+24]);}
+  for(const a of boxes)for(const b of boxes)if(a[0]<b[0]||b[0]==='gate'&&a[0]!=='gate')assert.ok(!(a[1]<b[3]&&a[3]>b[1]&&a[2]<b[4]&&a[4]>b[2]),`${a[0]} and ${b[0]} lie over each other`);
   // Every line goes along the lanes or across them, and through no star but the two it joins.
   let gates=0;
   for(const s of T.stars)for(const id of [...s.needs??[],...s.any??[]]){

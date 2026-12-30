@@ -3822,8 +3822,8 @@ def techtree(width, height, part, b, errors):
     def star(id): at = reach(id); press(at['x'], at['y']); assert p.locator(f'.starcard[data-id="{id}"]').count(), (width, id, 'pressed, and the card is', p.locator('.starcard').first.get_attribute('data-id'))
     def chart():
         # The chart fills its room, the card never lies over it, and nothing is cut off or too small to read.
-        # The sheet may still be on its way in on a busy machine: wait for it to stand still, not for a time.
-        try: p.wait_for_function("()=>{const b=document.querySelector('.s-below')?.getBoundingClientRect();if(!b)return false;const was=window.__still;window.__still=[b.top,b.bottom];return b.bottom<=innerHeight+1&&was&&was[0]===b.top&&was[1]===b.bottom}", timeout=6000, polling=120)
+        # The sheet may still be on its way in on a busy machine, and the chart still gliding: wait for them to stand still, not for a time.
+        try: p.wait_for_function("()=>{const b=document.querySelector('.s-below')?.getBoundingClientRect();if(!b)return false;const was=window.__still;window.__still=[b.top,b.bottom];return b.bottom<=innerHeight+1&&was&&was[0]===b.top&&was[1]===b.bottom&&!document.querySelector('.s-world.gliding,.s-heads.gliding')}", timeout=6000, polling=120)
         except Exception: pass
         said = p.evaluate("""()=>{const out=[],q=s=>document.querySelector(s),r=s=>q(s).getBoundingClientRect(),m=r('.starmap'),c=r('.s-below'),t=r('#sheet .top'),w=innerWidth,h=innerHeight;
           if(m.width<280||m.height<200)out.push('the room is '+Math.round(m.width)+'x'+Math.round(m.height));
@@ -3835,12 +3835,12 @@ def techtree(width, height, part, b, errors):
           for(const e of card.querySelectorAll('*'))if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<13)out.push('small text: '+e.textContent);
           for(const e of card.querySelectorAll('button')){const b=e.getBoundingClientRect(),f=e.closest('.sc-more')?.getBoundingClientRect()??c;if(b.bottom>Math.min(c.bottom,f.bottom)+1||b.top<f.top-1)out.push('a button is cut off: '+e.textContent);if(b.height<36)out.push('a low button: '+e.textContent);}
           // What is written on the chart is never smaller than 13 px on the screen, at any zoom.
-          for(const e of document.querySelectorAll('.s-name,.s-ort,.s-cost text,.s-gate text,.s-ringt')){const b=e.getBoundingClientRect();if(!b.width||b.right<m.left||b.left>m.right||b.bottom<m.top||b.top>m.bottom)continue;const px=parseFloat(getComputedStyle(e).fontSize)*b.width/e.getBBox().width;if(px<12.9)out.push('text of '+px.toFixed(1)+' px: '+e.textContent);}
+          for(const e of document.querySelectorAll('.s-name,.s-ort,.s-cost text,.s-ringt')){const b=e.getBoundingClientRect();if(!b.width||b.right<m.left||b.left>m.right||b.bottom<m.top||b.top>m.bottom)continue;const px=parseFloat(getComputedStyle(e).fontSize)*b.width/e.getBBox().width;if(px<12.9)out.push('text of '+px.toFixed(1)+' px: '+e.textContent);}
           // The names of the lanes: each over its own lane, readable, none over another, and at the top of the room when the crowns are out of sight.
           {const l=[...document.querySelectorAll('.s-title')],g=k=>{const b=q(`.s-star[data-id="${k}.G"] .s-body`).getBoundingClientRect();return b.x+b.width/2},top=q('.s-star[data-id="pack.C"] .s-body').getBoundingClientRect().top;
            if(l.length!==8)out.push(l.length+' lane names');
            l.forEach((e,i)=>{const b=e.getBoundingClientRect();if(parseFloat(getComputedStyle(e).fontSize)<13)out.push('small lane name: '+e.textContent);if(Math.abs(b.x+b.width/2-g(e.dataset.style))>1.5)out.push('a lane name is not over its lane: '+e.textContent);
-             if(b.bottom>top+1&&b.top>m.top+8)out.push('a lane name is below the crowns: '+e.textContent);if(b.top<m.top-1)out.push('a lane name is above the room: '+e.textContent);
+             if(b.bottom>top+1&&!q('.s-heads').matches('.pinned'))out.push('a lane name is below the crowns: '+e.textContent);if(q('.s-heads').matches('.pinned')&&b.bottom>m.top+64)out.push('a held lane name is far down: '+e.textContent);if(b.top<m.top-1)out.push('a lane name is above the room: '+e.textContent);
              for(const o of l.slice(0,i)){const c=o.getBoundingClientRect();if(Math.min(b.right,c.right)-Math.max(b.left,c.left)>1&&Math.min(b.bottom,c.bottom)-Math.max(b.top,c.top)>1)out.push('two lane names lie over each other: '+e.textContent+' and '+o.textContent);}});
            const j=q('.s-jump');if(j.getClientRects().length&&!j.hidden)for(const e of l){const b=e.getBoundingClientRect(),c=j.getBoundingClientRect();if(b.right>m.left&&b.left<m.right&&Math.min(b.right,c.right)-Math.max(b.left,c.left)>1&&Math.min(b.bottom,c.bottom)-Math.max(b.top,c.top)>1)out.push('«to forge» lies over a lane name: '+e.textContent);}}
           // Close up every star in sight has its name, and no two names lie over each other when the chart is further out.
@@ -3870,7 +3870,7 @@ def techtree(width, height, part, b, errors):
         reach('siege.G'); drag(-35, 0); at = where('siege.G'); press(at['x'], at['y']); assert p.locator('.starcard[data-id="siege.G"]').count(), (width, 'the press after a drag was lost')
         # It can not be dragged away: after any number of drags Home is the same distance from the middle at most.
         for _ in range(9): drag(room()['width']*.45, room()['height']*.4)
-        p.wait_for_timeout(200); r = room(); lost = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-star .s-hit')].filter(e=>{const b=e.getBoundingClientRect();return b.right>m.left&&b.left<m.right&&b.bottom>m.top&&b.top<m.bottom}).length}"); assert lost >= 3, (width, 'the chart is lost', lost)
+        p.wait_for_timeout(200); r = room(); lost = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-star .s-hit')].filter(e=>{const b=e.getBoundingClientRect();return b.right>m.left&&b.left<m.right&&b.bottom>m.top&&b.top<m.bottom}).length}"); assert lost >= 2, (width, 'the chart is lost', lost)   # in a corner of the smallest phone: a crown and its mastery
         # Nearer and farther: two fingers or the wheel, around the place they are at, and within bounds.
         tap('.z-home', 500); at = reach('ghost.G'); k = zoom()   # a star near the middle, so that both fingers are in the room
         if small:
@@ -3891,6 +3891,15 @@ def techtree(width, height, part, b, errors):
         inward(); assert where('home')['clear'] and zoom() >= .8
         # Levels from the top down: Home at the foot, every star above what it needs, and the eight lanes side by side in their order.
         levels = p.evaluate("()=>{const at=id=>{const b=document.querySelector(`.s-star[data-id=\"${id}\"] .s-body`).getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]},T=fleetGame.T,bad=[];for(const s of T.stars)for(const id of [...s.needs??[],...s.any??[]])if(at(id)[1]<=at(s.id)[1]+10)bad.push(s.id+' is not above '+id);const l=T.order.map(k=>at(k+'.G')[0]);if(l.some((x,i)=>i&&x<=l[i-1]+40))bad.push('the lanes are not side by side');if(Math.abs(at('home')[0]-(l[0]+l[7])/2)>2)bad.push('Home is not in the middle');for(const e of document.querySelectorAll('.s-lane'))if(/[LCQAlcqa]/.test(e.getAttribute('d')))bad.push('a line is aslant');return bad}"); assert not levels, (width, levels[:5])
+        # The lanes are a ring: a press on the gate beyond the first lane goes through it to the bridge beyond the last, and back.
+        star('pack.L'); gate = p.evaluate("()=>{const b=document.querySelector('.s-gate[data-go=\"x7\"] circle:not(.s-hit)').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}"); r = room()
+        if not (r['x']+12 < gate[0] < r['x']+r['width']-12): drag(max(-r['width']*.4, min(r['width']*.4, r['x']+r['width']*.3-gate[0])), 0); p.wait_for_timeout(300); gate = p.evaluate("()=>{const b=document.querySelector('.s-gate[data-go=\"x7\"] circle:not(.s-hit)').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}")
+        press(gate[0], gate[1], 400)
+        for _ in range(25):
+            if where('x7')['clear']: break
+            p.wait_for_timeout(200)
+        assert p.locator('.starcard[data-id="x7"]').count() and where('x7')['clear'], (width, 'through the gate', p.locator('.starcard').first.get_attribute('data-id'), where('x7'))
+        assert p.evaluate("()=>{const a=document.querySelector('.s-gate[data-go=\"pack.L\"]');return !!a}"); inward()
         # The names of the lanes wait at the top of the room when the crowns are out of sight. A drag that begins on one moves the chart, and a press on it opens that way to play.
         if small and height > width:
             heads = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-title')].map(e=>{const b=e.getBoundingClientRect();return {k:e.dataset.style,name:e.textContent,x:b.x+b.width/2,y:b.y+b.height/2,top:b.top-m.top,seen:b.left>m.left+4&&b.right<m.right-4}}).filter(t=>t.seen)}")

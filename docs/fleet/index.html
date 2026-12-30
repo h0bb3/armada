@@ -959,10 +959,10 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .s-lane.is-trail{stroke:#fff;stroke-width:3.4;opacity:1;stroke-dasharray:none}.s-lane.is-onward{stroke:var(--c);opacity:1;stroke-width:2.6}
 .s-orb{fill:#1a1030;stroke:#ff9fb0;stroke-width:1.2}.s-ort{fill:#ffc2cc;font-size:13px;font-weight:700;text-anchor:middle}.s-sized{transform:scale(var(--u,1))}
 .s-ring{fill:none;stroke:#ffe9a8;stroke-width:1.2;stroke-dasharray:2 9;opacity:.5}.s-ringt{fill:#ffe9a8;font-size:13px;letter-spacing:.3em;text-anchor:middle;opacity:.75}
-.s-gate circle{fill:#0b1430;stroke:var(--c);stroke-width:1.4}.s-gate path{fill:none;stroke:var(--c);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.s-gate text{fill:#c7d3ee;font-size:13px;font-weight:600;text-anchor:middle;paint-order:stroke;stroke:#050a18;stroke-width:3.5px}.wide .s-gate text{display:none}.s-orbit{fill:none;stroke:#8fb0ff;stroke-width:1;opacity:.1}
+.s-gate{cursor:pointer}.s-gate circle{fill:#0b1430;stroke:var(--c);stroke-width:1.4}.s-gate .s-hit{fill:#0000;stroke:none}.s-gate path{fill:none;stroke:var(--c);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.s-orbit{fill:none;stroke:#8fb0ff;stroke-width:1;opacity:.1}
 /* What is written on the chart is never smaller than 13 px on the screen, however far out (--u is 1/zoom, at least 1). */
 /* The names of the lanes are buttons over the chart (head in starmap.js): they follow their lanes, and wait at the top of the room when the crowns are out of sight. */
-.s-heads{position:absolute;inset:0;overflow:hidden;pointer-events:none}.s-heads::before{content:"";position:absolute;inset:0 0 auto;height:calc(var(--band,29px) + 12px);background:linear-gradient(#050a18f2 55%,#050a1800);opacity:0;transition:opacity .2s}.s-heads.pinned::before{opacity:1}
+.s-heads{position:absolute;inset:0;overflow:hidden;pointer-events:none}.s-heads::before{content:"";position:absolute;inset:0 0 auto;height:calc(var(--band,29px) + 12px);background:linear-gradient(#050a18f5 calc(100% - 14px),#050a1800);opacity:0;transition:opacity .2s}.s-heads.pinned::before{opacity:1}
 #fleet .s-heads .s-title{display:block;position:absolute;left:0;top:0;height:17px;min-height:0;margin:0;padding:0 3px;font-size:14px;line-height:17px;font-weight:700;letter-spacing:.12em;white-space:nowrap;color:var(--c);text-shadow:0 0 3px #050a18,0 0 6px #050a18,0 1px 2px #050a18;pointer-events:auto;touch-action:none}
 #fleet .s-heads[data-rows="2"] .s-title,#fleet .s-heads[data-rows="3"] .s-title{font-size:13px;letter-spacing:0}#fleet .s-heads[data-rows="2"] .s-title::after,#fleet .s-heads[data-rows="3"] .s-title::after{inset:0}.s-heads.gliding .s-title{transition:transform .36s cubic-bezier(.2,.7,.2,1)}#fleet .s-heads .s-title:focus-visible{outline:2px solid #fff;outline-offset:1px}#fleet .s-heads .s-title::after{content:"";position:absolute;inset:-9px -2px}
 .s-star{cursor:pointer;outline:none}.s-star .s-body{fill:#0d1634;stroke:#52648f;stroke-width:1.6}.s-star .s-glyph{fill:none;stroke:#7d8fb8;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -1057,6 +1057,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=93f94419f0"></script>
+<script type="module" src="./fleet.js?v=dc62339675"></script>
 </body>
 </html>
