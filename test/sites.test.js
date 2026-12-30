@@ -174,6 +174,12 @@ test('a map that was seen and taken back changes nothing, and a system keeps its
     const at=look=>{const g=R.fresh({daily:day});R.deal(g);M.realm(g);g.battle=g.best=7;g.gifts={at:6,kind:'boss',picks:[],doctrines:['strike']};if(look)R.enemy(g);R.adopt(g,'strike');const m=M.realm(g);return [m.plan,m.cells.map(c=>[c.r,c.c,c.kind,c.ground]),g.flown];};
     assert.deepEqual(at(true),at(false));
   }
+  // In a war of your own: a history that is full, and a page that was loaded again in between.
+  for(let k=0;k<40;k++){
+    const g=R.fresh(),asked=[];g.records.shapes=['open','ring','waist','roads','coil','siege','crescent'];g.battle=g.best=7;g.gifts={at:6,kind:'boss',picks:[],doctrines:['strike']};
+    const first=JSON.parse(JSON.stringify(g)).records.shapes;R.enemy(g);R.mend(g);R.enemy(g);R.adopt(g,'strike');assert.ok(!g.map);assert.deepEqual(g.records.shapes.slice(-7),first);assert.ok(!g.flown?.length);
+    asked.push(M.realm(g).plan.shape);assert.ok(!first.includes(asked[0]),asked[0]);
+  }
   // Another ground where the battle was than where the fleet stood.
   let n=0;for(let k=0;k<60;k++){
     const g=R.fresh();g.battle=g.best=8;R.deal(g);const m=M.realm(g),h=M.home(m),a=M.near(m,h).find(i=>m.cells[i].guard);if(a===undefined)continue;

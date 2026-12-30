@@ -33,7 +33,7 @@ Balansen, med `tools/campaign.mjs` (den kloka spelaren utan stjärnkarta):
 
 | Vunna krig | Före | Efter |
 |---|---|---|
-| Danger 0 | 40 % | 46 % |
+| Danger 0 | 40 % | 48 % |
 | Danger 2 | 34 % | 45 % |
 | Danger 4 | 25 % | 35 % |
 | Danger 10 | 0 % | 4 % |

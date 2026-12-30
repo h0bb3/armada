@@ -713,7 +713,7 @@ export function mend(g){
   // Everything is open in a daily run, and only there has a game dangers of its own.
   if(isDay(g.daily)){g.records.all=true;if(!Array.isArray(g.twists)||dangers.filter(d=>g.twists.includes(d.key)).length!==2)g.twists=plan(g.daily).twists;}else{delete g.daily;delete g.twists;delete g.records.all;}
   // Which maps were flown lately, so that the next is another (charts.js).
-  for(const [at,key,n] of [[g,'flown',4],[g.records,'shapes',7]])if(at[key]!==undefined){const l=(Array.isArray(at[key])?at[key]:[]).filter(k=>typeof k==='string'&&Object.hasOwn(shapes,k)).slice(-n);if(l.length)at[key]=l;else delete at[key];}
+  for(const [at,key,n] of [[g,'flown',5],[g.records,'shapes',8]])if(at[key]!==undefined){const l=(Array.isArray(at[key])?at[key]:[]).filter(k=>typeof k==='string'&&Object.hasOwn(shapes,k)).slice(-n);if(l.length)at[key]=l;else delete at[key];}
   if('history' in g.records){
     const rows=g.records.history;
     g.records.history=Array.isArray(rows)?rows.filter(w=>validWar(w,g.daily)).slice(0,warLimit).map(w=>({...w,style:warStyle(w.style)})):[];
