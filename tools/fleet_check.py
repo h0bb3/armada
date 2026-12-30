@@ -3595,8 +3595,10 @@ def techtree(width, height, part, b, errors):
             star('pack.LA'); assert 'Needs' in text('.sc-why'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
             press(x, y, gap); press(x+dx, y, 500); assert game('g.records.tree.cores') == 500 and p.locator('.starcard[data-id="pack.FA"]').count() and p.locator('.forge').count(), (width, gap, 'a double tap forged', game('g.records.tree'))
         # And a second press on Forge does not go on to use the star in place of the other.
+        # After that wait the whole button answers, and not only the part away from the finger (Codex: 500 ms and 32 px forged, the same spot did not).
+        star('pack.LA'); b2 = p.locator('.sc-why [data-go="pack.FA"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 700); press(x, y, 500)
+        assert game('g.records.tree.cores') == 488 and game('g.records.tree.own["pack.FA"]') == 1, (width, 'Forge did not answer after the wait', game('g.records.tree'))
         # Nor one a little beside it: the whole button waits (Codex got through 32 px away).
-        tap('.forge')
         for dx in (0, 32):
             star('pack.FB'); b2 = p.locator('.forge').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2; press(x, y, 420); press(x+dx, y, 500)
             assert game('g.records.tree.lit') == {'pack.fork': 'pack.FA'} and game('g.records.tree.own["pack.FB"]') == 1, (width, dx, 'a double tap on Forge lit the other one', game('g.records.tree'))
@@ -3610,7 +3612,13 @@ def techtree(width, height, part, b, errors):
         put(forged(cores=10)); tap('.techtree .x'); tap('.menu .grow'); star('pack.G'); assert p.locator('.forge:not(.poor)').count(); tap('.starcard .to-style'); tap('.path [data-star="pack.G"]'); tap('.forge')
         assert game('g.records.tree') == forged('pack.G', lit={}) or game('g.records.tree') == forged('pack.G'); tap('.techtree .x'); assert text('.techtree h2').strip() == 'Wolf pack' and p.locator('.path li.own').count() == 1; tap('.techtree .x')
         assert p.locator('.starmap').count() and text('.techtree .taken') == '1 of 104' and text('.techtree .cores b') == '0' and not p.locator('.forge').count() and 'Yours' in text('.sc-have') and p.locator('.s-star.is-own[data-id="pack.G"]').count(), (width, 'the chart is an old one')
-        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible(); tap('.menu .x')
+        tap('.techtree .x'); assert p.locator('.menu .grow').is_visible()
+        # From a page to the chart, Forge comes up where «Show in the star chart» was: a second press there, or beside it, forges nothing (Codex: 420 ms and 32 px).
+        for dx in (0, 32):
+            put(forged(cores=37)); tap('.menu .grow'); star('pack.G'); tap('.starcard .to-style'); p.locator('.path [data-star="pack.G"]').scroll_into_view_if_needed(); p.wait_for_timeout(300); b2 = p.locator('.path [data-star="pack.G"]').bounding_box(); x, y = b2['x']+b2['width']/2, b2['y']+b2['height']/2
+            press(x, y, 420); press(x+dx, y, 600); assert game('g.records.tree.cores') == 37 and p.locator('.starmap').count(), (width, dx, 'a double tap on the way to the chart forged', game('g.records.tree'))
+            tap('.techtree .x'); tap('.techtree .x') if p.locator('.techtree.style').count() else None; assert p.locator('.menu .grow').is_visible(), (width, dx)
+        tap('.menu .x')
         # All of it forged: every star is lit or waits, and nothing is left to buy.
         p.evaluate("()=>{const {T}=fleetGame,rec={tree:{v:2,cores:9,own:Object.fromEntries(T.stars.filter(s=>s.id!=='home').map(s=>[s.id,1])),lit:{}}};T.tidy(rec);fleetGame.state.records.tree=rec.tree}")
         tap('#menu'); assert '104 of 104' in text('.menu .grow'); tap('.menu .grow'); assert p.locator('.s-star.is-own').count() == 105-8-7-8 and p.locator('.s-star.is-dark').count() == 15+8 and p.locator('.s-jump').is_hidden(); tap('.minimap', 600); shot('all'); inward()

@@ -380,9 +380,12 @@ export function move(g,c,seat,out=null){
 // would make room for it.
 // The synergy that this card takes a step further there, or ''. The card that
 // makes room for it leaves the board, and no longer counts.
+// One that already sits on a ship of the board is counted there, and is one card
+// wherever it moves. Carriers make wings stronger: without a wing that is no help.
 export function lifted(g,seat,c,board=false,out=null){
-  const x=lab(g),n=board?fielded(g):built(g),there=board?seat.modules.includes(c.id):true,gone=k=>board&&out&&combosOf(out.kind,x).includes(k)?1:0;
-  return combosOf(c.kind,x).find(k=>power(k,n[k]+(there?0:1)-gone(k),x)>power(k,n[k]-(there?1:0)-gone(k),x))??'';
+  const x=lab(g),n=board?fielded(g):built(g),on=board&&holder(g,c.id),there=board?!!on&&(on===g.flag||all(g).some(s=>s.id===on.id)):true,gone=k=>board&&out&&combosOf(out.kind,x).includes(k)?1:0;
+  const wings=board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing');
+  return combosOf(c.kind,x).find(k=>(k!=='carrier'||wings)&&power(k,n[k]+(there?0:1)-gone(k),x)>power(k,n[k]-(there?1:0)-gone(k),x))??'';
 }
 // alone: what it does on that ship by itself, whatever it counts for.
 export function idle(g,seat,c,board=false,out=null,alone=false){
@@ -390,10 +393,10 @@ export function idle(g,seat,c,board=false,out=null,alone=false){
   if(c.kind==='brain')return seat===g.flag?'The flagship takes no command':gain(g,seat,c,out).n?'':`The ${cards[kind].name.toLowerCase()} costs no command`;
   // A card that is the one a synergy needs for its next step does something, whatever ship it is on.
   const lifts=!alone&&!!lifted(g,seat,c,board,out);
-  // Carriers make wings stronger, as a hangar does: without a wing neither does anything.
-  if(c.kind==='hangar')return (board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
+  // A hangar makes wings stronger, as Carriers do: without a wing it helps only another synergy that it counts for.
+  if(c.kind==='hangar')return lifts||(board?g.wings.some(Boolean):deck(g).some(c=>cards[c.kind].type==='wing'))?'':board?'No wings on the board':'No wings in your deck';
   // It counts for Carriers, with or without bombers.
-  if(c.kind==='pathfinder')return !board||lifts&&g.wings.some(Boolean)||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')?'':'No bombers on the board';
+  if(c.kind==='pathfinder')return !board||lifts||g.wings.some(s=>s&&card(g,s.id).kind==='bombers')?'':'No bombers on the board';
   if(c.kind==='gundeck')return lifts||cards[kind].dmg?'':`The ${cards[kind].name.toLowerCase()} has no guns of its own`;
   if(c.kind==='loader')return lifts||cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&!cards[m.kind].once)?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;
   if(c.kind==='scope')return lifts||cards[kind].dmg||on.some(m=>cards[m.kind].weapon&&m.kind!=='gravity')?'':`The ${cards[kind].name.toLowerCase()} has nothing to fire`;

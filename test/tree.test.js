@@ -122,7 +122,18 @@ test('a module is said to help only where it does: the card that makes room is g
   // Two carriers and a hangar are Carriers, and without a wing that does nothing.
   const h=R.fresh();for(const r of ['front','back','wings'])h[r]=h[r].map(()=>null);
   const set=(row,i,kind)=>{const c=R.give(h,kind);return h[row][i]=R.seatFor(h,c.id);};set('back',0,'carrier');set('back',1,'carrier');const cruiser=set('front',0,'cruiser'),hangar=R.give(h,'hangar');
-  assert.equal(R.lifted(h,cruiser,hangar,true),'carrier');assert.equal(R.idle(h,cruiser,hangar,true),'No wings on the board');
+  assert.equal(R.lifted(h,cruiser,hangar,true),'');assert.equal(R.idle(h,cruiser,hangar,true),'No wings on the board');
+  // With the bridge to Siege line the hangar is its third card, and that helps the torpedoes whether a wing flies or not.
+  h.records.tree={v:2,cores:0,own:{'carrier.G':1,'siege.G':1,y1:1},lit:{}};T.tidy(h.records);for(const r of ['front','back'])h[r]=h[r].map(()=>null);
+  const arm=(i)=>{const c=R.give(h,'cruiser');c.modules.push(R.give(h,'torpedo').id);h.front[i]=R.seatFor(h,c.id);};arm(0);arm(1);const ship=set('back',0,'medic');
+  assert.equal(R.fielded(h).siege,2);assert.equal(R.lifted(h,ship,hangar,true),'siege');assert.equal(R.idle(h,ship,hangar,true),'');
+  // A module that already sits on a ship of the board is one card wherever it moves: three before, three after.
+  const m=R.fresh();m.records.tree={v:2,cores:0,own:{'line.G':1},lit:{}};T.tidy(m.records);for(const r of ['front','back','wings'])m[r]=m[r].map(()=>null);
+  const lay=(row,i,kind,...mods)=>{const c=R.give(m,kind);for(const k of mods)c.modules.push(R.give(m,k).id);return m[row][i]=R.seatFor(m,c.id);};
+  const big=lay('front',0,'battleship','rail','loader'),empty=lay('back',0,'medic'),moved=R.card(m,big.modules[1]);
+  assert.equal(R.fielded(m).line,3);assert.equal(R.lifted(m,empty,moved,true),'');assert.match(R.idle(m,empty,moved,true),/nothing to fire/);
+  // As the fourth card it is still Broadside on its new ship.
+  R.card(m,big.id).modules.push(R.give(m,'plating').id);assert.equal(R.fielded(m).line,4);assert.equal(R.lifted(m,empty,moved,true),'line');assert.equal(R.idle(m,empty,moved,true),'');
 });
 test('a star says what it does with the stars that are forged: a third step, and ion on shields',()=>{
   const g=R.fresh(),text=id=>T.star(id).text;study(()=>R.lab(g));

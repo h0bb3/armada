@@ -159,6 +159,8 @@ export const looks=4,gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<wrecked?2:3;
 export const dents={destroyer:5,cruiser:8,battleship:3,carrier:6,medic:2,flagship:3};
 export const wrecked=.5,damaged=.25,weak=hurt=>1-(hurt??0)/2;
 export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
+// Ion burns shields four times as fast, unless a star says otherwise.
+export const ionTold=(text,n=4)=>text.replace(/([Ff])our times that/,(m,f)=>{const w=`${({3.5:'Three and a half',4:'Four',5:'Five'})[n]??n} times that`;return f==='f'?w[0].toLowerCase()+w.slice(1):w;});
 export const fill=(text,kind,level)=>text.replaceAll('{n}',cards[kind].deck?amount('hangar',level):cards[kind].n?amount(kind,level):'').replace('{s}',share[kind]?shared(kind,level):'');
 export function shipStats(kind,level=1){
   const c=cards[kind],k=grow(level);

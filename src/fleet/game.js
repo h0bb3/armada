@@ -1,4 +1,4 @@
-import {goesOn,cards,finders,amount,fill,shipStats,done,weak,refit,refits} from './cards.js';
+import {goesOn,cards,finders,amount,fill,ionTold,shipStats,done,weak,refit,refits} from './cards.js';
 import {course,charge,deserted,hindsight,leaveAt,stand} from './hindsight.js';
 import {lessons,turnName,turns} from './lesson.js';
 import {fight,odds,wins,muster,strength,matchups,slow,spots,doomed,catches,place as berthOf} from './combat.js';
@@ -180,9 +180,10 @@ function hullOf(kind,level,mods,hull=1){
 }
 // What a ship of mine is worth under the doctrines and the stars that are forged, as the battle counts it (muster in combat.js).
 const starred=k=>R.lab(g)[k]??0,hullMine=kind=>hullBy(g.doctrines,kind)*(1+starred(`hull.${kind}`));
-const fireMine=kind=>ownBy(g.doctrines,kind)*(1+starred(`dmg.${kind}`))*(1+starred(`gun.${kind}`))*(1+starred('rate.gun'));
+// Only the guns a ship is built with fire faster with Rolling fire: a wing has bolts and bombs.
+const fireMine=kind=>ownBy(g.doctrines,kind)*(1+starred(`dmg.${kind}`))*(1+starred(`gun.${kind}`))*(cards[kind].type==='wing'?1:1+starred('rate.gun'));
 // Ion burns shields four times as fast, unless a star says otherwise: mine on theirs, or theirs on mine.
-const burnOf=(ours=true)=>4+(ours?starred('ion.burn'):-starred('ion.proof')),ionSaid=(text,ours=true)=>text.replace(/([Ff])our times that/,(m,f)=>{const w=`${({3.5:'Three and a half',4:'Four',5:'Five'})[burnOf(ours)]??burnOf(ours)} times that`;return f==='f'?w[0].toLowerCase()+w.slice(1):w;});
+const burnOf=(ours=true)=>4+(ours?starred('ion.burn'):-starred('ion.proof')),ionSaid=(text,ours=true)=>ionTold(text,burnOf(ours));
 const mine=(kind,level)=>{const s=shipStats(kind,level),{every}=cards[kind];return {...s,hp:Math.round(s.hp*hullMine(kind)),dps:every?Math.round(s.dmg/every*fireMine(kind)):0,...(s.mend?{mend:Math.round(s.mend*mendBy(g.doctrines)*(1+starred('weld'))*(cards[kind].per?cards[kind].per/(cards[kind].per-starred('per')):1))}:{})};};
 const shieldOf=(mods,k=1)=>Math.round(mods.filter(m=>m.kind==='shield'||m.kind==='reflector').reduce((n,m)=>n+amount(m.kind,m.level),0)*k);
 const numbers=(hp,shield,hurt=0)=>`<span class="hp" ${hurt?`data-hurt="${hurt>.55?'low':hurt>.25?'mid':'high'}" style="--p:${hullLeft({hurt})}%"`:''}>${hp}${shield?`<b>+${shield}</b>`:''}</span>`;
@@ -1845,6 +1846,8 @@ function openTree(from,{style,back,star}={}){
   const swap=()=>!campaign.battle||!!campaign.over;
   const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
   function sky(at){
+    // However the chart came, by a name on a page or by closing one, its card lies where the finger was.
+    const born=performance.now(),fresh=e=>e.detail&&pressOf(e).t<born+550;
     map?.stop();el.className='pack techtree starchart';el.innerHTML=tree.overview(g,rec);
     el.querySelector('.x').onclick=away;
     // To the page of a way to play, and back to the chart as it is by then: nothing that was drawn before is put back.
@@ -1852,14 +1855,14 @@ function openTree(from,{style,back,star}={}){
       const b=e.target.closest('.to-style');if(!b)return;e.stopPropagation();if(tooSoon(e))return;if(e.detail)once(e,650,true);
       const id=map.picked,was=back;back=()=>{back=was;openTree(from,{star:id,back:was});};hush();show(b.dataset.style);el.querySelector('.x').focus({preventScroll:true});});
     // A press on a star's name in the card brings another card, and its button lies where the finger was.
-    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,450);once(e,650,true);}},chosen(id,card){
+    map=starmap.mount(el,el.querySelector('.s-below'),{rec,at,opts:()=>({swap:swap(),daily:!!g.daily}),went:e=>{if(e.detail){tooSoon(e);wary(null,550);once(e,550,true);}},chosen(id,card){
       const forge=card.querySelector('.forge'),light=card.querySelector('.light');
       if(forge)forge.onclick=e=>{
-        if(tooSoon(e))return;const s=T.star(id),short=s.price-T.cores(rec);
+        if(tooSoon(e)||fresh(e))return;const s=T.star(id),short=s.price-T.cores(rec);
         if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
         wary(null,650);if(e.detail)once(e,650,true);if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
         toast(`${s.name}: ${T.stateOf(rec,id)==='dark'?'forged. You use the other one for now':'yours from now on'}.`);};
-      if(light)light.onclick=e=>{if(tooSoon(e)||!swap())return;wary(null,650);if(e.detail)once(e,650,true);T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
+      if(light)light.onclick=e=>{if(tooSoon(e)||fresh(e)||!swap())return;wary(null,650);if(e.detail)once(e,650,true);T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
     }});
   }
   const show=(k,y=0)=>{
@@ -2816,7 +2819,7 @@ function visit(){
         for(const b of el.querySelectorAll('.shelf .card'))b.onclick=()=>{const c=ships[+b.dataset.i];R.retire(g,c,true);sound('power');toast(`${cards[c.kind].name} retired. ${R.deck(g).length} ships in your deck.`);leave();};});
     },
     trade(){
-      const spare=W.wanted(g),read=c=>()=>toast(`${cards[c.kind].name}: ${fill(cards[c.kind].text,c.kind,c.level)}`),y=el.querySelector('.panel')?.scrollTop??0;
+      const spare=W.wanted(g),read=c=>()=>toast(`${cards[c.kind].name}: ${ionSaid(fill(cards[c.kind].text,c.kind,c.level))}`),y=el.querySelector('.panel')?.scrollTop??0;
       put(stops.trader(s.stock,spare,g.scrap,cardFace),'trade');el.querySelector('.panel').scrollTop=y;
       for(const b of el.querySelectorAll('.buy')){const x=s.stock[+b.dataset.i];press(b,read(x));b.onclick=()=>{
         const c=W.buy(g,+b.dataset.i);if(!c){toast(`You need ${W.priced(x)-g.scrap} more scrap.`);return;}

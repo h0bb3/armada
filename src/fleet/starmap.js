@@ -115,7 +115,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
     world.style.transform=`translate(${view.x.toFixed(1)}px,${view.y.toFixed(1)}px) scale(${k.toFixed(4)})`;
     map.classList.toggle('far-out',k<.42);
     // All of it in a small room: the names of the constellations stand where the buttons were, and only the way in is left.
-    map.parentElement.classList.toggle('all',k<=fit()*1.12&&Math.min(rect.width,rect.height)<520);map.classList.toggle('mid',k>=.42&&k<.62);map.classList.toggle('wide',k<.995);map.dataset.k=k.toFixed(3);map.style.setProperty('--k',k.toFixed(3));map.style.setProperty('--u',Math.max(1,1/k).toFixed(3));if(k!==named.k)named();draw();
+    map.parentElement.classList.toggle('all',k<=fit()*1.12&&Math.min(rect.width,rect.height)<520);map.classList.toggle('mid',k>=.42&&k<.62);map.classList.toggle('wide',k<.995);map.dataset.k=k.toFixed(3);map.style.setProperty('--k',k.toFixed(3));map.style.setProperty('--u',Math.max(1,1/k).toFixed(3));if(k!==named.k)named();draw();shy();clearTimeout(shy.t);shy.t=setTimeout(shy,420);
   }
   const glide=()=>{if(calm)return;world.classList.add('gliding');clearTimeout(glide.t);glide.t=setTimeout(()=>world.classList.remove('gliding'),380);};
   function centre(x,y,k=view.k,smooth=false){if(smooth)glide();view={k,x:rect.width/2-x*k,y:rect.height/2-y*k};apply();}
@@ -145,11 +145,18 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
     walk(picked);for(const x of svg.querySelectorAll(`.s-lane[data-a="${picked}"]`))x.classList.add('is-onward');
   }
   function ready(){const n=T.able(rec).length;jump.hidden=jump.disabled=!n;jump.innerHTML=n?`${core}<b>${n}</b> to forge${icon('more')}`:'';jump.setAttribute('aria-label',`${n} ${n===1?'star':'stars'} can be forged. Show the next one`);}
+  // Only the words of the card scroll, and they fade where there are more of them: also when the card gets another size.
+  const shade=()=>{const more=cardEl.querySelector('.sc-more');more?.classList.toggle('sc-over',more.scrollHeight-more.scrollTop>more.clientHeight+2);};
+  // A button of the chart never lies over the name of the chosen star: it steps aside for as long as it would.
+  function shy(){
+    const star=picked&&el_(picked),name=star&&!star.classList.contains('no-name')&&star.querySelector('.s-name'),r=name?name.getBoundingClientRect():null;
+    for(const c of el.querySelectorAll('.s-jump,.minimap,.zoom button')){const q=c.getBoundingClientRect();c.classList.toggle('shy',!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>0&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>0);}
+  }
   function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);
-    {const more=cardEl.querySelector('.sc-more');if(more){const shade=()=>more.classList.toggle('sc-over',more.scrollHeight-more.scrollTop>more.clientHeight+2);more.onscroll=shade;shade();}}
+    {const more=cardEl.querySelector('.sc-more');if(more)more.onscroll=shade;shade();}
     if(focus)(cardEl.querySelector('.sc-act button')??cardEl.querySelector('.sc-leads button')??cardEl.querySelector('button')??(picked?el_(picked):map))?.focus({preventScroll:true});}
   function pick(id,{focus=false,show=false}={}){
-    picked=id&&id!=='home'?id:null;trail();write(focus);
+    picked=id&&id!=='home'?id:null;trail();write(focus);shy();
     if(show&&id){const [x,y]=place(T.star(id));centre(x,y,Math.max(view.k,.7),true);}
   }
   function seen(id){const [x,y]=place(T.star(id)),a=x*view.k+view.x,b=y*view.k+view.y;return a>40&&b>40&&a<rect.width-40&&b<rect.height-40;}
@@ -207,6 +214,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   cardEl.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){went(e);pick(b.dataset.go,{show:true,focus:!e.detail});}});
   // Escape in the card goes back to its star, and from there it closes the tree.
   cardEl.addEventListener('keydown',e=>{if(e.key==='Escape'&&picked){e.stopPropagation();e.preventDefault();el_(picked)?.focus({preventScroll:true});}});
+  const sized=new ResizeObserver(shade);sized.observe(cardEl);
   const size=new ResizeObserver(()=>{const was=rect,cx=(was.width/2-view.x)/view.k,cy=(was.height/2-view.y)/view.k;rect=map.getBoundingClientRect();if(!rect.width)return;view.k=Math.max(least(),view.k);centre(cx,cy);
     // A phone that is turned keeps the chosen star in sight.
     if(picked&&(!seen(picked)||Math.abs(rect.width-was.width)>80))centre(...place(T.star(picked)));});size.observe(map);
@@ -218,6 +226,6 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   return {
     // Something was forged or lit: the stars are drawn again where they are.
     redraw(focus){svg.querySelector('.s-live').innerHTML=live(rec);ready();trail();draw();write(focus);},
-    pick,centre,get view(){return {...view};},get picked(){return picked;},stop(){size.disconnect();}
+    pick,centre,get view(){return {...view};},get picked(){return picked;},stop(){size.disconnect();sized.disconnect();clearTimeout(shy.t);}
   };
 }
