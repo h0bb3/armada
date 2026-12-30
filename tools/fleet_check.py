@@ -3819,7 +3819,10 @@ def techtree(width, height, part, b, errors):
             r = room(); cx_, cy_ = r['x']+r['width']/2, r['y']+r['height']*.45; lim = min(r['width'], r['height'])*.4
             dx, dy = max(-lim, min(lim, cx_-at['x'])), max(-lim, min(lim, cy_-at['y'])); drag(dx, dy); p.wait_for_timeout(380)
         raise AssertionError((width, id, 'the star can not be reached', where(id)))
-    def star(id): at = reach(id); press(at['x'], at['y']); assert p.locator(f'.starcard[data-id="{id}"]').count(), (width, id, 'pressed, and the card is', p.locator('.starcard').first.get_attribute('data-id'))
+    def star(id):
+        at = reach(id); press(at['x'], at['y']); assert p.locator(f'.starcard[data-id="{id}"]').count(), (width, id, 'pressed, and the card is', p.locator('.starcard').first.get_attribute('data-id'))
+        # The keys are with the star that was chosen, or with none: Enter forged the star whose name had been pressed (Codex).
+        has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert has in (None, id), (width, id, 'chosen, and the keys are with', has)
     def chart():
         # The chart fills its room, the card never lies over it, and nothing is cut off or too small to read.
         # The sheet may still be on its way in on a busy machine, and the chart still gliding: wait for them to stand still, not for a time.
@@ -3894,7 +3897,8 @@ def techtree(width, height, part, b, errors):
                 p.set_viewport_size({'width': size[0], 'height': size[1]}); p.wait_for_timeout(700)
                 out = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect(),band=document.querySelector('.s-heads.pinned')?m.top+60:m.top;return [...document.querySelectorAll('.s-star .s-body,.s-title')].filter(e=>{const b=e.getBoundingClientRect();return b.left<m.left-1||b.right>m.right+1||b.top<(e.matches('.s-title')?m.top:band)-1||b.bottom>m.bottom+1}).map(e=>e.closest('[data-id]')?.dataset.id??e.textContent)}"); assert not out and not p.locator('.s-heads.pinned').count(), (width, size, 'turned, outside the whole view', out)
         # There a gate stands 12 px from the star beside it: a press in the middle of the gate goes through it (Codex: Chrome gave the press to the star).
-        gate = p.evaluate("()=>{const b=document.querySelector('.s-gate[data-go=\"x7\"] circle:not(.s-hit)').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}"); press(gate[0], gate[1], 400)
+        # Also on the side of its ring that is towards the star (Codex: 6 px from the middle chose the star).
+        gate = p.evaluate("()=>{const b=document.querySelector('.s-gate[data-go=\"x7\"] circle:not(.s-hit)').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}"); press(gate[0]+6, gate[1]+2, 400)
         for _ in range(25):
             if p.locator('.starcard[data-id="x7"]').count() and where('x7')['clear']: break
             p.wait_for_timeout(200)
@@ -3902,6 +3906,19 @@ def techtree(width, height, part, b, errors):
         inward(); assert where('home')['clear'] and zoom() >= .8
         # Levels from the top down: Home at the foot, every star above what it needs, and the eight lanes side by side in their order.
         levels = p.evaluate("()=>{const at=id=>{const b=document.querySelector(`.s-star[data-id=\"${id}\"] .s-body`).getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]},T=fleetGame.T,bad=[];for(const s of T.stars)for(const id of [...s.needs??[],...s.any??[]])if(at(id)[1]<=at(s.id)[1]+10)bad.push(s.id+' is not above '+id);const l=T.order.map(k=>at(k+'.G')[0]);if(l.some((x,i)=>i&&x<=l[i-1]+40))bad.push('the lanes are not side by side');if(Math.abs(at('home')[0]-(l[0]+l[7])/2)>2)bad.push('Home is not in the middle');for(const e of document.querySelectorAll('.s-lane'))if(/[LCQAlcqa]/.test(e.getAttribute('d')))bad.push('a line is aslant');return bad}"); assert not levels, (width, levels[:5])
+        # A press on a name chooses the star of that name, also when another star is nearer (Codex: the H of Heavy warheads chose Bomb racks).
+        names = p.evaluate("""()=>{const m=document.querySelector('.starmap').getBoundingClientRect(),out=[];for(const e of document.querySelectorAll('.s-star:not(.no-name) .s-name')){const b=e.getBoundingClientRect(),x=b.left+5,y=b.top+b.height/2,id=e.closest('.s-star').dataset.id;
+          if(x>m.left+8&&x<m.right-8&&y>m.top+70&&y<m.bottom-70&&document.elementFromPoint(x,y)===e)out.push({id,x,y})}return out}""")
+        assert len(names) >= (2 if min(width, height) < 400 else 3), (width, 'names to press', names)
+        for t in names[:6]:
+            press(t['x'], t['y'], 300); assert p.locator(f'.starcard[data-id="{t["id"]}"]').count(), (width, 'the name of', t['id'], 'chose', p.locator('.starcard').first.get_attribute('data-id'))
+            has = p.evaluate("()=>document.activeElement?.closest?.('.s-star')?.dataset.id??null"); assert has in (None, t['id']), (width, t['id'], 'chosen by its name, and the keys are with', has)
+        # A press while the chart glides chooses what is under the finger then, not what the glide brings there (Codex). Made by the page, as the glide is 0,38 s.
+        glid = p.evaluate("""async()=>{document.querySelector('.s-jump').click();await new Promise(r=>setTimeout(r,90));const m=document.querySelector('.starmap').getBoundingClientRect();
+          const s=[...document.querySelectorAll('.s-star')].map(e=>({id:e.dataset.id,b:e.querySelector('.s-body').getBoundingClientRect()})).filter(q=>{const x=q.b.x+q.b.width/2,y=q.b.y+q.b.height/2;return q.id!=='home'&&x>m.left+60&&x<m.right-60&&y>m.top+90&&y<m.bottom-90&&document.elementFromPoint(x,y)?.closest('.s-star')?.dataset.id===q.id})[0];if(!s)return null;
+          const x=s.b.x+s.b.width/2,y=s.b.y+s.b.height/2,o={clientX:x,clientY:y,bubbles:true,cancelable:true,pointerId:9,isPrimary:true,pointerType:'touch'},t=document.elementFromPoint(x,y),on=!!document.querySelector('.s-world.gliding');
+          t.dispatchEvent(new PointerEvent('pointerdown',o));t.dispatchEvent(new PointerEvent('pointerup',o));t.dispatchEvent(new MouseEvent('click',{...o,detail:1}));return [s.id,document.querySelector('.starcard')?.dataset.id,on]}""")
+        assert glid is None or glid[0] == glid[1], (width, 'pressed while it glides', glid); p.wait_for_timeout(450)
         # The lanes are a ring: a press on the gate beyond the first lane goes through it to the bridge beyond the last, and back.
         star('pack.L'); gate = p.evaluate("()=>{const b=document.querySelector('.s-gate[data-go=\"x7\"] circle:not(.s-hit)').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}"); r = room()
         if not (r['x']+12 < gate[0] < r['x']+r['width']-12): drag(max(-r['width']*.4, min(r['width']*.4, r['x']+r['width']*.3-gate[0])), 0); p.wait_for_timeout(300); gate = p.evaluate("()=>{const b=document.querySelector('.s-gate[data-go=\"x7\"] circle:not(.s-hit)').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}")
@@ -3921,6 +3938,13 @@ def techtree(width, height, part, b, errors):
             was = where('home'); card = p.locator('.starcard').first.get_attribute('data-id'); drag(-40, 30, (heads[0]['x'], heads[0]['y'])); now = where('home')
             assert abs(now['x']-was['x']+40) < 3 and abs(now['y']-was['y']-30) < 3 and p.locator('.starmap').count() and p.locator('.starcard').first.get_attribute('data-id') == card, (width, 'a drag from the name of a lane', was, now)
             t = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-title')].map(e=>{const b=e.getBoundingClientRect();return {name:e.textContent,x:b.x+b.width/2,y:b.y+b.height/2,seen:b.left>m.left+4&&b.right<m.right-4}}).filter(t=>t.seen)[0]}")
+            # A star behind the names is not there to be pressed: a press on the sky just under them chooses nothing (Codex).
+            for _ in range(8):
+                y = where('ghost.D')['y']; top = room()['y']
+                if abs(y-top-14) < 5: break
+                drag(0, max(-200, min(200, top+14-y))); p.wait_for_timeout(350)
+            at = where('ghost.D'); assert abs(at['y']-room()['y']-14) < 6 and p.locator('.s-heads.pinned').count(), (width, 'ghost.D behind the names', at, room())
+            press(at['x'], room()['y']+int(p.evaluate("()=>parseFloat(getComputedStyle(document.querySelector('.skyroom')).getPropertyValue('--band'))"))+9, 350); assert not p.locator('.starcard[data-id="ghost.D"]').count(), (width, 'a star behind the names was chosen')
             seat = p.evaluate("()=>document.querySelector('.s-world').style.transform")
             p.wait_for_timeout(500); press(t['x'], t['y'], 700); assert text('.techtree h2').strip().upper() == t['name'], (width, 'the name of a lane leads to', text('.techtree h2'))
             tap('.techtree .back'); assert p.locator('.starmap').count()
@@ -3931,6 +3955,13 @@ def techtree(width, height, part, b, errors):
         assert not p.locator('.tiers .on').count() and '0 on the board now' in text('.techtree .note') and p.locator('.tiers li').count() == 3 and p.locator('.tiers .later').count() == 1
         assert p.locator('.path li').count() == 11 and p.locator('.how li').count() == 3 and p.locator('.example .nr').count() >= 2
         tap('.techtree .back'); assert p.locator('.starcard[data-id="ion.G"]').count() and p.locator('.starmap').count(), 'back at the star'
+        # A phone that is turned on that page comes back to the star in sight, under no name or button (Codex).
+        if small:
+            for size in ((height, width), (width, height)):
+                tap('.starcard .to-style'); p.set_viewport_size({'width': size[0], 'height': size[1]}); p.wait_for_timeout(500); tap('.techtree .back', 900)
+                under = p.evaluate("""()=>{const e=document.querySelector('.s-star[data-id="ion.G"]'),b=e.querySelector('.s-body').getBoundingClientRect(),n=e.querySelector('.s-name').getBoundingClientRect(),m=document.querySelector('.starmap').getBoundingClientRect(),band=document.querySelector('.s-heads.pinned')?parseFloat(getComputedStyle(document.querySelector('.skyroom')).getPropertyValue('--band')):0,out=[];
+                  if(n.top<m.top+band||b.bottom>m.bottom||n.left<m.left||n.right>m.right)out.push('out of the room');for(const c of document.querySelectorAll('.s-jump:not([hidden]):not(.shy),.minimap,.zoom button')){const q=c.getBoundingClientRect();if(q.width&&getComputedStyle(c).display!=='none'&&Math.min(q.right,Math.max(b.right,n.right))-Math.max(q.left,Math.min(b.left,n.left))>0&&Math.min(q.bottom,b.bottom)-Math.max(q.top,n.top)>0)out.push('under '+c.className)}return out}""")
+                assert p.locator('.starcard[data-id="ion.G"]').count() and not under, (width, size, 'turned on the page of a way to play', under)
         tap('.starcard .to-style'); tap('.path [data-star="ion.M"]'); assert p.locator('.starcard[data-id="ion.M"]').count() and where('ion.M')['clear']; tap('.techtree .x'); assert text('.techtree h2').strip() == 'Ion storm'; tap('.to-chart'); assert p.locator('.starmap').count(); tap('.techtree .x'); tap('.techtree .back'); tap('.techtree .x')
         assert p.locator('.menu .grow').is_visible()
         # The two ways to play that the tree opens say so.

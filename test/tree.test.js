@@ -331,9 +331,10 @@ test('a star that is brought to the middle of the room lies free: not at the edg
   // And wherever it is dragged, at any zoom, the middle of a star is in the room and under no name of a lane:
   // there is always a star to press. Close up in the corner by the last lane, on a phone that lies down, the
   // two modules were behind the names and Home was out at the side (Codex).
-  for(const [w,h] of [[390,537],[360,355],[544,349],[1110,851]])for(const k of [.5,.7,1,1.4,1.7])for(let x=-600;x<=2000;x+=65)for(let y=-1500;y<=400;y+=47){
-    const [cx,cy]=chart.held(x,y,k,w,h),head=chart.headAt(k,h/2-cy*k),top=head<5?5+chart.rows(k)*17+8:0;
-    const seen=T.stars.filter(s=>{const [a,b]=chart.place(s),sx=w/2+(a-cx)*k,sy=h/2+(b-cy)*k;return sx>12&&sx<w-12&&sy>top+6&&sy<h-12;});
+  // «to forge» counts too: it lay over the only star in the room (Codex). Close up in a small room it steps aside (shy in starmap.js).
+  for(const [w,h] of [[390,537],[360,355],[544,349],[1110,851]])for(const k of [.5,.7,1,1.25,1.4,1.7])for(let x=-600;x<=2000;x+=65)for(let y=-1500;y<=400;y+=47){
+    const [cx,cy]=chart.held(x,y,k,w,h),n=chart.rows(k),head=chart.headAt(k,h/2-cy*k),top=head<5?5+n*17+8:0,pill=head>=58?10:Math.max(5,head)+n*17+9,shown=Math.min(w,h)>=520||k<=1.25;
+    const seen=T.stars.filter(s=>{const [a,b]=chart.place(s),sx=w/2+(a-cx)*k,sy=h/2+(b-cy)*k;return sx>12&&sx<w-12&&sy>top+6&&sy<h-12&&!(shown&&sx>6&&sx<174&&sy>pill-4&&sy<pill+48);});
     assert.ok(seen.length,`${w} x ${h} at ${k}, dragged to ${x},${y}: no star to press`);
   }
 });

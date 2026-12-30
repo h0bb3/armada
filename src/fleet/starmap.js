@@ -186,6 +186,12 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     jump.style.top=`${(y>=58?10:top+n*17+9).toFixed(0)}px`;
   }
   const glide=()=>{if(calm)return;world.classList.add('gliding');heads.classList.add('gliding');clearTimeout(glide.t);glide.t=setTimeout(still,380);},still=()=>{world.classList.remove('gliding');heads.classList.remove('gliding');};
+  // A press stops a glide where the chart is, as a hand stops a thing that moves: what was under the finger is what
+  // is pressed. When the glide was ended at its goal instead, the star that was to come there was chosen (Codex).
+  function halt(){
+    if(!world.classList.contains('gliding'))return;
+    const m=new DOMMatrixReadOnly(getComputedStyle(world).transform);if(m.a>0)view={k:m.a,x:m.e,y:m.f};still();apply();
+  }
   function centre(x,y,k=view.k,smooth=false){if(smooth)glide();view={k,x:rect.width/2-x*k,y:rect.height/2-y*k};apply();}
   function zoom(f,cx=rect.width/2,cy=rect.height/2){const k=Math.max(least(),Math.min(1.7,view.k*f));f=k/view.k;view.x=cx-(cx-view.x)*f;view.y=cy-(cy-view.y)*f;view.k=k;}
   // The small chart in the corner: every star, and the part that is on the screen.
@@ -222,7 +228,9 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
   // buttons stay, as they are pressed again and again while the chart moves under them.
   function shy(){
     const star=picked&&el_(picked),name=star&&!star.classList.contains('no-name')&&star.querySelector('.s-name'),r=name?name.getBoundingClientRect():null;
-    for(const c of [jump]){const q=c.getBoundingClientRect();const away=!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>0&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>0;c.classList.toggle('shy',away);c.inert=away;if(away&&document.activeElement===c)map.focus({preventScroll:true});}
+    // Close up in a small room it steps aside too: there are two or three stars in the room then, and it lay over the only one (Codex).
+    const tight=small()&&view.k>1.25;
+    for(const c of [jump]){const q=c.getBoundingClientRect();const away=!!r&&r.width>0&&q.width>0&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>0&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>0;c.classList.toggle('shy',away||tight);c.inert=away||tight;if((away||tight)&&document.activeElement===c)map.focus({preventScroll:true});}
   }
   function write(focus){cardEl.innerHTML=card(rec,picked,opts());chosen(picked,cardEl);
     {const more=cardEl.querySelector('.sc-more');if(more)more.onscroll=shade;shade();}
@@ -231,20 +239,27 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     picked=id&&id!=='home'?id:null;trail();write(focus);shy();
     if(show&&id){const [x,y]=place(T.star(id));centre(x,y,Math.max(view.k,.7),true);}
   }
+  // What lies over the chart, in the room's own measures: the names of the lanes when they are held at the top, and the buttons that show.
+  function covers(){
+    const o=map.getBoundingClientRect(),shown=c=>{const q=c.getBoundingClientRect();return q.width>0&&!c.classList.contains('shy')&&getComputedStyle(c).visibility!=='hidden'?[[q.left-o.left,q.top-o.top,q.right-o.left,q.bottom-o.top]]:[];};
+    return [...heads.classList.contains('pinned')?[[0,0,rect.width,rows(view.k)*17+13]]:[],...[jump,mini,...el.querySelectorAll('.zoom button')].flatMap(shown)];
+  }
   // In sight: the star, its name and its price are in the room, and under no button or name of a lane. With the
-  // keys a star could be chosen behind «to forge» or the small chart (Codex).
+  // keys a star could be chosen behind «to forge» or the small chart, or with its name cut off at the side (Codex).
   function seen(id){
     const s=T.star(id),k=view.k,u=Math.max(1,k),[x,y]=place(s),a=x*k+view.x,b=y*k+view.y,r=radius(s)*k,w=Math.max(r,s.name.length*3.8*u+5);
     if(!(a>40&&b>40&&a<rect.width-40&&b<rect.height-40))return false;
-    const mine=[a-w,b-r-8*k-13*u,a+w,b+r+24*u],o=map.getBoundingClientRect();
-    if(heads.classList.contains('pinned')&&mine[1]<rows(k)*17+13)return false;
-    return ![jump,mini,...el.querySelectorAll('.zoom button')].some(c=>{const q=c.getBoundingClientRect();return q.width>0&&!c.classList.contains('shy')&&getComputedStyle(c).visibility!=='hidden'&&mine[0]<q.right-o.left&&mine[2]>q.left-o.left&&mine[1]<q.bottom-o.top&&mine[3]>q.top-o.top;});
+    const mine=[a-w,b-r-8*k-13*u,a+w,b+r+24*u];
+    if(2*w<rect.width-8&&(mine[0]<4||mine[2]>rect.width-4))return false;
+    return !covers().some(c=>mine[0]<c[2]&&mine[2]>c[0]&&mine[1]<c[3]&&mine[3]>c[1]);
   }
   // ---- hands
   const pts=new Map();let moved=0,pinch=null,dragged=false,ended=false,down=null,passed=-1e9;
   // Where the room is on the screen is asked for at each touch: the sheet may still have been on its way in when the chart was made.
   const here=()=>{const r=map.getBoundingClientRect();if(r.width)rect=r;};
-  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;here();pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;ended=false;down={x:e.clientX,y:e.clientY,t:e.timeStamp};}still();
+  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;here();pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;ended=false;down={x:e.clientX,y:e.clientY,t:e.timeStamp,el:e.target};}
+    // The second press of two on a gate is no press of its own (click), and does not stop the way through either.
+    if(e.timeStamp-passed>=450)halt();
     if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,k:view.k};for(const id of pts.keys())map.setPointerCapture(id);dragged=true;}});
   map.addEventListener('pointermove',e=>{
     const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];
@@ -258,7 +273,7 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     }});
   const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size<2)pinch=null;if(!pts.size){map.classList.remove('dragging');if(dragged){turn=e.timeStamp;ended=true;}}};
   map.addEventListener('pointerup',up);map.addEventListener('pointercancel',up);
-  map.addEventListener('wheel',e=>{e.preventDefault();here();still();zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
+  map.addEventListener('wheel',e=>{e.preventDefault();here();halt();zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
   // The click a mouse makes when it lets go after a drag chooses nothing. A finger makes none, and the next
   // press, however soon, is a press of its own. A press that just misses a star takes the nearest.
   // What was pressed is asked of where the finger came down, not of the click: Chrome gives a press to something
@@ -268,19 +283,26 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     if(ended&&e.detail&&e.timeStamp-turn<120){ended=false;e.stopPropagation();e.preventDefault();return;}
     ended=false;
     if(e.target.closest('.s-title'))return;here();
-    const at=e.detail&&down?down:{x:e.clientX,y:e.clientY,t:e.timeStamp};down=null;
+    const at=e.detail&&down?down:{x:e.clientX,y:e.clientY,t:e.timeStamp,el:e.target};down=null;
     // Through a gate the chart glides away under the finger: its second press, of two in a row, is no press of its own.
     if(e.detail&&at.t-passed<450){e.stopPropagation();e.preventDefault();return;}
     let id=null,through=null;
-    if(e.detail){
-      const k=view.k,x=(at.x-rect.left-view.x)/k,y=(at.y-rect.top-view.y)/k;let best=Infinity;
-      for(const s of T.stars){const [a,b]=place(s),d=Math.hypot(a-x,b-y)*k;if(d<best&&d<=Math.max(34,Math.max(24,radius(s)+8)*k)){best=d;id=s.id;}}
-      for(const [a,b,to] of ports){const d=Math.hypot(a-x,b-y)*k;if(d<best&&d<=Math.max(22,22*k)){best=d;id=null;through=to;}}
+    if(!e.detail)id=e.target.closest('.s-star')?.dataset.id??null;   // with the keys: the star that has them
+    else{
+      // In this order: the star whose body is under the finger; the gate whose ring is; the star whose name or
+      // price is (as the finger found it, not as Chrome moved the click); and else the nearest star or gate within
+      // reach. What lies behind the names of the lanes or a button is not there to be pressed.
+      const k=view.k,px=at.x-rect.left,py=at.y-rect.top,x=(px-view.x)/k,y=(py-view.y)/k,over=covers(),hid=(a,b)=>{const sx=a*k+view.x,sy=b*k+view.y;return over.some(c=>sx>c[0]&&sx<c[2]&&sy>c[1]&&sy<c[3]);};
+      const near=(l,reach)=>l.map(q=>({...q,d:Math.hypot(q.a-x,q.b-y)*k})).filter(q=>q.d<=reach(q)&&!hid(q.a,q.b)).sort((p,q)=>p.d-q.d)[0];
+      const stars=T.stars.map(s=>{const [a,b]=place(s);return {a,b,id:s.id,r:radius(s)};}),doors=ports.map(([a,b,to])=>({a,b,to}));
+      const body=near(stars,q=>q.r*k),ring=near(doors,()=>Math.max(9,9*k)+1),word=at.el?.closest?.('.s-name,.s-cost')?.closest('.s-star')?.dataset.id;
+      if(body)id=body.id;else if(ring)through=ring.to;else if(word)id=word;
+      else{const a=near(stars,q=>Math.max(34,Math.max(24,q.r+8)*k)),b=near(doors,()=>Math.max(22,22*k));if(b&&(!a||b.d<a.d))through=b.to;else id=a?.id??null;}
     }
-    // A name or a price that was pressed further out than that is its star's. With the keys it is the star that has them.
-    id??=through?null:e.target.closest('.s-star')?.dataset.id;
-    if(through){passed=at.t;pick(through,{show:true});return;}
-    pick(id??null,{focus:!e.detail&&!!id});
+    if(through)passed=at.t;
+    pick(through??id,through?{show:true}:{focus:!e.detail&&!!id});
+    // The keys follow what was chosen: the browser gave them to the star whose name was pressed, and Enter forged that one (Codex).
+    if(e.detail){const f=document.activeElement;if(f?.closest?.('.s-star')&&f.dataset.id!==picked)(picked?el_(picked):map)?.focus({preventScroll:true});}
   },true);
   // With keys: the arrows go to the nearest star that way, and the chart follows.
   function step(dx,dy){
@@ -309,6 +331,10 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
   cardEl.addEventListener('keydown',e=>{if(e.key==='Escape'&&picked){e.stopPropagation();e.preventDefault();el_(picked)?.focus({preventScroll:true});}});
   // Where it begins: at the part that was read, at the star that was asked for, at something to forge, or at Home.
   function begin(){
+    // The whole chart is the whole chart again. In a room of another shape (the phone was turned on the page between)
+    // the part that was read is not the same part: the chosen star comes to the middle, as when it is turned here.
+    if(see?.all)return all(false);
+    if(see&&at&&(Math.abs(see.w-rect.width)>80||Math.abs(see.h-rect.height)>80))return centre(...place(T.star(at)),Math.max(least(),Math.min(1.7,see.k)));
     if(see)return centre(see.x,see.y,Math.max(least(),Math.min(1.7,see.k)));
     const s=at&&T.star(at)||T.able(rec).sort((a,b)=>far(a)-far(b))[0]||T.star('home'),[x,y]=place(s);
     // Half the way to Home, so that it is seen where the star belongs.
@@ -332,6 +358,6 @@ export function mount(el,cardEl,{rec,at,see,opts=()=>({}),chosen=()=>{},went=()=
     // Something was forged or lit: the stars are drawn again where they are.
     redraw(focus){svg.querySelector('.s-live').innerHTML=live(rec);ready();trail();draw();write(focus);shy();},
     // seat: the part of the chart that is shown, for `see` when the chart is made again.
-    pick,centre,get view(){return {...view};},get seat(){return {x:(rect.width/2-view.x)/view.k,y:(rect.height/2-view.y)/view.k,k:view.k};},get picked(){return picked;},stop(){size.disconnect();sized.disconnect();clearTimeout(shy.t);}
+    pick,centre,get view(){return {...view};},get seat(){return {x:(rect.width/2-view.x)/view.k,y:(rect.height/2-view.y)/view.k,k:view.k,w:rect.width,h:rect.height,all:Math.abs(view.k-fit())<fit()*.03};},get picked(){return picked;},stop(){size.disconnect();sized.disconnect();clearTimeout(shy.t);}
   };
 }
