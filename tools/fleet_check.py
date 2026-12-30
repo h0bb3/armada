@@ -3737,7 +3737,11 @@ def backup(width, height, b, errors):
     assert not errors, errors
     # A note that still says "just restored", but something has been saved since: it may have been played, so it is asked.
     plant('saved since', bad, 'other'); p.reload(); p.wait_for_selector('#rescue .save-yes:focus', timeout=60000)
-    assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good; p.keyboard.press('Enter'); back_again(); is_back()
+    assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good
+    # The second tap of a double tap on Restore is not an answer here either: the page takes nothing in its first 0.7 s.
+    p.keyboard.press('Enter'); p.wait_for_timeout(900); assert p.locator('#rescue').count() or 'That backup can not be opened here. Your game is as it was.' in (p.evaluate('window.said') or [])
+    if p.locator('#rescue').count(): p.keyboard.press('Enter')
+    back_again(); is_back()
     # A restore that the page before began and did not finish is taken back before anything is shown, by the page that
     # has the game, which then begins again.
     plant('unfinished', bad, True, older=True); p.reload(); p.wait_for_timeout(2500)
