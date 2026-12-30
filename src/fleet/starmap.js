@@ -75,12 +75,14 @@ export function card(rec,id,{swap=true,daily=false}={}){
   const next=T.stars.filter(x=>lines(x).includes(id)),lacks=st==='far'?[...(s.needs??[]).filter(x=>!T.has(rec,x)),...(s.any&&!s.any.some(x=>T.has(rec,x))?s.any:[])]:[];
   const go=x=>`<button data-go="${x.id}" style="--c:${hueOf(x)}">${esc(x.name)}</button>`;
   const rule=s.kind==='fork'?`One of two: this or ${others[0].name}. You can forge both, and one is in use.`:s.kind==='crown'?'One crown is worn at a time.':'';
+  // How its way to play works is one tap away from the stars that begin it.
+  const how=s.style&&['G','B','D'].includes(s.slot)?`<button class="to-style" data-style="${s.style}" style="--c:${hueOf(s)}" aria-label="How to play ${combos[s.style].name}">${icon('book')}How to play</button>`:'';
   const act=st==='own'?`<span class="sc-have">${icon('check')}${s.group&&others.some(x=>T.has(rec,x.id))?'In use':'Yours'}</span>`
     :st==='dark'?swap?`<button class="next light">Use this instead of ${esc(used.name)}</button>`:`<span class="sc-why">You use ${esc(used.name)}. You can change it before your next war begins.</span>`
     :st==='far'?`<span class="sc-why">Needs ${lacks.map(x=>go(T.star(x))).join(s.any&&lacks.length>1&&lacks.every(x=>s.any.includes(x))?' or ':' ')}</span>`
     :`<button class="next forge ${short>0?'poor':''}">Forge<b>${core}${s.price}</b></button>`;
   return `<div class="starcard k-${s.kind}" data-id="${id}" style="--c:${hueOf(s)}"><small>${[T.kindWord[s.kind],where(s)].filter(Boolean).join(' · ')}</small><b>${esc(s.name)}</b><p>${esc(s.text)}${rule?` <i>${esc(rule)}</i>`:''}</p>
-    ${next.length&&st!=='far'?`<div class="sc-leads"><span>Leads to</span>${next.map(go).join('')}</div>`:''}${s.style&&['G','B'].includes(s.slot)?`<button class="to-style" data-style="${s.style}" style="--c:${hueOf(s)}">${icon('book')}How to play ${combos[s.style].name}${icon('more')}</button>`:''}<div class="sc-act">${act}</div></div>`;
+    ${how||next.length&&st!=='far'?`<div class="sc-leads">${how}${next.length&&st!=='far'?`<span>Leads to</span>${next.map(go).join('')}`:''}</div>`:''}<div class="sc-act">${act}</div></div>`;
 }
 // ---- the page ---------------------------------------------------------------
 export const shell=rec=>`<div class="starmap" tabindex="0" role="group" aria-label="Star chart. Arrow keys go from star to star, Enter chooses one, plus and minus zoom. Or drag to move it, and pinch or scroll to zoom."><div class="s-world"><svg class="s-chart" viewBox="${box.join(' ')}" width="${box[2]}" height="${box[3]}" style="left:${box[0]}px;top:${box[1]}px">${defs}<g class="s-sky" aria-hidden="true">${sky()}</g>${titles()}<g class="s-live">${live(rec)}</g></svg></div></div>
@@ -98,7 +100,8 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{}}){
   const fit=()=>Math.min(rect.width/2/(7.15*U*.924+400),rect.height/2/(7.15*U+170)),least=()=>Math.min(.5,fit()*.85);
   function apply(){
     // Never so far that the chart is lost.
-    const k=view.k,cx=(rect.width/2-view.x)/k,cy=(rect.height/2-view.y)/k,lim=far-150,x=Math.max(-lim,Math.min(lim,cx)),y=Math.max(-lim,Math.min(lim,cy));
+    // The middle of the screen stays within the ring of crowns: the chart is round, and its corners are empty.
+    const k=view.k,cx=(rect.width/2-view.x)/k,cy=(rect.height/2-view.y)/k,lim=7.15*U,d=Math.hypot(cx,cy),f=d>lim?lim/d:1,x=cx*f,y=cy*f;
     view.x=rect.width/2-x*k;view.y=rect.height/2-y*k;
     world.style.transform=`translate(${view.x.toFixed(1)}px,${view.y.toFixed(1)}px) scale(${k.toFixed(4)})`;
     map.classList.toggle('far-out',k<.42);map.classList.toggle('mid',k>=.42&&k<.62);map.dataset.k=k.toFixed(3);map.style.setProperty('--k',k.toFixed(3));draw();
@@ -128,7 +131,9 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{}}){
   function seen(id){const [x,y]=place(T.star(id)),a=x*view.k+view.x,b=y*view.k+view.y;return a>40&&b>40&&a<rect.width-40&&b<rect.height-40;}
   // ---- hands
   const pts=new Map();let moved=0,pinch=null,dragged=false;
-  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;}world.classList.remove('gliding');
+  // Where the room is on the screen is asked for at each touch: the sheet may still have been on its way in when the chart was made.
+  const here=()=>{const r=map.getBoundingClientRect();if(r.width)rect=r;};
+  map.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button)return;here();pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;dragged=false;}world.classList.remove('gliding');
     if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,k:view.k};for(const id of pts.keys())map.setPointerCapture(id);dragged=true;}});
   map.addEventListener('pointermove',e=>{
     const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];
@@ -142,11 +147,11 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{}}){
     }});
   const up=e=>{if(!pts.delete(e.pointerId))return;if(pts.size<2)pinch=null;if(!pts.size){map.classList.remove('dragging');if(dragged)turn=e.timeStamp;}};
   map.addEventListener('pointerup',up);map.addEventListener('pointercancel',up);
-  map.addEventListener('wheel',e=>{e.preventDefault();world.classList.remove('gliding');zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
+  map.addEventListener('wheel',e=>{e.preventDefault();here();world.classList.remove('gliding');zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*.0016),e.clientX-rect.left,e.clientY-rect.top);apply();},{passive:false});
   // A press that ends a drag chooses nothing. One that just misses a star takes the nearest.
   map.addEventListener('click',e=>{
-    if(e.timeStamp-turn<350&&e.detail){e.stopPropagation();e.preventDefault();return;}
-    if(e.target.closest('.s-title'))return;
+    if(e.timeStamp-turn<120&&e.detail){e.stopPropagation();e.preventDefault();return;}
+    if(e.target.closest('.s-title'))return;here();
     let id=e.target.closest('.s-star')?.dataset.id;
     if(!id&&e.detail){const x=(e.clientX-rect.left-view.x)/view.k,y=(e.clientY-rect.top-view.y)/view.k;let best=34/view.k;for(const s of T.stars){const [a,b]=place(s),d=Math.hypot(a-x,b-y);if(d<best){best=d;id=s.id;}}}
     pick(id??null,{focus:!e.detail&&!!id});
@@ -176,7 +181,9 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{}}){
   cardEl.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)pick(b.dataset.go,{show:true,focus:!e.detail});});
   // Escape in the card goes back to its star, and from there it closes the tree.
   cardEl.addEventListener('keydown',e=>{if(e.key==='Escape'&&picked){e.stopPropagation();e.preventDefault();el_(picked)?.focus({preventScroll:true});}});
-  const size=new ResizeObserver(()=>{const was=rect,cx=(was.width/2-view.x)/view.k,cy=(was.height/2-view.y)/view.k;rect=map.getBoundingClientRect();if(!rect.width)return;view.k=Math.max(least(),view.k);centre(cx,cy);});size.observe(map);
+  const size=new ResizeObserver(()=>{const was=rect,cx=(was.width/2-view.x)/view.k,cy=(was.height/2-view.y)/view.k;rect=map.getBoundingClientRect();if(!rect.width)return;view.k=Math.max(least(),view.k);centre(cx,cy);
+    // A phone that is turned keeps the chosen star in sight.
+    if(picked&&!seen(picked))centre(...place(T.star(picked)));});size.observe(map);
   // Where it begins: at what was asked for, at something to forge, or at Home.
   {const s=at&&T.star(at)||T.able(rec).sort((a,b)=>Math.hypot(...place(a))-Math.hypot(...place(b)))[0]||T.star('home'),[x,y]=place(s),k=Math.min(1,Math.max(.72,rect.width/620));
     // Half the way to Home, so that it is seen where the star belongs.

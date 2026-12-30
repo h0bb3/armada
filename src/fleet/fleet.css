@@ -935,13 +935,13 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .zoom{position:absolute;right:10px;bottom:10px;display:grid;gap:8px}#fleet .zoom button{width:44px;height:44px;padding:0;border-radius:50%;border:1.5px solid #2b3d6e;background:#0b1430e6;color:#dbe6fb;font-size:20px;display:grid;place-items:center}
 #fleet .s-jump{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:6px;height:44px;padding:0 13px;border-radius:22px;border:1.5px solid #7fe0d4;background:#0b1430e6;color:#eef4ff;font-size:15px;font-weight:600}#fleet .s-jump[hidden]{display:none}.s-jump .i:last-child{font-size:14px;color:#c3d0ea}
 /* The card has one height, so that the chart never moves under the finger. */
-.s-below{height:calc(222px + env(safe-area-inset-bottom));box-sizing:border-box;padding:0 0 env(safe-area-inset-bottom);background:#0e1a3a;border-top:1.5px solid #2b3d6e;overflow:hidden}
+.s-below{height:calc(236px + env(safe-area-inset-bottom));box-sizing:border-box;padding:0 0 env(safe-area-inset-bottom);background:#0e1a3a;border-top:1.5px solid #2b3d6e;overflow:hidden}
 .starcard{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:2px;height:100%;box-sizing:border-box;padding:11px 14px 16px;border-top:2px solid var(--c,#0000);margin-top:-1.5px}
 .starcard>small{color:var(--c,#86c6f4);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:13px;line-height:16px}.starcard>b{font-size:19px;line-height:23px}
 #sheet .starcard>p{margin:2px 0 0;font-size:15px;line-height:1.35;color:#dbe6fb;overflow-y:auto}.starcard p i{color:#ffc2cc;font-style:normal}
 .sc-leads{display:flex;align-items:center;gap:6px;min-width:0;margin-top:4px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}.sc-leads span{flex:none;font-size:13px;color:var(--soft)}
-#fleet .starcard [data-go]{flex:none;height:30px;padding:0 10px;border-radius:15px;background:color-mix(in srgb,var(--c) 16%,#101b38);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,#0000);font-size:14px;font-weight:600;color:#eef4ff}
-#fleet .starcard .to-style{min-height:30px;margin-top:2px;font-size:14px}
+#fleet .starcard [data-go],#fleet .starcard .to-style{flex:none;height:38px;padding:0 12px;border-radius:19px;background:color-mix(in srgb,var(--c) 16%,#101b38);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,#0000);font-size:14px;font-weight:600;color:#eef4ff}
+#fleet .starcard .to-style{min-height:0;margin:0;gap:6px;font-size:14px;font-weight:700;color:var(--c);background:#101b38;box-shadow:inset 0 0 0 1px #33487c}
 .sc-act{display:flex;align-items:center;min-height:48px;margin-top:5px}.sc-act .next{flex:1}#fleet .starcard .light{width:100%;margin:0;font-size:16px!important}
 .sc-have{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:700;color:#7fe3a1}.sc-why{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px;line-height:1.3;color:#ffc2cc}
 .starcard.sc-idle{align-content:center;grid-template-rows:auto auto;gap:8px}#sheet .starcard.sc-idle p{margin:0}.starcard.sc-idle small{font-size:14px;color:var(--soft);font-weight:400;letter-spacing:0;text-transform:none}

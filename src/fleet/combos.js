@@ -41,8 +41,9 @@ export const lab=()=>source()??none;
 export const known=(x=lab())=>names.filter(k=>!combos[k].sealed||!!x.open?.includes(k));
 export const stepsOf=(k,x=lab())=>x.third?.includes(k)?[...combos[k].at,combos[k].more[0]]:combos[k].at;
 export const givesOf=(k,x=lab())=>x.third?.includes(k)?[...combos[k].gives,combos[k].more[1]]:combos[k].gives;
-export const combosOf=(kind,x=lab())=>names.filter(k=>combos[k].of.includes(kind)||!!x.also?.[k]?.includes(kind));
-export const count=(kinds,x=lab())=>{const n=Object.fromEntries(names.map(k=>[k,0])),on=known(x);for(const kind of kinds)for(const k of combosOf(kind,x))if(on.includes(k))n[k]++;return n;};
+// The synergies a card counts for. One that is not open yet has no cards.
+export const combosOf=(kind,x=lab())=>known(x).filter(k=>combos[k].of.includes(kind)||!!x.also?.[k]?.includes(kind));
+export const count=(kinds,x=lab())=>{const n=Object.fromEntries(names.map(k=>[k,0]));for(const kind of kinds)for(const k of combosOf(kind,x))n[k]++;return n;};
 export const tier=(k,n,x=lab())=>stepsOf(k,x).filter(a=>n>=a).length;
 // The number to reach next, or the last one.
 export const goal=(k,n,x=lab())=>stepsOf(k,x).find(a=>n<a)??stepsOf(k,x).at(-1);

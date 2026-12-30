@@ -1825,7 +1825,7 @@ function openTree(from,{style,back,star}={}){
   const el=$('#sheet'),{records:rec}=campaign,keep=()=>{if(g.daily)saveOwn();save();for(const b of root.querySelectorAll('.harvest'))b.replaceWith(make(tree.harvest(g)));};closeSheet();unpick();if(chosen){chosen=null;change();}
   // What is forged works at once, so the board and its odds are counted again.
   let map=null,dirty=false;
-  const away=()=>{map?.stop();if(dirty&&!busy&&!$('#build').hidden)change();if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
+  const away=()=>{map?.stop();if(dirty&&!busy&&$('#hud').hidden&&$('#result').hidden)change();if(back){closeSheet();return back();}uncover(from?.isConnected?from:$('#result:not([hidden]) .harvest')??$('#build:not([hidden]) .menu')??$('#menu'));};
   // One of two is changed between two wars: before the first battle, or when it is over.
   const swap=()=>!campaign.battle||!!campaign.over;
   const top=()=>{el.querySelector('.taken').textContent=`${T.taken(rec)} of ${T.whole}`;const c=el.querySelector('.cores');c.querySelector('b').textContent=T.cores(rec);c.setAttribute('aria-label',`${T.cores(rec)} cores`);pop(c);};
@@ -3034,5 +3034,5 @@ window.fleetGame={get state(){return g;},set state(v){g=v;delete g.fight;if($('#
   to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>i!==M.boss(g.map)))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>i!==M.boss(m))??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];
     if(['yard','dock','trade','wreck','event'].includes(kind)){Object.assign(c,{kind,used:false});delete c.guard;M.land(g,i);save();home();visit();return;}
     if(kind==='boss')Object.assign(m.chief.guard,{level});else{c.n=g.battle;Object.assign(c,{kind,guard:{n:c.n,kind,of,level}});}M.aim(g,i);save();home();},
-  sail(){if(g.battle&&(M.undecided(g)||!g.map.aim.raid&&M.target(g).n!==g.battle))this.to(g.battle%7===6?'boss':'fight');},M,R:{...R,typeOf:k=>cards[k].type},map:()=>{shut();openMap();},build:()=>{shut();openBuild();},get page(){return at;},
+  sail(){if(g.battle&&(M.undecided(g)||!g.map.aim.raid&&M.target(g).n!==g.battle))this.to(g.battle%7===6?'boss':'fight');},M,T,R:{...R,typeOf:k=>cards[k].type},map:()=>{shut();openMap();},build:()=>{shut();openBuild();},get page(){return at;},
   odds:()=>odds(R.fleet(g),R.enemy(g),200)};

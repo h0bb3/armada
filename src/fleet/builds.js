@@ -1,4 +1,4 @@
-import {combos,doctrines,names,combosOf,tier,goal,power} from './combos.js';
+import {combos,doctrines,names,combosOf,tier,goal,power,known,stepsOf,givesOf,lab} from './combos.js';
 import {cards} from './cards.js';
 import {icon} from './icons.js';
 import * as R from './rules.js';
@@ -61,9 +61,9 @@ export const creed=(k,pick=false)=>{const d=doctrines[k];return `<${pick?`button
 export function sheet(g){
   const deck=R.built(g),here=R.open(g)?null:R.fielded(g);
   const one=k=>{const c=combos[k],n=deck[k];return `<section class="${n>=c.at[0]?'on':''}" style="--c:${c.hue}"><h3>${icon(c.icon)}${c.name}<b>${n} in your deck${here?`, ${here[k]} on the board`:''}</b></h3>
-    ${c.at.map((a,i)=>`<p class="${here&&tier(k,here[k])===i+1?'now':''}"><b>${a}</b><span>${c.say(c.gives[i])}</span></p>`).join('')}
-    <small>${c.of.map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}${found(g.records,x)?'':` (${g.daily?'not in a daily run':needOf(x)})`}</i>`).join('')}</small>${how(k)}</section>`;};
+    ${stepsOf(k).map((a,i)=>`<p class="${here&&tier(k,here[k])===i+1?'now':''}"><b>${a}</b><span>${c.say(givesOf(k)[i])}</span></p>`).join('')}
+    <small>${[...c.of,...lab().also?.[k]??[]].map(x=>`<i>${cards[x].type==='module'?icon(x):icon(x==='bombers'?'bomber':x==='fighters'?'craft':x==='medic'?'wrench':'fly')}${cards[x].name}${found(g.records,x)?'':` (${g.daily?'not in a daily run':needOf(x)})`}</i>`).join('')}</small>${how(k)}</section>`;};
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="combos-title"><div class="top"><h2 id="combos-title">Synergies</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0">${g.doctrines.length?`<h3>Your doctrines</h3>${g.doctrines.map(k=>creed(k)).join('')}`:''}<p>Cards that help each other. A synergy works in a battle when enough of its cards are on the board: ships, the modules they carry and what is on your flagship. Cards that wait in the deck do not count.</p>
-    <div class="sets">${[...names].sort((a,b)=>deck[b]/combos[b].at[0]-deck[a]/combos[a].at[0]).map(one).join('')}</div></div></div>`;
+    <div class="sets">${known().sort((a,b)=>deck[b]/combos[b].at[0]-deck[a]/combos[a].at[0]).map(one).join('')}</div></div></div>`;
 }
