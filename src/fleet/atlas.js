@@ -284,18 +284,20 @@ export function show(el,g,ui,peek=false,look=false){
     choice.innerHTML=html;both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     // One tap too many must not end a war: the button lay where "Wait a turn" had been.
-    let sure=false;
+    let sure=false,waits=false;
     if(go)on('.both .next',e=>{
-      ui.guard(e);if(go!=='Attack'||sure)return act();
-      // The chance may still be on its way. The tap waits for it, but never for long.
+      if(waits)return;ui.guard(e);if(go!=='Attack'||sure)return act();
       const b=e.currentTarget,k=key(M.guardOf(g,sel)),since=performance.now();
+      const ask=word=>{sure=true;b.innerHTML=`Attack ${word}?`;};
+      // The chance may still be on its way. The tap waits for it, but not for long, and not when
+      // something else is done meanwhile.
+      const calls=['pointerdown','click','keydown'],drop=e=>{if(e.type==='keydown'||!b.contains(e.target))waits=false;};
       const decide=()=>{
-        if(!b.isConnected||el.hidden)return;
-        if(!known.has(k)&&performance.now()-since<3000){b.disabled=true;setTimeout(decide,50);return;}
-        b.disabled=false;const p=known.get(k);if(p>=0&&p<.1){sure=true;b.innerHTML=`Attack at ${percent(p)}?`;b.focus({preventScroll:true});return;}
-        act();
+        const off=!waits||!b.isConnected||el.hidden,p=known.get(k);if(!off&&p===undefined&&performance.now()-since<3000)return setTimeout(decide,50);
+        waits=false;b.removeAttribute('aria-busy');for(const c of calls)removeEventListener(c,drop,true);
+        if(off)return;if(p===undefined)return ask('now');if(p>=0&&p<.1)return ask(`at ${percent(p)}`);act();
       };
-      decide();
+      waits=true;b.setAttribute('aria-busy','true');for(const c of calls)addEventListener(c,drop,true);decide();
     });on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
     on('.deal',e=>{ui.guard(e);deal();});on('.site',e=>{ui.guard(e);const f=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel);if(f)ui.brief(f,e.currentTarget);});
     // What it would lead to is told before it is done.
