@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [first daily tree point combos admirals deck chance fair undo app codex records backup history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [count first daily tree point combos admirals deck chance fair undo app codex records backup history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only.
    BROWSERS=1 runs one browser at a time (four without it)."""
 import json, math
@@ -4092,6 +4092,50 @@ def techtree(width, height, part, b, errors):
     cx.close()
 
 
+COUNTER = """window.GC=[];window.GCCALLS=0;window.goatcounter={count(v){window.GCCALLS++;if(window.GCTHROWS)throw new DOMException('The operation is insecure.','SecurityError');window.GC.push(v)}};"""
+
+
+def count(width, height, b, errors):
+    """What GoatCounter is told beside the visit: one fleet-again when a new war is begun after one that ended, once for a page. Its script is kept out and a stand-in notes what the game hands it, so nothing is sent."""
+    small = min(width, height) < 700
+    def page(counter=True, more=''):
+        # No service worker: what it fetches goes past the route, and at the public address the script must stay out.
+        cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small, service_workers='block'); cx.route(lambda u: 'zgo.at' in u or 'goatcounter.com' in u, lambda r: r.abort())
+        if counter: cx.add_init_script(COUNTER+more)
+        p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'zgo.at' not in m.location.get('url', '') else None)
+        p.goto(URL); p.wait_for_function('window.fleetGame?.R', timeout=60000)
+        return cx, p
+    def tap(p, q, ms=720): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    sent = lambda p: p.evaluate('window.GC??null')
+    end = lambda won: """()=>{const g=fleetGame.state,{R}=fleetGame;Object.assign(g,{battle:4,best:4});R.end(g,4,'Storm coven',35,WON);fleetGame.state=g}""".replace('WON', 'true' if won else 'false')
+    def ended(p, won=False): p.evaluate(end(won)); p.reload(); p.wait_for_selector('#result .next', timeout=60000); p.wait_for_function("document.querySelector('#result .next:not([disabled])')", timeout=9000)
+    def setup(p, q): tap(p, q); p.wait_for_selector('.setup .over'); p.wait_for_timeout(700)
+    def anew(p, q='#result .next'): setup(p, q); tap(p, '.setup .over', 900); assert not p.evaluate('!!fleetGame.state.over') and p.evaluate('fleetGame.state.battle') == 0, 'no new war'
+    def today(p, confirm=False):
+        """Begin today's war from its sheet, which is open. With a run of today in flight the sheet asks first."""
+        if confirm: tap(p, '.daily-sheet .restart'); p.wait_for_timeout(300)
+        tap(p, '.daily-sheet .start', 1500); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.evaluate('!!fleetGame.state.daily&&!fleetGame.state.over'), 'no daily run'
+    one = [{'path': 'fleet-again', 'title': 'Armada Fleet: a new war after one that ended', 'event': True}]
+    # A war that was lost, and a new one: told once, as an event under its own name. The war after that one, on the same page, adds nothing.
+    cx, p = page(); assert sent(p) == [], sent(p); ended(p); assert sent(p) == []; anew(p); assert sent(p) == one, sent(p)
+    p.evaluate(end(False)); p.wait_for_timeout(300); tap(p, '#menu'); anew(p, '.menu .again'); assert sent(p) == one, sent(p); cx.close()
+    # A war that was won is one that ended.
+    cx, p = page(); ended(p, True); anew(p); assert sent(p) == one, sent(p); cx.close()
+    # A fleet that still flies and is given up for a new one is no war that ended.
+    cx, p = page(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500); tap(p, '#menu'); anew(p, '.menu .again'); assert sent(p) == [], sent(p); cx.close()
+    # Today's war begun from a war that ended is one too. Given up while it flies and begun again it is not, on a page of its own; ended and begun again it is.
+    cx, p = page(); ended(p); setup(p, '#result .next'); tap(p, '.setup .daily'); p.wait_for_selector('.daily-sheet .start'); p.wait_for_timeout(700); today(p); assert sent(p) == one, sent(p)
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(500); assert sent(p) == [] and p.evaluate('!!fleetGame.state.daily')
+    tap(p, '#menu'); tap(p, '.menu .daily'); p.wait_for_selector('.daily-sheet .restart'); p.wait_for_timeout(700); today(p, confirm=True); assert sent(p) == [], sent(p)
+    p.evaluate(end(False)); p.reload(); p.wait_for_selector('#result .next', timeout=60000); p.wait_for_function("document.querySelector('#result .next:not([disabled])')", timeout=9000); assert p.evaluate('!!fleetGame.state.daily&&!!fleetGame.state.over')
+    tap(p, '#result .next'); p.wait_for_selector('.daily-sheet .start'); p.wait_for_timeout(700); today(p); assert sent(p) == one, sent(p); cx.close()
+    # A counter that throws is asked once and the new war begins all the same. So it does with none at all.
+    cx, p = page(more='window.GCTHROWS=1;'); ended(p); anew(p); assert sent(p) == [] and p.evaluate('GCCALLS') == 1, (sent(p), p.evaluate('GCCALLS')); cx.close()
+    cx, p = page(counter=False); ended(p); anew(p); assert sent(p) is None
+    # A counter that comes late is told of the next war that is begun after one that ended.
+    p.evaluate(COUNTER); p.evaluate(end(False)); p.wait_for_timeout(300); tap(p, '#menu'); anew(p, '.menu .again'); assert sent(p) == one, sent(p); cx.close()
+
+
 class Browser:
     """A browser whose pages know the deck."""
     def __init__(self, b): self.b = b
@@ -4109,7 +4153,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
