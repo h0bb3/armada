@@ -93,6 +93,8 @@ Tobias den 29 december 2026: ”Lol I'm stuck and cant progress in the game”. 
 - **Varje panel på kartan leder till ett drag.** Är väntan det enda draget öppnas kartan på den, och ”Wait here” finns kvar vad man än trycker på. Annars har en panel utan eget drag knappen ”Wait a turn”. Den väljer bara den egna rutan, där det står vad väntan leder till, så att ingen runda går åt av misstag. Medan bossen samlar sig visas den inte förrän man har tryckt på något, för då ska kartan visa vart man kan ta sig.
 - ”Take a system next to it first” får bara stå när det går (`within`): ingen flyger över brända rutor eller förbi bossen.
 - Provet `there is always an order` i `test/realm.test.js` spelar slumpade krig och prövar varje drag i varje läge, även efter en omladdning. `stuck` i `tools/fleet_check.py` börjar i Tobias läge och trycker sedan på varje ruta på slumpade kartor. Reglerna räcker inte att pröva: här var det bara skärmen som saknade draget.
+- Hundra slumpade krig gav ibland för få lägen där man bara kan vänta (19 med `dice(36)`). Provet börjar därför också sex krig per akt med allt intill Home bränt. Då finns alltid minst 24 sådana lägen.
+- På en gammal karta i första akten där spelaren bara äger Home och inget har bränts behåller `hunter` målet för första slaget. Med `dice(258)` fick provet `an old map with a battle under way` av en slump just den kartan och väntade sig att målet skulle försvinna. Låt spelaren äga det första vunna systemet i det provet. Läget före första slaget har ett eget prov.
 
 ## Rundor (t1473, ovanpå t1456)
 

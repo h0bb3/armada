@@ -169,8 +169,12 @@ test('a turn that was waited is told, and costs some of the reward for striking 
 });
 test('an old map with a battle under way goes on with the same battle',()=>{
   for(let act=0;act<3;act++)for(const left of [0,1,2,4])for(const how of ['boss','last',0,1,2]){
-    const g=player(act),m=M.realm(g),lair=M.lair(m);hold(m,...m.cells.keys().filter(i=>i!==lair&&Math.random()<.6));m.at=M.mine(m).at(-1);
-    const open=M.open(m).filter(i=>i!==lair&&m.cells[i].guard),to=how==='boss'||how==='last'?lair:open[how];if(to===undefined)continue;
+    const g=player(act),m=M.realm(g),lair=M.lair(m);
+    // The first battle has been won. Home alone in act one would keep the first target.
+    // Holding the stops leaves at least three guards in reach on either side of the mirror.
+    hold(m,...m.cells.keys().filter(i=>m.cells[i].guard?.n===0||M.isStop(m.cells[i])));m.at=M.mine(m).at(-1);
+    const open=M.open(m).filter(i=>i!==lair&&m.cells[i].guard),to=how==='boss'||how==='last'?lair:open[how];
+    assert.notEqual(to,undefined,`act ${act+1}, target ${how}`);
     const guard=structuredClone(to===lair?m.chief.guard:M.settle(g,to)),held=M.mine(m);m.cells[lair].guard=m.chief.guard;delete m.chief;delete m.turn;m.left=left;m.aim={to,...(how==='last'?{last:true}:{})};
     if(how!=='last'){const only=structuredClone(g);delete only.fight;R.mend(only);assert.equal(only.map.aim,null,'it was only chosen');assert.ok(M.toGo(only.map)>=Math.max(1,left));}
     g.fight={seed:1};R.mend(g);assert.equal(M.target(g).kind,guard.kind);assert.equal(M.target(g).n,guard.n);assert.equal(!!m.aim.last,how==='last');
@@ -391,11 +395,17 @@ test('there is always an order to give, whatever happened before, and it does so
     else if(o.what==='defend')M.fought(g,won);else if(o.what==='retreat')M.left(g);else M.wait(g,o.to);
   };
   let stranded=0,states=0;
-  // Chance seldom takes them all past a dead end, so it goes on until enough have been there.
-  for(let k=0;k<100||stranded<=20&&k<400;k++){
-    const g=player(k%4),lazy=k%5;if(k%3===0)g.danger=k%7;
-    // Half of them late in the hunt, with much of the map burned already.
-    if(k%2){const m=M.realm(g);for(const c of m.cells)if(!['home','boss'].includes(c.kind)&&Math.random()<.65){c.gone=true;delete c.guard;}Object.assign(m.chief,{rest:0,hunted:9});}
+  // Keep the hundred random wars, then start six per act with Home cut off.
+  const wars=100;
+  for(let k=0;k<wars+6*M.layouts.length;k++){
+    const g=player(k%M.layouts.length),lazy=k%5,cutOff=k>=wars;if(k%3===0)g.danger=k%7;
+    // Half the random wars start late in the hunt, with much of the map burned already.
+    if(k%2||cutOff){
+      const m=M.realm(g),around=cutOff?M.near(m,M.home(m)):[];
+      for(const [i,c] of m.cells.entries())if(!['home','boss'].includes(c.kind)&&(around.includes(i)||Math.random()<.65)){c.gone=true;delete c.guard;}
+      Object.assign(m.chief,{rest:0,hunted:9});
+      if(cutOff)assert.ok(M.stranded(g),'only waiting is possible at Home');
+    }
     for(let n=0;n<120&&!g.won;n++){
       const m=M.realm(g),l=M.orders(g),where=JSON.stringify([m.i,m.at,m.chief,m.aim,m.cells.map(c=>[c.kind,c.own,c.gone])]);states++;
       assert.ok(l.length,'no order: '+where);assert.ok(m.cells[m.at].own,'the fleet is somewhere of its own: '+where);
