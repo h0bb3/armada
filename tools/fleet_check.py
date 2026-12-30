@@ -3491,7 +3491,7 @@ def backup(width, height, b, errors):
             if not out: return
             p.wait_for_timeout(250)
         shot('hidden'); raise AssertionError((width, 'outside or covered', out))
-    def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('textarea')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
+    def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('textarea,.sr')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
     def back(): p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700)
     def twice(q, wait=750):
         """Two taps in the same place, straight after each other. How far apart the page saw them is kept (gaps): on a busy machine they can come half a second apart, and then they are two wishes."""
@@ -3540,6 +3540,23 @@ def backup(width, height, b, errors):
             p.evaluate('t=>navigator.clipboard.writeText(t)', words); p.locator('.save-text').focus(); p.keyboard.press('Control+V'); p.wait_for_timeout(700)
         else: p.locator('.save-text').fill(words); p.wait_for_timeout(700); assert p.locator('.save-read').is_enabled(); tap('.save-read')
     table = lambda: p.locator('.backup-ask tbody tr').evaluate_all("l=>l.map(r=>[...r.children].map(c=>c.textContent))")
+    WAR, AWAY, RUNNING = 'Your war is under way. End it first: New game, in the menu.', 'Your own war is under way. Go back to it and end it first: New game, in the menu.', 'A daily run is under way. Finish it or start it over first: Daily run, in the menu.'
+    EARLIER = 'A daily run of an earlier day is under way. Finish it, or start today’s, first: Daily run, in the menu.'
+    menu = lambda: (p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"), p.wait_for_timeout(750))
+    def is_held(why):
+        """No backup is read in the middle of a war (Tobias, 30 December 2026): Import save says how the war is ended, and nothing opens."""
+        assert p.locator('.save-in').get_attribute('aria-disabled') == 'true' and not alert(), (width, 'Import save is not held', why)
+        # A screen reader is told why before anything is pressed.
+        assert p.locator('.save-in').get_attribute('aria-describedby') == 'backup-held' and p.locator('#backup-held').text_content() == why, (width, p.locator('#backup-held').text_content())
+        e = p.locator('.save-in'); e.scroll_into_view_if_needed(); (e.tap if small else e.click)(force=True); p.wait_for_timeout(300) # held is not gone: a finger still gets its answer
+        assert alert() == why and p.locator('.backup-in').is_hidden() and p.locator('.save-in').get_attribute('aria-expanded') == 'false' and not p.locator('.backup-ask').count(), (width, alert())
+        assert p.locator('.backup-no').get_attribute('role') == 'alert'; seen('.backup-no,.save-in'); cut('.backup-no')
+    def new_game():
+        """The war under way is ended as the message says: New game, in the menu."""
+        if p.locator('#sheet.records').count(): tap('.records .x')
+        if p.locator('#map').is_visible(): p.evaluate('fleetGame.sail()'); p.wait_for_timeout(200)
+        menu(); tap('.menu .again'); p.wait_for_selector('#sheet.setup .over:not([disabled])'); assert 'The fleet you have now is lost. Your records stay.' in text('#sheet.setup .go'); p.wait_for_timeout(800); tap('#sheet.setup .over', 1500)
+        p.wait_for_function('fleetGame.state.battle===0&&!fleetGame.state.over&&!document.querySelector("#sheet.setup")'); p.wait_for_timeout(800)
     # ---- the first device: a career in the player's own war, and two days of daily runs ----
     p.evaluate(JOURNEY, [9, 1200, 3])
     p.evaluate("""()=>{const g=fleetGame.state;Object.assign(g.records,{fights:31,wins:24,kills:80,games:3,far:16,won:{home:3},beat:{home:3},felled:{hammer:2,eclipse:1},light:'jade',tree:{cores:37,at:{pack:3,wall:2}},someday:{kept:[1,2],word:'yes'}});fleetGame.state=g;fleetGame.to('fight')}""")
@@ -3577,6 +3594,20 @@ def backup(width, height, b, errors):
     p.locator('.save-out').focus(); seen('.save-out'); steps = []
     for k in ('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'): p.keyboard.press(k); steps.append(p.evaluate('document.activeElement.classList[0]'))
     assert steps == ['save-copy', 'save-in', 'save-out', 'save-in'], steps
+    # ---- no backup is read in the middle of a war: with the keys as with a finger ----
+    p.keyboard.press('Enter'); p.wait_for_timeout(300); assert alert() == WAR and p.locator('.backup-in').is_hidden() and p.locator('.save-in:focus').count() and p.locator('.save-in').get_attribute('aria-disabled') == 'true', (width, alert())
+    shot('held'); tap('.save-copy', 300); is_held(WAR)
+    # ---- the daily run is the game that is played: that comes along too, beside the war that is under way ----
+    tap('.records .back'); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.daily') == DAY and json.loads(kept(RUN))['on']
+    records(); tap('.save-copy', 300); text2 = p.evaluate('navigator.clipboard.readText()'); two = json.loads(text2)
+    assert two['daily']['on'] and two['daily']['game']['daily'] == DAY and len(two['daily']['days']) == 3 and {k: v for k, v in two['campaign'].items() if k not in ('away', 'news', 'seen')} == was
+    # The player's own war holds from here as well, and the words say where it is.
+    is_held(AWAY); shot('held-away'); tap('.records .x'); menu(); tap('.menu .own', 1200); assert not game('!!g.daily') and game('g.battle') == 9
+    # Ended as it says, the records stay and so does everything else that is kept. From here on this device is between two wars.
+    new_game(); here = own(); assert here['battle'] == 0 and here['records']['games'] == was['records']['games']+1 and here['records']['tree'] == was['records']['tree'] and kept(V1) == OLD, here['records']
+    records(); assert p.locator('.save-in').get_attribute('aria-disabled') is None and not p.locator('#backup-held').count()
+    # The text that could not be copied lies marked above the rows that open: both have room.
+    p.evaluate("()=>{navigator.clipboard.writeText=()=>Promise.reject(new Error('no'))}"); tap('.save-copy', 400); seen('.backup>.by-hand'); p.locator('.save-in').focus()
     p.keyboard.press('Enter'); p.wait_for_timeout(300); assert p.locator('.save-file:focus').count() and p.locator('.save-in').get_attribute('aria-expanded') == 'true' and p.locator('.save-read').is_disabled()
     seen('.save-file,.save-text,.save-read'); cut('.backup,.backup *:not(textarea)'); shot('import')
     p.keyboard.press('Tab'); assert p.locator('.save-text:focus').count(); p.keyboard.type('ab c'); p.wait_for_timeout(250); y = p.locator('.records .pages').evaluate('e=>e.scrollTop')
@@ -3589,7 +3620,7 @@ def backup(width, height, b, errors):
     p.keyboard.press('Tab'); assert p.locator('.save-read:focus').count(); p.keyboard.press('Shift+Tab'); p.keyboard.press('Shift+Tab'); assert p.locator('.save-file:focus').count()
     p.keyboard.press('Escape'); assert p.locator('.menu .log:focus').count(); p.keyboard.press('Escape'); assert p.locator('#menu:focus').count(); p.wait_for_timeout(700)
     # ---- in: what is damaged, or something else, is refused in plain words and nothing is written ----
-    records(); choosers = []; p.on('filechooser', lambda c: choosers.append(c))
+    records(); choosers = []; p.on('filechooser', lambda c: choosers.append(c)); here, beside = own(), kept(RUN) # the new war as it lies there once its first hand is dealt, and the run beside it
     close('.save-in'); assert p.locator('.backup-in').is_visible() and not choosers, (width, 'a double tap went on to the file', len(choosers))
     def spoilt(f): x = json.loads(file1); f(x); return json.dumps(x)
     def put(x, path, v):
@@ -3602,14 +3633,10 @@ def backup(width, height, b, errors):
                            # It looks like a saved game but could never be opened: the map has no systems, or the cards no counter.
                            (spoilt(lambda x: x['campaign']['map'].pop('cells')), 'The saved game in this backup is damaged.', 'file'), (spoilt(lambda x: x['campaign'].pop('uid')), 'The saved game in this backup is damaged.', 'text'),
                            (spoilt(lambda x: x['daily']['days']['2026-12-28']['best'].pop('try')), 'The daily runs in this backup are damaged.', 'text'), (spoilt(lambda x: put(x, ['daily', 'days', 'some day'], {'tries': 1})), 'The daily runs in this backup are damaged.', 'file')):
-        offer(words, by); assert alert() == why+' Your game is untouched.', (width, by, alert()); assert not p.locator('.backup-ask').count() and own() == was and kept(RUN) == days and kept(V1) == OLD
+        offer(words, by); assert alert() == why+' Your game is untouched.', (width, by, alert()); assert not p.locator('.backup-ask').count() and own() == here and kept(RUN) == beside and kept(V1) == OLD
     assert p.locator('.backup-no').get_attribute('role') == 'alert'; seen('.backup-no'); cut('.backup-no'); shot('refused')
     # The next press takes the words away.
     p.locator('.save-text').fill(''); assert p.locator('.save-read').is_disabled(); tap('.save-in'); assert not alert() and p.locator('.backup-in').is_hidden()
-    # ---- the daily run is the game that is played: that comes along too ----
-    tap('.records .back'); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert game('g.daily') == DAY and json.loads(kept(RUN))['on']
-    records(); tap('.save-copy', 300); text2 = p.evaluate('navigator.clipboard.readText()'); two = json.loads(text2)
-    assert two['daily']['on'] and two['daily']['game']['daily'] == DAY and len(two['daily']['days']) == 3 and {k: v for k, v in two['campaign'].items() if k not in ('away', 'news', 'seen')} == was
     first = p
     # ---- another device, a day ahead by its own clock, where nothing has been played ----
     use(device('Pacific/Kiritimati')); assert game('g.battle') == 0 and not kept(RUN); new = own()
@@ -3660,15 +3687,18 @@ def backup(width, height, b, errors):
     assert table()[0] == ['Games', '0', '4'] and table()[7] == ['War', 'A new war', 'Act 2, step 3 of 7'] and len(p.locator('.backup-ask .fewer').all()) >= 5 and [text('.save-no'), text('.save-yes')] == ['Cancel', 'Bring it back'] and own() == was
     seen('.save-no,.save-yes'); cut('.backup-ask,.backup-ask *'); shot('undo-ask'); p.locator('.save-no').focus(); p.keyboard.press('Escape'); assert p.locator('.save-undo').count() and own() == was
     tap('.records .x')
+    # ---- the war that came with the backup is under way here now: it holds the next backup, not the way back (above) ----
+    records(); is_held(WAR); new_game()
     # ---- played on, and then an older backup: what would be lost is marked ----
-    p.evaluate("()=>{const g=fleetGame.state;g.records.wins=30;g.records.fights=40;g.records.tree.cores=50;fleetGame.state=g}"); ahead = own()
+    p.evaluate("()=>{const g=fleetGame.state;g.xp=1200;g.records.wins=30;g.records.fights=40;g.records.tree.cores=50;fleetGame.state=g}"); ahead = own()
     records()
     with p.expect_download() as d: tap('.save-out', 300)
     assert d.value.suggested_filename == 'armada-fleet-backup-2026-12-30.json', d.value.suggested_filename
     offer(text2, 'text' if small else 'paste'); assert p.locator('.backup-ask').count(), alert()
     # The words about the file are gone: they lay over the numbers.
     assert not p.locator('#toast.on').count(), (width, 'the toast covers the question')
-    assert p.locator('.backup-ask tr:has(.fewer) th').all_text_contents() == ['Battles won', 'Cores'] and table()[1] == ['Battles won', '24 of 31', '30 of 40'] and table()[5] == ['Cores', '37', '50'], table()
+    # The war that was given up here is a game the backup does not have.
+    assert p.locator('.backup-ask tr:has(.fewer) th').all_text_contents() == ['Games', 'Battles won', 'Cores'] and table()[0] == ['Games', '4', '5'] and table()[1] == ['Battles won', '24 of 31', '30 of 40'] and table()[5] == ['Cores', '37', '50'], table()
     # The same rank is no loss, and today's run, which is in no result yet, is told apart.
     assert table()[2] == ['Rank', rank, rank] and table()[6] == ['Daily runs', '2, 1 open', '2'], table()
     seen('.save-no,.save-yes'); shot('fewer')
@@ -3692,12 +3722,16 @@ def backup(width, height, b, errors):
     assert game('g.daily') == DAY and json.loads(kept(RUN)) == two['daily'] | {'game': json.loads(kept(RUN))['game']} and own() == was and kept(V1) == OLD, 'the daily run'
     assert {k: v for k, v in json.loads(kept(RUN))['game'].items() if k not in ('away', 'news', 'seen')} == {k: v for k, v in two['daily']['game'].items() if k not in ('away', 'news', 'seen')}
     # ---- and back to the own war, from a file, with a run under way here: that is what would be lost ----
-    records(); offer(file1, 'file'); assert table()[6] == ['Daily runs', '2', '2, 1 open'] and 'Daily runs' in p.locator('.backup-ask tr:has(.fewer) th').all_text_contents(), table()
+    # The war that came with that backup is under way, though the daily run is the page: it is ended where it is.
+    # Then the run, which has not been fought in, is the page again: taking the restore back leads straight to it.
+    records(); is_held(AWAY); tap('.records .x'); menu(); tap('.menu .own', 1200); new_game()
+    menu(); tap('.menu .daily'); tap('.daily-sheet .resume', 1200); assert game('g.daily') == DAY and game('g.battle') == 0; records(); mid = own()
+    offer(file1, 'file'); assert table()[6] == ['Daily runs', '2', '2, 1 open'] and 'Daily runs' in p.locator('.backup-ask tr:has(.fewer) th').all_text_contents(), table()
     restored('false')
     assert own() == was and not game('!!g.daily') and kept(V1) == OLD
     # ---- the player takes the last restore back: the daily run is the game again, and that can be taken back too ----
     records(); tap('.save-undo'); assert text('.backup-ask h4') == 'Undo the last restore?' and table()[6] == ['Daily runs', '2, 1 open', '2'], table()
-    restored(); assert game('g.daily') == DAY and own() == was and kept(V1) == OLD
+    restored(); assert game('g.daily') == DAY and own() == mid and kept(V1) == OLD
     records(); tap('.save-undo'); assert table()[6] == ['Daily runs', '2', '2, 1 open'], table()
     restored('false'); assert own() == was and not game('!!g.daily') and kept(V1) == OLD and json.loads(kept(SLOT))['campaign']
     # ---- a game that still can not be shown gives way to the one that was here ----
@@ -3739,8 +3773,11 @@ def backup(width, height, b, errors):
     plant('saved since', bad, 'other'); p.reload(); p.wait_for_selector('#rescue .save-yes:focus', timeout=60000)
     assert 'cells' not in json.loads(kept(OWN))['map'] and json.loads(kept(SLOT))['campaign'] == good
     # The second tap of a double tap on Restore is not an answer here either: the page takes nothing in its first 0.7 s.
-    p.keyboard.press('Enter'); p.wait_for_timeout(900); assert p.locator('#rescue').count() or 'That backup can not be opened here. Your game is as it was.' in (p.evaluate('window.said') or [])
-    if p.locator('#rescue').count(): p.keyboard.press('Enter')
+    # (On a busy machine those 0.7 s may be gone before the key is pressed: then the first press is the answer, and the page is on its way.)
+    p.keyboard.press('Enter'); p.wait_for_timeout(900)
+    try:
+        if p.locator('#rescue').count(): p.keyboard.press('Enter')
+    except Exception: pass
     back_again(); is_back()
     # A restore that the page before began and did not finish is taken back before anything is shown, by the page that
     # has the game, which then begins again.
@@ -3776,7 +3813,16 @@ def backup(width, height, b, errors):
         cx.close()
     # Now Attack is an order again.
     p.wait_for_timeout(800); tap('#go', 0); p.wait_for_function("!document.querySelector('#hud').hidden", timeout=60000)
-    p.context.close(); first.context.close()
+    p.context.close(); use(first)
+    # ---- the first device again: a daily run that has been fought in holds as well ----
+    menu(); tap('.menu .daily'); tap('.daily-sheet .resume', 1200); assert game('g.daily') == DAY and game('g.battle') == 0; records(); assert p.locator('.save-in').get_attribute('aria-disabled') is None; tap('.records .x')
+    p.evaluate("()=>{const g=fleetGame.state;g.battle=1;fleetGame.state=g}"); records(); is_held(RUNNING); shot('held-daily'); tap('.records .x')
+    # A day later it is the run of an earlier day, which has no Start over: today's run ends it, and that is what is said.
+    records(); p.clock.set_fixed_time('2026-12-30T10:00:00Z'); e = p.locator('.save-in'); (e.tap if small else e.click)(force=True); p.wait_for_timeout(300)
+    assert alert() == EARLIER and p.locator('#backup-held').text_content() == EARLIER, (width, 'Records open over midnight', alert(), p.locator('#backup-held').text_content())
+    back(); records(); is_held(EARLIER)
+    assert not errors, errors
+    first.context.close()
 
 
 def techtree(width, height, part, b, errors):

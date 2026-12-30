@@ -416,6 +416,21 @@ test('a restore can be taken back, by the page and by the player',()=>{
   assert.equal(B.kept(shelf({},{deaf:true})),null);assert.equal(B.undo(shelf({},{deaf:true})),false);B.forget(shelf({},{deaf:true}));B.shown(shelf({},{deaf:true}));
 });
 
+test('no backup is read in the middle of a war',()=>{
+  const g=R.fresh(),run=R.fresh({daily:day}),book=(game=null)=>({...D.empty(),game});
+  // Nothing fought yet, as on a new device: nothing is held.
+  assert.equal(B.held(g,book()),null);assert.equal(B.held(g,book(run)),null);assert.equal(B.held(g,undefined),null);
+  // From the first battle until the war is over, and that is what a new game counts as one given up.
+  g.battle=1;assert.equal(B.held(g,book()),'war');
+  const games=g.records.games??0,next=R.anew(g);assert.equal(next.records.games,games+1);assert.equal(B.held(next,book()),null);
+  R.end(g,3,'Hammer',40);assert.ok(g.over);assert.equal(B.held(g,book()),null);
+  // The daily run is a war as well, and the player's own goes first.
+  run.battle=2;assert.equal(B.held(next,book(run)),'daily');assert.equal(B.held({...next,battle:4},book(run)),'war');
+  run.over={n:2};assert.equal(B.held(next,book(run)),null);
+  // Each of them says where the war is ended.
+  for(const k of ['war','away'])assert.match(B.holds[k],/New game, in the menu\.$/);for(const k of ['daily','old'])assert.match(B.holds[k],/Daily run, in the menu\.$/);
+  assert.equal(Object.keys(B.holds).length,4);
+});
 test('the file is named after the day it was made',()=>{
   assert.match(B.fileName(now),/^armada-fleet-backup-2026-12-(29|30)\.json$/);
   const d=new Date(2027,0,5,9,30);assert.equal(B.fileName(d.getTime()),'armada-fleet-backup-2027-01-05.json');

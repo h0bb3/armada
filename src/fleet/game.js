@@ -1797,10 +1797,15 @@ function openRecords(){
       more.setAttribute('aria-expanded',all);more.textContent=all?'Show fewer':label;
     };
   }
-  if(formerly())panel.querySelector('.backup').replaceWith(make(backup(true)));
+  if(formerly()||warOn())panel.querySelector('.backup').replaceWith(make(backup(!!formerly(),warOn())));
   keepsake(panel);
 }
 // ---- a backup of it all (backup.js) ---------------------------------------
+// Why no backup is read now: a war is under way. The words say where that war is ended, from where the player is.
+function warOn(){
+  const k=B.held(campaign,diary);
+  return k?B.holds[k==='war'?g.daily?'away':'war':diary.game.daily===D.today()?'daily':'old']:'';
+}
 // Both saved games as a file or as text, and the way back from one. What is read is
 // put right as a saved game is when the page loads. Nothing is written before the
 // player has seen what it holds beside what is here, and said yes.
@@ -1894,9 +1899,10 @@ function keepsake(panel){
   const box=panel.querySelector('.backup'),q=k=>box.querySelector(k),no=q('.backup-no');let asking=false;
   // As it is now: what was done since the last time it was saved is in it.
   const text=()=>{save();return B.write(B.pack(campaign,diary));};
-  const say=why=>{no.textContent=why?`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
+  const say=(why,plain)=>{no.textContent=why?plain?why:`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
+  // No backup is read in the middle of a war: it says how the war is ended, and nothing opens (warOn).
   // The buttons again, as they were before anything was read.
-  const again=why=>{const n=make(backup(!!formerly()));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
+  const again=why=>{const n=make(backup(!!formerly(),warOn()));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
   q('.save-out').onclick=e=>{
     if(tooSoon(e))return;wary();say();
     toast(`Downloading ${download(text())}`);
@@ -1905,7 +1911,10 @@ function keepsake(panel){
   const into=q('.backup-in'),open=q('.save-in'),area=q('.save-text'),read=q('.save-read'),file=make('<input type="file" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true">');
   // The rows below come up under the finger when the page scrolls to show them.
   open.onclick=e=>{
-    if(e.detail)once(e,450,true);say();into.hidden=!into.hidden;open.setAttribute('aria-expanded',!into.hidden);
+    if(e.detail)once(e,450,true);say();
+    // The words a screen reader was given follow the day as well: Records may have stood open over midnight (Codex).
+    if(warOn()){const told=q('#backup-held');if(told)told.textContent=warOn();return say(warOn(),true);}
+    into.hidden=!into.hidden;open.setAttribute('aria-expanded',!into.hidden);
     if(!into.hidden){q('.save-file').focus({preventScroll:true});into.scrollIntoView({block:'nearest'});}
   };
   box.append(file);
@@ -1922,6 +1931,7 @@ function keepsake(panel){
   // What the last restore replaced goes the same way as any backup: read, shown beside what is here, and asked about.
   const undo=q('.save-undo');if(undo)undo.onclick=e=>{if(tooSoon(e))return;wary();const was=formerly();if(was)check(was.text,true);else say(B.errors.game);};
   function check(t,undo=false){
+    if(!undo&&warOn())return say(warOn(),true);
     let got;try{got=B.unpack(t,{mend:mended,read:D.read});}catch{got={ok:false,error:B.errors.game};}
     if(!got.ok)return say(got.error);
     asking=true;hush();const view=make(backupAsk(got,B.describe(campaign,diary),undo));box.replaceChildren(view);
@@ -1933,6 +1943,8 @@ function keepsake(panel){
     back.onclick=e=>{if(e.detail&&e.timeStamp-born<450)return;if(e.detail)once(e,450,true);again();};
     yes.onclick=e=>{
       if(tooSoon(e))return;wary();
+      // Asked once more where it is written: nothing between the question and the answer begins a war today (Codex).
+      if(!undo&&warOn())return again(warOn());
       let r;try{r=B.restore(shelf,got);}catch{r={ok:false,error:B.errors.store};}
       // Half of it may lie there (torn). The game as it is here is written over it, now or the next time anything is saved.
       // What could not be taken back at once is, before this page saves anything again (settled).
