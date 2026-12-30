@@ -545,15 +545,17 @@ export const likely=g=>all(g).length?g:{...g,...suggest(g)};
 // The same, but as the crew really lines up: without the modules, which are yours to place.
 // What a victory costs, on average: how many ships fall in one, and the scrap that makes the
 // fleet whole again. It counts as fallen does. fates is kept by wins (combat.js), a is the
-// fleet. Nothing when nobody wins.
+// fleet. Nothing when nobody wins. fell is the share of the victories in which none, one,
+// two ... of your ships fall: one on average can be none or four.
 export function toll(g,fates,a){
   const list=Object.entries(fates.gone??{}),won=list.reduce((n,[,k])=>n+k,0);if(!won)return null;
-  const own=new Map(),half=c=>cards[c.kind].type==='ship'?repairPrice(g,{kind:c.kind,level:c.level,hurt:rebuilt}):0;let ships=0,sum=0;
+  const own=new Map(),half=c=>cards[c.kind].type==='ship'?repairPrice(g,{kind:c.kind,level:c.level,hurt:rebuilt}):0,fell=[0];let ships=0,sum=0;
   for(const [row,l] of [['front',a.front],['back',a.back],['wing',a.wings]])l.forEach((c,i)=>{if(c)own.set(row+i,c);});
   // A reserve that only stood in for a sample (samples) is no card of this game.
   const lent=c=>{const x=card(g,c.id);return !x||!!x.lent;},mine=c=>c&&!lent(c)&&!(holds(g,'deck')&&cards[c.kind].type==='wing');
   for(const [key,k] of list){
     const at=key?key.split(' '):[],gone=at.map(p=>own.get(p)).filter(mine).sort((x,y)=>rebuildPrice(g,y)-rebuildPrice(g,x));
+    const n=gone.filter(c=>cards[c.kind].type==='ship').length;fell[n]=(fell[n]??0)+k/won;
     if(holds(g,'yards')){sum+=k*gone.reduce((n,c)=>n+half(c),0);continue;}
     if(gone.length&&[...own].some(([p,c])=>c.kind==='medic'&&!at.includes(p)))sum+=k*half(gone.shift());
     for(const c of gone){ships+=k*(cards[c.kind].type==='ship');sum+=k*(rebuildPrice(g,c)+half(c));}
@@ -563,7 +565,7 @@ export function toll(g,fates,a){
     const of=p==='flag0'?{level:c.level}:{kind:c.kind,level:c.level},price=hurt=>repairPrice(g,{...of,hurt});
     sum+=f.home*Math.max(0,price(brings(g,{hp:f.hull/f.home,max:1}))-price(c.hurt??0));
   }
-  return {ships:ships/won,scrap:Math.round(sum/won)};
+  return {ships:ships/won,scrap:Math.round(sum/won),fell:holds(g,'yards')?[1]:Array.from(fell,x=>x??0)};
 }
 // Everything beside the two fleets that this depends on.
 export const rates=g=>[repairPrice(g,{kind:'battleship',level:9,hurt:.5}),rebuildPrice(g,{kind:'battleship',level:9}),rebuildPrice(g,{kind:'fighters',level:9}),brings(g,{hp:1,max:2}),holds(g,'yards'),holds(g,'deck'),g.cards.filter(c=>c.lent).map(c=>c.id)];

@@ -47,7 +47,13 @@ const percent=p=>`${Math.round(100*p)}%`,mood=p=>p<.4?'low':p<.65?'mid':'high';
 // Known chances, so that a second look at the map is not a second wait.
 const known=new Map(),tolls=new Map();
 // What a victory would cost, in a few words: ships first, then what the repairs take.
-export const price=t=>!t?'':t.ships>=.5?`costs ${Math.round(t.ships)===1?'a ship':`${Math.round(t.ships)} ships`}`:t.scrap?`${t.scrap} scrap to mend`:'hardly a scratch';
+// How many ships fall in eight victories of ten. The average alone said "a ship" before a
+// battle that took four.
+export function price(t){
+  if(!t)return '';
+  const least=q=>{let sum=0;return Math.max(0,t.fell.findIndex(x=>(sum+=x)>q));},a=least(.1),b=least(.9-1e-9);
+  return !b?t.scrap?`${t.scrap} scrap to mend`:'hardly a scratch':a===b?b===1?'a ship falls':`${b} ships fall`:a?`${a}–${b} ships fall`:b===1?'a ship may fall':`up to ${b} ships fall`;
+}
 let last=null; // where the fleets stood when the map was last seen
 
 // One more with every order, also with a retreat, which is no turn of its own.
@@ -255,8 +261,8 @@ export function show(el,g,ui,peek=false,look=false){
         html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0)
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(f)html+=type(f)+crowd(f);
-        if(is)html+=good(m.i===end?'Win here and the war is won':`Win here and the act is won${M.early(m)&&M.toGo(m)?`. +${M.early(m)} scrap for striking first`:''}`);
-        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}${c.perk?`, ${M.perks[c.perk].brief}`:''}${c.gate!==undefined?`, a jump gate to ${at(c.gate).name}`:''}`)+hunts(sel,[sel],lost.map(r=>r.to));
+        if(is)html+=good(m.i===end?'Wins the war':`Wins the act${M.early(m)&&M.toGo(m)?`. +${M.early(m)} scrap for striking first`:''}`);
+        else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}${c.perk?`, ${M.perks[c.perk].brief}`:''}${c.gate!==undefined?`, jump gate to ${at(c.gate).name}`:''}`)+hunts(sel,[sel],lost.map(r=>r.to));
         if(stops&&!look)html+=good(`${f?'A win stops':'Stops'} the raid on ${at(stops.to).name}`);
         if(!look&&!is)html+=gone(lost);
         go=f?ready?'Attack':'Play my hand':'Fly there <small>one turn</small>';
@@ -277,7 +283,13 @@ export function show(el,g,ui,peek=false,look=false){
     if(look){go=null;extra='<button class="next">Back to Refit</button>';}
     choice.innerHTML=html;both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
-    if(go)on('.both .next',e=>{ui.guard(e);act();});on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
+    // One tap too many must not end a war: the button lay where "Wait a turn" had been.
+    let sure=false;
+    if(go)on('.both .next',e=>{
+      ui.guard(e);const p=go==='Attack'?known.get(key(M.guardOf(g,sel))):1;
+      if(!sure&&p>=0&&p<.1){sure=true;e.currentTarget.innerHTML=`Attack at ${percent(p)}?`;return;}
+      act();
+    });on('.quick',()=>ui.settle());on('.off',e=>{ui.guard(e);ui.away(el.querySelector('.off'));});
     on('.deal',e=>{ui.guard(e);deal();});on('.site',e=>{ui.guard(e);const f=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel);if(f)ui.brief(f,e.currentTarget);});
     // What it would lead to is told before it is done.
     if(rest)on('.stay',e=>{ui.guard(e);sel=here;ui.sound('place');panel();tile(here).scrollIntoView({block:'nearest',behavior:'smooth'});});

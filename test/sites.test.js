@@ -14,6 +14,7 @@ import {stepWorld} from '../src/world.js';
 import {director} from '../src/cinema.js';
 import * as M from '../src/fleet/realm.js';
 import * as R from '../src/fleet/rules.js';
+import {price} from '../src/fleet/atlas.js';
 import * as W from '../src/fleet/way.js';
 import {log} from '../src/fleet/career.js';
 import {watch} from '../src/fleet/watch.js';
@@ -73,7 +74,7 @@ test('a task ends the battle when it says, and not every defeat ends the game',(
     if(r.why==='guest'){assert.ok(ship.hp<=0&&r.winner===1);end.lost++;}if(r.why==='time'){assert.ok(ship.hp>0&&r.winner===0);end.safe++;}
   }
   assert.ok(end.safe&&end.lost);
-  for(const r of all(wall(),foe('','hunt',9,1),16)){const l=r.units.filter(u=>u.guest);assert.equal(l.length,tasks.hunt.marks);if(r.why==='guest')assert.ok(l.every(u=>u.side&&u.hp<=0)&&r.winner===0);}
+  for(const r of all(wall(),foe('','hunt',9,1),16)){const l=r.units.filter(u=>u.guest);assert.equal(l.length,r.t<tasks.hunt.later?1:tasks.hunt.marks);for(const u of l)assert.ok(r.events.every(e=>e.to!==u||e.t>=u.from-1e-6));if(r.why==='guest')assert.ok(l.every(u=>u.side&&u.hp<=0)&&r.winner===0);}
   for(const r of all(wall(),foe('','waves',9,3),10)){const late=r.sides[1].filter(u=>u.from>0&&!u.wing);if(r.t>tasks.waves.at)assert.ok(late.length>0);assert.ok(r.events.every(e=>e.t>=e.u.from-1e-6));}
   assert.ok(drawn(wall(),foe('','fort')).find(u=>u.side&&u.row==='flag').max>2.4*drawn(wall(),foe('','')).find(u=>u.side&&u.row==='flag').max);
   // A lost battle is a lost game only when the flagship fell.
@@ -260,6 +261,7 @@ test('what a victory costs is what the ones who win it pay',()=>{
     seen++;lost+=is.ships;assert.ok(Math.abs(said.ships-is.ships)<1e-9,`${law} ${danger}: ${said.ships} ships and ${is.ships}`);
     assert.ok(Math.abs(said.scrap-is.scrap)<=3+.15*is.scrap,`${law} ${danger} ${level}: ${said.scrap} scrap and ${is.scrap}`);
     if(law[0]==='yards')assert.equal(said.ships,0);
+    assert.ok(Math.abs(said.fell.reduce((a,b)=>a+b,0)-1)<1e-9);
   }
   assert.ok(seen>5&&lost>.5,`${seen} fleets won, and lost ${lost}`);
   const g=R.fresh(),fates={};R.deal(g);R.auto(g);assert.equal(R.toll(g,{},R.fleet(g)),null,'nothing to say before anything is counted');
@@ -299,4 +301,11 @@ test('a reserve that falls costs nothing, in a sample of the deck as in the batt
     assert.ok(said.ships<=lost/won+1e-9,`${said.ships} of ${lost/won}`);some+=a.front.concat(a.back).filter(c=>c&&!own.has(c.id)).length;
   }
   assert.ok(some,'there were reserves in it');
+});
+test('the cost is told as what most victories take, not as an average',()=>{
+  const says=(...fell)=>price({ships:0,scrap:7,fell});
+  assert.equal(price(null),'');assert.equal(says(1),'7 scrap to mend');assert.equal(price({ships:0,scrap:0,fell:[1]}),'hardly a scratch');
+  assert.equal(says(.95,.05),'7 scrap to mend');assert.equal(says(.6,.4),'a ship may fall');assert.equal(says(.02,.96,.02),'a ship falls');assert.equal(says(0,0,1),'2 ships fall');
+  // One on average, and four in one battle of seven.
+  assert.equal(says(.33,.4,.13,0,.14),'up to 4 ships fall');assert.equal(says(.05,.4,.2,.1,.25),'1–4 ships fall');
 });

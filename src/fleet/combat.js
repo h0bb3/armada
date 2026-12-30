@@ -152,8 +152,8 @@ export function lie(units,ground){
 // The two places in front of the freighter.
 export const guarding=u=>!u.side&&u.row==='front'&&u.index>=2;
 // The ships that fly with a fleet for the task of a battle, by the enemy that sets it.
-export const guestsOf=(foe,side)=>{const {key,marks,hull}=foe?.task??{},level=foe?.flag?.level??1,one=end=>({kind:'freighter',level,end,modules:[],...(hull?{frail:hull/100}:{})});
-  return key==='escort'&&!side?[one(1)]:key==='hunt'&&side?[one(1),one(-1)].slice(0,marks):[];};
+export const guestsOf=(foe,side)=>{const {key,marks,hull,later}=foe?.task??{},level=foe?.flag?.level??1,one=(end,from)=>({...(from?{from}:{}),kind:'freighter',level,end,modules:[],...(hull?{frail:hull/100}:{})});
+  return key==='escort'&&!side?[one(1)]:key==='hunt'&&side?[one(1),one(-1,later)].slice(0,marks):[];};
 // Both fleets of a battle as it begins, on its ground and with whoever flies with them.
 export const drawn=(a,b)=>lie([...muster(a,0,guestsOf(b,0)),...muster(b,1,guestsOf(b,1))],b.ground);
 // What beats what, as it stands between two fleets. The rules sit in fight():

@@ -55,9 +55,9 @@ export const tasks={
   fort:{name:'Fortress',icon:'fort',hull:2.6,guns:1.6,
     brief:d=>`${d.hull} times the hull`,
     say:d=>`Their flagship is a fortress with ${d.hull} times the hull, and heavier guns`,tip:'It takes long. Repairs decide it',won:'Destroy the fortress',weak:['repair','medic','gravity'],avoid:['bombers'],even:0.93},
-  hunt:{name:'Transports',icon:'hit',marks:2,until:38,
+  hunt:{name:'Transports',icon:'hit',marks:2,later:14,until:38,
     brief:d=>`Sink both within ${d.until} s`,
-    say:d=>`Sink the ${d.marks} transports in their back row within ${d.until} s, or destroy their flagship`,tip:'Drones, bombers and long torpedoes reach the back row',won:'Sink both transports in time',weak:['bombers','rail','lance'],avoid:['engines','medic','repair'],even:1.07}
+    say:d=>`Sink the ${d.marks} transports in their back row within ${d.until} s, or destroy their flagship. The second one comes after ${d.later} s`,tip:'Drones, bombers and long torpedoes reach the back row',won:'Sink both transports in time',weak:['bombers','longshot','shard'],avoid:['engines','medic','repair'],even:1.03}
 };
 // Open space and a flagship to destroy: what every battle was before.
 export const clear={name:'Open space',icon:'star',brief:()=>'Nothing in the way',say:()=>'Nothing in the way',tip:'',weak:[],avoid:[],even:1};

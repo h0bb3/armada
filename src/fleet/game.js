@@ -212,7 +212,7 @@ function drawFoes(){
   const lost=M.undecided(g);foes.classList.toggle('lost',lost);$('#ways').hidden=!lost;for(const el of foes.querySelectorAll('.row'))el.inert=lost;
   {const b=$('#deed'),d=!lost&&e.acts?.[0];b.hidden=!d;if(d){b.innerHTML=`${icon(d.icon)}<b>${e.acts.length>1?'Three phases':d.name}</b>${icon('more')}`;b.setAttribute('aria-label',`${e.name}: ${e.acts.map(d=>d.name).join(', then ')}. What it does`);}}
   // Where this is and what it is about, for as long as it is anything of its own.
-  {const b=$('#site'),l=lost?[]:[taskIn(e),groundIn(e)].filter(x=>x.key);b.hidden=!l.length;foes.classList.toggle('told',!!l.length||!$('#deed').hidden);b.innerHTML=l.map(x=>`<span>${icon(x.icon)}<b>${x.name}</b></span>`).join('')+icon('more');b.setAttribute('aria-label',`${l.map(x=>`${x.name}. ${x.say(x)}`).join('. ')}. What it means`);}
+  {const b=$('#site'),l=lost?[]:[taskIn(e),groundIn(e)].filter(x=>x.key);b.hidden=!l.length;foes.classList.toggle('told',!!l.length||!$('#deed').hidden);foes.classList.toggle('told2',l.length+!$('#deed').hidden>1);b.innerHTML=l.map(x=>`<span>${icon(x.icon)}<b>${x.name}</b></span>`).join('')+icon('more');b.setAttribute('aria-label',`${l.map(x=>`${x.name}. ${x.say(x)}`).join('. ')}. What it means`);}
   foes.style.setProperty('--light',e.light);foes.dataset.family=e.family;foes.classList.toggle('boss',!!e.boss);
   const set=(row,list)=>{
     const el=foes.querySelector(`[data-row=${row}]`);el.innerHTML='';
@@ -226,6 +226,8 @@ function drawFoes(){
   const half=e.wings.slice(0,Math.ceil(e.wings.length/2)),rest=e.wings.slice(half.length),crew=lost?[]:unitsOf(1);
   set('flag',[...half,e.flag,...rest]);set('back',e.back);set('front',e.front);
   for(const b of foes.querySelectorAll('.ship')){const u=crew.find(u=>place(u)===(b.dataset.seat==='flag'?'flag':b.dataset.seat)+b.dataset.i);if(u){if(e.ground?.noShield)lend(b,u);arrives(b,u);}}
+  // A courier has to go down in time: it is not one flagship among the others.
+  if(e.task?.key==='chase')foes.querySelector('[data-seat=flag]')?.insertAdjacentHTML('beforeend',`<span class="sink">Sink in ${e.task.until} s</span>`);
   const back=foes.querySelector('[data-row=back]'),along=crew.filter(u=>u.guest);back.hidden=!e.back.length&&!along.length;
   along.forEach(u=>back[u.n===8?'prepend':'append'](freighter(u)));
 }
@@ -233,7 +235,7 @@ function drawFoes(){
 function arrives(b,u){b.querySelector('.later')?.remove();if(u?.from>0&&!u.wing)b.insertAdjacentHTML('beforeend',`<span class="later">${Math.round(u.from)} s</span>`);}
 // A ship that is nobody's card: the one to bring through, or one of those to sink.
 function freighter(u){
-  const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?'Transport. Sink it':'Freighter. Keep it alive'}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light})}${numbers(u.hp,u.shield)}<span class="wn">${u.side?'Sink':'Protect'}</span></button>`);
+  const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?`Transport. Sink it${u.from?`. It comes after ${u.from} s`:''}`:'Freighter. Keep it alive'}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light})}${numbers(u.hp,u.shield)}<span class="sink ${u.side?'low':''}">${u.side?`Sink${u.from?` ·&nbsp;${u.from}&nbsp;s`:''}`:'Protect'}</span></button>`);
   b.dataset.side=u.side;b.onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openBrief(null,b);};return b;
 }
 // What it takes of the command, green when a battle brain makes that less.
@@ -3053,7 +3055,7 @@ function glance(){
   let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';sound('place');
   atlas.show(el,g,{still:true,sound,ready,bill,save(){},forget(){run++;},
     // As many battles as for one hand, shared by some hands of the deck.
-    chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0,won=0;const all={ships:0,scrap:0};for(const a of hands)chance(b,()=>mine===run&&!el.hidden,(p,fates)=>{sum+=p;const t=R.toll(g,fates,a);if(t){won+=p;all.ships+=p*t.ships;all.scrap+=p*t.scrap;}if(++n===hands.length)tell(sum/n,won?{ships:all.ships/won,scrap:Math.round(all.scrap/won)}:null);},a,undefined,150);},
+    chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0,won=0;const all={ships:0,scrap:0,fell:[0]};for(const a of hands)chance(b,()=>mine===run&&!el.hidden,(p,fates)=>{sum+=p;const t=R.toll(g,fates,a);if(t){won+=p;all.ships+=p*t.ships;all.scrap+=p*t.scrap;t.fell.forEach((x,i)=>{all.fell[i]=(all.fell[i]??0)+p*x;});}if(++n===hands.length)tell(sum/n,won?{ships:all.ships/won,scrap:Math.round(all.scrap/won),fell:all.fell.map(x=>x/won)}:null);},a,undefined,150);},
     guard(e){if(e.detail)once(e,650,true);},
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},brief(f,b){openBrief(f,b);},
