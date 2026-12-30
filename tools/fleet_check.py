@@ -3872,13 +3872,13 @@ def techtree(width, height, part, b, errors):
         for _ in range(9): drag(room()['width']*.45, room()['height']*.4)
         p.wait_for_timeout(200); r = room(); lost = p.evaluate("()=>{const m=document.querySelector('.starmap').getBoundingClientRect();return [...document.querySelectorAll('.s-star .s-hit')].filter(e=>{const b=e.getBoundingClientRect();return b.right>m.left&&b.left<m.right&&b.bottom>m.top&&b.top<m.bottom}).length}"); assert lost >= 3, (width, 'the chart is lost', lost)
         # Nearer and farther: two fingers or the wheel, around the place they are at, and within bounds.
-        tap('.z-home', 500); at = reach('pack.G'); k = zoom()
+        tap('.z-home', 500); at = reach('ghost.G'); k = zoom()   # a star near the middle, so that both fingers are in the room
         if small:
             x, y = at['x'], at['y']; fingers([(x-40, y), (x+40, y)], 'touchStart')
             for d in (50, 60, 70, 80): fingers([(x-d, y), (x+d, y)])
             fingers([], 'touchEnd'); p.wait_for_timeout(200)
         else: p.mouse.move(at['x'], at['y']); p.mouse.wheel(0, -420); p.wait_for_timeout(200)
-        assert zoom() > k*1.3, (width, k, zoom()); now = where('pack.G'); assert abs(now['x']-at['x']) < 6 and abs(now['y']-at['y']) < 6, (width, 'the zoom slid away', at, now); assert p.locator('.starcard[data-id="siege.G"]').count(), 'a pinch chose something'; chart()
+        assert zoom() > k*1.3, (width, k, zoom()); now = where('ghost.G'); assert abs(now['x']-at['x']) < 6 and abs(now['y']-at['y']) < 6, (width, 'the zoom slid away', at, now); assert p.locator('.starcard[data-id="siege.G"]').count(), 'a pinch chose something'; chart()
         for _ in range(8): tap('.z-in', 60)
         assert zoom() <= 1.7; p.wait_for_timeout(400); chart()
         for _ in range(14): p.locator('.z-out').is_visible() and tap('.z-out', 60)

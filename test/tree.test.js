@@ -300,3 +300,27 @@ test('the chart is in levels: a star stands above what it needs, in its own lane
   // The whole chart lies inside its box.
   const [bx,by,bw,bh]=chart.box;for(const s of T.stars){const [x,y]=at(s.id);assert.ok(x>bx+60&&x<bx+bw-60&&y>by+60&&y<by+bh-60,s.id);}
 });
+
+test('a star that is brought to the middle of the room lies free: not at the edge, and under no button or name of a lane',()=>{
+  // The rooms of the four screens the browser check uses, and the buttons as fleet.css places them: the small
+  // chart in the lower left corner, the three round buttons in the lower right, «to forge» by the names of the lanes.
+  for(const [w,h] of [[390,537],[360,355],[544,349],[1110,851]])for(const k of [.7,1,1.4]){
+    const lost=[];
+    for(const s of T.stars){
+      const [x,y]=chart.place(s),[cx,cy]=chart.held(x,y,k,w,h),sx=w/2+(x-cx)*k,sy=h/2+(y-cy)*k;
+      const n=chart.rows(k),head=chart.headAt(k,h/2-cy*k),top=Math.max(5,head),pill=head>=58?10:top+n*17+9;
+      const inside=(l,t,r,b)=>sx>l&&sx<r&&sy>t&&sy<b;
+      if(sx<24||sx>w-24||sy<24||sy>h-24)lost.push(`${s.id} at the edge`);
+      if(inside(10,h-68,78,h-10))lost.push(`${s.id} under the small chart`);
+      if(inside(w-54,h-158,w-10,h-10))lost.push(`${s.id} under the zoom buttons`);
+      if(inside(10,pill,170,pill+44))lost.push(`${s.id} under «to forge»`);
+      if(sy>top-2&&sy<top+n*17+2)lost.push(`${s.id} under the names of the lanes`);
+    }
+    assert.deepEqual(lost,[],`${w} x ${h} at ${k}`);
+  }
+  // However the chart is dragged, at least two stars are in the room (a crown and its mastery, in a corner of the smallest phone), and never none when it is as near as it goes: a lane is then nearly as wide as a phone.
+  for(const [w,h] of [[390,537],[360,355],[544,349]])for(const k of [.7,1,1.7])for(const far of [[-1e5,-1e5],[1e5,-1e5],[-1e5,1e5],[1e5,1e5],[900,-1e5],[-1e5,-600]]){
+    const [cx,cy]=chart.held(...far,k,w,h),seen=T.stars.filter(s=>{const [x,y]=chart.place(s),sx=w/2+(x-cx)*k,sy=h/2+(y-cy)*k,r=chart.radius(s)*k-4;return sx>-r&&sx<w+r&&sy>-r&&sy<h+r;});
+    assert.ok(seen.length>=(k>1?1:2),`${w} x ${h} at ${k}, dragged to ${far}: ${seen.length} in sight`);
+  }
+});

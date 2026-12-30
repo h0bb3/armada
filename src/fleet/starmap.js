@@ -22,8 +22,23 @@ export const hueOf=s=>s.style?combos[s.style].hue:teal;
 const size={home:26,module:17,plan:15,law:17,master:19,crown:24,fork:13,passive:10,bridge:12};
 export const radius=s=>size[s.kind];
 const glyphOf=s=>s.kind==='home'?'<path d="M3.500 12L12 3.500 20.500 12M6 10v9.500h12V10"/>':paths({module:s.card,plan:'plan',law:'book',master:'star',crown:'crown',fork:'fork',bridge:'bridge'}[s.kind]);
+// The gates at the two edges, where the ring of lanes closes (way).
+const gates=[-.95*W,8.2*W];
 // Where the stars are: from the first lane to the bridge beyond the last, and from the crowns down to Home.
 const land=[-.5*W,crowns-70,7.75*W,46];
+// Never so far that the chart is lost: the room ends a little beyond the gates at the sides, a little above the
+// crowns and a little below Home, counted on the screen. There is nothing beyond them, every star can be brought
+// to the middle, and a small screen close up always has stars in sight.
+// Given the place in the chart that is wanted in the middle of a room of w by h at zoom k: the place it gets.
+export function held(x,y,k,w,h){
+  const wide=w/2/k,tall=h/2/k,hold=(c,a,b)=>a>b?(a+b)/2:Math.max(a,Math.min(b,c));
+  // As near as it goes a lane is as wide as a phone: the trunk of the outermost lane is then kept in the room.
+  return [hold(x,Math.max(gates[0]-76/k+wide,40/k-wide),Math.min(gates[1]+76/k-wide,7*W+wide-40/k)),hold(y,land[1]-110/k+tall,land[3]+64/k-tall)];
+}
+// The names of the lanes keep their size on the screen: on how many lines they stand at a zoom, how much room
+// they and the words over the crowns take above the crowns, and where their first line is in a room.
+export const rows=k=>W*k>=132?1:W*k>=62?2:3,over=k=>(k<.42?10:32*k+45)+rows(k)*17+6;
+export const headAt=(k,viewY)=>crowns*k+viewY-over(k)+6;
 // The whole chart, in its own measures.
 export const box=[land[0]-W-80,land[1]-250,land[2]-land[0]+2*W+160,land[3]-land[1]+500];
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -61,7 +76,6 @@ export function way(a,b){
   if(Math.abs(x-u)>4*W)return `M${f(x)} ${f(y)}H${f(gates[0])}M${f(gates[1])} ${f(v)}H${f(u)}`;
   return b.kind==='bridge'?`M${f(x)} ${f(y)}H${f(u)}V${f(v)}`:`M${f(x)} ${f(y)}V${f(v)}H${f(u)}`;
 }
-const gates=[-.95*W,8.2*W];
 const gate=(x,y,name,hue)=>`<g class="s-gate" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="--c:${hue}" aria-hidden="true"><g class="s-sized"><circle r="9"/><path d="M-2 -4l4 4-4 4"${x<0?' transform="scale(-1 1)"':''}/><text y="-16">${esc(name)}</text></g></g>`;
 function lanes(rec){
   let h='';
@@ -127,7 +141,6 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   // All of it: every lane with the gates at its sides, from the names over the crowns down to Home. The names
   // keep their size on the screen, so their room is counted in the screen's measures and the rest in the chart's.
   const whole=[land[0]-.8*W,crowns-24,land[2]+.8*W,34],small=()=>Math.min(rect.width,rect.height)<520;
-  const rows=k=>W*k>=132?1:W*k>=62?2:3,over=k=>(k<.42?10:32*k+45)+rows(k)*17+6;
   function fit(){
     const a=rect.width/(whole[2]-whole[0]),tall=whole[3]-whole[1],foot=small()?52:8;let k=a;
     for(let n=0;n<4;n++)k=Math.min(a,(rect.height-over(k)-foot)/tall);
@@ -138,11 +151,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   function all(smooth=true){const k=fit(),top=over(k),left=rect.height-top-(whole[3]-whole[1])*k,up=Math.max(2,Math.min(left/2,left-(small()?52:8)));
     centre((whole[0]+whole[2])/2,whole[1]+(rect.height/2-top-up)/k,k,smooth);}
   function apply(){
-    // Never so far that the chart is lost. Sideways the middle of the room stays over the stars, and no nearer
-    // their edge than a part of the room. Up and down the room ends a little above the crowns and a little below
-    // Home, counted on the screen: there is nothing beyond them, and a small screen close up always has stars in sight.
-    const k=view.k,q=.27*Math.min(rect.width,rect.height)/k,half=rect.height/2/k,hold=(c,a,b)=>a>b?(a+b)/2:Math.max(a,Math.min(b,c));
-    const x=hold((rect.width/2-view.x)/k,land[0]+q,land[2]-q),y=hold((rect.height/2-view.y)/k,land[1]-110/k+half,land[3]+64/k-half);
+    const k=view.k,[x,y]=held((rect.width/2-view.x)/k,(rect.height/2-view.y)/k,k,rect.width,rect.height);
     view.x=rect.width/2-x*k;view.y=rect.height/2-y*k;
     world.style.transform=`translate(${view.x.toFixed(1)}px,${view.y.toFixed(1)}px) scale(${k.toFixed(4)})`;
     map.classList.toggle('far-out',k<.42);
@@ -152,7 +161,7 @@ export function mount(el,cardEl,{rec,at,opts=()=>({}),chosen=()=>{},went=()=>{}}
   // The names of the lanes: over the crowns, and held at the top of the room when the crowns are out of
   // sight, each over its lane. Where the lanes are narrow on the screen they stand on two lines, or three.
   function head(){
-    const k=view.k,n=rows(k),y=crowns*k+view.y-over(k)+6,top=Math.max(5,y);
+    const k=view.k,n=rows(k),y=headAt(k,view.y),top=Math.max(5,y);
     heads.classList.toggle('pinned',y<5);heads.dataset.rows=n;map.parentElement.style.setProperty('--band',`${n*17+12}px`);
     [...heads.children].forEach((b,i)=>{b.style.transform=`translate(${(i*W*k+view.x).toFixed(1)}px,${(top+i%n*17).toFixed(1)}px) translateX(-50%)`;});
     // «to forge» stands in the corner over the names when there is room for it there, and else under them.
