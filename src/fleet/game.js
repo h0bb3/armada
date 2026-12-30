@@ -1784,7 +1784,7 @@ function openRecords(){
       more.setAttribute('aria-expanded',all);more.textContent=all?'Show fewer':label;
     };
   }
-  if(formerly())panel.querySelector('.backup').replaceWith(make(backup(true)));
+  if(formerly()||B.held(campaign,diary))panel.querySelector('.backup').replaceWith(make(backup(!!formerly(),!!B.held(campaign,diary))));
   keepsake(panel);
 }
 // ---- a backup of it all (backup.js) ---------------------------------------
@@ -1881,9 +1881,11 @@ function keepsake(panel){
   const box=panel.querySelector('.backup'),q=k=>box.querySelector(k),no=q('.backup-no');let asking=false;
   // As it is now: what was done since the last time it was saved is in it.
   const text=()=>{save();return B.write(B.pack(campaign,diary));};
-  const say=why=>{no.textContent=why?`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
+  const say=(why,plain)=>{no.textContent=why?plain?why:`${why} Your game is untouched.`:'';no.hidden=!why;if(why)no.scrollIntoView({block:'nearest'});};
+  // No backup is read in the middle of a war: it says how the war is ended, and nothing opens.
+  const held=()=>{const k=B.held(campaign,diary);return k&&B.holds[k==='war'&&g.daily?'away':k];};
   // The buttons again, as they were before anything was read.
-  const again=why=>{const n=make(backup(!!formerly()));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
+  const again=why=>{const n=make(backup(!!formerly(),!!held()));box.replaceWith(n);keepsake(panel);n.querySelector('.save-in').focus({preventScroll:true});if(why){const no=n.querySelector('.backup-no');no.textContent=why;no.hidden=false;no.scrollIntoView({block:'nearest'});}};
   q('.save-out').onclick=e=>{
     if(tooSoon(e))return;wary();say();
     toast(`Downloading ${download(text())}`);
@@ -1892,7 +1894,9 @@ function keepsake(panel){
   const into=q('.backup-in'),open=q('.save-in'),area=q('.save-text'),read=q('.save-read'),file=make('<input type="file" accept=".json,application/json" hidden tabindex="-1" aria-hidden="true">');
   // The rows below come up under the finger when the page scrolls to show them.
   open.onclick=e=>{
-    if(e.detail)once(e,450,true);say();into.hidden=!into.hidden;open.setAttribute('aria-expanded',!into.hidden);
+    if(e.detail)once(e,450,true);say();
+    if(held())return say(held(),true);
+    into.hidden=!into.hidden;open.setAttribute('aria-expanded',!into.hidden);
     if(!into.hidden){q('.save-file').focus({preventScroll:true});into.scrollIntoView({block:'nearest'});}
   };
   box.append(file);
@@ -1909,6 +1913,7 @@ function keepsake(panel){
   // What the last restore replaced goes the same way as any backup: read, shown beside what is here, and asked about.
   const undo=q('.save-undo');if(undo)undo.onclick=e=>{if(tooSoon(e))return;wary();const was=formerly();if(was)check(was.text,true);else say(B.errors.game);};
   function check(t,undo=false){
+    if(!undo&&held())return say(held(),true);
     let got;try{got=B.unpack(t,{mend:mended,read:D.read});}catch{got={ok:false,error:B.errors.game};}
     if(!got.ok)return say(got.error);
     asking=true;hush();const view=make(backupAsk(got,B.describe(campaign,diary),undo));box.replaceChildren(view);

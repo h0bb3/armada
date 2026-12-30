@@ -68,13 +68,13 @@ function wars(g,book,cards){
 // Everything that is kept, as a file or as text, and the way back from one
 // (backup.js). game.js does what the buttons say. former: a restore was made here,
 // and what it replaced can be had back.
-export const backup=(former=false)=>`<section class="rec-block backup">
+export const backup=(former=false,held=false)=>`<section class="rec-block backup">
   <h3>Save backup</h3>
   <p class="backup-say">Your game is kept in this browser only. A backup brings it to another device.</p>
   <div class="backup-acts">
     <button class="save-out">${icon('install')}<span>Export save</span></button>
     <button class="save-copy">${icon('copy')}<span>Copy save</span></button>
-    <button class="save-in" aria-expanded="false" aria-controls="backup-in">${icon('upload')}<span>Import save</span></button>
+    <button class="save-in" aria-expanded="false" aria-controls="backup-in"${held?' aria-disabled="true"':''}>${icon('upload')}<span>Import save</span></button>
   </div>
   <div class="backup-in" id="backup-in" hidden>
     <button class="save-file">Choose a backup file</button>

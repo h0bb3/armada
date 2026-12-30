@@ -107,6 +107,18 @@ export const errors={
   store:'This browser can not save here, so the backup was not restored.',
   torn:'This browser stopped saving half-way. Export your game before you close this page.'
 };
+// A backup is not read in the middle of a war (Tobias, 30 December 2026): it would take the war back to where the
+// backup was made. The war is ended first, as the game ends one: New game, or the daily run begun again. A war is
+// under way from its first battle until it is over, which is what a new game counts as a game given up (anew in
+// rules.js). What the last restore replaced is not held by this: taking a restore back is not reading a backup.
+const fought=g=>!!g&&!g.over&&g.battle>0;
+export const held=(campaign,daily)=>fought(campaign)?'war':fought(daily?.game)?'daily':null;
+// away: the player's own war is under way, and the daily run is the game on the page.
+export const holds={
+  war:'Your war is under way. End it first: New game, in the menu.',
+  away:'Your own war is under way. Go back to it and end it first: New game, in the menu.',
+  daily:'A daily run is under way. Finish it or start it over first: Daily run, in the menu.'
+};
 // Reads a backup and puts it right as the game would when it loads it (mend of
 // rules.js, read of daily.js). Nothing is kept anywhere: what comes back is what
 // restore writes, or why it can not be used.
