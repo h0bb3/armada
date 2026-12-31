@@ -105,7 +105,7 @@ export function lens(field,cells,{across,down,busy,told}){
   field.addEventListener('click',e=>{if(ended&&e.detail){e.stopPropagation();e.preventDefault();}ended=false;},true);
   // Two fingers on a pad come as a wheel with ctrl, in small steps.
   field.addEventListener('wheel',e=>{e.preventDefault();if(!busy())zoom(Math.exp(-(e.deltaMode?e.deltaY*30:e.deltaY)*(e.ctrlKey?.01:.0016)),[e.clientX,e.clientY]);},{passive:false});
-  return {go,zoom,whole,stop,fix,get z(){return z;},get least(){return least();},get most(){return most();},
+  return {go,zoom,whole,stop,fix,note,get z(){return z;},get least(){return least();},get most(){return most();},
     // Moves what is in sight, as an arrow key does. Says whether the map goes on that way at
     // all, so that the last press at its edge does not turn the page.
     pan(dx,dy){stop();field.scrollLeft+=dx;field.scrollTop+=dy;return dx?field.scrollWidth>field.clientWidth+2:field.scrollHeight>field.clientHeight+2;}};

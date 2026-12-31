@@ -385,7 +385,8 @@ export function show(el,g,ui,peek=false,look=false){
     const [high,low]=[[eye,haven,tile(chief()),tile(next??chief())],haven||next===null?[eye,haven??tile(chief())]:[tile(chief()),tile(next)],[haven??eye]].map(l=>span(l.filter(Boolean))).find(([a,b],k)=>k===2&&haven||b-a+16<=room)??[0,Infinity];
     field.scrollLeft=eye.offsetLeft+eye.offsetWidth/2-field.clientWidth/2;field.scrollTop=low<Infinity?high+pad-Math.max(12,(room-low+high)/2):eye.offsetTop+eye.offsetHeight/2-room*.55;
   }
-  told();
+  // This is what a phone that is turned keeps, also before anybody has moved the map.
+  told();view.note();
   // Whoever goes to the cards goes against the one that is looked at.
   return {enter,steer,get playing(){return playing;},skip(){skip?.({timeStamp:performance.now()});},get at(){return sel;},set(){if(!pending&&free(sel)&&foeAt(sel))M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
 }

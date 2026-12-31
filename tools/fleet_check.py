@@ -1815,7 +1815,7 @@ def lens(width, height, b, errors):
             for _ in range(n): p.mouse.wheel(0, -100 if by > 1 else 100); p.wait_for_timeout(16)
         p.wait_for_timeout(220)
     def press(x, y): p.touchscreen.tap(x, y) if small else p.mouse.click(x, y)
-    def button(): e = p.locator('#map .scope').bounding_box(); press(e['x']+22, e['y']+22); p.wait_for_timeout(450); p.wait_for_function("!document.querySelector('#map .cells').style.transform&&!document.querySelector('#map .zooming')"); p.wait_for_timeout(50)
+    def button(): e = p.locator('#map .scope').bounding_box(); press(e['x']+22, e['y']+22); p.wait_for_timeout(450); p.evaluate('()=>new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)))'); p.wait_for_function("!document.querySelector('#map .cells').style.transform&&!document.querySelector('#map .zooming')"); p.wait_for_timeout(50)
     p.goto(GAME); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 600, 3]); p.evaluate('window.freshMaps=true')
     # Act 2 with three systems taken and the boss a long way off, as on Tobias's phone on 31 December 2026.
     fresh = """([own,long])=>{const {M}=fleetGame;for(let k=0;k<600;k++){const g=fleetGame.state;Object.assign(g,{battle:9,maps:1,route:[1,3,4,5]});for(const q of ['map','over','spent'])delete g[q];const m=M.realm(g);
@@ -1884,6 +1884,8 @@ def lens(width, height, b, errors):
     button()
     if small:
         was = near_(); p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(500); d = p.evaluate("i=>{const f=document.querySelector('#map .field').getBoundingClientRect(),r=document.querySelector(`#map .hex[data-i=\"${i}\"]`).getBoundingClientRect();return r.y+r.height/2>f.top&&r.y+r.height/2<f.bottom&&r.x+r.width/2>f.left&&r.x+r.width/2<f.right}", was[0]); assert d, (width, was); shot('turned'); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(400)
+        # Turned right after it was opened, lying down first.
+        p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(400); p.evaluate('fleetGame.map()'); p.wait_for_timeout(500); full = look()['out'] <= 1; was = near_(); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(500); s = look(); q = mid(was[0]); assert s['out'] <= 1 if full else s['room'][0] < q[0] < s['room'][2] and s['room'][1] < q[1] < s['room'][3], (width, full, s, q)
         # All of it, on a phone that is turned: still all of it.
         if look()['out'] > 1: button()
         assert look()['out'] <= 1; p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(500); s = look(); assert s['out'] <= 1 and s['button'] == 'Zoom in', (width, 'turned', s); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(500); assert look()['out'] <= 1, (width, look())
