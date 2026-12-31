@@ -1811,8 +1811,8 @@ def stuck(width, height, b, errors):
     # Whoever has been caught gets out of the map again as well.
     tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600); assert game('M.cornered(g.map)'); tap('#build .glance'); assert 'has caught you' in text('.choice'); p.keyboard.press('Escape'); p.wait_for_selector('#map', state='hidden')
     # Any map, and any system on it: a button that gives an order, or that leads to one.
-    out = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];let maps=0,panels=0,only=0;const end=performance.now()+12000;
-      for(let k=0;k<160&&performance.now()<end;k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.route=[0,2,4,5];g.maps=k%4;delete g.map;delete g.over;const m=M.realm(g),h=M.home(m),r=Math.random;m.calm=k%3?99:0;
+    out = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];let maps=0,panels=0,only=0;const now=()=>performance.now(),end=now()+12000;
+      for(let k=0;k<160&&(now()<end||(maps<12||only<4)&&now()<end+45000);k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.route=[0,2,4,5];g.maps=k%4;delete g.map;delete g.over;const m=M.realm(g),h=M.home(m),r=Math.random;m.calm=k%3?99:0;
         for(const [i,c] of m.cells.entries())if(i!==h&&i!==M.lair(m)){const x=r();if(x<[1,.55,.3][k%3]){c.gone=true;delete c.guard}else if(x>.8){c.own=c.used=c.taken=true;delete c.guard}}
         const mine=M.mine(m);m.at=mine[Math.floor(r()*mine.length)];const free=m.cells.map((c,i)=>i).filter(i=>!m.cells[i].own);Object.assign(m.chief,{at:k%5?free[Math.floor(r()*free.length)]:M.lair(m),rest:k%5?0:2,hunted:k%7});m.aim=null;
         if(k%11===0){m.at=h;m.chief.from=free[0];m.chief.at=h;m.aim={to:h,last:true}}
