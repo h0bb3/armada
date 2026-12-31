@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {vec,course,stepWorld,smoothstep,clamp,lerp} from '../world.js';
+import {vec,course,stepWorld,smoothstep} from '../world.js';
 import {noiseMap} from '../sky.js';
 import {firmament,lightOf} from './heavens.js';
 import {metalAtlas} from '../armour.js';
@@ -28,13 +28,17 @@ const leaving=turn-9;
 export const frames={tall:{aspect:.45,fov:52,at:[-1010,62,-46],to:[-930,96,54],look:[300,-34,0]},wide:{aspect:1.6,fov:31,at:[-1130,34,-70],to:[-1020,84,40],look:[300,52,0]}};
 export const cutAt=.35;
 const sky={seed:'shallows2',spot:6,set:{halo:.2,star:[1,.77,.5],sun:[1,.1,.02],near:{at:[1,-.62,.1],size:.5,phase:.1,ring:0,lean:.5,nod:.3},other:{at:[.1,.2,-1],size:.2}}};
-// Where they come to stand and when, the largest first. The first is the flagship.
+// Where they come to stand and when, the largest first. The first is the flagship. A jump begins .72 s before
+// it ends, so none may end sooner than that: the ship would stand there at once when the turn begins again.
 const berths={
-  tall:[[.4,[-425,-28,14]],[1.5,[-250,30,-128]],[2.9,[-230,-22,118]],[3.7,[-20,34,74]],[4.3,[-380,52,124]],[4.9,[-90,-8,-70]],[5.7,[-470,26,-92]],[6.5,[90,56,-36]]],
-  wide:[[.4,[-405,-42,176]],[1.5,[-420,6,-250]],[2.9,[-250,-14,-190]],[3.7,[-120,40,250]],[4.3,[-470,74,-150]],[4.9,[-160,-6,-20]],[5.7,[-420,66,300]],[6.5,[60,70,-330]]]
+  tall:[[.75,[-425,-28,14]],[1.7,[-250,30,-128]],[2.9,[-230,-22,118]],[3.7,[-20,34,74]],[4.3,[-380,52,124]],[4.9,[-90,-8,-70]],[5.7,[-470,26,-92]],[6.5,[90,56,-36]]],
+  wide:[[.75,[-405,-42,176]],[1.7,[-420,6,-250]],[2.9,[-250,-14,-190]],[3.7,[-40,118,330]],[4.3,[-470,74,-150]],[4.9,[-160,-6,-20]],[5.7,[-420,66,300]],[6.5,[60,70,-330]]]
 };
+// The way from there for a flagship that would lie behind the buttons: farther off, and higher.
+const aside={tall:[195,50,42],wide:[115,82,14]};
 
-export function overture(canvas,{small=true,width,height,ratio=1}={}){
+// menu: where the buttons are on the screen, {left,right,top}.
+export function overture(canvas,{small=true,width,height,ratio=1,menu=null}={}){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
   if(!gl)throw Error('no WebGL 2');
   const renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false});renderer.info.autoReset=false;
@@ -44,8 +48,8 @@ export function overture(canvas,{small=true,width,height,ratio=1}={}){
   const post=cinema(renderer,true),noise=noiseMap(),bounds=viewBounds(),dome=firmament(renderer,noise,{small});
   let w,heaven,ships,fx,name,high=2,scale=1;
   const frame=()=>frames[width/height<=.95?'tall':'wide'];
-  function resize(a=width,b=height,r=ratio){
-    width=a;height=b;ratio=r;
+  function resize(a=width,b=height,r=ratio,m=menu){
+    width=a;height=b;ratio=r;menu=m;
     const base=Math.min(ratio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(width*height)))*scale,f=frame();
     // As object-fit: cover and object-position: 50% 35%.
     const full=Math.max(width,height*f.aspect),tall=full/f.aspect;
@@ -55,15 +59,36 @@ export function overture(canvas,{small=true,width,height,ratio=1}={}){
     heaven?.turn(f===frames.wide);
   }
   function berth(f){
-    const list=berths[f===frames.tall?'tall':'wide'],at=vec();
+    const kind=f===frames.tall?'tall':'wide',list=berths[kind];
     w.fleets[0].ships.forEach((u,i)=>{
-      const [t,to]=list[i]??[7+i*.4,[120+i*40,70+i*9,(i%2?-1:1)*(90+i*16)]],p=[...to];
-      // On a short upright screen the buttons reach higher, so the flagship is farther off, above them. On a
-      // phone that lies down they go from side to side, and it is above those too.
-      if(!i&&f===frames.tall){const k=clamp((1.98-height/width)/.25,0,1);[230,22,56].forEach((v,j)=>p[j]=lerp(p[j],j?v:-v,k));}
-      if(!i&&f===frames.wide){const k=clamp((width/height-1.7)/.3,0,1);[-290,40,190].forEach((v,j)=>p[j]=lerp(p[j],v,k));}
-      u.arrive=t;u.depart=leaving+(i?i*.55:4.6);u.origin.set(...p);course(u,(t+leaving)/2,at);u.origin.add(vec(...p).sub(at));
+      const [t,to]=list[i]??[7+i*.4,[120+i*40,70+i*9,(i%2?-1:1)*(90+i*16)]];
+      u.arrive=t;u.depart=leaving+(i?i*.55:4.6);moor(u,to);
+      if(i||!menu)return;
+      // As near as the buttons let it, for the whole turn.
+      let best=Infinity,at=to;
+      for(let k=0;k<=2&&best>0;k+=.1){const p=to.map((v,j)=>v+aside[kind][j]*k);moor(u,p);const hid=behind(u,f);if(hid<best-1){best=hid;at=p;}}
+      moor(u,at);
     });
+  }
+  // In the middle of its stay it is at p.
+  function moor(u,p){u.origin.set(...p);course(u,(u.arrive+leaving)/2,spot);u.origin.add(look.set(...p).sub(spot));}
+  // How far it reaches in behind the buttons at the most, in pixels.
+  function behind(u,f){
+    const box=u.model.geo.boundingBox??(u.model.geo.computeBoundingBox(),u.model.geo.boundingBox);let most=0;
+    for(let i=0;i<=24;i++){
+      const t=u.arrive+(leaving-u.arrive)*i/24;watch(t,f);course(u,t);
+      let left=Infinity,right=-Infinity,low=-Infinity;
+      for(let c=0;c<8;c++){
+        look.set(box[c&1?'max':'min'].x,box[c&2?'max':'min'].y,box[c&4?'max':'min'].z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos).project(eye);
+        const x=(look.x+1)/2*width,y=(1-look.y)/2*height;left=Math.min(left,x);right=Math.max(right,x);low=Math.max(low,y);
+      }
+      most=Math.max(most,Math.min(low-menu.top+10,right-menu.left+10,menu.right+10-left));
+    }
+    return most;
+  }
+  const look=vec(),spot=vec();
+  function watch(t,f){
+    eye.position.set(...f.at).lerp(look.set(...f.to),.5-.5*Math.cos(t/turn*Math.PI*2));eye.up.set(0,1,0);eye.lookAt(look.set(...f.look));eye.updateWorldMatrix(true,false);
   }
   const pause=()=>new Promise(r=>setTimeout(r,0));
   // The sky, the name and the ships. The picture before it shows the first two, so nothing is seen of it
@@ -81,11 +106,8 @@ export function overture(canvas,{small=true,width,height,ratio=1}={}){
     ships=armada(scene,w,renderer,noise,metalAtlas(),bounds,{...plating(renderer,noise,small),small});await pause();
     fx=effects(scene,w,noise,small,bounds,true);prepareFire(w,0);renderer.compile(scene,eye);await pause();resize();
   }
-  const look=vec();
   function draw(time){
-    const t=time%turn,f=frame(),k=.5-.5*Math.cos(t/turn*Math.PI*2);
-    eye.position.set(...f.at).lerp(look.set(...f.to),k);eye.up.set(0,1,0);eye.lookAt(look.set(...f.look));
-    eye.updateWorldMatrix(true,false);bounds.update(eye,high);
+    const t=time%turn;watch(t,frame());bounds.update(eye,high);
     renderer.info.reset();heaven.update(time);stepWorld(w,t);prepareFire(w,t);
     const flashes=fx.update(t,eye,high,small,false);ships.update(t,false,flashes,eye,high,small);
     const {uniforms:u}=name,[flash]=flashes;u.flash.value.copy(flash.p);u.power.value=flash.power*.004;

@@ -23,7 +23,9 @@ export function title(root,{poster,still,words,fleet,on,ready}){
   nav.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(!d)return;const l=[...nav.querySelectorAll('button')],i=l.indexOf(document.activeElement);e.preventDefault();e.stopPropagation();l[(i+d+l.length)%l.length].focus();};
   // Enter goes in at once. Nothing has the focus yet, as that would draw a ring around a button nobody has gone to.
   const enter=e=>{if(document.activeElement!==document.body||nav.inert||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)nav.querySelector('.go').click();}else if(/^Arrow/.test(e.key)){e.preventDefault();nav.querySelector('.go').focus();}};
-  const size=()=>({width:root.clientWidth,height:root.clientHeight,ratio:devicePixelRatio,small:matchMedia('(pointer:coarse)').matches||innerWidth<700});
+  // Where the buttons are, without the little way they rise.
+  const menu=()=>{const l=[...nav.children],{offsetTop:y,offsetLeft:x}=nav;return {left:x+Math.min(...l.map(e=>e.offsetLeft)),right:x+Math.max(...l.map(e=>e.offsetLeft+e.offsetWidth)),top:y+l[0].offsetTop};};
+  const size=()=>({menu:menu(),width:root.clientWidth,height:root.clientHeight,ratio:devicePixelRatio,small:matchMedia('(pointer:coarse)').matches||innerWidth<700});
   const resize=()=>worker?.postMessage({kind:'size',...size()});
   const rest=()=>worker?.postMessage({kind:'hold',on:document.hidden||held});
   function lower(){worker?.terminate();worker=null;canvas?.remove();canvas=null;}

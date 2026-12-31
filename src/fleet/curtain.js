@@ -28,14 +28,14 @@ function tick(now){
   show.draw(time);adapt(gap);
 }
 onmessage=async({data})=>{
-  if(data.kind==='size'){size=data;if(show)redraw(()=>show.resize(data.width,data.height,data.ratio));}
+  if(data.kind==='size'){size=data;if(show)redraw(()=>show.resize(data.width,data.height,data.ratio,data.menu));}
   if(data.kind==='hold')held=data.on;
   if(data.kind!=='begin')return;
   try{
     size=data;data.canvas.addEventListener('webglcontextlost',()=>fail('context lost'));
     const o=overture(data.canvas,data);await o.load(data.fleet);
     // The first picture waits for the last shaders. The clock begins after it.
-    o.resize(size.width,size.height,size.ratio);o.draw(0);show=o;
+    o.resize(size.width,size.height,size.ratio,size.menu);o.draw(0);show=o;
     requestAnimationFrame(()=>{show.draw(0);postMessage('ready');requestAnimationFrame(now=>{last=now-16;tick(now);});});
   }catch(e){fail(e);}
 };
