@@ -98,7 +98,8 @@ export function flight({eye,canvas,joystick,rise,isFree,release,actions,say}){
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);
     moved=pointers.size>1?99:0;pinch=0;middle=null;
     // What is under the finger now. By the time it lifts the view may have cut.
-    tapped=world&&moved<9?find(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2):null;
+    // By the picture, as it is drawn: the window can be another size than it is.
+    tapped=world&&moved<9?find(e.clientX/(canvas.clientWidth||innerWidth)*2-1,1-e.clientY/(canvas.clientHeight||innerHeight)*2):null;
   });
   canvas.addEventListener('pointermove',e=>{
     const p=pointers.get(e.pointerId);

@@ -2106,6 +2106,8 @@ function askErase(from,back=openMenu){
   step(eraseAsk(B.describe(campaign,diary),!!formerly()),()=>step(eraseSure(),()=>{
     // Without a shelf nothing was kept, and the page only has to begin again. It writes nothing on its way out.
     if(shelf&&!B.erase(shelf)){save();saveOwn();saveDaily();const no=el.querySelector('.erase-no');no.textContent='This browser would not delete it. Your game is still here.';no.hidden=false;return;}
+    // Whoever deletes everything here has no old fleet to be told of: the news of the first version is not for them.
+    const next=R.fresh();next.seen.old=true;try{localStorage.setItem(key,JSON.stringify(next));}catch{}
     adrift=true;here=false;location.reload();
   }));
 }

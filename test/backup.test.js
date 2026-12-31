@@ -459,6 +459,13 @@ test('reset all knows every key the game writes',async()=>{
   const game=readFileSync(new URL('game.js',at),'utf8');
   for(const [,k] of game.matchAll(/localStorage\.setItem\(([^,]+),/g))assert.ok(['key','dayKey',"key+'-broken'","dayKey+'-broken'"].includes(k),k);
 });
+// In the installed app on Android, 100dvh is 56 px too much after a reload, and stays so: the buttons lay below the screen.
+test('the game is as high as what is seen, also after a reload',async()=>{
+  const {readFileSync}=await import('node:fs'),css=readFileSync(new URL('../src/fleet/fleet.css',import.meta.url),'utf8');
+  assert.ok(!/\d(dvh|lvh)/.test(css));assert.match(css,/#fleet\{[^}]*height:100svh/);
+  // What lies at the bottom goes by the game's own edge, and not by the browser's.
+  for(const [,rule] of css.matchAll(/([^{}]*\{[^{}]*position:fixed[^{}]*)\}/g))assert.ok(!/[;{]bottom:/.test(rule),rule.slice(0,80));
+});
 test('a browser that will not let go says so, and an unfinished restore does not come back',()=>{
   const g=fought(R.fresh(),2),full={[B.keys.campaign]:JSON.stringify(g),[B.keys.daily]:JSON.stringify(D.empty())};
   assert.equal(B.erase(null),false);assert.equal(B.erase({...shelf(full),removeItem(){}}),false);assert.equal(B.erase({...shelf(full),removeItem(){throw new Error('SecurityError');}}),false);

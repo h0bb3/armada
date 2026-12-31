@@ -303,13 +303,16 @@ Allt spelaren har ligger bara i webbläsarens `localStorage`. **Menu → Records
 
 Tobias den 31 december 2026: ”In armada fleet we probably need a reset all so you can start over as if the game was just installed.” Raden ligger sist i menyn (`.menu .erase`). `askErase(from,back)` i `game.js` visar först vad som försvinner, med samma siffror som säkerhetskopian (`describe`), och frågar sedan en gång till. Inget raderas före det andra ja:et, och alla andra vägar ut lämnar allt som det var.
 
-- `erase` i `backup.js` tar bort nycklarna i `all` och inget annat: de två sparningarna, det en återställning ersatte och de två `-broken`. Den går efter namn och aldrig efter början av namnet, eftersom filmen, The Wreckage Remembers och första versionen (`armada-fleet-1`) ligger under samma adress. Första versionen har sin egen sparning och blir kvar, så beskedet om den visas igen precis som vid en ny installation.
+- `erase` i `backup.js` tar bort nycklarna i `all` och inget annat: de två sparningarna, det en återställning ersatte och de två `-broken`. Den går efter namn och aldrig efter början av namnet, eftersom filmen, The Wreckage Remembers och första versionen (`armada-fleet-1`) ligger under samma adress. Första versionen har sin egen sparning och blir kvar.
 - **En ny nyckel i `localStorage` ska in i `all`**, annars överlever den. Provet `reset all knows every key the game writes` letar i koden.
 - `before` tas bort först. Låg en avbruten återställning kvar där skulle nästa sida lägga tillbaka det som just raderats.
+- Beskedet ”Your ships are a deck now … Your old fleet is safe” gäller bara den som kommer från första versionen. Efter Reset all visas det inte: det nya spelet sparas med `seen.old` innan sidan laddas om, och spelaren får det första tipset direkt.
+- **Använd `100svh`, aldrig `dvh`, för spelets höjd, och lägg det som ligger längst ned med `position:absolute` i `#fleet`.** Tobias den 31 december 2026: ”Vid fullständig reset syntes inte dialogen?” I den installerade appen på Android blir `100dvh` 56 px för mycket (adressfältet, som inte finns där) när sidan laddas om, och stannar så tills fönstret ändras. Knapparna och handen hamnade under skärmen, även efter en återställd säkerhetskopia. Det syns inte i en vanlig flik. Tryck i bilden räknas mot dess egen ruta och aldrig mot `innerHeight` (`src/flight.js`). `erase` i `fleet_check.py` härmar skillnaden med `Emulation.setSmallViewportHeightDifferenceOverride`. Återskapat och rättat i en emulator (Android 16, Chrome 133): 932 px mot 876 synliga. Provet `the game is as high as what is seen` läser stilmallen.
 - **I andra steget har knapparna bytt plats** (Codex): med båda ja på samma ställe räckte tre tryck med 350 ms emellan. Nu blir samma punkt först ja och sedan nej, hur fort man än trycker. Flytta inte tillbaka dem.
+- Kvar och lämnat (Codex): vrids telefonen mellan frågorna kan samma punkt på glaset träffa båda ja, och avbryter webbläsaren mitt i raderingen kan spelet bakom ”Undo the last restore” försvinna utan att det sägs.
 - Kvar och lämnat (Codex): en ny flik som håller på att starta i samma sekund som man raderar har redan läst det gamla spelet, och kan spara tillbaka det innan den får veta att en annan flik har låset. Det gäller allt sparande vid start, inte bara Reset all, och krävde 18 gångers broms för att visas.
 - Sidan sätter `here=false` och laddar om, och då börjar spelet som vid första starten. De nedladdade spelfilerna (`sw.js`) ligger kvar, de är inte spelarens.
-- `erase` i `tools/fleet_check.py` jämför spelet efteråt med en webbläsare som aldrig haft det.
+- `erase` i `tools/fleet_check.py` jämför spelet efteråt med en webbläsare som aldrig haft det, inte heller första versionen.
 
 ## Titelskärmen (t1557)
 
