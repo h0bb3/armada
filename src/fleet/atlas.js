@@ -34,8 +34,8 @@ export const places={
   yard:{icon:'wrench',name:'Shipyard',text:'Improves one card, or lets a ship retire for free.'},
   dock:{icon:'dock',name:'Repair dock',short:'Dock',text:'Repairs your whole fleet for free, or sells its place in the queue.'},
   wreck:{icon:'wreck',name:'Wreck',text:'Three rooms to search. Each has more to find, and may be a trap.'},
-  trade:{icon:'trade',name:'Trader',text:'Sells ships and modules. Buys modules you do not need.'},
-  event:{icon:'event',name:'Unknown',text:'Something out there. It may help, or hurt.'},
+  trade:{icon:'trade',name:'Trader',short:'Trade',text:'Sells ships and modules. Buys modules you do not need.'},
+  event:{icon:'event',name:'Unknown',short:'',text:'Something out there. It may help, or hurt.'},
   boss:{icon:'boss',name:'Boss',text:'Take it and the act is won.'}
 };
 // Where a battle is fought and what it is about, in two short lines. Nothing for a
@@ -81,9 +81,11 @@ export function show(el,g,ui,peek=false,look=false){
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
   const about=()=>comes(m,s.boss).replace(/^The /,'<u>The </u>');
   el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${about()}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}</header>
-    <div class="field"><div class="cells" style="--across:${across};--down:${down}"></div></div>
+    <div class="field"><i class="beyond" aria-hidden="true">${icon('up')}</i><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
+  // A map that goes on above says so.
+  field.onscroll=()=>field.classList.toggle('more',field.scrollTop>14);
   const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!(m.at===r.to&&to===null));
   // How much weaker or stronger the boss gets, of what it is now.
   const change=(more,less)=>Math.round(100*(M.might(m,more,less)/M.might(m)-1));
@@ -121,7 +123,7 @@ export function show(el,g,ui,peek=false,look=false){
       const state=is?`${came?'it has caught you':near?'in reach':'out of reach'}`:c.gone?'burned':c.own?`yours, ${safe?'safe, ':''}pays ${M.pay(c,g)} a turn${raid?', raiders strike here next':''}`:c.kind==='boss'?'empty':near?foe?'in reach':'in reach, nobody guards it':'out of reach';
       return `<button class="hex ${is?'boss':c.kind==='boss'?'lair':c.kind==='home'?'base':c.kind} ${mine?'ours':c.gone&&!is?'gone':near?'open':'far'} ${foe?'held':''} ${land?'on-'+land.key:''} ${prey?'prey':''} ${safe?'safe':''} ${i===haven?'haven':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${is?s.boss:c.name}, ${is?t.name:c.kind==='boss'?`the lair of ${s.boss}`:t.name}${foe?`, ${threatOf(foe).name}`:''}${task?`, ${task.name}`:''}${land?`, ${land.name}`:''}${perk?`, ${perk.name}`:''}${gate?', jump gate':''}, ${state}${prey?`, ${s.boss} comes here next`:''}"><i class="tile"></i>${
         signs?`<span class="signs">${signs}</span>`:''}${is?`<span class="type">${icon(threatOf(foe).icon)}</span>`:mine&&!special?'':foe&&!mine?`${special?icon(t.icon):''}<span class="type ${task?'task':''}">${icon(task?.icon??threatOf(foe).icon)}</span>`:icon(t.icon)}${
-        mine?`<span class="yield">${i===haven?c.name:scrap+M.pay(c,g)+(safe?icon('shield'):'')}</span>`:near?foe?pending?'':'<b class="chance">…</b>':`<b>${t.short??t.name}</b>`:''}</button>`;
+        mine?`<span class="yield">${i===haven?c.name:scrap+M.pay(c,g)+(safe?icon('shield'):'')}</span>`:near?foe?pending?'':'<b class="chance">…</b>':t.short===''?'':`<b>${t.short??t.name}</b>`:''}</button>`;
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
@@ -141,11 +143,11 @@ export function show(el,g,ui,peek=false,look=false){
     trace(t);took=t;
   }
   // Where the boss has been, and where it goes: dashes behind it, then the arrow into
-  // the system it comes to next, and dots for the rest of the way.
+  // the system it comes to next, clear of the odds at its foot, and dots for the rest of the way.
   function trace(wait=0){
     const el=cells.querySelector('.trace'),way=pending?[]:[chief(),...M.route(m)],past=[...m.chief.path??[],chief()];el.style.setProperty('--wait',wait+'ms');
     const mid=(a,b,k)=>{const p=spot(at(a)),q=spot(at(b));return `--x:${p[0]+(q[0]-p[0])*k-x0};--y:${p[1]+(q[1]-p[1])*k};--turn:${Math.atan2((q[1]-p[1])*1.155,q[0]-p[0]).toFixed(3)}rad`;};
-    el.innerHTML=past.slice(1).map((b,k)=>M.near(m,past[k]).includes(b)?`<s style="${mid(past[k],b,.5)};--old:${past.length-2-k}"></s>`:'').join('')+way.slice(1).map((b,k)=>`<i class="${k?'':'step'}" style="${mid(way[k],b,k?.5:.56)}"></i>`).join('');
+    el.innerHTML=past.slice(1).map((b,k)=>M.near(m,past[k]).includes(b)?`<s style="${mid(past[k],b,.5)};--old:${past.length-2-k}"></s>`:'').join('')+way.slice(1).map((b,k)=>`<i class="${k?'':'step'}" style="${mid(way[k],b,k?.5:free(way[0])&&at(b).r>at(way[0]).r?.72:.56)}"></i>`).join('');
   }
   // The order is given. What both sides did is seen here, before anything else comes.
   // A tap goes on at once.

@@ -1968,7 +1968,8 @@ def atlas(width, height, b, errors):
     # Nobody comes, and it is gone. What the panel says of the boss is what it becomes.
     p.evaluate(JOURNEY, [9, 500, 6]); p.evaluate(MAP, [3, ['fight', 'event'], True]); p.wait_for_timeout(300); to, source = game('[g.map.raids[0].to,g.map.raids[0].from]'); p.evaluate("i=>{const m=fleetGame.state.map;m.at=fleetGame.M.home(m)}", to)
     said = on('.event.open'); assert 'falls to raiders. Nobody is there' in said; m = re.search(r'(\d+)% (weaker|stronger)', said); want = game('fleetGame.M.might(g.map)')*(1+(int(m[1])*(1 if m[2] == 'stronger' else -1) if m else 0)/100)
-    tap('#map .next'); panel(); tap('.deals button:not([disabled]) >> nth=1'); p.wait_for_selector('#result .next:not([disabled])'); p.wait_for_timeout(400); onward(); assert not game(f'g.map.cells[{to}].own') and abs(game('fleetGame.M.might(g.map)')-want) < .012, (game('fleetGame.M.might(g.map)'), want); shot('fell')
+    tap('#map .next'); panel(); tap('.deals button:not([disabled]) >> nth=1'); p.wait_for_selector('#result .next:not([disabled])'); p.wait_for_timeout(400); onward(); want *= .92**game('g.map.worn??0') # some events tell that they wear the boss down
+    assert not game(f'g.map.cells[{to}].own') and abs(game('fleetGame.M.might(g.map)')-want) < .012, (game('fleetGame.M.might(g.map)'), want); shot('fell')
     # Two raids: to wait for one is to lose the other, and to leave a place is said to be that.
     p.evaluate(JOURNEY, [16, 3000, 9]); p.evaluate(MAP, [5, ['fight', 'event'], False, 2, 2]); p.evaluate("""()=>{const g=fleetGame.state,M=fleetGame.M,m=g.map,to=M.mine(m).filter(i=>i!==M.home(m)&&M.near(m,i).some(k=>m.cells[k].guard)).slice(0,2);
       m.raids=to.map(t=>({to:t,from:M.near(m,t).find(k=>m.cells[k].guard),foe:{n:16,kind:'fight',of:1,level:.4,hull:.8,plain:true,raid:true}}));m.at=to[0];fleetGame.state=g;fleetGame.map()}"""); p.wait_for_timeout(400)

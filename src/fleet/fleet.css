@@ -1065,7 +1065,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .hex.ours[class*=on-] .tile::after{box-shadow:none;filter:saturate(.8) brightness(.8)}.hex.ours[class*=on-] .tile{background:#6fb0ff}
 .hex.prey[class*=on-] .tile::after{box-shadow:inset 0 0 0 99px #ff3b2a55}
 .choice .site+.threat{margin-top:4px}
-@media(min-height:700px){#map .choice{min-height:214px}}@media(min-height:700px) and (min-width:700px){#map .choice{min-height:222px}}@media(min-height:700px) and (orientation:portrait){.paged .cells{--least:52px}}
+@media(min-height:700px){#map .choice{min-height:214px}}@media(min-height:700px) and (min-width:700px){#map .choice{min-height:222px}}@media(min-height:700px) and (orientation:portrait){.paged .cells{--least:52px}}@media(min-height:800px) and (orientation:portrait){.paged .cells{--least:48px}}
 @media(max-height:690px) and (orientation:portrait){#fleet .site{display:flex;gap:12px;padding-block:4px;margin-top:4px}.site small{display:none}}
 @media(orientation:landscape) and (max-height:520px){#fleet .site{display:flex;gap:12px;padding-block:3px;margin-top:3px}.site small{display:none}}
 /* what lies there at the top, who holds it in the middle and the odds at the foot: also a hexagon of 52 px has room for that */
@@ -1093,3 +1093,4 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .ship>.sink{position:absolute;left:50%;top:2px;transform:translateX(-50%);padding:0 7px;border-radius:8px;background:#0b1530e0;box-shadow:inset 0 0 0 1px #ffd47988;color:#ffe0a0;font-size:12px;font-weight:700;line-height:17px;white-space:nowrap}.ship>.sink.low{top:auto;bottom:3px}
 @media(orientation:landscape) and (max-height:380px){#fleet #map .choice>p{font-size:13px;letter-spacing:-.1px}#fleet #map:not(.look) .both :is(button,.next){height:44px;min-height:44px}#map .choice+*,#map .both{margin-top:4px}}
 .damage.allwell{background:#12302a;box-shadow:inset 0 0 0 1px #5fd0a055}.damage.allwell>.i{width:20px;height:20px;color:#7fe3b4}
+.beyond{position:sticky;display:none;top:6px;z-index:6;width:34px;height:22px;margin:0 auto -22px;border-radius:11px;background:#0b1530d9;box-shadow:0 0 0 1px #ffffff40;color:var(--ink);pointer-events:none;place-items:center;animation:beyond 1s infinite alternate ease-in-out}.beyond .i{width:18px;height:18px}.field.more .beyond{display:grid}@keyframes beyond{to{transform:translateY(-3px)}}

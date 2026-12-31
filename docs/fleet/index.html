@@ -138,7 +138,7 @@ h2 .lv,.mod .lv{position:static;display:inline-block;margin-left:7px;vertical-al
 footer{flex:none;padding:2px 12px 10px}
 #go,.next{display:block;width:100%;height:54px;border-radius:16px!important;background:linear-gradient(#ffb066,#f0702f)!important;color:#2b0f02!important;font-size:21px!important;font-weight:800!important;box-shadow:0 3px 0 #a33f10,0 8px 24px #f0702f40}
 #go:active,.next:active{transform:translateY(3px);box-shadow:0 0 0 #a33f10}#go:not(.wait):active::after,.next:active::after{content:'';position:absolute;inset:-4px 0 0}#go,.next{position:relative}
-#go.wait{background:#26324f!important;color:#9fb0d2!important;box-shadow:0 3px 0 #131c33}#go.wait:active{transform:none}
+.next[aria-busy]{filter:saturate(.5) brightness(.8)}#go.wait{background:#26324f!important;color:#9fb0d2!important;box-shadow:0 3px 0 #131c33}#go.wait:active{transform:none}
 #go.hint{animation:go 1s infinite alternate}@keyframes go{from{filter:brightness(1)}to{filter:brightness(1.15);box-shadow:0 3px 0 #a33f10,0 0 34px #ff9a50}}
 .ghost{position:fixed;left:0;top:0;z-index:40;width:0;height:0;pointer-events:none}
 .ghost .vessel{position:absolute;height:92px;transform:translate(-50%,-50%)}
@@ -215,7 +215,7 @@ footer{flex:none;padding:2px 12px 10px}
 #hud.over .tools,#hud.over #steer,#hud.over #tags,#hud.over #news{opacity:0;pointer-events:none}#hud.over button,#hud.over #stick{pointer-events:none}
 #jump{position:absolute;inset:0;z-index:35;background:#02050f;display:grid;place-items:center;transition:opacity .26s;animation:in .2s}
 @keyframes in{from{opacity:0}}#jump.out{opacity:0}
-#jump canvas{position:absolute;inset:0;width:100%;height:100%}
+#jump>canvas{position:absolute;inset:0;width:100%;height:100%}
 #jump>div{position:relative;text-align:center;display:flex;flex-direction:column;gap:3px}
 #jump small{font-size:16px;color:#cbd9f3}#jump b{font-size:33px}
 .load{width:190px;height:5px;margin:15px auto 0;border-radius:3px;background:#ffffff26;overflow:hidden}
@@ -558,10 +558,12 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .cleared.triumph{--hue:var(--gold)!important}.cleared h1{color:var(--hue)!important;font-size:29px!important}.cleared .panel>small,.promo .panel>small{font-size:15px;color:#d5e0f6}
 .tour{display:flex;justify-content:center;gap:7px;margin:8px 0 2px}.tour span{flex:0 1 110px;padding:7px 4px;border-radius:11px;background:#1a2a50;font-size:12.5px;color:#c8d5ee}.tour b{display:block;font-size:22px;line-height:1.1;color:#fff}
 #result.promo{background:radial-gradient(circle at 50% 36%,#3a2c0fd9,#02050ff2 62%);align-items:center}.promo .panel{background:none!important;border:0!important;box-shadow:none}
+/* The panel cuts what is outside it, and the light around the button ended in a hard edge. */
+@media(min-height:600px){#result.promo .panel{padding-bottom:40px}}
 .promo .badge{display:block;width:92px;height:92px;margin:8px auto 4px;animation:medal .7s both cubic-bezier(.2,1.5,.4,1)}@keyframes medal{from{transform:scale(2.6);opacity:0}}
 .promo h1{color:var(--gold)}.promo ul{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:4px 0 6px;padding:0}.promo li{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:11px;background:#1a2a50;font-weight:700;font-size:14.500px}.promo li .i{color:var(--gold)}
 .grown{height:128px;display:grid;place-items:center}.grown .vessel{height:128px;max-width:100%;animation:grown 1s .55s both cubic-bezier(.2,1.4,.4,1)}@keyframes grown{from{transform:scale(calc(var(--a)*.86))}}
-#jump .face{display:none}#jump.boss .face{display:block}#jump .face .vessel{--light:#ff6d5c;height:min(34vh,270px);margin:0 auto 12px;animation:loom 1.6s both cubic-bezier(.1,.7,.2,1)}@keyframes loom{from{transform:scale(.55);opacity:0}}
+#jump .face{display:none}#jump.boss .face{display:block}#jump .face .vessel{display:block;--light:#ff6d5c;height:min(34vh,270px);margin:0 auto 12px;animation:loom 1.6s both cubic-bezier(.1,.7,.2,1)}@keyframes loom{from{transform:scale(.55);opacity:0}}
 #jump.boss b{color:#ffb3a6}
 .chance{font-style:normal;font-size:14px;margin-left:9px;color:#ffd479;white-space:nowrap}.chance[data-mood=low]{color:#ff9a8b}.chance[data-mood=high]{color:var(--good)}
 #fleet #ways{position:absolute;inset:0;z-index:2;margin:auto;width:max-content;height:max-content;padding:13px 22px 13px 50px;text-align:left;border-radius:15px;background:#101f45f0;border:1.5px solid #8fb4f5}#fleet #ways[hidden]{display:none}#ways .i{position:absolute;left:15px;top:50%;margin-top:-12px;width:24px;height:24px}#ways b{display:block;font-size:17px}#ways span{font-size:13.500px;color:#c3d0ea}
@@ -713,7 +715,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .legend .r2 i,.frame.r2 i{border-color:#a689f5}.legend .r3 i,.frame.r3 i{border-color:var(--gold)}
 #fleet .crown .frame{display:inline-flex;align-items:center;gap:6px;height:28px;margin-top:5px;padding:0 11px 0 8px;border-radius:14px;background:#0b1530c9;font-size:13px;font-weight:700;color:#cfdcf4;position:relative;pointer-events:auto}.crown .frame::after{content:'';position:absolute;inset:-8px -6px}.crown .frame.r2{color:#dccfff}.crown .frame.r3{color:var(--gold)}
 @media(max-height:690px){#hand .card .roll{font-size:0;gap:0;padding:0 3px;right:auto;left:calc(50% + 2px);top:3px;transform:translateX(-50%)}}
-@media(max-width:480px){#deck.says .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}#deck.rolling.says #redraw span{display:inline}}
+@media(max-width:480px){#deck.says:not(.rolling) .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}}
 /* The battle brain moves the cost to the right, so that corner is free. */
 #hand .card:has(.cost.less) .roll{left:3px;right:auto;top:4px;transform:none;padding:0 4px 0 3px}
 
@@ -918,8 +920,11 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(orientation:landscape) and (max-height:520px){#fleet #map .plan .act{display:grid;height:auto;justify-items:start;gap:0!important;line-height:17px}#fleet #build.open footer .next{font-size:16px!important;padding:0 6px;white-space:nowrap}}
 .crowd{display:flex;justify-content:center;gap:3px;margin-top:6px}.crowd span{flex:0 1 56px;min-width:0;padding:3px 1px;border-radius:9px;background:#ffffff0f;text-align:center}.crowd .vessel{display:block;width:100%;height:32px;object-fit:contain}.crowd em{display:flex;justify-content:center;gap:1px;min-height:14px;font-size:14px;line-height:1;color:#fff}
 #map.look .choice{min-height:252px}
+/* The enemy's fleet needs the room below, and the map is only looked at. */
+@media(min-height:700px) and (orientation:portrait){#map.look .cells{--least:46px}}
 @media(max-height:760px){#map.look .choice{min-height:176px}#map.look .basis,#map.look .choice .plus~.plus{display:none}.crowd .vessel{height:24px}}
 @media(orientation:landscape) and (max-height:500px){#map.look .choice{min-height:0}.crowd{margin-top:4px}.crowd .vessel{height:20px}.crowd span{padding:1px}#map.look .both{margin-top:5px}#fleet #map.look .both .next{height:46px;min-height:0}#map.look .choice:has(.crowd)>p:not(.plus,.minus){display:none}#map.look .weakto b{font-size:12px}#map.look .threat{margin-top:3px;padding-block:3px}#fleet #map.look .threat p:not(.weakto){font-size:13px;line-height:15px!important}}
+@media(orientation:landscape) and (max-height:500px){#map .choice>p{margin-top:2px;font-size:14px;line-height:1.15}#map .choice :is(.site,.threat){margin-top:2px}#map .choice.dense .threat{grid-template-columns:auto 1fr auto}#map .choice.dense .threat p:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#map .choice.dense .weakto{grid-column:3;flex-wrap:nowrap}#map .choice.dense :is(.weakto span,.weakto i b){display:none}#map .choice.dense .weakto i{padding:1px 4px}#map .choice .ask>.vessel{max-height:40px}#map .choice+*,#map .both{margin-top:5px}}
 @media(orientation:landscape) and (max-height:350px){.crowd{display:none}}
 /* The boss on its way over the map: the ship, and its next move with the way it takes. The arrow comes when the ship has arrived. */
 .token.chief{top:calc(var(--h)*(var(--y) + .36));width:calc(var(--w)*.58);height:calc(var(--w)*.58);z-index:3;transition:left .4s linear,top .4s linear;filter:drop-shadow(0 0 5px #ff4a38) drop-shadow(0 2px 4px #000)}
@@ -1052,11 +1057,62 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(orientation:landscape) and (max-height:500px){#kit:has(.chip:nth-child(7)){max-height:92px;overflow:hidden auto;touch-action:pan-y}}
 /* One that was won with the last battle */
 .chip.fresh::after{content:'';position:absolute;right:4px;bottom:19px;width:7px;height:7px;border-radius:50%;background:#7dffb8}
+/* where a battle is fought and what it is about (sites.js) */
+#fleet .site{display:grid;gap:3px;position:relative;width:100%;min-height:0;margin-top:6px;padding:6px 30px 6px 9px;border-radius:11px;background:#132347;box-shadow:inset 0 0 0 1px #8fb4ff55;color:#d9e6ff;text-align:left;font-size:14px;line-height:18px}.site>span{display:flex;align-items:center;gap:7px;min-width:0}.site>span .i{flex:none;width:18px;height:18px;color:#a9c6ff}.site b{flex:none;color:#fff}.site small{flex:1;min-width:0;font-size:13.5px;color:#cbd9f3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.site>.i{position:absolute;right:9px;top:calc(50% - 8px);width:16px;height:16px;color:#8fa6d8}
+.threat.short{grid-template-columns:auto 1fr auto}.threat.short .weakto{grid-column:3;flex-wrap:nowrap}.threat.short .weakto span,.threat.short .weakto i b{display:none}.threat.short .weakto i{padding:1px 4px}
+#fleet .zone .terms{position:absolute;left:8px;top:4px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:5px}#fleet .terms #deed{position:relative;left:0;top:0}
+#fleet #site{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:34px;padding:6px 26px 6px 9px;border-radius:12px;background:#132347e6;box-shadow:inset 0 0 0 1px #8fb4ff66;font-size:14px;line-height:18px}#fleet #site[hidden]{display:none}#site span{display:flex;align-items:center;gap:6px}#site .i{width:17px;height:17px;color:#a9c6ff}#site>.i{position:absolute;right:6px;top:calc(50% - 8px);width:15px;height:15px}#site b{color:#fff}
+.ship .later{position:absolute;right:2px;top:2px;padding:0 5px;border-radius:8px;background:#0b1530e0;box-shadow:inset 0 0 0 1px #ffd47988;color:#ffe0a0;font-size:12px;font-weight:700;line-height:17px}
+.ship.guest{position:relative}
+.briefing .deeds li{background:#132347;color:#a9c6ff}.briefing .deeds small{color:#d3dff5}.briefing .weakto{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 0}.briefing .weakto i{display:inline-flex;align-items:center;gap:6px;font-style:normal;padding:5px 11px;border-radius:12px;background:#12301f;color:#9fe8b5}.briefing .less i{background:#33161f;color:#ffab9c}.briefing .weakto .i{width:18px;height:18px}.briefing .spare{display:flex;gap:9px;margin:11px 2px 0;color:#a5f0c0;text-align:left}.briefing .spare .i{flex:none;width:19px;height:19px;margin-top:1px}
+/* the ground is seen on the map as well */
+.hex .signs{display:flex;gap:4px;height:14px;margin-top:-2px}.hex .signs i{display:grid}.hex .signs .i{width:14px;height:14px;color:#c9d6f2}.hex .signs .perk .i{color:#ffd45c}.hex .signs .gate .i{color:#7fe3ff}.hex .type.task .i{color:#fff}
+.hex.ours .signs{position:absolute;top:15%;margin:0}.hex.ours:has(.signs)>.i{display:none}
+.hex.on-belt .tile::after{background:radial-gradient(circle at 24% 38%,#8d7a5e 0 5%,#0000 6%),radial-gradient(circle at 74% 30%,#7a6a54 0 4%,#0000 5%),radial-gradient(circle at 80% 66%,#8d7a5e 0 6%,#0000 7%),radial-gradient(circle at 30% 74%,#6e604c 0 4%,#0000 5%),#2b2119}
+.hex.on-nebula .tile::after{background:radial-gradient(circle at 30% 30%,#9b4fb0aa,#0000 55%),radial-gradient(circle at 72% 70%,#5548b8aa,#0000 55%),#241436}
+.hex.on-storm .tile::after{background:repeating-linear-gradient(115deg,#0000 0 13px,#7fc4ff42 14px 15px),radial-gradient(#1f3f6e,#101f3d)}
+.hex.on-heat .tile::after{background:radial-gradient(circle at 50% -12%,#ffb040,#a63d12 42%,#3a1510 78%)}
+.hex.on-mines .tile::after{background:radial-gradient(#e0644e 0 11%,#0000 13%) 50% 50%/17px 17px,#2a1418}
+.hex.on-narrow .tile::after{background:linear-gradient(90deg,#5b6478 0 20%,#1a2136 24% 76%,#5b6478 80%)}
+.hex.on-dust .tile::after{background:repeating-linear-gradient(8deg,#b38b4e3d 0 4px,#0000 5px 11px),#352815}
+.hex.on-well .tile::after{background:repeating-radial-gradient(circle,#0000 0 8px,#93a4ff3d 9px 10px),#131634}
+.hex.ours[class*=on-] .tile::after{box-shadow:none;filter:saturate(.8) brightness(.8)}.hex.ours[class*=on-] .tile{background:#6fb0ff}
+.hex.prey[class*=on-] .tile::after{box-shadow:inset 0 0 0 99px #ff3b2a55}
+.choice .site+.threat{margin-top:4px}
+@media(min-height:700px){#map .choice{min-height:214px}}@media(min-height:700px) and (min-width:700px){#map .choice{min-height:222px}}@media(min-height:700px) and (orientation:portrait){.paged .cells{--least:52px}}@media(min-height:800px) and (orientation:portrait){.paged .cells{--least:48px}}
+@media(max-height:690px) and (orientation:portrait){#fleet .site{display:flex;gap:12px;padding-block:4px;margin-top:4px}.site small{display:none}}
+@media(orientation:landscape) and (max-height:520px){#fleet .site{display:flex;gap:12px;padding-block:3px;margin-top:3px}.site small{display:none}}
+/* what lies there at the top, who holds it in the middle and the odds at the foot: also a hexagon of 52 px has room for that */
+.hex>b:not(.chance){font-size:min(13.5px,calc(var(--w)*.205))}.hex.open:not(.ours):has(.signs)>b:not(.chance){display:none}
+.hex.open:not(.ours) .signs{position:absolute;top:10%;margin:0}.hex.open:not(.ours):has(.signs) :is(.type .i,.tile~.i){width:min(24px,calc(var(--w)*.4));height:min(24px,calc(var(--w)*.4))}.hex.open:not(.ours):has(.signs) .chance{position:absolute;bottom:10%;font-size:clamp(15px,calc(var(--w)*.31),19px);line-height:1}
+#fleet .hex.held.open:has(>.i):has(.signs) :is(.type .i,.tile~.i){width:min(20px,calc(var(--w)*.34));height:min(20px,calc(var(--w)*.34))}.hex.open:not(.ours):not(.held):has(.signs)>.i{translate:0 14%}
+/* What winning costs, beside the chance of it. The number that rises there comes first. */
+.meter .toll{position:absolute;right:29px;top:0;bottom:0;margin:0;display:flex;align-items:center;line-height:1;font-size:12.5px;font-weight:600;color:#e6eeff;text-shadow:0 1px 3px #000c;pointer-events:none}.meter:has(em) .toll{opacity:0}
+#fleet .ask em.chance:has(+.toll){display:inline-block}.ask .toll{display:inline-block;margin-left:9px;font-size:14px;color:#c3d0ea;white-space:nowrap}.ask .toll:empty{display:none}
+@media(max-width:480px){.meter:has(.toll:not(:empty)) span{justify-content:flex-start;padding-left:14px}}
+/* Done keeps its place while the numbers beside it change under the finger. */
+#deck.rolling #redraw{order:9}
+/* A convoy: the two places in front of the freighter. */
+.zone.own.convoy .seat[data-seat=front]:is([data-i="2"],[data-i="3"]){box-shadow:inset 0 0 0 1.5px #ffd479a6;border-radius:12px}.offer i.guard{color:#ffe0a0}
+/* The task is told in the corner: whoever flies beside their flagship moves aside. */
+.zone.foe.told .row.flag{padding-left:min(30%,132px)}
+/* On a phone that lies down the enemy has no room to spare: what the battle is about stands beside its name. */
+@media(orientation:landscape) and (max-height:500px){#fleet .zone.foe .terms{left:160px;top:-98px;flex-direction:row}.zone.foe.told .row.flag{padding-left:0}#fleet .terms #site{min-height:38px;padding:3px 22px 3px 8px;font-size:13px;line-height:16px;gap:0;justify-content:center}#fleet .terms #deed{height:38px;font-size:13px}.zone.foe .row>.ship{min-width:0;flex-shrink:1}.ship>.sink.low{white-space:normal;width:min-content;min-width:38px;text-align:center;line-height:14px;padding:1px 4px}}
+/* On a low screen two lines about the battle reach down to the row behind. */
+@media(max-height:760px) and (orientation:portrait){.zone.foe.told2 .row[data-row=back]{padding-left:min(38%,136px)}}
+.offer i.after{color:#ffe0a0}
+/* What came by itself since the last refit. */
+#build .most .more{font-style:normal;color:var(--good)}
+.ship:has(>.aim)>.later{top:20px}
+.ship>.sink{position:absolute;left:50%;top:2px;transform:translateX(-50%);padding:0 7px;border-radius:8px;background:#0b1530e0;box-shadow:inset 0 0 0 1px #ffd47988;color:#ffe0a0;font-size:12px;font-weight:700;line-height:17px;white-space:nowrap}.ship>.sink.low{top:auto;bottom:3px}
+@media(orientation:landscape) and (max-height:380px){#fleet #map .choice>p{font-size:13px;letter-spacing:-.1px}#fleet #map:not(.look) .both :is(button,.next){height:44px;min-height:44px}#map .choice+*,#map .both{margin-top:4px}}
+.damage.allwell{background:#12302a;box-shadow:inset 0 0 0 1px #5fd0a055}.damage.allwell>.i{width:20px;height:20px;color:#7fe3b4}
+.beyond{position:sticky;display:none;top:6px;z-index:6;width:34px;height:22px;margin:0 auto -22px;border-radius:11px;background:#0b1530d9;box-shadow:0 0 0 1px #ffffff40;color:var(--ink);pointer-events:none;place-items:center;animation:beyond 1s infinite alternate ease-in-out}.beyond .i{width:18px;height:18px}.field.more .beyond{display:grid}@keyframes beyond{to{transform:translateY(-3px)}}
 </style>
 <script data-goatcounter="https://h0bb3.goatcounter.com/count" data-goatcounter-settings='{"path": "/armada/fleet/"}' async src="https://gc.zgo.at/count.v5.js" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=eabbe22ce3"></script>
+<script type="module" src="./fleet.js?v=e4cc99812b"></script>
 </body>
 </html>

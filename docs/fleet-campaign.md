@@ -63,3 +63,6 @@ Fem spelare som aldrig sett spelet, ur tre modellfamiljer, bara med skärmbilder
 | B (Gemini) | första | 7 | Akt 1 för lätt, bossen vandrade fram och tillbaka, vyn i Refit gick sönder. Allt tre rättat. |
 | C (Claude) | andra | 6 | Akt 1 avgjord i förväg, tomma rundor efter bossen. Akt 2 kallades ”a different and better game”. Akt 1 gjordes brantare, och bossen vänder inte längre om. |
 | D (Codex) | tredje, svårare akt 1 | 6 | ”Costs a ship” och fyra föll; transporterna sänktes på 3 s båda gångerna; ett tryck på fel plats startade ett slag på 1 %. Nu sägs hur många som brukar falla, den andra transporten kommer senare, det uppdraget gäller är märkt på brädet, och under 10 % krävs ett tryck till. |
+| E (Gemini) | fjärde | 7 | ”Real 'aha!' moments where thinking beat the Auto button”, och akt 2 kändes tydligt annorlunda. Drog ned: samma handgrepp före varje slag (byta skepp, sätta samma moduler igen), väntan mellan slagen, chansen på kartan räknar utan moduler. Rättat: kartan i akt 2 ryms hel på en telefon, pilen täcker inte chansen, ”Unknown” är borta ur rutorna. |
+
+Betygen är alltså 6, 7, 6, 6 och 7. Det som återstår är arbetet mellan slagen, inte banorna.
