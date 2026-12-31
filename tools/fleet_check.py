@@ -2551,11 +2551,12 @@ def title(width, height, part, b, errors, calm=False):
     assert is_up() and game('g.scrap') == had; tap('#front .go'); gone(); assert text('#result h1') == 'Welcome back' and game('g.scrap') > had, (tag, had, game('g.scrap'))
     gone_for(6); had = game('g.scrap'); tap('#front [data-to=daily]'); tap('.daily-sheet .resume', 900); gone(); tap('#menu'); tap('.menu .own', 900); assert text('#result h1') == 'Welcome back' and game('g.scrap') > had, (tag, 'after a daily run', had, game('g.scrap')); tap('#result .next')
     # A battle that the page was closed in is told of when one goes in, and so is a war that was lost.
-    p.evaluate("()=>{const g=fleetGame.state;g.records.tree={v:2,cores:40,own:{},lit:{}};fleetGame.state=g}"); battle(p); p.reload(); up(p); assert is_up() and not p.evaluate('!!fleetGame.live') and text('#front .go b') == 'Continue'
+    p.evaluate("()=>{const g=fleetGame.state;g.records.tree={v:2,cores:40,own:{},lit:{}};fleetGame.state=g}"); battle(p); p.evaluate('sessionStorage.gone=6'); p.reload(); up(p); before = game('g.scrap'); assert is_up() and not p.evaluate('!!fleetGame.live') and text('#front .go b') == 'Continue'
     # It is fought to its end with what it began with: nothing is forged while it waits.
     own = lambda: (lambda g: (g['fight'], g['records']['tree']))(json.loads(p.evaluate("localStorage.getItem('armada-fleet-deck-1')"))); had = own(); assert had[0]['seed'] is not None
     tap('#front [data-to=tree]'); tap('.s-jump'); tap('.forge'); assert 'battle is not over' in text('#toast'), text('#toast'); tap('#sheet .x'); assert own() == had, (tag, 'the battle that waits', had, own())
-    tap('#front .go', 0); p.wait_for_function('fleetGame.live', timeout=60000); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
+    # What was earned while it waited is paid as well (Codex: it was lost).
+    tap('#front .go', 0); p.wait_for_function('fleetGame.live', timeout=60000); assert game('g.scrap') > before and 'while you were away' in text('#toast'), (tag, before, game('g.scrap'), text('#toast')); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
     p.evaluate(LOST); p.reload(); up(p); assert text('#front .go small') == 'The war is over' and p.locator('#result').is_hidden(), text('#front .go'); tap('#front .go'); gone(); p.wait_for_selector('#result:not([hidden]) .next'); shot('over'); p.context.close()
 
 

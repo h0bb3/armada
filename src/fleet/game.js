@@ -3363,14 +3363,17 @@ function welcome(){
   // What happened is told when the player goes in.
   if(front){front.tell();front.due=true;return;}
   if(g.over){if(!busy){$('#yard').hidden=false;draw();gameOver();}return;}
+  const got=R.salvage(g,Date.now()),paid=`Your systems paid ${got} scrap while you were away.`;
   if(g.fight&&!busy){const had=g.fight;delete g.fight;
     // It began under other rules, and could end in another way. The fleet stands as it stood before it.
-    if(!had.old&&had.rule!==rules){save();draw();toast('The game has been updated. The battle is still ahead of you');return;}
-    if(!needed()&&!M.undecided(g)&&(had.old||!excess())){draw();return attack(null,had);}}
-  const got=R.salvage(g,Date.now());
+    if(!had.old&&had.rule!==rules){if(got>=3)g.scrap+=got;save();draw();toast('The game has been updated. The battle is still ahead of you');return;}
+    if(!needed()&&!M.undecided(g)&&(had.old||!excess())){
+      // It is paid before the battle goes on. The battle saves, and nobody would ask for it again.
+      if(got>=3){g.scrap+=got;toast(paid);}
+      draw();return attack(null,had);}}
   // In the middle of something the scrap just arrives.
   if(busy||g.gifts||g.spent){
-    if(got>=3){g.scrap+=got;save();drawTop();if(!$('#build').hidden){if($('#sheet').hidden)drawBuild();else stale=true;}toast(`Your systems paid ${got} scrap while you were away.`);}
+    if(got>=3){g.scrap+=got;save();drawTop();if(!$('#build').hidden){if($('#sheet').hidden)drawBuild();else stale=true;}toast(paid);}
     if(!busy){busy=true;$('#yard').hidden=false;draw();onto();}
     return;
   }

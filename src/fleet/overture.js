@@ -22,6 +22,8 @@ import {nameplate} from './nameplate.js';
 // back where it began, so the next one follows without a cut.
 export const turn=52;
 const leaving=turn-9;
+// When it is looked at to see what lies over what.
+const steps=Array.from({length:13},(_,i)=>1+(leaving-1)*i/12);
 // The picture that is shown until this one is there (tools/title_still.py) has
 // one of these shapes and covers the screen. So does this: it is the same picture
 // cut in the same way (cutAt here, object-position in fleet.css).
@@ -59,35 +61,47 @@ export function overture(canvas,{small=true,width,height,ratio=1,menu=null}={}){
     heaven?.turn(f===frames.wide);
   }
   function berth(f){
-    const kind=f===frames.tall?'tall':'wide',list=berths[kind];
+    const kind=f===frames.tall?'tall':'wide',list=berths[kind],flat=box=>steps.map(()=>box);
+    // What the ships keep clear of: the buttons, the name, and those that have got their place.
+    const taken=[];if(menu)taken.push([flat([menu.left,menu.top,menu.right,1e5]),10,1]);
     w.fleets[0].ships.forEach((u,i)=>{
       const [t,to]=list[i]??[7+i*.4,[120+i*40,70+i*9,(i%2?-1:1)*(90+i*16)]];
-      u.arrive=t;u.depart=leaving+(i?i*.55:4.6);moor(u,to);
-      if(i||!menu)return;
-      // As near as the buttons let it, for the whole turn.
-      let best=Infinity,at=to;
-      for(let k=0;k<=2&&best>0;k+=.1){const p=to.map((v,j)=>v+aside[kind][j]*k);moor(u,p);const hid=behind(u,f);if(hid<best-1){best=hid;at=p;}}
+      u.arrive=t;u.depart=leaving+(i?i*.55:4.6);
+      const hid=p=>{moor(u,p);const o=outline(u,f);return taken.reduce((n,[box,gap,weight])=>n+overlap(o,box,gap)*weight,0)+(p===to?0:beyond(o));};
+      let least=hid(to),at=to;const attempt=(p,far=0)=>{const n=hid(p)+far;if(n<least-1){least=n;at=p;}};
+      // The flagship as near as the buttons let it. The others by its side, or farther off, but never as if
+      // they were stuck to it: the fleet is the player's own, so no list of places suits them all.
+      if(!i)for(let k=.1;k<=2&&least>0;k+=.1)attempt(to.map((v,j)=>v+aside[kind][j]*k));
+      else for(let d=14;d<=154&&least>d*.1;d+=14)for(const back of [0,190,380])for(let a=0;a<8;a++)attempt([to[0]+back,to[1]+d*Math.sin(a*Math.PI/4),to[2]+d*Math.cos(a*Math.PI/4)],d*.1+back*.02);
       moor(u,at);
+      // No room for it: then it stays away. A few that are seen well are more than a crowd.
+      if(i&&least>eye.view.fullHeight*.016){u.arrive=u.depart=1e6;return;}
+      taken.push([outline(u,f),i?0:5,i?.4:1]);
+      if(!i)taken.push([letters(f),0,1]);
     });
     // The fighters go with them, one after the other.
     w.fleets[0].wings.forEach((u,i)=>u.depart=leaving+1+i%24*.13);
   }
   // In the middle of its stay it is at p.
   function moor(u,p){u.origin.set(...p);course(u,(u.arrive+leaving)/2,spot);u.origin.add(look.set(...p).sub(spot));}
-  // How far it reaches in behind the buttons at the most, in pixels.
-  function behind(u,f){
-    const box=u.model.geo.boundingBox??(u.model.geo.computeBoundingBox(),u.model.geo.boundingBox);let most=0;
-    for(let i=0;i<=24;i++){
-      const t=u.arrive+(leaving-u.arrive)*i/24;watch(t,f);course(u,t);
-      let left=Infinity,right=-Infinity,low=-Infinity;
-      for(let c=0;c<8;c++){
-        look.set(box[c&1?'max':'min'].x,box[c&2?'max':'min'].y,box[c&4?'max':'min'].z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos).project(eye);
-        const x=(look.x+1)/2*width,y=(1-look.y)/2*height;left=Math.min(left,x);right=Math.max(right,x);low=Math.max(low,y);
-      }
-      most=Math.max(most,Math.min(low-menu.top+10,right-menu.left+10,menu.right+10-left));
+  // Where on the screen a box is, in pixels: [left,top,right,bottom].
+  function flatten({min,max},place){
+    const r=[1e5,1e5,-1e5,-1e5];
+    for(let c=0;c<8;c++){
+      place(look.set((c&1?max:min).x,(c&2?max:min).y,(c&4?max:min).z)).project(eye);
+      const x=(look.x+1)/2*width,y=(1-look.y)/2*height;r[0]=Math.min(r[0],x);r[1]=Math.min(r[1],y);r[2]=Math.max(r[2],x);r[3]=Math.max(r[3],y);
     }
-    return most;
+    return r;
   }
+  // The same for a hull, and for the name, through the whole turn.
+  function outline(u,f){
+    const box=u.model.geo.boundingBox??(u.model.geo.computeBoundingBox(),u.model.geo.boundingBox);
+    return steps.map(t=>{watch(t,f);course(u,t);return flatten(box,v=>v.multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos));});
+  }
+  // Nothing hangs over the name either.
+  function letters(f){const room=name.room();return steps.map(t=>{watch(t,f);const [a,,c,d]=flatten(room,v=>v);return [a,-1e5,c,d];});}
+  const overlap=(a,b,gap)=>Math.max(0,...a.map((p,i)=>Math.min(p[2]-b[i][0],b[i][2]-p[0],p[3]-b[i][1],b[i][3]-p[1])+gap));
+  const beyond=a=>Math.max(0,...a.map(p=>Math.max(-(p[0]+p[2])/2,(p[0]+p[2])/2-width)));
   const look=vec(),spot=vec();
   function watch(t,f){
     eye.position.set(...f.at).lerp(look.set(...f.to),.5-.5*Math.cos(t/turn*Math.PI*2));eye.up.set(0,1,0);eye.lookAt(look.set(...f.look));eye.updateWorldMatrix(true,false);

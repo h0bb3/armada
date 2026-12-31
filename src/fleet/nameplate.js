@@ -47,6 +47,7 @@ export function nameplate({noise,sun,star,air}){
       const m=new T.Mesh(g,mat);m.frustumCulled=false;group.add(m);
     }});
   }
+  const letters=[...group.children];
   // The shafts of light: from every point of a sheet before the letters a walk
   // towards the star, that counts how much of the way is open.
   const mask=stencil(),eye=new T.Vector3(),hit=new T.Vector3();
@@ -64,6 +65,8 @@ export function nameplate({noise,sun,star,air}){
   sheet.position.set(0,12,12);sheet.renderOrder=20;sheet.frustumCulled=false;group.add(sheet);
   group.rotation.y=-Math.PI/2;
   return {group,uniforms:u,rays:r,
+    // The room the letters take, where the group stands.
+    room(){group.updateWorldMatrix(true,true);const b=new T.Box3();for(const m of letters)b.expandByObject(m);return b;},
     // Where the star stands behind the sheet, seen from the camera.
     aim(camera){group.updateWorldMatrix(true,true);sheet.worldToLocal(eye.copy(camera.position));hit.copy(sun).transformDirection(sheet.matrixWorld.clone().invert());const k=-eye.z/hit.z;r.from.value.set((eye.x+hit.x*k)/wide+.5,(eye.y+hit.y*k)/tall+.5);}};
 }
