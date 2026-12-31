@@ -10,7 +10,7 @@ import {admirals} from '../src/fleet/admirals.js';
 import * as K from '../src/fleet/cards.js';
 import {acts,sectors} from '../src/fleet/career.js';
 import * as R from '../src/fleet/rules.js';
-const [battles=200,line,level,hull]=process.argv.slice(2),pct=x=>`${Math.round(100*x)}`.padStart(4);
+const [battles=200,line,level,hull]=process.argv.slice(2),pct=x=>`${Math.round(100*Math.max(.01,Math.min(.99,x)))}`.padStart(4);
 const {opening}=K;if(line)Object.assign(opening,{line,level:+(level??opening.level),hull:+(hull??opening.hull)});
 const sample=150,start=(admiral,pic)=>{const g=R.fresh({admiral});g.route=[pic,2,4,5];R.enemy(g);return g;};
 const chance=(g,n=+battles)=>odds(R.fleet(g),R.enemy(g),n);
