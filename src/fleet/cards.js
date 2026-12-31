@@ -127,7 +127,7 @@ export const cards={
 };
 // A ship of nobody's deck, that some battles are about (sites.js). It is no card, so
 // whoever goes through the cards never meets it.
-Object.defineProperty(cards,'freighter',{value:{type:'ship',guest:true,rank:3,pic:'m',frame:1,name:'Freighter',cost:0,hp:100,dmg:0,every:1,slots:0,rarity:1,text:'It has no guns. Keep it alive.'}});
+Object.defineProperty(cards,'freighter',{value:{type:'ship',guest:true,rank:3,pic:'freighter',frame:1,name:'Freighter',cost:0,hp:100,dmg:0,every:1,slots:0,rarity:1,text:'It has no guns. Keep it alive.'}});
 // How long the guns are quiet after a stasis beam, and how much a mirror shield
 // throws back of what it soaked up.
 export const quiet=2,mirrored=1;

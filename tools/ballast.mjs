@@ -7,8 +7,8 @@ import {zoneAt,bulkheads} from '../src/fracture.js';
 
 const most=6,coarse=2,worlds=[makeWorld('vesper'),makeWorld('3-0004'),makeWorld('3-0005'),makeWorld('3-0007')];
 const rows=[],shapes=[];
-// Last comes the grey carrier of Fleet, which is as large as a battleship.
-for(const [family,rank,medic] of [...[0,1,2].flatMap(k=>[1,2,3,4].map(n=>[k,n])),[0,3,'carrier']]){
+// Last come the grey carrier of Fleet, which is as large as a battleship, and the freighter.
+for(const [family,rank,medic] of [...[0,1,2].flatMap(k=>[1,2,3,4].map(n=>[k,n])),[0,3,'carrier'],[0,1,'freighter']]){
   const w=worlds.find(w=>w.fleets.some(f=>f.family===family)),f=w.fleets.find(f=>f.family===family),full=voxels(w,f,rank,medic);
   // How far every filled cell is from the outside.
   const points=[...full.values()].map(([i,j,k])=>{
@@ -49,7 +49,7 @@ for(const [family,rank,medic] of [...[0,1,2].flatMap(k=>[1,2,3,4].map(n=>[k,n]))
   }
   process.stderr.write(`${family}/${rank} ${points.length} cells, ${row.length} balls\n`);
 }
-console.log(`import {isFlattop} from './styles.js';
+console.log(`import {isFlattop,rowOf} from './styles.js';
 // Made by tools/ballast.mjs. Balls that fill the solid volumes of each fleet
 // style and class from destroyer up: section, then x, y, z and radius in
 // thousandths of a length.
@@ -58,7 +58,7 @@ ${rows.map(r=>'  ['+r.join()+']').join(',\n')}];
 // The filled cells of battleships and carriers, a fiftieth of a length wide.
 const cells=${JSON.stringify(shapes)};
 export function ballast(u){
-  const row=table[isFlattop(u)?12:u.f.family*4+u.rank-1],list=[];
+  const row=table[rowOf(u)],list=[];
   for(let i=0;i<row.length;i+=5)list.push({cell:row[i],x:row[i+1]/1000,y:row[i+2]/1000,z:row[i+3]/1000,r:row[i+4]/1000});
   return list;
 }

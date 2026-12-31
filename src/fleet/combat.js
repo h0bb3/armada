@@ -128,8 +128,9 @@ function link(units){
     // A medic looks after the ships beside it, one at a time.
     if(u.weld)for(const v of units)if(near(u,v))join('medic',u,v,Math.round(u.weld/u.per));
     if(u.gives.hangar)for(const v of units)if(v.wing)join('hangar',u,v,u.gives.hangar);
-    // Every ship in front of it covers it, for as long as that one lives.
-    if(u.row==='back')for(const v of units)if(v.row==='front'&&near(u,v))join('cover',v,u,cover);
+    // Every ship in front of it covers it, for as long as that one lives. A guest has
+    // no guns that this could help, and would only be said to do more damage.
+    if(u.row==='back'&&!u.guest)for(const v of units)if(v.row==='front'&&near(u,v))join('cover',v,u,cover);
   }
 }
 export const linked=l=>l.from.hp>0&&l.from.here!==false;

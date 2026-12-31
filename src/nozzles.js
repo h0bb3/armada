@@ -112,9 +112,9 @@ function open(hull,lip,dir,size){
 }
 const span=(from,to,step)=>Array.from({length:Math.round(Math.abs(to-from)/step)+1},(_,i)=>from+Math.sign(to-from)*step*i);
 export function fitJets(yard,f,rank,color,fine=true){
-  const jets=yard.thrusters=[],{mounts,ramp}=yard,hull=hullOf({p:yard.p,zone:yard.zone,color:yard.c,solids:[...yard.solids]});
+  const jets=yard.thrusters=[],{mounts,ramp,cargo}=yard,hull=hullOf({p:yard.p,zone:yard.zone,color:yard.c,solids:[...yard.solids]});
   let size=sizes[rank];
-  const free=p=>jets.every(j=>j.distanceTo(p)>size*7)&&(!ramp||Math.hypot(p.x-ramp[0],p.y-ramp[1],Math.abs(p.z)-Math.abs(ramp[2]))>.045)&&
+  const free=p=>jets.every(j=>j.distanceTo(p)>size*7)&&(!cargo||p.x<cargo[0]||p.x>cargo[1])&&(!ramp||Math.hypot(p.x-ramp[0],p.y-ramp[1],Math.abs(p.z)-Math.abs(ramp[2]))>.045)&&
     yard.engines.every(e=>Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)>e.size*.8+size*3);
   const add=(p,dir,pod=null)=>{
     const lip=p.clone().addScaledVector(dir,height*size);

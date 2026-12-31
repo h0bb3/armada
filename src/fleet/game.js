@@ -8,7 +8,7 @@ import {icon,scrap,star} from './icons.js';
 import {vessel,plate,hullLeft,tint} from './vessels.js';
 import * as chief from './chief.js';
 import {deeds,bossAt} from './bosses.js';
-import {groundIn,taskIn,oddsOf,spares as spared,groundOf,taskOf} from './sites.js';
+import {groundIn,taskIn,goalOf,oddsOf,spares as spared,groundOf,taskOf} from './sites.js';
 import {answers} from './threat.js';
 import {finds,found,needs,needOf,tally as foundOf,lightOf} from './finds.js';
 import {plain,sector,sectorIn,actOf,last as lastAct,ranks,rankOf,progress,fame,log} from './career.js';
@@ -240,7 +240,7 @@ function drawFoes(){
 function arrives(b,u){b.querySelector('.later')?.remove();if(u?.from>0&&!u.wing)b.insertAdjacentHTML('beforeend',`<span class="later">${Math.round(u.from)} s</span>`);}
 // A ship that is nobody's card: the one to bring through, or one of those to sink.
 function freighter(u){
-  const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?`Transport. Sink it${u.from?`. It comes after ${u.from} s`:''}`:'Freighter. Keep it alive'}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light})}${numbers(u.hp,u.shield)}<span class="sink ${u.side?'low':''}">${u.side?`Sink${u.from?` ·&nbsp;${u.from}&nbsp;s`:''}`:'Protect'}</span></button>`);
+  const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?`Transport. Sink it${u.from?`. It comes after ${u.from} s`:''}`:`Freighter. Keep it alive for ${taskIn(e).until} s`}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light})}${numbers(u.hp,u.shield)}<span class="sink ${u.side?'low':''}">${u.side?`Sink${u.from?` ·&nbsp;${u.from}&nbsp;s`:''}`:`Protect ${taskIn(e).until}&nbsp;s`}</span></button>`);
   b.dataset.side=u.side;b.onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openBrief(null,b);};return b;
 }
 // What it takes of the command, green when a battle brain makes that less.
@@ -274,7 +274,8 @@ function drawOwn(){
 }
 // ---- who helps whom -------------------------------------------------------
 const place=u=>(u.wing?'wings':u.row)+u.n;
-const nameOf=u=>cards[u.kind].name;
+// A freighter of theirs is one of the transports.
+const nameOf=u=>u.guest&&u.side?'Transport':cards[u.kind].name;
 const linkKey=l=>l.kind+place(l.from)+'>'+place(l.to);
 const linkIcon={guard:'convoy',after:'hold',shield:'shield',medic:'wrench',combo:'link',repair:'repair',cover:'cover',hangar:'hangar',brain:'brain',cloak:'cloak',plating:'plating',control:'control'},linkName={shield:'Shield',medic:'Repair ship',repair:'Repair',cover:'Cover',hangar:'Hangar'};
 const kinds=['shield','medic','repair','cover','hangar'];
@@ -823,7 +824,7 @@ function leaf(to){
       if(to===1)atlasNow.enter();
       save();drawPages();
     },
-    end(){clearPage(ofDeck(from)?0:from);if(to===2){busy=false;$('#yard').inert=false;coach();}}};
+    end(){clearPage(ofDeck(from)?0:from);if(to===2){busy=false;$('#yard').inert=false;if(!meet())coach();}}};
 }
 // Which of the new modules the player can see. Not while the page is on its way, nor behind the map.
 function lookout(){
@@ -2298,14 +2299,30 @@ function openChief(from){
 
 // All about where a battle is fought and what it is about, with what to bring for it.
 // f is who waits on the map, and nothing for the battle on the board.
-function openBrief(f,from,back){
+// A ship that is nobody's card is an event. What it is, why it is here and what is won or
+// lost with it is told once, before the first battle with one: on the board, or when
+// Attack is pressed on the map (go). After that the page lies behind the task's name.
+const unmet=()=>{const t=g.battle&&!M.undecided(g)?taskIn(R.enemy(g)):null;return t?.facts&&!g.seen[t.key]&&!campaign.seen[t.key]?t:null;};
+function meet(go){
+  const t=unmet();if(!t||page()!==2||busy)return false;
+  g.seen[t.key]=campaign.seen[t.key]=1;if(g.daily)saveOwn();save();
+  unpick();if(chosen){chosen=null;change();}openBrief(null,$('#go'),null,{go});return true;
+}
+// The ship itself, why it is here, and one thing at a time about it.
+function stranger(ship,rest,enemy){
+  const mine=ship.key==='escort',fact=([sign,head,text])=>`<li>${icon(sign)}<span><b>${head}</b><small>${text}</small></span></li>`;
+  return `<div class="laden ${mine?'':'foe'}">${vessel('freighter',{side:mine?0:1,family:mine?0:enemy.family,light:mine?R.me.light:enemy.light,view:'card'})}<p>${ship.why(ship)}</p></div>
+    <ul class="deeds">${ship.facts(ship).map(fact).join('')}${rest.map(x=>fact([x.icon,x.name,`${x.say(x)}. ${x.tip}.`])).join('')}</ul>`;
+}
+function openBrief(f,from,back,first){
   const el=$('#sheet'),e=f?null:R.enemy(g),of=f??M.target(g),l=(f?[taskOf(f),groundOf(f)]:[taskIn(e),groundIn(e)]).filter(x=>x.key),{bring,leave}=answers(of,g.records),sign=k=>`<i>${chief.sign(k)}<b>${cards[k].name}</b></i>`;
-  if(!l.length)return;closeSheet();el.className='pack orders briefing';
-  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="top"><h2 id="brief-title">${l.length>1?'This battle':l[0].name}</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="pages" tabindex="0"><ul class="deeds">${l.map(x=>`<li class="${x.won?'task':'land'}">${icon(x.icon)}<span><b>${l.length>1?x.name:x.won??'For both fleets'}</b><small>${x.say(x)}.</small><small class="answer">${x.tip}.</small></span></li>`).join('')}</ul>
-    ${spared(of)?`<p class="spare">${icon('heart')}<span>If you fail but your flagship lives, you lose the battle and not the game.</span></p>`:''}
-    ${bring.length?`<p class="weakto"><span>Bring</span>${bring.map(sign).join('')}</p>`:''}${leave.length?`<p class="weakto less"><span>Worth less here</span>${leave.map(sign).join('')}</p>`:''}</div></div>`;
+  if(!l.length)return;closeSheet();const ship=l.find(x=>x.facts),enemy=e??R.met(of);el.className=`pack orders briefing ${ship?'event':''}`;el.style.setProperty('--foe',enemy.light);
+  el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="top"><h2 id="brief-title">${ship?goalOf(ship):l.length>1?'This battle':l[0].name}</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
+    <div class="pages" tabindex="0">${ship?stranger(ship,l.filter(x=>x!==ship),enemy):`<ul class="deeds">${l.map(x=>`<li class="${x.won?'task':'land'}">${icon(x.icon)}<span><b>${l.length>1?x.name:x.won??'For both fleets'}</b><small>${x.say(x)}.</small><small class="answer">${x.tip}.</small></span></li>`).join('')}</ul>
+    ${spared(of)?`<p class="spare">${icon('heart')}<span>If you fail but your flagship lives, you lose the battle and not the game.</span></p>`:''}`}
+    ${bring.length&&!first?`<p class="weakto"><span>Bring</span>${bring.map(sign).join('')}</p>`:''}${leave.length&&!first?`<p class="weakto less"><span>Worth less here</span>${leave.map(sign).join('')}</p>`:''}</div>${first?`<button class="next">${first.go?'Attack':'Got it'}</button>`:''}</div>`;
   el.querySelector('.x').onclick=()=>back?back():uncover(from?.isConnected?from:$('#go'));cover(from);
+  const b=el.querySelector('.next');if(b){doze([b],650);b.onclick=e=>{if(e.detail)once(e,650,true);uncover($('#go'));first.go?.();};}
 }
 // ---- one hint at a time ---------------------------------------------------
 function advice(){
@@ -2397,6 +2414,7 @@ async function attack(tap,had){
   if(needed()){closeSheet();needShip($('#go'));return;}
   if(M.undecided(g)){turn(1);return;}
   if(excess()&&!had?.old){closeSheet();chosen=null;mark();pop($('#command'));refuse($('#go'),tooMany());return;}
+  if(!had&&meet(()=>attack()))return;
   const run=++begun;busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   fought=asked();
@@ -2497,7 +2515,7 @@ function show(w,record,e){
   for(const u of record.units){
     if(u.wing||u.row==='flag')continue;
     const el=make(`<div class="tagbar ${u.side?'foe':'me'}"><i class="field"></i><i class="hull"></i></div>`);
-    tags.append(el);live.tags.set(u,{el,y:0});
+    if(u.guest&&!u.side)el.classList.add('ward');tags.append(el);live.tags.set(u,{el,y:0});
     el.style.setProperty('--w',22+u.rank*8+'px');
   }
   live.flags=[...hud.querySelectorAll('.side')].map((el,i)=>({u:record.sides[i][0],el}));
@@ -2559,7 +2577,7 @@ function room(){
 const put=(el,html)=>{if(el._html!==html)el.innerHTML=el._html=html;};
 function chip({kind,n,gives,on}){
   const s=gives>1?'s':'',to={shield:'shields',repair:'repairs',medic:'mends',cover:'covers',hangar:'boosts'}[kind];
-  const text=[n?kind==='medic'?'repair ship':linkGain({kind,to:watched.u,n}):'',gives?`${to} ${gives} ${kind==='hangar'?'wing':'ship'}${s}`:''].filter(Boolean).join(', ');
+  const text=[n?kind==='medic'?'mended by a repair ship':linkGain({kind,to:watched.u,n}):'',gives?`${to} ${gives} ${kind==='hangar'?'wing':'ship'}${s}`:''].filter(Boolean).join(', ');
   return `<span class="${kind} ${on?'':'off'}">${icon(linkIcon[kind])}${text}</span>`;
 }
 function readout(){
@@ -2725,9 +2743,9 @@ function frame(t,w,eye){
     if(tag){bars(tag.el,u,m.hp,m.shield);tag.hit=t;}
     if(m.dead){
       u.gone=true;ships();if(tag)tag.el.hidden=true;
-      if(!quiet&&u.row!=='flag'){const name=cards[u.kind].name.toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up<small>It fell below half hull</small>`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad',told===m.t);}
+      if(!quiet&&u.row!=='flag'){const name=nameOf(u).toLowerCase();say(m.breaks?`${u.side?'Enemy':'Your'} ${name} breaks up<small>It fell below half hull</small>`:u.side?`Enemy ${name} destroyed`:`Your ${name} is knocked out`,u.side?'good':'bad',told===m.t);}
     }
-    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${cards[u.kind].name.toLowerCase()} rallies<small>Its crew brought the hull back</small>`,u.side?'bad':'good',told===m.t);
+    if(m.rallies&&!quiet)say(`${u.side?'Enemy':'Your'} ${nameOf(u).toLowerCase()} rallies<small>Its crew brought the hull back</small>`,u.side?'bad':'good',told===m.t);
     if(m.rallies||m.dead)told=m.t;
     // Only a blow worth looking at gets a number. The bars tell the rest.
     if(quiet||live.pops>3||u.wing)continue;
@@ -2770,12 +2788,17 @@ function frame(t,w,eye){
   }else if(!g.seen.follow&&!live.hinted&&!live.replay&&t>w.firstShot+2.5&&stage3d.mode==='line'){live.hinted=true;toast(`${touch?'Tap':'Click'} a ship to follow it`);}
   omen(t-w.firstShot);
   if(live.replay||live.done)return;
+  // A jump that ends the battle is said as it happens. When a ship falls the news of that says it.
+  if(t>=w.finale&&!live.sealed){live.sealed=true;if(live.record.why==='time'&&taskIn(live.record.fleets[1]).facts)say(outcome(live.record),live.record.winner===0?'good':'bad',true);}
   if(t>=w.finale)book(live.record);
   if(t>w.finale+(live.skipped?2.2:4.2)){live.done=true;settle(live.record,live.e);}
 }
 // What the boss does next, and how long until then. A new phase is told once.
 function omen(t){
-  const el=$('#omen'),r=live.record,list=r.deeds??[];if(t<-1||t>=r.t){if(t>=r.t&&!live.replay)$('#skip').textContent='Result';el.hidden=true;return;}
+  const el=$('#omen'),r=live.record,list=r.deeds??[];el.classList.remove('ward','tale');
+  // As the freighter jumps in: what has to be done with it, and what its seconds are.
+  const told=taskIn(r.fleets[1]);if(told.facts&&t<0&&t>-5.4&&t<r.t){el.hidden=false;el.classList.remove('now');el.classList.add('tale');el.classList.toggle("ward",told.key==="escort");put(el,`${icon(told.icon)}<span><b>${goalOf(told)}</b><small>${told.clock(told)}</small></span>`);return;}
+  if(t<-1||t>=r.t){if(t>=r.t&&!live.replay)$('#skip').textContent='Result';el.hidden=true;return;}
   const turned=list.findLast(d=>d.phase&&d.t<=t),next=list.find(d=>!d.phase&&d.t>t),left=next?next.t-t:Infinity,fresh=turned&&turned.t>.5&&t-turned.t<2.5;
   const last=list.findLast(d=>!d.phase&&d.t<=t),struck=last&&t-last.t<1.2;
   const key=fresh?turned.key:struck?last.key:left<6?next.key:null;if(!key){countdown(el,r,t);return;}el.hidden=false;
@@ -2792,8 +2815,8 @@ function countdown(el,r,t){
   if(k==='chase')return say('engines','It leaves',s(f.task.until-t),f.task.until-t<6);
   if(k==='escort'||k==='hunt'){
     const all=r.units.filter(u=>u.guest),hull=u=>{const m=r.marks.findLast(m=>m.u===u&&m.t<=t);return Math.max(0,m?m.hp:u.hp0)/u.max;};
-    if(k==='escort')return say('convoy',`Freighter ${Math.ceil(100*hull(all[0]))}%`,s(f.task.until-t),hull(all[0])<.35);
-    return say('hit',`Transports ${f.task.marks-all.filter(u=>u.die<=t).length}`,s(f.task.until-t),f.task.until-t<6);
+    if(k==='escort'){const x=hull(all[0]);say('convoy','Freighter jumps in',`${s(f.task.until-t)}<i class="life"><u style="transform:scaleX(${x.toFixed(3)})"></u></i><small>${Math.ceil(100*x)}%</small>`,x<.35);el.classList.add('ward');return;}
+    const left=f.task.marks-all.filter(u=>u.die<=t).length;return say('hit',`Sink ${left} transport${left===1?'':'s'}`,s(f.task.until-t),f.task.until-t<6);
   }
   if(f.ground?.key==='storm'){const {from,every}=f.ground,next=t<from?from:from+every*(Math.floor((t-from)/every)+1);if(next-t<3)return say('arc','Lightning',s(next-t));}
   el.hidden=true;
@@ -3175,13 +3198,13 @@ function chart(peek=false,stirred=false){
     // What the button does next may be to send the fleet away.
     guard(e){if(e.detail)once(e,700,true);},
     // Attack comes to lie where the button was. After a stroke it answers at once.
-    leave(){turn(2,()=>{ashore=performance.now()+450;$('.where').focus({preventScroll:true});});},
+    leave(){turn(2,()=>{ashore=performance.now()+450;if($('#sheet').hidden)$('.where').focus({preventScroll:true});});},
     menu(){shut();draw();openMenu();},ready,bill,
     away(b){openAway(b);},
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},brief(f,b){openBrief(f,b);},
     // Into the battle that was chosen, with the pictures or without them.
-    fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;coach();},
+    fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;if(!meet())coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g,false);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);R.noted(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     // The round is over: the deck is open, and then there is another hand. The map

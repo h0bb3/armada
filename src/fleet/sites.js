@@ -7,6 +7,9 @@
 //   brief  what it does in a few words, for the map
 //   say    all of it, with the numbers that it does it with
 //   tip    what to do about it
+//   why, facts, clock  for a battle with a ship that is nobody's card: why it is
+//          here, what that means one thing at a time, and what its seconds count down
+//          to. Told on a page of its own before the first one, and as the battle opens
 //   weak   what answers it, and avoid what is worth less there. Measured: what one
 //          more of a kind gives, against the same in open space (tools/sites.mjs)
 //   even   how much stronger an enemy can be there and still be an even fight,
@@ -51,13 +54,23 @@ export const tasks={
     say:d=>`Their flagship jumps away after ${d.until} s. Destroy it before that`,tip:'Everything that hits hard, and what gets past the front',won:'Destroy their flagship in time',weak:['arc','rail','ion','lance'],avoid:['medic','engines','repair','armour'],even:0.82},
   escort:{name:'Convoy',icon:'convoy',until:30,hull:220,
     brief:d=>`Guard the freighter ${d.until} s`,
-    say:d=>`Half of their guns aim at a freighter in your back row, and hit the two front places before it while a ship stands there. Bombers and drones fly past. Keep it alive for ${d.until} s, or destroy their flagship`,tip:'Your toughest ships in the two places in front of it, and a repair ship beside it',won:'Keep the freighter alive',weak:['medic','armour','engines','arc'],avoid:['shard','bombers','cloak'],even:0.91},
+    say:d=>`Half of their guns aim at a freighter in your back row, and hit the two front places before it while a ship stands there. Bombers and drones fly past. Keep it alive for ${d.until} s, or destroy their flagship`,tip:'Your toughest ships in the two places in front of it, and a repair ship beside it',won:'Keep the freighter alive',
+    why:()=>'A freighter with a full hold is caught here, and they want its cargo. It can not leave until its jump drive is charged.',
+    facts:d=>[['hold',`${d.until} s, then it jumps`,'Keep it alive until then and you win the battle. So you do if you destroy their flagship.'],
+      ['hit','Half of their guns aim at it','Your ships in the two gold places before it take those hits. A repair ship beside it mends it. Bombers and drones fly past.'],
+      ['heart','If it is lost','You lose the battle, but not the game while your flagship lives.']],
+    clock:d=>`It jumps to safety in ${d.until} s`,weak:['medic','armour','engines','arc'],avoid:['shard','bombers','cloak'],even:0.91},
   fort:{name:'Fortress',icon:'fort',hull:2.6,guns:1.6,
     brief:d=>`${d.hull} times the hull`,
     say:d=>`Their flagship is a fortress with ${d.hull} times the hull, and heavier guns`,tip:'It takes long. Repairs decide it',won:'Destroy the fortress',weak:['repair','medic','gravity'],avoid:['bombers'],even:0.93},
   hunt:{name:'Transports',icon:'hit',marks:2,later:14,until:38,
     brief:d=>`Sink both within ${d.until} s`,
-    say:d=>`Sink the ${d.marks} transports in their back row within ${d.until} s, or destroy their flagship. The second one comes after ${d.later} s`,tip:'Drones, bombers and long torpedoes reach the back row',won:'Sink both transports in time',weak:['bombers','longshot','shard'],avoid:['engines','medic','repair'],even:1.03}
+    say:d=>`Sink the ${d.marks} transports in their back row within ${d.until} s, or destroy their flagship. The second one comes after ${d.later} s`,tip:'Drones, bombers and long torpedoes reach the back row',won:'Sink both transports in time',
+    why:()=>'Two transports carry supplies to their fleet. They stop here only to charge their jump drives.',
+    facts:d=>[['hold',`${d.until} s, then they are gone`,'Sink both before that and you win the battle. So you do if you destroy their flagship.'],
+      ['hit','They keep to the back row',`Drones, bombers and long torpedoes reach them there. The second one comes after ${d.later} s.`],
+      ['heart','If one gets away','You lose the battle, but not the game while your flagship lives.']],
+    clock:d=>`They jump away in ${d.until} s`,weak:['bombers','longshot','shard'],avoid:['engines','medic','repair'],even:1.03}
 };
 // Open space and a flagship to destroy: what every battle was before.
 export const clear={name:'Open space',icon:'star',brief:()=>'Nothing in the way',say:()=>'Nothing in the way',tip:'',weak:[],avoid:[],even:1};
@@ -67,7 +80,7 @@ export const taskOf=f=>f?.task&&Object.hasOwn(tasks,f.task)?{key:f.task,...tasks
 // How much stronger whoever waits there is for it to be an even fight.
 export const evenAt=f=>groundOf(f).even*taskOf(f).even;
 // Plain numbers: a fleet is sent to the workers that fight for the odds.
-const bare=({name,icon,brief,say,tip,won,weak,avoid,even,...d})=>d;
+const bare=({name,icon,brief,say,tip,won,why,facts,clock,weak,avoid,even,...d})=>d;
 export const sited=f=>({...(groundOf(f).key?{ground:bare(groundOf(f))}:{}),...(taskOf(f).key?{task:bare(taskOf(f))}:{})});
 // Something no ground and no task is told about twice: the words for a fleet of the
 // battle (plain numbers again) or for whoever waits on the map.
@@ -75,6 +88,8 @@ export const sited=f=>({...(groundOf(f).key?{ground:bare(groundOf(f))}:{}),...(t
 // the chance to sink them all.
 export const oddsOf=e=>taskIn(e).key==='hold'?'Survival':'Win chance';
 export const groundIn=e=>groundOf({ground:e?.ground?.key??e?.ground}),taskIn=e=>taskOf({task:e?.task?.key??e?.task});
+// What to do in it, as short as it can be said. The time it has to be done in is told beside it.
+export const goalOf=t=>t.won.replace(' in time','');
 // A battle that is lost without losing the flagship: nobody's game ends there.
 export const spares=f=>['chase','escort','hunt'].includes(f?.task?.key??f?.task);
 // Which modules do nothing on a ground, whoever carries them.
