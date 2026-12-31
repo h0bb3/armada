@@ -83,10 +83,12 @@ function loadOwn(){
 }
 // The fleet is played in one window at a time. The others stand still until
 // they are asked to take over, and then begin from what was saved.
-let here=true;
+// front: the title, while it is up (title.js).
+let here=true,front=null;
 function save(){
   if(!here)return;
-  g.away=Date.now();g.news=[...fresh];R.spent(g);
+  // What the systems paid while the game was closed is counted when the player goes in (welcome), and until then from the same time.
+  if(!front?.due)g.away=Date.now();g.news=[...fresh];R.spent(g);
   if(g.daily){diary.game=g;diary.on=true;return saveDaily();}
   campaign=g;saveOwn();
   if(diary.on){diary.on=false;saveDaily();}
@@ -1543,7 +1545,8 @@ let opener=null;
 function opened(){
   hush();
   const el=$('#sheet');if(!el.contains(document.activeElement))opener=document.activeElement;
-  front?.hold(el.matches('.pack,.codex,.records'));
+  // On a phone the page hides the title. On a desk it is seen beside it, unless ships are shown in 3D here too.
+  front?.cover(true,!!el.className&&innerWidth<700||el.matches('.module,.reference'));
   el.hidden=false;$('#coach').hidden=true;el.querySelector('.x,button.stay').focus({preventScroll:true});
 }
 addEventListener('keydown',e=>{
@@ -1564,7 +1567,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();unpick();closeSheet();coach();const back=opener;if(back?.isConnected)back.focus({preventScroll:true});return;}
   // The star chart is one stop: inside it the arrows go from star to star (starmap.js).
   // Only what is there to be seen, and the text of a backup with the buttons.
-  const list=[...el.querySelectorAll('button:not([disabled]):not(.shy):not(.s-title),.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
+  const list=[...el.querySelectorAll('button:not([disabled]):not(.shy):not(.s-title),a[href],.pages[tabindex="0"],.backup textarea,.starmap')].filter(b=>b.getClientRects().length),i=list.indexOf(document.activeElement.closest?.('.starmap')??document.activeElement);
   e.preventDefault();list[(i+(e.shiftKey?-1:1)+list.length)%list.length]?.focus();
 });
 // Escape lets go of a module, in the hand or on its way. It stays where it was.
@@ -1586,7 +1589,7 @@ function closeSheet(){
     if(id)opener=tileOf(id);else if(opener&&!opener.isConnected)opener=$('#build .menu');
   }
   // The keyboard goes on from somewhere, also when what opened the sheet is gone.
-  if(front){front.hold(false);front.tell();if(document.activeElement===document.body)front.focus();}
+  if(front){front.cover(false);front.tell();if(document.activeElement===document.body)front.focus();}
   else if(at===0&&document.activeElement===document.body)$('#build .menu')?.focus({preventScroll:true});
 }
 // Everything about one ship fills the screen, with the ship itself to turn
@@ -2057,12 +2060,12 @@ function openMenu(){
     <button class="line grow">${icon('branch')}<span><b>Tech tree</b></span><em>${T.affords(campaign.records)?`<i class="able">${tree.core}${T.cores(campaign.records)}</i>`:`${T.taken(campaign.records)} of ${T.whole}`}</em></button>
     <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${g.daily?'What is different':helm.levelName(dangerOf(g))}</em></button>
     ${helm.dailyLine(diary)}
-    <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
-    <button class="line to-title">${icon('star')}<span><b>Title screen</b></span></button>`}
+    <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>`}
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     ${front?'':g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
+    ${front?'':`<button class="line to-title">${icon('star')}<span><b>Title screen</b></span></button>`}
     ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to no stars and no cores</small></span></button>`:''}
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a>
     <button class="line erase">${icon('hit')}<span><b>Reset all</b><small>Delete everything and start over</small></span></button></div>`;
@@ -2077,14 +2080,14 @@ function openMenu(){
   el.querySelector('.helm').onclick=()=>openOrders(from(),openMenu);
   el.querySelector('.combine').onclick=()=>openCombos(from(),openMenu);
   el.querySelector('.to-title').onclick=e=>{if(e.detail)once(e,650,true);closeSheet();toTitle();};
-  const again=el.querySelector('.again');if(again)again.onclick=()=>askAgain(from());else el.querySelector('.own').onclick=()=>switchTo(campaign);
+  const again=el.querySelector('.again');if(again)again.onclick=e=>{if(e.detail)once(e,650,true);askAgain(from());};else el.querySelector('.own').onclick=()=>switchTo(campaign);
   el.querySelector('.daily').onclick=()=>openDaily(from());
   el.querySelector('.grow').onclick=()=>openTree(from(),{back:openMenu});
   }
   el.querySelector('.erase').onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);askErase(from());};
   // Gone for good, so it asks once. What the deck has stays in it.
   const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
-    if(tooSoon(e))return;
+    if(tooSoon(e)||midway(wipe))return;
     if(!wipe.classList.contains('sure')){wary(null,650);wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} stars and ${T.cores(g.records)} cores are gone for good`;return;}
     if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;stale=true;save();sound('power');if(!busy&&$('#hud').hidden&&$('#result').hidden)change();openMenu();toast('The tech tree is empty again.');};
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
@@ -2106,6 +2109,8 @@ function askErase(from,back=openMenu){
     adrift=true;here=false;location.reload();
   }));
 }
+// A battle that waits for the player (the title, or behind a daily run) is fought with the stars it began with.
+const midway=b=>{if(!campaign.fight)return false;refuse(b,'Your battle is not over. Finish it first.');return true;};
 // The tech tree, or the page of one way to play in it. back is what was open before.
 // star: the star of the chart to begin at.
 function openTree(from,{style,back,star,see}={}){
@@ -2139,11 +2144,11 @@ function openTree(from,{style,back,star,see}={}){
       // A star pressed in the chart brings its card below the chart, away from the finger: nothing to wait for.
       ready=Math.max(ready,performance.now()+need,need?tapped.until:0);need=0;
       if(forge)forge.onclick=e=>{
-        if(tooSoon(e)||fresh(e))return;const s=T.star(id),short=s.price-T.cores(rec);
+        if(tooSoon(e)||fresh(e)||midway(forge))return;const s=T.star(id),short=s.price-T.cores(rec);
         if(short>0){pop(el.querySelector('.cores'));return refuse(forge,`You need ${short} more cores. Every battle you win ${g.daily?'in your own war ':''}gives some.`);}
         wary(null,550);if(e.detail){once(e,550,true);rest(650);}if(!T.forge(rec,id))return;dirty=true;keep();sound('power');top();map.redraw(!e.detail);
         toast(`${s.name}: ${T.stateOf(rec,id)==='dark'?'forged. You use the other one for now':'yours from now on'}.`);};
-      if(light)light.onclick=e=>{if(tooSoon(e)||fresh(e)||!swap())return;wary(null,550);if(e.detail){once(e,550,true);rest(650);}T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
+      if(light)light.onclick=e=>{if(tooSoon(e)||fresh(e)||!swap()||midway(light))return;wary(null,550);if(e.detail){once(e,550,true);rest(650);}T.light(rec,id);dirty=true;keep();sound('place');map.redraw(!e.detail);toast(`${T.star(id).name} is in use.`);};
     }});
   }
   const show=(k,y=0)=>{
@@ -2172,7 +2177,7 @@ function askAgain(from,was){
   const el=$('#sheet'),war=campaign,pick=was??{admiral:admiralOf(war),danger:dangerOf(war),blueprint:T.blueprints(war.records).find(k=>k===war.blueprint)},losing=!war.over;
   closeSheet();el.className='pack setup';
   const draw=(focus,y=0)=>{
-    el.innerHTML=helm.choose(war.records,pick,losing,diary);
+    el.innerHTML=helm.choose(war.records,pick,losing,diary,!!g.daily);
     el.querySelector('.daily').onclick=e=>{if(e.detail)once(e,650,true);openDaily(from);};
     el.querySelector('.pages').scrollTop=y;
     const set=(key,v)=>()=>{const at=el.querySelector('.pages').scrollTop;pick[key]=v;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-${key==='admiral'?'who':'level'}="${v}"]`:null,at);};
@@ -2193,9 +2198,8 @@ function askAgain(from,was){
 // Both games are kept. The one that is left waits as it was.
 // quiet: another war is begun in its place at once.
 function switchTo(to,quiet=false){
-  goIn();
   // A run that was given up is not kept.
-  if(!g.daily||g===diary.game)save();const from=g;
+  if(!g.daily||g===diary.game)save();goIn();const from=g;
   // Its pages are closed before the other one is there, which has not left any.
   clearPage(0);clearPage(1);at=2;busy=false;rolling=false;rolled=reason='';lieAt.clear();swapped.clear();g=to;
   for(const k of ['sound','music','view'])if(from[k]===undefined)delete g[k];else g[k]=from[k];
@@ -3301,9 +3305,7 @@ function home(){
   $('#hand').scrollLeft=0;draw();
 }
 // ---- the title ------------------------------------------------------------
-// front: the title while it is up (title.js). The game stands ready beneath it, and
-// what it has to say waits until the player goes in (welcome).
-let front=null;
+// The game stands ready beneath it, and what it has to say waits until the player goes in (welcome).
 const whereNow=()=>{const m=M.realm(g);return g.daily?`Daily run, ${D.short(g.daily)}`:sector(m.i,m.pic).title;};
 function titleWords(){
   const begun=!!(g.battle||g.fight||campaign.records.fights),danger=dangerOf(g);
@@ -3329,7 +3331,7 @@ function toTitle(fresh=false){
     tree(b,e){if(e.detail)once(e,650,true);openTree(b);},
     records(b,e){if(e.detail)once(e,650,true);openRecords();},
     settings(b,e){if(e.detail)once(e,650,true);openMenu();}}});
-  front.fresh=fresh;if(!fresh)front.focus();
+  front.fresh=front.due=fresh;if(!fresh)front.focus();
 }
 // Off the title, into whatever game is there now.
 function goIn(){if(!front)return;const was=front;front=null;was.leave();awake();}

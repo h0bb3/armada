@@ -71,8 +71,8 @@ export function nameplate({noise,sun,star,air}){
 // worker of an older browser may have nothing to draw with.
 function stencil(){
   const w=384,h=Math.round(w*tall/wide),data=new Uint8Array(w*h),shapes=[];
-  for(const {word,gap,size,y} of rows){const {letters,width}=lay(word,gap),k=size/100;for(const {at,parts} of letters)for(const part of parts)shapes.push(part.map(l=>l.map(([a,b])=>[(a+at-width/2)*k,b*k+y-12])));}
+  for(const {word,gap,size,y} of rows){const {letters,width}=lay(word,gap),k=size/100;for(const {at,parts} of letters)for(const part of parts){const s=part.map(l=>l.map(([a,b])=>[(a+at-width/2)*k,b*k+y-12])),xs=s[0].map(p=>p[0]),ys=s[0].map(p=>p[1]);shapes.push({s,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)});}}
   const inside=(x,y,l)=>{let on=false;for(let i=0,j=l.length-1;i<l.length;j=i++){const [a,b]=l[i],[c,d]=l[j];if(b>y!==d>y&&x<(c-a)*(y-b)/(d-b)+a)on=!on;}return on;};
-  for(let j=0;j<h;j++)for(let i=0;i<w;i++){let n=0;for(const [dx,dy] of [[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){const x=((i+dx)/w-.5)*wide,y=((j+dy)/h-.5)*tall;if(shapes.some(([out,...holes])=>inside(x,y,out)&&!holes.some(l=>inside(x,y,l))))n++;}data[j*w+i]=n*63.75;}
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){let n=0;for(const [dx,dy] of [[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){const x=((i+dx)/w-.5)*wide,y=((j+dy)/h-.5)*tall;if(shapes.some(({s:[out,...holes],x0,x1,y0,y1})=>x>x0&&x<x1&&y>y0&&y<y1&&inside(x,y,out)&&!holes.some(l=>inside(x,y,l))))n++;}data[j*w+i]=n*63.75;}
   const t=new T.DataTexture(data,w,h,T.RedFormat);t.minFilter=t.magFilter=T.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;return t;
 }

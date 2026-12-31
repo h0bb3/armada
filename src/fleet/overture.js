@@ -24,14 +24,14 @@ export const turn=52;
 const leaving=turn-9;
 // The picture that is shown until this one is there (tools/title_still.py) has
 // one of these shapes and covers the screen. So does this: it is the same picture
-// cut in the same way (cut in title.js and fleet.css).
+// cut in the same way (cutAt here, object-position in fleet.css).
 export const frames={tall:{aspect:.45,fov:52,at:[-1010,62,-46],to:[-930,96,54],look:[300,-34,0]},wide:{aspect:1.6,fov:31,at:[-1130,34,-70],to:[-1020,84,40],look:[300,52,0]}};
 export const cutAt=.35;
 const sky={seed:'shallows2',spot:6,set:{halo:.2,star:[1,.77,.5],sun:[1,.1,.02],near:{at:[1,-.62,.1],size:.5,phase:.1,ring:0,lean:.5,nod:.3},other:{at:[.1,.2,-1],size:.2}}};
 // Where they come to stand and when, the largest first. The first is the flagship.
 const berths={
-  tall:[[1.1,[-430,-34,14]],[2.2,[-250,30,-128]],[2.9,[-230,-22,118]],[3.7,[-20,34,74]],[4.3,[-380,52,124]],[4.9,[-90,-8,-70]],[5.7,[-470,26,-92]],[6.5,[90,56,-36]]],
-  wide:[[1.1,[-450,-44,172]],[2.2,[-420,6,-250]],[2.9,[-250,-34,-150]],[3.7,[-120,40,250]],[4.3,[-470,74,-150]],[4.9,[-160,-6,-20]],[5.7,[-420,66,300]],[6.5,[60,70,-330]]]
+  tall:[[.4,[-425,-28,14]],[1.5,[-250,30,-128]],[2.9,[-230,-22,118]],[3.7,[-20,34,74]],[4.3,[-380,52,124]],[4.9,[-90,-8,-70]],[5.7,[-470,26,-92]],[6.5,[90,56,-36]]],
+  wide:[[.4,[-405,-42,176]],[1.5,[-420,6,-250]],[2.9,[-250,-14,-190]],[3.7,[-120,40,250]],[4.3,[-470,74,-150]],[4.9,[-160,-6,-20]],[5.7,[-420,66,300]],[6.5,[60,70,-330]]]
 };
 
 export function overture(canvas,{small=true,width,height,ratio=1}={}){
@@ -41,9 +41,9 @@ export function overture(canvas,{small=true,width,height,ratio=1}={}){
   // Asking for its errors waits for every shader.
   renderer.debug.checkShaderErrors=false;
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(49,1,.5,9000);
-  const post=cinema(renderer,true),noise=noiseMap(),atlas=metalAtlas(),plates={...plating(renderer,noise,small),small},bounds=viewBounds(),dome=firmament(renderer,noise,{small});
+  const post=cinema(renderer,true),noise=noiseMap(),bounds=viewBounds(),dome=firmament(renderer,noise,{small});
   let w,heaven,ships,fx,name,high=2,scale=1;
-  const frame=()=>frames[width/height<.95?'tall':'wide'];
+  const frame=()=>frames[width/height<=.95?'tall':'wide'];
   function resize(a=width,b=height,r=ratio){
     width=a;height=b;ratio=r;
     const base=Math.min(ratio,small?1.5:1.55,Math.sqrt((small?1.22e6:3.74e6)/(width*height)))*scale,f=frame();
@@ -52,45 +52,45 @@ export function overture(canvas,{small=true,width,height,ratio=1}={}){
     eye.fov=f.fov;eye.aspect=f.aspect;eye.setViewOffset(full,tall,(full-width)/2,(tall-height)*cutAt,width,height);
     high=Math.round(height*base);post.resize(Math.round(width*base),high,!small);
     if(w)berth(f);
-    heaven?.turn(width>height);
+    heaven?.turn(f===frames.wide);
   }
   function berth(f){
     const list=berths[f===frames.tall?'tall':'wide'],at=vec();
     w.fleets[0].ships.forEach((u,i)=>{
       const [t,to]=list[i]??[7+i*.4,[120+i*40,70+i*9,(i%2?-1:1)*(90+i*16)]],p=[...to];
-      // On a short upright screen the buttons reach higher, so the flagship is farther off, above them.
-      if(!i&&f===frames.tall){const k=clamp((1.98-height/width)/.25,0,1);[250,10,60].forEach((v,j)=>p[j]=lerp(p[j],j?v:-v,k));}
+      // On a short upright screen the buttons reach higher, so the flagship is farther off, above them. On a
+      // phone that lies down they go from side to side, and it is above those too.
+      if(!i&&f===frames.tall){const k=clamp((1.98-height/width)/.25,0,1);[230,22,56].forEach((v,j)=>p[j]=lerp(p[j],j?v:-v,k));}
+      if(!i&&f===frames.wide){const k=clamp((width/height-1.7)/.3,0,1);[-290,40,190].forEach((v,j)=>p[j]=lerp(p[j],v,k));}
       u.arrive=t;u.depart=leaving+(i?i*.55:4.6);u.origin.set(...p);course(u,(t+leaving)/2,at);u.origin.add(vec(...p).sub(at));
     });
   }
   const pause=()=>new Promise(r=>setTimeout(r,0));
-  // The sky and the name first, since that is what the picture before it shows.
-  async function open(){
+  // The sky, the name and the ships. The picture before it shows the first two, so nothing is seen of it
+  // before all are there. Shaders are asked for as soon as they are known: they are made beside this thread.
+  async function load(fleet){
     await dome.warm(sky,pause);
-    heaven=dome.create(scene,sky,mirror,width>height);
-    name=nameplate({noise,sun:heaven.h.sun,star:heaven.h.star,air:heaven.h.worlds[0].air});name.group.position.set(260,150,0);scene.add(name.group);resize();
-  }
-  // Then the ships, while the name is on show. The clock of the scene waits for them.
-  async function enter(fleet){
+    heaven=dome.create(scene,sky,mirror,frame()===frames.wide);
+    name=nameplate({noise,sun:heaven.h.sun,star:heaven.h.star,air:heaven.h.worlds[0].air});name.group.position.set(260,150,0);scene.add(name.group);
+    renderer.compile(scene,eye);await pause();
     const foe={...enemyFleet(27,8,{kind:'boss',pic:3}),sky},units=drawn(fleet,foe).filter(u=>!u.side);
-    const world=stage({units,fleets:[fleet,foe],events:[],marks:[],welds:[],winner:0,t:140},'5-title');await pause();
-    world.sun=heaven.h.sun;world.light={...lightOf(heaven.h),around:heaven.around.texture};
+    w=stage({units,fleets:[fleet,foe],events:[],marks:[],welds:[],winner:0,t:140},'5-title');await pause();
+    w.sun=heaven.h.sun;w.light={...lightOf(heaven.h),around:heaven.around.texture};
     // The star stands behind them, so the sky has to light the side that is seen.
-    world.light.ambient.multiplyScalar(2.4);world.light.bounce.multiplyScalar(1.8);
-    ships=armada(scene,world,renderer,noise,atlas,bounds,plates);await pause();
-    fx=effects(scene,world,noise,small,bounds,true);prepareFire(world,0);w=world;berth(frame());
+    w.light.ambient.multiplyScalar(2.4);w.light.bounce.multiplyScalar(1.8);
+    ships=armada(scene,w,renderer,noise,metalAtlas(),bounds,{...plating(renderer,noise,small),small});await pause();
+    fx=effects(scene,w,noise,small,bounds,true);prepareFire(w,0);renderer.compile(scene,eye);await pause();resize();
   }
-  const look=vec(),dark=[0,1].map(()=>({p:vec(),power:0})),calm={radius:0};
-  // time: of the ships and the camera. age: of the whole scene, that never stands still.
-  function draw(time,age=time,fade=1){
+  const look=vec();
+  function draw(time){
     const t=time%turn,f=frame(),k=.5-.5*Math.cos(t/turn*Math.PI*2);
     eye.position.set(...f.at).lerp(look.set(...f.to),k);eye.up.set(0,1,0);eye.lookAt(look.set(...f.look));
     eye.updateWorldMatrix(true,false);bounds.update(eye,high);
-    renderer.info.reset();heaven.update(age);let flashes=dark;
-    if(w){stepWorld(w,t);prepareFire(w,t);flashes=fx.update(t,eye,high,small,false);ships.update(t,false,flashes,eye,high,small);}
+    renderer.info.reset();heaven.update(time);stepWorld(w,t);prepareFire(w,t);
+    const flashes=fx.update(t,eye,high,small,false);ships.update(t,false,flashes,eye,high,small);
     const {uniforms:u}=name,[flash]=flashes;u.flash.value.copy(flash.p);u.power.value=flash.power*.004;
-    u.glint.value=-1.2+2.4*smoothstep((age%9)/9,.1,.4);name.aim(eye);
-    post.render(scene,eye,heaven.h.sun,fade,[],flashes,t,fx?.shockwave??calm,ships?.cloaks,w?.fleets.map(f=>f.color));
+    u.glint.value=-1.2+2.4*smoothstep((time%9)/9,.1,.4);name.aim(eye);
+    post.render(scene,eye,heaven.h.sun,1,[],flashes,t,fx.shockwave,ships.cloaks,w.fleets.map(f=>f.color));
   }
-  return {open,enter,draw,resize,rescale(s){scale=s;resize();},get scale(){return scale;},scene,eye,renderer,get world(){return w;}};
+  return {load,draw,resize,rescale(s){scale=s;resize();},get scale(){return scale;}};
 }

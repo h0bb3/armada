@@ -33,7 +33,8 @@ const first=(k,blueprint,rec)=>{
 };
 const rule=k=>admirals[k].rule?creed(admirals[k].rule):`<div class="law-card plainly"><s>${icon('home')}</s><span><b>No special rule</b><span>Nothing is dearer and nothing is cheaper</span></span></div>`;
 // All of them lie in one place, so that nothing below moves when another is chosen.
-export function choose(rec,{admiral,danger,blueprint},losing,book){
+// aside: a daily run is what is played now, and it is not what is given up.
+export function choose(rec,{admiral,danger,blueprint},losing,book,aside){
   const top=openTo(rec),ok=free(rec,admiral),open=danger<=top;
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div class="top"><h2 id="setup-title">New game</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0">${dailyLine(book)}
@@ -43,7 +44,7 @@ export function choose(rec,{admiral,danger,blueprint},losing,book){
     <div><div class="steps" role="group" aria-label="Danger"><span>Danger</span>${Array.from({length:levels+1},(_,n)=>`<button data-level="${n}" aria-pressed="${n===danger}" class="${n<=top?'':'locked'}" aria-label="${levelName(n)}${n<=top?'':', locked'}">${n<=top?n:icon('lock')}</button>`).join('')}</div>
     ${open?`<p class="unlocks free">${danger===top&&top<levels?`Win the war here to open ${levelName(top+1)}${givenAt(danger)&&!found(rec,givenAt(danger).key)?` and ${nameOf(givenAt(danger))}`:''}`:danger?danger>1?`With the first ${danger} dangers`:'With the first danger':'Without any of the dangers'}</p>`:`<p class="unlocks">${icon('lock')}${needs(danger-1)} to unlock</p>`}
     ${perils(danger)}</div></div>
-    <div class="go">${losing?'<p>The fleet you have now is lost. Your records stay.</p>':''}<div class="acts"><button class="keep">${losing?'Keep my fleet':'Back'}</button><button class="next over" ${ok&&open?'':'disabled'}>Start</button></div></div></div>`;
+    <div class="go">${losing?`<p>${aside?'The fleet of your own war is lost, not your daily run.':'The fleet you have now is lost.'} Your records stay.</p>`:''}<div class="acts"><button class="keep">${losing?'Keep my fleet':'Back'}</button><button class="next over" ${ok&&open?'':'disabled'}>Start</button></div></div></div>`;
 }
 // The one who leads this fleet, and what the level means.
 export function orders(g){

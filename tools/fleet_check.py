@@ -1840,9 +1840,10 @@ def dock(width, height, way, b, errors):
         p.wait_for_timeout(900); held = p.evaluate(spins); assert held == [True], (width, 'only the held card turns', held)
         q.tap() if small else q.click(); p.mouse.move(2, 2); p.wait_for_function(f"!document.querySelector('.card.held')&&!{spins}.length", timeout=9000)
         # One that was turning when it left the hand lies still when it comes back.
-        q.tap() if small else q.click(); p.wait_for_timeout(1500); assert p.evaluate(spins) == [True]
+        # The pointer leaves first: the next card would slide in under it and turn.
+        q.tap() if small else q.click(); p.mouse.move(2, 2); p.wait_for_timeout(1500); assert p.evaluate(spins) == [True]
         p.evaluate("()=>{const g=fleetGame.state;window.all=g.cards;g.cards=g.cards.filter(c=>c.id!==+document.querySelector('.card.held').dataset.id);fleetGame.state=g}")
-        p.mouse.move(2, 2); p.wait_for_timeout(200); p.evaluate("()=>{const g=fleetGame.state;g.cards=all;fleetGame.state=g}"); p.wait_for_timeout(120)
+        p.wait_for_timeout(200); p.evaluate("()=>{const g=fleetGame.state;g.cards=all;fleetGame.state=g}"); p.wait_for_timeout(120)
         assert not p.locator('.card.held').count() and p.evaluate(spins) == [], (width, 'it comes back at rest', p.evaluate(spins))
     # What the change of a card brings is there in the same frame.
     assert p.evaluate("""()=>new Promise(r=>{fleetGame.home();requestAnimationFrame(()=>requestAnimationFrame(()=>r([...document.querySelectorAll('.own .vessel')].every(e=>e.dataset.on))))})"""), 'no blank frame'
@@ -2487,14 +2488,20 @@ def title(width, height, part, b, errors, calm=False):
         # Everything opens over it, and closing it by any way there is leads back to the button it came from.
         for to, there in (('codex', '.codex'), ('tree', '.techtree'), ('records', '.records'), ('war', '.setup'), ('daily', '.daily-sheet'), ('settings', '.menu')):
             for way in ('.x', 'Escape', *(['.back'] if to in ('codex', 'records') else []), *(['.keep'] if to in ('war', 'daily') else [])):
-                tap(f'#front [data-to={to}]'); p.wait_for_selector(f'#sheet{there},#sheet {there}'); assert is_up()
+                tap(f'#front [data-to={to}]'); p.wait_for_selector(f'#sheet{there},#sheet {there}'); assert is_up() and p.evaluate("document.querySelector('#front nav').inert")
                 if way == '.x' and to in ('war', 'settings'): shot(to)
                 if way == 'Escape': p.keyboard.press('Escape'); p.wait_for_timeout(300)
                 else: tap(f'#sheet {way}')
                 assert shut() and is_up() and p.evaluate('document.activeElement.dataset.to') == to, (tag, to, way, p.evaluate('document.activeElement.outerHTML.slice(0,90)'))
+        # A ship of the codex is turned by hand here as well: the finger reaches the picture.
+        tap('#front [data-to=codex]'); tap('#sheet .card'); p.wait_for_selector('#space.ready', timeout=60000); r = p.locator('#sheet .view').bounding_box()
+        assert p.evaluate("([x,y])=>!!document.elementFromPoint(x,y)?.closest('#space')", [r['x']+r['width']/2, r['y']+r['height']/2]), (tag, 'the ship can not be turned'); p.keyboard.press('Escape'); p.wait_for_timeout(400); p.keyboard.press('Escape'); p.wait_for_timeout(400); assert shut() and is_up()
         # The settings are those of the menu in the game and nothing else, and Reset all comes back to them.
         tap('#front [data-to=settings]'); assert text('#sheet h2') == 'Settings' and p.locator('#sheet .line').count() <= 6 and p.locator('#sheet :is(.chart,.again,.own,.daily)').count() == 0; was = game('g.sound'); tap('.menu .quiet'); assert game('g.sound') != was; tap('.menu .quiet')
-        tap('.menu .erase'); assert text('#sheet h2') == 'Reset all?'; seen('.losing .keep'); tap('#sheet .keep'); assert text('#sheet h2') == 'Settings'; tap('#sheet .x'); assert is_up()
+        tap('.menu .erase'); assert text('#sheet h2') == 'Reset all?'; seen('.losing .keep'); tap('#sheet .keep'); assert text('#sheet h2') == 'Settings'
+        at = set()
+        for _ in range(8): p.keyboard.press('Tab'); at.add(p.evaluate('document.activeElement.className'))
+        assert 'line old' in at and 'line erase' in at, (tag, 'the keyboard passes by', at); tap('#sheet .x'); assert is_up()
         # In: the hint of the first ship. Two taps in the same place are one, whatever lies beneath.
         r = p.locator('#front .go').bounding_box(); press = p.touchscreen.tap if small else p.mouse.click
         for _ in range(2): press(r['x']+r['width']/2, r['y']+r['height']/2)
@@ -2518,9 +2525,20 @@ def title(width, height, part, b, errors, calm=False):
     # A daily run from the title. It goes on from there, and a new war is still the player's own.
     p.reload(); up(p); tap('#front [data-to=daily]'); tap('.daily-sheet .start', 900); gone(); assert game('!!g.daily'); p.reload(); up(p); assert 'Daily run' in text('#front .go small'); cut('#front nav *')
     tap('#front [data-to=war]'); tap('#sheet .keep'); assert is_up() and game('!!g.daily'), 'nothing is given up by looking'; tap('#front .go'); gone(); assert game('!!g.daily') and p.evaluate("!document.querySelector('#yard').inert")
-    p.reload(); up(p); tap('#front [data-to=war]'); assert text('#sheet .go') and 'lost' in text('#sheet'); tap('#sheet .over', 900); gone(); assert game('!g.daily&&g.battle===0') and p.evaluate("JSON.parse(localStorage.getItem('armada-fleet-daily-1')).game.battle") == 0
+    p.reload(); up(p); tap('#front [data-to=war]'); assert 'own war is lost, not your daily run' in text('#sheet .go'), text('#sheet .go'); tap('#sheet .over', 900); gone(); assert game('!g.daily&&g.battle===0') and p.evaluate("JSON.parse(localStorage.getItem('armada-fleet-daily-1')).game.battle") == 0
+    # What the systems paid while the game was closed is there however long one stays on the title, and whatever one opens there. Also when a daily run comes first.
+    p.context.add_init_script("if(sessionStorage.gone){const k='armada-fleet-deck-1',g=JSON.parse(localStorage.getItem(k));g.away=Date.now()-36e5*sessionStorage.gone;localStorage.setItem(k,JSON.stringify(g));delete sessionStorage.gone}")
+    def gone_for(hours): p.evaluate(JOURNEY, [9, 900, 4]); p.evaluate(MAP, [4, ['fight'], False]); p.evaluate("h=>{const g=fleetGame.state;g.records.tree={v:2,cores:40,own:{},lit:{}};fleetGame.state=g;fleetGame.sail();sessionStorage.gone=h}", hours); p.reload(); up(p)
+    gone_for(6); had = game('g.scrap'); tap('#front [data-to=settings]'); tap('.menu .quiet'); tap('.menu .quiet'); tap('#sheet .x')
+    for hidden in ('true', 'false'): p.evaluate(f"()=>{{Object.defineProperty(document,'hidden',{{configurable:true,get:()=>{hidden}}});document.dispatchEvent(new Event('visibilitychange'))}}")
+    assert is_up() and game('g.scrap') == had; tap('#front .go'); gone(); assert text('#result h1') == 'Welcome back' and game('g.scrap') > had, (tag, had, game('g.scrap'))
+    gone_for(6); had = game('g.scrap'); tap('#front [data-to=daily]'); tap('.daily-sheet .resume', 900); gone(); tap('#menu'); tap('.menu .own', 900); assert text('#result h1') == 'Welcome back' and game('g.scrap') > had, (tag, 'after a daily run', had, game('g.scrap')); tap('#result .next')
     # A battle that the page was closed in is told of when one goes in, and so is a war that was lost.
-    battle(p); p.reload(); up(p); assert is_up() and not p.evaluate('!!fleetGame.live') and text('#front .go b') == 'Continue'; tap('#front .go', 0); p.wait_for_function('fleetGame.live', timeout=60000); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
+    p.evaluate("()=>{const g=fleetGame.state;g.records.tree={v:2,cores:40,own:{},lit:{}};fleetGame.state=g}"); battle(p); p.reload(); up(p); assert is_up() and not p.evaluate('!!fleetGame.live') and text('#front .go b') == 'Continue'
+    # It is fought to its end with what it began with: nothing is forged while it waits.
+    own = lambda: (lambda g: (g['fight'], g['records']['tree']))(json.loads(p.evaluate("localStorage.getItem('armada-fleet-deck-1')"))); had = own(); assert had[0]['seed'] is not None
+    tap('#front [data-to=tree]'); tap('.s-jump'); tap('.forge'); assert 'battle is not over' in text('#toast'), text('#toast'); tap('#sheet .x'); assert own() == had, (tag, 'the battle that waits', had, own())
+    tap('#front .go', 0); p.wait_for_function('fleetGame.live', timeout=60000); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
     p.evaluate(LOST); p.reload(); up(p); assert text('#front .go small') == 'The war is over' and p.locator('#result').is_hidden(), text('#front .go'); tap('#front .go'); gone(); p.wait_for_selector('#result:not([hidden]) .next'); shot('over'); p.context.close()
 
 

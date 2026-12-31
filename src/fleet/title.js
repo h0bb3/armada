@@ -6,7 +6,7 @@ import {icon} from './icons.js';
 // until then, or where it can not be drawn, the picture is the title.
 // words: {go,where,daily,able}. fleet: what flies on show. on: what each button does.
 export function title(root,{poster,still,words,fleet,on,ready}){
-  let worker=null,canvas=null,held=0;
+  let worker=null,canvas=null,held=false;
   poster.className='';poster.querySelector('nav')?.remove();
   const nav=document.createElement('nav');nav.setAttribute('aria-label','Main menu');
   const small=(k,pic,text)=>`<button data-to="${k}">${icon(pic)}<span>${text}</span></button>`;
@@ -22,10 +22,10 @@ export function title(root,{poster,still,words,fleet,on,ready}){
   // The arrows go through the buttons, as in any menu.
   nav.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(!d)return;const l=[...nav.querySelectorAll('button')],i=l.indexOf(document.activeElement);e.preventDefault();e.stopPropagation();l[(i+d+l.length)%l.length].focus();};
   // Enter goes in at once. Nothing has the focus yet, as that would draw a ring around a button nobody has gone to.
-  const enter=e=>{if(document.activeElement!==document.body||root.querySelector('#sheet:not([hidden])')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)nav.querySelector('.go').click();}else if(/^Arrow/.test(e.key)){e.preventDefault();nav.querySelector('.go').focus();}};
+  const enter=e=>{if(document.activeElement!==document.body||nav.inert||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)nav.querySelector('.go').click();}else if(/^Arrow/.test(e.key)){e.preventDefault();nav.querySelector('.go').focus();}};
   const size=()=>({width:root.clientWidth,height:root.clientHeight,ratio:devicePixelRatio,small:matchMedia('(pointer:coarse)').matches||innerWidth<700});
   const resize=()=>worker?.postMessage({kind:'size',...size()});
-  const rest=()=>worker?.postMessage({kind:'hold',on:document.hidden||held>0});
+  const rest=()=>worker?.postMessage({kind:'hold',on:document.hidden||held});
   function lower(){worker?.terminate();worker=null;canvas?.remove();canvas=null;}
   function raise(){
     // Whoever has asked for less motion has the picture.
@@ -34,7 +34,7 @@ export function title(root,{poster,still,words,fleet,on,ready}){
       canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');poster.querySelector('picture').after(canvas);
       worker=new Worker(new URL(CURTAIN,import.meta.url),{type:'module'});
       worker.onerror=()=>{lower();ready();};
-      worker.onmessage=({data})=>{if(data==='open')canvas.classList.add('on');else{if(data==='failed')lower();ready();}};
+      worker.onmessage=({data})=>{if(data==='ready')canvas.classList.add('on');else lower();ready();};
       const off=canvas.transferControlToOffscreen();worker.postMessage({kind:'begin',canvas:off,fleet:fleet(),...size()},[off]);rest();
     }catch(e){console.warn(e);lower();ready();}
   }
@@ -42,8 +42,8 @@ export function title(root,{poster,still,words,fleet,on,ready}){
   tell();raise();
   const api={tell,from:nav.querySelector('.go'),
     focus(){(this.from.isConnected?this.from:nav.querySelector('.go')).focus({preventScroll:true});},
-    // Something covers all of it: nobody sees it move.
-    hold(on){held=on?1:0;rest();},
+    // A page lies over it. whole: over all of it, and nobody sees it move.
+    cover(on,whole=false){nav.inert=on;held=whole;rest();},
     leave(){
       removeEventListener('keydown',enter);removeEventListener('resize',resize);document.removeEventListener('visibilitychange',rest);
       root.classList.remove('titled');nav.inert=true;worker?.postMessage({kind:'hold',on:true});poster.classList.add('gone');

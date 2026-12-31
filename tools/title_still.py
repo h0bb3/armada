@@ -1,4 +1,4 @@
-"""The two pictures of the title, taken from its own scene before the ships arrive.
+"""The two pictures of the title, taken from its own scene when the ships have left.
 uv run --with playwright --with pillow python tools/title_still.py   (after changes in overture.js or nameplate.js)"""
 import io
 import subprocess
@@ -12,7 +12,7 @@ from capture import launch, sync_playwright, handle  # noqa: E402
 root = Path(__file__).resolve().parent.parent
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page = Path(tmp) / 'still.html'
-    code = "import {overture} from './src/fleet/overture.js';window.go=async(width,height)=>{const c=document.querySelector('canvas');const o=overture(c,{small:height>width,width,height,ratio:height>width?1.5:1.25});await o.open();for(let i=0;i<4;i++)o.draw(0,1);};"
+    code = "import {overture,turn} from './src/fleet/overture.js';import * as R from './src/fleet/rules.js';window.go=async(width,height)=>{const c=document.querySelector('canvas');const o=overture(c,{small:height>width,width,height,ratio:height>width?1.5:1.25});await o.load(R.fleet(R.fresh()));for(let i=0;i<4;i++)o.draw(turn-.001);};"
     js = subprocess.run(['node_modules/.bin/esbuild', '--bundle', '--format=iife', '--loader=js'], input=code, capture_output=True, text=True, cwd=root, check=True).stdout
     page.write_text('<body style="margin:0;background:#000"><canvas style="width:100vw;height:100vh;display:block"></canvas><script>' + js.replace('</script', '<\\/script') + '</script>')
     b = launch(pw)
