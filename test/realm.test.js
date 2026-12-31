@@ -359,7 +359,11 @@ test('a map from before the boss could move goes on with as many turns',()=>{
     const g=player(1),m=M.realm(g),lair=M.lair(m);hold(m,M.open(m)[0]);m.at=M.mine(m).at(-1);m.cells[lair].guard={...m.chief.guard,level:9};delete m.chief;delete m.turn;m.left=left;if(last)m.aim={to:lair,last:true};
     R.mend(g);assert.equal(m.left,undefined);assert.equal(m.cells[lair].guard,undefined);assert.equal(m.chief.guard.level,9);assert.equal(m.turn,Math.max(0,M.planOf(m).rest+M.planOf(m).back-1-left));
     if(last){assert.equal(M.boss(m),m.at);assert.equal(m.aim.to,m.at);assert.ok(M.cornered(m)&&M.target(g).kind==='boss');}
-    else{assert.ok(M.toGo(m)>=Math.max(2,left),'as many as it had');assert.ok(M.toGo(m)<=1+Math.max(2,left,M.steps(m,[m.at])[M.boss(m)]));}
+    else{
+      // While it takes back it leaves the fleet alone, so what else you hold comes first, also when that lies beyond Home.
+      const far=M.steps(m,[M.boss(m)]),from=M.steps(m,[m.at]),way=Math.max(...M.mine(m).map(i=>far[i]+from[i]));
+      assert.ok(M.toGo(m)>=Math.max(2,left),'as many as it had');assert.ok(M.toGo(m)<=Math.max(2,left,m.chief.rest+way)+1,`${M.toGo(m)} turns, ${way} to fly`);
+    }
     saved(g);
   }
   for(const bad of [null,'x',{},{at:99,rest:'x'},{at:-1,guard:{kind:'fight'}}]){const g=player(0),m=M.realm(g);m.chief=bad;R.mend(g);assert.ok(m.cells[M.boss(m)]&&M.guardOf(g,M.boss(m)).kind==='boss'&&Number.isFinite(M.toGo(m)));saved(g);}
