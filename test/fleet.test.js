@@ -11,6 +11,7 @@ import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
 import {watch} from '../src/fleet/watch.js';
+import {deeds} from '../src/fleet/bosses.js';
 import {stage,openAt,firstTear} from '../src/fleet/stage.js';
 import {timeEnd,course,onHull} from '../src/world.js';
 import {charge,hindsight,lastCall,leaveAt,mendable,stand,told} from '../src/fleet/hindsight.js';
@@ -1004,6 +1005,23 @@ test('a boss does what it says, no more often and no later than it says',()=>{
     const turns=r.deeds.filter(d=>d.phase).map(d=>d.key);assert.equal(new Set(turns).size,turns.length,'no phase comes back');
     const wild=r.deeds.find(d=>d.phase&&d.key==='frenzy')?.t??Infinity;assert.ok(r.deeds.every(d=>d.key!=='core'||d.t<=wild+.11));
   });
+});
+test('what a boss is said to miss it does miss, and nobody is told where to put a ship',()=>{
+  // Right for most hands is wrong for one: a player followed it from 86 to 76 %.
+  for(const [k,d] of Object.entries(deeds))assert.ok(!/\b(put|leave|move|swap|behind)\b|keep your big/i.test(d.tip),`${k}: ${d.tip}`);
+  const S=(kind,slot,hurt,...m)=>({kind,slot,level:4,hurt,modules:m.map(kind=>({kind,level:4}))});
+  const mine=(hurt=0,wing='bombers',...m)=>({family:0,hull:1.15,flag:S('flagship',0,0,'shield','rail'),front:[S('cruiser',0,hurt,'armour','rail'),S('destroyer',1,0)],back:[S('battleship',0,hurt,'armour',...(m.length?m:['driver'])),S('medic',1,0,'repair')],wings:[S(wing,0,0)]});
+  const boss=(n,pic,level)=>enemyFleet(n,level,{kind:'boss',pic,of:0});
+  let back=0;
+  for(const [n,pic,level,key] of [[6,0,1.2,'hammer'],[13,7,1.2,'flash']])for(let i=0;i<120;i++){
+    const r=fight(mine(),boss(n,pic,level),{log:true,rng:dice(i)}),front=r.sides[0].filter(u=>u.row==='front');
+    for(const e of r.events.filter(e=>e.deed===key)){const held=front.some(u=>u.die>e.t);assert.ok(!e.to.wing);if(key==='flash'||held)assert.equal(e.to.row,'front',`${key}, battle ${i} at ${e.t}`);else back++;}
+  }
+  assert.ok(back,'the hammer goes on when nobody is left in front');
+  // Repairs come first against the axe, and flak and fighters end the brood sooner.
+  for(const level of [1.2,1.6,2]){const e=boss(20,4,level);assert.ok(odds(mine(0),e,200)>=odds(mine(.45),e,200),`mended at level ${level}`);}
+  const lived=f=>{let sum=0,n=0;for(let i=0;i<80;i++){const r=fight(f,boss(13,3,1.1),{log:true,rng:dice(i)});for(const u of r.units.filter(u=>u.from>0&&u.from<r.t-4)){sum+=Math.min(u.die,r.t)-u.from;n++;}}return sum/n;},none=lived(mine());
+  assert.ok(lived(mine(0,'bombers','flak'))<none&&lived(mine(0,'fighters'))<none,'flak and fighters shoot them down');
 });
 test('a war that is won counts four bosses, also in the next game',()=>{
   const g=R.fresh();g.records={fights:22,wins:21,far:27,won:{home:0},beat:{home:0}};assert.equal(summary(g).sectorsCleared,4);

@@ -88,8 +88,20 @@ Fem saker rättades efter den första rundan: modulerna tillbaka med ett tryck, 
 
 Rättat efteråt, utan nya spelare: systemens namn står på kartan, handlarens varor och priser syns innan man åker dit, vraken kan släppas alla på en gång, och ett säkert val i en händelse kvitteras en gång.
 
+Bossens råd rättades sist, efter Tobias ja. ”Keep your big ships behind something cheap” mot The Hammer sänkte chansen från 86 till 76 % för en av spelarna. `tools/advice.mjs` följde råden med 42 riktiga händer per boss, på en nivå där slaget är öppet:
+
+| Rådet | Boss | Sänkte chansen minst 2 punkter | Alla sätt att följa det sänkte den | I snitt |
+|---|---|---|---|---|
+| Stora skepp bakom något billigt | The Hammer | 49 % | 27 % | −1 |
+| Samma | The Sovereign | 49 % | 5 % | −4 |
+| Bästa kanonerna i bakre raden | The Mirage | 28 % | 10 % | +8 |
+| Samma | The Sovereign | 24 % | 7 % | +6 |
+| Skadade skepp hemma, med tomma platser | The Executioner | 69 % | 69 % | −25 |
+| Laga de skadade först | The Executioner | 0 % | 0 % | +45 |
+
+Nu säger rådet vad greppet inte når och vad ett byte kostar, och bossidan att vinstchansen räknar med allt. ”Bring” gäller flottor i snitt, och det står där. Reglerna och siffrorna är desamma.
+
 Kvar, i den ordning spelarna rankade det:
 
-- Bossens råd och Auto säger olika. ”Keep your big ships behind something cheap” mot The Hammer sänkte chansen från 86 till 76 % med den handen, eftersom kanonen då tappade sitt skydd. Rådet är uppmätt för flottor i snitt. En regel- och balansfråga.
 - Många steg mellan två slag, 12 till 31 tryck, oftast omkring 20, både före och efter. Varje drag är en runda med ny hand (Tobias beslut den 29 december), så stegen finns kvar men är kortare.
 - Båda på datorn missade segersidan efter första slaget. Deras tryck på Result kom sekunder efter att de sett knappen, när slaget redan hade slutat av sig självt, och träffade Continue. En människa skyddas av spärren på 650 ms.
