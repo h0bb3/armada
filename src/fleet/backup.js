@@ -148,6 +148,15 @@ export function unpack(text,{mend,read,now=Date.now()}){
   try{campaign=copy(campaign);daily=copy(daily);sum=describe(campaign,daily,now);}catch{return no(errors.game);}
   return {ok:true,campaign,daily,at:Date.parse(x.exportedAt),summary:sum};
 }
+// All the game ever kept in this browser, for whoever wants it as if it had just been
+// installed. By name: the first version (v1/, armada-fleet-1) is a game of its own, and
+// so is everything else at this address. before goes first, as an unfinished restore
+// in it would bring back what goes after. False when the browser kept any of it.
+export const all=[keys.before,keys.campaign,keys.daily,`${keys.campaign}-broken`,`${keys.daily}-broken`];
+export function erase(store){
+  try{for(const k of all)store.removeItem(k);return all.every(k=>store.getItem(k)===null);}catch{return false;}
+}
+
 // Both saved games, or neither. store is localStorage, or anything like it. What lay
 // there goes to a third place first (before), so that a restore can be taken back:
 // by the page, when the restored game can not be shown (undo), or by the player.

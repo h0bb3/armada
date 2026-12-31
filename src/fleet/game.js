@@ -12,7 +12,7 @@ import {groundIn,taskIn,oddsOf,spares as spared,groundOf,taskOf} from './sites.j
 import {answers} from './threat.js';
 import {finds,found,needs,needOf,tally as foundOf,lightOf} from './finds.js';
 import {plain,sector,sectorIn,actOf,last as lastAct,ranks,rankOf,progress,fame,log} from './career.js';
-import {promotion,rankLine,reached,records,recordsSheet,tour,backup,backupAsk} from './journey.js';
+import {promotion,rankLine,reached,records,recordsSheet,tour,backup,backupAsk,eraseAsk,eraseSure} from './journey.js';
 import * as M from './realm.js';
 import * as atlas from './atlas.js';
 import {pager} from './pager.js';
@@ -2060,7 +2060,8 @@ function openMenu(){
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
     ${g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
     ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to no stars and no cores</small></span></button>`:''}
-    <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a></div>`;
+    <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a>
+    <button class="line erase">${icon('hit')}<span><b>Reset all</b><small>Delete everything and start over</small></span></button></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
   const from=()=>$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
@@ -2072,12 +2073,30 @@ function openMenu(){
   const again=el.querySelector('.again');if(again)again.onclick=()=>askAgain(from());else el.querySelector('.own').onclick=()=>switchTo(campaign);
   el.querySelector('.daily').onclick=()=>openDaily(from());
   el.querySelector('.grow').onclick=()=>openTree(from(),{back:openMenu});
+  el.querySelector('.erase').onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);askErase(from());};
   // Gone for good, so it asks once. What the deck has stays in it.
   const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
     if(tooSoon(e))return;
     if(!wipe.classList.contains('sure')){wary(null,650);wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} stars and ${T.cores(g.records)} cores are gone for good`;return;}
     if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;stale=true;save();sound('power');if(!busy&&$('#hud').hidden&&$('#result').hidden)change();openMenu();toast('The tech tree is empty again.');};
   el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
+}
+// Everything that is kept, gone: the page says what that is, and asks once more. Nothing is
+// deleted before the second yes, and every other way out leads back to where it was asked.
+function askErase(from,back=openMenu){
+  const el=$('#sheet'),step=(html,yes)=>{
+    el.className='';el.innerHTML=html;opened();opener=from;
+    const over=el.querySelector('.over'),keep=el.querySelector('.keep');
+    // It comes up where the finger was.
+    doze([over],650);keep.focus({preventScroll:true});
+    keep.onclick=el.querySelector('.x').onclick=e=>{if(e.detail)once(e,650,true);back();};
+    over.onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);yes();};
+  };
+  step(eraseAsk(B.describe(campaign,diary),!!formerly()),()=>step(eraseSure(),()=>{
+    // Without a shelf nothing was kept, and the page only has to begin again. It writes nothing on its way out.
+    if(shelf&&!B.erase(shelf)){save();saveOwn();saveDaily();const no=el.querySelector('.erase-no');no.textContent='This browser would not delete it. Your game is still here.';no.hidden=false;return;}
+    adrift=true;here=false;location.reload();
+  }));
 }
 // The tech tree, or the page of one way to play in it. back is what was open before.
 // star: the star of the chart to begin at.

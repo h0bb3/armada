@@ -90,17 +90,31 @@ export const backup=(former=false,held='')=>`<section class="rec-block backup">
 // What a backup holds beside what is here now, before the one takes the place of
 // the other. A number that is lower in the backup is marked: that much would be lost.
 // open: a daily run that is not over, which is in no result yet. undo: it is what the last restore replaced.
+// A saved game in the words of describe (backup.js): the name, what is said, and the number behind it.
+const of=(a,b)=>`${a} of ${b}`,facts=[
+  ['Games',x=>x.games,x=>x.games],['Battles won',x=>of(x.wins,x.fights),x=>x.wins],['Rank',x=>x.rank,x=>x.rankAt],
+  ['Codex',x=>of(x.found,x.finds),x=>x.found],['Tech tree',x=>of(x.steps,x.whole),x=>x.steps],['Cores',x=>x.cores,x=>x.cores],
+  ['Daily runs',x=>`${x.days}${x.run?', 1 open':''}`,x=>x.days+(x.run?.5:0)],['War',x=>x.war]];
+// Reset all, in two steps: what goes, and then whether it really shall. s is what describe says of it,
+// former that a restore replaced a game that can still be had back. In the second step the two buttons
+// have changed places: however fast or often one taps the same spot, it is a yes and then a no.
+export const eraseAsk=(s,former=false)=>`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Reset all?</h2>
+  <div class="backup-ask losing"><table><tbody>${facts.map(([name,say])=>`<tr><th scope="row">${name}</th><td>${say(s)}</td></tr>`).join('')}</tbody></table>
+    <p>All of this is deleted from this browser, with your deck, your settings${former?', the tips you have read and the game your last restore replaced':' and the tips you have read'}. You start over as if the game was just installed.</p>
+    <p class="soft">Want to keep a copy? Records has Export save.</p>
+    <div class="acts"><button class="keep">Cancel</button><button class="over">Reset all</button></div></div></div>`;
+export const eraseSure=()=>`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Delete everything?</h2>
+  <p>This can not be undone.</p>
+  <p class="erase-no" role="alert" hidden></p>
+  <div class="acts"><button class="over">Delete everything</button><button class="keep">Keep my game</button></div></div>`;
+
 export function backupAsk({summary:s,at},now,undo=false){
   const when=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(at);
-  const of=(a,b)=>`${a} of ${b}`,rows=[
-    ['Games',x=>x.games,x=>x.games],['Battles won',x=>of(x.wins,x.fights),x=>x.wins],['Rank',x=>x.rank,x=>x.rankAt],
-    ['Codex',x=>of(x.found,x.finds),x=>x.found],['Tech tree',x=>of(x.steps,x.whole),x=>x.steps],['Cores',x=>x.cores,x=>x.cores],
-    ['Daily runs',x=>`${x.days}${x.run?', 1 open':''}`,x=>x.days+(x.run?.5:0)],['War',x=>x.war]];
   return `<div class="backup-ask" role="group" aria-labelledby="backup-ask">
     <h4 id="backup-ask">${undo?'Undo the last restore?':'Restore this backup?'}</h4>
     <p class="backup-when">${undo?'Replaced':'Saved'} ${when}</p>
     <table><thead><tr><td></td><th scope="col">${undo?'Before':'Backup'}</th><th scope="col">Here now</th></tr></thead>
-      <tbody>${rows.map(([name,say,n])=>`<tr><th scope="row">${name}</th><td${n&&n(s)<n(now)?' class="fewer"':''}>${say(s)}</td><td>${say(now)}</td></tr>`).join('')}</tbody></table>
+      <tbody>${facts.map(([name,say,n])=>`<tr><th scope="row">${name}</th><td${n&&n(s)<n(now)?' class="fewer"':''}>${say(s)}</td><td>${say(now)}</td></tr>`).join('')}</tbody></table>
     <p class="backup-warn">${icon('hit')}It replaces the game in this browser.</p>
     <div class="backup-acts two"><button class="save-no">Cancel</button><button class="save-yes">${undo?'Bring it back':'Restore this backup'}</button></div>
   </div>`;

@@ -439,3 +439,30 @@ test('the file is named after the day it was made',()=>{
   const d=new Date(2027,0,5,9,30);assert.equal(B.fileName(d.getTime()),'armada-fleet-backup-2027-01-05.json');
   assert.match(B.fileName(),/^armada-fleet-backup-\d{4}-\d\d-\d\d\.json$/);
 });
+
+test('reset all takes everything the game kept, and nothing else at the address',()=>{
+  const g=fought(R.fresh(),3),others={[v1]:'{"v":1,"fleet":"of the first version"}','armada-look':'classic','armada-fleet':'x','armada-fleet-deck-10':'x','wreckage-save':'{}',theme:'dark'};
+  const mine={[B.keys.campaign]:JSON.stringify(g),[B.keys.daily]:JSON.stringify(D.empty()),[B.keys.before]:'{}',[`${B.keys.campaign}-broken`]:'{',[`${B.keys.daily}-broken`]:'{'};
+  const store=shelf({...others,...mine});
+  assert.equal(B.erase(store),true);assert.deepEqual(store.items(),others);
+  // The others were not even asked for.
+  assert.ok(store.asked.every(k=>k in mine),store.asked.join());
+  // Again, on a shelf with nothing of the game on it.
+  assert.equal(B.erase(store),true);assert.deepEqual(store.items(),others);
+});
+test('reset all knows every key the game writes',async()=>{
+  const {readFileSync,readdirSync}=await import('node:fs'),at=new URL('../src/fleet/',import.meta.url),used=new Set();
+  for(const f of readdirSync(at).filter(f=>f.endsWith('.js')))for(const [,k] of readFileSync(new URL(f,at),'utf8').matchAll(/['"`](armada-fleet-[a-z]+-\d+)['"`]/g))used.add(k);
+  assert.deepEqual([...used].sort(),Object.values(B.keys).sort());
+  // And only game.js and backup.js keep anything, under those names.
+  for(const f of readdirSync(at).filter(f=>f.endsWith('.js')&&!['game.js','backup.js'].includes(f)))assert.ok(!/\b(localStorage|sessionStorage|indexedDB)\b/.test(readFileSync(new URL(f,at),'utf8').replace(/\/\/.*$/gm,'')),f);
+  const game=readFileSync(new URL('game.js',at),'utf8');
+  for(const [,k] of game.matchAll(/localStorage\.setItem\(([^,]+),/g))assert.ok(['key','dayKey',"key+'-broken'","dayKey+'-broken'"].includes(k),k);
+});
+test('a browser that will not let go says so, and an unfinished restore does not come back',()=>{
+  const g=fought(R.fresh(),2),full={[B.keys.campaign]:JSON.stringify(g),[B.keys.daily]:JSON.stringify(D.empty())};
+  assert.equal(B.erase(null),false);assert.equal(B.erase({...shelf(full),removeItem(){}}),false);assert.equal(B.erase({...shelf(full),removeItem(){throw new Error('SecurityError');}}),false);
+  // A restore that broke off leaves a note of what lay there: with the note left it would be put back.
+  const store=shelf(full,{takes:1});B.restore(store,{campaign:R.fresh(),daily:D.empty()},now);
+  assert.equal(B.erase(store),true);assert.equal(B.pending(store),false);B.settle(store);assert.deepEqual(store.items(),{});
+});

@@ -1119,11 +1119,15 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 /* A guard with a kind, a reward and both of the lines about the boss is the fullest panel there is. It was 13 px higher
    than the others here, and the map moved under the finger. */
 @media(max-height:690px) and (orientation:portrait){#map:not(.look) .choice:has(.threat):has(>p:nth-of-type(3))>p{margin-top:1px;font-size:13px;line-height:16px}}
+/* Reset all: what goes, and the question once more. */
+.menu .erase .i{color:#ff9d8f}.losing{margin-top:9px;background:none;border:0;padding:0}.losing tbody th{width:44%}.losing p{margin:9px 0 0;font-size:15px;line-height:1.35}.losing p.soft{margin-top:5px;font-size:13.5px;color:var(--soft)}.menu .erase-no{color:#ffb3a5}
+.menu .acts :is(.keep,.over){height:50px;font-size:16px;padding:0 8px!important}.menu .acts .over:disabled{opacity:.45}.menu:is(:has(.losing),:has(.erase-no)) .acts .over{background:#a83524!important;color:#fff}
+@media(orientation:landscape) and (max-height:500px){.panel:is(:has(.losing),:has(.erase-no)){max-width:760px}.losing{padding:0}.losing .acts{align-self:end}}
 </style>
 <script data-goatcounter="https://h0bb3.goatcounter.com/count" data-goatcounter-settings='{"path": "/armada/fleet/"}' async src="https://gc.zgo.at/count.v5.js" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="fleet"></div>
-<script type="module" src="./fleet.js?v=1bfec2a6ce"></script>
+<script type="module" src="./fleet.js?v=7be9c5ae0e"></script>
 </body>
 </html>

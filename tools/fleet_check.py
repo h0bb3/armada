@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [count first daily tree point combos admirals deck chance fair undo app codex records backup history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [count first daily tree point combos admirals deck chance fair undo app codex records backup erase history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only.
    BROWSERS=1 runs one browser at a time (four without it)."""
 import json, math
@@ -3656,6 +3656,59 @@ def daily(width, height, part, b, errors):
     assert mine()['cards'] == was['cards'] and mine()['records'] == was['records']
 
 
+def erase(width, height, b, errors):
+    """Reset all in the menu: it shows what goes, asks once more, and then the game is as on a device that never had it. Nothing else at the address is touched."""
+    small = min(width, height) < 700; ours = ['armada-fleet-before-1', 'armada-fleet-daily-1', 'armada-fleet-daily-1-broken', 'armada-fleet-deck-1', 'armada-fleet-deck-1-broken']; others = {'armada-fleet-1': '{"v":1,"fleet":"of the first version"}', 'armada-look': 'classic', 'wreckage': '{"n":3}'}
+    def device(first={}):
+        cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        # What lies there before the game is opened for the first time.
+        p.route('**/blank', lambda r: r.fulfill(content_type='text/html', body='<p>')); p.goto(URL+'blank'); p.evaluate('l=>{for(const [k,v] of Object.entries(l))localStorage.setItem(k,v)}', first); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700); return p
+    # A device that never had the game, but the same other things.
+    new = device(others); shelf = lambda p: p.evaluate('()=>Object.fromEntries(Object.entries(localStorage))')
+    # The war and the cards are drawn by lot, so what is compared is all that is not.
+    plain = """()=>{const g=fleetGame.state,r=structuredClone(g.records);r.shapes=r.shapes?.length;return JSON.stringify({battle:g.battle,best:g.best,scrap:g.scrap,xp:g.xp,cards:g.cards.map(c=>c.kind+c.level).sort(),seen:g.seen,records:r,doctrines:g.doctrines,sound:g.sound,music:g.music,view:g.view,admiral:g.admiral,danger:g.danger,daily:g.daily,over:g.over,bought:g.bought,order:g.order,
+      sheet:document.querySelector('#sheet').hidden?'':document.querySelector('#sheet').innerText,keys:Object.keys(localStorage).sort()})}"""
+    first = new.evaluate(plain); assert 'Your old fleet is safe' in first; new.context.close()
+    p = device(others); shot = lambda name: p.screenshot(path=f'review/fleet-erase-{width}-{name}.png'); text = lambda q: p.locator(q).first.inner_text()
+    def tap(q, ms=750): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
+    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('.sr')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
+    tap('#sheet .next')
+    # A player with a war, a tree, a rank, a daily run and what a restore and a broken save left behind.
+    p.evaluate("""()=>{const g=fleetGame.state;g.battle=g.best=9;g.xp=2400;g.scrap=75;g.sound=false;g.records={...g.records,fights:21,wins:16,games:2,run:3,kills:60,tree:{v:2,cores:31,own:{'pack.G':1},lit:{}}};delete g.map;fleetGame.state=g;fleetGame.sail();for(const k of ['armada-fleet-deck-1-broken','armada-fleet-daily-1-broken'])localStorage.setItem(k,'{');localStorage.setItem('armada-fleet-before-1',JSON.stringify({v:1,at:1,campaign:localStorage['armada-fleet-deck-1'],daily:null}))}""")
+    def menu():
+        if p.locator('#map').is_visible(): p.evaluate('fleetGame.sail()'); p.wait_for_timeout(200)
+        p.evaluate("(document.querySelector('#build:not([hidden]) .menu')??document.querySelector('#menu')).click()"); p.wait_for_timeout(750)
+    menu(); tap('.menu .daily'); tap('.daily-sheet .start', 1200); assert p.evaluate('fleetGame.state.daily'); keep = lambda: {k: (json.loads(v)['records'], json.loads(v)['cards']) if k == 'armada-fleet-deck-1' else (json.loads(v)['days'], json.loads(v)['game']['cards']) if k == 'armada-fleet-daily-1' else v for k, v in shelf(p).items()}
+    had = keep(); assert sorted(had) == sorted(ours+list(others)), sorted(had)
+    def untouched(why): assert keep() == had, (width, why, sorted(shelf(p)))
+    # The line in the menu, and what the page says goes: the player's own war, also from the daily run.
+    menu(); p.locator('.menu .erase').scroll_into_view_if_needed(); shot('menu'); seen('.menu .erase'); cut('.menu .line *'); tap('.menu .erase'); shot('what'); cut('#sheet *')
+    said = text('.losing table'); assert all(x in said for x in ('16 of 21', '1 of 104', '31', '1 open', 'Act 2')), said; assert text('#sheet h2') == 'Reset all?' and 'just installed' in text('.losing'); p.locator('.losing .acts').scroll_into_view_if_needed(); seen('.losing .acts button'); untouched('the first page')
+    # No, in every way there is.
+    tap('#sheet .keep'); assert p.locator('.menu .erase').count(); untouched('Cancel'); tap('.menu .erase'); tap('#sheet .over'); assert text('#sheet h2') == 'Delete everything?' and 'can not be undone' in text('#sheet'); shot('sure'); seen('#sheet .acts button'); cut('#sheet *'); untouched('the first yes')
+    tap('#sheet .keep'); assert p.locator('.menu .erase').count(); untouched('Keep my game'); tap('.menu .erase'); tap('#sheet .over'); tap('#sheet .x'); assert p.locator('.menu .erase').count(); tap('.menu .erase'); tap('#sheet .over'); p.keyboard.press('Escape'); p.wait_for_timeout(300); assert p.locator('#sheet').is_hidden(); untouched('Escape')
+    # Four taps in a row, straight after each other, are one yes, and Enter on the button that has the keyboard is a no.
+    menu(); tap('.menu .erase'); p.locator('#sheet .over').scroll_into_view_if_needed(); r = p.locator('#sheet .over').bounding_box(); at = r['x']+r['width']/2, r['y']+r['height']/2; cdp = p.context.new_cdp_session(p)
+    for n in range(1, 5):
+        if small: cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': at[0], 'y': at[1]}]}); cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        else:
+            for kind in ('mousePressed', 'mouseReleased'): cdp.send('Input.dispatchMouseEvent', {'type': kind, 'x': at[0], 'y': at[1], 'button': 'left', 'buttons': 1 if kind == 'mousePressed' else 0, 'clickCount': n})
+    p.wait_for_timeout(200); assert p.locator('#sheet h2').inner_text() == 'Delete everything?'; untouched('a double tap')
+    assert p.evaluate("document.activeElement.className") == 'keep'; p.wait_for_timeout(600); p.keyboard.press('Enter'); p.wait_for_timeout(700); assert p.locator('.menu .erase').count(); untouched('Enter')
+    # However slowly one taps the same spot again: there it says no in the second step.
+    tap('.menu .erase'); p.locator('#sheet .over').scroll_into_view_if_needed(); r = p.locator('#sheet .over').bounding_box(); spot = r['x']+r['width']/2, r['y']+r['height']/2; press = p.touchscreen.tap if small else p.mouse.click; press(*spot); p.wait_for_timeout(1000); assert text('#sheet h2') == 'Delete everything?'
+    lies = p.locator('#sheet .over').bounding_box(); assert lies['x']+lies['width'] < spot[0], (width, 'the second yes lies under the first', lies, spot); press(*spot); p.wait_for_timeout(750); assert p.locator('.menu .erase').count(), text('#sheet'); untouched('the same spot twice')
+    # A browser that stops half-way: it is said, and both games are there. Only what the restore replaced is gone.
+    tap('.menu .erase'); assert 'the game your last restore replaced' in text('.losing'); tap('#sheet .over'); p.evaluate("()=>{const real=window.real=Storage.prototype.removeItem;Storage.prototype.removeItem=function(k){if(k==='armada-fleet-daily-1')throw new Error('no');return real.call(this,k)}}"); had.pop('armada-fleet-before-1'); tap('#sheet .acts .over'); assert 'Your game is still here' in text('.erase-no'); shot('refused'); p.evaluate("()=>{Storage.prototype.removeItem=real}"); untouched('refused')
+    # Yes and yes.
+    with p.expect_navigation(): tap('#sheet .acts .over', 0)
+    p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(900); shot('new'); now = p.evaluate(plain); assert now == first, (width, now, first)
+    left = shelf(p); assert {k: left.get(k) for k in others} == others and not [k for k in left if k in ours and k != 'armada-fleet-deck-1' and k != 'armada-fleet-daily-1'], sorted(left)
+    # And it is a game: it saves, and is there again.
+    tap('#sheet .next'); p.evaluate("()=>{const g=fleetGame.state;g.scrap=12;fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.evaluate('[fleetGame.state.scrap,fleetGame.state.battle,fleetGame.state.records.fights??0]') == [12, 0, 0]; p.context.close()
+
+
 def backup(width, height, b, errors):
     """Save backup in Records: everything goes out of one browser as a file and as text, into another one, and back again. What is damaged changes nothing."""
     small = min(width, height) < 700; DAY = '2026-12-29'; OWN, RUN, V1, OLD = 'armada-fleet-deck-1', 'armada-fleet-daily-1', 'armada-fleet-1', '{"v":1,"fleet":"of the first version"}'
@@ -4471,7 +4524,7 @@ if __name__ == '__main__':
                  codex=[partial(codex, *size) for size in (phone_, (360, 640), desk_)],
                  history=[partial(history, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  records=[partial(records, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
-                 backup=[partial(backup, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 erase=[partial(erase, *size) for size in (phone_, (360, 640), (844, 390), desk_)], backup=[partial(backup, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  ships=[partial(ships, *size) for size in (phone_, desk_)], replay=[partial(replay, *size) for size in (phone_, (844, 390), desk_)], fly=[desk, phone],
                  report=[partial(report, *size) for size in (phone_, desk_)],
                  follow=[partial(follow, *size) for size in (phone_, (844, 390), desk_)], swap=[partial(swap, *size) for size in (phone_, (360, 640), (844, 390), desk_)], brain=[partial(brain, *size) for size in (phone_, (844, 390), desk_)],
