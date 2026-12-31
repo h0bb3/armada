@@ -562,7 +562,7 @@ function cover(from){opened();opener=from;$('#yard').inert=$('#pages').inert=tru
 const under=()=>page()<2||!$('#result').hidden;
 // What is looked at belongs to the hand and the board, not to the deck or a prize.
 const onBoard=()=>page()===2&&$('#result').hidden;
-function uncover(from){closeSheet();coach();from.focus({preventScroll:true});}
+function uncover(from){closeSheet();coach();if($('#sheet').hidden)from.focus({preventScroll:true});}
 // from is the button that opened it: on the board, or beside the prizes.
 function openPack(y=0,from=$('#pack')){
   const el=$('#sheet');closeSheet();unpick();if(chosen){chosen=null;change();}
@@ -824,7 +824,7 @@ function leaf(to){
       if(to===1)atlasNow.enter();
       save();drawPages();
     },
-    end(){clearPage(ofDeck(from)?0:from);if(to===2){busy=false;$('#yard').inert=false;if(!meet())coach();}}};
+    end(){clearPage(ofDeck(from)?0:from);if(to===2){busy=false;$('#yard').inert=false;coach();}}};
 }
 // Which of the new modules the player can see. Not while the page is on its way, nor behind the map.
 function lookout(){
@@ -1847,7 +1847,7 @@ const wary=(it=null,ms=380)=>{quiet=Math.max(performance.now()+100,began+ms);qui
 const tooSoon=e=>(began=e.detail?pressOf(e).t:e.timeStamp)<quiet;
 const refitted=(kind,level)=>cards[kind].type==='ship'&&refits.includes(level);
 // ---- the codex ------------------------------------------------------------
-function closeCodex(){closeSheet();coach();$('#menu').focus({preventScroll:true});}
+function closeCodex(){closeSheet();coach();if($('#sheet').hidden)$('#menu').focus({preventScroll:true});}
 // Keep the board inert through pointerup. Otherwise Chrome can send the
 // touch's click to Attack behind the backdrop. Protect the next view too.
 $('#sheet').addEventListener('click',e=>{
@@ -2120,7 +2120,7 @@ function openMenu(){
     if(tooSoon(e)||midway(wipe))return;
     if(!wipe.classList.contains('sure')){wary(null,650);wipe.classList.add('sure');wipe.querySelector('b').textContent='Tap again to reset it';wipe.querySelector('small').textContent=`${T.taken(g.records)} stars and ${T.cores(g.records)} cores are gone for good`;return;}
     if(e.detail)once(e,650,true);T.wipe(g.records);delete g.run.cores;stale=true;save();sound('power');if(!busy&&$('#hud').hidden&&$('#result').hidden)change();openMenu();toast('The tech tree is empty again.');};
-  el.querySelector('.x').onclick=()=>{closeSheet();coach();from().focus({preventScroll:true});};opened();opener=from();
+  el.querySelector('.x').onclick=()=>{closeSheet();coach();if(el.hidden)from().focus({preventScroll:true});};opened();opener=from();
 }
 // Everything that is kept, gone: the page says what that is, and asks once more. Nothing is
 // deleted before the second yes, and every other way out leads back to where it was asked.
@@ -2306,7 +2306,9 @@ function openChief(from){
 // another page took its place before it could be read.
 const unmet=()=>{const t=g.battle&&!M.undecided(g)?taskIn(R.enemy(g)):null;return t?.facts&&!g.seen[t.key]&&!campaign.seen[t.key]?t:null;};
 function meet(go){
-  const t=unmet();if(!t||page()!==2||busy)return false;
+  const t=unmet();if(!t||page()!==2||busy||front)return false;
+  // It waits for what is in the hand, for a redraw and for what lies open to be done.
+  if(go===undefined&&(!$('#sheet').hidden||!$('#result').hidden||$('#yard').hidden||rolling||chosen||picked||grip.id!==null))return false;
   unpick();if(chosen){chosen=null;change();}openBrief(null,$('#go'),null,{go});return true;
 }
 const told=k=>{if(!g.seen[k]||!campaign.seen[k]){g.seen[k]=campaign.seen[k]=1;if(g.daily)saveOwn();save();}};
@@ -2361,6 +2363,8 @@ function bestSeat(what){
 let calm=0,later;
 function coach(){
   if(front)return;
+  // The board is the player's now: what the battle on it is about comes before any hint.
+  if(meet())return;
   const a=rolling?null:advice(),el=$('#coach');
   // One thing is said at a time. The toast calls back when it is done.
   if($('#toast').classList.contains('on')){el.hidden=true;return;}
@@ -3209,7 +3213,7 @@ function chart(peek=false,stirred=false){
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},brief(f,b){openBrief(f,b);},
     // Into the battle that was chosen, with the pictures or without them.
-    fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;if(!meet())coach();},
+    fight(){shut();if(R.all(g).length){draw();return attack();}board();ashore=performance.now()+450;coach();},
     settle(){shut();if(!R.all(g).length)R.auto(g,false);draw();if(excess())return attack();busy=true;fought=asked();asWas=structuredClone(g);R.noted(g);const e=R.enemy(g),record=fight(R.fleet(g),e,{log:true,seed:seed()});record.at={...M.target(g)};settle(record,e);},
     visit(){shut();visit();},
     // The round is over: the deck is open, and then there is another hand. The map
@@ -3438,6 +3442,8 @@ function welcome(){
     if(!busy){busy=true;$('#yard').hidden=false;draw();onto();}
     return;
   }
+  // Nor does it close what the player is reading, or take a ship out of the hand.
+  if(!$('#sheet').hidden||rolling||grip.id!==null){if(got>=3){g.scrap+=got;save();drawTop();toast(paid);}return;}
   if(g.map?.stop){g.scrap+=got;visit();return;}
   draw();
   if(got<3){save();begins();return;}

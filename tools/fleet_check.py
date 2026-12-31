@@ -1860,6 +1860,9 @@ def freight(width, height, b, errors):
     for _ in range(2):
         if p.locator('#map').is_visible(): p.wait_for_timeout(900); tap('#map .both .next', 1300)
     assert told('escort') == [0, True] and text('#sheet .next') == 'Got it', (width, told('escort')); tap('#sheet .next', 700); assert told('escort') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live')
+    # The menu of the ships closes onto the board as well.
+    place('escort'); p.evaluate("()=>{const g=fleetGame.state;g.extra=30;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(400); tap(f"#map .hex[data-i=\"{p.evaluate('there')}\"]", 300)
+    tap('#pages [data-p="0"]', 1200); tap('#build .menu', 900); assert p.locator('#sheet .panel').is_visible() and not told('escort')[1]; tap('#sheet .x', 900); assert told('escort') == [0, True], (width, told('escort')); p.wait_for_timeout(500); tap('#sheet .next', 700)
     # The other one, straight from the map: the page comes first, and its button goes on.
     place('hunt'); p.wait_for_function("/\\d%$/.test(document.querySelector('#map .choice .chance')?.textContent)", timeout=60000); tap('#map .both .next', 1300)
     if not p.locator('#sheet.event').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
@@ -1868,8 +1871,20 @@ def freight(width, height, b, errors):
     p.wait_for_timeout(500); tap('#sheet .mine', 900); assert told('hunt') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live'); shot('hunt-board'); place('hunt'); p.wait_for_timeout(1500); tap('#map .both .next', 1300)
     if not p.locator('#sheet.event').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
     p.wait_for_timeout(500)
+    # Away and back again, for a moment and for hours: it stays as it was, and its Attack attacks.
+    for hours in (0, 4):
+        had = p.evaluate("""hours=>{const hide=v=>{Object.defineProperty(document,'hidden',{get:()=>v,configurable:true});document.dispatchEvent(new Event('visibilitychange'))},g=fleetGame.state;hide(true);if(hours)g.away=Date.now()-hours*3600e3;const was=g.scrap;hide(false);return [was,fleetGame.state.scrap]}""", hours); p.wait_for_timeout(500)
+        assert told('hunt') == [0, True] and p.locator('#sheet .mine').is_visible() and text('#sheet .next') == 'Attack' and p.locator('#result').is_hidden(), (width, hours, told('hunt')); assert had[1] >= had[0], had
     tap('#sheet .next', 100); p.wait_for_function('fleetGame.live&&document.querySelector("#jump").hidden', timeout=60000); at(3.6); assert text('#omen') == 'Sink both transports They jump away in 38 s', text('#omen'); bad = clear(); assert not bad, (width, bad)
     at(8.2); assert re.fullmatch(r'Sink 2 transports \d+ s', text('#omen')), text('#omen'); p.evaluate("()=>fleetGame.theatre.pilot.focus(fleetGame.live.record.units.find(u=>u.guest).ship)"); p.wait_for_timeout(900); assert 'transport' in text('#focus'), text('#focus'); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, bad); shot('hunt-follow')
+    p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
+    # Five of theirs in the back row, and every kind of ground beside the task: its name covers no word on a ship.
+    if small:
+        for size in ((width, height), (390, 640)) if width < height else ((width, height),):
+            p.set_viewport_size({'width': size[0], 'height': size[1]})
+            bad = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];for(const ground of ['','nebula','belt','mines','storm','narrow','well','heat','dust']){const g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});Object.assign(g.seen,{escort:1,hunt:1});for(const k of ['over','map','spent','fight'])delete g[k];fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
+              c.kind='fight';c.n=9;delete c.ground;if(ground)c.ground=ground;c.guard={n:9,kind:'fight',of:5,pic:2,place:1,task:'hunt',level:3,...(ground?{ground}:{})};const s=fleetGame.state;M.aim(s,i);fleetGame.state=s;await new Promise(r=>setTimeout(r,250));
+              const all=[...document.querySelectorAll('.zone.foe .sink')],a=document.querySelector('#site').getBoundingClientRect();if(all.length!==2)bad.push(ground+' '+all.length);for(const e of all){const b=e.getBoundingClientRect(),w=Math.min(a.right,b.right)-Math.max(a.left,b.left),h=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(w>.5&&h>.5)bad.push(`${ground}: ${e.textContent} by ${Math.round(w)} x ${Math.round(h)}`);if(b.left<0||b.right>innerWidth||e.scrollWidth>e.clientWidth+1)bad.push(`${ground}: ${e.textContent} is cut`);}}return bad}"""); assert not bad, (size, bad); p.screenshot(path=f'review/fleet-freight-{size[0]}x{size[1]}-five.png')
     p.close()
 
 
