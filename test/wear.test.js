@@ -30,7 +30,7 @@ const put=(g,kind,row,i,level=1,mods=[])=>{const c=R.give(g,kind,level);g.pile=g
 // A module card that was dealt for this battle. What is on board already stays dealt.
 const dealt=(g,kind,level=1)=>{const m=R.give(g,kind,level),kit=g.kit??[],on=kit.filter(id=>R.holder(g,id));g.kit=[...on,m.id,...kit.filter(id=>!on.includes(id))].slice(0,R.kitSize(g));return m;};
 test('damage stays after a battle, is mended for scrap or by a rest, and never costs more than a new ship',()=>{
-  const g=R.fresh();g.best=6;const a=put(g,'cruiser','front',1,3),b=put(g,'cruiser','front',2),rest=g.cards.find(c=>c.kind==='destroyer');rest.hurt=.5;
+  const g=R.fresh();g.battle=g.best=6;const a=put(g,'cruiser','front',1,3),b=put(g,'cruiser','front',2),rest=g.cards.find(c=>c.kind==='destroyer');rest.hurt=.5;
   const fly=put(g,'fighters','wings',0),l=muster(R.fleet(g),0),of=c=>l.find(u=>u.spec.id===c.id);
   of(a).hp*=.6;of(b).hp*=.97;of(fly).hp*=.4;l.find(u=>u.kind==='flagship').hp*=.7;R.fallen(g,l);
   assert.ok(Math.abs(a.hurt-.4)<.01);assert.ok(!b.hurt,'a scratch is nothing');assert.ok(!fly.hurt,'a wing takes new craft');assert.ok(Math.abs(g.flag.hurt-.3)<.01);assert.ok(Math.abs(rest.hurt-(.5-R.rests))<.01,'it sat out');
@@ -68,7 +68,7 @@ test('a deal that costs hull is never free, and what came before or is only lent
   }
   const g=deal('Test pilots',0);for(const c of g.cards)if(cards[c.kind].type==='ship')c.hurt=.6;const d=W.choose(g,0);assert.equal(R.card(g,d.card.id).hurt,.5);assert.equal(d.card.hurt,.5);
   // A ship that fell before damage was kept comes back as the others do.
-  const h=R.fresh(),a=put(h,'cruiser','front',1),lent=put(h,'destroyer','front',2);lent.lent=true;
+  const h=R.fresh();h.battle=1;const a=put(h,'cruiser','front',1),lent=put(h,'destroyer','front',2);lent.lent=true;
   const l=muster(R.fleet(h),0);l.find(u=>u.spec.id===a.id).hp*=1-16/340;l.find(u=>u.spec.id===lent.id).hp*=.5;R.fallen(h,l);assert.ok(!a.hurt,'less than 5% is nothing');assert.ok(!lent.hurt,'a reserve goes back');
   a.down=true;for(const k of ['hand','pile','rest'])h[k]=h[k].filter(id=>id!==a.id);h.scrap=99;assert.ok(R.rebuild(h,a));assert.equal(a.hurt,R.rebuilt);
   // A rest mends all of the last fifth and no more, and a module gives a damaged ship its share.

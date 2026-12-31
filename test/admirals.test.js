@@ -41,7 +41,7 @@ test('what the three rules do',()=>{
   assert.equal(R.costIn(deck,'battleship'),cards.battleship.cost+1);assert.equal(R.costIn(home,'battleship'),cards.battleship.cost);
   near(gunsBy(['deck'],'bombers'),1.15);near(gunsBy(['deck'],'cruiser'),1);near(hullBy(['shadow'],'cruiser'),.9);near(hullBy(['shadow'],'fighters'),1);
   // Wings of a carrier admiral come back, ships do not.
-  const w=own(deck,'fighters'),d=own(deck,'destroyer'),fell=[w,d].map(c=>({side:0,hp:0,max:1,kind:c.kind,spec:{id:c.id}}));
+  deck.battle=1;const w=own(deck,'fighters'),d=own(deck,'destroyer'),fell=[w,d].map(c=>({side:0,hp:0,max:1,kind:c.kind,spec:{id:c.id}}));
   const out=R.fallen(deck,[{side:0,row:'flag',hp:1,max:1,spec:{}},...fell]);
   assert.ok(!w.down&&!w.hurt);assert.ok(d.down);assert.deepEqual(out.gone.map(c=>c.id),[d.id]);
   // Nobody shoots at a stealth admiral for the first seconds.

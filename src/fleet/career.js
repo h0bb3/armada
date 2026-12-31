@@ -86,7 +86,8 @@ export function log(g,n,r){
   const s=g.tour?.i===sectorOf(n)?g.tour:g.tour={i:sectorOf(n),from:n,fights:0,kills:0,fallen:0,score:{}};
   s.fights++;s.kills+=foes;s.fallen+=fallen;
   for(const [k,v] of Object.entries(r.score[0])){s.score[k]=Math.round((s.score[k]??0)+v);(run.score??={})[k]=Math.round((run.score[k]??0)+v);}
-  return {beaten,whole:won&&mine.length>0&&!fallen};
+  // The very first battle costs nothing, so nobody was lost in it.
+  return {beaten,whole:won&&mine.length>0&&(!fallen||!g.battle)};
 }
 
 // Each save keeps its own last twelve. Only Records reads both.

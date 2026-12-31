@@ -182,6 +182,8 @@ const level=(f,k)=>Math.max(lowest,Math.round(100*(1+((1+.3*(f-1))*k-1)/.3))/100
 // Who guards a system, and how strong they are. That is the same whatever the
 // player has: it is told ahead, and a better fleet has it easier.
 export function settle(g,i,f=guardAt(g.map,i)){
+  // The very first battle has a fleet of its own, also in a game that was begun before it had.
+  if(f&&!g.battle&&!f.n&&f.kind==='fight'&&!f.opens){f.opens=true;delete f.level;}
   if(!f||f.level!==undefined)return f;
   if(f.kind!=='fight'&&faces(g,'holes'))f.hole=true;
   f.level=g.map.plan?enemyFleet(f.n,undefined,f).flag.level:Math.max(earlier.lowest,enemyFleet(f.n,undefined,f,earlier.climb).flag.level);

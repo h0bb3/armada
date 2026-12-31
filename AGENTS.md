@@ -103,6 +103,19 @@ Går före allt nedan som talar om fyra kartor, sex sektorer eller att varje sla
 - Prov får inte jämföra två slumpade kartor med varandra. Tre regelprov gjorde det och föll av och till.
 - `fleetGame.sail()` i proven byter mål om systemets `n` inte är slagets nummer. Sätt `c.n=g.battle` på en ruta som provet själv har gjort, annars spelas ett annat slag.
 
+## Första slaget (t1558)
+
+Tobias den 31 december 2026, efter Reset all: ”Första battlet ger 99 vid typ första placeringen vilket ju är ganska tråkigt...” Siffran var inskriven i koden: ett enda skepp på brädet gav alltid 99 %. Och den gamla fienden, en ensam jagare, föll ändå för vad som helst.
+
+- Chansen är nu den uträknade även i första slaget, mot en egen fiende: en kryssare med Flak framför ett flaggskepp på halvt skrov (`opening` i `cards.js`), samma i alla tre sektorerna. Den som följer det som lyser med Vega ser 34, 87 och 98 % (två kryssare och en jagare). Med en jagare som andra kort blir det 34, 64, 79 och 97. Auto ger 98 och de fulla händerna 93–98. En jaktgrupp ger mindre än ett skepp här, eftersom Flak skjuter ned den.
+- Tobias exempel var 60–70 % efter första skeppet. Det går inte att få med en ärlig siffra: när ett skepp vinner två slag av tre vinner två skepp 99 av 100. Runt 150 lottade fiender prövades, och bäst var 58, sedan 85 och 99. Därför börjar det lägre och stiger för varje skepp.
+- **Slaget vinns fortfarande alltid** (`surely` i `combat.js`): samma flottor igen med annan tur, och räcker inte 40 försök möter flottan samma skepp så svaga som en fiende kan vara (`eased`). Det sparas i `g.fight.ease`, annars blev det ett annat slag efter en omladdning. Mot `eased` vann varje uppställning med ett enda kort 120 slag av 120. Första försöket minskade bara flaggskeppets skrov. Codex hittade två datum där en ensam jagare ändå förlorade: den kom aldrig igenom kryssaren, skrovet avrundades till noll, rangen blev NaN och dagens krig gick inte att öppna.
+- **Det kostar ingenting** (`fallen` i `rules.js`, `g.battle` 0), inte heller de 25 poängen till rangen för ett slag utan förluster (`whole` i `log`). Mot den gamla fienden föll aldrig något skepp, mot den nya faller ett eller två även i en seger. Utan det hade hela akt 1 blivit svårare. Segersidan säger att skeppen lagas gratis den här gången.
+- `opens` på vakten gör att bara det allra första slaget är så. Det sätts i `settle` när `g.battle` är 0, även i en sparning från före ändringen. Steg 0 senare i kriget, till exempel ett system som bossen tagit tillbaka, är den gamla jagaren. `climb` är orörd.
+- Ett prov som ska pröva skador måste därför ha `g.battle` över 0.
+- `node tools/first.mjs` mäter alla amiraler och sektorer (`WHO=home` för en). Kör de fyra samtidigt, det tar en minut. Korr får 86 % av sitt slagskepp ensamt och Wren 95 % av båda grupperna tillsammans: deras lekar är sådana, och ingen ny spelare börjar med dem. ”Hints” i verktyget är den väg som lyser i spelet, inte handens ordning.
+- Resten av kriget är oförändrat: den kloka spelaren klarade akt 1 i 90 och 91 % av fallen före och 93 och 88 efter, den som bara trycker i 67 mot 69 (110 spelare per rad).
+
 ## Mellan slagen (t1518)
 
 Två nya spelare (31 december 2026, telefon och dator, bara skärmbilder) kunde spela men förstod inte vad saker gav: uppgraderingar, Power, förluster, kärnor och kartan som öppnas från Refit. Det gamla problemet, samma moduler på samma skepp före varje slag, fanns kvar. Rapporterna är sammanfattade i `docs/fleet-campaign.md`. Inga regler, siffror eller odds har ändrats.
