@@ -3674,7 +3674,13 @@ def erase(width, height, b, errors):
     def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
     def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('.sr')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
     # Whoever has the first version is told so once, and all of it is on the screen.
-    assert 'Your old fleet is safe' in text('#sheet'); seen('#sheet h2,#sheet .x,#sheet .acts>*'); cut('#sheet *'); shot('old'); tap('#sheet .next')
+    assert 'Your old fleet is safe' in text('#sheet'); seen('#sheet h2,#sheet .x,#sheet .acts>*'); cut('#sheet *'); shot('old')
+    # The browser of an installed app can take the page for 56 px higher than what is seen: nothing of the game lies below that.
+    if small:
+        size = p.context.new_cdp_session(p); size.send('Emulation.setSmallViewportHeightDifferenceOverride', {'difference': 56}); p.wait_for_timeout(300)
+        low = p.evaluate("()=>['#fleet','#sheet .acts','#sheet .panel','#go','#toast'].map(q=>[q,document.querySelector(q).getBoundingClientRect().bottom])"); assert all(y <= height-56+1 for _, y in low), (width, 'below the screen', low)
+        size.send('Emulation.setSmallViewportHeightDifferenceOverride', {'difference': 0}); size.detach(); p.wait_for_timeout(200)
+    tap('#sheet .next')
     # A player with a war, a tree, a rank, a daily run and what a restore and a broken save left behind.
     p.evaluate("""()=>{const g=fleetGame.state;g.battle=g.best=9;g.xp=2400;g.scrap=75;g.sound=false;g.records={...g.records,fights:21,wins:16,games:2,run:3,kills:60,tree:{v:2,cores:31,own:{'pack.G':1},lit:{}}};delete g.map;fleetGame.state=g;fleetGame.sail();for(const k of ['armada-fleet-deck-1-broken','armada-fleet-daily-1-broken'])localStorage.setItem(k,'{');localStorage.setItem('armada-fleet-before-1',JSON.stringify({v:1,at:1,campaign:localStorage['armada-fleet-deck-1'],daily:null}))}""")
     def menu():
