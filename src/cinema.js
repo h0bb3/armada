@@ -258,8 +258,10 @@ function chooseEscort(w,side,start,end){
 // get a cut of their own.
 function gameTimeline(w,rand){
   const begin=w.firstShot+.6,endStart=Math.max(begin+1,w.finale-2.6);
-  // A boss makes an entrance before the view of the whole field.
-  const segments=w.boss?[{start:0,end:2.2,to:begin,shot:'jump',side:0},{start:2.2,end:5.9,shot:'boss',side:1},{start:5.9,end:begin,from:0,to:begin,shot:'jump',side:0}]:[{start:0,end:begin,to:begin,shot:'jump',side:0}],cuts=[];
+  // A boss makes an entrance before the view of the whole field, and so does the
+  // freighter that a battle is about.
+  const lead=w.boss?{shot:'boss',side:1}:w.cargo?{shot:'cargo',side:w.cargo.f.side,ship:w.cargo}:null;
+  const segments=lead?[{start:0,end:2.2,to:begin,shot:'jump',side:0},{start:2.2,end:5.9,...lead},{start:5.9,end:begin,from:0,to:begin,shot:'jump',side:0}]:[{start:0,end:begin,to:begin,shot:'jump',side:0}],cuts=[];
   for(const well of w.wells)if(well.weapon)cuts.push({start:well.t-2.2,end:well.t+4.4,shot:'gravity',side:well.source.f.side});
   for(const u of w.kills)if(u.rank<3&&u.rank>0)cuts.push({start:u.die-1.7,end:u.die+2.2,shot:'loss',side:u.f.side,ship:u});
   // Your repair ship at work, close up, once or twice in a battle.
@@ -270,8 +272,8 @@ function gameTimeline(w,rand){
   const wing=w.fleets[0].squadrons.find(s=>isFlattop(s.home)&&s.launch<w.firstShot);let open=begin;
   const over=wing?Math.min(wing.launch+3.2,endStart,wing.home.die,...w.kills.filter(u=>u.rank>=3).map(u=>u.die-2.75)):0;
   if(wing&&over>wing.launch+1.7){
-    const start=w.boss?5.9:wing.launch-.35;open=over;
-    if(w.boss)segments.pop();else segments[0].end=start;
+    const start=lead?5.9:wing.launch-.35;open=over;
+    if(lead)segments.pop();else segments[0].end=start;
     segments.push({start,end:open,shot:'launch',side:0,ship:wing.home});
   }
   const first=c=>c.shot==='gravity'?9:c.shot==='weld'?c.first?2.5:.5:c.ship?.rank??0;
@@ -813,10 +815,16 @@ export function director(w) {
       // Your ships below, theirs above, as on the fleet screen.
       const s=fleet.sign,x=shot==='jump'?smoothstep(t,.4,seg.to??seg.end):u,turn=seg.turn??0;
       const side=turn%2?-1:1;
+      // Your freighter stands outside the back row, where a narrow screen would end:
+      // from further back and a little to its side it is seen beside the others.
+      // Their transports stand at both ends of theirs, and only need the distance.
+      const room=w.cargo?narrow:0,own=w.cargo&&!w.cargo.f.side,aside=()=>{
+        p.x-=(own?230:160)*room*s;p.y+=(own?140:100)*room;if(own){p.z+=56*room*s;look.z+=56*room*s;}
+      };
       if(shot==='jump'){
         // From low behind the flagship up to the view of the whole field.
         p.set((-960+170*x+175*narrow*x)*s,95+155*x+(190+180*x)*narrow,(150-100*x)*(1-.9*narrow));
-        look.set((-60-130*x)*s,-30,0);
+        look.set((-60-130*x)*s,-30,0);aside();
         fov=46+16*narrow;roll=.03*(1-x);
       }else{
         const lead=w.fleets[0].ships.filter(m=>m.rank<4&&m.die>seg.end+.5).sort((a,b)=>b.origin.x-a.origin.x);
@@ -828,7 +836,7 @@ export function director(w) {
           fov=50+11*narrow;roll=.04*side*(x-.5);
         }else{
           p.set((-790+175*narrow+50*x)*s,250+370*narrow-20*x,(50+50*x)*(1-.9*narrow)*side);
-          look.set((-190+30*x)*s,-30,-6*side*x);
+          look.set((-190+30*x)*s,-30,-6*side*x);aside();
           fov=46+16*narrow;roll=.028*side*(.5-x);
         }
       }
@@ -838,6 +846,13 @@ export function director(w) {
       onHull(flagship,1.05-.2*u+.5*narrow,-.3+.12*u,.62+.55*narrow-.1*u,p);
       onHull(flagship,.02,.01,0,look);
       fov=47+15*narrow;roll=-.05+.05*u;mode='boss';
+    }else if(shot==='cargo'&&!kill&&!anomaly){
+      // From ahead and over its outer side, where no other ship stands, so that the
+      // whole load is seen.
+      const k=1+.62*narrow;
+      onHull(seg.ship,(.86-.34*u)*k,(.56-.04*u)*k,(.82+.16*u)*k,p);
+      onHull(seg.ship,.03,.02-.12*narrow,0,look);
+      fov=46+14*narrow;roll=.04*(.5-u);mode='cargo';
     }else if(shot==='launch'&&!kill&&!anomaly){
       // Over the stern, so that the slip points at the enemy as on the board.
       onHull(seg.ship,-.98-.44*narrow+.14*u,.74+.32*narrow-.05*u,-.2-.06*u,p);

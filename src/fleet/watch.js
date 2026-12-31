@@ -34,8 +34,11 @@ export function watch(record,u){
   // row of its own would tell before the battle that it is going to rally.
   const keeps=!!u.shieldMax||!!u.mend||u.in.some(l=>l.kind==='repair'||l.kind==='medic');
   const rallied=marks.find(m=>m.rallies)?.t,cheers=t=>t>=rallied&&t<Math.min(rallied+4,u.die,record.t),rally={text:'The crew rallied',part:1};
+  // A freighter has no guns. It waits for its jump, and that is what the seconds are.
+  const until=u.guest?record.fleets[1].task?.until:0,from=u.from??0;
   function doing(t){
     if(t>=u.die)return {text:u.broke==='breaks'?'Broke up':u.side?'Destroyed':'Knocked out'};
+    if(until)return t>=record.t?{text:record.why==='time'?u.side?'Gets away':'Jumps to safety':'No guns on board'}:t<from?{text:'Closing in'}:{text:'Charging its jump',wait:until-t,part:(t-from)/(until-from)};
     if(t>=record.t)return {text:'Holding fire'};
     if(!keeps&&cheers(t))return rally;
     for(const w of heavy){const e=last(shots.get(w),t);if(e&&t-e.t<.8)return {text:words[w.module][1],to:e.to,part:1};}

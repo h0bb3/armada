@@ -1745,7 +1745,7 @@ def campaign(width, height, b, errors):
     # Every place and every task, from the map to the end of the battle.
     grounds, tasks = ['nebula', 'belt', 'mines', 'storm', 'narrow', 'well', 'heat', 'dust'], ['escort', 'hold', 'hunt', 'chase', 'waves', 'fort']
     for k, (ground, task) in enumerate([(g, tasks[i % 6]) for i, g in enumerate(grounds)]):
-        name = p.evaluate("""([ground,task])=>{const {M}=fleetGame,g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});delete g.over;delete g.map;delete g.spent;fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
+        name = p.evaluate("""([ground,task])=>{const {M}=fleetGame,g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});Object.assign(g.seen,{escort:1,hunt:1});delete g.over;delete g.map;delete g.spent;fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
           c.kind='fight';c.n=g.battle;c.ground=ground;c.guard={n:c.n,kind:'fight',of:1,pic:m.pic,place:1,ground,task};delete c.perk;delete c.gate;const s=fleetGame.state;fleetGame.state=s;fleetGame.map();return i}""", [ground, task]); p.wait_for_timeout(500)
         tap(f'#map .hex[data-i="{name}"]', 300); assert p.locator('#map .site span').count() == 2; seen('#map .site,#map .both button'); assert not cut('#map .choice *'), (width, ground, task, cut('#map .choice *'))
         tap('#map .site', 700); assert p.locator('#sheet .panel').is_visible() and 'undefined' not in text('#sheet .panel') and 'NaN' not in text('#sheet .panel'); assert not cut('#sheet .panel p,#sheet .panel b,#sheet .panel h2'), cut('#sheet .panel p,#sheet .panel b,#sheet .panel h2')
@@ -1753,7 +1753,7 @@ def campaign(width, height, b, errors):
         tap('#sheet .x', 700); assert p.locator('#sheet').is_hidden() and p.locator('#map').is_visible(); tap('#map .both .fleet' if p.locator('#map .both .fleet').count() else '#map .both .next', 900)
         assert p.locator('#site').is_visible(); seen('#site,#foe'); assert not cut('#site,#site *'), cut('#site,#site *'); assert p.locator('.ship.guest').count() == (2 if task == 'hunt' else 1 if task == 'escort' else 0), (task, p.locator('.ship.guest').count())
         # What the task is about is told on the ship itself.
-        assert [' '.join(text(f'.ship .sink >> nth={i}').split()) for i in range(p.locator('.ship .sink').count())] == {'escort': ['Protect'], 'hunt': ['Sink · 14 s', 'Sink'], 'chase': ['Sink in 26 s']}.get(task, []); seen('.ship .sink') if p.locator('.ship .sink').count() else None
+        assert [' '.join(text(f'.ship .sink >> nth={i}').split()) for i in range(p.locator('.ship .sink').count())] == {'escort': ['Protect 30 s'], 'hunt': ['Sink · 14 s', 'Sink'], 'chase': ['Sink in 26 s']}.get(task, []); seen('.ship .sink') if p.locator('.ship .sink').count() else None
         if task in ('escort', 'hunt', 'waves') and k < 6: shot(f'board-{task}')
         tap('#site', 700); assert p.locator('#sheet .panel').is_visible(); tap('#sheet .x', 700)
         if k >= 6 and width != 390: continue
@@ -1904,6 +1904,110 @@ def lens(width, height, b, errors):
         for(const [i,c] of way.entries()){const e=map.querySelector(`.hex[data-i="${c}"]`);if(!e.matches('.far'))continue;e.click();const said=map.querySelector('.choice').innerText;told++;if(!said.includes(i?`is due here in ${i+1} turns`:'comes here next'))bad.push([k,c,said]);}
         const off=[...map.querySelectorAll('.hex.far:not(.boss)')].find(e=>!way.includes(+e.dataset.i));if(off){off.click();if(/is due here in|comes here next/.test(map.querySelector('.choice').innerText))bad.push([k,'not on its way']);}
       }return {bad:bad.slice(0,12),maps,arrows,told}}"""); assert not out['bad'] and out['told'] > 5, (width, out); print('lens', width, out); shot('way')
+
+
+def freight(width, height, b, errors):
+    """A battle about a freighter: told before the first one, whichever way it is reached, then seen and counted down in the battle, with nothing on top of anything else."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
+    shot = lambda name: p.screenshot(path=f'review/fleet-freight-{width}-{name}.png'); text = lambda q: ' '.join(p.locator(q).first.inner_text().split())
+    def tap(q, wait=600): e = p.locator(q).first; (e.tap if small else e.click)(); p.wait_for_timeout(wait)
+    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    def place(task, met=False):
+        p.evaluate("""([task,met])=>{const {M,R}=fleetGame,g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null,extra:30});for(const k of ['over','map','spent','fight'])delete g[k];for(const k of ['escort','hunt'])if(met)g.seen[k]=1;else delete g.seen[k];for(const c of [g.flag,...g.cards]){c.level=9;delete c.hurt;delete c.down;}
+          fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];c.kind='fight';c.n=g.battle;delete c.perk;delete c.gate;delete c.ground;c.guard={n:c.n,kind:'fight',of:1,pic:m.pic,place:1,task,level:3};
+          const s=fleetGame.state;R.deal(s);R.clearBoard(s);R.auto(s,false);fleetGame.state=s;fleetGame.map();window.there=i}""", [task, met]); p.wait_for_timeout(500); tap(f"#map .hex[data-i=\"{p.evaluate('there')}\"]", 300)
+    # What lies on what, of all that is written over a battle.
+    lies = lambda: p.evaluate("""()=>{const l=['.sides','#omen','#news>div','#focus','.tools button','#reel','#tear','#steer .rise','#stick'].flatMap(q=>[...document.querySelectorAll('#hud '+q)].map(e=>[q,e])).filter(([,e])=>e.getClientRects().length&&+getComputedStyle(e).opacity>.05&&getComputedStyle(e).visibility!=='hidden').map(([q,e])=>[q,e.getBoundingClientRect()]).filter(([,r])=>r.width&&r.height),bad=[];
+      for(let i=0;i<l.length;i++)for(let k=0;k<i;k++){const [a,x]=l[i],[b,y]=l[k];if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>1&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1)bad.push(a+' on '+b);}
+      for(const e of document.querySelectorAll('#hud .tools button')){const r=e.getBoundingClientRect();if(r.width&&(r.left<-.5||r.right>innerWidth+.5))bad.push(e.id+' outside');}
+      for(const [q,r] of l)if(r.left<-.5||r.right>innerWidth+.5||r.top<-.5||r.bottom>innerHeight+.5)bad.push(q+' outside');return bad}""")
+    def clear():
+        # What fades away as another view comes gets the time for it.
+        for _ in range(10):
+            out = lies()
+            if not out: return out
+            p.wait_for_timeout(100)
+        return out
+    say = lambda: p.evaluate("()=>{const n=document.createElement('div');n.className='bad';n.innerHTML='Your cruiser breaks up<small>It fell below half hull</small>';const l=document.querySelector('#news');while(l.children.length>1)l.lastChild.remove();l.prepend(n)}")
+    where = lambda: p.evaluate("()=>{const l=fleetGame.live,u=l.record.units.find(u=>u.guest).ship,q=u.pos.clone().project(fleetGame.theatre.eye);return [(q.x+1)/2,(1-q.y)/2,q.z<1]}")
+    def at(t): p.evaluate(f'fleetGame.theatre.seek({t})'); p.wait_for_timeout(260)
+    p.goto(GAME); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 600, 5]); p.evaluate('window.freshMaps=true')
+    # To the board: the page about it lies there, and the second tap of a double tap starts nothing.
+    place('escort'); tap('#map .both .fleet', 1200); assert p.locator('#sheet.event .panel').is_visible(), width
+    said = text('#sheet .panel'); assert 'Keep the freighter alive' in said and '30 s, then it jumps' in said and 'If it is lost' in said and 'not the game while your flagship lives' in said, said
+    assert 'Bring' not in said and 'undefined' not in said; seen('#sheet .next,#sheet .x,#sheet .laden'); shot('told'); assert text('#sheet .next') == 'Got it'
+    q = p.locator('#sheet .next').bounding_box(); q = q['x']+q['width']/2, q['y']+q['height']/2; hit = p.touchscreen.tap if small else p.mouse.click; p.wait_for_timeout(500); hit(*q); hit(*q); p.wait_for_timeout(900)
+    assert p.locator('#sheet').is_hidden() and not p.evaluate('!!fleetGame.live') and p.locator('#map').is_hidden(), width
+    assert text('.ship .sink') == 'Protect 30 s'; seen('.ship .sink'); shot('board')
+    # No ship of yours is said to help guns that it does not have.
+    assert p.evaluate("fleetGame.state.seen.escort") == 1
+    # Told once. After that it lies behind the name of the task, with the cards that answer it.
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700); p.evaluate('window.freshMaps=true')
+    if p.locator('#map').is_visible(): tap('#map .both .fleet', 1200)
+    assert p.locator('#sheet').is_hidden(), text('#sheet'); tap('#site', 800); assert 'Bring' in text('#sheet .panel') and not p.locator('#sheet .next').count(); seen('#sheet .x'); shot('again'); tap('#sheet .x', 700)
+    # The battle: the freighter comes into sight, and what has to be done with it is said over it.
+    p.evaluate('fleetGame.theatre.rate?.(1)'); tap('#go', 100); p.wait_for_function('fleetGame.live&&document.querySelector("#jump").hidden', timeout=60000)
+    at(3.6); assert p.evaluate('fleetGame.theatre.mode') == 'cargo', p.evaluate('fleetGame.theatre.mode'); x, y, near = where(); assert near and .15 < x < .85 and .1 < y < .9, (width, x, y)
+    assert text('#omen') == 'Keep the freighter alive It jumps to safety in 30 s', text('#omen'); bad = clear(); assert not bad, (width, bad); shot('comes')
+    # In the view of the whole field it stands beside the others, also on a narrow screen. Another view may come first.
+    for t in (7.4, 8.2, 9, 10, 11, 12.5, 14, 16, 18, 20):
+        at(t)
+        if p.evaluate('fleetGame.theatre.mode') == 'line': break
+    assert p.evaluate('fleetGame.theatre.mode') == 'line'; x, y, near = where(); assert near and .03 < x < .97 and .1 < y < .9, (width, 'the freighter is outside the wide view', t, x, y)
+    assert re.fullmatch(r'Freighter jumps in \d+ s \d+%', text('#omen')), text('#omen'); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, bad); shot('begun')
+    # Followed, as on Tobias's phone on 31 December 2026, where the news lay under the countdown.
+    p.evaluate("()=>fleetGame.theatre.pilot.focus(fleetGame.live.record.units.find(u=>u.guest).ship)"); p.wait_for_timeout(1100); say(); p.wait_for_timeout(150); bad = clear(); assert not bad, (width, bad)
+    box = text('#focus'); assert 'Your freighter' in box and re.search(r'Charging its jump \d', box) and 'Holding fire' not in box and 'damage' not in box and not re.search(r'(^|[^a]) repair ship', box.replace('mended by a repair ship', '')), box; shot('follow')
+    p.evaluate("()=>{fleetGame.theatre.fly(true)}"); p.wait_for_timeout(500); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'free', bad)
+    tap('#hold', 400); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'held', bad); shot('held'); tap('#hold', 300)
+    p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(500); shot('end')
+    # Played again it says the same, above the line of time.
+    tap('#result .again' if p.locator('#result .again').count() else '#result button:has-text("Replay")', 900); p.wait_for_function("!document.querySelector('#reel').hidden", timeout=60000); at(9); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'replay', bad); assert 'Freighter jumps in' in text('#omen'); shot('replay')
+    # Also when you fly yourself in it, or follow a ship: the news keeps below the countdown and off the bars.
+    p.evaluate("()=>fleetGame.theatre.pilot.focus(fleetGame.live.record.units.find(u=>u.guest).ship)"); p.wait_for_timeout(900); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'followed in the replay', bad); shot('replay-follow')
+    p.evaluate("()=>{fleetGame.theatre.fly(false)}"); p.wait_for_timeout(200); p.evaluate("()=>{fleetGame.theatre.fly(true)}"); p.wait_for_timeout(500); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'flown in the replay', bad)
+    tap('#done', 900); p.evaluate('fleetGame.state=fleetGame.state')
+    told = lambda k: p.evaluate(f"[fleetGame.state.seen.{k}??0,document.querySelector('#sheet').matches('.event')&&!document.querySelector('#sheet').hidden]")
+    # Turned away from before it could be read it has not been told, and comes again. Two pages in a row, as fast as they can be pressed.
+    place('hunt'); p.evaluate("()=>{const b=k=>document.querySelector(`#pages [data-p=\"${k}\"]`);b(2).click();b(1).click()}"); p.wait_for_timeout(900); assert p.locator('#map').is_visible() and told('hunt') == [0, False], (width, told('hunt'))
+    p.evaluate("document.querySelector('#pages [data-p=\"2\"]').click()"); p.wait_for_timeout(1300); assert told('hunt') == [0, True], (width, told('hunt'))
+    # Nor when the page is loaded again under it. Then it stands on the board, whatever page was left.
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(900); p.evaluate('window.freshMaps=true')
+    if p.locator('#map').is_visible(): tap('#map .both .fleet', 1300)
+    assert told('hunt') == [0, True], (width, told('hunt')); p.keyboard.press('Escape'); p.wait_for_timeout(500); assert told('hunt') == [1, False], (width, told('hunt'))
+    # Read on the map it has been told as well.
+    place('escort'); tap('#map .site', 800); assert told('escort') == [0, True]; tap('#sheet .x', 700); assert told('escort') == [1, False]; tap('#map .both .fleet', 1300); assert told('escort') == [1, False], (width, 'told twice')
+    # A fleet that can not go yet is told on the way to the board, not when it goes.
+    place('escort'); p.evaluate("()=>{const g=fleetGame.state;g.extra=-3;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(400); tap(f"#map .hex[data-i=\"{p.evaluate('there')}\"]", 300)
+    for _ in range(2):
+        if p.locator('#map').is_visible(): p.wait_for_timeout(900); tap('#map .both .next', 1300)
+    assert told('escort') == [0, True] and text('#sheet .next') == 'Got it', (width, told('escort')); tap('#sheet .next', 700); assert told('escort') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live')
+    # The menu of the ships closes onto the board as well.
+    place('escort'); p.evaluate("()=>{const g=fleetGame.state;g.extra=30;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(400); tap(f"#map .hex[data-i=\"{p.evaluate('there')}\"]", 300)
+    tap('#pages [data-p="0"]', 1200); tap('#build .menu', 900); assert p.locator('#sheet .panel').is_visible() and not told('escort')[1]; tap('#sheet .x', 900); assert told('escort') == [0, True], (width, told('escort')); p.wait_for_timeout(500); tap('#sheet .next', 700)
+    # The other one, straight from the map: the page comes first, and its button goes on.
+    place('hunt'); p.wait_for_function("/\\d%$/.test(document.querySelector('#map .choice .chance')?.textContent)", timeout=60000); tap('#map .both .next', 1300)
+    if not p.locator('#sheet.event').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
+    said = text('#sheet .panel'); assert 'Sink both transports' in said and '38 s, then they are gone' in said and text('#sheet .next') == 'Attack' and not p.evaluate('!!fleetGame.live'), said; seen('#sheet .next,#sheet .mine,#sheet .x'); shot('hunt')
+    # Its other button leads to where the ships are placed, and Attack goes from there without a word.
+    p.wait_for_timeout(500); tap('#sheet .mine', 900); assert told('hunt') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live'); shot('hunt-board'); place('hunt'); p.wait_for_timeout(1500); tap('#map .both .next', 1300)
+    if not p.locator('#sheet.event').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
+    p.wait_for_timeout(500)
+    # Away and back again, for a moment and for hours: it stays as it was, and its Attack attacks.
+    for hours in (0, 4):
+        had = p.evaluate("""hours=>{const hide=v=>{Object.defineProperty(document,'hidden',{get:()=>v,configurable:true});document.dispatchEvent(new Event('visibilitychange'))},g=fleetGame.state;hide(true);if(hours)g.away=Date.now()-hours*3600e3;const was=g.scrap;hide(false);return [was,fleetGame.state.scrap]}""", hours); p.wait_for_timeout(500)
+        assert told('hunt') == [0, True] and p.locator('#sheet .mine').is_visible() and text('#sheet .next') == 'Attack' and p.locator('#result').is_hidden(), (width, hours, told('hunt')); assert had[1] >= had[0], had
+    tap('#sheet .next', 100); p.wait_for_function('fleetGame.live&&document.querySelector("#jump").hidden', timeout=60000); at(3.6); assert text('#omen') == 'Sink both transports They jump away in 38 s', text('#omen'); bad = clear(); assert not bad, (width, bad)
+    at(8.2); assert re.fullmatch(r'Sink 2 transports \d+ s', text('#omen')), text('#omen'); p.evaluate("()=>fleetGame.theatre.pilot.focus(fleetGame.live.record.units.find(u=>u.guest).ship)"); p.wait_for_timeout(900); assert 'transport' in text('#focus'), text('#focus'); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, bad); shot('hunt-follow')
+    p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
+    # Five of theirs in the back row, and every kind of ground beside the task: its name covers no word on a ship.
+    if small:
+        for size in ((width, height), (390, 640)) if width < height else ((width, height),):
+            p.set_viewport_size({'width': size[0], 'height': size[1]})
+            bad = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];for(const ground of ['','nebula','belt','mines','storm','narrow','well','heat','dust']){const g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});Object.assign(g.seen,{escort:1,hunt:1});for(const k of ['over','map','spent','fight'])delete g[k];fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
+              c.kind='fight';c.n=9;delete c.ground;if(ground)c.ground=ground;c.guard={n:9,kind:'fight',of:5,pic:2,place:1,task:'hunt',level:3,...(ground?{ground}:{})};const s=fleetGame.state;M.aim(s,i);fleetGame.state=s;await new Promise(r=>setTimeout(r,250));
+              const all=[...document.querySelectorAll('.zone.foe .sink')],a=document.querySelector('#site').getBoundingClientRect();if(all.length!==2)bad.push(ground+' '+all.length);for(const e of all){const b=e.getBoundingClientRect(),w=Math.min(a.right,b.right)-Math.max(a.left,b.left),h=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(w>.5&&h>.5)bad.push(`${ground}: ${e.textContent} by ${Math.round(w)} x ${Math.round(h)}`);if(b.left<0||b.right>innerWidth||e.scrollWidth>e.clientWidth+1)bad.push(`${ground}: ${e.textContent} is cut`);}}return bad}"""); assert not bad, (size, bad); p.screenshot(path=f'review/fleet-freight-{size[0]}x{size[1]}-five.png')
     p.close()
 
 
@@ -4817,7 +4921,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(freight=[partial(freight, *size) for size in (phone_, (360, 640), (844, 390), desk_)], count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  modules=[partial(modules, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],
