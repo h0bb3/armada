@@ -1,4 +1,4 @@
-import {cards,amount,grow,shipStats,shared,share,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders,quiet,mirrored} from './cards.js';
+import {cards,amount,lowest,grow,shipStats,shared,share,cover,flakOf,hunt,scramble,weak,lurk,bare,volley,finders,quiet,mirrored} from './cards.js';
 import {active,brood} from './bosses.js';
 import {combos,most,thaw,dusk,count,power,aboard,has,silence,hullBy,gunsBy,armBy,shieldBy,mendBy,dodgeBy} from './combos.js';
 
@@ -715,9 +715,11 @@ export function catches(was,now,them){
   return {kind:them.some(v=>v.arms.some(w=>w.kind==='lance'))&&u===prey(now.units)&&place(prey(was.units))!==place(u)?'lance':'sooner',u};
 }
 // The very first battle is always won: the same two fleets again with other luck, and
-// if that is not enough, against a flagship that gives way sooner and sooner.
+// if that is not enough, against the same ships as weak as an enemy can be. record.ease
+// says so: with it and the seed the battle can be fought again as it was.
+export const eased=b=>{const w=u=>u&&{...u,level:lowest,modules:u.modules.map(m=>({...m,level:lowest}))};return {...b,hull:.15,flag:w(b.flag),front:b.front.map(w),back:b.back.map(w),wings:b.wings.map(w)};};
 export function surely(a,b,record,seed){
-  for(let i=1;record.winner&&i<99;i++)record=fight(a,i<60?b:{...b,hull:b.hull/2**(i-59)},{log:true,seed:seed(i)});
+  for(let i=1;record.winner&&i<240;i++){const ease=i>=40;record=fight(a,ease?eased(b):b,{log:true,seed:seed(i)});if(ease)record.ease=true;}
   return record;
 }
 export const odds=(a,b,runs=80)=>wins(a,b,0,runs)/runs;

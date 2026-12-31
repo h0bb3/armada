@@ -5,7 +5,7 @@
 // Every ship should show in the number: a third with the first one alone, about 95 % with
 // a good hand, and less with a poor one. The battle itself is always won (surely in combat.js).
 // line, level and hull try another enemy than the one in cards.js (opening).
-import {odds} from '../src/fleet/combat.js';
+import {odds,muster} from '../src/fleet/combat.js';
 import {admirals} from '../src/fleet/admirals.js';
 import * as K from '../src/fleet/cards.js';
 import {acts,sectors} from '../src/fleet/career.js';
@@ -26,10 +26,16 @@ function boards(g){
   })(0);
   return out;
 }
-// What the hints lead to: the first ship of the hand in the front, and then the next one that can be paid for.
+// What the glowing cards lead to (stacks, nextShip and bestSeat in game.js): the biggest ship that
+// can be paid for, and each on the place where most of them help each other.
 function led(g){
-  const steps=[];for(const c of hand(g)){if(!R.affordable(g,c))continue;const s=R.firstSeat(g,c.kind);if(!s)continue;seat(g,c,s.row,s.i);steps.push(chance(g));}
-  return steps;
+  const steps=[],links=()=>muster(R.fleet(g),0).flatMap(u=>u.in).length;
+  for(;;){
+    const c=hand(g).filter(c=>!R.all(g).some(s=>s.id===c.id)&&R.affordable(g,c)&&R.firstSeat(g,c.kind)).sort((a,b)=>(K.cards[b.kind].rank??0)-(K.cards[a.kind].rank??0))[0];if(!c)return steps;
+    let best=R.firstSeat(g,c.kind),most=0;const had=links();
+    if(g.front.some(Boolean)&&!R.rowsFor(c.kind).includes('wings'))for(const row of ['back','front'])g[row].forEach((s,i)=>{if(s)return;seat(g,c,row,i);const n=links()-had;g[row][i]=null;if(n>most){most=n;best={row,i};}});
+    seat(g,c,best.row,best.i);steps.push(chance(g,1200));
+  }
 }
 console.log('percent; one: each ship alone in its first place');
 for(const who of process.env.WHO?.split(',')??Object.keys(admirals))for(const pic of acts[0]){

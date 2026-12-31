@@ -5,12 +5,13 @@ import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,surely,odds,wins,muster,strength,linked,near,dice,breaking,breakOf,matchups,doomed,catches,place} from '../src/fleet/combat.js';
+import {fight,surely,eased,odds,wins,muster,strength,linked,near,dice,breaking,breakOf,matchups,doomed,catches,place} from '../src/fleet/combat.js';
 import {cards,done,amount,fill,foes,enemyFleet,opening,upgradeCost,suits} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
 import {watch} from '../src/fleet/watch.js';
+import * as D from '../src/fleet/daily.js';
 import {bosses,deeds} from '../src/fleet/bosses.js';
 import {dossier} from '../src/fleet/chief.js';
 import {grounds,groundOf} from '../src/fleet/sites.js';
@@ -91,7 +92,17 @@ test('the first battle is always won and costs nothing, and the next ones are as
     assert.equal(r.winner,0,x[0]);if(!first.winner)assert.equal(r,first);
     const was=JSON.stringify(g.cards),worn=R.fallen(g,r.units);assert.deepEqual([worn.gone,worn.saved],[[],null]);assert.equal(JSON.stringify(g.cards),was);assert.equal(R.hurts(g).length,0);assert.equal(R.down(g).length,0);assert.ok(R.open(g));
     if(r.units.some(u=>!u.side&&u.hp<=0))assert.ok(worn.free);
+    // A page that is loaded again fights the same battle, and nobody was lost in it.
+    const same=fight(mine,r.ease?eased(foe):foe,{log:true,seed:r.seed});assert.equal(same.winner,0);assert.equal(same.t,r.t);
+    assert.ok(r.sides.every(l=>l[0].max>0));assert.ok(log(g,0,r).whole);
   }
+  // However unlucky: a lone destroyer behind an empty front never got through on these days.
+  for(const daily of ['2034-09-03','2029-12-21']){
+    const g=R.fresh({daily}),m=M.realm(g);R.place(g,g.hand.find(id=>R.card(g,id).kind==='destroyer'),'back',1);
+    const mine=R.fleet(g),foe=R.enemy(g),seed=i=>Math.floor(D.luck(g,'battle',m.i,m.turn,m.aim.to,g.run.fights,i)()*2**32),r=surely(mine,foe,fight(mine,foe,{log:true,seed:seed(0)}),seed);
+    assert.equal(r.winner,0,daily);assert.ok(r.ease);assert.ok(r.sides[1][0].max>1);
+  }
+  for(let k=0;k<200;k++){const g=opened(0,['home','deck'][k%2],[['fighters','wings',0]]);assert.equal(fight(R.fleet(g),eased(R.enemy(g)),{rng:dice(k)}).winner,0);}
   // What stands at step 0 later in the war, as a system the boss took back, is the light patrol it was.
   assert.equal(enemyFleet(0).front[0].kind,'destroyer');assert.equal(enemyFleet(0).hull,.3);
   const g=opened(0,'home',[['cruiser','front',1]]);assert.equal(M.target(g).opens,true);assert.equal(R.enemy(g).front[0].kind,'cruiser');

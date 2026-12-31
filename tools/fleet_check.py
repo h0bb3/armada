@@ -273,7 +273,11 @@ def first(b, errors):
         p.wait_for_timeout(2900); said(coach='Ready. Attack!', toast=''); p.screenshot(path=f'review/fleet-first-{width}-ready.png')
         # A lone wing hardly has a chance. The first battle is won all the same, and what it cost is mended.
         kept = p.evaluate("()=>JSON.stringify(fleetGame.state)"); p.evaluate("()=>{const {R,state:g}=fleetGame;R.clearBoard(g);R.place(g,g.cards.find(c=>c.kind==='fighters').id,'wings',0);fleetGame.state=g}"); assert chance() < 10, width
-        tap('#go'); p.wait_for_selector('#skip:not([hidden])', timeout=60000); p.wait_for_timeout(1500); tap('#skip'); p.wait_for_selector('#result.won', timeout=60000); text = p.locator('#result').inner_text(); assert 'mended for free' in text and 'damaged' not in text and 'Fell in battle' not in text, (width, text); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-first-{width}-won.png')
+        film = "()=>{const r=fleetGame.live?.record;return r&&[r.seed,r.t,r.winner,Math.round(r.sides[0][0].hp),r.units.filter(u=>u.hp<=0).length]}"
+        tap('#go'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>1', timeout=60000); was = p.evaluate(film); assert was[2] == 0, (width, was)
+        # Loaded again in the middle of it, it is the same battle.
+        p.reload(); p.wait_for_function('window.fleetGame?.live&&fleetGame.theatre.t>1', timeout=60000); assert p.evaluate(film) == was, (width, was, p.evaluate(film))
+        p.wait_for_selector('#skip:not([hidden])', timeout=60000); p.wait_for_timeout(1500); tap('#skip'); p.wait_for_selector('#result.won', timeout=60000); text = p.locator('#result').inner_text(); assert 'mended for free' in text and 'damaged' not in text and 'Fell in battle' not in text, (width, text); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-first-{width}-won.png')
         now = p.evaluate("()=>{const g=fleetGame.state;return [g.cards.filter(c=>c.down||c.hurt).length,g.flag.hurt??0,g.battle]}"); assert now == [0, 0, 1], (width, now)
         # The same game again, from before it.
         p.add_init_script("(()=>{const k=sessionStorage.k;if(k){localStorage.setItem('armada-fleet-deck-1',k);delete sessionStorage.k}})()"); p.evaluate("k=>{sessionStorage.k=k}", kept); p.reload(); p.wait_for_function('window.fleetGame?.theatre'); p.wait_for_timeout(600)

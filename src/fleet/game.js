@@ -1,7 +1,7 @@
 import {goesOn,cards,finders,grow,amount,fill,ionTold,shipStats,done,weak,refit,refits} from './cards.js';
 import {course,charge,deserted,hindsight,leaveAt,stand} from './hindsight.js';
 import {lessons,turnName,turns} from './lesson.js';
-import {fight,surely,odds,wins,muster,drawn,strength,matchups,slow,spots,doomed,catches,rules,place as berthOf} from './combat.js';
+import {fight,surely,eased,odds,wins,muster,drawn,strength,matchups,slow,spots,doomed,catches,rules,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
@@ -2356,10 +2356,10 @@ async function attack(tap,had){
   const e=R.enemy(g),mine=R.fleet(g);
   fought=asked();
   asWas=structuredClone(g);
-  let record=fight(mine,e,{log:true,seed:had?.seed??seed(0),brittle:!had||!!had.rule});record.at={...M.target(g)};
+  let record=fight(mine,had?.ease?eased(e):e,{log:true,seed:had?.seed??seed(0),brittle:!had||!!had.rule});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
-  if(!g.battle)record=surely(mine,e,record,seed);
-  record.from=had?.from;if(!had)R.noted(g);g.known??=R.command(g);g.fight={...had,seed:record.seed,...(record.brittle?{rule:rules}:{})};save();
+  if(had?.ease)record.ease=true;if(!g.battle)record=surely(mine,e,record,seed);
+  record.from=had?.from;if(!had)R.noted(g);g.known??=R.command(g);g.fight={...had,seed:record.seed,...(record.ease?{ease:true}:{}),...(record.brittle?{rule:rules}:{})};save();
   const j=$('#jump');j.querySelector('small').textContent=label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
   music.heat(0);tune(e.boss?'boss':'battle');if(g.music)['win','lose'].forEach(music.ready);
