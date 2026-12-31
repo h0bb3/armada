@@ -3663,17 +3663,18 @@ def erase(width, height, b, errors):
         cx = b.new_context(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p = cx.new_page(); p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         # What lies there before the game is opened for the first time.
         p.route('**/blank', lambda r: r.fulfill(content_type='text/html', body='<p>')); p.goto(URL+'blank'); p.evaluate('l=>{for(const [k,v] of Object.entries(l))localStorage.setItem(k,v)}', first); p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(700); return p
-    # A device that never had the game, but the same other things.
-    new = device(others); shelf = lambda p: p.evaluate('()=>Object.fromEntries(Object.entries(localStorage))')
+    # A device that never had the game, but the same other things, and nothing of the first version to be told of.
+    new = device({k: v for k, v in others.items() if k != 'armada-fleet-1'}); shelf = lambda p: p.evaluate('()=>Object.fromEntries(Object.entries(localStorage))')
     # The war and the cards are drawn by lot, so what is compared is all that is not.
     plain = """()=>{const g=fleetGame.state,r=structuredClone(g.records);r.shapes=r.shapes?.length;return JSON.stringify({battle:g.battle,best:g.best,scrap:g.scrap,xp:g.xp,cards:g.cards.map(c=>c.kind+c.level).sort(),seen:g.seen,records:r,doctrines:g.doctrines,sound:g.sound,music:g.music,view:g.view,admiral:g.admiral,danger:g.danger,daily:g.daily,over:g.over,bought:g.bought,order:g.order,
       sheet:document.querySelector('#sheet').hidden?'':document.querySelector('#sheet').innerText,keys:Object.keys(localStorage).sort()})}"""
-    first = new.evaluate(plain); assert 'Your old fleet is safe' in first; new.context.close()
+    first = json.loads(new.evaluate(plain)); assert not first['sheet'] and not first['seen'], first; first['seen'] = {'old': True}; first['keys'] = sorted(first['keys']+['armada-fleet-1']); new.context.close()
     p = device(others); shot = lambda name: p.screenshot(path=f'review/fleet-erase-{width}-{name}.png'); text = lambda q: p.locator(q).first.inner_text()
     def tap(q, ms=750): e = p.locator(q).first; e.scroll_into_view_if_needed(); (e.tap if small else e.click)(); p.wait_for_timeout(ms)
     def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
     def cut(q): out = p.evaluate("q=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+1&&!e.matches('.sr')&&getComputedStyle(e).display!=='inline').map(e=>e.outerHTML.slice(0,90))", q); assert not out, (width, 'cut', out)
-    tap('#sheet .next')
+    # Whoever has the first version is told so once, and all of it is on the screen.
+    assert 'Your old fleet is safe' in text('#sheet'); seen('#sheet h2,#sheet .x,#sheet .acts>*'); cut('#sheet *'); shot('old'); tap('#sheet .next')
     # A player with a war, a tree, a rank, a daily run and what a restore and a broken save left behind.
     p.evaluate("""()=>{const g=fleetGame.state;g.battle=g.best=9;g.xp=2400;g.scrap=75;g.sound=false;g.records={...g.records,fights:21,wins:16,games:2,run:3,kills:60,tree:{v:2,cores:31,own:{'pack.G':1},lit:{}}};delete g.map;fleetGame.state=g;fleetGame.sail();for(const k of ['armada-fleet-deck-1-broken','armada-fleet-daily-1-broken'])localStorage.setItem(k,'{');localStorage.setItem('armada-fleet-before-1',JSON.stringify({v:1,at:1,campaign:localStorage['armada-fleet-deck-1'],daily:null}))}""")
     def menu():
@@ -3703,10 +3704,10 @@ def erase(width, height, b, errors):
     tap('.menu .erase'); assert 'the game your last restore replaced' in text('.losing'); tap('#sheet .over'); p.evaluate("()=>{const real=window.real=Storage.prototype.removeItem;Storage.prototype.removeItem=function(k){if(k==='armada-fleet-daily-1')throw new Error('no');return real.call(this,k)}}"); had.pop('armada-fleet-before-1'); tap('#sheet .acts .over'); assert 'Your game is still here' in text('.erase-no'); shot('refused'); p.evaluate("()=>{Storage.prototype.removeItem=real}"); untouched('refused')
     # Yes and yes.
     with p.expect_navigation(): tap('#sheet .acts .over', 0)
-    p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(900); shot('new'); now = p.evaluate(plain); assert now == first, (width, now, first)
+    p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(900); shot('new'); now = json.loads(p.evaluate(plain)); assert now == first, (width, now, first)
     left = shelf(p); assert {k: left.get(k) for k in others} == others and not [k for k in left if k in ours and k != 'armada-fleet-deck-1' and k != 'armada-fleet-daily-1'], sorted(left)
     # And it is a game: it saves, and is there again.
-    tap('#sheet .next'); p.evaluate("()=>{const g=fleetGame.state;g.scrap=12;fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.evaluate('[fleetGame.state.scrap,fleetGame.state.battle,fleetGame.state.records.fights??0]') == [12, 0, 0]; p.context.close()
+    assert 'first ship' in text('#coach'); seen('#go'); p.evaluate("()=>{const g=fleetGame.state;g.scrap=12;fleetGame.state=g}"); p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert p.evaluate('[fleetGame.state.scrap,fleetGame.state.battle,fleetGame.state.records.fights??0]') == [12, 0, 0]; p.context.close()
 
 
 def backup(width, height, b, errors):
