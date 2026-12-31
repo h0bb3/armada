@@ -22,11 +22,12 @@ Valet blir vad leken ska vara bra på i snitt, innan du vet vilka fem du får. H
 - En modul som ingen behöver kan skrotas för 30 % av sitt värde.
 - Platser på kartan fungerar som förut mitt i en omgång. Det du köper hos handlaren monteras vid nästa Refit.
 
-## Tre sidor
+## Sidorna
 
-Tobias 26 december 2026: ”det ska vara en separat sida för att bygga sitt deck, en annan sida för att spela sitt deck - dvs placera och spela de kort man får.”
+Tobias 26 december 2026: ”det ska vara en separat sida för att bygga sitt deck, en annan sida för att spela sitt deck - dvs placera och spela de kort man får.” Och 31 december 2026: ”Moduldecken bör ha sin egna sida som funkar som skeppens deck. Det blir för knöligt att klämma in allt på samma sida liksom.”
 
-- **Deck.** Hela leken, med handen först. Den är låst tills slaget är över. I Refit är samma sida öppen, och då är den den enda.
+- **Ships.** Alla skepp i leken, med handen först. Sidan är låst tills slaget är över. I Refit är den öppen, och då finns bara den och Modules.
+- **Modules.** Alla modulkort, på samma sätt: kort eller lista, i egen ordning, med priset för nästa nivå på kortet. Ett tryck på kortet visar allt om modulen, och där skrotas den. Modulerna sätts på skeppen först på Battle, när de är utdelade.
 - **Map.** Här väljs målet.
 - **Battle.** Här finns bara handen och brädet: placera, byta plats, dra om och anfalla. Detaljvyn visar vad ett skepp gör.
 

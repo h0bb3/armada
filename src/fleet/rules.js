@@ -173,6 +173,12 @@ export function lay(g,ids){
   if(at.size)g.order=[...at];else delete g.order;
 }
 export const lies=g=>{const at=new Map((g.order??[]).map((id,i)=>[id,i]));return id=>at.get(id)??(id===0&&!at.size?-1:at.size);};
+// The module cards have a page of their own, and lie there in the player's order as well.
+export function rack(g,ids){const at=new Set(ids.filter(id=>card(g,id)&&!isShip(card(g,id))));if(at.size)g.racks=[...at];else delete g.racks;}
+export function racked(g){
+  const at=new Map((g.racks??[]).map((id,i)=>[id,i])),of=c=>at.get(c.id)??at.size;
+  return modules(g).sort((a,b)=>of(a)-of(b)||cards[b.kind].rarity-cards[a.kind].rarity||a.id-b.id);
+}
 export const clearBoard=g=>{bare(g);for(const row of Object.keys(seats))g[row]=Array(seats[row]).fill(null);};
 // Every ship that was dealt may go back for another, once. The other one takes
 // its place, in the hand or on the board, and stays (g.redrawn). One that cannot
@@ -882,7 +888,7 @@ export function mend(g){
   for(const c of g.cards)if(isShip(c)&&!c.down&&!at.has(c.id))g.rest.push(c.id);
   if(g.pin&&!card(g,g.pin))delete g.pin;
   if('habits' in g)habitual(g);if('unplayed' in g&&g.unplayed!==1)delete g.unplayed;
-  if(g.order)lay(g,Array.isArray(g.order)?g.order:[]);if(g.view!=='list'&&g.view!=='cards')delete g.view;
+  if(g.order)lay(g,Array.isArray(g.order)?g.order:[]);if(g.racks)rack(g,Array.isArray(g.racks)?g.racks:[]);if(g.view!=='list'&&g.view!=='cards')delete g.view;
   if(g.fresh)g.fresh=Array.isArray(g.fresh)?g.fresh.filter(id=>at.has(id)||card(g,id)&&!isShip(card(g,id))):undefined;
   const on=new Set();
   for(const r of Object.keys(seats))g[r]=Array.from({length:seats[r]},(_,i)=>{

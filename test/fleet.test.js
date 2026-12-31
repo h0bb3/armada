@@ -1032,6 +1032,17 @@ test('the deck lies as the player likes',()=>{
   g.order='x';g.view='heap';R.mend(g);assert.ok(!('order' in g)&&!('view' in g));assert.equal(R.lies(g)(0),-1);g.view='list';assert.equal(R.anew(g).view,'list');
 });
 
+test('the modules have an order of their own',()=>{
+  const g=player(6);for(const kind of ['rail','brain','loader','rail'])R.give(g,kind,1);
+  // The rarest first, until the player has moved one.
+  const rare=R.racked(g).map(c=>cards[c.kind].rarity);assert.deepEqual(rare,[...rare].sort((a,b)=>b-a));assert.ok(!('racks' in g));
+  const ids=R.racked(g).map(c=>c.id).reverse(),ship=R.deck(g)[0].id;R.lay(g,[ship,0]);R.rack(g,[ids[0],ship,...ids,99999]);assert.deepEqual(g.racks,ids,'only modules, and each once');
+  const won=R.give(g,'brain',1).id;assert.deepEqual(R.racked(g).map(c=>c.id),[...ids,won],'a new one comes last');assert.deepEqual(g.order,[ship,0],'the ships lie as they did');
+  // It is only how they lie: what is dealt, and a save from before or a broken one, are as they were.
+  R.deal(g);assert.equal(g.kit.length,R.kitSize(g));R.mend(g);assert.deepEqual(R.racked(g).map(c=>c.id),[...ids,won]);
+  for(const bad of ['x',{},[null,'a',ship]]){g.racks=bad;R.mend(g);assert.ok(!('racks' in g));assert.equal(R.racked(g).length,ids.length+1);}
+});
+
 test('a boss does what it says, no more often and no later than it says',()=>{
   const S=(kind,slot,...m)=>({kind,slot,level:4,hurt:0,modules:m.map(kind=>({kind,level:4}))});
   const mine={family:0,hull:1.15,flag:S('flagship',0,'shield','rail'),front:[S('battleship',0,'armour','driver'),S('cruiser',1,'armour','rail')],back:[S('cruiser',0,'prism','arc'),S('medic',1,'repair')],wings:[S('fighters',0,'seekers')]};
