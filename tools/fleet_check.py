@@ -1809,7 +1809,7 @@ def lens(width, height, b, errors):
             a, z = (30, 30*by) if by > 1 else (min(x, width-x)-6, (min(x, width-x)-6)*by); touch('touchStart', (x-a, y)); touch('touchStart', (x-a, y), (x+a, y))
             for k in range(1, 13): d = a+(z-a)*k/12; touch('touchMove', (x-d, y), (x+d, y)); p.wait_for_timeout(16)
             # While the fingers are down it is a picture that grows. It is laid out when they let go, and nothing jumps then.
-            p.wait_for_timeout(60); i = near_()[0]; was = mid(i); wide = p.locator(f'#map .hex[data-i="{i}"]').bounding_box()['width']; touch('touchEnd'); p.wait_for_timeout(60); now = mid(i); still(now, was, 1.6); assert abs(p.locator(f'#map .hex[data-i="{i}"]').bounding_box()['width']-wide) < .4 and not p.evaluate("document.querySelector('#map .cells').style.transform||document.querySelector('#map .pin')"), (width, i, was, now)
+            p.wait_for_timeout(60); p.evaluate('()=>new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)))'); i = near_()[0]; was = mid(i); wide = p.locator(f'#map .hex[data-i="{i}"]').bounding_box()['width']; touch('touchEnd'); p.wait_for_timeout(60); now = mid(i); still(now, was, 1.6); assert abs(p.locator(f'#map .hex[data-i="{i}"]').bounding_box()['width']-wide) < .4 and not p.evaluate("document.querySelector('#map .cells').style.transform||document.querySelector('#map .pin')"), (width, i, was, now)
         else:
             p.mouse.move(x, y); n = max(1, round(abs(math.log(by))/.16))
             for _ in range(n): p.mouse.wheel(0, -100 if by > 1 else 100); p.wait_for_timeout(16)
@@ -1823,7 +1823,7 @@ def lens(width, height, b, errors):
       Object.assign(m.chief,{rest:0,hunted:0});m.calm=99;if(M.route(m).length<long||m.cells.reduce((n,c)=>Math.max(n,c.r),0)<7)continue;fleetGame.state=g;fleetGame.map();return k}return null}"""
     assert p.evaluate(fresh, [3, 5]) is not None; p.wait_for_timeout(600)
     s = look(); at = game('g.map.at'); whole = s['out'] <= 0; assert whole == (width != 360) and s['w'] >= 44 and s['button'] == ('Zoom in' if whole else 'Show the whole map') and s['on'] is None, s; seen('#map .scope,#map .menu,.plan .chief,#map .both button'); shot('start')
-    assert p.evaluate("(()=>{const s=document.querySelector('.scope').getBoundingClientRect();return [...document.querySelectorAll('.hex')].every(e=>{const r=e.getBoundingClientRect();return r.left>=s.right||r.right<=s.left||r.top>=s.bottom||r.bottom<=s.top||r.bottom<=document.querySelector('.field').getBoundingClientRect().top})})()"), 'the button lies on no system'
+    assert p.evaluate("(()=>{const s=document.querySelector('.scope').getBoundingClientRect();return [...document.querySelectorAll('.hex')].every(e=>{const r=e.getBoundingClientRect();return r.left>=s.right||r.right<=s.left||Math.max(r.top,document.querySelector('.field').getBoundingClientRect().top)>=s.bottom||r.bottom<=s.top})})()"), 'the button lies on no system'
     # Nothing lies outside, so there is nothing to move, and a finger that slips still presses.
     x0, y0, x1, y1 = s['room']; mx, my = (x0+x1)/2, (y0+y1)/2; was = mid(at)
     if whole: drag(mx, my, 40, 30); p.wait_for_timeout(120); still(mid(at), was, .6)
@@ -1847,8 +1847,16 @@ def lens(width, height, b, errors):
     s = look(); assert s['out'] <= 1 and s['z'] <= 1 and s['button'] == 'Zoom in' and s['tiny'] == (s['w'] < 40), s; shot('whole'); was = mid(at); drag(mx, my, 40, -40); p.wait_for_timeout(100); still(mid(at), was, .6)
     # The button: closer to what is chosen, and back to all of it.
     button(); s = look(); assert (s['z'] > 1.2 if whole else s['z'] == 1) and s['out'] > 10 and s['button'] == 'Show the whole map' and s['on'] == str(i), s; q = mid(i); assert x0 < q[0] < x1 and y0 < q[1] < y1, (width, q); button(); s = look(); assert s['out'] <= 1 and s['button'] == 'Zoom in', s
+    # Twice in a row is as good as once, also in the middle of a glide, and what the button shows is what it does when the panel has grown over the last row.
+    for shows in ('Zoom in', 'Show the whole map'):
+        was = look(); assert was['button'] == shows, was; e = p.locator('#map .scope').bounding_box(); press(e['x']+22, e['y']+22); p.wait_for_timeout(90); press(e['x']+22, e['y']+22); p.wait_for_timeout(700); s = look(); assert s['button'] != shows and ((s['w'] > was['w']*1.15) if shows == 'Zoom in' else s['out'] <= 1 and s['w'] >= 28), (width, 'pressed twice', shows, was, s)
+    p.evaluate("document.querySelector('#map footer').style.paddingTop='17px'"); p.wait_for_timeout(120); was = look(); assert was['button'] == 'Zoom in'; button(); s = look(); assert s['w'] > was['w']*1.15, (width, was, s); p.evaluate("document.querySelector('#map footer').style.paddingTop=''"); button()
+    # Whoever wants no motion gets none, and nothing jumps when the fingers let go.
+    p.emulate_media(reduced_motion='reduce'); was = look(); q = inside(); q = mid(q[-1]); closer(min(max(q[0], x0+90), x1-90), min(max(q[1], y0+30), y1-30), 1.8); assert look()['w'] > was['w']*1.3, (width, was, look()); button(); assert look()['out'] <= 1; p.emulate_media(reduced_motion='no-preference')
     # Keys: closer, away, along it, and all of it. The arrow keys turn no page as long as the map goes on that way.
     if not small:
+        # Nothing has the focus right after the deal.
+        p.evaluate('document.activeElement.blur()'); assert p.evaluate('document.activeElement===document.body')
         for k in '+++++': p.keyboard.press(k)
         s = look(); assert s['z'] > 1.8, s; e = edge(); p.keyboard.press('ArrowUp'); p.keyboard.press('ArrowDown'); p.keyboard.press('ArrowDown'); assert edge()[1] >= e[1]; p.keyboard.press('-'); assert look()['z'] < s['z']; p.keyboard.press('0'); p.wait_for_timeout(500); assert look()['out'] <= 1 and p.locator('#map').is_visible()
         # The focus brings its system into the picture.
@@ -1876,6 +1884,14 @@ def lens(width, height, b, errors):
     button()
     if small:
         was = near_(); p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(500); d = p.evaluate("i=>{const f=document.querySelector('#map .field').getBoundingClientRect(),r=document.querySelector(`#map .hex[data-i=\"${i}\"]`).getBoundingClientRect();return r.y+r.height/2>f.top&&r.y+r.height/2<f.bottom&&r.x+r.width/2>f.left&&r.x+r.width/2<f.right}", was[0]); assert d, (width, was); shot('turned'); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(400)
+        # All of it, on a phone that is turned: still all of it.
+        if look()['out'] > 1: button()
+        assert look()['out'] <= 1; p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(500); s = look(); assert s['out'] <= 1 and s['button'] == 'Zoom in', (width, 'turned', s); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(500); assert look()['out'] <= 1, (width, look())
+    # A mouse that is pressed at the edge and let go outside holds nothing when it comes back.
+    else:
+        if look()['out'] <= 1: button()
+        s = look(); e = edge(); p.mouse.move(mx, s['room'][1]+2); p.mouse.down(); p.mouse.move(mx, s['room'][1]-30); p.mouse.up(); p.mouse.move(mx, my); p.mouse.move(mx+60, my+60); assert edge() == e and p.locator('#map .field.dragging').count() == 0, (e, edge())
+        i = inside()[0]; press(*mid(i)); p.wait_for_timeout(200); assert look()['on'] == str(i)
     # The small arrows. There is one for every turn after the next, each lies clear of the names, and a system on the way says when.
     out = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];let maps=0,arrows=0,told=0;const end=performance.now()+14000;
       for(let k=0;k<40&&(performance.now()<end||k<8);k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.maps=k%4;g.route=[1,3,4,5];for(const q of ['map','over','spent'])delete g[q];const m=M.realm(g);m.calm=99;
@@ -1883,8 +1899,10 @@ def lens(width, height, b, errors):
         Object.assign(m.chief,{rest:0,hunted:k%3});fleetGame.state=g;fleetGame.map();await new Promise(requestAnimationFrame);maps++;const map=document.querySelector('#map'),way=M.route(g.map),l=[...map.querySelectorAll('.trace i')];
         if(l.length!==way.length||l.some((e,i)=>!!e.querySelector('svg')!==i>0))bad.push([k,'arrows',l.length,way.length]);
         for(const [i,e] of l.entries()){arrows++;const a=e.getBoundingClientRect(),x=a.x+a.width/2,y=a.y+a.height/2,w=e.offsetWidth*(i?.36:.42),h=e.offsetWidth*.3;for(const n of map.querySelectorAll('.hex .name')){const q=document.createRange();q.selectNodeContents(n);const r=q.getBoundingClientRect(),over=Math.min(x+w,r.right)-Math.max(x-w,r.left),down=Math.min(y+h,r.bottom-2)-Math.max(y-h,r.top+2);if(over>2.5&&down>1.5)bad.push([k,i?'small':'next',n.textContent,+over.toFixed(1),+down.toFixed(1)]);}}
-        for(const [i,c] of way.entries()){const e=map.querySelector(`.hex[data-i="${c}"]`);if(!e.matches('.far'))continue;e.click();const said=map.querySelector('.choice').innerText;told++;if(!said.includes(i?`is here in ${i+1} turns`:'comes here next'))bad.push([k,c,said]);}
-        const off=[...map.querySelectorAll('.hex.far:not(.boss)')].find(e=>!way.includes(+e.dataset.i));if(off){off.click();if(/is here in|comes here next/.test(map.querySelector('.choice').innerText))bad.push([k,'not on its way']);}
+        // The same arrow stands before the words at the top, whatever the panel is about, and only when there are small ones.
+        const top=map.querySelector('.act span'),r=top.getBoundingClientRect();if(!!top.querySelector('.pointer')!==way.length>1||r.right>map.querySelector('.plan .menu').getBoundingClientRect().left+1||(r.top<map.querySelector('.act b').getBoundingClientRect().bottom-3&&r.left<map.querySelector('.act b').getBoundingClientRect().right+4))bad.push([k,'the words at the top',top.textContent,way.length]);
+        for(const [i,c] of way.entries()){const e=map.querySelector(`.hex[data-i="${c}"]`);if(!e.matches('.far'))continue;e.click();const said=map.querySelector('.choice').innerText;told++;if(!said.includes(i?`is due here in ${i+1} turns`:'comes here next'))bad.push([k,c,said]);}
+        const off=[...map.querySelectorAll('.hex.far:not(.boss)')].find(e=>!way.includes(+e.dataset.i));if(off){off.click();if(/is due here in|comes here next/.test(map.querySelector('.choice').innerText))bad.push([k,'not on its way']);}
       }return {bad:bad.slice(0,12),maps,arrows,told}}"""); assert not out['bad'] and out['told'] > 5, (width, out); print('lens', width, out); shot('way')
     p.close()
 

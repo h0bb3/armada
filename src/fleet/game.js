@@ -3463,6 +3463,8 @@ noThrow(root);
 root.addEventListener('click',e=>{if(turner.turning&&root.matches('.within')&&e.target.closest('#build>:is(header,footer)'))return turner.finish();if(turner.turning&&!e.target.closest('#pages')){e.stopImmediatePropagation();e.preventDefault();}},true);
 // The arrows do the same where nothing else wants them.
 addEventListener('keydown',e=>{
+  // Right after the deal nothing has the focus, and the map takes its keys all the same.
+  if(document.activeElement===document.body&&!live&&!front&&!$('#map').hidden&&!$('#map').inert&&$('#sheet').hidden&&$('#result').hidden&&atlasNow?.steer(e))return;
   const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
   if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live||front)return;
   if(atlasNow?.playing&&$('#sheet').hidden&&$('#result').hidden){e.preventDefault();return atlasNow.skip();}

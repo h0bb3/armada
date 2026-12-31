@@ -246,7 +246,7 @@ footer{flex:none;padding:2px 12px 10px}
 .three.taken .card{opacity:.2}.three .card.taken{opacity:1;transform:scale(1.08);box-shadow:0 0 0 2px #fff,0 0 40px #86c6f4}
 @media(max-height:690px){#hand{height:112px}.card{height:98px}.card .n,.card .new{top:46px}#go{height:48px}#toast{bottom:200px}
 #deck .bar{height:32px}header{height:44px;padding-top:4px}.card.big{height:226px}.card.big .pic{bottom:113px}}
-@media(prefers-reduced-motion:reduce){#fleet .vessel:not([data-on]){animation:none}#fleet *{animation-duration:.01s!important;transition-duration:.01s!important}#build,#map{transition:none!important}#toast.on{animation-duration:2.6s!important}}
+@media(prefers-reduced-motion:reduce){#fleet .vessel:not([data-on]){animation:none}#fleet *{animation-duration:.01s!important;transition-duration:.01s!important}#build,#map,#fleet #map .cells,#fleet #map .cells *{transition:none!important}#toast.on{animation-duration:2.6s!important}}
 .panel .boost.shield .i{color:#7fdcff}.panel .boost.repair .i{color:#74e8a9}.panel .boost.cover .i{color:#ffd27a}.panel .boost.hangar .i{color:#cfa9ff}
 .panel{max-height:calc(100svh - 56px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}.panel .x{z-index:1}
 .danger{display:flex;align-items:center;gap:8px;border-top:1px solid #ffffff1c;padding-top:8px;font-size:16px}.danger span{flex:1}.danger em{font-style:normal;font-weight:800;color:var(--foe)}.danger b{color:var(--ink)}
@@ -1165,11 +1165,12 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(min-width:700px) and (min-height:600px){#front nav{max-width:600px;padding-bottom:36px}#front nav::before{background:radial-gradient(64% 100% at 50% 100%,#03060fe6,#03060f99 48%,#03060f00)}}
 /* A phone that lies down has room for one row. */
 @media(max-height:480px) and (min-aspect-ratio:19/20){#front nav{max-width:760px;grid-template-columns:1.5fr 1fr 1fr;gap:8px;padding-bottom:calc(6px + env(safe-area-inset-bottom))}#front nav .go{grid-column:auto;min-height:54px;font-size:20px;border-radius:16px}#front .go small{font-size:12.5px;line-height:15px}#front nav div button{flex-direction:row;min-height:44px}#front .able::after{left:auto;right:4px}#front nav::before{inset:-26px -50vw 0}}
+#fleet .plan .act .pointer{width:12px;height:12px;margin-right:4px;vertical-align:-1px}@media(max-width:380px){#fleet .plan .act .pointer{width:10px;height:10px;margin-right:3px}.plan .act{gap:6px!important}}
 </style>
 <script data-goatcounter="https://h0bb3.goatcounter.com/count" data-goatcounter-settings='{"path": "/armada/fleet/"}' async src="https://gc.zgo.at/count.v5.js" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="fleet"><section id="front" aria-label="Title"><picture><source media="(max-aspect-ratio:19/20)" srcset="./art/title-tall.webp"><img src="./art/title-wide.webp" alt="Armada Fleet" fetchpriority="high" draggable="false"></picture></section></div>
-<script type="module" src="./fleet.js?v=1bca47ad3a"></script>
+<script type="module" src="./fleet.js?v=12e2cb95c0"></script>
 </body>
 </html>

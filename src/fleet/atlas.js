@@ -85,7 +85,8 @@ export function show(el,g,ui,peek=false,look=false){
   // Half a system to the right in every second row.
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
-  const about=()=>comes(m,s.boss).replace(/^The /,'<u>The </u>');
+  // The arrow before it tells what the arrows on the map are, whatever else the panel is about.
+  const about=()=>(!pending&&M.route(m).length>1?pointer:'')+comes(m,s.boss).replace(/^The /,'<u>The </u>');
   el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${about()}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Your power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}<button class="scope round"></button></header>
     <div class="field"><i class="beyond" aria-hidden="true">${icon('up')}</i><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
@@ -99,7 +100,10 @@ export function show(el,g,ui,peek=false,look=false){
     const what=all?'zoomin':'fit';if(scope.dataset.what!==what){scope.dataset.what=what;scope.innerHTML=icon(what);scope.setAttribute('aria-label',scope.title=all?'Zoom in':'Show the whole map');}
   };
   const view=lens(field,cells,{across,down,busy:()=>playing,told});field.onscroll=told;
-  scope.onclick=()=>{if(playing)return;if(!view.whole())view.go(view.least,[.5,.5]);else view.go(view.least<.97?1:Math.min(view.most,1.8),middle(sel??m.at));};
+  // It does what it shows, also while the map glides, or when the panel below has grown over its last row.
+  // Two presses in a row are one, or the second would undo the first.
+  let pressed=-1e3;
+  scope.onclick=e=>{if(playing||e.timeStamp-pressed<400)return;pressed=e.timeStamp;if(scope.dataset.what==='fit')view.go(view.least,[.5,.5]);else view.go(view.z<.97?1:Math.min(view.most,1.8),middle(sel??m.at));};
   const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!(m.at===r.to&&to===null));
   // How much weaker or stronger the boss gets, of what it is now.
   const change=(more,less)=>Math.round(100*(M.might(m,more,less)/M.might(m)-1));
@@ -115,7 +119,8 @@ export function show(el,g,ui,peek=false,look=false){
   // longest time first and then the closest.
   const way=M.steps(m,[m.at]),havens=()=>M.goal(m)!==m.at?[]:M.mine(m).filter(i=>M.safe(m,i)).sort((a,b)=>M.march(m,b).away-M.march(m,a).away||way[a]-way[b]);
   // The small arrows, in words and with the arrow itself: when it comes through a system on its way.
-  const passes=(i,then)=>{const l=M.route(m),k=l.indexOf(i);return k<0||pending?flat(then):`<p class="minus passing">${pointer}<span>${s.boss} ${k?`is here in ${turns(k+1)}`:'comes here next'}<em>${then}</em></span></p>`;};
+  // Only the next move is certain. It turns when raiders take what it was after, or your fleet moves.
+  const passes=(i,then)=>{const l=M.route(m),k=l.indexOf(i);return k<0||pending?flat(then):`<p class="minus passing">${pointer}<span>${s.boss} ${k?`is due here in ${turns(k+1)}`:'comes here next'}<em>${then}</em></span></p>`;};
   // What it did last, for whoever was not looking.
   const did=()=>{const d=m.chief.did,name=d&&at(d.i).name;return !d?'':{took:`${s.boss} took ${name} back`,burned:`${s.boss} burned ${name}`,moved:`${s.boss} moved to ${name}`,idle:`${s.boss} found nobody at Home`}[d.what]??'';};
   // What to do about it, now that it is this far.
@@ -365,8 +370,9 @@ export function show(el,g,ui,peek=false,look=false){
   el.tabIndex=-1;el.querySelector('.menu').onclick=e=>{if(!look)return ui.menu();ui.guard(e);ui.back();};el.querySelector('.chief').onclick=e=>ui.chief(e.currentTarget,e);{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
   // The arrows move a map that goes on that way. Sideways they else turn the page (game.js).
   const keys={'+':()=>view.zoom(1.3),'=':()=>view.zoom(1.3),'-':()=>view.zoom(1/1.3),'0':()=>view.go(view.least,[.5,.5]),ArrowUp:()=>view.pan(0,-70),ArrowDown:()=>view.pan(0,70),ArrowLeft:()=>view.pan(-70,0),ArrowRight:()=>view.pan(70,0)};
+  const steer=e=>{if(playing||!keys[e.key]||e.altKey||e.ctrlKey||e.metaKey||keys[e.key]()===false)return false;e.preventDefault();e.stopPropagation();return true;};
   el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}
-    if(keys[e.key]&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&keys[e.key]()!==false){e.preventDefault();e.stopPropagation();return;}
+    if(steer(e))return;
     if(e.key==='Escape'&&(look||!pending)){e.preventDefault();if(sel===null||look&&sel===ui.eyed)look?ui.back():ui.leave();else{sel=null;panel();}}};
   // The battle before it was the order: what both sides did is seen first.
   if(ui.stirred){panel();view.fix();play(ui.stirred);}else{tiles();panel();view.fix();}
@@ -381,5 +387,5 @@ export function show(el,g,ui,peek=false,look=false){
   }
   told();
   // Whoever goes to the cards goes against the one that is looked at.
-  return {enter,get playing(){return playing;},skip(){skip?.({timeStamp:performance.now()});},get at(){return sel;},set(){if(!pending&&free(sel)&&foeAt(sel))M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
+  return {enter,steer,get playing(){return playing;},skip(){skip?.({timeStamp:performance.now()});},get at(){return sel;},set(){if(!pending&&free(sel)&&foeAt(sel))M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
 }

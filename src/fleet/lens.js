@@ -11,7 +11,8 @@ export function lens(field,cells,{across,down,busy,told}){
   const calmly=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
   // The systems themselves, without the air around them, on the screen.
   const box=()=>{const r=cells.getBoundingClientRect(),x=cells.clientLeft,y=cells.clientTop;return {left:r.left+x,top:r.top+y,width:r.width-2*x,height:r.height-2*y};};
-  const frame=()=>box().width/across/z;
+  // As it is laid out, also while a picture of it glides: that is not how large it is.
+  const frame=()=>(parseFloat(getComputedStyle(cells).width)-2*cells.clientLeft)/across/z;
   const fit=()=>Math.min((field.clientWidth-12)/across,(field.clientHeight-14)/down/1.155);
   // With all of it in sight. A map that is whole from the start comes no smaller.
   const least=()=>Math.min(1,fit()/frame());
@@ -68,11 +69,11 @@ export function lens(field,cells,{across,down,busy,told}){
     };
     gliding=requestAnimationFrame(step);return ms;
   }
-  // A phone that is turned keeps the same part of the map in the middle. A panel that only
-  // grows below it moves nothing.
-  let seen=null;const same=()=>screen===innerWidth+'x'+innerHeight,note=()=>{if(same())seen=part(middle());};
+  // A phone that is turned keeps the same part of the map in the middle, or all of it if all
+  // of it was seen. A panel that only grows below it moves nothing.
+  let seen=null,full=false;const same=()=>screen===innerWidth+'x'+innerHeight,note=()=>{if(same()){seen=part(middle());full=whole();}};
   field.addEventListener('scroll',note);
-  new ResizeObserver(()=>{if(!screen||same()||!field.clientWidth)return;stop();const to=seen;fix();names();if(to)put(held(z),to,middle());told();}).observe(field);
+  new ResizeObserver(()=>{if(!screen||same()||!field.clientWidth)return;const to=seen,all=full;stop();fix();names();if(to)put(all?least():held(z),to,middle());told();}).observe(field);
   // Two fingers tell of themselves one by one, and one picture for both is enough.
   let due=0,job=null;const soon=f=>{job=f;due||=requestAnimationFrame(()=>{due=0;const f=job;job=null;f?.();});},now=()=>{const f=job;job=null;f?.();};
   // ---- fingers ----------------------------------------------------------------
@@ -87,7 +88,8 @@ export function lens(field,cells,{across,down,busy,told}){
     now();stop();pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){take();grasp();}
   });
   field.addEventListener('pointermove',e=>{
-    const p=pts.get(e.pointerId);if(!p)return;if(busy())return up(e);
+    // A mouse that left before it was a drag, and let go out there, was never told of either.
+    const p=pts.get(e.pointerId);if(!p)return;if(busy()||e.pointerType==='mouse'&&!(e.buttons&1))return up(e);
     const dx=e.clientX-p[0],dy=e.clientY-p[1];
     if(!drag){
       // Where nothing lies outside there is nothing to move, and a finger that slips still presses.
