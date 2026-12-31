@@ -31,7 +31,7 @@ const sky={seed:'shallows2',spot:6,set:{halo:.2,star:[1,.77,.5],sun:[1,.1,.02],n
 // Where they come to stand and when, the largest first. The first is the flagship. A jump begins .72 s before
 // it ends, so none may end sooner than that: the ship would stand there at once when the turn begins again.
 const berths={
-  tall:[[.75,[-425,-28,14]],[1.7,[-250,30,-128]],[2.9,[-230,-22,118]],[3.7,[-20,34,74]],[4.3,[-380,52,124]],[4.9,[-90,-8,-70]],[5.7,[-470,26,-92]],[6.5,[90,56,-36]]],
+  tall:[[.75,[-425,-28,14]],[1.7,[-250,30,-128]],[2.9,[-230,-22,118]],[3.7,[-20,34,74]],[4.3,[100,36,-104]],[4.9,[-90,-8,-70]],[5.7,[-470,26,-92]],[6.5,[90,56,-36]]],
   wide:[[.75,[-405,-42,176]],[1.7,[-420,6,-250]],[2.9,[-250,-14,-190]],[3.7,[-40,118,330]],[4.3,[-470,74,-150]],[4.9,[-160,-6,-20]],[5.7,[-420,66,300]],[6.5,[60,70,-330]]]
 };
 // The way from there for a flagship that would lie behind the buttons: farther off, and higher.
@@ -69,6 +69,8 @@ export function overture(canvas,{small=true,width,height,ratio=1,menu=null}={}){
       for(let k=0;k<=2&&best>0;k+=.1){const p=to.map((v,j)=>v+aside[kind][j]*k);moor(u,p);const hid=behind(u,f);if(hid<best-1){best=hid;at=p;}}
       moor(u,at);
     });
+    // The fighters go with them, one after the other.
+    w.fleets[0].wings.forEach((u,i)=>u.depart=leaving+1+i%24*.13);
   }
   // In the middle of its stay it is at p.
   function moor(u,p){u.origin.set(...p);course(u,(u.arrive+leaving)/2,spot);u.origin.add(look.set(...p).sub(spot));}
