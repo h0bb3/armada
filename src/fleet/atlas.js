@@ -11,6 +11,7 @@ import {pressOf} from './hand.js';
 import {chip} from './commission.js';
 import {last as end} from './career.js';
 import {goods,priced} from './way.js';
+import {lens} from './lens.js';
 
 // The map of a sector on the screen. What touches is next to each other, so there
 // are no lines. A tap on a system tells what it would lead to, and the button does
@@ -58,6 +59,8 @@ export function price(t){
 }
 // From here on its way to you is a way round what it can not cross.
 const detour=10;
+// One of the small arrows along the way of the boss.
+const pointer='<svg class="i pointer" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.500L21 12L5 20.500L9 12z"/></svg>';
 let last=null; // where the fleets stood when the map was last seen
 
 // One more with every order, also with a retreat, which is no turn of its own.
@@ -83,12 +86,20 @@ export function show(el,g,ui,peek=false,look=false){
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
   const about=()=>comes(m,s.boss).replace(/^The /,'<u>The </u>');
-  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${about()}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Your power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}</header>
+  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${about()}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Your power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}<button class="scope round"></button></header>
     <div class="field"><i class="beyond" aria-hidden="true">${icon('up')}</i><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
-  // A map that goes on above says so.
-  field.onscroll=()=>field.classList.toggle('more',field.scrollTop>14);
+  // ---- closer, and away again -------------------------------------------------
+  const scope=el.querySelector('.scope'),middle=i=>{const [x,y]=spot(at(i));return [(x-x0+.5)/across,(y+.5)/down];};
+  // A map that goes on above says so, until somebody comes closer. One button:
+  // it shows all of the map when some of it is out of sight, and else comes closer.
+  const told=()=>{
+    const all=view.whole();field.classList.toggle('more',view.z<=1.001&&field.scrollTop>14);field.classList.toggle('loose',!all);
+    const what=all?'zoomin':'fit';if(scope.dataset.what!==what){scope.dataset.what=what;scope.innerHTML=icon(what);scope.setAttribute('aria-label',scope.title=all?'Zoom in':'Show the whole map');}
+  };
+  const view=lens(field,cells,{across,down,busy:()=>playing,told});field.onscroll=told;
+  scope.onclick=()=>{if(playing)return;if(!view.whole())view.go(view.least,[.5,.5]);else view.go(view.least<.97?1:Math.min(view.most,1.8),middle(sel??m.at));};
   const falls=(to=null)=>m.raids.filter(r=>r.from!==to&&!(m.at===r.to&&to===null));
   // How much weaker or stronger the boss gets, of what it is now.
   const change=(more,less)=>Math.round(100*(M.might(m,more,less)/M.might(m)-1));
@@ -103,6 +114,8 @@ export function show(el,g,ui,peek=false,look=false){
   // When it comes for your fleet: where it is not the round after either, for the
   // longest time first and then the closest.
   const way=M.steps(m,[m.at]),havens=()=>M.goal(m)!==m.at?[]:M.mine(m).filter(i=>M.safe(m,i)).sort((a,b)=>M.march(m,b).away-M.march(m,a).away||way[a]-way[b]);
+  // The small arrows, in words and with the arrow itself: when it comes through a system on its way.
+  const passes=(i,then)=>{const l=M.route(m),k=l.indexOf(i);return k<0||pending?flat(then):`<p class="minus passing">${pointer}<span>${s.boss} ${k?`is here in ${turns(k+1)}`:'comes here next'}<em>${then}</em></span></p>`;};
   // What it did last, for whoever was not looking.
   const did=()=>{const d=m.chief.did,name=d&&at(d.i).name;return !d?'':{took:`${s.boss} took ${name} back`,burned:`${s.boss} burned ${name}`,moved:`${s.boss} moved to ${name}`,idle:`${s.boss} found nobody at Home`}[d.what]??'';};
   // What to do about it, now that it is this far.
@@ -110,7 +123,7 @@ export function show(el,g,ui,peek=false,look=false){
     const l=M.route(m),t=l[0],to=l.at(-1),strike=free(chief())?', strike first':'',burn=hunting(),later=burn?'':` When it has taken ${M.spared(m)} back it hunts you.`;
     if(m.chief.rest)return `It sets out in ${turns(m.chief.rest)}, and then comes for your systems, one step a turn.`;
     if(t===undefined)return 'It stays where it is.';
-    if(t!==m.at)return l.length===1?`It ${burn?`burns ${at(t).name}`:`takes ${at(t).name} back`} next${M.toGo(m)===2?', and then comes for you':''}.${later}`:`It moves to ${at(t).name} next, on its way to ${to===m.at?'you':at(to).name}.${later}`;
+    if(t!==m.at)return l.length===1?`It ${burn?`burns ${at(t).name}`:`takes ${at(t).name} back`} next${M.toGo(m)===2?', and then comes for you':''}.${later}`:`It moves to ${at(t).name} next, along the arrows to ${to===m.at?'you':at(to).name}.${later}`;
     const hide=havens();
     return `It comes to ${at(t).name} next, where you are. ${hide.length?`Go to ${at(hide[0]).name}`:M.mine(m).length>1||M.open(m).some(i=>i!==chief())?t===M.home(m)?'Move on, and it finds nobody':'Move on, and you lose only the system':'There is nowhere left to go'}${strike}, or meet it.`;
   };
@@ -141,35 +154,43 @@ export function show(el,g,ui,peek=false,look=false){
   // next arrow shows once it is there. Gives how long that takes.
   function fly(){
     const boss=chief(),put=(q,i,side)=>{const b=cells.querySelector(q);if(!b)return;const [x,y]=spot(at(i));b.style.setProperty('--x',x-x0);b.style.setProperty('--y',y);b.style.setProperty('--side',m.at===boss&&i===boss?side:0);};
-    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,given:given(m),at:m.at,chief:boss};let t=0;
-    if(was&&was.at!==m.at){setTimeout(put,60,'.token.now',m.at,.55);t=700;}else put('.token.now',m.at,.55);
+    const was=seen()&&!ui.still?last:null;last={i:m.i,cells:m.cells,given:given(m),at:m.at,chief:boss};let t=lead;
+    if(was&&was.at!==m.at){setTimeout(put,t+60,'.token.now',m.at,.55);t+=700;}else put('.token.now',m.at,.55);
     if(was&&was.chief!==boss){setTimeout(put,t+100,'.token.chief',boss,-.55);t+=900;}else put('.token.chief',boss,-.55);
     trace(t);took=t;
   }
-  // Where the boss has been, and where it goes: dashes behind it, then the arrow into
-  // the system it comes to next, clear of the odds at its foot, and dots for the rest of the way.
+  // Where the boss has been, and where it goes: dashes behind it, then the arrow into the
+  // system it comes to next, clear of the odds at its foot, and a small one for every turn after
+  // that. They were dots, and nobody could tell what those were (Tobias, 31 December 2026).
   function trace(wait=0){
     const el=cells.querySelector('.trace'),way=pending?[]:[chief(),...M.route(m)],past=[...m.chief.path??[],chief()];el.style.setProperty('--wait',wait+'ms');
-    const mid=(a,b,k)=>{const p=spot(at(a)),q=spot(at(b));return `--x:${p[0]+(q[0]-p[0])*k-x0};--y:${p[1]+(q[1]-p[1])*k};--turn:${Math.atan2((q[1]-p[1])*1.155,q[0]-p[0]).toFixed(3)}rad`;};
-    el.innerHTML=past.slice(1).map((b,k)=>M.near(m,past[k]).includes(b)?`<s style="${mid(past[k],b,.5)};--old:${past.length-2-k}"></s>`:'').join('')+way.slice(1).map((b,k)=>`<i class="${k?'':'step'}" style="${mid(way[k],b,k?.5:free(way[0])&&at(b).r>at(way[0]).r?.72:.56)}"></i>`).join('');
+    // How far on the way from one system to the next. Through a jump gate they do not touch, and
+    // it stands where the way comes in, not over whatever lies between. What goes almost
+    // straight across is moved clear of the names, which reach from edge to edge.
+    const mid=(a,b,k,low=0)=>{
+      const p=spot(at(a)),q=spot(at(b)),x=q[0]-p[0],y=(q[1]-p[1])*1.155,on=(1-k)/Math.max(1,Math.hypot(x,y)),down=(p[1]-q[1])*on;
+      return `--x:${(q[0]-x*on-x0).toFixed(3)};--y:${(q[1]+(low&&Math.abs(down)<low?low*(down<0?-1:1):down)).toFixed(3)};--turn:${Math.atan2(y,x).toFixed(3)}rad`;
+    };
+    el.innerHTML=past.slice(1).map((b,k)=>M.near(m,past[k]).includes(b)?`<s style="${mid(past[k],b,.5)};--old:${past.length-2-k}"></s>`:'').join('')+way.slice(1).map((b,k)=>`<i class="${k?'':'step'}" style="${mid(way[k],b,k?.5:free(way[0])&&at(b).r>at(way[0]).r?.72:.56,.22)}">${k?pointer:''}</i>`).join('');
   }
   // The order is given. What both sides did is seen here, before anything else comes.
   // A tap goes on at once.
   function play(then){
     if(ui.still)return then();
     playing=true;ui.forget();sel=null;won=m.won??[];fell=m.fell??[];el.classList.add('playing');
-    // The map keeps its size, or it would grow under the ships as they fly.
+    // The map keeps its size, or it would grow under the ships as they fly. Whoever looked
+    // closer sees all of it first.
     const foot=el.querySelector('footer');foot.style.minHeight=foot.offsetHeight+'px';el.querySelector('.act span').innerHTML=about();
     choice.innerHTML=ask1(icon('fly'),'The enemy moves',m.news.join('. ')||(m.chief.rest?`${s.boss} gathers its fleet.`:''));both.replaceChildren();el.querySelector('.basis').replaceChildren();
-    tiles();el.focus({preventScroll:true});watch();const began=performance.now(),go=e=>{if(e&&e.timeStamp-began<450)return;if(e?.detail)ui.guard(e);clearTimeout(timer);el.removeEventListener('click',go,true);playing=false;el.classList.remove('playing');if(!el.hidden)then();};
+    lead=view.z>1.001?440:0;tiles();lead=0;el.focus({preventScroll:true});watch();const began=performance.now(),go=e=>{if(e&&e.timeStamp-began<450)return;if(e?.detail)ui.guard(e);clearTimeout(timer);el.removeEventListener('click',go,true);playing=false;el.classList.remove('playing');if(!el.hidden)then();};
     const timer=setTimeout(go,Math.max(1500,took+(M.goal(m)===null?600:1100)));el.addEventListener('click',go,true);skip=go;
   }
-  let skip=null,took=0;
+  let skip=null,took=0,lead=0;
   // On a low screen the map scrolls so that the boss is seen as it comes, with the
   // fleet as well if there is room for both.
   function watch(){
-    const y=i=>{const b=cells.querySelector(`.hex[data-i="${i}"]`);return [b.offsetTop,b.offsetTop+b.offsetHeight];},[a,b]=y(chief()),[c,d]=y(m.at),room=field.clientHeight,top=cells.offsetTop-field.offsetTop,both=Math.max(b,d)-Math.min(a,c)<=room-16;
-    const low=both?Math.min(a,c):a,high=both?Math.max(b,d):b;field.scrollTo({top:top+(low+high-room)/2,behavior:'smooth'});
+    const k=Math.min(1,view.z),h=cells.querySelector('.hex').offsetHeight/view.z*k,a=spot(at(chief()))[1],b=spot(at(m.at))[1],both=(Math.abs(a-b)+1)*h<=field.clientHeight-16;
+    view.go(k,[.5,((both?(a+b)/2:a)+.5)/down]);
   }
   // ---- chances --------------------------------------------------------------
   // For this very hand: as it stands on the board, or as Auto would play it.
@@ -274,7 +295,7 @@ export function show(el,g,ui,peek=false,look=false){
         }
       }else if(!free(sel)){
         const f=foeAt(sel);
-        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null,f)+(f?type(f)+crowd(f):'')+(!M.within(m,sel)?flat(is?`The way there is burned. It is ${turns(M.toGo(m))} from you`:'There is no way there now'):flat(`Take a system next to it first${is&&m.chief.rest?`. Sets out in ${turns(m.chief.rest)}`:''}`));
+        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null,f)+(f?type(f)+crowd(f):'')+(!M.within(m,sel)?flat(is?`The way there is burned. It is ${turns(M.toGo(m))} from you`:'There is no way there now'):passes(sel,`Take a system next to it first${is&&m.chief.rest?`. Sets out in ${turns(m.chief.rest)}`:''}`));
       }else{
         const f=M.guardOf(g,sel),stops=M.raidFrom(m,sel),lost=falls(sel);
         html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0,f)
@@ -342,18 +363,23 @@ export function show(el,g,ui,peek=false,look=false){
     el.querySelector('.state').innerHTML=`<b>${scrap}${g.scrap}</b><b class="good">+${M.income(g)} a turn</b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>${R.isHurt(g.flag)?`<b class="hull" data-mood="${hullLeft(g.flag)<45?'low':'mid'}" title="Flagship hull">${icon('heart')}${hullLeft(g.flag)}%</b>`:''}`;
   }
   el.tabIndex=-1;el.querySelector('.menu').onclick=e=>{if(!look)return ui.menu();ui.guard(e);ui.back();};el.querySelector('.chief').onclick=e=>ui.chief(e.currentTarget,e);{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
-  el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}if(e.key==='Escape'&&(look||!pending)){e.preventDefault();if(sel===null||look&&sel===ui.eyed)look?ui.back():ui.leave();else{sel=null;panel();}}};
+  // The arrows move a map that goes on that way. Sideways they else turn the page (game.js).
+  const keys={'+':()=>view.zoom(1.3),'=':()=>view.zoom(1.3),'-':()=>view.zoom(1/1.3),'0':()=>view.go(view.least,[.5,.5]),ArrowUp:()=>view.pan(0,-70),ArrowDown:()=>view.pan(0,70),ArrowLeft:()=>view.pan(-70,0),ArrowRight:()=>view.pan(70,0)};
+  el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}
+    if(keys[e.key]&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&keys[e.key]()!==false){e.preventDefault();e.stopPropagation();return;}
+    if(e.key==='Escape'&&(look||!pending)){e.preventDefault();if(sel===null||look&&sel===ui.eyed)look?ui.back():ui.leave();else{sel=null;panel();}}};
   // The battle before it was the order: what both sides did is seen first.
-  if(ui.stirred){panel();play(ui.stirred);}else{tiles();panel();}
+  if(ui.stirred){panel();view.fix();play(ui.stirred);}else{tiles();panel();view.fix();}
   // A large map begins where the fleet is, or where the arrow points, with the
   // boss in the picture as well when there is room for both. The place that is
   // advised goes before the boss, and the boss with its arrow before all else.
   const tile=i=>cells.querySelector(`.hex[data-i="${i}"]`),next=M.goal(m),eye=tile(sel??m.raids[0]?.to??m.at),haven=cells.querySelector('.haven'),room=field.clientHeight;
   if(!playing&&eye&&field.scrollHeight>room+2){
-    const pad=cells.offsetTop-field.offsetTop,span=l=>{const y=l.map(e=>e.offsetTop);return [Math.min(...y),Math.max(...y)+eye.offsetHeight];};
+    const pad=cells.offsetTop+cells.clientTop,span=l=>{const y=l.map(e=>e.offsetTop);return [Math.min(...y),Math.max(...y)+eye.offsetHeight];};
     const [high,low]=[[eye,haven,tile(chief()),tile(next??chief())],haven||next===null?[eye,haven??tile(chief())]:[tile(chief()),tile(next)],[haven??eye]].map(l=>span(l.filter(Boolean))).find(([a,b],k)=>k===2&&haven||b-a+16<=room)??[0,Infinity];
-    field.scrollTop=low<Infinity?high+pad-Math.max(12,(room-low+high)/2):eye.offsetTop+eye.offsetHeight/2-room*.55;
+    field.scrollLeft=eye.offsetLeft+eye.offsetWidth/2-field.clientWidth/2;field.scrollTop=low<Infinity?high+pad-Math.max(12,(room-low+high)/2):eye.offsetTop+eye.offsetHeight/2-room*.55;
   }
+  told();
   // Whoever goes to the cards goes against the one that is looked at.
   return {enter,get playing(){return playing;},skip(){skip?.({timeStamp:performance.now()});},get at(){return sel;},set(){if(!pending&&free(sel)&&foeAt(sel))M.aim(g,sel);},clear(){if(!pending)m.aim=null;}};
 }

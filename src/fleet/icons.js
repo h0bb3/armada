@@ -99,6 +99,8 @@ const p={
   play:'<path d="M7 4.500v15L19.500 12z"/>',
   chart:'<path d="M12 2.500l4.300 2.500v5L12 12.500 7.700 10V5zM7.700 11.500l4.300 2.500v5l-4.300 2.500L3.400 19v-5zM16.300 11.500l4.300 2.500v5l-4.300 2.500L12 19v-5z"/>',
   fly:'<path d="M12 2.500L20 20.500l-8-4-8 4zM12 16.500V10"/>',
+  zoomin:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500M10.500 7.500v6M7.500 10.500h6"/>',
+  fit:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   camera:'<path d="M4 6.500h10q2 0 2 2v7q0 2-2 2H4q-2 0-2-2v-7q0-2 2-2zM16 10.500l6-3v9l-6-3"/>'
 };
 // Only what is drawn, for whoever has a picture of its own to put it in (starmap.js).

@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [title count first daily tree point combos admirals deck chance fair undo app codex records backup erase history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase stuck atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [title count first daily tree point combos admirals deck chance fair undo app codex records backup erase history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase lens stuck atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only.
    BROWSERS=1 runs one browser at a time (four without it)."""
 import json, math
@@ -1783,6 +1783,112 @@ def campaign(width, height, b, errors):
     p.close()
 
 
+def lens(width, height, b, errors):
+    """The map under the fingers: it starts whole, two fingers or the wheel come closer and a drag moves it, a drag chooses nothing, one button shows all of it again, and the small arrows say where the boss is going and when."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e))); c = p.context.new_cdp_session(p)
+    shot = lambda name: p.screenshot(path=f'review/fleet-lens-{width}-{name}.png'); game = lambda js: p.evaluate(f'(({{state:g,R,M}})=>{js})(fleetGame)'); text = lambda q: p.locator(q).first.inner_text()
+    def seen(q): out = p.evaluate(HIDDEN, q); assert not out, (width, 'outside or covered', out)
+    # z: how much closer than at the start. out: what lies outside in all four directions.
+    look = lambda: p.evaluate("""()=>{const f=document.querySelector('#map .field'),c=f.querySelector('.cells'),r=f.getBoundingClientRect(),l=[...f.querySelectorAll('.hex')].map(e=>e.getBoundingClientRect());
+      return {z:+(c.style.getPropertyValue('--z')||1),w:l[0].width,room:[r.left,r.top,r.right,r.bottom],out:Math.max(r.left-Math.min(...l.map(q=>q.left)),r.top-Math.min(...l.map(q=>q.top)),Math.max(...l.map(q=>q.right))-r.right,Math.max(...l.map(q=>q.bottom))-r.bottom),on:document.querySelector('.hex.on')?.dataset.i??null,button:document.querySelector('.scope').title,tiny:c.matches('.tiny')}}""")
+    mid = lambda i: p.evaluate("i=>{const r=document.querySelector(`#map .hex[data-i=\"${i}\"]`).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}", i)
+    def still(a, z, by=2.5): assert max(abs(a[0]-z[0]), abs(a[1]-z[1])) < by, (width, a, z)
+    # What lies in the middle.
+    near_ = lambda: p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();let best=null,d=1e9;for(const e of document.querySelectorAll('#map .hex')){const r=e.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-f.x-f.width/2,r.y+r.height/2-f.y-f.height/2)/r.width;if(q<d){d=q;best=e.dataset.i}}return [best,d]})()")
+    def touch(kind, *pts, first=0): c.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(pts, first)]})
+    def drag(x, y, dx, dy, n=8):
+        """Gives where the fleet was just before the hand let go."""
+        if small: touch('touchStart', (x, y))
+        else: p.mouse.move(x, y); p.mouse.down()
+        for k in range(1, n+1): touch('touchMove', (x+dx*k/n, y+dy*k/n)) if small else p.mouse.move(x+dx*k/n, y+dy*k/n); p.wait_for_timeout(16)
+        touch('touchEnd') if small else p.mouse.up()
+    def closer(x, y, by):
+        """by over 1 comes closer around that place, under 1 goes away from it."""
+        if small:
+            a, z = (30, 30*by) if by > 1 else (min(x, width-x)-6, (min(x, width-x)-6)*by); touch('touchStart', (x-a, y)); touch('touchStart', (x-a, y), (x+a, y))
+            for k in range(1, 13): d = a+(z-a)*k/12; touch('touchMove', (x-d, y), (x+d, y)); p.wait_for_timeout(16)
+            # While the fingers are down it is a picture that grows. It is laid out when they let go, and nothing jumps then.
+            p.wait_for_timeout(60); i = near_()[0]; was = mid(i); wide = p.locator(f'#map .hex[data-i="{i}"]').bounding_box()['width']; touch('touchEnd'); p.wait_for_timeout(60); now = mid(i); still(now, was, 1.6); assert abs(p.locator(f'#map .hex[data-i="{i}"]').bounding_box()['width']-wide) < .4 and not p.evaluate("document.querySelector('#map .cells').style.transform||document.querySelector('#map .pin')"), (width, i, was, now)
+        else:
+            p.mouse.move(x, y); n = max(1, round(abs(math.log(by))/.16))
+            for _ in range(n): p.mouse.wheel(0, -100 if by > 1 else 100); p.wait_for_timeout(16)
+        p.wait_for_timeout(220)
+    def press(x, y): p.touchscreen.tap(x, y) if small else p.mouse.click(x, y)
+    def button(): e = p.locator('#map .scope').bounding_box(); press(e['x']+22, e['y']+22); p.wait_for_timeout(450); p.wait_for_function("!document.querySelector('#map .cells').style.transform&&!document.querySelector('#map .zooming')"); p.wait_for_timeout(50)
+    p.goto(GAME); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 600, 3]); p.evaluate('window.freshMaps=true')
+    # Act 2 with three systems taken and the boss a long way off, as on Tobias's phone on 31 December 2026.
+    fresh = """([own,long])=>{const {M}=fleetGame;for(let k=0;k<600;k++){const g=fleetGame.state;Object.assign(g,{battle:9,maps:1,route:[1,3,4,5]});for(const q of ['map','over','spent'])delete g[q];const m=M.realm(g);
+      for(let n=0;n<own;n++){const i=M.open(m).find(i=>i!==M.boss(m)&&m.cells[i].kind==='fight');if(i===undefined)break;const c=m.cells[i];c.own=c.used=c.taken=true;delete c.guard;m.at=i;}
+      Object.assign(m.chief,{rest:0,hunted:0});m.calm=99;if(M.route(m).length<long||m.cells.reduce((n,c)=>Math.max(n,c.r),0)<7)continue;fleetGame.state=g;fleetGame.map();return k}return null}"""
+    assert p.evaluate(fresh, [3, 5]) is not None; p.wait_for_timeout(600)
+    s = look(); at = game('g.map.at'); whole = s['out'] <= 0; assert whole == (width != 360) and s['w'] >= 44 and s['button'] == ('Zoom in' if whole else 'Show the whole map') and s['on'] is None, s; seen('#map .scope,#map .menu,.plan .chief,#map .both button'); shot('start')
+    assert p.evaluate("(()=>{const s=document.querySelector('.scope').getBoundingClientRect();return [...document.querySelectorAll('.hex')].every(e=>{const r=e.getBoundingClientRect();return r.left>=s.right||r.right<=s.left||r.top>=s.bottom||r.bottom<=s.top||r.bottom<=document.querySelector('.field').getBoundingClientRect().top})})()"), 'the button lies on no system'
+    # Nothing lies outside, so there is nothing to move, and a finger that slips still presses.
+    x0, y0, x1, y1 = s['room']; mx, my = (x0+x1)/2, (y0+y1)/2; was = mid(at)
+    if whole: drag(mx, my, 40, 30); p.wait_for_timeout(120); still(mid(at), was, .6)
+    # Closer: what is under the hand stays there.
+    if not whole: p.locator(f'#map .hex[data-i="{at}"]').scroll_into_view_if_needed(); was = mid(at)
+    fx = min(max(was[0], x0+90), x1-90); fy = min(max(was[1], y0+30), y1-30); closer(fx, fy, 1.7); s = look(); now = mid(at); assert 1.3 < s['z'] < 2.5 and s['out'] > 20 and s['button'] == 'Show the whole map' and s['on'] is None, s
+    grew = s['z']; edge = lambda: p.evaluate("(()=>{const f=document.querySelector('#map .field');return [f.scrollLeft,f.scrollTop,f.scrollWidth-f.clientWidth,f.scrollHeight-f.clientHeight]})()"); e = edge()
+    if whole and 2 < e[1] < e[3]-2 and (2 < e[0] < e[2]-2): still(now, [fx+(was[0]-fx)*grew, fy+(was[1]-fy)*grew], 4)
+    shot('closer'); assert p.evaluate("(()=>{const n=[...document.querySelectorAll('.hex .name')].map(e=>parseFloat(getComputedStyle(e).fontSize));return Math.min(...n)})()") >= 9.5*min(grew, 1.3), 'the names grow'
+    # A drag moves it as far as the hand goes, and chooses nothing. The press right after it does, and moves nothing.
+    e = edge(); dx = 60 if e[0] >= 62 else -60 if e[2]-e[0] >= 62 else 0; dy = 50 if e[1] >= 52 else -50; was = mid(at); drag(mx, my, dx, dy); now = mid(at); still(now, [was[0]+dx, was[1]+dy], 12); assert abs(now[1]-was[1]) > 35, (width, was, now)
+    inside = lambda: p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('#map .hex')].filter(e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return x>f.left+20&&x<f.right-20&&y>f.top+20&&y<f.bottom-20}).map(e=>+e.dataset.i)})()")
+    assert look()['on'] is None; i = inside()[0]; was = mid(i); press(*was); p.wait_for_timeout(300); s = look(); assert s['on'] == str(i) and s['z'] == grew, (width, i, s); still(mid(i), was, .6); seen('#map .both button,#map .choice p'); shot('chosen')
+    # One finger that lets go of two leaves the other one moving it.
+    if small:
+        touch('touchStart', (mx-50, my)); touch('touchStart', (mx-50, my), (mx+50, my)); touch('touchMove', (mx-52, my), (mx+52, my)); touch('touchEnd', (mx-52, my)); p.wait_for_timeout(60); was = mid(at); down = edge()[1] > 30
+        for k in range(1, 7): touch('touchMove', (mx+52, my+(5*k if down else -5*k)), first=1)
+        touch('touchEnd'); still(mid(at), [was[0], was[1]+(30 if down else -30)], 3); assert look()['on'] == str(i)
+    # Away again: never smaller than the whole map, however far the hand goes, and from there it is moved nowhere.
+    for _ in range(3): closer(mx, my, .3)
+    s = look(); assert s['out'] <= 1 and s['z'] <= 1 and s['button'] == 'Zoom in' and s['tiny'] == (s['w'] < 40), s; shot('whole'); was = mid(at); drag(mx, my, 40, -40); p.wait_for_timeout(100); still(mid(at), was, .6)
+    # The button: closer to what is chosen, and back to all of it.
+    button(); s = look(); assert (s['z'] > 1.2 if whole else s['z'] == 1) and s['out'] > 10 and s['button'] == 'Show the whole map' and s['on'] == str(i), s; q = mid(i); assert x0 < q[0] < x1 and y0 < q[1] < y1, (width, q); button(); s = look(); assert s['out'] <= 1 and s['button'] == 'Zoom in', s
+    # Keys: closer, away, along it, and all of it. The arrow keys turn no page as long as the map goes on that way.
+    if not small:
+        for k in '+++++': p.keyboard.press(k)
+        s = look(); assert s['z'] > 1.8, s; e = edge(); p.keyboard.press('ArrowUp'); p.keyboard.press('ArrowDown'); p.keyboard.press('ArrowDown'); assert edge()[1] >= e[1]; p.keyboard.press('-'); assert look()['z'] < s['z']; p.keyboard.press('0'); p.wait_for_timeout(500); assert look()['out'] <= 1 and p.locator('#map').is_visible()
+        # The focus brings its system into the picture.
+        for k in '+++': p.keyboard.press(k)
+        for _ in range(6):
+            p.keyboard.press('Tab'); i = p.evaluate("document.activeElement.closest('.hex')?.dataset.i??null")
+            if i is not None: q = mid(i); assert y0-2 < q[1] < y1+2 and x0 < q[0] < x1, (i, q)
+        p.keyboard.press('0'); p.wait_for_timeout(500)
+    # The ships stay on their systems while the map grows under them.
+    button(); off = p.evaluate("""async()=>{const {M,state:g}=fleetGame,b=document.querySelector('.scope'),h=document.querySelector(`.hex[data-i="${M.boss(g.map)}"]`),t=document.querySelector('.token.chief');let most=0;b.click();const end=performance.now()+600;
+      while(performance.now()<end){await new Promise(requestAnimationFrame);const a=h.getBoundingClientRect(),c=t.getBoundingClientRect();most=Math.max(most,Math.abs(a.x+a.width/2-c.x-c.width/2)/a.width);}return most}"""); assert off < .06, (width, 'the ship lags behind', off)
+    # An order from close by: all of it is seen first, then the ships fly, and the next hand begins with the whole map.
+    if not look()['out'] <= 1: button()
+    button(); assert look()['out'] > 10; to = game('M.home(g.map)===g.map.at?M.mine(g.map)[0]:M.home(g.map)'); p.locator(f'#map .hex[data-i="{to}"]').scroll_into_view_if_needed(); p.wait_for_timeout(100)
+    if look()['on'] != str(to): press(*mid(to)); p.wait_for_timeout(300)
+    assert 'Fly there' in text('#map .both .next') or 'Wait' in text('#map .both .next'), text('#map .both'); n = game('M.march(g.map,%d)' % to); (p.tap if small else p.click)('#map .both .next'); p.wait_for_timeout(900)
+    if p.locator('#map.playing').count():
+        s = look(); assert s['z'] <= 1 and (s['out'] <= 1 or not whole), s; shot('orders'); f = mid(game('g.map.at')); drag(mx, my, 30, 30)
+    p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(700)
+    # From the refit it is the same map, and its fingers.
+    (p.tap if small else p.click)('#build .glance'); p.wait_for_selector('#map.look'); p.wait_for_timeout(500); s = look(); closer(mx, (s['room'][1]+s['room'][3])/2, 1.6); assert look()['z'] > s['z'] and look()['button'] == 'Show the whole map'; shot('look'); (p.tap if small else p.click)('#map .both .next'); p.wait_for_selector('#map', state='hidden'); p.wait_for_timeout(700)
+    # The phone is turned while it is close by: what was in the middle still is, and nothing is lost.
+    p.evaluate(fresh, [3, 5]); p.wait_for_timeout(500); at = game('g.map.at')
+    if look()['out'] > 1: button()
+    button()
+    if small:
+        was = near_(); p.set_viewport_size({'width': height, 'height': width}); p.wait_for_timeout(500); d = p.evaluate("i=>{const f=document.querySelector('#map .field').getBoundingClientRect(),r=document.querySelector(`#map .hex[data-i=\"${i}\"]`).getBoundingClientRect();return r.y+r.height/2>f.top&&r.y+r.height/2<f.bottom&&r.x+r.width/2>f.left&&r.x+r.width/2<f.right}", was[0]); assert d, (width, was); shot('turned'); p.set_viewport_size({'width': width, 'height': height}); p.wait_for_timeout(400)
+    # The small arrows. There is one for every turn after the next, each lies clear of the names, and a system on the way says when.
+    out = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];let maps=0,arrows=0,told=0;const end=performance.now()+14000;
+      for(let k=0;k<40&&(performance.now()<end||k<8);k++){const g=fleetGame.state;g.battle=[5,9,16,22][k%4];g.maps=k%4;g.route=[1,3,4,5];for(const q of ['map','over','spent'])delete g[q];const m=M.realm(g);m.calm=99;
+        for(let n=0;n<k%4+1;n++){const l=M.open(m).filter(i=>i!==M.boss(m)),i=l[k%l.length];if(i===undefined)break;const c=m.cells[i];c.own=c.used=c.taken=true;delete c.guard;m.at=i;}
+        Object.assign(m.chief,{rest:0,hunted:k%3});fleetGame.state=g;fleetGame.map();await new Promise(requestAnimationFrame);maps++;const map=document.querySelector('#map'),way=M.route(g.map),l=[...map.querySelectorAll('.trace i')];
+        if(l.length!==way.length||l.some((e,i)=>!!e.querySelector('svg')!==i>0))bad.push([k,'arrows',l.length,way.length]);
+        for(const [i,e] of l.entries()){arrows++;const a=e.getBoundingClientRect(),x=a.x+a.width/2,y=a.y+a.height/2,w=e.offsetWidth*(i?.36:.42),h=e.offsetWidth*.3;for(const n of map.querySelectorAll('.hex .name')){const q=document.createRange();q.selectNodeContents(n);const r=q.getBoundingClientRect(),over=Math.min(x+w,r.right)-Math.max(x-w,r.left),down=Math.min(y+h,r.bottom-2)-Math.max(y-h,r.top+2);if(over>2.5&&down>1.5)bad.push([k,i?'small':'next',n.textContent,+over.toFixed(1),+down.toFixed(1)]);}}
+        for(const [i,c] of way.entries()){const e=map.querySelector(`.hex[data-i="${c}"]`);if(!e.matches('.far'))continue;e.click();const said=map.querySelector('.choice').innerText;told++;if(!said.includes(i?`is here in ${i+1} turns`:'comes here next'))bad.push([k,c,said]);}
+        const off=[...map.querySelectorAll('.hex.far:not(.boss)')].find(e=>!way.includes(+e.dataset.i));if(off){off.click();if(/is here in|comes here next/.test(map.querySelector('.choice').innerText))bad.push([k,'not on its way']);}
+      }return {bad:bad.slice(0,12),maps,arrows,told}}"""); assert not out['bad'] and out['told'] > 5, (width, out); print('lens', width, out); shot('way')
+    p.close()
+
+
 def stuck(width, height, b, errors):
     """There is always an order to give on the map, and the button for it is seen: from Tobias's map of 29 December 2026, and on many at random."""
     small = min(width, height) < 700
@@ -1802,7 +1908,7 @@ def stuck(width, height, b, errors):
     for q in ('.hex.boss', '.hex.gone', '.hex.far.held:not(.boss)'):
         tap(f'#map {q}'); told('no way there now' if 'held' in q else 'burned. It is 2 turns from you' if 'boss' in q else 'comes for you here'); now = p.locator('.hex.base').bounding_box(); assert abs(now['width']-tile['width']) < 1 and p.locator('#map .choice').bounding_box()['height'] <= tall+.5, (width, q, tile, now); shot(q.split('.')[2].split(':')[0])
         if q == '.hex.boss': assert 'The way there is burned' in text('.choice') and 'first' not in text('.choice'), text('.choice')
-    tap('#map .hex.on'); assert p.locator('#map .hex.on').count() == 0; told('on its way to you'); shot('none')
+    tap('#map .hex.on'); assert p.locator('#map .hex.on').count() == 0; told('along the arrows to you'); shot('none')
     tap('#map .hex.boss'); tap('#map .fleet', 900); tap('.where', 900); told()
     # From the refit the same map is only looked at, and closed again, also when the boss has caught you.
     n = game('M.march(g.map)'); tap('#map .both .next', 300); p.wait_for_selector('#build.open:not([hidden])', timeout=9000); p.wait_for_timeout(600)
@@ -4713,6 +4819,7 @@ if __name__ == '__main__':
                  war=[partial(war, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  chase=[partial(chase, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  campaign=[partial(campaign, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
+                 lens=[partial(lens, *size) for size in (phone_, (411, 857), (360, 640), (844, 390), desk_)],
                  stuck=[partial(stuck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  choice=[partial(choice, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  leaving=[partial(leaving, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
