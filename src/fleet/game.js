@@ -803,7 +803,7 @@ function leaf(to){
   const from=spot(),list=pages(),view={0:$('#build'),3:$('#build'),1:$('#map'),2:$('#yard')},width=root.clientWidth,dir=Math.sign(list.indexOf(to)-list.indexOf(from));
   if(!list.includes(to)||to===from||shutIn(from,to))return null;
   hush();closeSheet();unpick();$('#coach').hidden=true;plainLinks();
-  if(ofDeck(from)&&ofDeck(to))return aisle(to,width,dir);
+  if(ofDeck(from)&&ofDeck(to))return aisle(to,dir);
   if(from===1&&to===2)atlasNow.set();
   if(ofDeck(to)){rack=to===3;drawBuild();}else if(to===1)chart(true);else{lastOdds=null;board();$('#yard').inert=false;}
   at=ofDeck(from)?0:from;
@@ -824,12 +824,16 @@ function leaf(to){
 }
 // From the ships of the deck to its modules, or back. What is above and below them
 // is the same on both and lies still. Each is found again as it was left.
-function aisle(to,width,dir){
+function aisle(to,dir){
   const el=$('#build'),was=el.querySelector('.scroll'),a=was.getBoundingClientRect(),b=el.getBoundingClientRect(),y=was.scrollTop;
-  if(rack)kept();
+  // What was new and came into sight is so no longer. Further down it still is.
+  if(rack&&R.open(g))for(const id of sighted)fresh.delete(id);else if(rack)kept();
   depth[+rack]=y;rack=to===3;drawBuild();const now=el.querySelector('.scroll');
   was.inert=true;was.style.cssText=`position:absolute;grid-area:auto;margin:0;left:${a.left-b.left}px;top:${a.top-b.top}px;width:${a.width}px;height:${a.height}px`;now.after(was);was.scrollTop=y;
-  return {parts:[[now,dir],[was,0]],width,dir,commit(){save();drawPages();},end(){was.remove();}};
+  // On its side the title and the button stand beside them, and nothing passes over those.
+  const beside=el.querySelector('.plan').getBoundingClientRect().left>=a.right-1;
+  root.classList.add('within');
+  return {parts:[[now,dir,beside],[was,0,beside]],width:beside?a.width:b.width,dir,commit(){save();drawPages();},end(){was.remove();root.classList.remove('within');}};
 }
 // The page of the deck is left. The modules that were not dealt have been seen.
 function kept(){for(const c of R.loose(g))if(g.spent||!g.kit?.includes(c.id))fresh.delete(c.id);}
@@ -1234,7 +1238,7 @@ root.addEventListener('pointerdown',e=>{
 root.addEventListener('click',e=>{const press=pressOf(e);if(e.detail&&(press.missed?.contains(e.target)||press.t<wakes.get(e.target.closest?.('button')))){e.stopImmediatePropagation();e.preventDefault();}},true);
 root.addEventListener('pointerdown',e=>{if(live||tapped.down)skipRepeat(e);},true);
 // ---- building the deck ----------------------------------------------------
-let lie=[],depth=[0,0],broad=0,notice=0,moved=0;
+let sighted=new Set(),sight=null,lie=[],depth=[0,0],broad=0,notice=0,moved=0;
 const buildFace=(c,slots=0)=>cardFace(c.kind,c.level,{id:c.id,slots,isNew:fresh.has(c.id),mods:modsOf(c),pinned:!!c.id&&c.id===g.pin,hurt:c.hurt});
 const tileOf=id=>$(`#build .tile [data-id="${id}"]`);
 // Something was paid while a sheet lay over the page. It is drawn again below it.
@@ -1253,7 +1257,9 @@ function drawBuild(){
   if(broad!==innerWidth){broad=innerWidth;notice=0;}
   // Its words get fewer as ships are mended, and at last there are none to mend, but the rows below stay where they are.
   {const d=el.querySelector('.damage');if(d){d.style.minHeight=notice+'px';notice=Math.max(notice,d.offsetHeight);}}
-  {const l=el.querySelector('.scroll');l.dataset.rack=rack;l.scrollTop=y;}
+  {const l=el.querySelector('.scroll');l.dataset.rack=rack;l.scrollTop=y;
+    sight?.disconnect();sighted=new Set([...sighted].filter(id=>fresh.has(id)));
+    if(rack&&globalThis.IntersectionObserver){sight=new IntersectionObserver(all=>{for(const e of all)if(e.isIntersecting)sighted.add(+e.target.dataset.id);},{root:l,threshold:.6});for(const t of el.querySelectorAll('.gear:has(.new)'))sight.observe(t);}}
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!grip.dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle(e.timeStamp);else turn(shutIn(0,1)?2:1);});
@@ -1317,7 +1323,7 @@ function overhaul(){g.seen.refit=(g.seen.refit??0)+1;home();openBuild();save();}
 // g.unplayed: the last hand was for nothing, as after a flight or a visit. Then this one comes sooner.
 async function shuffle(asked){
   // It is the ships that turn over.
-  if(rack){kept();rack=false;drawBuild();}
+  if(rack){rack=false;drawBuild();}
   const el=$('#build'),cardsOf=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),deck=R.deck(g);
   const flat=deck.map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,...cardsOf.get(c.id)}));
   eyed=null;for(const id of g.fresh??[])fresh.add(id);R.deal(g);g.known=R.command(g);marks=null;kept();save();
@@ -3122,6 +3128,8 @@ function shut(){if(at===0){kept();save();}clearPage(0);clearPage(1);at=2;busy=fa
 // nothing is chosen or has happened when it is closed again.
 function glance(){
   const el=$('#map'),deck=$('#build');if(!R.open(g)||at!==0||!el.hidden)return;
+  // The names of the pages go, and the list would be cut shorter.
+  const y=deck.querySelector('.scroll').scrollTop;
   let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';drawPages();sound('place');
   atlas.show(el,g,{eyed:wished(),still:true,sound,ready,bill,save(){},forget(){run++;},
     // As many battles as for one hand, shared by some hands of the deck.
@@ -3130,7 +3138,7 @@ function glance(){
     orders(b,e){if(e.detail)once(e,650,true);openOrders(b);},
     chief(b,e){if(e.detail)once(e,650,true);openChief(b);},brief(f,b){openBrief(f,b);},
     plan(i){g.map.wish=[g.map.turn,i];eyed=null;save();toast(`Next: ${g.map.cells[i].name}. Shuffle first, for a new hand.`);},
-    back(){clearPage(1);since=performance.now();drawBuild();drawPages();$('#build .glance')?.focus({preventScroll:true});}},true,true);
+    back(){clearPage(1);since=performance.now();drawPages();drawBuild();$('#build .scroll').scrollTop=y;$('#build .glance')?.focus({preventScroll:true});}},true,true);
 }
 // The map as it is now. peek: it is only pulled in, and may go back again.
 // eyed is the place that was chosen when the deck was looked at in between.

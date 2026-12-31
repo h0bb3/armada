@@ -647,7 +647,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(max-height:690px){.paged #toast{bottom:226px}#fleet.paged .choice{min-height:125px}}
 /* The page where the deck is built. It lies over the battle page, under what is opened from it. */
 #build{touch-action:pan-y;position:absolute;inset:0;z-index:18;display:flex;flex-direction:column;background:linear-gradient(#02050fb0,#02050f66 30%,#02050fcc)}#build[hidden]{display:none}
-#fleet:not(.sliding):has(#build:not([hidden])) #backdrop{z-index:17}#fleet:not(.sliding) #build:not([hidden])~#pages{z-index:19}
+#fleet:is(.within,:not(.sliding)):has(#build:not([hidden])) #backdrop{z-index:17}#fleet:is(.within,:not(.sliding)) #build:not([hidden])~#pages{z-index:19}
 #build{padding-bottom:env(safe-area-inset-bottom)}#build footer .next{display:flex;align-items:center;justify-content:center;gap:8px}#build.open footer{padding-bottom:12px}
 #build .tell{display:flex;align-items:center;gap:7px;margin:8px 0 10px;color:#c3d0ea;font-size:15px;line-height:1.35}#build .tell .i{flex:none;color:var(--gold);font-size:18px}
 .mod .does2{flex:none;display:grid;gap:6px;width:92px}.mod .does2 button{width:100%;justify-content:center}#fleet .mod .unfit{height:44px;border-radius:12px;border:1px solid #86c6f466;color:#cfe4ff;font-size:14px;font-weight:700}#fleet .melt{display:flex;align-items:center;justify-content:center;gap:4px}#fleet .melt.sure{color:#ffb3a5}
@@ -1106,7 +1106,9 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build .gear .card>.glyph{left:5px;top:5px;width:27px;height:27px;border-radius:50%;font-size:19px}#build .gear .card>.cost.mod{left:auto!important;right:5px!important;top:5px!important;gap:1px;padding:0 4px 0 6px}#build .gear .card>.cost.mod~.lv{top:31px!important;right:5px}
 #build .gear .does{position:absolute;left:0;right:0;bottom:25px;padding:16px 6px 3px;font-size:12px;line-height:1.12;font-weight:700;letter-spacing:-.2px;color:#fff;background:linear-gradient(#10193400,#101b38d9 60%)}
 #build .gear .card .marks{left:5px;right:auto;top:36px;bottom:auto}
-#build .gear>p{display:none}.views b{color:#dbe6fb}
+/* A card without a price has the height for two lines below what is new, and the synergy stands beside the sign. */
+#fleet #build:not(.open) .gear .card{height:120px}#fleet #build:not(.open) .gear .card .marks{left:34px!important;right:auto!important;top:9px!important}
+#build .gear>p{display:none}.views b{color:#dbe6fb}.views small{display:block;font-size:13px;line-height:1.25}
 #build.open .gear .pic{background-position:center!important;background-size:cover!important;background-repeat:no-repeat!important}
 #build.open .as-cards .gear .pic{inset:0 1.5px 21px;top:1.5px;border-radius:10.5px 10.5px 0 0}#build.open .as-cards .gear .does{left:1.5px;right:1.5px;bottom:20px}
 #build.open .as-cards .gear .card .marks{top:36px}#build.open .as-cards .gear .card .new{bottom:auto;top:62px}
@@ -1116,6 +1118,8 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #build.open .as-list .gear .pic{inset:1.5px 0 1.5px 1.5px;border-radius:12.5px 0 0 12.5px}#build.open .as-list .gear :is(.does,.name){display:none}
 #build.open .as-list .gear>p{display:grid;gap:1px;min-width:0;margin:0;line-height:1.2}#build.open .as-list .gear>p b{font-size:15px}#build.open .as-list .gear>p span{font-size:14px;color:#cfe4ff}#build.open .as-list .gear>p small{font-size:12.5px;color:#a9b6d2}
 #build.open .as-list .gear .card .marks{top:auto!important;bottom:5px;left:auto;right:4px}#build.open .as-list .gear .card:has(.lv) .marks{right:auto;left:5px}#build.open .as-list .gear .card .new{top:auto!important;bottom:5px!important}
+@media(orientation:landscape) and (max-height:500px){#fleet #build.open .as-list .gear .card .marks{left:34px!important;right:auto!important;top:8px!important;bottom:auto!important}}
+@media(max-width:480px),(orientation:landscape) and (max-height:500px){#build.open .as-cards .gear .name{letter-spacing:-.4px}}
 /* What was won and is not looked at yet. */
 #pages em{position:absolute;right:-1px;top:1px;min-width:17px;padding:0 4px;border-radius:9px;background:var(--good);color:#04200f;font-size:11.5px;font-weight:800;font-style:normal;line-height:17px;text-align:center}
 .paged #build.open footer{padding-bottom:6px}

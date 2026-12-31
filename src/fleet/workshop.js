@@ -54,7 +54,7 @@ function racks(g,face,{open,view,views,isNew}){
     return `<div class="tile gear r${rarity}" data-id="${c.id}"><button class="card ${shape(c)}" data-id="${c.id}" aria-label="${name}, level ${c.level}, ${does(c)}, ${less?'':`${R.modCost(c.kind)} command, `}${goesOn(c.kind).toLowerCase()}${isNew(c)?', new':''}">${face(c)}<span class="does">${does(c)}</span></button>
       ${open?`<p><b>${name}</b><span>${does(c)}</span><small>${goesOn(c.kind)}</small></p><button class="raise ${p>g.scrap?'poor':''}" data-id="${c.id}" ${p===Infinity?'disabled data-max':''} aria-label="${p===Infinity?`${name} is as good as it gets`:`Upgrade ${name} to level ${c.level+1} for ${p} scrap`}">${p===Infinity?'Max':`${icon('up')}${scrap}${p}`}</button>`:''}</div>`;
   };
-  if(open)return `${views(list.length>n?`<b>${n} of ${list.length}</b> come with each hand`:'All of them come with each hand')}<div class="tiles as-${view}">${list.map(tile).join('')}</div>`;
+  if(open)return `${views(`${list.length>n?`<b>${n} of ${list.length}</b> come with each hand`:'All of them come with each hand'}<small><span class="coarse">Hold one to move it</span><span class="fine">Drag one to move it</span></small>`)}<div class="tiles as-${view}">${list.map(tile).join('')}</div>`;
   const here=list.filter(c=>g.kit?.includes(c.id)),rest=list.filter(c=>!here.includes(c));
   return `<h3>In this hand<b>${here.length}</b></h3><div class="tiles">${here.map(tile).join('')}</div>${rest.length?`<h3>Not in this hand<b>${rest.length}</b></h3><div class="tiles">${rest.map(tile).join('')}</div>`:''}`;
 }
