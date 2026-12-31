@@ -817,7 +817,7 @@ export function director(w) {
       const side=turn%2?-1:1;
       // Your freighter stands outside the back row, where a narrow screen would end:
       // from further back and a little to its side it is seen beside the others.
-      const room=w.cargo&&!w.cargo.f.side?narrow:0,aside=()=>{p.x-=135*room*s;p.y+=80*room;p.z+=38*room*s;look.z+=38*room*s;};
+      const room=w.cargo&&!w.cargo.f.side?narrow:0,aside=()=>{p.x-=230*room*s;p.y+=140*room;p.z+=56*room*s;look.z+=56*room*s;};
       if(shot==='jump'){
         // From low behind the flagship up to the view of the whole field.
         p.set((-960+170*x+175*narrow*x)*s,95+155*x+(190+180*x)*narrow,(150-100*x)*(1-.9*narrow));

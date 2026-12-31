@@ -68,12 +68,17 @@ test('it waits for its jump and says so, and is helped only with what it can use
   assert.ok(up&&lost&&safe&&mended,[up,lost,safe,mended].join());
 });
 test('the camera waits for the first freighter as it comes, and has it in sight when the battle opens',async()=>{
-  const {PerspectiveCamera}=await import('three'),{stepWorld}=await import('../src/world.js');
+  const {PerspectiveCamera}=await import('three'),{stepWorld,onHull}=await import('../src/world.js');let whole=0;
+  // Over the shoulder of a ship in the front it is behind the camera, or beside it.
+  const near=(eye,w)=>w.fleets[0].ships.some(m=>m.rank<4&&eye.position.distanceTo(m.pos)<m.length*2.6);
   for(const task of ['escort','hunt'])for(const r of battles(task,3,3))for(const aspect of [.46,.5625,1.6,2.16]){
     const w=stage(r),d=director(w),eye=new PerspectiveCamera(50,aspect,.16,9000),u=w.cargo;assert.ok(u.unit.guest&&u.arrive>2.2&&u.arrive<3);
     const seen=(t,most)=>{for(let k=0;k<=t;k+=.25)stepWorld(w,k);stepWorld(w,t);const mode=d.update(eye,t);eye.updateMatrixWorld();eye.updateProjectionMatrix();const p=u.pos.clone().project(eye);assert.ok(p.z<1&&Math.abs(p.x)<most&&Math.abs(p.y)<.9,`${task} ${aspect} at ${t}: ${p.toArray()}`);return mode;};
-    assert.equal(seen(3.4,.7),'cargo');assert.equal(seen(5.6,.8),'cargo');if(task==='escort')seen(openAt+.6,.96);
+    assert.equal(seen(3.4,.7),'cargo');assert.equal(seen(5.6,.8),'cargo');if(task==='escort'){seen(openAt+.6,.96);
+      // All of its hull, from the bow to the drives, whenever the whole field is in view.
+      if(aspect<.6)for(let t=openAt;t<Math.min(w.finale,openAt+12);t+=.25){stepWorld(w,t);const mode=d.update(eye,t);if(mode!=='line'||t>u.die)continue;eye.updateMatrixWorld();eye.updateProjectionMatrix();for(const x of [-.5,.5])for(const z of [-.18,.18]){const p=onHull(u,x,0,z).project(eye);if(near(eye,w))continue;assert.ok(p.x<1,`${aspect} at ${t}: ${p.x}`);whole++;}}}
   }
+  assert.ok(whole>200,String(whole));
   // Nothing of it in any other battle.
   for(const task of ['','hold','chase'])assert.equal(stage(battles(task||undefined,3,1)[0]).cargo,undefined);
 });

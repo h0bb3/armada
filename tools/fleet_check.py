@@ -1841,11 +1841,33 @@ def freight(width, height, b, errors):
     p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(500); shot('end')
     # Played again it says the same, above the line of time.
     tap('#result .again' if p.locator('#result .again').count() else '#result button:has-text("Replay")', 900); p.wait_for_function("!document.querySelector('#reel').hidden", timeout=60000); at(9); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'replay', bad); assert 'Freighter jumps in' in text('#omen'); shot('replay')
+    # Also when you fly yourself in it, or follow a ship: the news keeps below the countdown and off the bars.
+    p.evaluate("()=>fleetGame.theatre.pilot.focus(fleetGame.live.record.units.find(u=>u.guest).ship)"); p.wait_for_timeout(900); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'followed in the replay', bad); shot('replay-follow')
+    p.evaluate("()=>{fleetGame.theatre.fly(false)}"); p.wait_for_timeout(200); p.evaluate("()=>{fleetGame.theatre.fly(true)}"); p.wait_for_timeout(500); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, 'flown in the replay', bad)
     tap('#done', 900); p.evaluate('fleetGame.state=fleetGame.state')
+    told = lambda k: p.evaluate(f"[fleetGame.state.seen.{k}??0,document.querySelector('#sheet').matches('.event')&&!document.querySelector('#sheet').hidden]")
+    # Turned away from before it could be read it has not been told, and comes again. Two pages in a row, as fast as they can be pressed.
+    place('hunt'); p.evaluate("()=>{const b=k=>document.querySelector(`#pages [data-p=\"${k}\"]`);b(2).click();b(1).click()}"); p.wait_for_timeout(900); assert p.locator('#map').is_visible() and told('hunt') == [0, False], (width, told('hunt'))
+    p.evaluate("document.querySelector('#pages [data-p=\"2\"]').click()"); p.wait_for_timeout(1300); assert told('hunt') == [0, True], (width, told('hunt'))
+    # Nor when the page is loaded again under it. Then it stands on the board, whatever page was left.
+    p.reload(); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(900); p.evaluate('window.freshMaps=true')
+    if p.locator('#map').is_visible(): tap('#map .both .fleet', 1300)
+    assert told('hunt') == [0, True], (width, told('hunt')); p.keyboard.press('Escape'); p.wait_for_timeout(500); assert told('hunt') == [1, False], (width, told('hunt'))
+    # Read on the map it has been told as well.
+    place('escort'); tap('#map .site', 800); assert told('escort') == [0, True]; tap('#sheet .x', 700); assert told('escort') == [1, False]; tap('#map .both .fleet', 1300); assert told('escort') == [1, False], (width, 'told twice')
+    # A fleet that can not go yet is told on the way to the board, not when it goes.
+    place('escort'); p.evaluate("()=>{const g=fleetGame.state;g.extra=-3;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(400); tap(f"#map .hex[data-i=\"{p.evaluate('there')}\"]", 300)
+    for _ in range(2):
+        if p.locator('#map').is_visible(): p.wait_for_timeout(900); tap('#map .both .next', 1300)
+    assert told('escort') == [0, True] and text('#sheet .next') == 'Got it', (width, told('escort')); tap('#sheet .next', 700); assert told('escort') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live')
     # The other one, straight from the map: the page comes first, and its button goes on.
     place('hunt'); p.wait_for_function("/\\d%$/.test(document.querySelector('#map .choice .chance')?.textContent)", timeout=60000); tap('#map .both .next', 1300)
     if not p.locator('#sheet.event').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
-    said = text('#sheet .panel'); assert 'Sink both transports' in said and '38 s, then they are gone' in said and text('#sheet .next') == 'Attack' and not p.evaluate('!!fleetGame.live'), said; seen('#sheet .next,#sheet .x'); shot('hunt')
+    said = text('#sheet .panel'); assert 'Sink both transports' in said and '38 s, then they are gone' in said and text('#sheet .next') == 'Attack' and not p.evaluate('!!fleetGame.live'), said; seen('#sheet .next,#sheet .mine,#sheet .x'); shot('hunt')
+    # Its other button leads to where the ships are placed, and Attack goes from there without a word.
+    p.wait_for_timeout(500); tap('#sheet .mine', 900); assert told('hunt') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live'); shot('hunt-board'); place('hunt'); p.wait_for_timeout(1500); tap('#map .both .next', 1300)
+    if not p.locator('#sheet.event').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
+    p.wait_for_timeout(500)
     tap('#sheet .next', 100); p.wait_for_function('fleetGame.live&&document.querySelector("#jump").hidden', timeout=60000); at(3.6); assert text('#omen') == 'Sink both transports They jump away in 38 s', text('#omen'); bad = clear(); assert not bad, (width, bad)
     at(8.2); assert re.fullmatch(r'Sink 2 transports \d+ s', text('#omen')), text('#omen'); p.evaluate("()=>fleetGame.theatre.pilot.focus(fleetGame.live.record.units.find(u=>u.guest).ship)"); p.wait_for_timeout(900); assert 'transport' in text('#focus'), text('#focus'); say(); p.wait_for_timeout(120); bad = clear(); assert not bad, (width, bad); shot('hunt-follow')
     p.close()

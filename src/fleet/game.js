@@ -2302,12 +2302,14 @@ function openChief(from){
 // A ship that is nobody's card is an event. What it is, why it is here and what is won or
 // lost with it is told once, before the first battle with one: on the board, or when
 // Attack is pressed on the map (go). After that the page lies behind the task's name.
+// It has been told when the player closes it, wherever it was opened, and not when
+// another page took its place before it could be read.
 const unmet=()=>{const t=g.battle&&!M.undecided(g)?taskIn(R.enemy(g)):null;return t?.facts&&!g.seen[t.key]&&!campaign.seen[t.key]?t:null;};
 function meet(go){
   const t=unmet();if(!t||page()!==2||busy)return false;
-  g.seen[t.key]=campaign.seen[t.key]=1;if(g.daily)saveOwn();save();
   unpick();if(chosen){chosen=null;change();}openBrief(null,$('#go'),null,{go});return true;
 }
+const told=k=>{if(!g.seen[k]||!campaign.seen[k]){g.seen[k]=campaign.seen[k]=1;if(g.daily)saveOwn();save();}};
 // The ship itself, why it is here, and one thing at a time about it.
 function stranger(ship,rest,enemy){
   const mine=ship.key==='escort',fact=([sign,head,text])=>`<li>${icon(sign)}<span><b>${head}</b><small>${text}</small></span></li>`;
@@ -2320,9 +2322,10 @@ function openBrief(f,from,back,first){
   el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="top"><h2 id="brief-title">${ship?goalOf(ship):l.length>1?'This battle':l[0].name}</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0">${ship?stranger(ship,l.filter(x=>x!==ship),enemy):`<ul class="deeds">${l.map(x=>`<li class="${x.won?'task':'land'}">${icon(x.icon)}<span><b>${l.length>1?x.name:x.won??'For both fleets'}</b><small>${x.say(x)}.</small><small class="answer">${x.tip}.</small></span></li>`).join('')}</ul>
     ${spared(of)?`<p class="spare">${icon('heart')}<span>If you fail but your flagship lives, you lose the battle and not the game.</span></p>`:''}`}
-    ${bring.length&&!first?`<p class="weakto"><span>Bring</span>${bring.map(sign).join('')}</p>`:''}${leave.length&&!first?`<p class="weakto less"><span>Worth less here</span>${leave.map(sign).join('')}</p>`:''}</div>${first?`<button class="next">${first.go?'Attack':'Got it'}</button>`:''}</div>`;
-  el.querySelector('.x').onclick=()=>back?back():uncover(from?.isConnected?from:$('#go'));cover(from);
-  const b=el.querySelector('.next');if(b){doze([b],650);b.onclick=e=>{if(e.detail)once(e,650,true);uncover($('#go'));first.go?.();};}
+    ${bring.length&&!first?`<p class="weakto"><span>Bring</span>${bring.map(sign).join('')}</p>`:''}${leave.length&&!first?`<p class="weakto less"><span>Worth less here</span>${leave.map(sign).join('')}</p>`:''}</div>${first?.go?'<div class="both"><button class="mine">My hand</button><button class="next">Attack</button></div>':first?'<button class="next">Got it</button>':''}</div>`;
+  const read=e=>{if(ship)told(ship.key);if(e?.detail)once(e,650,true);};
+  const x=el.querySelector('.x');x.onclick=()=>{read();back?back():uncover(from?.isConnected?from:$('#go'));};cover(from);
+  const on=el.querySelectorAll('.next,.mine');if(on.length){doze(on,650);for(const b of on)b.onclick=e=>{read(e);uncover($('#go'));if(b.matches('.next'))first.go?.();};}
 }
 // ---- one hint at a time ---------------------------------------------------
 function advice(){
@@ -2411,10 +2414,11 @@ async function attack(tap,had){
   unpick();
   // The second tap on the button of the map lands here.
   if(tap&&performance.now()<ashore)return;
+  // What it is about comes first. When the fleet can not go yet it leads to the board.
+  if(!had&&meet(needed()||excess()?null:()=>attack()))return;
   if(needed()){closeSheet();needShip($('#go'));return;}
   if(M.undecided(g)){turn(1);return;}
   if(excess()&&!had?.old){closeSheet();chosen=null;mark();pop($('#command'));refuse($('#go'),tooMany());return;}
-  if(!had&&meet(()=>attack()))return;
   const run=++begun;busy=true;closeSheet();chosen=null;fresh.clear();recent.clear();sound('attack');$('#coach').hidden=true;
   const e=R.enemy(g),mine=R.fleet(g);
   fought=asked();
@@ -2828,7 +2832,8 @@ function outcome(record,left){
   if(k==='hold')return 'Help arrived in time. They turned back.';
   if(k==='escort')return won?'The freighter is safe.':'The freighter is lost, but your flagship got away.';
   if(k==='chase')return `Their flagship got away with ${left}% hull left. Yours is safe.`;
-  if(k==='hunt')return won?'Both transports are gone.':'The transports got away. Your flagship is safe.';
+  const away=record.units.filter(u=>u.guest&&u.hp>0).length;
+  if(k==='hunt')return won?'Both transports are gone.':`${away===1?'One transport':'The transports'} got away. Your flagship is safe.`;
   return '';
 }
 // ---- before the battle ----------------------------------------------------
@@ -3159,7 +3164,7 @@ const onto=()=>{
   home();begins(true);
 };
 function begins(arrive){
-  if(unseen())openMap(arrive);
+  if(unseen())openMap(arrive);else meet();
 }
 function openMap(arrive=false){
   if(busy)return;
