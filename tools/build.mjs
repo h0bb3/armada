@@ -8,8 +8,9 @@ import {createHash} from 'node:crypto';
 const out='docs/fleet',old='v1';
 mkdirSync(out,{recursive:true});for(const f of readdirSync(out))if(f!==old)rmSync(`${out}/${f}`,{recursive:true,force:true});
 // The workers come first, since the game needs their names: one builds the ships
-// of the interface, the other fights the battles behind the win chance.
-const berth=(await build({entryPoints:{berth:'src/fleet/berth.js',odds:'src/fleet/odds.js'},bundle:true,minify:true,outdir:out,write:false,target:'es2022',format:'esm',legalComments:'none',entryNames:'[name]-[hash]'})).outputFiles;
+// of the interface, one fights the battles behind the win chance, and one draws
+// the title.
+const berth=(await build({entryPoints:{berth:'src/fleet/berth.js',odds:'src/fleet/odds.js',curtain:'src/fleet/curtain.js'},bundle:true,minify:true,outdir:out,write:false,target:'es2022',format:'esm',legalComments:'none',entryNames:'[name]-[hash]'})).outputFiles;
 const {outputFiles}=await build({entryPoints:{fleet:'src/fleet/game.js'},bundle:true,minify:true,splitting:true,outdir:out,
   write:false,define:Object.fromEntries(berth.map(f=>f.path.split('/').pop()).map(f=>[f.split('-')[0].toUpperCase(),JSON.stringify('./'+f)])),target:'es2022',format:'esm',legalComments:'none',chunkNames:'[name]-[hash]'});
 const revision=code=>createHash('sha256').update(code).digest('hex').slice(0,10);

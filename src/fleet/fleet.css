@@ -1124,3 +1124,21 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 #pages em{position:absolute;right:-1px;top:1px;min-width:17px;padding:0 4px;border-radius:9px;background:var(--good);color:#04200f;font-size:11.5px;font-weight:800;font-style:normal;line-height:17px;text-align:center}
 .paged #build.open footer{padding-bottom:6px}
 @media(max-width:380px){#fleet #pages button{padding:0 10px;gap:6px}}
+
+/* The title. The picture, and the living scene that takes its place (overture.js), are cut in the same way. */
+#front{position:absolute;inset:0;z-index:15;overflow:hidden;background:#040817;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+#front :is(img,canvas){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 35%}#front canvas{opacity:0;transition:opacity .6s}#front canvas.on{opacity:1}
+#fleet.titled>:not(#front,#sheet,#toast,#space.dock){visibility:hidden}
+#front.gone{z-index:48;pointer-events:none;opacity:0;scale:1.12;transition:opacity .38s ease-in,scale .38s ease-in}#front.gone nav{opacity:0;transition:opacity .1s}
+#front nav{position:relative;width:100%;max-width:520px;padding:0 20px calc(18px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#front nav::before{content:"";position:absolute;z-index:-1;inset:-40px -50vw 0;background:linear-gradient(#03060f00,#03060fa6 45%,#03060fdc);pointer-events:none}
+#front nav button{min-height:54px;border-radius:16px;background:#0b1733d0;box-shadow:inset 0 0 0 1px #a9d0f542;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:9px}
+#front nav .go{grid-column:1/-1;min-height:74px;border-radius:19px;background:linear-gradient(#ffb163,#f0702f);box-shadow:0 5px 36px #f0702f66;color:#2a1204;flex-direction:column;gap:1px;font-size:25px}#front .go small{font-size:14px;font-weight:600;opacity:.86}
+#front [data-to=daily] em{font-style:normal;font-size:13px;padding:1px 8px;border-radius:10px;background:#ffd27a;color:#2a1204}
+#front nav div{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#front nav div button{position:relative;flex-direction:column;gap:5px;min-height:58px;background:none;box-shadow:none;font-size:13px;font-weight:600;color:#d5e1f6}#front nav div .i{font-size:22px;color:#fff}
+#front .able::after{content:attr(data-n);position:absolute;left:calc(50% + 8px);top:3px;min-width:19px;padding:0 5px;border-radius:10px;background:#7fe0d4;color:#062a2a;font-size:12px;line-height:19px;font-weight:800}
+#front nav button:active{filter:brightness(1.25)}@media(hover:hover){#front nav button:hover{filter:brightness(1.18)}#front nav div button:hover{background:#ffffff14}}
+@media(prefers-reduced-motion:no-preference){#front nav>*{animation:rise .5s cubic-bezier(.2,.8,.3,1) backwards}#front nav>:nth-child(n+2){animation-delay:.07s}#front nav>div{animation-delay:.14s}}@keyframes rise{from{opacity:0;translate:0 18px}}
+@media(min-width:700px) and (min-height:600px){#front nav{max-width:600px;padding-bottom:36px}#front nav::before{background:radial-gradient(64% 100% at 50% 100%,#03060fe6,#03060f99 48%,#03060f00)}}
+/* A phone that lies down has room for one row. */
+@media(max-height:480px) and (min-aspect-ratio:19/20){#front nav{max-width:760px;grid-template-columns:1.5fr 1fr 1fr;gap:8px;padding-bottom:calc(6px + env(safe-area-inset-bottom))}#front nav .go{grid-column:auto;min-height:54px;font-size:20px;border-radius:16px}#front .go small{font-size:12.5px;line-height:15px}#front nav div button{flex-direction:row;min-height:44px}#front .able::after{left:auto;right:4px}#front nav::before{inset:-26px -50vw 0}}

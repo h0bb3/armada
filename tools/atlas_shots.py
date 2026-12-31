@@ -15,7 +15,7 @@ with sync_playwright() as pw:
         errors = []
         c = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2 if w < 800 else 1, has_touch=w < 900, is_mobile=w < 900); p = c.new_page()
         p.on('pageerror', lambda e: errors.append(str(e))); p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+        p.goto(URL+'?play'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
         for i, tier, take in [(0, 0, 1), (1, 1, 5), (2, 2, 4), (4, 4, 7), (5, 5, 9)]:
             p.evaluate(MAKE, [i, tier, take]); p.wait_for_timeout(1500); n = f'{w}-{i}'
             t = p.evaluate("()=>{const e=[...document.querySelectorAll('.hex.open.held .chance')];return e.map(x=>x.textContent)}")
