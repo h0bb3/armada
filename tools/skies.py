@@ -12,7 +12,7 @@ const {h,uniforms:u}=b.sky;h.moons.length=0;for(const m of u.moons.value)m.set(0
 
 with sync_playwright() as pw:
     b = launch(pw); p = b.new_page(viewport={'width': 508, 'height': 1100}); handle(p)
-    p.goto(url); p.wait_for_function('window.fleetGame?.backdrop', timeout=30000)
+    p.goto(url+'?play'); p.wait_for_function('window.fleetGame?.backdrop', timeout=30000)
     p.add_style_tag(content='#fleet>:not(#backdrop){visibility:hidden!important}#backdrop canvas{transition:none!important;opacity:1!important}')
     for i, seed in enumerate(['shallows2', 'ember1', 'jade', 'violet3', 'pale3', 'blacksun', 'amber7', 'rose8', 'iron9', 'throne10']):
         p.evaluate(EMPTY, seed); p.wait_for_timeout(80); p.evaluate('fleetGame.backdrop.time=0')

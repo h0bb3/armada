@@ -1837,7 +1837,7 @@ function openCodex(){
     }
   }
   panel.querySelector('.x').onclick=closeCodex;
-  panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.guide').focus();};
+  panel.querySelector('.back').onclick=()=>{closeSheet();if(front)return;openMenu();el.querySelector('.guide').focus();};
   // Tried on at once: the ships behind the page and in it take the colour.
   for(const b of panel.querySelectorAll('.lamps button'))b.onclick=e=>{
     if(e.detail)once(e,300);const f=finds.find(f=>f.key===b.dataset.hue);if(f&&!found(campaign.records,f.key))return toast(`${needs(f)} for these`);
@@ -1856,7 +1856,7 @@ function openRecords(){
   const el=$('#sheet'),panel=make(recordsSheet(campaign,cards,diary));
   el.className='records';el.replaceChildren(panel);opened();$('#yard').inert=true;$('#pages').inert=true;
   panel.querySelector('.x').onclick=closeCodex;
-  panel.querySelector('.back').onclick=()=>{closeSheet();openMenu();el.querySelector('.log').focus();};
+  panel.querySelector('.back').onclick=()=>{closeSheet();if(front)return;openMenu();el.querySelector('.log').focus();};
   const more=panel.querySelector('.more-wars');
   if(more){
     const list=panel.querySelector('.recent-wars'),label=more.textContent;
@@ -2070,6 +2070,7 @@ function openMenu(){
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
   const from=()=>front?.from??$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
   if(installer)el.querySelector('.get').onclick=install;
+  // The title has the rest as buttons of its own.
   if(!front){
   el.querySelector('.guide').onclick=openCodex;
   el.querySelector('.log').onclick=openRecords;
@@ -2167,10 +2168,11 @@ root.addEventListener('click',e=>{
 // with it, and that is said here.
 function askAgain(from,was){
   const since=performance.now();
-  const el=$('#sheet'),pick=was??{admiral:admiralOf(g),danger:dangerOf(g),blueprint:T.blueprints(g.records).find(k=>k===g.blueprint)},losing=!g.over;
+  // It is the player's own war that is given up, also when a daily run is what is played now (the title).
+  const el=$('#sheet'),war=campaign,pick=was??{admiral:admiralOf(war),danger:dangerOf(war),blueprint:T.blueprints(war.records).find(k=>k===war.blueprint)},losing=!war.over;
   closeSheet();el.className='pack setup';
   const draw=(focus,y=0)=>{
-    el.innerHTML=helm.choose(g.records,pick,losing,diary);
+    el.innerHTML=helm.choose(war.records,pick,losing,diary);
     el.querySelector('.daily').onclick=e=>{if(e.detail)once(e,650,true);openDaily(from);};
     el.querySelector('.pages').scrollTop=y;
     const set=(key,v)=>()=>{const at=el.querySelector('.pages').scrollTop;pick[key]=v;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-${key==='admiral'?'who':'level'}="${v}"]`:null,at);};
@@ -2178,7 +2180,7 @@ function askAgain(from,was){
     for(const b of el.querySelectorAll('[data-plan]'))b.onclick=()=>{const at=el.querySelector('.pages').scrollTop;pick.blueprint=b.dataset.plan||undefined;sound('place');draw(document.activeElement?.matches(':focus-visible')?`[data-plan="${b.dataset.plan}"]`:null,at);};
     el.querySelector('.to-tree').onclick=e=>{if(e.detail)once(e,650,true);const y=el.querySelector('.pages').scrollTop;openTree(from,{back(){askAgain(from,pick);el.querySelector('.pages').scrollTop=y;}});};
     for(const b of el.querySelectorAll('[data-level]'))b.onclick=set('danger',+b.dataset.level);
-    const back=()=>{closeSheet();if(losing)coach();else $('#yard').inert=true;from?.isConnected&&from.focus({preventScroll:true});};
+    const back=()=>{closeSheet();if(losing||front)coach();else $('#yard').inert=true;from?.isConnected&&from.focus({preventScroll:true});};
     el.querySelector('.x').onclick=el.querySelector('.keep').onclick=back;
     el.querySelector('.over').onclick=e=>{if(e.detail)once(e,650,true);begin(pick);};
     // The page comes up under the finger that asked for it.
@@ -2189,8 +2191,9 @@ function askAgain(from,was){
 }
 // ---- the daily run --------------------------------------------------------
 // Both games are kept. The one that is left waits as it was.
-function switchTo(to,stay){
-  if(!stay)goIn();
+// quiet: another war is begun in its place at once.
+function switchTo(to,quiet=false){
+  goIn();
   // A run that was given up is not kept.
   if(!g.daily||g===diary.game)save();const from=g;
   // Its pages are closed before the other one is there, which has not left any.
@@ -2200,7 +2203,7 @@ function switchTo(to,stay){
   begun++;asWas=null;eyed=null;marks=chosen=null;recent.clear();fresh=new Set(g.news);
   // It is this one now, also if the page is closed at once.
   if(g.daily)diary.game=g;diary.on=!!g.daily;unkept=false;saveDaily();
-  safely(()=>{closeSheet();home();if(!g.over)tune();welcome();});
+  safely(()=>{closeSheet();home();if(!g.over)tune();if(!quiet)welcome();});
 }
 // The run that is given up counts as far as it came.
 function startDaily(day){
@@ -3062,7 +3065,7 @@ function playedAgain(){
 }
 // A new fleet from the first battle on. The records stay.
 function begin(who){
-  goIn();
+  goIn();if(g.daily)switchTo(campaign,true);
   if(g.over)playedAgain();
   g=R.anew(g,who);g.seen.install=true;
   fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();board();
@@ -3320,8 +3323,7 @@ function toTitle(fresh=false){
   hush();$('#coach').hidden=true;
   front=title(root,{poster,still,words:titleWords,fleet:parade,ready:awake,on:{
     play(b,e){if(e.detail)once(e,650,true);play();},
-    // It is the war of one's own that is given up for a new one, not the daily run.
-    war(b,e){if(e.detail)once(e,650,true);if(g.daily)switchTo(campaign,true);askAgain(b);},
+    war(b,e){if(e.detail)once(e,650,true);askAgain(b);},
     daily(b,e){if(e.detail)once(e,650,true);openDaily(b);},
     codex(b,e){if(e.detail)once(e,650,true);openCodex();},
     tree(b,e){if(e.detail)once(e,650,true);openTree(b);},
@@ -3331,9 +3333,21 @@ function toTitle(fresh=false){
 }
 // Off the title, into whatever game is there now.
 function goIn(){if(!front)return;const was=front;front=null;was.leave();awake();}
+// The first time on this page the game has something to say.
+function enter(){shown(()=>{paint();welcome();});inherited();}
 function play(){
   const {fresh,due}=front;goIn();closeSheet();
-  if(fresh)shown(()=>{paint();welcome();});else if(due)welcome();else coach();
+  if(fresh)enter();else if(due)welcome();else coach();
+}
+// Whoever played the first version hears once what became of it.
+function inherited(){
+  if(adrift||g.battle||g.seen.old||!(()=>{try{return !!localStorage.getItem(before1);}catch{}})())return;
+  const el=$('#sheet');
+  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Your ships are a deck now</h2>
+    <p>Each battle deals you a new hand of ships. This is a new game, so you begin with a new deck.</p><p>Your old fleet is safe and plays on in the first version.</p>
+    <div class="acts"><a class="old" href="./v1/">First version</a><button class="next">Play</button></div></div>`;
+  el.querySelector('.x').onclick=el.querySelector('.next').onclick=()=>{g.seen.old=true;save();closeSheet();coach();};
+  opened();
 }
 // The rest of the page is built when the title has what it needs, or when the player goes in.
 let waiting=[];
@@ -3438,20 +3452,11 @@ if(B.pending(shelf))unfinished();
 else{
   // An address with ?play goes straight in, as the checks do.
   const straight=new URLSearchParams(location.search).has('play');
-  claim();shown(()=>{paint();if(straight)welcome();});if(!straight&&!adrift)toTitle(true);
+  claim();if(straight)enter();else{shown(paint);if(!adrift)toTitle(true);}
 }
 if(!front)awake();
 // The page is new, so it says what happened.
 if(restored)setTimeout(()=>toast(restored.failed?'That backup can not be opened here. Your game is as it was.':'Backup restored.'),500);
-// Whoever played the first version hears once what became of it.
-if(!adrift&&!g.battle&&!g.seen.old&&(()=>{try{return !!localStorage.getItem(before1);}catch{}})()){
-  const el=$('#sheet');
-  el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>Your ships are a deck now</h2>
-    <p>Each battle deals you a new hand of ships. This is a new game, so you begin with a new deck.</p><p>Your old fleet is safe and plays on in the first version.</p>
-    <div class="acts"><a class="old" href="./v1/">First version</a><button class="next">Play</button></div></div>`;
-  el.querySelector('.x').onclick=el.querySelector('.next').onclick=()=>{g.seen.old=true;save();closeSheet();coach();};
-  opened();
-}
 // The ships of this screen first.
 // A phone can be out of graphics memory for a while, so it is tried again.
 let patience=500;

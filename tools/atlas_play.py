@@ -12,7 +12,7 @@ with sync_playwright() as pw:
     def tap(q, **k): p.locator(q).first.tap(timeout=8000, **k)
     def shot(name): p.screenshot(path=f'review/play-{TAG}-{name}.png')
     def text(q): return p.locator(q).first.inner_text().replace('\n', ' | ')
-    p.goto(URL); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    p.goto(URL+'?play'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
     def cards():
         """From the end of a battle to the map."""
         p.wait_for_selector('#result:not([hidden])', timeout=30000); p.wait_for_timeout(750)
