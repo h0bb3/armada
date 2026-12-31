@@ -5,14 +5,15 @@
 // dealt already. cards: {id, html, shape, from}, from is where the card lies.
 const W=88,H=122;
 // How long the hand is held up to be read, in ms. A tap puts it down before that.
-const READ=2100;
+const READ=2100,GLANCE=1100;
 // The back: a formation inside a sight, on plating.
 const back=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 122"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1c3a70"/><stop offset=".55" stop-color="#0e1d42"/><stop offset="1" stop-color="#1a2f5e"/></linearGradient><linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe3a8"/><stop offset="1" stop-color="#d9a04a"/></linearGradient><pattern id="p" width="12" height="20.8" patternUnits="userSpaceOnUse"><path d="M6 0v3.5L0 6.9v7l6 3.5v3.4M6 3.5l6 3.4v7l-6 3.5" fill="none" stroke="#86c6f4" stroke-opacity=".17" stroke-width=".8"/></pattern></defs><rect width="88" height="122" fill="url(#g)"/><rect width="88" height="122" fill="url(#p)"/><rect x="5" y="5" width="78" height="112" rx="8" fill="none" stroke="url(#o)" stroke-width="1.4"/><rect x="8" y="8" width="72" height="106" rx="6" fill="none" stroke="#86c6f4" stroke-opacity=".45" stroke-width=".7"/><circle cx="44" cy="61" r="26" fill="#0a1531" stroke="url(#o)" stroke-width="1.6"/><circle cx="44" cy="61" r="21" fill="none" stroke="#86c6f4" stroke-opacity=".5" stroke-width=".7" stroke-dasharray="2 2.4"/><path d="M44 31v8M44 83v8M14 61h8M66 61h8" stroke="url(#o)" stroke-width="1.6"/><g fill="url(#o)"><path d="M44 45l6 17-6-3.6-6 3.6z"/><path d="M33 58l4 11-4-2.4-4 2.4z"/><path d="M55 58l4 11-4-2.4-4 2.4z"/></g><path d="M44 66l3.2 9-3.2-2-3.2 2z" fill="#86c6f4"/><path d="M38 16h12M41 19.500h6M38 106h12M41 102.500h6" stroke="#ffd27a" stroke-opacity=".8" stroke-width="1.2"/></svg>`)}")`;
 
 // ready() puts the next page in place behind, and land(id) is where a card of
 // the hand lies there. sound(ticks) plays them and gives back a way to stop.
 // asked is when the button was tapped.
-export function shuffle(root,{cards,hand,ready,land,sound,asked}){
+// quick: the pack is not riffled, and the hand is held up for a shorter time.
+export function shuffle(root,{cards,hand,ready,land,sound,asked,quick=false}){
   const n=cards.length,box=root.getBoundingClientRect(),cx=box.width/2,cy=box.height*.46,P=box.width>=800&&box.height>=600?1.35:1;
   const el=document.createElement('div');el.className='shuffling';el.tabIndex=-1;el.setAttribute('role','button');el.setAttribute('aria-label','Shuffling. Skip');
   el.style.setProperty('--back',back);el.innerHTML='<i class="dim"></i><small>Tap to skip</small>';
@@ -20,7 +21,7 @@ export function shuffle(root,{cards,hand,ready,land,sound,asked}){
   const low=c=>{const h=hand.indexOf(c.id);return h<0?-99:-h;},step=[7,5,11].find(k=>n%k)??13;
   const pack=[...cards].sort((a,b)=>low(a)-low(b)),of=new Map(pack.map((c,i)=>[c.id,i]));
   const each=Math.min(16,220/n),meet=230+n*each*.5,split=meet+300+n*each*.35,riffle=(at,long)=>({at,long,fall:long*.62/n});
-  const one=riffle(split,470),two=riffle(split+480,400),deal=split+900,gap=Math.min(85,480/hand.length),out=deal+hand.length*gap+230,rest=out+READ,end=rest+300;
+  const rifs=quick?[]:[riffle(split,470),riffle(split+480,400)],deal=split+(quick?60:900),gap=Math.min(85,480/hand.length),out=deal+hand.length*gap+230,rest=out+(quick?GLANCE:READ),end=rest+300;
   // The hand is held up in one row, or two on a narrow screen.
   const wide=Math.min(W*1.06*P,(box.width-28)/Math.min(hand.length,box.width<560?3:8)-8),big=Math.min(wide/W,(box.height*.62)/(Math.ceil(hand.length/(box.width<560?3:8))*(H+10))),across=box.width<560?3:8;
   const held=i=>{const row=Math.floor(i/across),rows=Math.ceil(hand.length/across),many=row<rows-1?across:hand.length-row*across;return {x:cx+(i%across-(many-1)/2)*(W*big+8),y:cy+(row-(rows-1)/2)*(H*big+10)};};
@@ -34,7 +35,7 @@ export function shuffle(root,{cards,hand,ready,land,sound,asked}){
     const z=[[0,i+1]];
     // Two halves, and a card from each in turn. The order they fall in is new
     // for the first riffle and the pack's own for the last.
-    for(const [k,rif] of [one,two].entries()){
+    for(const [k,rif] of rifs.entries()){
       const order=k?i:(i*step+3)%n,left=order%2?1:-1,down=rif.at+rif.long*.3+order*rif.fall;
       key.push([rif.at,at(px,py,.92*P,tilt,180),'ease-out'],[rif.at+rif.long*.24,at(cx+left*W*.66*P,cy-order*deep*.6+4,.92*P,left*-9,180)],[down,at(cx+left*W*.66*P,cy-order*deep*.6+4,.92*P,left*-9,180),'ease-in'],[down+rif.long*.08,at(cx+left*W*.26*P,cy-order*deep-14*P,.92*P,left*-5,180),'ease-out'],[Math.min(rif.at+rif.long,down+rif.long*.16),at(px,py,.92*P,tilt*.6,180)]);
       z.push([rif.at+10,order+1]);
@@ -52,7 +53,7 @@ export function shuffle(root,{cards,hand,ready,land,sound,asked}){
   });
   for(let i=0;i<Math.min(n,9);i++)ticks.push(['turn',i*each*.5*n/Math.min(n,9)+90]);
   ticks.push(['slide',meet+60]);
-  for(const r of [one,two]){for(let i=0;i<Math.max(n,16);i++)ticks.push(['tick',r.at+r.long*.36+i*r.long*.62/Math.max(n,16),i/Math.max(n,16)]);ticks.push(['pat',r.at+r.long]);}
+  for(const r of rifs){for(let i=0;i<Math.max(n,16);i++)ticks.push(['tick',r.at+r.long*.36+i*r.long*.62/Math.max(n,16),i/Math.max(n,16)]);ticks.push(['pat',r.at+r.long]);}
   root.append(el);el.focus({preventScroll:true});
   const hush=sound?.(ticks),timers=[];let began=performance.now(),behind=false,over=false,down=false;
   return new Promise(done=>{

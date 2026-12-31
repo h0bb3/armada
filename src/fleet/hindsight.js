@@ -144,9 +144,9 @@ const says={
   places:(x,had)=>['The same ships in other places',chance(x,had)],
   store:(x,had)=>['Other modules on your ships',chance(x,had)],
   scrap:(x,had)=>[`${x.n} scrap you did not spend`,`${x.on==='flag'?'On your flagship':'On the ships of this hand'}: ${chance(x,had)}`],
-  away:()=>['A retreat before the battle','The game would have gone on'],
+  away:()=>['You could have retreated','Before the battle, and the game would have gone on'],
   target:(x,had)=>[`An attack on ${x.name} instead`,chance(x,had)],
-  leave:x=>['A retreat during the battle',`Possible until ${clock(x.t)}`]
+  leave:x=>['You could have retreated',`Until ${clock(x.t)}, and the game would have gone on`]
 };
 export const told=(x,had)=>says[x.key](x,had);
 // The turns of an act that ended with its boss: how ready the deck was when it

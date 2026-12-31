@@ -71,6 +71,9 @@ const bare=({name,icon,brief,say,tip,won,weak,avoid,even,...d})=>d;
 export const sited=f=>({...(groundOf(f).key?{ground:bare(groundOf(f))}:{}),...(taskOf(f).key?{task:bare(taskOf(f))}:{})});
 // Something no ground and no task is told about twice: the words for a fleet of the
 // battle (plain numbers again) or for whoever waits on the map.
+// What the number is the chance of. Whoever only has to stay alive read a chance to win as
+// the chance to sink them all.
+export const oddsOf=e=>taskIn(e).key==='hold'?'Survival':'Win chance';
 export const groundIn=e=>groundOf({ground:e?.ground?.key??e?.ground}),taskIn=e=>taskOf({task:e?.task?.key??e?.task});
 // A battle that is lost without losing the flagship: nobody's game ends there.
 export const spares=f=>['chase','escort','hunt'].includes(f?.task?.key??f?.task);

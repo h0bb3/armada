@@ -3,7 +3,7 @@ import {sector} from './career.js';
 import {icon,scrap} from './icons.js';
 import {vessel,plate,hullLeft} from './vessels.js';
 import {threatOf,nameOf,answers} from './threat.js';
-import {groundOf,taskOf} from './sites.js';
+import {groundOf,taskOf,oddsOf} from './sites.js';
 import {shapes} from './charts.js';
 import * as R from './rules.js';
 import * as M from './realm.js';
@@ -21,11 +21,11 @@ export const comes=(m,name)=>{
   if(!n)return `${name} has caught you`;
   if(m.chief.rest)return `${name} sets out in ${turns(m.chief.rest)}`;
   if(to===undefined||to===m.at)return n===1?`${name} comes for you next`:`${name} is ${turns(n)} away`;
-  return way.length===1?`${name} ${M.stage(m)==='hunt'?'burns':'takes'} ${m.cells[to].name} next`:`${name} is ${turns(way.length)} from ${m.cells[to].name}`;
+  return way.length===1?`${name} ${M.stage(m)==='hunt'?'burns':'takes'} ${m.cells[to].name} next`:`${name} strikes in ${turns(Math.min(n,way.length))}`;
 };
 export const going=m=>{
   const what=M.stage(m),n=M.spared(m);
-  return what==='hunt'?'It hunts you, one system a turn, and burns every system it takes.':`${what==='gather'?`It gathers its fleet and sets out in ${turns(m.chief.rest)}. Then it`:'It'} moves one system a turn and takes your closest ones back. After ${n}${what==='gather'?'':' more'} it hunts you, and burns what it takes.`;
+  return what==='hunt'?'It hunts you, one system a turn, and burns every system it takes.':`${what==='gather'?`It gathers its fleet and sets out in ${turns(m.chief.rest)}. Then it`:'It'} moves one system a turn and takes your closest ones back. After ${n}${what==='gather'?'':' more'} ${n===1?'system':'systems'} it hunts you, and burns what it takes.`;
 };
 export const places={
   home:{icon:'home',name:'Home',text:'Your base. It can not be taken.'},
@@ -53,8 +53,10 @@ const known=new Map(),tolls=new Map();
 export function price(t){
   if(!t)return '';
   const least=q=>{let sum=0;return Math.max(0,t.fell.findIndex(x=>(sum+=x)>q));},a=least(.1),b=least(.9-1e-9);
-  return !b?t.scrap?`${t.scrap} scrap to mend`:'hardly a scratch':a===b?b===1?'a ship falls':`${b} ships fall`:a?`${a}–${b} ships fall`:b===1?'a ship may fall':`up to ${b} ships fall`;
+  return !b?t.scrap?`${t.scrap} scrap to mend`:'hardly a scratch':a===b?b===1?'lose a ship':`lose ${b} ships`:a?`lose ${a}–${b} ships`:b===1?'may lose a ship':`lose up to ${b} ships`;
 }
+// From here on its way to you is a way round what it can not cross.
+const detour=10;
 let last=null; // where the fleets stood when the map was last seen
 
 // One more with every order, also with a retreat, which is no turn of its own.
@@ -72,7 +74,7 @@ export function show(el,g,ui,peek=false,look=false){
   // With nothing left but to wait, the map opens on that: it is an order like any other
   // and it was only told on your own system, where nobody looked (Tobias, 29 December 2026).
   const here=at(m.at)?.own?m.at:M.home(m),only=!look&&!pending&&M.stranded(g);
-  let sel=look?null:only?here:m.aim?.to??ui.eyed??null;
+  let sel=look?ui.eyed??null:only?here:m.aim?.to??ui.eyed??null;
   let won=m.won??[],fell=m.fell??[],news=m.news;
   const enter=()=>{if(!pending)m.aim=null;delete m.won;delete m.fell;m.news=[];ui.save();};
   if(!peek)enter();
@@ -80,7 +82,7 @@ export function show(el,g,ui,peek=false,look=false){
   const spot=c=>[c.c+(c.r%2)/2,c.r*.75],xs=m.cells.map(c=>spot(c)[0]),x0=Math.min(...xs),across=Math.max(...xs)-x0+1,down=Math.max(...m.cells.map(c=>c.r))*.75+1;
   const place=c=>{const [x,y]=spot(c);return `--x:${x-x0};--y:${y}`;};
   const about=()=>comes(m,s.boss).replace(/^The /,'<u>The </u>');
-  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${about()}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}</header>
+  el.innerHTML=`<header class="plan"><div><p class="act"><b>${s.act}</b><span>${about()}</span></p><h2>${s.title}${chip(g)}</h2><button class="chief" title="Your power against ${s.boss}. 100 is an even fight">${icon('boss')}<b>Your power</b><span class="bar"><i></i></span><em></em><small>/ 100</small>${icon('more')}</button><p class="state"></p></div>${look?`<button class="menu round" aria-label="Back to Refit">${icon('close')}</button>`:`<button class="menu round" aria-label="Menu">${icon('menu')}</button>`}</header>
     <div class="field"><i class="beyond" aria-hidden="true">${icon('up')}</i><div class="cells" style="--across:${across};--down:${down}"></div></div>
     <footer><div class="choice" aria-live="polite"></div><p class="basis"></p><div class="both"></div></footer>`;
   const field=el.querySelector('.field'),cells=el.querySelector('.cells'),choice=el.querySelector('.choice'),both=el.querySelector('.both');
@@ -95,7 +97,7 @@ export function show(el,g,ui,peek=false,look=false){
   const hunts=(to,more=[],less=[])=>{
     const n=M.march(m,to),t=M.goal(m),by=change(more,n.took===null?less:[...less,n.took]),by_=by?`, ${Math.abs(by)}% ${by<0?'weaker':'stronger'}`:'',name=t===null?'':at(t).name;
     const says=n.met?`${s.boss} comes here next, and you meet it${by_}`:n.took!==null?`${s.boss} ${hunting()?'burns':'takes back'} ${name}${by_}`:n.idle?`${s.boss} finds nobody at Home${by_}`:m.chief.rest?`${s.boss}${by_?`: ${by_.slice(2)}, and`:''} sets out ${n.rest?`in ${turns(n.rest)}`:'next'}`:t===null?`${s.boss} stays where it is${by_}`:`${s.boss} moves to ${name}${by_}`;
-    return (n.met||n.took!==null||by>0?bad:by<0||n.idle?good:flat)(says)+(n.met||n.rest||m.chief.rest?'':n.next===to?flat('Then it comes for you here'):flat(`Then it is ${turns(n.away)} away from you`));
+    return (n.met||n.took!==null||by>0?bad:by<0||n.idle?good:flat)(says)+(n.met||n.rest||m.chief.rest?'':n.next===to?flat('Then it comes for you here'):flat(n.away<detour?`Then it is ${turns(n.away)} away from you`:`Then it has to go round: ${turns(n.away)} to you`));
   };
   // When it comes for your fleet: where it is not the round after either, for the
   // longest time first and then the closest.
@@ -191,11 +193,19 @@ export function show(el,g,ui,peek=false,look=false){
     if(!pending)next();marks();
   }
   // What the numbers were worked out with.
-  const basis=()=>look?'with hands and modules of this deck':R.all(g).length?'with your board as it stands':R.kit(g).length?'set up by Auto, before modules':'with this hand, set up by Auto';
+  const basis=()=>R.all(g).length?'with your board as it stands':R.kit(g).length?'if Auto sets it up, before modules':'with this hand, if Auto sets it up';
+  // Every number in reach is known and as good as lost, and there is time to wait for another
+  // hand. A player with 1% on the only system in reach did not see that this was a choice.
+  let weak=false;
+  const hopeless=()=>{
+    if(look||pending||m.raids.length||M.goal(m)===m.at)return false;const l=M.open(m).map(i=>M.guardOf(g,i));
+    return l.length>0&&l.every(f=>{const p=f&&known.get(key(f));return p>=0&&p<.1;});
+  };
   // The same number in the panel.
   function marks(){
     // The answer can come when another map has been drawn, with fewer systems.
     if(g.map?.cells!==drawn)return;
+    if(weak!==hopeless()){weak=!weak;if(sel===null)return panel();}
     for(const b of choice.querySelectorAll('[data-chance]')){
       const foe=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel),k=foe&&key(foe);
       if(!foe||b.dataset.k===k)continue;
@@ -205,7 +215,7 @@ export function show(el,g,ui,peek=false,look=false){
   }
   // ---- what a tap would lead to ---------------------------------------------
   const face=f=>{const e=R.met(f);return vessel('flagship',{side:1,family:e.family,light:e.light});};
-  const ask1=(pic,title,text,odds=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="Win chance ">Win chance …</em><small class="toll"></small>`}${text?`<span>${text}</span>`:''}</div></div>`;
+  const ask1=(pic,title,text,odds=null,f=null)=>`<div class="ask">${pic}<div><b>${title}</b>${odds===null?'':`<em class="chance" data-chance="${odds}" data-word="${oddsOf(f)} ">${oddsOf(f)} …</em><small class="toll"></small>`}${text?`<span>${text}</span>`:''}</div></div>`;
   // What waits there, and what of this hand or the deck is good against it.
   const kindsIn=list=>list.flatMap(c=>[c.kind,...(c.modules??[]).map(id=>R.card(g,id).kind)]),onHand=look?[]:kindsIn([{kind:'flagship',modules:g.flag.modules},...g.hand.map(id=>R.card(g,id))]),inDeck=kindsIn([...R.deck(g),...look?[{kind:'flagship',modules:g.flag.modules},...R.loose(g)]:[]]);
   const type=f=>{const t=threatOf(f),l=special(f),bring=answers(f,g.records).bring;return `${site(f)}<div class="threat ${l.length?'short':''}">${icon(t.icon)}<p><b>${t.name}</b>${l.length?'':` ${t.line(f)}`}</p>${bring.length?`<p class="weakto"><span>Bring</span>${bring.map(k=>`<i class="${onHand.includes(k)?'got':inDeck.includes(k)?'some':''}" title="${nameOf(k)}">${icon(({fighters:'craft',bombers:'bomber',medic:'wrench'})[k]??k)}<b>${nameOf(k)}</b>${onHand.includes(k)?icon('check'):''}</i>`).join('')}</p>`:''}</div>`;};
@@ -222,8 +232,8 @@ export function show(el,g,ui,peek=false,look=false){
     const ready=!!R.all(g).length,mineBtn='<button class="fleet">My hand</button>';
     if(pending){
       const c=at(m.aim.to);
-      html=came?ask1(face(M.target(g)),`${s.boss} has caught you`,'',0)+flat(M.escape(g)?`Meet it now, or retreat for ${ui.bill()}`:R.holds(g,'hold')?'A fleet that holds the line can not retreat':'You are down to Home, with nowhere left to retreat to')+type(M.target(g))
-        :ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',0)+flat(M.escape(g)?`Your fleet is there. Meet them, or retreat for ${ui.bill()}`:'Your fleet is there to meet them')+type(M.target(g));
+      html=came?ask1(face(M.target(g)),`${s.boss} has caught you`,'',0,M.target(g))+flat(M.escape(g)?`Meet it now, or retreat for ${ui.bill()}`:R.holds(g,'hold')?'A fleet that holds the line can not retreat':'You are down to Home, with nowhere left to retreat to')+type(M.target(g))
+        :ask1(face(M.target(g)),`Raiders attack ${c.name}`,'',0,M.target(g))+flat(M.escape(g)?`Your fleet is there. Meet them, or retreat for ${ui.bill()}`:'Your fleet is there to meet them')+type(M.target(g));
       // A boss is worth another look at the board, and never a result by a slip.
       extra=M.escape(g)?'<button class="off">Retreat</button>':came?ready?mineBtn:'':'<button class="quick">Just the result</button>';go=ready?'Defend':'Play my hand';act=()=>ui.fight();
     }else if(look&&sel===null){
@@ -233,6 +243,7 @@ export function show(el,g,ui,peek=false,look=false){
     }else if(sel===null){
       const r=m.raids[0],n=m.raids.length;
       html=r?ask1(icon('hit','warn'),n>1?`Raiders strike ${m.raids.map(r=>at(r.to).name).join(' and ')} next`:`Raiders strike ${at(r.to).name} next`,`After your next turn. Be there, or take ${n>1?'the systems they come from':`${at(r.from).name}, where they come from`}.`)
+        :weak?ask1(icon('hit','warn'),'Too strong for this hand','Every system in reach. Wait a turn: that brings scrap and a new hand.')
         :M.mine(m).length<3&&!news.length&&m.chief.rest?ask1(m.plan&&!m.turn?face(m.chief.guard):icon('fly'),m.plan&&!m.turn?shapes[m.plan.shape]?.name??s.boss:m.i===end?`${s.boss} is the last one`:`Beat ${s.boss}`,m.plan&&!m.turn?`${shapes[m.plan.shape]?.say??''}. ${advice()}`:advice())
         :news.length?ask1(icon('down','warn'),news.join('. '),advice())
         :ask1(icon(did()?'boss':'fly',M.goal(m)===m.at?'warn':''),did()||(M.goal(m)===m.at?`${s.boss} comes for you`:'Where to?'),advice());
@@ -247,7 +258,7 @@ export function show(el,g,ui,peek=false,look=false){
         if(r){
           // To wait for one is to let the others do as they please.
           // They are met with the next hand, so there is no chance to tell for this one.
-          html=ask1(face(r.foe),`Raiders strike ${c.name} next`,look?'':'You meet them with your next hand.',look?0:null)+(look?type(r.foe)+crowd(r.foe):'')+(now?good('Your fleet is there, and meets them'):look?bad('Nobody is there'):flat(`Fly there to meet them, or ${s.boss} grows ${change([],[sel])}% stronger`));
+          html=ask1(face(r.foe),`Raiders strike ${c.name} next`,look?'':'You meet them with your next hand.',look?0:null,r.foe)+(look?type(r.foe)+crowd(r.foe):'')+(now?good('Your fleet is there, and meets them'):look?bad('Nobody is there'):flat(`Fly there to meet them, or ${s.boss} grows ${change([],[sel])}% stronger`));
           if(!look)html+=gone(m.raids.filter(x=>x!==r))+hunts(sel);
           go=now?'Wait for them':'Fly there <small>one turn</small>';act=order(()=>M.wait(g,sel));
         }else{
@@ -258,10 +269,10 @@ export function show(el,g,ui,peek=false,look=false){
         }
       }else if(!free(sel)){
         const f=foeAt(sel);
-        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null)+(f?type(f)+crowd(f):'')+(!M.within(m,sel)?flat(is?`The way there is burned. It is ${turns(M.toGo(m))} from you`:'There is no way there now'):flat(`Take a system next to it first${is&&m.chief.rest?`. Sets out in ${turns(m.chief.rest)}`:''}`));
+        html=ask1(is?face(f):icon(c.kind==='fight'?'hit':t.icon),is?s.boss:`${c.name}, ${t.name.toLowerCase()}`,f?'':t.text,look&&f?0:null,f)+(f?type(f)+crowd(f):'')+(!M.within(m,sel)?flat(is?`The way there is burned. It is ${turns(M.toGo(m))} from you`:'There is no way there now'):flat(`Take a system next to it first${is&&m.chief.rest?`. Sets out in ${turns(m.chief.rest)}`:''}`));
       }else{
         const f=M.guardOf(g,sel),stops=M.raidFrom(m,sel),lost=falls(sel);
-        html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0)
+        html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0,f)
           :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
         if(f)html+=type(f)+crowd(f);
         if(is)html+=good(m.i===end?'Wins the war':`Wins the act${M.early(m)&&M.toGo(m)?`. +${M.early(m)} scrap for striking first`:''}`);
@@ -281,9 +292,12 @@ export function show(el,g,ui,peek=false,look=false){
     let rest=false;
     if(!look&&!pending&&!go&&!extra){
       if(only){if(sel!==null&&!foeAt(sel))html+=hunts(here);go='Wait here <small>new hand</small>';act=order(()=>M.wait(g,here));}
-      else if(sel!==null||!m.chief.rest||!M.open(m).length){rest=true;extra=mineBtn+'<button class="stay">Wait a turn</button>';}
+      else if(sel!==null||!m.chief.rest||!M.open(m).length||weak){rest=true;extra=mineBtn+'<button class="stay">Wait a turn</button>';}
     }
-    if(look){go=null;extra='<button class="next">Back to Refit</button>';}
+    // From the refit the next target can be chosen already. It is only a wish: the map opens on
+    // it when the hand is dealt.
+    const next=look&&!pending&&sel!==null&&sel!==m.at&&M.orders(g).some(o=>o.to===sel);
+    if(look){go=null;extra=`<button class="next">${next?`${foeAt(sel)?'Attack this':'Go here'} next <small>back to Refit</small>`:'Back to Refit'}</button>`;}
     choice.innerHTML=html;choice.classList.toggle('dense',!!(sel!==null&&!at(sel).own&&at(sel).perk&&at(sel).gate!==undefined));both.innerHTML=look?extra:(pending||extra?extra:go==='Play my hand'?'':mineBtn)+(go?`<button class="next">${go}</button>`:'');
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
     // One tap too many must not end a war: the button lay where "Wait a turn" had been.
@@ -308,11 +322,11 @@ export function show(el,g,ui,peek=false,look=false){
     on('.deal',e=>{ui.guard(e);deal();});on('.site',e=>{ui.guard(e);const f=pending?M.target(g):at(sel).own&&sel!==chief()?M.raidOn(m,sel)?.foe:M.guardOf(g,sel);if(f)ui.brief(f,e.currentTarget);});
     // What it would lead to is told before it is done.
     if(rest)on('.stay',e=>{ui.guard(e);sel=here;ui.sound('place');panel();tile(here).scrollIntoView({block:'nearest',behavior:'smooth'});});
-    if(look)on('.both .next',e=>{ui.guard(e);ui.back();});
+    if(look)on('.both .next',e=>{ui.guard(e);if(next)ui.plan(sel);ui.back();});
     // Off to the cards, against the one that was looked at.
     on('.fleet',()=>ui.leave());
     // Always there, so that the map keeps its size when something is tapped.
-    const note=el.querySelector('.basis');note.classList.toggle('pointed',pending||sel!==null);note.hidden=!pending&&!cells.querySelector('.hex.open .chance');note.innerHTML=`${icon('hit')}<span><b>%</b> Win chance ${basis()}</span>`;
+    const note=el.querySelector('.basis');note.classList.toggle('pointed',pending||sel!==null);note.hidden=!pending&&!cells.querySelector('.hex.open .chance');note.innerHTML=`${icon('hit')}<span><b>%</b> ${look?'is an average. The hand you get changes it':`Chance ${basis()}`}</span>`;
     top();marks();
     // What was tapped may be gone. The keys still belong to the map.
     if(!el.contains(document.activeElement))(cells.querySelector('.hex.on')??el).focus({preventScroll:true});
@@ -323,7 +337,7 @@ export function show(el,g,ui,peek=false,look=false){
     el.querySelector('.state').innerHTML=`<b>${scrap}${g.scrap}</b><b class="good">+${M.income(g)} a turn</b><b class="ships">${icon('loadouts')}${R.deck(g).length} ships</b>${R.isHurt(g.flag)?`<b class="hull" data-mood="${hullLeft(g.flag)<45?'low':'mid'}" title="Flagship hull">${icon('heart')}${hullLeft(g.flag)}%</b>`:''}`;
   }
   el.tabIndex=-1;el.querySelector('.menu').onclick=e=>{if(!look)return ui.menu();ui.guard(e);ui.back();};el.querySelector('.chief').onclick=e=>ui.chief(e.currentTarget,e);{const b=el.querySelector('.peril');if(b)b.onclick=e=>ui.orders(b,e);}
-  el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}if(e.key==='Escape'&&(look||!pending)){e.preventDefault();if(sel===null)look?ui.back():ui.leave();else{sel=null;panel();}}};
+  el.onkeydown=e=>{if(playing){if(['Escape','Enter',' '].includes(e.key)&&!e.repeat){e.preventDefault();skip(e);}return;}if(e.key==='Escape'&&(look||!pending)){e.preventDefault();if(sel===null||look&&sel===ui.eyed)look?ui.back():ui.leave();else{sel=null;panel();}}};
   // The battle before it was the order: what both sides did is seen first.
   if(ui.stirred){panel();play(ui.stirred);}else{tiles();panel();}
   // A large map begins where the fleet is, or where the arrow points, with the

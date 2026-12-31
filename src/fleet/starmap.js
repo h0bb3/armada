@@ -115,7 +115,7 @@ function body(rec,s){
     ${st==='able'?`<circle class="s-pulse" r="${r+6}"/>`:''}<circle class="s-body" r="${r}"/>${g?`<g class="s-glyph" transform="translate(${-12*k} ${-12*k}) scale(${k})">${g}</g>`:''}${s.id==='home'?'':`<text class="s-name" y="${-r-8}">${esc(s.name)}</text>`}${tag}<circle class="s-hit" r="${Math.max(24,r+8)}"/></g>`;
 }
 const live=rec=>lanes(rec)+T.stars.map(s=>body(rec,s)).join('');
-const core='<svg class="i core" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/><path d="M12 7.500l4 4.500-4 4.500L8 12z"/></svg>';
+const core='<svg class="i core" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800l7 7.400-7 13-7-13z"/><path d="M5 9.200h14M9 9.200l3 13 3-13"/></svg>';
 // ---- the card of the star that is chosen ------------------------------------
 // swap: whether one of two may be changed now (between two wars). daily: a daily
 // war is what is played, and the tree is for the player's own.

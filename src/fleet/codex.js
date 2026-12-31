@@ -36,7 +36,9 @@ export function catalogue(levels,picture,rec={}){
   // Every boss, and what it gives when it falls for the first time.
   const boss=({key,line})=>{const n=rec.felled?.[key]??0,f=givenBy(key);
     return `<li class="${n?'beaten':''}"><span><b>${bossName(key)}</b><small>${line}</small></span><em>${icon(n?'check':'lock')}${nameOf(f)}</em><i>${n?`Beaten ${n===1?'once':`${n} times`}`:'Not beaten yet'}</i></li>`;};
-  const now=lightOf(rec),lamp=(h,why='')=>`<button data-hue="${h.key}" class="${why?'unfound':''}" style="--c:${h.light}" aria-pressed="${now===h.light}" aria-label="${h.name}${why?`. ${why}`:''}"><s></s><b>${h.name.replace(' lights','')}</b>${why?`<small>${icon('lock')}Danger ${finds.find(f=>f.key===h.key).danger}</small>`:`<small>${now===h.light?'In use':'Use'}</small>`}</button>`;
+  // A light comes from a danger or from a boss.
+  const from=f=>f.boss?bossName(f.boss).replace('The ',''):`Danger ${f.danger}`;
+  const now=lightOf(rec),lamp=(h,why='')=>`<button data-hue="${h.key}" class="${why?'unfound':''}" style="--c:${h.light}" aria-pressed="${now===h.light}" aria-label="${h.name}${why?`. ${why}`:''}"><s></s><b>${h.name.replace(' lights','')}</b>${why?`<small>${icon('lock')}${from(finds.find(f=>f.key===h.key))}</small>`:`<small>${now===h.light?'In use':'Use'}</small>`}</button>`;
   return `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="codex-title">
     <div class="top"><button class="back round" aria-label="Back to menu">${icon('back')}</button><h2 id="codex-title">Codex</h2>
       <span>${icon('trophy')}${got} of ${all} found</span><button class="x round" aria-label="Close">${icon('close')}</button></div>

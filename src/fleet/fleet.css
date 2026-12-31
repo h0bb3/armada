@@ -538,6 +538,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .rank{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:8px 12px 8px 8px;border-radius:14px;background:#1a2a50;text-align:left}.rank>div{flex:1;min-width:0}
 .rank p{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 5px!important;color:var(--ink)!important}.rank p b{font-size:16px}.rank p span{font-size:13px;color:#b5c4e0}
 .rank .bar{height:7px;border-radius:5px;background:#ffffff24;overflow:hidden}.rank .bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#e09b35,var(--gold));width:calc(100%*var(--p,0));transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.rank .tonext{display:block;margin-top:5px;font-size:13px;color:#b5c4e0}.firsts{list-style:none;display:grid;grid-template-columns:auto auto 1fr;justify-content:center;gap:9px 9px;margin:12px auto;padding:0;width:max-content;max-width:100%;text-align:left}.firsts li{display:contents}.firsts b{font-size:17px;color:var(--ink);white-space:nowrap}.firsts span{font-size:14px;color:var(--soft);align-self:center}.firsts .i,.firsts svg{align-self:center;font-size:20px}
 .rank em{font-style:normal;font-weight:800;font-size:17px;color:var(--gold)}
 .badge{width:40px;height:40px;flex:none;fill:var(--gold)}.badge .plate{fill:#24365f;stroke:var(--gold);stroke-width:1.6}.badge.grand .plate{fill:#6b4a12}
 .feats{display:flex;justify-content:center;gap:7px;margin-top:8px}.feats span{flex:0 1 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:5px;padding:6px 11px;border-radius:11px;background:#5a43139c;font-size:14px;line-height:1.2}.feats .cmd{color:var(--gold)}.feats small{width:100%;color:#f1dcae;font-size:12px}
@@ -701,7 +702,7 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 .legend .r2 i,.frame.r2 i{border-color:#a689f5}.legend .r3 i,.frame.r3 i{border-color:var(--gold)}
 #fleet .crown .frame{display:inline-flex;align-items:center;gap:6px;height:28px;margin-top:5px;padding:0 11px 0 8px;border-radius:14px;background:#0b1530c9;font-size:13px;font-weight:700;color:#cfdcf4;position:relative;pointer-events:auto}.crown .frame::after{content:'';position:absolute;inset:-8px -6px}.crown .frame.r2{color:#dccfff}.crown .frame.r3{color:var(--gold)}
 @media(max-height:690px){#hand .card .roll{font-size:0;gap:0;padding:0 3px;right:auto;left:calc(50% + 2px);top:3px;transform:translateX(-50%)}}
-@media(max-width:480px){#deck.says:not(.rolling) .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em){display:none}}
+@media(max-width:480px){#deck.says:not(.rolling) .bar:has(#redraw:not([hidden])) :is(#redraw span,#pack span,#command em),#deck .bar:has(#again:not([hidden])) :is(#redraw span,#pack span,#command em),#deck.says #again span{display:none}}
 /* The battle brain moves the cost to the right, so that corner is free. */
 #hand .card:has(.cost.less) .roll{left:3px;right:auto;top:4px;transform:none;padding:0 4px 0 3px}
 
@@ -1094,3 +1095,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(orientation:landscape) and (max-height:380px){#fleet #map .choice>p{font-size:13px;letter-spacing:-.1px}#fleet #map:not(.look) .both :is(button,.next){height:44px;min-height:44px}#map .choice+*,#map .both{margin-top:4px}}
 .damage.allwell{background:#12302a;box-shadow:inset 0 0 0 1px #5fd0a055}.damage.allwell>.i{width:20px;height:20px;color:#7fe3b4}
 .beyond{position:sticky;display:none;top:6px;z-index:6;width:34px;height:22px;margin:0 auto -22px;border-radius:11px;background:#0b1530d9;box-shadow:0 0 0 1px #ffffff40;color:var(--ink);pointer-events:none;place-items:center;animation:beyond 1s infinite alternate ease-in-out}.beyond .i{width:18px;height:18px}.field.more .beyond{display:grid}@keyframes beyond{to{transform:translateY(-3px)}}
+/* A guard with a kind, a reward and both of the lines about the boss is the fullest panel there is. It was 13 px higher
+   than the others here, and the map moved under the finger. */
+@media(max-height:690px) and (orientation:portrait){#map:not(.look) .choice:has(.threat):has(>p:nth-of-type(3))>p{margin-top:1px;font-size:13px;line-height:16px}}

@@ -73,6 +73,7 @@ const p={
   upload:'<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>',
   lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   undo:'<path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/>',
+  again:'<path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/>',
   redo:'<path d="M15 5l5 5-5 5M20 10H10a5 5 0 0 0 0 10h3"/>',
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   retreat:'<path d="M4 12h11M9 6.500L3.500 12 9 17.500M20.500 5v14"/>',

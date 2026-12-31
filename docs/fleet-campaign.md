@@ -66,3 +66,31 @@ Fem spelare som aldrig sett spelet, ur tre modellfamiljer, bara med skärmbilder
 | E (Gemini) | fjärde | 7 | ”Real 'aha!' moments where thinking beat the Auto button”, och akt 2 kändes tydligt annorlunda. Drog ned: samma handgrepp före varje slag (byta skepp, sätta samma moduler igen), väntan mellan slagen, chansen på kartan räknar utan moduler. Rättat: kartan i akt 2 ryms hel på en telefon, pilen täcker inte chansen, ”Unknown” är borta ur rutorna. |
 
 Betygen är alltså 6, 7, 6, 6 och 7. Det som återstår är arbetet mellan slagen, inte banorna.
+
+## Första gången (t1518, 31 december 2026)
+
+Fyra nya spelare till, bara med skärmbilder: en på telefon (390 × 844, ett finger) och en på dator i varje runda, samma modell på samma skärm båda gångerna. De spelade tills den första bossen var mött eller kriget förlorat och märkte varje felsteg.
+
+| | Telefon 1 (Codex) | Telefon 2 (Codex) | Dator 1 (Claude på agy) | Dator 2 (Claude på agy) |
+|---|---|---|---|---|
+| Bygge | före | efter | före | efter |
+| Slag, och hur det gick | 3, slog bossen | 5, föll mot bossen på 86 % | 5, föll före bossen | 5, slog bossen |
+| Tryck som gav något annat än väntat | 0 | 4 | 7 | 2 |
+| Ord eller tal som inte gick att förstå | 18 | 23 | 63 | 50 |
+| Val utan att veta om de var bra | 7 | 20 | 29 | 40 |
+| Kom inte vidare | 0 | 0 | 3 | 0 |
+| Samma sak en gång till | 5 | 5 | 3 | 5 |
+| Vill spela igen, 1–10 | 7 | 7 | 6 | 7 |
+
+Det går alltså inte att säga att spelet blev lättare att förstå av siffrorna: ingen kom av sig i andra runda (tre gånger i den första) och felstegen på datorn blev färre, men osäkerheten ökade på båda, och två spelare per runda är för få. Telefon 2 spelade dessutom två slag mer än telefon 1. Det som går att säga är vad som slutade nämnas: vad uppgraderingar ger, att bossens avstånd såg ut som ett fel, chansen i slag där man bara ska överleva, och kartan i Refit som inte ledde någonstans.
+
+Fem saker rättades efter den första rundan: modulerna tillbaka med ett tryck, målet valt från Refit och kortare blandning, vad en uppgradering ger, Power och bossens avstånd i klarare ord, och vad första segern och en förlust betyder. Efter den andra: raden går före skeppet när modulerna läggs tillbaka, bossens väg sägs utan namn som inte står på kartan, kärnan fick en egen form, och chansen före blandningen kallas ett snitt. Koden granskades i åtta omgångar av Codex, mest regeln som lägger tillbaka modulerna.
+
+Kvar, i den ordning spelarna rankade det:
+
+- Bossens råd och Auto säger olika. ”Keep your big ships behind something cheap” mot The Hammer sänkte chansen från 86 till 76 % med den handen, eftersom kanonen då tappade sitt skydd. Rådet är uppmätt för flottor i snitt. En regel- och balansfråga.
+- Systemens namn står bara i panelen. I rutorna får de inte plats på en telefon.
+- Handlaren visar inga priser förrän man är där. En spelare flög dit med 19 skrot, och det billigaste kostade 28.
+- Många steg mellan två slag, 12 till 31 tryck, oftast omkring 20, både före och efter. Varje drag är en runda med ny hand (Tobias beslut den 29 december), så stegen finns kvar men är kortare.
+- Vraken klickas bort ett i taget, och en händelse kvitteras två gånger.
+- Båda på datorn missade segersidan efter första slaget. Deras tryck på Result kom sekunder efter att de sett knappen, när slaget redan hade slutat av sig självt, och träffade Continue. En människa skyddas av spärren på 650 ms.

@@ -530,6 +530,61 @@ function lineOut(g,dressed,ward){
   if(dressed)for(const [s,to] of [[x.flag,g.flag],...Object.keys(seats).flatMap(r=>x[r].map((s,i)=>[s,g[r][i]]))])if(s)to.modules.push(...s.modules);
   for(const [on,id] of had){const s=on?all(g).find(s=>s.id===on):g.flag;if(s&&room(g,s,card(g,id).kind)&&pays(g,card(g,id),s))fit(g,id,s);}
 }
+// ---- the modules as before ------------------------------------------------
+// Auto leaves the modules to the player, so the same ones were put on the same ships by
+// hand before every battle. Each module card remembers the ship it was on in the last
+// battle it was dealt for (g.habits: the number of the ship, 0 for the flagship, and its
+// kind and row), and one tap puts them there again. The game never chooses anything here,
+// and does none of it unasked.
+export const berthsOf=g=>[['flagship flag',g.flag],...Object.keys(seats).flatMap(r=>g[r].filter(Boolean).map(s=>[`${card(g,s.id).kind} ${r}`,s]))];
+const isBerth=at=>{if(at==='flagship flag')return true;if(typeof at!=='string')return false;const [k,r,...more]=at.split(' ');return !more.length&&k!=='flagship'&&Object.hasOwn(cards,k)&&cards[k].type!=='module'&&Object.hasOwn(seats,r)&&rowsFor(k).includes(r);};
+function habitual(g){
+  const h=g.habits,l=!h||typeof h!=='object'||Array.isArray(h)?[]:Object.entries(h).filter(([id,x])=>card(g,+id)&&!isShip(card(g,+id))&&Array.isArray(x)&&x.length===2&&Number.isInteger(x[0])&&isBerth(x[1])&&(x[0]?x[0]>0&&x[1]!=='flagship flag'&&(!card(g,x[0])||card(g,x[0]).kind===x[1].split(' ')[0]):x[1]==='flagship flag'));
+  if(l.length)g.habits=Object.fromEntries(l);else delete g.habits;
+}
+// What was dealt and left in its row belongs nowhere any more.
+export function noted(g){
+  const h={...g.habits};for(const id of g.kit??[])delete h[id];
+  for(const [at,s] of berthsOf(g))for(const id of s.modules)h[id]=[s===g.flag?0:s.id,at];
+  g.habits=h;habitual(g);
+}
+// Those that are still in the row and have such a ship to go to: [module, ship], 0 for the
+// flagship, in the order they are put there. Only on a free place, where it does something
+// and is paid for. The brains go first, for the command they save.
+export function asBefore(g){
+  const l=kit(g).filter(c=>g.habits?.[c.id]).sort((a,b)=>(b.kind==='brain')-(a.kind==='brain')||a.id-b.id);if(!l.length||!all(g).length)return [];
+  const h=structuredClone(g),out=[],on=berthsOf(h),kind=at=>at.split(' ')[0],was=id=>g.habits[id],own=id=>(id?on.find(([,s])=>s!==h.flag&&s.id===id):on[0])?.[1];
+  const left=ids=>l.filter(c=>(!ids||ids.has(c.id))&&!out.some(([id])=>id===c.id));
+  const put=(c,s)=>{if(!room(h,s,c.kind)||!pays(h,c,s)||idle(h,s,c,true))return;fit(h,c.id,s);out.push([c.id,s===h.flag?0:s.id]);};
+  // A brain leaves command for those that could not be paid for: once more, as long as it helps.
+  const again=f=>{for(let n=-1;out.length>n;){n=out.length;f();}};
+  // A place is a kind of ship in a row. If the very ship stands in it again it gets its own.
+  // Otherwise it is another of its kind in that row: a gun that was behind cover is not to
+  // follow its destroyer to the front. Then the ship itself, and last any of its kind. One
+  // that has its own place again stands in for nobody, and nobody stands in for two.
+  const dealt=(g.kit??[]).filter(was).sort((a,b)=>a-b),here=new Set(),away=new Map(),taken=new Map();
+  for(const id of dealt){const [n,at]=was(id),s=own(n);if(s&&(!n||on.some(([x,t])=>t===s&&x===at)))here.add(s);else{const k=`${n} ${at}`;away.set(k,(away.get(k)??new Set()).add(id));}}
+  const owner=k=>+k.split(' ')[0],near=(k,x,s)=>x===k.slice(k.indexOf(' ')+1)?100:s===own(owner(k))?50:0;
+  const mates=k=>on.filter(([x,s])=>kind(x)===k.split(' ')[1]&&(s===own(owner(k))||!here.has(s))&&![...taken].some(([o,t])=>t===s&&owner(o)!==owner(k)));
+  for(const [k,ids] of away){const s=mates(k).find(([,s])=>s.modules.some(id=>ids.has(id)));if(s)taken.set(k,s[1]);}
+  const tried=(ids,s)=>{const n=out.length;again(()=>left(ids).forEach(c=>put(c,s)));const got=out.splice(n).length;s.modules.splice(s.modules.length-got);return got;};
+  // All the places are weighed together, so that it does not matter which was dealt first:
+  // the best rows, and then the ships that can take most of what was there.
+  const share=()=>{
+    const open=[...away].filter(([k,ids])=>!taken.has(k)&&left(ids).length).map(([k,ids])=>[k,mates(k).map(([x,s])=>[tried(ids,s),near(k,x,s),s]).filter(([n])=>n)]),rest=open.map((_,i)=>open.slice(i).reduce((t,[,l])=>t+Math.max(0,...l.map(([n,at])=>n+at)),0));let most=0,best=[];
+    const go=(i,sum,got)=>{
+      if(i===open.length){if(sum>most){most=sum;best=got;}return;}
+      if(sum+rest[i]<=most)return;
+      const [k,l]=open[i];for(const [n,at,s] of l)if(got.every(([o,t])=>t!==s||owner(o)===owner(k)))go(i+1,sum+n+at,[...got,[k,s,at]]);go(i+1,sum,got);
+    };
+    go(0,0,[]);for(const [k,s] of best.sort((a,b)=>b[2]-a[2]))taken.set(k,s);
+  };
+  again(()=>{
+    for(const c of left())if(![...away.values()].some(ids=>ids.has(c.id)))put(c,own(was(c.id)[0]));
+    share();for(const [k,s] of taken){left(away.get(k)).forEach(c=>put(c,s));if(!s.modules.some(id=>away.get(k).has(id)))taken.delete(k);}
+  });
+  return out;
+}
 // The fleet as it would fight: as it stands, or as it would be put when nothing
 // has been played yet.
 // Some hands of the whole deck, as Auto would play them. They are the same as long
@@ -806,6 +861,7 @@ export function mend(g){
   for(const k of ['hand','pile','rest'])g[k]=(Array.isArray(g[k])?g[k]:[]).filter(id=>{const c=card(g,id);if(!c||!isShip(c)||c.down||at.has(id))return false;at.add(id);return true;});
   for(const c of g.cards)if(isShip(c)&&!c.down&&!at.has(c.id))g.rest.push(c.id);
   if(g.pin&&!card(g,g.pin))delete g.pin;
+  if('habits' in g)habitual(g);if('unplayed' in g&&g.unplayed!==1)delete g.unplayed;
   if(g.order)lay(g,Array.isArray(g.order)?g.order:[]);if(g.view!=='list'&&g.view!=='cards')delete g.view;
   if(g.fresh)g.fresh=Array.isArray(g.fresh)?g.fresh.filter(id=>at.has(id)||card(g,id)&&!isShip(card(g,id))):undefined;
   const on=new Set();

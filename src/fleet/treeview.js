@@ -9,7 +9,7 @@ import {shell} from './starmap.js';
 
 // The tech tree on the screen, and the pages that explain each way to play. No
 // rules here (tree.js). game.js has the buttons.
-export const core='<svg class="i core" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/><path d="M12 7.500l4 4.500-4 4.500L8 12z"/></svg>';
+export const core='<svg class="i core" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800l7 7.400-7 13-7-13z"/><path d="M5 9.200h14M9 9.200l3 13 3-13"/></svg>';
 const purse=rec=>`<div class="cores" aria-label="${T.cores(rec)} cores">${core}<b>${T.cores(rec)}</b></div>`;
 // A button that leads to the page of one way to play, from any text about it.
 export const how=k=>`<button class="to-style" data-style="${k}" style="--c:${combos[k].hue}">${icon('branch')}How to play ${combos[k].name}${icon('more')}</button>`;
@@ -47,7 +47,7 @@ export function page(g,rec,k){
 }
 // ---- after a battle --------------------------------------------------------
 // Only what is worth a look: a way to play that was found, and the big rewards.
-export const learnt=t=>!t?.styles.length?'':`<div class="learnts">${t.styles.map(k=>`<button class="learnt to-style" data-style="${k}" style="--c:${combos[k].hue}"><s style="background-image:url(${art()}m-${T.branches[k].module}.webp)"></s><span><b>${combos[k].name} worked</b><small>You found ${cards[T.branches[k].module].name}, a new module. ${t.given.includes(k)?'It is in your store.':'It turns up among your prizes.'}</small></span>${icon('more')}</button>`).join('')}</div>`;
+export const learnt=t=>!t?.styles.length?'':`<div class="learnts">${t.styles.map(k=>`<button class="learnt to-style" data-style="${k}" style="--c:${combos[k].hue}"><s style="background-image:url(${art()}m-${T.branches[k].module}.webp)"></s><span><b>${combos[k].name} worked</b><small>You found ${cards[T.branches[k].module].name}, a new module. ${t.given.includes(k)?`Fit it on a ${cards[T.branches[k].module].on==='fighters'?'fighter wing':'ship'}.`:'It turns up among your prizes.'}</small></span>${icon('more')}</button>`).join('')}</div>`;
 // corner: after a boss the page is full, so only the number stands, at the top.
 export const paid=(t,corner)=>t?.cores?`<span class="mint ${corner?'corner':''}" ${corner?`role="img" aria-label="${t.cores} ${t.cores>1?'cores':'core'} for the tech tree"`:''}>${core}+${t.cores}${corner?'':t.cores>1?' cores':' core'}</span>`:'';
 // When the war is over: what it brought home, and that there is something to do with it.
@@ -55,6 +55,9 @@ export function harvest(g){
   const rec=g.records,n=g.run?.cores??0;if(g.daily)return '';
   return `<button class="harvest ${T.affords(rec)?'ready':''}">${core}<span><b>${n?`+${n} cores from this war`:'Tech tree'}</b><small>${T.affords(rec)?`You have ${T.cores(rec)}. Forge a star for the next war`:`You have ${T.cores(rec)}. They stay with you`}</small></span>${icon('more')}</button>`;
 }
+// The first time there is something to do with the cores, and nothing has been done yet.
+export const calls=g=>!g.daily&&T.affords(g.records)&&!g.seen.cores;
+export const first=g=>`<button class="harvest ready">${core}<span><b>${T.cores(g.records)} cores for the tech tree</b><small>Forge a star. It is yours in every war</small></span>${icon('more')}</button>`;
 // Under New game: which way to play to begin with. Only when there is one to choose.
 export function plans(rec,chosen){
   const l=T.blueprints(rec);

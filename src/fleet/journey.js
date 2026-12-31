@@ -18,11 +18,12 @@ export function badge(rank){
   return `<svg class="badge ${grand?'grand':''}" viewBox="0 0 40 40" aria-hidden="true"><path class="plate" d="M20 1.500L36 7v17c0 7-8 12-16 14.500C12 36 4 31 4 24V7z"/>${inside}</svg>`;
 }
 export const gives=rank=>[`+${tougher}% flagship hull`,'Larger flagship',...(ranks[rank].slot?['+1 flagship module slot']:[]),...(ranks[rank].pin?['Pin a ship: it is in every hand']:[])];
-// The rank with what is missing to the next one. from is where the bar begins.
-export function rankLine(xp,from=xp){
+// The rank with what is missing to the next one. from is where the bar begins. What the
+// next one gives is said until the second is reached, but not in the menu or where the page is full.
+export function rankLine(xp,from=xp,full=false){
   // A battle that brings a new rank fills the bar of the old one.
   const r=rankOf(from),at=ranks[r].at,next=ranks[r+1];
-  return `<div class="rank" style="--p:${progress(from)}">${badge(r)}<div><p><b>${ranks[r].name}</b><span>${next?`${Math.min(xp,next.at)-at} / ${next.at-at}`:xp}</span></p><div class="bar"><i></i></div></div>${xp>from?`<em>+${xp-from}</em>`:''}</div>`;
+  return `<div class="rank" style="--p:${progress(from)}">${badge(r)}<div><p><b>${ranks[r].name}</b><span>${next?`${Math.min(xp,next.at)-at} / ${next.at-at}`:xp}</span></p><div class="bar"><i></i></div>${next&&r<2&&!full?`<small class="tonext">${ranks[r+1].name}: ${gives(r+1)[0]}</small>`:''}</div>${xp>from?`<em>+${xp-from}</em>`:''}</div>`;
 }
 // The moment of a promotion. The flagship grows before your eyes.
 export function promotion(from,to){

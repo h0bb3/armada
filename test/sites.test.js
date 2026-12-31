@@ -306,7 +306,7 @@ test('a reserve that falls costs nothing, in a sample of the deck as in the batt
 test('the cost is told as what most victories take, not as an average',()=>{
   const says=(...fell)=>price({ships:0,scrap:7,fell});
   assert.equal(price(null),'');assert.equal(says(1),'7 scrap to mend');assert.equal(price({ships:0,scrap:0,fell:[1]}),'hardly a scratch');
-  assert.equal(says(.95,.05),'7 scrap to mend');assert.equal(says(.6,.4),'a ship may fall');assert.equal(says(.02,.96,.02),'a ship falls');assert.equal(says(0,0,1),'2 ships fall');
+  assert.equal(says(.95,.05),'7 scrap to mend');assert.equal(says(.6,.4),'may lose a ship');assert.equal(says(.02,.96,.02),'lose a ship');assert.equal(says(0,0,1),'lose 2 ships');
   // One on average, and four in one battle of seven.
-  assert.equal(says(.33,.4,.13,0,.14),'up to 4 ships fall');assert.equal(says(.05,.4,.2,.1,.25),'1–4 ships fall');
+  assert.equal(says(.33,.4,.13,0,.14),'lose up to 4 ships');assert.equal(says(.05,.4,.2,.1,.25),'lose 1–4 ships');
 });
