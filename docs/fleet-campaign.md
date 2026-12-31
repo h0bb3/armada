@@ -47,7 +47,7 @@ Felmarginalen är 3–5 procentenheter. En sista mätning på det färdiga bygge
 
 - Två slag bredvid varandra på kartan har inte både samma terräng och samma uppdrag.
 - Det finns alltid minst två skilda vägar mellan Home och bossen, och alltid ett ställe att ta vägen när bossen kommer.
-- Första slaget är det gamla: öppen rymd, fäll flaggskeppet.
+- Första slaget är öppen rymd: fäll flaggskeppet. Fienden är en egen sedan t1558, se `AGENTS.md`.
 - Terräng och uppdrag syns på kartan innan man väljer, på brädet och som nedräkning i slaget. Allt som sägs räknas fram ur samma siffror som striden använder.
 - Hur mycket svårare ett ställe gör slaget är uppmätt (`tools/sites.mjs`) och dras av från fiendens styrka. Det är alltså inte svårare att slåss i ett asteroidbälte, men det kräver en annan flotta.
 - Ett slag som förloras utan att flaggskeppet faller är inte Game over.

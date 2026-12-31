@@ -298,6 +298,11 @@ export const climb=[
   .67,.72,.78,.82,.87,.91,.61,
   1.01,1.05,1.11,1.16,1.24,1.29,.94,
   1.02,1.06,1.09,1.14,1.17,1.21,1.02],harder={fight:1,elite:1.12,boss:1};
+// Who the very first battle of a war is against, in every sector it can be in. One
+// ship wins a third of the time, and the chance grows with each one that joins it,
+// to about 95 % for the whole hand (tools/first.mjs). The flak is what makes the wings
+// worth less than a ship here. The battle itself is always won and costs nothing.
+export const opening={line:'cruiser+flak',level:1.7,hull:.5};
 // The first flagships are only half built.
 const built=[.3,.45,.6,.75,.85,.95];
 export const strengthAt=(n,by=climb)=>by[Math.min(n,by.length-1)];
@@ -310,8 +315,10 @@ const side=(text,level)=>(text??'').trim().split(' ').filter(Boolean).map(t=>{co
 // The fleet that waits at a place on the map. rules.js says at which level.
 // hole: its flagship carries a black hole, unless one of its ships does (admirals.js).
 // ground, task: where it is and what the battle is about (sites.js).
-export function enemyFleet(n,level,{kind,of,place,hole,pic,ground,task}=usual(n),by=climb){
-  pic??=plain[actOf(n)];const at=sector(actOf(n),pic),them=foes[pic],c=kind==='boss'?them.boss:them[kind+'s'][of],boss=kind==='boss';
+// opens: the very first battle.
+export function enemyFleet(n,level,{kind,of,place,hole,pic,ground,task,opens}=usual(n),by=climb){
+  pic??=plain[actOf(n)];const at=sector(actOf(n),pic),them=foes[pic],c={...kind==='boss'?them.boss:them[kind+'s'][of],...(opens?{line:opening.line}:{})},boss=kind==='boss';
+  if(opens)level=opening.level;
   const site=sited({ground,task});
   level??=levelOf(c.power*strengthAt(n,by)*harder[kind]*evenAt({ground,task}));
   const [f,b,w,m=[]]=c.line.split('/').map(t=>side(t,level));
@@ -322,6 +329,6 @@ export function enemyFleet(n,level,{kind,of,place,hole,pic,ground,task}=usual(n)
   if(boss&&c.late){const d=bosses[pic].acts.find(d=>d.key==='tide');let i=0;c.late.split('/').forEach((t,k)=>{for(const u of side(t,level)){u.from=d.from+d.every*i++;[f,b][k].push(u);}});}
   // Every other ship of theirs is in the second wave.
   if(site.task?.key==='waves')[...f,...b??[],...w??[]].forEach((s,i,l)=>{if(i%2||l.length<2)s.from=site.task.at;});
-  return {...site,name:boss?at.boss:at[kind+'s'][of],kind,boss,...(boss?{acts:bosses[pic].acts,...(bosses[pic].anchor?{anchor:bosses[pic].anchor}:{})}:{}),big:(boss?at.big:kind==='elite'?1.12:1)*(bulk>1?1.3:1),family:c.family,light:c.light,hull:(built[n]??1)*bulk,pic,sky:{...at.sky,lap:0,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
+  return {...site,name:boss?at.boss:at[kind+'s'][of],kind,boss,...(boss?{acts:bosses[pic].acts,...(bosses[pic].anchor?{anchor:bosses[pic].anchor}:{})}:{}),big:(boss?at.big:kind==='elite'?1.12:1)*(bulk>1?1.3:1),family:c.family,light:c.light,hull:(opens?opening.hull:built[n]??1)*bulk,pic,sky:{...at.sky,lap:0,spot:boss?6:place??(kind==='elite'?4+of%2:of%4)},
     flag,front:f,back:b??[],wings:w??[]};
 }

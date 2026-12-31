@@ -257,7 +257,8 @@ def first(b, errors):
         if not p.locator('.own.choosing').count(): tap('#hand .card')
         # Attack with the card in hand puts it down and points at it again.
         tap('#go'); said(coach='Tap your first ship', toast='', **shut)
-        tap('#hand .card'); tap('#hand .card'); p.wait_for_function("document.querySelector('.meter b').textContent==='99%'")
+        tap('#hand .card'); tap('#hand .card'); chance = lambda: (p.wait_for_function("!document.querySelector('.meter').classList.contains('counting')&&/^[0-9]+%$/.test(document.querySelector('.meter b').textContent)"), int(p.locator('.meter b').text_content()[:-1]))[1]
+        one = chance(); assert 20 <= one <= 50, (width, 'the first ship alone', one)
         # There is command left, so the next ship is what glows.
         p.wait_for_timeout(2900); said(wait=False, aria='false', coach='Tap a ship', toast='')
         # What a sheet said is over when it closes.
@@ -265,8 +266,17 @@ def first(b, errors):
         p.locator('#sheet .move').click(); said(coach='', toast=''); tap('.own .ship[data-seat=front]')
         # Taken off again, there is nothing to attack with.
         details(tap, '.own .ship[data-seat=front]'); p.locator('#sheet button', has_text='Take off').click(); said(coach='Tap your first ship', **shut)
-        for _ in range(3): tap('#hand .card:not(.dear)'); tap('#hand .card.held'); p.wait_for_timeout(200)
-        p.wait_for_timeout(2900); said(coach='Ready. Attack!', toast='', odds='99%'); p.screenshot(path=f'review/fleet-first-{width}-ready.png')
+        # Every ship that joins them shows in the chance.
+        climb = [0]
+        for _ in range(3): tap('#hand .card:not(.dear)'); tap('#hand .card.held'); p.wait_for_timeout(200); climb.append(chance())
+        assert all(y >= x+4 for x, y in zip(climb, climb[1:])) and climb[-1] >= 90, (width, climb)
+        p.wait_for_timeout(2900); said(coach='Ready. Attack!', toast=''); p.screenshot(path=f'review/fleet-first-{width}-ready.png')
+        # A lone wing hardly has a chance. The first battle is won all the same, and what it cost is mended.
+        kept = p.evaluate("()=>JSON.stringify(fleetGame.state)"); p.evaluate("()=>{const {R,state:g}=fleetGame;R.clearBoard(g);R.place(g,g.cards.find(c=>c.kind==='fighters').id,'wings',0);fleetGame.state=g}"); assert chance() < 10, width
+        tap('#go'); p.wait_for_selector('#skip:not([hidden])', timeout=60000); p.wait_for_timeout(1500); tap('#skip'); p.wait_for_selector('#result.won', timeout=60000); text = p.locator('#result').inner_text(); assert 'mended for free' in text and 'damaged' not in text and 'Fell in battle' not in text, (width, text); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-first-{width}-won.png')
+        now = p.evaluate("()=>{const g=fleetGame.state;return [g.cards.filter(c=>c.down||c.hurt).length,g.flag.hurt??0,g.battle]}"); assert now == [0, 0, 1], (width, now)
+        # The same game again, from before it.
+        p.add_init_script("(()=>{const k=sessionStorage.k;if(k){localStorage.setItem('armada-fleet-deck-1',k);delete sessionStorage.k}})()"); p.evaluate("k=>{sessionStorage.k=k}", kept); p.reload(); p.wait_for_function('window.fleetGame?.theatre'); p.wait_for_timeout(600)
         p.evaluate('()=>{const {R,state:g}=fleetGame;R.clearBoard(g);fleetGame.state=g}')
         # Also after the hints have ended.
         p.evaluate('()=>{const g=fleetGame.state;g.battle=6;fleetGame.state=g;fleetGame.sail()}'); p.wait_for_timeout(300)

@@ -1,7 +1,7 @@
 import {goesOn,cards,finders,grow,amount,fill,ionTold,shipStats,done,weak,refit,refits} from './cards.js';
 import {course,charge,deserted,hindsight,leaveAt,stand} from './hindsight.js';
 import {lessons,turnName,turns} from './lesson.js';
-import {fight,odds,wins,muster,drawn,strength,matchups,slow,spots,doomed,catches,rules,place as berthOf} from './combat.js';
+import {fight,surely,odds,wins,muster,drawn,strength,matchups,slow,spots,doomed,catches,rules,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
@@ -874,7 +874,7 @@ function tally(j,{won,fates}){
   const i=jobs.indexOf(j);if(i>=0)jobs.splice(i,1);
   if(j.goes())j.tell(chanceOf(j),j.fates);
 }
-const chanceOf=j=>g.battle===0&&R.all(g).length?.99:Math.max(.01,Math.min(.99,j.won/j.n));
+const chanceOf=j=>Math.max(.01,Math.min(.99,j.won/j.n));
 function onDeck(j){
   Object.assign(j,{won:0,n:0,fates:{}});
   requestAnimationFrame(()=>setTimeout(function part(){
@@ -2358,7 +2358,7 @@ async function attack(tap,had){
   asWas=structuredClone(g);
   let record=fight(mine,e,{log:true,seed:had?.seed??seed(0),brittle:!had||!!had.rule});record.at={...M.target(g)};
   // The very first battle teaches the loop. It is always won.
-  if(g.battle===0)for(let i=0;i<60&&record.winner;i++)record=fight(mine,e,{log:true,seed:seed(i+1)});
+  if(!g.battle)record=surely(mine,e,record,seed);
   record.from=had?.from;if(!had)R.noted(g);g.known??=R.command(g);g.fight={...had,seed:record.seed,...(record.brittle?{rule:rules}:{})};save();
   const j=$('#jump');j.querySelector('small').textContent=label(e);j.querySelector('b').textContent=e.name;
   j.querySelector('.face').innerHTML=e.boss?vessel('flagship',{side:1,family:e.family,light:e.light}):'';j.classList.toggle('boss',!!e.boss);j.style.setProperty('--light',e.light);
@@ -2920,9 +2920,10 @@ function shipReport(record){
   }
 }
 // Who did not come home, and who only just did.
-function homecoming({gone,saved,all=[],hurt=0,one,flag=0,cover}){
+function homecoming({gone,saved,all=[],hurt=0,one,flag=0,cover,free}){
   const most=5,pic=c=>`<span>${vessel(c.kind,{id:c.id,level:c.level,hurt:.6})}<b>${cards[c.kind].name}</b></span>`;
   return (cover?`<div class="home"><small>Covered the retreat, and is lost</small><div>${pic(cover)}</div></div>`:'')+(gone.length?`<div class="home"><small>Fell in battle</small><div>${gone.slice(0,most).map(pic).join('')}${gone.length>most?`<span class="more">+${gone.length-most}</span>`:''}</div></div>`:'')+
+    (free?`<p class="eased">${icon('wrench')}This first time your ships are mended for free.</p>`:'')+
     (saved?`<p class="eased">${icon('wrench')}Your repair ship saved the ${cards[saved.kind].name.toLowerCase()}.</p>`:'')+
     (all.length?`<p class="eased">${icon('wrench')}Your salvage crews rebuilt ${all.length===1?`the ${cards[all[0].kind].name.toLowerCase()}`:`${all.length} ships`}.</p>`:'')+
     (hurt?`<p class="eased hull">${icon('heart')}${hurt===1?flag?'':`${one?`Your ${cards[one].name.toLowerCase()}`:'One ship'} is damaged.`:`${hurt} ships are damaged.`}${flag?` Your flagship has ${hullLeft({hurt:flag})}% hull left.`:''}</p>`:'');

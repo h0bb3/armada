@@ -5,8 +5,8 @@ import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fight,odds,wins,muster,strength,linked,near,dice,breaking,breakOf,matchups,doomed,catches,place} from '../src/fleet/combat.js';
-import {cards,done,amount,fill,foes,enemyFleet,upgradeCost,suits} from '../src/fleet/cards.js';
+import {fight,surely,odds,wins,muster,strength,linked,near,dice,breaking,breakOf,matchups,doomed,catches,place} from '../src/fleet/combat.js';
+import {cards,done,amount,fill,foes,enemyFleet,opening,upgradeCost,suits} from '../src/fleet/cards.js';
 import * as R from '../src/fleet/rules.js';
 import * as W from '../src/fleet/way.js';
 import * as M from '../src/fleet/realm.js';
@@ -66,9 +66,40 @@ test('the picture tells the same battle as the numbers',()=>{
     assert.ok(missing<=1,`${missing} of ${hits.length} hits are not flown`);
   }
 });
-test('the first battle is won and the odds follow the fleet',()=>{
-  const g=player(0);
-  assert.ok(odds(R.fleet(g),enemyFleet(0),200)>.97);
+// The very first battle, in a new game: the ships of the hand in the places given.
+const opened=(pic,admiral,l)=>{
+  const g=R.fresh({admiral});g.route=[pic,2,4,5];M.realm(g);
+  if(l==='auto')R.auto(g,false);
+  else for(const [kind,row,i] of l){const c=g.hand.map(id=>R.card(g,id)).find(c=>c.kind===kind&&!R.all(g).some(s=>s.id===c.id));R.place(g,c.id,row,i);}
+  return g;
+};
+test('in the first battle every ship shows in the chance, and the hand decides it',()=>{
+  const at=(pic,who,l,n=300)=>{const g=opened(pic,who,l);return odds(R.fleet(g),R.enemy(g),n);},C=['cruiser','front',1],d=['destroyer','front',2];
+  for(const pic of acts[0]){
+    const one=at(pic,'home',[C]),two=at(pic,'home',[C,d]),wing=at(pic,'home',[C,['fighters','wings',0]]),all=at(pic,'home','auto');
+    assert.ok(one>.22&&one<.5,`one ship ${one}`);assert.ok(two>one+.12&&two<.8,`two ${two}`);assert.ok(all>two+.15&&all>.93,`the hand ${all}`);
+    // Their flak: a wing does less here than a ship for the same command.
+    assert.ok(wing<two-.05,`a wing ${wing}`);
+  }
+  for(const who of ['deck','iron','shadow'])assert.ok(at(0,who,'auto',200)>.9,who);
+  // Nobody wins it as good as surely with the first small thing that is put down.
+  for(const [who,...x] of [['home','destroyer','front',1],['deck','bombers','wings',0],['deck','fighters','wings',0],['shadow','cruiser','front',1]])assert.ok(at(0,who,[x],120)<.55,x[0]);
+});
+test('the first battle is always won and costs nothing, and the next ones are as they were',()=>{
+  for(const [who,...x] of [['home','fighters','wings',0],['home','destroyer','back',2],['deck','bombers','wings',1],['home','cruiser','front',1]])for(let k=0;k<6;k++){
+    const g=opened(k%2?0:6,who,[x]),mine=R.fleet(g),foe=R.enemy(g),seed=i=>k*1000+i,first=fight(mine,foe,{log:true,seed:seed(0)}),r=surely(mine,foe,first,seed);
+    assert.equal(r.winner,0,x[0]);if(!first.winner)assert.equal(r,first);
+    const was=JSON.stringify(g.cards),worn=R.fallen(g,r.units);assert.deepEqual([worn.gone,worn.saved],[[],null]);assert.equal(JSON.stringify(g.cards),was);assert.equal(R.hurts(g).length,0);assert.equal(R.down(g).length,0);assert.ok(R.open(g));
+    if(r.units.some(u=>!u.side&&u.hp<=0))assert.ok(worn.free);
+  }
+  // What stands at step 0 later in the war, as a system the boss took back, is the light patrol it was.
+  assert.equal(enemyFleet(0).front[0].kind,'destroyer');assert.equal(enemyFleet(0).hull,.3);
+  const g=opened(0,'home',[['cruiser','front',1]]);assert.equal(M.target(g).opens,true);assert.equal(R.enemy(g).front[0].kind,'cruiser');
+  // Also in a game that was begun before, and not once the first battle is over.
+  const old=opened(0,'home',[]),f=M.target(old);delete f.opens;f.level=.03;assert.equal(R.enemy(R.mend(JSON.parse(JSON.stringify(old)))).flag.level,opening.level);
+  const later=opened(0,'home',[]),i=later.map.aim.to;later.battle=1;later.map.cells[i].guard={n:0,kind:'fight',of:0,pic:0,plain:true};later.map.aim={to:i};assert.ok(!M.target(later).opens);assert.equal(R.enemy(later).front[0].kind,'destroyer');
+});
+test('the odds follow the fleet',()=>{
   // One hand can be a good one, so it is asked of twenty.
   let later=0;for(let i=0;i<20;i++){const weak=player(0);weak.battle=4;later+=odds(R.fleet(weak),enemyFleet(5),40)/20;}
   assert.ok(later<.92,`${later}`);
@@ -189,7 +220,7 @@ test('ships help their neighbours, and only as long as they live',()=>{
 });
 
 test('a ship that falls is rebuilt there and then or gone, and the others keep their damage',()=>{
-  const g=R.fresh();g.best=6;g.hand=[];g.cards=[];g.pile=[];g.rest=[];
+  const g=R.fresh();g.battle=g.best=6;g.hand=[];g.cards=[];g.pile=[];g.rest=[];
   const a=put(g,'cruiser','front',1,3,['rail']),b=put(g,'battleship','front',2),c=put(g,'destroyer','back',1);R.fill(g);sound(g);
   let l=muster(R.fleet(g),0);const by=k=>l.find(u=>u.kind===k);by('cruiser').hp=0;by('destroyer').hp=0;by('battleship').hp*=.1;
   const out=R.fallen(g,l);assert.deepEqual(out.gone,[a,c]);assert.equal(out.saved,null);assert.deepEqual(R.down(g),[a,c]);assert.ok(!R.deck(g).includes(a));assert.ok(!g.hand.includes(a.id));sound(g);
@@ -204,7 +235,7 @@ test('a ship that falls is rebuilt there and then or gone, and the others keep t
   assert.deepEqual(R.fallen(g,l).gone,[]);assert.ok(!R.canRetire(g));R.deal(g);sound(g);
 });
 test('a repair ship that is still there saves the dearest that fell, and a shipyard halves the price',()=>{
-  const g=R.fresh();g.best=6;const a=put(g,'cruiser','front',1),b=put(g,'battleship','front',2);put(g,'medic','back',0);
+  const g=R.fresh();g.battle=g.best=6;const a=put(g,'cruiser','front',1),b=put(g,'battleship','front',2);put(g,'medic','back',0);
   let l=muster(R.fleet(g),0);for(const u of l)if(u.kind!=='medic')u.hp=0;
   const out=R.fallen(g,l);assert.equal(out.saved,b);assert.deepEqual(out.gone,[a]);assert.ok(g.hand.includes(b.id));sound(g);
   const p=R.rebuildPrice(g,a),m=M.realm(g);m.cells.find(c=>c.kind==='yard').own=true;assert.equal(R.rebuildPrice(g,a),p,'as it was when the ship fell');
@@ -269,7 +300,7 @@ test('the hand plays itself within its command, and better than a poor one',()=>
 const even=(mine,n,at,want=.5)=>{let a=.02,b=60;for(let i=0;i<14;i++){const m=Math.sqrt(a*b);if(odds(mine,enemyFleet(n,m,at),60)>want)a=m;else b=m;}return Math.sqrt(a*b);};
 test('who guards a system is as strong as it was told, whatever the player has',()=>{
   const g=R.fresh();g.route=[...plain];
-  const {pic,...first}=R.enemy(g),{pic:_,...told}=enemyFleet(0);assert.deepEqual(first,told); // the first one is always won
+  const {pic,...first}=R.enemy(g),{pic:_,...told}=enemyFleet(0,undefined,{kind:'fight',of:0,opens:true});assert.deepEqual(first,told);
   g.battle=g.best=3;delete g.map;const m=M.realm(g),i=M.open(m)[0];Object.assign(m.cells[i],{kind:'fight',n:3,guard:{n:3,kind:'fight',of:1,pic:0}});M.aim(g,i);
   const foe=R.enemy(g);assert.deepEqual(foe,enemyFleet(3,undefined,{kind:'fight',of:1,pic:0}));
   g.flag.level=9;put(g,'battleship','front',0,4,['shield','armour']);assert.deepEqual(R.enemy(g),foe);

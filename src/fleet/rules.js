@@ -256,6 +256,8 @@ function wear(g,units){
 // one of them. Whatever came home is made ready without a cost.
 const yard=g=>!!g.map?.cells?.some(x=>x.kind==='yard'&&x.own);
 export function fallen(g,units){
+  // The very first battle teaches, and costs nothing: all of them are as they were.
+  if(!g.battle){const hit=units.some(u=>!u.side&&!u.guest&&(u.hp<=0||brings(g,u)>=scratch));g.spent=true;bare(g);return {gone:[],saved:null,free:hit};}
   // The map may be gone when the price is asked for, as after a boss.
   g.half=yard(g);g.docked=holdsDock(g);wear(g,units);
   // A carrier admiral has new craft for every wing that fell.
