@@ -34,9 +34,10 @@ import {shuffle as riffle,rustle} from './shuffle.js';
 import {soundtrack} from './music.js';
 import * as D from './daily.js';
 import * as B from './backup.js';
+import {title} from './title.js';
 
 const base=new URL('./',import.meta.url).href,art=name=>`${base}art/${name}.webp`;
-const root=document.getElementById('fleet');
+const root=document.getElementById('fleet'),poster=document.getElementById('front');
 const make=(html)=>{const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild;};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -1542,6 +1543,7 @@ let opener=null;
 function opened(){
   hush();
   const el=$('#sheet');if(!el.contains(document.activeElement))opener=document.activeElement;
+  front?.hold(el.matches('.pack,.codex,.records'));
   el.hidden=false;$('#coach').hidden=true;el.querySelector('.x,button.stay').focus({preventScroll:true});
 }
 addEventListener('keydown',e=>{
@@ -1584,7 +1586,8 @@ function closeSheet(){
     if(id)opener=tileOf(id);else if(opener&&!opener.isConnected)opener=$('#build .menu');
   }
   // The keyboard goes on from somewhere, also when what opened the sheet is gone.
-  if(at===0&&document.activeElement===document.body)$('#build .menu')?.focus({preventScroll:true});
+  if(front){front.hold(false);front.tell();if(document.activeElement===document.body)front.focus();}
+  else if(at===0&&document.activeElement===document.body)$('#build .menu')?.focus({preventScroll:true});
 }
 // Everything about one ship fills the screen, with the ship itself to turn
 // around. The picture is there at once, the ship when the engine has built it.
@@ -2045,8 +2048,8 @@ function openMenu(){
   const el=$('#sheet'),apple=/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const how=installer?'Its own icon, full screen, also without a connection':apple?'Tap Share, then Add to Home Screen. The app begins a fleet of its own.':'Open the browser menu and choose Install or Add to Home screen';
   const m=M.realm(g),{fights=0,wins=0}=campaign.records;
-  el.className='';el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${g.daily?`Daily run, ${D.short(g.daily)}`:sector(m.i,m.pic).title}</h2>
-    ${chief.war(g,m.i)}
+  el.className='';el.innerHTML=`<div class="panel menu"><button class="x round" aria-label="Close">${icon('close')}</button><h2>${front?'Settings':whereNow()}</h2>
+    ${front?'':`${chief.war(g,m.i)}
     ${rankLine(g.xp,g.xp,true)}
     ${R.open(g)?'':`<button class="line chart">${icon('fly')}<span><b>Map</b></span><em>${M.mine(m).length} of ${m.cells.length} systems</em></button>`}
     <button class="line guide">${icon('book')}<span><b>Codex</b></span><em>${foundOf(campaign.records).join(' of ')} found</em></button>
@@ -2055,24 +2058,28 @@ function openMenu(){
     <button class="line helm">${icon('boss')}<span><b>Admiral ${admirals[admiralOf(g)].name}</b></span><em>${g.daily?'What is different':helm.levelName(dangerOf(g))}</em></button>
     ${helm.dailyLine(diary)}
     <button class="line log">${icon('trophy')}<span><b>Records</b></span><em>${fights?`${wins} of ${fights} won`:'Rank &amp; stats'}</em></button>
+    <button class="line to-title">${icon('star')}<span><b>Title screen</b></span></button>`}
     <button class="line quiet" aria-pressed="${g.sound}">${icon(g.sound?'sound':'mute')}<span><b>Sound effects</b></span><em>${g.sound?'On':'Off'}</em></button>
     <button class="line tune" aria-pressed="${g.music}">${icon('note')}<span><b>Music</b></span><em>${g.music?'On':'Off'}</em></button>
     ${standalone()?'':`<${installer?'button':'div'} class="line get">${icon('install')}<span><b>Install the game</b><small>${how}</small></span></${installer?'button':'div'}>`}
-    ${g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
+    ${front?'':g.daily?`<button class="line own">${icon('home')}<span><b>Your own war</b><small>The daily run waits here</small></span></button>`:`<button class="line again">${icon('loader')}<span><b>New game</b></span></button>`}
     ${!g.daily&&(T.taken(g.records)||T.cores(g.records))?`<button class="line wipe">${icon('undo')}<span><b>Reset tech tree</b><small>Back to no stars and no cores</small></span></button>`:''}
     <a class="line old" href="./v1/">${icon('undo')}<span><b>First version</b><small>Fleets instead of a deck. It has its own saved game</small></span></a>
     <button class="line erase">${icon('hit')}<span><b>Reset all</b><small>Delete everything and start over</small></span></button></div>`;
   el.querySelector('.quiet').onclick=()=>{toggleSound();openMenu();el.querySelector('.quiet').focus();};
   el.querySelector('.tune').onclick=()=>{g.music=!g.music;save();drawTop();tune();openMenu();el.querySelector('.tune').focus();};
-  const from=()=>$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
+  const from=()=>front?.from??$('#build:not([hidden]) .menu')??$('#menu'),map=el.querySelector('.chart');if(map)map.onclick=()=>{closeSheet();openMap();};
+  if(installer)el.querySelector('.get').onclick=install;
+  if(!front){
   el.querySelector('.guide').onclick=openCodex;
   el.querySelector('.log').onclick=openRecords;
   el.querySelector('.helm').onclick=()=>openOrders(from(),openMenu);
   el.querySelector('.combine').onclick=()=>openCombos(from(),openMenu);
-  if(installer)el.querySelector('.get').onclick=install;
+  el.querySelector('.to-title').onclick=e=>{if(e.detail)once(e,650,true);closeSheet();toTitle();};
   const again=el.querySelector('.again');if(again)again.onclick=()=>askAgain(from());else el.querySelector('.own').onclick=()=>switchTo(campaign);
   el.querySelector('.daily').onclick=()=>openDaily(from());
   el.querySelector('.grow').onclick=()=>openTree(from(),{back:openMenu});
+  }
   el.querySelector('.erase').onclick=e=>{if(tooSoon(e))return;if(e.detail)once(e,650,true);askErase(from());};
   // Gone for good, so it asks once. What the deck has stays in it.
   const wipe=el.querySelector('.wipe');if(wipe)wipe.onclick=e=>{
@@ -2182,7 +2189,8 @@ function askAgain(from,was){
 }
 // ---- the daily run --------------------------------------------------------
 // Both games are kept. The one that is left waits as it was.
-function switchTo(to){
+function switchTo(to,stay){
+  if(!stay)goIn();
   // A run that was given up is not kept.
   if(!g.daily||g===diary.game)save();const from=g;
   // Its pages are closed before the other one is there, which has not left any.
@@ -2214,7 +2222,7 @@ function openDaily(from){
     const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=e=>{if(e.detail)once(e,650,true);f(b);};};
     const back=()=>{closeSheet();if(done)$('#yard').inert=true;else coach();from?.isConnected&&from.focus({preventScroll:true});};
     on('.x',back);on('.keep',()=>sure?(sure=false,show(),(el.querySelector('.restart')??el.querySelector('.x')).focus({preventScroll:true})):back());on('.own',()=>switchTo(campaign));
-    on('.resume',()=>g===run?back():switchTo(run));// Past midnight it is another war than the one on the page.
+    on('.resume',()=>g===run?front?play():back():switchTo(run));// Past midnight it is another war than the one on the page.
     const over=()=>{if(day===D.today())return false;sure=false;show();toast('A new day has begun. This is its war.');el.querySelector('.x').focus({preventScroll:true});return true;};
     on('.start',()=>{if(!over())startDaily(day);});on('.restart',()=>{if(over())return;sure=true;show();el.querySelector('.keep').focus({preventScroll:true});});
     const copy=el.querySelector('.copy');if(copy)copy.onclick=()=>copyResult(copy,D.share(day,diary.days[day].best,cards));
@@ -2294,6 +2302,7 @@ function bestSeat(what){
 }
 let calm=0,later;
 function coach(){
+  if(front)return;
   const a=rolling?null:advice(),el=$('#coach');
   // One thing is said at a time. The toast calls back when it is done.
   if($('#toast').classList.contains('on')){el.hidden=true;return;}
@@ -3053,6 +3062,7 @@ function playedAgain(){
 }
 // A new fleet from the first battle on. The records stay.
 function begin(who){
+  goIn();
   if(g.over)playedAgain();
   g=R.anew(g,who);g.seen.install=true;
   fresh.clear();recent.clear();marks=chosen=null;save();closeSheet();home();board();
@@ -3287,8 +3297,52 @@ function home(){
   $('#result').hidden=true;$('#yard').hidden=false;shut();lastOdds=null;
   $('#hand').scrollLeft=0;draw();
 }
+// ---- the title ------------------------------------------------------------
+// front: the title while it is up (title.js). The game stands ready beneath it, and
+// what it has to say waits until the player goes in (welcome).
+let front=null;
+const whereNow=()=>{const m=M.realm(g);return g.daily?`Daily run, ${D.short(g.daily)}`:sector(m.i,m.pic).title;};
+function titleWords(){
+  const begun=!!(g.battle||g.fight||campaign.records.fights),danger=dangerOf(g);
+  return {go:begun?'Continue':'Play',where:!begun?'':g.over?g.daily?'The daily run is over':'The war is over':whereNow()+(danger&&!g.daily?` · ${helm.levelName(danger)}`:''),
+    daily:helm.statusOf(diary),able:T.affords(campaign.records)?T.cores(campaign.records):0};
+}
+// The player's own ships fly there, whole again: the ones on the board, and then the best of the deck.
+function parade(){
+  const f=structuredClone(R.fleet(campaign)),on=new Set([...f.front,...f.back,...f.wings].filter(Boolean).map(u=>u.id));
+  const rest=R.deck(campaign).filter(c=>!on.has(c.id)).sort((a,b)=>(cards[b.kind].rank??0)-(cards[a.kind].rank??0)||b.level-a.level);
+  const next=wing=>{const i=rest.findIndex(c=>!cards[c.kind].rank===wing);return i<0?null:rest.splice(i,1)[0];};
+  for(const [row,wing] of [[f.front,false],[f.back,false],[f.wings,true]])for(let i=0;i<row.length;i++){const c=row[i]??next(wing);row[i]=c&&{kind:c.kind,level:c.level,id:c.id,modules:row[i]?.modules??[],slot:i,hurt:0};}
+  f.flag.hurt=0;return f;
+}
+// fresh: the page has just been opened, and the game has something to say first.
+function toTitle(fresh=false){
+  hush();$('#coach').hidden=true;
+  front=title(root,{poster,still,words:titleWords,fleet:parade,ready:awake,on:{
+    play(b,e){if(e.detail)once(e,650,true);play();},
+    // It is the war of one's own that is given up for a new one, not the daily run.
+    war(b,e){if(e.detail)once(e,650,true);if(g.daily)switchTo(campaign,true);askAgain(b);},
+    daily(b,e){if(e.detail)once(e,650,true);openDaily(b);},
+    codex(b,e){if(e.detail)once(e,650,true);openCodex();},
+    tree(b,e){if(e.detail)once(e,650,true);openTree(b);},
+    records(b,e){if(e.detail)once(e,650,true);openRecords();},
+    settings(b,e){if(e.detail)once(e,650,true);openMenu();}}});
+  front.fresh=fresh;if(!fresh)front.focus();
+}
+// Off the title, into whatever game is there now.
+function goIn(){if(!front)return;const was=front;front=null;was.leave();awake();}
+function play(){
+  const {fresh,due}=front;goIn();closeSheet();
+  if(fresh)shown(()=>{paint();welcome();});else if(due)welcome();else coach();
+}
+// The rest of the page is built when the title has what it needs, or when the player goes in.
+let waiting=[];
+const after=f=>waiting?waiting.push(f):f();
+function awake(){const l=waiting??[];waiting=null;for(const f of l)f();}
 // ---- back again -----------------------------------------------------------
 function welcome(){
+  // What happened is told when the player goes in.
+  if(front){front.tell();front.due=true;return;}
   if(g.over){if(!busy){$('#yard').hidden=false;draw();gameOver();}return;}
   if(g.fight&&!busy){const had=g.fight;delete g.fight;
     // It began under other rules, and could end in another way. The fleet stands as it stood before it.
@@ -3354,7 +3408,7 @@ root.addEventListener('click',e=>{if(turner.turning&&!e.target.closest('#pages')
 // The arrows do the same where nothing else wants them.
 addEventListener('keydown',e=>{
   const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
-  if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live)return;
+  if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||live||front)return;
   if(atlasNow?.playing&&$('#sheet').hidden&&$('#result').hidden){e.preventDefault();return atlasNow.skip();}
   if(!pages()||!$('#sheet').hidden||!$('#result').hidden||at===2&&busy||e.target.closest?.('input'))return;
   e.preventDefault();turner.finish();let to=at+dir;if(to===1&&shutIn(at,1))to+=dir;if(to>=0&&to<pages())turn(to);
@@ -3381,7 +3435,12 @@ if(restored?.fresh){
   setTimeout(()=>{for(const k of taps)removeEventListener(k,hold,{capture:true});root.classList.remove('settling');},700);
 }
 if(B.pending(shelf))unfinished();
-else{claim();shown(()=>{paint();welcome();});}
+else{
+  // An address with ?play goes straight in, as the checks do.
+  const straight=new URLSearchParams(location.search).has('play');
+  claim();shown(()=>{paint();if(straight)welcome();});if(!straight&&!adrift)toTitle(true);
+}
+if(!front)awake();
 // The page is new, so it says what happened.
 if(restored)setTimeout(()=>toast(restored.failed?'That backup can not be opened here. Your game is as it was.':'Backup restored.'),500);
 // Whoever played the first version hears once what became of it.
@@ -3402,7 +3461,7 @@ function moor(){
   import('./dock.js').then(m=>{ships3d=m.dock(root,{still,worker,sky:overhead,onlost:()=>setTimeout(moor,500)});patience=500;})
     .catch(e=>{console.error(e);worker?.terminate();setTimeout(moor,patience);patience=Math.min(20000,patience*2);});
 }
-moor();
+after(moor);
 // Then the sky behind them. Without it, and until it is there, a picture of the
 // same sector is seen.
 let night=1500;
@@ -3411,11 +3470,11 @@ function dawn(){
   import('./backdrop.js').then(m=>{heavens3d=m.backdrop(c,{still,onlost:()=>{heavens3d=null;setTimeout(dawn,night=Math.min(60000,night*2));},
     seen:()=>!$('#yard').hidden&&!$('#yard').classList.contains('leaving')&&(at<2||$('#sheet').hidden)});if(overhead)heavens3d.set(overhead);}).catch(e=>console.error(e));
 }
-setTimeout(dawn,900);
+after(()=>setTimeout(dawn,900));
 // The battle engine is large. It comes while the first card is being placed.
 // After that everything is kept for playing without a connection.
-setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250);
-window.fleetGame={rules,get state(){return g;},set state(v){g=v;delete g.fight;if($('#hud').hidden){begun++;starfield.run(false);$('#jump').hidden=true;$('#yard').classList.remove('leaving');}save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},music,attack,skip,home,
+after(()=>setTimeout(()=>theatre().catch(()=>{}).then(()=>navigator.serviceWorker?.register(base+'sw.js')).catch(()=>{}),250));
+window.fleetGame={rules,get state(){return g;},set state(v){g=v;delete g.fight;if($('#hud').hidden){begun++;starfield.run(false);$('#jump').hidden=true;$('#yard').classList.remove('leaving');}save();home();},get theatre(){return stage3d;},get dock(){return ships3d;},get backdrop(){return heavens3d;},get live(){return live;},get title(){return front;},music,attack,skip,home,
   // For the checks: the fleet is heading for a battle of this kind, or has come
   // to a place without one.
   to(kind,of=1,level){if(g.map&&kind!=='boss'&&!M.open(g.map).some(i=>i!==M.boss(g.map)))delete g.map;const m=M.realm(g),i=kind==='boss'?M.boss(m):M.open(m).find(i=>i!==M.boss(m))??M.boss(m),c=m.cells[i];delete m.stop;m.raids=[];

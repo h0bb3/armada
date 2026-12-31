@@ -97,6 +97,11 @@ export function heavens(sky,wide=false){
       clouds:d.clouds??.85,thin:d.thin??0,ring:d.ring&&!vast?d.ring:0,wide:r.range(1.2,1.7),
       cities:d.cities??0,storm:d.storm??0,aurora:d.aurora??0,corona:d.corona??0};
   });
+  // A view that is composed by hand, as the one behind the title: where the worlds and the star stand.
+  if(sky.set)[0,1].forEach(i=>{const o=sky.set[i?'other':'near'],n=worlds[i];if(!o)return;
+    n.at=vec(...o.at).normalize();Object.assign(n,{size:o.size,phase:o.phase??n.phase,vast:o.size>.4,small:false,ring:o.ring??n.ring});
+    const up=vec(0,1,0).addScaledVector(n.at,-n.at.y).normalize();n.axis=up.applyAxisAngle(n.at,o.lean??.3).multiplyScalar(Math.cos(o.nod??.4)).addScaledVector(n.at,Math.sin(o.nod??.4)).normalize();
+    const x=vec().crossVectors(n.at,n.axis).normalize(),z=x.clone().cross(n.axis);n.tilt=new T.Matrix3().set(x.x,x.y,x.z,n.axis.x,n.axis.y,n.axis.z,z.x,z.y,z.z);});
   // Moons keep to the plane of the rings, outside them, and never so far out that
   // they pass close by the eye. A wide orbit takes longer.
   const moon=(w,out,radius)=>{
@@ -106,11 +111,12 @@ export function heavens(sky,wide=false){
   const [m,n]=worlds,small=m.small;
   const moons=[moon(m,r.range(2.1,2.3),r.range(.1,.14)*(small?1.3:.65)),extra==='moons'||k===6?moon(m,small?r.range(2.9,3.4):1.6,r.range(.15,.19)):null,moon(n,r.range(2.2,2.6),r.range(.12,.17))];
   const sun=vec(r.range(.79,.88),r.range(.05,.19),r.range(-.59,-.45)).normalize();
+  if(sky.set?.sun)sun.set(...sky.set.sun).normalize();
   const [mist,dust,haze]=s.gas.map(hex);
   // A comet, a pulsar and a belt are seen beside the near world, on its free side.
   const free=(downTo,off)=>{const a=(downTo-(wide?25:0))*rad,b=-side*off*(wide?1.9:1)*rad;return vec(Math.cos(a)*Math.cos(b),-Math.sin(a),Math.cos(a)*Math.sin(b));};
   // The band of gas crosses the view from the player's line (angle).
-  return {where,extra,side,worlds,moons,sun,mist,dust,haze,deep:s.deep??1,star:new T.Color(...s.star),
+  return {where,extra,side,worlds,moons,sun,mist,dust,haze,deep:s.deep??1,halo:sky.set?.halo??1,star:new T.Color(...sky.set?.star??s.star),
     angle:random(seed+'/band')()*.7+1.2,offset:vec(...[91,73,63].map(n=>random(seed+'/gas'+n)()*n)),seed:random(seed+'/stars')()*49,
     comet:extra==='comet'?{at:free(41+r.range(-3,3),9),way:vec(r.range(-.3,.1),r.range(-.6,-.3),side).normalize()}:null,
     pulsar:extra==='pulsar'?{at:free(38+r.range(-4,4),8),beat:r.range(5,7)}:null,

@@ -34,7 +34,7 @@ struct World{
 uniform sampler2D deepMap,rocky,gassy,randomMap;
 uniform World near,other;
 uniform vec4 moons[3];        // where, and radius, with the world at a distance of one
-uniform vec3 sun,starColor,comet,cometWay,pulsar,mist;
+uniform float halo;uniform vec3 sun,starColor,comet,cometWay,pulsar,mist;
 uniform float time,seed,deep,cometLight,beat,calm,veil;
 uniform bool screenOutput;
 `+skyCoord+`
@@ -209,7 +209,7 @@ void main(){
   col=vec3(.0012,.0023,.0054)+bg*bg*.48*deep*breath;
   col+=stars(d,156.,.74,.105)*.71+stars(d,395.,.84,.138)*.33+stars(d,78.,.87,.083)*1.24;
   float sd=length(d-sun);
-  col+=starColor*starColor*(.008/(.012+sd*sd*3.)+.23*exp(-sd*12.)+3.*exp(-sd*87.));
+  col+=starColor*starColor*(halo*(.008/(.012+sd*sd*3.)+.23*exp(-sd*12.))+3.*exp(-sd*87.));
   col+=starColor*5.8*(1.-smoothstep(.013,.015,sd));
   if(beat>0.){
     float r=length(d-pulsar);
@@ -338,7 +338,7 @@ export function firmament(renderer,randomMap,{small=false,screen=false,calm=.62,
     const h=heavens(sky??{},wide),maps=bakeAll(sky),v=k=>({value:k}),[near,other]=h.worlds.map(worldFields),moons=h.moons.map(()=>new T.Vector4(0,0,0,0));
     const uniforms={deepMap:v(maps.deep.texture),rocky:v(maps.rocky.texture),gassy:v(maps.gassy.texture),randomMap:v(randomMap),near:v(near),other:v(other),moons:v(moons),
       sun:v(h.sun),starColor:v(h.star),mist:v(h.mist),comet:v(vec()),cometWay:v(h.comet?.way??vec(1,0,0)),cometLight:v(h.comet?1:0),pulsar:v(h.pulsar?.at??vec(0,1,0)),beat:v(h.pulsar?.beat??0),
-      time:v(0),seed:v(h.seed),deep:v(h.deep),calm:v(calm),veil:v(1),screenOutput:v(screen)};
+      time:v(0),halo:v(h.halo),seed:v(h.seed),deep:v(h.deep),calm:v(calm),veil:v(1),screenOutput:v(screen)};
     const box=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({uniforms,vertexShader:vert,fragmentShader:frag,side:T.BackSide,depthWrite:false,depthTest:false}));
     box.frustumCulled=false;box.renderOrder=-10000;scene.add(box);
     let belt=null;
