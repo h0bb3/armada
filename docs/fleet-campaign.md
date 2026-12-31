@@ -88,18 +88,20 @@ Fem saker rättades efter den första rundan: modulerna tillbaka med ett tryck, 
 
 Rättat efteråt, utan nya spelare: systemens namn står på kartan, handlarens varor och priser syns innan man åker dit, vraken kan släppas alla på en gång, och ett säkert val i en händelse kvitteras en gång.
 
-Bossens råd rättades sist, efter Tobias ja. ”Keep your big ships behind something cheap” mot The Hammer sänkte chansen från 86 till 76 % för en av spelarna. `tools/advice.mjs` följde råden med 42 riktiga händer per boss, på en nivå där slaget är öppet:
+Bossens råd rättades sist, efter Tobias ja. ”Keep your big ships behind something cheap” mot The Hammer sänkte chansen från 86 till 76 % för en av spelarna. `tools/advice.mjs` följer de gamla råden med riktiga händer (42 per boss ur sparade spel, 400 slag var, Autos uppställning med moduler, öppen rymd, på en nivå där handen vinner ungefär två av tre):
 
-| Rådet | Boss | Sänkte chansen minst 2 punkter | Alla sätt att följa det sänkte den | I snitt |
-|---|---|---|---|---|
-| Stora skepp bakom något billigt | The Hammer | 49 % | 27 % | −1 |
-| Samma | The Sovereign | 49 % | 5 % | −4 |
-| Bästa kanonerna i bakre raden | The Mirage | 28 % | 10 % | +8 |
-| Samma | The Sovereign | 24 % | 7 % | +6 |
-| Skadade skepp hemma, med tomma platser | The Executioner | 69 % | 69 % | −25 |
-| Laga de skadade först | The Executioner | 0 % | 0 % | +45 |
+| Rådet | Boss | Händer | Första bytet sänkte chansen minst 2 punkter | Alla sådana byten sänkte den | Bästa bytet höjde den minst 2 | Första bytet i snitt |
+|---|---|---|---|---|---|---|
+| Stora skepp bakom mindre | The Hammer | 41 | 54 % | 22 % | 51 % | +1 |
+| Samma | The Sovereign | 41 | 73 % | 22 % | 66 % | −9 |
+| Bästa kanonerna i bakre raden | The Mirage | 40 | 25 % | 8 % | 88 % | +8 |
+| Samma | The Sovereign | 40 | 55 % | 23 % | 65 % | −2 |
+| Skadade skepp hemma | The Executioner | 24 | 71 % | 71 % | 25 % | −16 |
+| Samma | The Sovereign | 40 | 68 % | 68 % | 23 % | −20 |
 
-Nu säger rådet vad greppet inte når och vad ett byte kostar, och bossidan att vinstchansen räknar med allt. ”Bring” gäller flottor i snitt, och det står där. Reglerna och siffrorna är desamma.
+Samma råd är alltså rätt för en hand och fel för nästa. Siffrorna gäller en simulerad spelares händer och säger inget om hur ofta en riktig spelare drabbas.
+
+Första rättningen (31 december) bytte ut placeringsråden men sa fortfarande ”Repair your ships, the most damaged first” och rådde till Thrusters. Codex hittade en hand där lagningen fick Auto att ställa upp andra skepp (95 till 65 %) och en där ett byte till Thrusters tog 73 till 36 %. I tung gravitation minskar Thrusters dessutom inte skadan från Dark core. Nu är varje råd en sakuppgift om greppet och ingen uppmaning, bossidan säger att vinstchansen på brädet räknar med allt, och ”Bring” heter där ”Can help” och utelämnar det som är sämre där bossen står. Reglerna och siffrorna i slagen är desamma.
 
 Kvar, i den ordning spelarna rankade det:
 

@@ -7,8 +7,9 @@
 //     from, every  seconds into the battle, and between two of them
 //     below        only when so much of its fleet is left (above: until then). Its
 //                  flagship is reached last, when the battle is as good as decided
-//   tip    what gets clear of it, and what that costs. Never where to put a ship:
-//          what is right for most hands made every other one worse (tools/advice.mjs)
+//   tip    what is true of it and can be used, never what to do: what is right for
+//          most hands made others worse (tools/advice.mjs). It is read alone after a
+//          defeat, so it says for itself what it is about
 //   anchor so much of a black hole does nothing to its flagship: one on yours and
 //          bombers after it used to beat everything
 //   weak   what answers it, as in threat.js. Measured with tools/bosses.mjs: the
@@ -17,34 +18,34 @@ const pc=n=>`${Math.round(100*n)}%`;
 export const deeds={
   // The ship with the most hull in the front row, or the flagship behind an empty one.
   hammer:{name:'Hammer blow',icon:'driver',from:9,every:11,bite:.45,
-    say:d=>`Every ${d.every} s it takes ${pc(d.bite)} of a whole hull from the toughest ship in your front row`,tip:'The back row is out of its reach while anyone stands in front. But a front without your big ship is weaker'},
+    say:d=>`Every ${d.every} s it takes ${pc(d.bite)} of a whole hull from the toughest ship in your front row`,tip:'It reaches the back row only when nobody is in front. But your front may need its big ship more'},
   // Thrusters get clear of a part of it, as of every black hole.
   core:{name:'Dark core',icon:'gravity',from:8,every:10,share:.3,
-    say:d=>`Every ${d.every} s a black hole takes ${pc(d.share)} of a whole hull from your flagship, and its shield`,tip:'Thrusters on your flagship take it clear of a part. Without them, win fast'},
+    say:d=>`Every ${d.every} s a black hole takes ${pc(d.share)} of a whole hull from your flagship, and its shield`,tip:'Thrusters on your flagship make it take less, except in heavy gravity. The shield goes anyway'},
   // Its ships get their shields back for as long as the one in the middle of the back row is there.
   relay:{name:'Shield relay',icon:'shield',from:6,every:6,
-    say:d=>`Every ${d.every} s all its shields are full again, while its repair ship lives`,tip:'Break through fast: a few great blows, not many small ones'},
+    say:d=>`Every ${d.every} s all its shields are full again, while its repair ship lives`,tip:'It stops when their repair ship in the back row falls'},
   // A new wing each time, bombers and fighters by turns.
   brood:{name:'Brood',icon:'bomber',from:6,every:9,
-    say:d=>`Every ${d.every} s it launches two more wings of young bombers. They hit hard and die fast`,tip:'Flak and fighters shoot them down'},
+    say:d=>`Every ${d.every} s it launches two more wings of young bombers. They hit hard and die fast`,tip:'Flak and fighters shoot the young bombers down'},
   // Whoever is badly hurt is finished off.
   axe:{name:'Execution',icon:'lance',from:6,every:6,under:.45,
-    say:d=>`Every ${d.every} s it destroys a ship of yours that has less than ${pc(d.under)} hull. Never the flagship`,tip:'Repair your ships before you meet it, the most damaged first'},
+    say:d=>`Every ${d.every} s it destroys a ship of yours that has less than ${pc(d.under)} hull`,tip:'It aims only at ships below 45% hull, not at your wings or your flagship'},
   // What guns do to it comes back.
   mirror:{name:'Mirror hulls',icon:'prism',back:.35,
     say:d=>`Guns and beams that hit its ships take ${pc(d.back)} of the damage back`,tip:'Torpedoes, drones, arcs and wings are not thrown back'},
   // Late in the battle everything goes faster.
   frenzy:{name:'Feeding frenzy',icon:'loader',quick:1.6,feast:.08,
-    say:d=>`Its ships fire ${pc(d.quick-1)} faster, and each of yours that falls gives its flagship ${pc(d.feast)} hull`,tip:'Keep your fleet together until here, then hit it with everything'},
+    say:d=>`Its ships fire ${pc(d.quick-1)} faster, and each of yours that falls gives its flagship ${pc(d.feast)} hull`,tip:'It gets no hull for a wing that falls'},
   // One of its friends each time, for as long as there are any.
   tide:{name:'Reinforcements',icon:'waves',from:9,every:9,many:3,
-    say:d=>`Every ${d.every} s another ship jumps in to help it, ${d.many} in all`,tip:'Win before they are all there. Hit hard from the first second'},
+    say:d=>`Every ${d.every} s another ship jumps in to help it, ${d.many} in all`,tip:'The sooner their flagship falls, the fewer of them you meet'},
   // The guns of a whole row, for a moment.
   flash:{name:'Blinding light',icon:'day',from:6,every:9,still:3,bite:.02,
-    say:d=>`Every ${d.every} s it blinds your front row. Those ships can not fire for ${d.still} s`,tip:'Your back row and your wings fire on. But a front without its best guns is weaker'},
+    say:d=>`Every ${d.every} s it blinds your front row. Those ships can not fire for ${d.still} s`,tip:'Your back row and your wings fire on. But your front may need its guns more'},
   // All of them behind the guards.
   aegis:{name:'Royal guard',icon:'crown',takes:.6,
-    say:d=>`While one of its battleships lives, all its other ships take ${pc(1-d.takes)} less damage`,tip:'Break the two battleships first. The rest is a court without a guard'}
+    say:d=>`While one of its battleships lives, all its other ships take ${pc(1-d.takes)} less damage`,tip:'The two battleships themselves take full damage'}
 };
 // Plain numbers and words: a fleet is sent to the workers that fight for the odds.
 const does=(key,more={})=>{const {say,...d}=deeds[key];return {key,...d,...more};};

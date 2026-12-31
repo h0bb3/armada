@@ -2226,7 +2226,7 @@ function openOrders(from,back){
 
 // Who waits at the end of the act.
 function openChief(from){
-  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g),atlas.going(m));
+  const el=$('#sheet'),m=M.realm(g);closeSheet();el.className='pack orders chieftain';el.innerHTML=chief.dossier(g,m.i,M.toGo(m),!!m.aim?.last,M.escape(g),atlas.going(m),M.guardOf(g,M.boss(m)));
   el.querySelector('.x').onclick=()=>uncover(from?.isConnected?from:$('#menu'));
   cover(from);
 }
@@ -2849,12 +2849,12 @@ function leave(){unfollow();stage3d?.stop();plainHud();$('#hud').hidden=true;$('
 function tip(e,{mine=R.fleet(g),unused=R.unfitted(g).length}={}){
   const mods=[e.flag,...e.front,...e.back].flatMap(u=>u.modules.map(m=>m.kind)),has=k=>mods.includes(k);
   const options=(e.acts??[]).map(d=>`${d.name}: ${d.tip[0].toLowerCase()}${d.tip.slice(1)}.`);
-  if(strength(mine,e).synergy<8&&[...mine.front,...mine.back].filter(Boolean).length>1)options.push('Put a ship right behind another. It hits 25% harder there.');
+  if(strength(mine,e).synergy<8&&[...mine.front,...mine.back].filter(Boolean).length>1)options.push('A ship right behind another hits 25% harder.');
   if(mine.wings.some(w=>w&&!w.modules.length))options.push('Your wings can carry a module too. Decoys fool their flak.');
-  if(e.wings.length&&!mine.wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
+  if(e.wings.some(w=>w?.kind==='bombers')&&!mine.wings.some(Boolean))options.push('Fighters or flak stop their bombers.');
   if(has('shield'))options.push('Ion cannons melt shields. Torpedoes go past them.');
   if(has('engines'))options.push('Arcs and drones never miss a dodging ship.');
-  if(has('gravity')&&!muster(mine,0)[0].dodge)options.push('Their black hole goes for your flagship. Thrusters there make it take less.');
+  if(has('gravity')&&!groundIn(e).still&&!muster(mine,0)[0].dodge)options.push('Their black hole goes for your flagship. Thrusters there make it take less.');
   if(has('repair'))options.push('One big hit beats a repair crew.');
   if(unused)options.push('You had module cards left that you could afford.');
   options.push('Upgrade a ship with your scrap, or wait for a better hand and take an easier system first.');
