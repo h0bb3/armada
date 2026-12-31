@@ -2628,9 +2628,11 @@ function project(u,eye,box=root,s=u.ship){
   return p.z<1&&V.x>-30&&V.x<W+30&&V.y>60&&V.y<H-40;
 }
 // Two when both came of the same blow: one ship breaks up, the other rallies.
-// A hint (lasting) takes no news away, and no news takes it away.
+// What is said about the retreat (lasting) has a line of its own at the bottom: it takes no
+// news of a ship away, and no news takes it away.
+const unsay=()=>$('#news .lasting')?.remove();
 function say(html,cls='',both=false){
-  const n=make(`<div class="${cls}">${html}</div>`),box=$('#news');box.prepend(n);
+  const n=make(`<div class="${cls}">${html}</div>`),box=$('#news');if(cls==='lasting'){unsay();box.append(n);}else box.prepend(n);
   if(cls!=='lasting')for(const old of [...box.children].filter(e=>!e.matches('.lasting')).slice(1+both))old.remove();
   setTimeout(()=>n.remove(),2600);
 }
@@ -2804,23 +2806,23 @@ let fled=0; // by when the finger did it: a busy page hears of it later
 $('#flee').onclick=e=>{
   if(!live||live.done||live.replay||!live.free||e.timeStamp<fled)return;
   fled=e.timeStamp+400;
-  if(live.out!==undefined){delete live.out;$('#news').replaceChildren();return escape();}
+  if(live.out!==undefined){delete live.out;unsay();return escape();}
   live.out=stage3d.t-live.w.firstShot+charge;live.told=0;escape();stage3d.hold(false);
 };
 function charging(t){
   if(!live.free)return;const b=$('#flee');
   // One picture can pass both the jump and the shot that would have come after it.
   if(live.out<live.record.t&&t>=outAt())return flee();
-  if(t>=live.w.finale){live.free=false;return escape();}
+  if(t>=live.w.finale){live.free=false;unsay();return escape();}
   // Also while the fleets close in: the jump takes longer than a worn flagship may have.
   const [us,them]=live.flags.map(f=>f.u.at??1),was=b.classList.contains('now'),now=b.classList.toggle('now',live.out===undefined&&(us<.6&&us<them||deserted(...live.record.sides.map(l=>l.filter(u=>!u.wing&&u.row!=='flag').map(u=>u.gone?0:u.at??1)))));
-  // The first time it lights up it says what it is for, and what it costs.
-  if(now&&!was&&!g.seen.flee&&!campaign.seen.flee){g.seen.flee=campaign.seen.flee=1;if(g.daily)saveOwn();save();say(`Retreat takes 5 s, under fire<small>Costs ${live.price}</small>`,'lasting');}
+  // The first time it lights up it says what it is for, and what it costs, while there is time to do it.
+  if(now&&!was&&!live.skipped&&live.w.finale-t>charge&&!g.seen.flee&&!campaign.seen.flee){g.seen.flee=campaign.seen.flee=1;if(g.daily)saveOwn();save();say(`Retreat takes 5 s, under fire<small>Costs ${live.price}</small>`,'lasting');}
   if(live.out===undefined)return;
   const left=Math.ceil(outAt()-t);b.style.setProperty('--p',1-Math.max(0,outAt()-t)/charge);
-  if(left>0){if(left!==live.told){live.told=left;$('#news .lasting')?.remove();say(`Jump in ${left} s<small>Costs ${live.price}</small>`);}return;}
+  if(left>0){if(left!==live.told){live.told=left;say(`Jump in ${left} s<small>Costs ${live.price}</small>`,'lasting');}return;}
   // The flagship may break before the drive is ready.
-  live.free=false;escape();
+  live.free=false;unsay();escape();
 }
 const own3d=u=>live.cut?live.record.units.find(x=>x.side===u.side&&berthOf(x)===berthOf(u)):u;
 const fate=u=>live.cut?.units.find(x=>x.side===u.side&&berthOf(x)===berthOf(u))??u;
@@ -3128,7 +3130,7 @@ function visit(){
   $('#yard').hidden=false;$('#yard').inert=true;$('#coach').hidden=true;el.hidden=false;
   const put=(html,cls)=>{el.className=`visit ${cls}`;el.innerHTML=html;el.querySelector('.panel').scrollTop=0;
     doze(el.querySelectorAll('button:not([disabled])'),350);};
-  const leave=was=>{const {free}=g.map.stop;delete g.map.stop;if(free)R.settled(g);else{R.regroup(g);marks=null;lastOdds=null;}save();const on=onto;if(was!==undefined&&rankOf(g.xp)>rankOf(was))promote(rankOf(was),rankOf(g.xp),on);else on();};
+  const leave=(was,said)=>{const {free}=g.map.stop;delete g.map.stop;if(free)R.settled(g);else{R.regroup(g);marks=null;lastOdds=null;}save();const on=()=>{onto();if(said)toast(said);};if(was!==undefined&&rankOf(g.xp)>rankOf(was))promote(rankOf(was),rankOf(g.xp),on);else on();};
   const on=(q,f)=>{const b=el.querySelector(q);if(b)b.onclick=f;};
   const show={
     yard(){
@@ -3163,7 +3165,10 @@ function visit(){
       const say=()=>{const c=s.done.card&&R.card(g,s.done.card.id);put(stops.outcome(W.events[s.event].title,s.done,(kind,level,o)=>cardFace(kind,level,{...o,own:true,mods:c?modsOf(c):[]})),'event');on('.next',()=>leave(s.was));};
       if(s.done)return say();
       put(stops.happening(s.event,g),'event');
-      for(const b of el.querySelectorAll('.deals button'))b.onclick=()=>{s.was=g.xp;if(!W.choose(g,+b.dataset.i))return;if(s.done.card)fresh.add(s.done.card.id);sound(s.done.won?'power':'place');save();say();};
+      for(const b of el.querySelectorAll('.deals button'))b.onclick=e=>{s.was=g.xp;const d=W.choose(g,+b.dataset.i);if(!d)return;if(d.card)fresh.add(d.card.id);sound(d.won?'power':'place');save();
+        // What was promised needs no page of its own. A gamble and a new card do.
+        if(!d.sure||d.card)return say();
+        if(e.detail)once(e,650,true);leave(s.was,`${d.scrap?`${d.scrap>0?'+':'−'}${Math.abs(d.scrap)} scrap. `:d.xp?`+${d.xp} to your rank. `:''}${d.say}`);};
     }
   };
   draw();show[s.kind]();
@@ -3194,6 +3199,8 @@ function losses(){
     row.querySelector('.leave').onclick=e=>again(R.letGo,c,e);
   }
   const every=el.querySelector('.all');
+  // The rest at once, when one or two of them were worth it.
+  const none=el.querySelector('.none');if(none)none.onclick=e=>{if(e.detail)once(e,650,true);R.salvaged(g);sound('power');save();onto();};
   if(every)every.onclick=e=>{if(e.detail)once(e,650,true);const l=R.down(g),sum=l.reduce((n,c)=>n+R.rebuildPrice(g,c),0);if(sum>g.scrap)return refuse(every,`You need ${sum-g.scrap} more scrap. Let one go first.`);for(const c of l)R.rebuild(g,c);sound('power');save();onto();};
 }
 // Another rule for the rest of the game, or none.

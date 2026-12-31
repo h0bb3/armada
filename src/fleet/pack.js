@@ -38,5 +38,5 @@ export function losses(g,face){
     <p class="gain">${scrap}<b>${g.scrap}</b> scrap</p>
     <div class="fallen">${list.map(c=>{const p=R.rebuildPrice(g,c);return `<div data-id="${c.id}"><span class="${shape(c)}">${face(c)}</span><button class="rebuild ${p>g.scrap?'poor':''}" aria-label="Rebuild ${cards[c.kind].name} for ${p} scrap">${icon('wrench')}Rebuild<b>${scrap}${p}</b></button><button class="leave" aria-label="Let ${cards[c.kind].name} go for ${R.worth(c)} scrap">Let go<b>+${R.worth(c)}</b></button></div>`;}).join('')}</div>
     ${deck<R.handSize(g)?`<p class="short">Only ${deck} left in your deck. Reserves fill your hand until you have ${R.handSize(g)}.</p>`:''}
-    ${list.length>1?`<div class="ends"><button class="next all ${sum>g.scrap?'poor':''}">Rebuild all ${scrap}${sum}</button></div>`:''}</div>`;
+    ${list.length>1?`<div class="ends"><button class="none">Let all go<b>+${list.reduce((n,c)=>n+R.worth(c),0)}</b></button><button class="next all ${sum>g.scrap?'poor':''}">Rebuild all ${scrap}${sum}</button></div>`:''}</div>`;
 }

@@ -311,9 +311,11 @@ export function land(g,to){
 export const restock=3;
 export const trades=c=>c.own&&c.kind==='trade'&&c.used&&!(c.wait>0);
 export function trade(g,i){const c=g.map.cells[i];g.map.stop={cell:i,kind:'trade',free:true};c.wait=restock;c.again=(c.again??0)+1;}
+// How far the war is once this system is yours.
+export const reached=(g,c)=>c.taken?g.battle:Math.min(g.battle+1,(g.map.i+1)*legs-1);
 function gain(g,c){
   c.own=true;
-  if(!c.taken){c.taken=true;g.battle=Math.min(g.battle+1,(g.map.i+1)*legs-1);g.best=Math.max(g.best,g.battle);}
+  if(!c.taken){g.battle=reached(g,c);c.taken=true;g.best=Math.max(g.best,g.battle);}
 }
 // The price of getting away is the same everywhere: the system the fleet stands
 // in, and one ship of the deck, whichever it is (rearguard in rules.js). Home

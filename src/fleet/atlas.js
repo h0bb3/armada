@@ -10,6 +10,7 @@ import * as M from './realm.js';
 import {pressOf} from './hand.js';
 import {chip} from './commission.js';
 import {last as end} from './career.js';
+import {goods,priced} from './way.js';
 
 // The map of a sector on the screen. What touches is next to each other, so there
 // are no lines. A tap on a system tells what it would lead to, and the button does
@@ -32,10 +33,10 @@ export const places={
   fight:{icon:'hit',name:'Battle',text:'A ship for your deck.'},
   elite:{icon:'elite',name:'Elite',text:'Better cards and more scrap.'},
   yard:{icon:'wrench',name:'Shipyard',text:'Improves one card, or lets a ship retire for free.'},
-  dock:{icon:'dock',name:'Repair dock',short:'Dock',text:'Repairs your whole fleet for free, or sells its place in the queue.'},
+  dock:{icon:'dock',name:'Repair dock',text:'Repairs your whole fleet for free, or sells its place in the queue.'},
   wreck:{icon:'wreck',name:'Wreck',text:'Three rooms to search. Each has more to find, and may be a trap.'},
-  trade:{icon:'trade',name:'Trader',short:'Trade',text:'Sells ships and modules. Buys modules you do not need.'},
-  event:{icon:'event',name:'Unknown',short:'',text:'Something out there. It may help, or hurt.'},
+  trade:{icon:'trade',name:'Trader',text:'Sells ships and modules. Buys modules you do not need.'},
+  event:{icon:'event',name:'Unknown',text:'Something out there. It may help, or hurt.'},
   boss:{icon:'boss',name:'Boss',text:'Take it and the act is won.'}
 };
 // Where a battle is fought and what it is about, in two short lines. Nothing for a
@@ -121,11 +122,12 @@ export function show(el,g,ui,peek=false,look=false){
       // Where the boss is there is nothing else to see, and its lair is empty then.
       const is=i===boss,foe=foeAt(i),t=is?places.boss:places[c.kind],near=open.includes(i),raid=c.own&&M.raidOn(m,i),special=is||c.kind!=='fight',mine=c.own&&!is;
       const prey=i===goal,safe=hide.includes(i),land=c.ground&&!is&&!c.gone?groundOf(c):null,task=foe&&!is&&!mine&&foe.task?taskOf(foe):null,perk=c.perk&&!is&&!c.gone?M.perks[c.perk]:null,gate=c.gate!==undefined&&!c.gone;
-      const signs=[land&&!mine?`<i class="land">${icon(land.icon)}</i>`:'',perk?`<i class="perk">${icon(perk.icon)}</i>`:'',gate?`<i class="gate">${icon('gate')}</i>`:''].join('');
+      // The ground stands on top, where there is room for one, and what the system gives beside what waits there.
+      const signs=land&&!mine?`<span class="signs">${icon(land.icon)}</span>`:'',gives=perk?`<span class="perk">${icon(perk.icon)}</span>`:'',leads=gate?`<span class="gate">${icon('gate')}</span>`:'';
       const state=is?`${came?'it has caught you':near?'in reach':'out of reach'}`:c.gone?'burned':c.own?`yours, ${safe?'safe, ':''}pays ${M.pay(c,g)} a turn${raid?', raiders strike here next':''}`:c.kind==='boss'?'empty':near?foe?'in reach':'in reach, nobody guards it':'out of reach';
       return `<button class="hex ${is?'boss':c.kind==='boss'?'lair':c.kind==='home'?'base':c.kind} ${mine?'ours':c.gone&&!is?'gone':near?'open':'far'} ${foe?'held':''} ${land?'on-'+land.key:''} ${prey?'prey':''} ${safe?'safe':''} ${i===haven?'haven':''} ${won.includes(i)?'won':''} ${fell.includes(i)?'fell':''} ${raid?'raided':''}" data-i="${i}" style="${place(c)}" aria-label="${is?s.boss:c.name}, ${is?t.name:c.kind==='boss'?`the lair of ${s.boss}`:t.name}${foe?`, ${threatOf(foe).name}`:''}${task?`, ${task.name}`:''}${land?`, ${land.name}`:''}${perk?`, ${perk.name}`:''}${gate?', jump gate':''}, ${state}${prey?`, ${s.boss} comes here next`:''}"><i class="tile"></i>${
-        signs?`<span class="signs">${signs}</span>`:''}${is?`<span class="type">${icon(threatOf(foe).icon)}</span>`:mine&&!special?'':foe&&!mine?`${special?icon(t.icon):''}<span class="type ${task?'task':''}">${icon(task?.icon??threatOf(foe).icon)}</span>`:icon(t.icon)}${
-        mine?`<span class="yield">${i===haven?c.name:scrap+M.pay(c,g)+(safe?icon('shield'):'')}</span>`:near?foe?pending?'':'<b class="chance">…</b>':t.short===''?'':`<b>${t.short??t.name}</b>`:''}</button>`;
+        signs}${gives}${is?`<span class="type">${icon(threatOf(foe).icon)}</span>`:mine&&!special?'':foe&&!mine?`${special?icon(t.icon):''}<span class="type ${task?'task':''}">${icon(task?.icon??threatOf(foe).icon)}</span>`:icon(t.icon)}${leads}${
+        mine?`<span class="yield">${scrap+M.pay(c,g)+(safe?icon('shield'):'')}</span>`:near&&foe&&!pending?'<b class="chance">…</b>':''}${is?'':`<span class="name">${c.name}</span>`}</button>`;
     }).join('')+m.raids.map(r=>{
       const [a,b]=[spot(at(r.from)),spot(at(r.to))],x=(b[0]-a[0]),y=(b[1]-a[1])*1.155;
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
@@ -225,6 +227,9 @@ export function show(el,g,ui,peek=false,look=false){
   const gone=(l,to=sel)=>!l.length?'':bad(l.length>1?`${l.map(r=>at(r.to).name).join(' and ')} fall to raiders. Nobody is there`:`${at(l[0].to).name} falls to raiders${m.at===l[0].to?' when you leave it':'. Nobody is there'}`);
   // What there is to fight with next, so that a place can be chosen for it.
   const held=()=>`<div class="held" aria-label="Your flagship and your hand"><span title="Flagship" class="lead">${vessel('flagship',{level:g.flag.level,hurt:g.flag.hurt})}${plate(g.flag)}</span>${g.hand.map(id=>R.card(g,id)).map(c=>`<span title="${cards[c.kind].name}">${vessel(c.kind,{level:c.level,id:c.id,hurt:c.hurt})}${plate(c)}${c.level>1?`<u class="lv">${c.level}</u>`:''}</span>`).join('')}</div>`;
+  // What a trader sells and for how much, so that nobody flies there in vain.
+  // Dim is what you can not pay for: after a flight you have what that turn pays as well.
+  const sells=(i,flown=false)=>{const l=goods(g,i),h=l&&flown?structuredClone(g):g;if(h!==g)M.land(h,i);return l?`<p class="goods" aria-label="On sale: ${l.map(x=>`${cards[x.kind].name} for ${priced(x)}`).join(', ')} scrap">${l.map(x=>`<span class="${priced(x)>h.scrap?'poor':''}" title="${[cards[x.kind].name,...(x.mods??[]).map(nameOf)].join(', ')}">${cards[x.kind].type==='module'?icon(x.kind):vessel(x.kind,{level:x.level})}<b>${priced(x)}</b></span>`).join('')}</p>`:'';};
   function panel(){
     if(playing)return;
     let html,go=null,act,extra='';const order=f=>()=>{f();ui.sound('power');ui.turned();play(()=>ui.rest());},deal=()=>{M.trade(g,sel);ui.save();ui.visit();};
@@ -264,8 +269,8 @@ export function show(el,g,ui,peek=false,look=false){
         }else{
           html=ask1(c.kind==='fight'?vessel('flagship'):icon(t.icon),`${c.name}${c.kind==='fight'||c.kind==='home'?'':`, ${t.name.toLowerCase()}`}`,'')+good(c.kind==='home'?`${pays}. It can not be taken`:pays)+perk;
           // A trader is a place to wait in as well.
-          if(M.trades(c)&&m.chief.rest&&now){go='Trade';act=deal;}
-          else{if(M.trades(c)){extra='<button class="deal">Trade</button>';html+=flat('Trade first, that takes no turn');}if(!look)html+=gone(m.raids)+hunts(sel,[],m.raids.map(r=>r.to));go=now?'Wait here <small>new hand</small>':'Fly there <small>one turn</small>';act=order(()=>M.wait(g,sel));}
+          if(M.trades(c)&&m.chief.rest&&now){go='Trade';act=deal;html+=sells(sel);}
+          else{if(M.trades(c)){extra='<button class="deal">Trade</button>';html+=sells(sel)+flat('Trade first, that takes no turn');}if(!look)html+=gone(m.raids)+hunts(sel,[],m.raids.map(r=>r.to));go=now?'Wait here <small>new hand</small>':'Fly there <small>one turn</small>';act=order(()=>M.wait(g,sel));}
         }
       }else if(!free(sel)){
         const f=foeAt(sel);
@@ -273,7 +278,7 @@ export function show(el,g,ui,peek=false,look=false){
       }else{
         const f=M.guardOf(g,sel),stops=M.raidFrom(m,sel),lost=falls(sel);
         html=f?ask1(face(f),is?s.boss:`${R.met(f).name} at ${c.name}`,'',0,f)
-          :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,`${c.used?'Yours again.':t.text} Nobody guards it.`);
+          :ask1(icon(t.icon),`${c.name}, ${t.name.toLowerCase()}`,c.used?'Yours again. Nobody guards it.':c.kind==='trade'?'Sells these for scrap, and buys modules.':`${t.text} Nobody guards it.`)+sells(sel,true);
         if(f)html+=type(f)+crowd(f);
         if(is)html+=good(m.i===end?'Wins the war':`Wins the act${M.early(m)&&M.toGo(m)?`. +${M.early(m)} scrap for striking first`:''}`);
         else html+=good(`${!f||f.plain?'':c.kind==='elite'?R.holds(g,'hunters')?'Two better ships and a module, ':'A better ship and a module, ':'A new ship, '}${pays}${c.perk?`, ${M.perks[c.perk].brief}`:''}${c.gate!==undefined?`, jump gate to ${at(c.gate).name}`:''}`)+hunts(sel,[sel],lost.map(r=>r.to));

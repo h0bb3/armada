@@ -58,7 +58,7 @@ test('a module that is moved by hand moves no other, and one that is there itsel
   stand(g,a,'front',0);stand(g,b,'front',1);R.move(g,one,on(g,a));R.move(g,two,on(g,a));R.move(g,three,on(g,b));R.noted(g);again_(g);
   stand(g,a,'front',0);stand(g,b,'front',1);R.move(g,one,on(g,b));assert.deepEqual(R.asBefore(g),[[two.id,a.id],[three.id,b.id]]);
   // Its own ship is away, and one of them was put on another: the other follows it there.
-  again_(g);stand(g,b,'front',1);stand(g,c,'back',0);R.move(g,one,on(g,c));assert.deepEqual(R.asBefore(g),[[three.id,b.id],[two.id,c.id]]);
+  again_(g);stand(g,b,'front',1);stand(g,c,'back',0);R.move(g,one,on(g,c));assert.deepEqual(new Map(R.asBefore(g)),new Map([[three.id,b.id],[two.id,c.id]]));
 });
 
 test('of those that can stand in the one that takes most does, and one that can not be paid for keeps nobody',()=>{
@@ -102,7 +102,7 @@ test('a ship whose place is filled again is free for others, and is taken before
   const t=table(['destroyer','destroyer','destroyer'],['armour','ion','shield']),[x,y,z]=t.s,[plate2,gun2,shield2]=t.m;
   stand(t.g,x,'front',0);stand(t.g,y,'front',1);stand(t.g,z,'back',0);R.move(t.g,plate2,on(t.g,x));R.move(t.g,shield2,on(t.g,y));R.move(t.g,gun2,on(t.g,z));R.noted(t.g);again_(t.g);
   stand(t.g,z,'front',0);stand(t.g,y,'back',0);stand(t.g,x,'back',1);const dealt=t.g.kit;
-  for(const l of [[0,1,2],[1,0,2],[2,1,0],[1,2,0]]){const h=structuredClone(t.g);h.kit=l.map(i=>dealt[i]);const m=new Map(R.asBefore(h));assert.ok(m.size===3&&[x.id,y.id].includes(m.get(gun2.id))&&(m.get(plate2.id)===z.id&&m.get(shield2.id)===y.id||m.get(shield2.id)===z.id&&m.get(plate2.id)===x.id),`dealt ${l}: ${JSON.stringify([...m])}`);}
+  for(const l of [[0,1,2],[1,0,2],[2,1,0],[1,2,0]]){const h=structuredClone(t.g);h.kit=l.map(i=>dealt[i]);const m=new Map(R.asBefore(h));for(const [id,to] of m)assert.ok(R.move(h,R.card(h,id),on(h,{id:to})),'there is a place for it');assert.ok(m.size===3&&[x.id,y.id].includes(m.get(gun2.id))&&(m.get(plate2.id)===z.id&&m.get(shield2.id)===y.id||m.get(shield2.id)===z.id&&m.get(plate2.id)===x.id),`dealt ${l}: ${JSON.stringify([...m])}`);}
 });
 
 test('with command for one module only, the one that gets its row back is the one that is fitted',()=>{
@@ -110,6 +110,81 @@ test('with command for one module only, the one that gets its row back is the on
   stand(g,a,'back',0);stand(g,b,'back',1);R.move(g,gun,on(g,a));R.move(g,shield,on(g,b));R.noted(g);again_(g);
   stand(g,a,'front',0);stand(g,b,'front',1);stand(g,c,'back',0);stand(g,big[0],'front',2);stand(g,big[1],'front',3);while(R.command(g)-R.used(g)>1)g.extra--;
   const l=R.asBefore(g);assert.equal(l.length,1);assert.equal(l[0][1],c.id);
+});
+// Four hands where the ships were chosen one after the other, and something was left (Codex, 31 December 2026).
+test('nothing is left in the row that has a place and can be paid for, whatever has to give way',()=>{
+  const ten=g=>{g.extra=0;while(R.command(g)<10)g.extra++;while(R.command(g)>10)g.extra--;},line=(g,row,...l)=>l.forEach((c,i)=>stand(g,c,row,i));
+  const both=(make,want)=>{for(const turned of [false,true]){const [g,m]=make(turned);assert.deepEqual(new Set(R.asBefore(g).map(([id])=>id)),new Set(want(m)),turned?'columns the other way':'');again(g);assert.equal(R.over(g),0);assert.deepEqual(R.asBefore(g),[]);}};
+  // The command a brain saves goes to the ship that is in its own place, and not to a stand-in in another row.
+  {const {g,s:[a,b,c,big,d],m:[shield,brain,cloak,plate]}=table(['cruiser','cruiser','cruiser','battleship','cruiser'],['shield','brain','cloak','armour']);
+    ten(g);stand(g,a,'front',0);stand(g,b,'back',0);for(const [m,x] of [[shield,a],[plate,a],[brain,b],[cloak,b]])R.move(g,m,on(g,x));R.noted(g);again_(g);line(g,'front',a,c,big,d);
+    assert.equal(R.used(g),10);const m=new Map(R.asBefore(g));assert.equal(m.get(shield.id),a.id);assert.equal(m.get(plate.id),a.id);assert.ok(m.has(brain.id)&&!m.has(cloak.id));}
+  // What a brain pays for is known before anybody is chosen, whichever column they stand in.
+  both(turned=>{const {g,s:[a,b,c,d,big],m}=table(['cruiser','cruiser','cruiser','cruiser','battleship'],['armour','shield','brain','rail']);
+    ten(g);stand(g,a,'back',0);stand(g,b,'back',1);R.move(g,m[0],on(g,a));R.move(g,m[1],on(g,a));R.move(g,m[2],on(g,b));R.noted(g);again_(g);stand(g,big,'front',0);line(g,'back',...(turned?[d,c]:[c,d]));R.move(g,m[3],on(g,c));return [g,m];},m=>m.slice(0,3).map(c=>c.id));
+  // What one ship had in two rows counts each place once.
+  both(turned=>{const {g,s:[a,b,c],m}=table(['cruiser','cruiser','cruiser'],['ion','armour','shield','rail','repair','loader']);
+    ten(g);const deal=(...l)=>{again_(g);g.kit=l.map(i=>m[i].id);};deal(0,3,4,5);stand(g,a,'front',0);R.move(g,m[0],on(g,a));R.noted(g);deal(1,2,4,5);stand(g,a,'back',0);R.move(g,m[1],on(g,a));R.move(g,m[2],on(g,a));R.noted(g);
+    deal(0,1,2,3);line(g,'front',...(turned?[c,b]:[b,c]));R.move(g,m[3],on(g,c));return [g,m];},m=>m.slice(0,3).map(c=>c.id));
+  // The last command is for the one that gets its row back, not for the mate of one that was moved by hand.
+  {const {g,s:[a,b,c,d,big],m:[gun,shield,plate]}=table(['cruiser','cruiser','cruiser','cruiser','battleship'],['ion','shield','armour']);
+    ten(g);stand(g,a,'back',0);stand(g,b,'back',1);R.move(g,gun,on(g,a));R.move(g,shield,on(g,a));R.move(g,plate,on(g,b));R.noted(g);again_(g);line(g,'front',c,big);stand(g,d,'back',0);R.move(g,gun,on(g,c));
+    assert.equal(R.command(g)-R.used(g),1);assert.deepEqual(R.asBefore(g),[[plate.id,d.id]]);}
+});
+test('the whole of it is worked out in a moment, also with eight modules and a full board',()=>{
+  const kinds=['armour','shield','ion','engines','repair','loader','cloak','torpedo'];let slow=0;
+  for(const [ship,extra] of [['destroyer',30],['cruiser',30],['cruiser',0],['destroyer',-2],['battleship',30]])for(let n=0;n<4;n++){
+    const {g,s,m}=table(Array(7).fill(ship).concat(Array(7).fill(ship)),kinds);g.kit=m.map(c=>c.id);
+    // Each was on another ship, and none of those is there again.
+    s.slice(0,7).forEach((c,i)=>stand(g,c,i<4?'front':'back',i%4));m.forEach((c,i)=>{const at=on(g,s[(i+n)%7]);if(R.room(g,at,c.kind))R.move(g,c,at);});R.noted(g);again_(g);g.kit=m.map(c=>c.id);
+    s.slice(7).forEach((c,i)=>stand(g,c,i<4?'front':'back',i%4));g.extra=0;g.extra=R.used(g)-R.command(g)+(extra===30?30:3+n);
+    const from=performance.now(),l=R.asBefore(g);slow=Math.max(slow,performance.now()-from);assert.ok(l.length);
+  }
+  console.log('slowest',slow.toFixed(1),'ms');assert.ok(slow<150,`${slow} ms`);
+});
+// Three more hands of Codex, a day of the same review later.
+import * as M from '../src/fleet/realm.js';
+import {dice} from '../src/fleet/combat.js';
+const berth=(g,maps,map,to)=>{g.extra=0;g.best=g.battle;g.route=[0,2,4,5];g.maps=maps;g.map=M.makeMap(...map);if(to!==undefined)M.aim(g,to);};
+test('a fleet that is over its command gets the brain that lets it fight',()=>{
+  const {g,s:[a,b,big,big2,c,d],m:[weak,strong]}=table(['carrier','carrier','battleship','battleship','cruiser','cruiser'],['brain','brain']);
+  g.battle=8;g.records.felled={leviathan:1};strong.level=2;berth(g,1,[1,2,dice(0)],20);stand(g,a,'back',0);stand(g,b,'back',1);R.move(g,weak,on(g,a));R.move(g,strong,on(g,b));R.noted(g);again_(g);
+  [a,big2,c,big].forEach((x,i)=>stand(g,x,'front',i));stand(g,d,'back',0);while(R.over(g)>3)g.extra++;while(R.over(g)<3)g.extra--;
+  assert.deepEqual(R.asBefore(g),[[strong.id,a.id]]);again(g);assert.equal(R.over(g),0);
+});
+test('one that does nothing alone is weighed with the one that makes it do something',()=>{
+  const {g,s:[a,b,big,wing],m:[jets,link,plate]}=table(['destroyer','cruiser','battleship','fighters'],['engines','packlink','armour']);
+  g.records.tree={v:2,own:{'pack.G':1},lit:{},cores:0};berth(g,0,[0,0,dice(1)],13);
+  stand(g,a,'front',0);stand(g,b,'back',0);R.move(g,jets,g.flag);R.move(g,link,on(g,a));R.move(g,plate,on(g,b));R.noted(g);again_(g);
+  g.map.cells[13].ground='well';stand(g,a,'front',0);stand(g,b,'front',1);stand(g,big,'front',2);stand(g,wing,'wings',0);while(R.command(g)-R.used(g)>2)g.extra--;while(R.command(g)-R.used(g)<2)g.extra++;
+  assert.ok(R.idle(g,g.flag,jets,true),'alone it does nothing here');assert.deepEqual(new Map(R.asBefore(g)),new Map([[link.id,a.id],[jets.id,0]]));
+});
+test('seven modules of six ships that all changed rows are worked out in a moment',()=>{
+  const {g,s,m}=table(Array(8).fill('cruiser'),['armour','shield','ion','engines','repair','loader','rail','ion','rail','shield','engines']);
+  g.battle=19;g.doctrines=['full'];berth(g,2,[2,4,dice(0)]);const deal=l=>{again_(g);g.kit=l.map(i=>m[i].id);};
+  deal([0,1,2,3,7,8,9]);for(let i=0;i<4;i++){stand(g,s[i],'front',i);R.move(g,m[i],on(g,s[i]));}R.noted(g);
+  deal([4,5,6,7,8,9,10]);for(let i=0;i<3;i++){stand(g,s[4+i],'back',i);R.move(g,m[4+i],on(g,s[4+i]));}R.noted(g);
+  deal([0,1,2,3,4,5,6]);for(let i=0;i<4;i++)stand(g,s[4+i],'front',i);for(let i=0;i<3;i++)stand(g,s[i],'back',i);
+  let slow=0;for(const free of [2,4,6,9]){while(R.command(g)-R.used(g)>free)g.extra--;while(R.command(g)-R.used(g)<free)g.extra++;const x=JSON.parse(JSON.stringify(g)),from=performance.now(),l=R.asBefore(x);slow=Math.max(slow,performance.now()-from);console.log('free',free,(performance.now()-from).toFixed(1),'ms');assert.ok(l.length);}
+  assert.ok(slow<150,`${slow} ms`);
+});
+test('two that only help before a third is there are put before it',()=>{
+  const {g,s:[a,b,c],m:[link,jets,jets2]}=table(['destroyer','destroyer','cruiser'],['packlink','engines','engines']);g.records.tree={v:2,own:{'pack.G':1},lit:{},cores:0};
+  const line=()=>{stand(g,a,'front',0);stand(g,b,'front',1);stand(g,c,'back',0);};line();R.move(g,link,on(g,a));R.move(g,jets,g.flag);R.move(g,jets2,on(g,c));R.noted(g);again_(g);line();
+  berth(g,0,[0,0,dice(1)],13);g.map.cells[13].ground='well';while(R.command(g)-R.used(g)<5)g.extra++;
+  assert.deepEqual(new Map(R.asBefore(g)),new Map([[link.id,a.id],[jets.id,0],[jets2.id,c.id]]));again(g);assert.equal(R.fielded(g).pack,5);
+});
+test('a hand that can not be helped does not hold up the page',()=>{
+  const slow=[];
+  for(const [ship,kinds,level,mod,doctrines,extra] of [['cruiser',['armour','shield','ion','engines','repair','hangar','hangar','ion','rail','shield','engines'],1,1,['full'],3],['battleship',['brain','brain','brain','brain','brain','loader','rail','ion','rail','shield','engines'],3,2,['full','light'],0]]){
+    const {g,s,m}=table(Array(8).fill(ship),kinds),wing=R.give(g,'fighters',1);for(const c of s)c.level=level;for(const c of m)c.level=mod;
+    g.battle=19;g.doctrines=doctrines;berth(g,2,[2,4,dice(0)]);g.extra=30;const deal=l=>{again_(g);g.kit=l.map(i=>m[i].id);};
+    deal([0,1,2,3,7,8,9]);if(level===1)stand(g,wing,'wings',0);for(let i=0;i<4;i++){stand(g,s[3-i],'front',i);R.move(g,m[i],on(g,s[3-i]));}R.noted(g);
+    deal([4,5,6,7,8,9,10]);if(level===1)stand(g,wing,'wings',0);for(let i=0;i<3;i++){stand(g,s[6-i],'back',i);R.move(g,m[4+i],on(g,s[6-i]));}R.noted(g);
+    deal([0,1,2,3,4,5,6]);for(let i=0;i<4;i++)stand(g,s[4+i],'front',i);for(let i=0;i<3;i++)stand(g,s[i],'back',i);g.extra=extra;
+    for(let k=0;k<3;k++){const x=JSON.parse(JSON.stringify(g)),from=performance.now(),l=R.asBefore(x);slow.push(performance.now()-from);assert.ok(l.length>=5,`${l.length}`);}
+  }
+  console.log('hopeless',slow.map(x=>x.toFixed(0)).join(' '),'ms');assert.ok(Math.min(...slow.slice(0,3))<120&&Math.min(...slow.slice(3))<120,slow.join());
 });
 test('the last battle counts: what was moved or left out is not put back where it once was',()=>{
   const {g,s:[a,d],m:[one]}=table(['cruiser','destroyer'],['armour']);

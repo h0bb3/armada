@@ -551,38 +551,56 @@ export function noted(g){
 // Those that are still in the row and have such a ship to go to: [module, ship], 0 for the
 // flagship, in the order they are put there. Only on a free place, where it does something
 // and is paid for. The brains go first, for the command they save.
+// A place is a kind of ship in a row. A ship that stands in its own row again gets what is its
+// own, and nothing else. For one that does not, best is another of its kind in that row (a gun
+// that was behind cover is not to follow its destroyer to the front), then the ship itself, and
+// last any of its kind. What was on one ship stays together, and no ship stands in for two.
+// All ways to do it are weighed, so that nothing hangs on which card was dealt first.
+const near={home:12,row:10,ship:6,kind:4};
+// The search stops there with the best it has: the row is drawn at every change of the board.
+const enough=1500;
 export function asBefore(g){
   const l=kit(g).filter(c=>g.habits?.[c.id]).sort((a,b)=>(b.kind==='brain')-(a.kind==='brain')||a.id-b.id);if(!l.length||!all(g).length)return [];
-  const h=structuredClone(g),out=[],on=berthsOf(h),kind=at=>at.split(' ')[0],was=id=>g.habits[id],own=id=>(id?on.find(([,s])=>s!==h.flag&&s.id===id):on[0])?.[1];
-  const left=ids=>l.filter(c=>(!ids||ids.has(c.id))&&!out.some(([id])=>id===c.id));
-  const put=(c,s)=>{if(!room(h,s,c.kind)||!pays(h,c,s)||idle(h,s,c,true))return;fit(h,c.id,s);out.push([c.id,s===h.flag?0:s.id]);};
-  // A brain leaves command for those that could not be paid for: once more, as long as it helps.
-  const again=f=>{for(let n=-1;out.length>n;){n=out.length;f();}};
-  // A place is a kind of ship in a row. If the very ship stands in it again it gets its own.
-  // Otherwise it is another of its kind in that row: a gun that was behind cover is not to
-  // follow its destroyer to the front. Then the ship itself, and last any of its kind. One
-  // that has its own place again stands in for nobody, and nobody stands in for two.
-  const dealt=(g.kit??[]).filter(was).sort((a,b)=>a-b),here=new Set(),away=new Map(),taken=new Map();
-  for(const id of dealt){const [n,at]=was(id),s=own(n);if(s&&(!n||on.some(([x,t])=>t===s&&x===at)))here.add(s);else{const k=`${n} ${at}`;away.set(k,(away.get(k)??new Set()).add(id));}}
-  const owner=k=>+k.split(' ')[0],near=(k,x,s)=>x===k.slice(k.indexOf(' ')+1)?100:s===own(owner(k))?50:0;
-  const mates=k=>on.filter(([x,s])=>kind(x)===k.split(' ')[1]&&(s===own(owner(k))||!here.has(s))&&![...taken].some(([o,t])=>t===s&&owner(o)!==owner(k)));
-  for(const [k,ids] of away){const s=mates(k).find(([,s])=>s.modules.some(id=>ids.has(id)));if(s)taken.set(k,s[1]);}
-  const tried=(ids,s)=>{const n=out.length;again(()=>left(ids).forEach(c=>put(c,s)));const got=out.splice(n).length;s.modules.splice(s.modules.length-got);return got;};
-  // All the places are weighed together, so that it does not matter which was dealt first:
-  // the best rows, and then the ships that can take most of what was there.
-  const share=()=>{
-    const open=[...away].filter(([k,ids])=>!taken.has(k)&&left(ids).length).map(([k,ids])=>[k,mates(k).map(([x,s])=>[tried(ids,s),near(k,x,s),s]).filter(([n])=>n)]),rest=open.map((_,i)=>open.slice(i).reduce((t,[,l])=>t+Math.max(0,...l.map(([n,at])=>n+at)),0));let most=0,best=[];
-    const go=(i,sum,got)=>{
-      if(i===open.length){if(sum>most){most=sum;best=got;}return;}
-      if(sum+rest[i]<=most)return;
-      const [k,l]=open[i];for(const [n,at,s] of l)if(got.every(([o,t])=>t!==s||owner(o)===owner(k)))go(i+1,sum+n+at,[...got,[k,s,at]]);go(i+1,sum,got);
-    };
-    go(0,0,[]);for(const [k,s] of best.sort((a,b)=>b[2]-a[2]))taken.set(k,s);
+  const h=structuredClone(g),on=berthsOf(h),was=id=>g.habits[id],own=n=>n?on.find(([,s])=>s!==h.flag&&s.id===n):on[0],out=[];
+  const home=id=>{const [n,at]=was(id),b=own(n);return b&&(!n||b[0]===at)?b[1]:null;},dealt=(g.kit??[]).filter(was).sort((a,b)=>a-b),here=new Set(dealt.map(home));
+  const places=id=>{
+    const [n,at]=was(id),s=home(id),kind=at.split(' ')[0],mine=own(n)?.[1];if(s)return [[near.home,s]];
+    return on.filter(([x,t])=>x.split(' ')[0]===kind&&(t===mine||!here.has(t))).map(([x,t])=>[x===at?near.row:t===mine?near.ship:near.kind,t]).sort((a,b)=>b[0]-a[0]);
   };
-  again(()=>{
-    for(const c of left())if(![...away.values()].some(ids=>ids.has(c.id)))put(c,own(was(c.id)[0]));
-    share();for(const [k,s] of taken){left(away.get(k)).forEach(c=>put(c,s));if(!s.modules.some(id=>away.get(k).has(id)))taken.delete(k);}
-  });
+  // Which ship has what was on another (by its number and row), and for whom a ship stands in.
+  const group=id=>was(id).join(' '),gone=new Map(),stands=new Map();
+  const take=(id,s)=>{if(home(id)||gone.has(group(id)))return ()=>{};const had=stands.has(s);gone.set(group(id),s);stands.set(s,was(id)[0]);return ()=>{gone.delete(group(id));if(!had)stands.delete(s);};};
+  const fits=(id,s)=>home(id)||(gone.get(group(id))??s)===s&&(stands.get(s)??was(id)[0])===was(id)[0];
+  for(const id of dealt){const b=on.find(([,s])=>s.modules.includes(id));if(b&&places(id).some(([,s])=>s===b[1])&&fits(id,b[1]))take(id,b[1]);}
+  // Over the command there is no battle, so what brings it down goes before all else.
+  const left=()=>command(h)-used(h),score=sum=>sum-100*Math.max(0,-left());
+  const best=(early=[])=>{
+    // Last those that do nothing yet: they may, for a synergy, when the others are there.
+    const todo=l.filter(c=>!out.some(([id])=>id===c.id)).map(c=>[c,places(c.id)]).filter(x=>x[1].length).map(([c,p])=>[c,p,c.kind==='brain'?0:early.includes(c)?1:p.every(([,s])=>idle(h,s,c,true))?3:2]).sort((a,b)=>a[2]-b[2]),plan=[];
+    // The most that the rest can bring with so much command left (and what their brains save).
+    const saves=todo.map((_,i)=>todo.slice(i).reduce((n,[c])=>n+(c.kind==='brain'?amount('brain',c.level):0),0)),whole=todo.reduce((n,[c])=>n+modCost(c.kind),0),rest=[Array(whole+1).fill(0)];
+    for(const [c,p] of [...todo].reverse())rest.unshift(rest[0].map((n,f)=>f<modCost(c.kind)?n:Math.max(n,p[0][0]+rest[0][f-modCost(c.kind)])));
+    const later=todo.map((_,i)=>new Set(todo.slice(i+1).map(([c])=>was(c.id)[0])));let most=score(0),top=[],steps=0;
+    const go=(i,sum)=>{
+      const now=score(sum);if(now>most){most=now;top=[...plan];}
+      const free=left()+saves[i];
+      if(i===todo.length||++steps>enough||sum+rest[i][Math.max(0,Math.min(whole,free))]-100*Math.max(0,-free)<=most)return;
+      const [c,to]=todo[i],tried=new Set();
+      for(const [v,s] of to){
+        if(!fits(c.id,s)||!room(h,s,c.kind))continue;
+        // Of ships that are alike, with the same on board, one is enough to try.
+        const alike=JSON.stringify([v,later[i].has(s.id)?s.id:0,stands.get(s),on.find(b=>b[1]===s)[0],s.modules.map(id=>[card(h,id).kind,card(h,id).level])]);if(tried.has(alike))continue;tried.add(alike);
+        if(!pays(h,c,s)||idle(h,s,c,true))continue;
+        const undo=take(c.id,s);fit(h,c.id,s);plan.push([c,s]);go(i+1,sum+v);plan.pop();s.modules.pop();undo();
+      }
+      go(i+1,sum);
+    };
+    go(0,0);return {most,top,over:todo.map(([c])=>c).filter(c=>!top.some(x=>x[0]===c))};
+  };
+  // One can do something only when another is there, as for a synergy: once more, as long as it helps.
+  // And what was left goes first in a second try, since some only do something before the others.
+  const better=()=>{const a=best(),b=a.top.length&&a.over.length?best(a.over):a;return (b.most>a.most?b:a).top;};
+  for(let top;(top=better()).length;)for(const [c,s] of top){take(c.id,s);fit(h,c.id,s);out.push([c.id,s===h.flag?0:s.id]);}
   return out;
 }
 // The fleet as it would fight: as it stands, or as it would be put when nothing

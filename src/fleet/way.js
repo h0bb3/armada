@@ -1,5 +1,6 @@
 import {cards,dearer} from './cards.js';
 import * as R from './rules.js';
+import * as M from './realm.js';
 import {found} from './finds.js';
 import {sector} from './career.js';
 import {luck,mixed} from './daily.js';
@@ -32,13 +33,26 @@ const ships=g=>better(g).filter(c=>c.modules);
 const twice=g=>better(g).filter(c=>R.price(g,{...c,level:c.level+1})<Infinity);
 const roll=(list,n,rng)=>mixed(list,rng).slice(0,n);
 const kinds=(type,g)=>Object.keys(cards).filter(k=>k!=='flagship'&&found(g.records,k)&&(type==='module'?cards[k].type==='module':type==='hull'?cards[k].type==='ship':cards[k].type!=='module'));
+// What a trader lays out for a fleet that comes at battle n. The map itself settles it, by
+// the names of its systems, so that the prices can be told before anybody flies there.
+function stock(g,i,n,again){
+  const m=g.map,by=g.daily?g:{daily:m.cells.map(c=>c.name).join()},lot=what=>luck(by,what,m.i,i,again,0),level=levelAt(n),off=R.lab(g).trade;
+  const list=[...roll(kinds('ship',g).filter(k=>k!=='carrier'||R.useful(g,k)),2,lot('ships')).map(kind=>R.offer(g,kind,n,level,lot('aboard '+kind),.3)),...roll(kinds('module',g).filter(k=>R.useful(g,k)),3,lot('modules')).map(kind=>({kind,level}))];
+  if(off)for(const x of list)x.off=off;
+  return list;
+}
+// The same goods as arrive() lays out, for a trader the next order leads to. Null when
+// there is nothing to buy there.
+export function goods(g,i){
+  const c=g.map.cells[i];if(c.kind!=='trade'||c.gone)return null;
+  return !c.used?stock(g,i,M.reached(g,c),c.again??0):M.trades(c)?stock(g,i,g.battle,(c.again??0)+1):null;
+}
 // What the place holds. It is settled when the fleet arrives and stays that way.
 export function arrive(g){
   const s=g.map.stop,{kind}=s,n=g.battle;
   if(s.stock||s.event!==undefined||s.room!==undefined)return s;
   if(kind==='wreck'){s.room=0;s.found=[];}
-  if(kind==='trade')s.stock=[...roll(kinds('ship',g).filter(k=>k!=='carrier'||R.useful(g,k)),2,lot(g,'ships')).map(kind=>R.offer(g,kind,n,levelAt(n),lot(g,'aboard '+kind),.3)),...roll(kinds('module',g).filter(k=>R.useful(g,k)),3,lot(g,'modules')).map(kind=>({kind,level:levelAt(n)}))];
-  if(s.stock&&R.lab(g).trade)for(const x of s.stock)x.off=R.lab(g).trade;
+  if(kind==='trade')s.stock=stock(g,s.cell,n,g.map.cells[s.cell]?.again??0);
   if(kind==='event'){
     const had=g.seen.events??=[],left=events.map((_,i)=>i).filter(i=>!had.includes(i)&&(events[i].when?.(g)??true));
     if(!left.length){had.length=0;left.push(0);}

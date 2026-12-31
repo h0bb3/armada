@@ -86,11 +86,10 @@ Det går alltså inte att säga att spelet blev lättare att förstå av siffror
 
 Fem saker rättades efter den första rundan: modulerna tillbaka med ett tryck, målet valt från Refit och kortare blandning, vad en uppgradering ger, Power och bossens avstånd i klarare ord, och vad första segern och en förlust betyder. Efter den andra: raden går före skeppet när modulerna läggs tillbaka, bossens väg sägs utan namn som inte står på kartan, kärnan fick en egen form, och chansen före blandningen kallas ett snitt. Koden granskades i åtta omgångar av Codex, mest regeln som lägger tillbaka modulerna.
 
+Rättat efteråt, utan nya spelare: systemens namn står på kartan, handlarens varor och priser syns innan man åker dit, vraken kan släppas alla på en gång, och ett säkert val i en händelse kvitteras en gång.
+
 Kvar, i den ordning spelarna rankade det:
 
 - Bossens råd och Auto säger olika. ”Keep your big ships behind something cheap” mot The Hammer sänkte chansen från 86 till 76 % med den handen, eftersom kanonen då tappade sitt skydd. Rådet är uppmätt för flottor i snitt. En regel- och balansfråga.
-- Systemens namn står bara i panelen. I rutorna får de inte plats på en telefon.
-- Handlaren visar inga priser förrän man är där. En spelare flög dit med 19 skrot, och det billigaste kostade 28.
 - Många steg mellan två slag, 12 till 31 tryck, oftast omkring 20, både före och efter. Varje drag är en runda med ny hand (Tobias beslut den 29 december), så stegen finns kvar men är kortare.
-- Vraken klickas bort ett i taget, och en händelse kvitteras två gånger.
 - Båda på datorn missade segersidan efter första slaget. Deras tryck på Result kom sekunder efter att de sett knappen, när slaget redan hade slutat av sig självt, och träffade Continue. En människa skyddas av spärren på 650 ms.

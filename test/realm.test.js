@@ -285,6 +285,24 @@ test('a place nobody guards is taken by flying there, and what is there happens 
     if(kind==='yard')assert.equal(M.holds(g,'yard'),1);
   }
 });
+test('what a trader is said to sell is what is there, at that price',()=>{
+  let seen=0,again=0,kinds=new Set();
+  const same=(g,said,why)=>{const s=W.arrive(g);assert.deepEqual(s.stock,said,why);assert.deepEqual(s.stock.map(W.priced),said.map(W.priced));assert.equal(said.length,5);said.forEach(x=>kinds.add(x.kind));};
+  for(let k=0;k<90;k++){
+    const g=player(k%3,[k%2?'fighters':'bombers','destroyer']);if(k%4===0)g.records.tree={v:2,cores:0,own:{x3:1},lit:{}};if(k%5===0){g.daily=`2026-12-${10+k%20}`;g.records.all=true;}
+    const m=M.realm(g),i=M.open(m).find(i=>i!==M.boss(m));Object.assign(m.cells[i],{kind:'trade'});delete m.cells[i].guard;m.calm=99;m.chief.rest=9;
+    const was=JSON.stringify(g),said=W.goods(g,i);assert.equal(JSON.stringify(g),was,'to look changes nothing');assert.deepEqual(W.goods(g,i),said,'and it stays');assert.deepEqual(W.goods(R.mend(JSON.parse(was)),i),said,'after a reload too');if(k%4===0&&!g.daily)assert.ok(said.every(x=>x.off===.1),'with the star he is cheaper on the map too');
+    // On the way there a battle is counted, and what he has goes by that.
+    M.land(g,i);same(g,said,'the first time');delete m.stop;seen++;
+    // The next goods, of the same trader.
+    const next=W.goods(g,i);assert.ok(next);M.trade(g,i);same(g,next,'the second time');delete m.stop;assert.equal(W.goods(g,i),null,'nothing new yet');
+    for(let n=0;n<M.restock;n++)M.wait(g);const third=W.goods(g,i);assert.ok(third);M.trade(g,i);same(g,third,'the third time');again+=JSON.stringify(third)!==JSON.stringify(said);
+    // Where the system is burned there is nobody to sell anything.
+    delete m.stop;m.cells[i].gone=true;assert.equal(W.goods(g,i),null);
+  }
+  assert.equal(seen,90);assert.ok(again>80,'new goods');assert.ok(kinds.size>12,[...kinds].join());
+  const g=player(1),m=M.realm(g),i=m.cells.findIndex(c=>c.kind==='fight');assert.equal(W.goods(g,i),null,'only traders sell');
+});
 test('whoever takes the boss goes on to the next sector, and what is held pays',()=>{
   const g=player(0),m=M.realm(g);hold(m,...m.cells.keys().filter(i=>i!==M.boss(m)));
   assert.equal(M.income(g),M.mine(m).reduce((n,i)=>n+M.pay(m.cells[i]),0));assert.equal(R.rate(g),M.income(g));
