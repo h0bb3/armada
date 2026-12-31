@@ -10,7 +10,7 @@ export function title(root,{poster,still,words,fleet,on,ready}){
   poster.className='';poster.querySelector('nav')?.remove();
   const nav=document.createElement('nav');nav.setAttribute('aria-label','Main menu');
   const small=(k,pic,text)=>`<button data-to="${k}">${icon(pic)}<span>${text}</span></button>`;
-  nav.innerHTML=`<button class="go" data-to="play"><b></b><small></small></button><button data-to="war">New war</button><button data-to="daily">Daily run<em></em></button>
+  nav.innerHTML=`<button class="go" data-to="play"><b></b><small></small></button><button data-to="war">New game</button><button data-to="daily">Daily run<em></em></button>
     <div>${small('codex','book','Codex')}${small('tree','branch','Tech tree')}${small('records','trophy','Records')}${small('settings','menu','Settings')}</div>`;
   poster.append(nav);root.append(poster);root.classList.add('titled');
   function tell(w=words()){

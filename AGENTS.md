@@ -321,7 +321,7 @@ Tobias 31 december 2026: ”I also kind of miss a main menu screen thing - somet
 - **Flottan är spelarens egen** (`parade` i `game.js`): det som står på brädet, hela och utan skador, och resten av platserna fylls med de största skeppen i leken.
 - **Titeln visas vid varje sidladdning**, inte när man kommer tillbaka till fliken, och från ”Title screen” i menyn. `?play` i adressen går förbi den. `tools/fleet_check.py` (utom delen `title`) och de andra verktygen använder det.
 - **Det spelet har att säga väntar till Continue** (`welcome` och `enter`): skrot som kommit in, ett avbrutet slag, en förlust, och beskedet till den som spelade första versionen. `begin`, `switchTo` och `startDaily` lämnar titeln själva (`goIn`).
-- **New war** gäller alltid spelarens eget krig, även när en daily run är det som spelas. Inget ändras förrän man trycker Start.
+- **New game** gäller alltid spelarens eget krig, även när en daily run är det som spelas. Inget ändras förrän man trycker Start.
 - **Settings** är samma meny som i spelet utan de rader som titeln redan har. Ny inställning: lägg raden utanför villkoret `front` i `openMenu`.
 - Skeppen på brädet, slagmotorn och himlen laddas när titelns scen är klar eller när man går in, det som kommer först (`after`, `awake`). Annars tävlar tre grafikmotorer om starten.
 - Chrome låter en arbetstråd som är mitt i ett skrov leva upp till två sekunder efter `terminate`.
