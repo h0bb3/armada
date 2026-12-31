@@ -2557,9 +2557,16 @@ def taps(width, height, b, errors, calm=False):
         if p.locator('#result.gifts:not([hidden]) .card.big.taken').count(): p.wait_for_timeout(500)
     assert page() == 0 and p.locator('#pages em').count(), 'the ships come first, and the name of the other page says how many modules are new'; won = game('[...g.fresh].filter(i=>!R.card(g,i).modules)'); assert won and p.locator('#pages em').inner_text() == str(len(won)); rack(p); assert p.locator('#build .gear .new').count() == len(won) and p.locator('#pages em').count() == 0
     reload(); p.wait_for_timeout(500); assert page() == 0 and p.locator('#pages em').inner_text() == str(len(won)), 'also after a reload'
-    # Far down among many it is still new until it has been in sight.
-    p.evaluate("won=>{const {state:g,R}=fleetGame;window.had=JSON.stringify(g.cards.map(c=>c.id));for(let k=0;k<30;k++)R.give(g,'ion',1);R.rack(g,[...R.modules(g).map(c=>c.id).filter(i=>!won.includes(i)),...won]);fleetGame.state=g;fleetGame.build()}", won); p.wait_for_timeout(700); rack(p); rack(p, False); assert p.locator('#pages em').inner_text() == str(len(won)), 'it was never in sight'
-    rack(p); p.locator('#build .gear').last.scroll_into_view_if_needed(); p.wait_for_timeout(400); assert p.locator('#build .gear .new').count() == len(won); rack(p, False); assert p.locator('#pages em').count() == 0, 'they have been seen'
+    # Far down among many it is still new until it has been in sight. (build() leaves the deck, and then all of them have been seen.)
+    lie = lambda first: p.evaluate("([won,first])=>{const {state:g,R}=fleetGame,l=R.modules(g).map(c=>c.id).filter(i=>!won.includes(i));R.rack(g,first?[...won,...l]:[...l,...won])}", [won, first]); em = lambda: p.locator('#pages em').all_inner_texts(); still_new = [str(len(won))]
+    slow = lambda on: p.evaluate("on=>{const e=Element.prototype;window.quick??=e.animate;e.animate=on?function(f,o){const x=quick.call(this,f,o);if(o?.duration===280)x.playbackRate=.02;return x}:quick}", on); press_ = lambda n: p.evaluate("n=>document.querySelector(`#pages [data-p=\"${n}\"]`).click()", n)
+    p.evaluate("()=>{const {state:g,R}=fleetGame;window.had=JSON.stringify(g.cards.map(c=>c.id));for(let k=0;k<120;k++)R.give(g,'ion',1)}"); lie(False); rack(p); rack(p, False); assert em() == still_new, ('it was never in sight', em())
+    # Nor is it seen behind the map, or while the page is on its way.
+    rack(p); p.wait_for_timeout(500); tap('#build .glance'); p.wait_for_timeout(700); tap('#map .next'); p.wait_for_timeout(700); assert page() == 3; rack(p, False); assert em() == still_new, ('not behind the map', em())
+    lie(True); slow(True); press_(3); p.wait_for_timeout(500); assert p.locator('#fleet.within').count() == 1; press_(0); p.wait_for_timeout(200); assert em() == still_new, ('not on its way in', em())
+    # What lies still meanwhile answers, and the page is there at once.
+    tap('#build .glance'); p.wait_for_timeout(500); assert p.locator('#map').is_visible() and p.locator('#fleet.within').count() == 0 and p.locator('#build .scroll').count() == 1; tap('#map .next'); p.wait_for_timeout(700); slow(False); assert page() == 0
+    lie(False); rack(p); p.locator('#build .gear').last.scroll_into_view_if_needed(); p.wait_for_timeout(400); assert p.locator('#build .gear .new').count() == len(won); rack(p, False); assert em() == [], ('they have been seen', em())
     p.evaluate("()=>{const {state:g,R}=fleetGame,had=JSON.parse(window.had);g.cards=g.cards.filter(c=>had.includes(c.id));delete g.racks;fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(700)
     tap('#build .next'); p.wait_for_selector('#map:not([hidden])'); dealt(p); board(p); assert p.locator('#undo').is_hidden() and all(i in game('g.kit') for i in won), (won, game('g.kit'))
     # Game over: the keyboard finds only what is on the screen. The next game begins like the first one.
@@ -3067,6 +3074,10 @@ def modules(width, height, b, errors):
                 for(const e of t.querySelectorAll(':scope>p>*'))if(e.offsetParent&&e.scrollWidth>e.clientWidth+1)out.push(`${n}: ${e.textContent} is cut off`);
               }return out;}""")
             assert p.locator('#build .gear').count() == 32 and not wrong, (width, level, name, wrong[:8]); p.screenshot(path=f'review/fleet-modules-{width}-{name}-{level}.png')
+    # When the last one is scrapped there is no page of them, and the names go with it.
+    p.evaluate("()=>{const g=fleetGame.state;let kept=false;g.cards=g.cards.filter(c=>c.modules||!kept&&(kept=true));g.view='cards';fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(700); rack(p); tap = lambda q: (p.locator(q).first.tap if small else p.locator(q).first.click)()
+    tap('#build .gear .card'); p.wait_for_selector('#sheet .melt'); p.wait_for_timeout(700); tap('#sheet .melt'); p.wait_for_timeout(700); tap('#sheet .melt'); p.wait_for_timeout(500)
+    assert p.evaluate('fleetGame.page') == 0 and p.locator('#pages').is_hidden() and p.locator('#build .tile').count() > 3 and p.locator('#build .gear').count() == 0 and p.locator('#build .next').is_visible()
     p.close()
 
 

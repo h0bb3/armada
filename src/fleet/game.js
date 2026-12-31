@@ -822,18 +822,24 @@ function leaf(to){
     },
     end(){clearPage(ofDeck(from)?0:from);if(to===2){busy=false;$('#yard').inert=false;coach();}}};
 }
+// Which of the new modules the player can see. Not while the page is on its way, nor behind the map.
+function lookout(){
+  sight?.disconnect();if(!rack||!globalThis.IntersectionObserver)return;
+  sight=new IntersectionObserver(all=>{for(const e of all)if(e.isIntersecting)sighted.add(+e.target.dataset.id);},{root:$('#build .scroll'),threshold:.6});
+  for(const t of document.querySelectorAll('#build .gear:has(.new)'))sight.observe(t);
+}
 // From the ships of the deck to its modules, or back. What is above and below them
 // is the same on both and lies still. Each is found again as it was left.
 function aisle(to,dir){
   const el=$('#build'),was=el.querySelector('.scroll'),a=was.getBoundingClientRect(),b=el.getBoundingClientRect(),y=was.scrollTop;
   // What was new and came into sight is so no longer. Further down it still is.
   if(rack&&R.open(g))for(const id of sighted)fresh.delete(id);else if(rack)kept();
-  depth[+rack]=y;rack=to===3;drawBuild();const now=el.querySelector('.scroll');
+  depth[+rack]=y;rack=to===3;drawBuild();sight?.disconnect();const now=el.querySelector('.scroll');
   was.inert=true;was.style.cssText=`position:absolute;grid-area:auto;margin:0;left:${a.left-b.left}px;top:${a.top-b.top}px;width:${a.width}px;height:${a.height}px`;now.after(was);was.scrollTop=y;
   // On its side the title and the button stand beside them, and nothing passes over those.
   const beside=el.querySelector('.plan').getBoundingClientRect().left>=a.right-1;
   root.classList.add('within');
-  return {parts:[[now,dir,beside],[was,0,beside]],width:beside?a.width:b.width,dir,commit(){save();drawPages();},end(){was.remove();root.classList.remove('within');}};
+  return {parts:[[now,dir,beside],[was,0,beside]],width:beside?a.width:b.width,dir,commit(){save();drawPages();},end(){was.remove();root.classList.remove('within');lookout();}};
 }
 // The page of the deck is left. The modules that were not dealt have been seen.
 function kept(){for(const c of R.loose(g))if(g.spent||!g.kit?.includes(c.id))fresh.delete(c.id);}
@@ -1248,7 +1254,7 @@ function drawBuild(){
   if(!g.seen.shop){g.seen.shop=true;save();}
   if(el.hidden){lie=[];depth=[0,0];notice=0;}
   // The last module was scrapped.
-  if(rack&&!R.modules(g).length){rack=false;save();}
+  if(rack&&!R.modules(g).length){rack=false;drawPages();}
   const y=was&&was.dataset.rack===String(rack)?was.scrollTop:depth[+rack];
   const m=R.open(g)&&g.battle&&!g.over?M.realm(g):null;
   el.hidden=false;el.classList.toggle('open',R.open(g));el.innerHTML=shop.page(g,buildFace,{rack,coming:m&&{text:atlas.comes(m,sectorIn(g,g.battle).boss),next:M.toGo(m)<2},raided:shutIn(0,1),lie,grew:R.open(g)?R.command(g)-(g.known??R.command(g)):0,view:g.view,tell:(g.seen.refit??0)<3&&worth('flagship',g.flag.level+1,g.flag.hurt),lead:!g.seen.upgrade,mended:notice>0,isNew:c=>fresh.has(c.id)});
@@ -1258,8 +1264,8 @@ function drawBuild(){
   // Its words get fewer as ships are mended, and at last there are none to mend, but the rows below stay where they are.
   {const d=el.querySelector('.damage');if(d){d.style.minHeight=notice+'px';notice=Math.max(notice,d.offsetHeight);}}
   {const l=el.querySelector('.scroll');l.dataset.rack=rack;l.scrollTop=y;
-    sight?.disconnect();sighted=new Set([...sighted].filter(id=>fresh.has(id)));
-    if(rack&&globalThis.IntersectionObserver){sight=new IntersectionObserver(all=>{for(const e of all)if(e.isIntersecting)sighted.add(+e.target.dataset.id);},{root:l,threshold:.6});for(const t of el.querySelectorAll('.gear:has(.new)'))sight.observe(t);}}
+    sighted=new Set([...sighted].filter(id=>fresh.has(id)));}
+  lookout();
   const on=(q,f)=>{for(const b of el.querySelectorAll(q))b.onclick=e=>{const it=q+(b.dataset.id??'');if(e.detail&&e.timeStamp<moved&&/raise|mend|star/.test(q))return;if(!grip.dragged&&(!tooSoon(e)||quietAt&&quietAt!==it))f(b,e,it);};};
   // Attack and the systems come to lie where these buttons were.
   on('.next',(b,e)=>{if(e.timeStamp<since+650)return;const cards=R.open(g)&&!still;if(e.detail&&!cards)once(e,700,true);if(R.open(g))shuffle(e.timeStamp);else turn(shutIn(0,1)?2:1);});
@@ -3130,7 +3136,7 @@ function glance(){
   const el=$('#map'),deck=$('#build');if(!R.open(g)||at!==0||!el.hidden)return;
   // The names of the pages go, and the list would be cut shorter.
   const y=deck.querySelector('.scroll').scrollTop;
-  let run=0;hush();deck.inert=true;el.hidden=false;el.className='look';drawPages();sound('place');
+  let run=0;hush();sight?.disconnect();deck.inert=true;el.hidden=false;el.className='look';drawPages();sound('place');
   atlas.show(el,g,{eyed:wished(),still:true,sound,ready,bill,save(){},forget(){run++;},
     // As many battles as for one hand, shared by some hands of the deck.
     chance(foe,tell,hands){const mine=run,b=R.met(foe);let n=0,sum=0,won=0;const all={ships:0,scrap:0,fell:[0]};for(const a of hands)chance(b,()=>mine===run&&!el.hidden,(p,fates)=>{sum+=p;const t=R.toll(g,fates,a);if(t){won+=p;all.ships+=p*t.ships;all.scrap+=p*t.scrap;t.fell.forEach((x,i)=>{all.fell[i]=(all.fell[i]??0)+p*x;});}if(++n===hands.length)tell(sum/n,won?{ships:all.ships/won,scrap:Math.round(all.scrap/won),fell:all.fell.map(x=>x/won)}:null);},a,undefined,150);},
@@ -3378,7 +3384,8 @@ const turner=pager(root,{still,leaf(to){const s=leaf(to);if(s&&dropped&&!chosen&
 noThrow(root);
 // While the map glides its buttons pass under the finger. The second tap of a
 // double tap on "Fleet" hit Attack that way.
-root.addEventListener('click',e=>{if(turner.turning&&!e.target.closest('#pages')){e.stopImmediatePropagation();e.preventDefault();}},true);
+// Between the two pages of the deck the title and the buttons below lie still, and answer.
+root.addEventListener('click',e=>{if(turner.turning&&root.matches('.within')&&e.target.closest('#build>:is(header,footer)'))return turner.finish();if(turner.turning&&!e.target.closest('#pages')){e.stopImmediatePropagation();e.preventDefault();}},true);
 // The arrows do the same where nothing else wants them.
 addEventListener('keydown',e=>{
   const dir={ArrowLeft:-1,ArrowRight:1}[e.key];
