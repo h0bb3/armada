@@ -2577,7 +2577,8 @@ def title(width, height, part, b, errors, calm=False):
     own = lambda: (lambda g: (g['fight'], g['records']['tree']))(json.loads(p.evaluate("localStorage.getItem('armada-fleet-deck-1')"))); had = own(); assert had[0]['seed'] is not None
     tap('#front [data-to=tree]'); tap('.s-jump'); tap('.forge'); assert 'battle is not over' in text('#toast'), text('#toast'); tap('#sheet .x'); assert own() == had, (tag, 'the battle that waits', had, own())
     # What was earned while it waited is paid as well (Codex: it was lost).
-    tap('#front .go', 0); p.wait_for_function('fleetGame.live', timeout=60000); assert game('g.scrap') > before and 'while you were away' in text('#toast'), (tag, before, game('g.scrap'), text('#toast')); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
+    seen = "()=>{const e=document.querySelector('#toast'),b=e.getBoundingClientRect();if(!/while you were away/.test(e.textContent)||+getComputedStyle(e).opacity<.9)return false;e.style.pointerEvents='auto';const top=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===e;e.style.pointerEvents='';return top}"
+    tap('#front .go', 0); p.wait_for_function(seen, timeout=5000); shot('paid'); p.wait_for_function('fleetGame.live', timeout=60000); assert game('g.scrap') > before, (tag, before, game('g.scrap')); p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000)
     p.evaluate(LOST); p.reload(); up(p); assert text('#front .go small') == 'The war is over' and p.locator('#result').is_hidden(), text('#front .go'); tap('#front .go'); gone(); p.wait_for_selector('#result:not([hidden]) .next'); shot('over'); p.context.close()
 
 

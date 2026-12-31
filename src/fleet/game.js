@@ -3400,8 +3400,10 @@ function welcome(){
     if(!had.old&&had.rule!==rules){if(got>=3)g.scrap+=got;save();draw();toast('The game has been updated. The battle is still ahead of you');return;}
     if(!needed()&&!M.undecided(g)&&(had.old||!excess())){
       // It is paid before the battle goes on. The battle saves, and nobody would ask for it again.
-      if(got>=3){g.scrap+=got;toast(paid);}
-      draw();return attack(null,had);}}
+      g.scrap+=got>=3?got:0;draw();const on=attack(null,had);
+      // It closes what is open first, and the line with it.
+      if(got>=3)toast(paid);
+      return on;}}
   // In the middle of something the scrap just arrives.
   if(busy||g.gifts||g.spent){
     if(got>=3){g.scrap+=got;save();drawTop();if(!$('#build').hidden){if($('#sheet').hidden)drawBuild();else stale=true;}toast(paid);}

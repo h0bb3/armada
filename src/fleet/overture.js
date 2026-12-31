@@ -63,21 +63,20 @@ export function overture(canvas,{small=true,width,height,ratio=1,menu=null}={}){
   function berth(f){
     const kind=f===frames.tall?'tall':'wide',list=berths[kind],flat=box=>steps.map(()=>box);
     // What the ships keep clear of: the buttons, the name, and those that have got their place.
-    const taken=[];if(menu)taken.push([flat([menu.left,menu.top,menu.right,1e5]),10,1]);
+    const title=[letters(f),0,.2],taken=[title];if(menu)taken.push([flat([menu.left,menu.top,menu.right,1e5]),10,1]);
     w.fleets[0].ships.forEach((u,i)=>{
       const [t,to]=list[i]??[7+i*.4,[120+i*40,70+i*9,(i%2?-1:1)*(90+i*16)]];
       u.arrive=t;u.depart=leaving+(i?i*.55:4.6);
       const hid=p=>{moor(u,p);const o=outline(u,f);return taken.reduce((n,[box,gap,weight])=>n+overlap(o,box,gap)*weight,0)+(p===to?0:beyond(o));};
       let least=hid(to),at=to;const attempt=(p,far=0)=>{const n=hid(p)+far;if(n<least-1){least=n;at=p;}};
-      // The flagship as near as the buttons let it. The others by its side, or farther off, but never as if
+      // The flagship as near as the buttons let it, and then the name. The others by its side, or farther off, but never as if
       // they were stuck to it: the fleet is the player's own, so no list of places suits them all.
       if(!i)for(let k=.1;k<=2&&least>0;k+=.1)attempt(to.map((v,j)=>v+aside[kind][j]*k));
-      else for(let d=14;d<=154&&least>d*.1;d+=14)for(const back of [0,190,380])for(let a=0;a<8;a++)attempt([to[0]+back,to[1]+d*Math.sin(a*Math.PI/4),to[2]+d*Math.cos(a*Math.PI/4)],d*.1+back*.02);
+      else for(let d=14;d<=154&&least>d*.1;d+=14)for(const back of [0,190,380])for(let a=0;a<12;a++)attempt([to[0]+back,to[1]+d*Math.sin(a*Math.PI/6),to[2]+d*Math.cos(a*Math.PI/6)],d*.1+back*.02);
       moor(u,at);
       // No room for it: then it stays away. A few that are seen well are more than a crowd.
       if(i&&least>eye.view.fullHeight*.016){u.arrive=u.depart=1e6;return;}
-      taken.push([outline(u,f),i?0:5,i?.4:1]);
-      if(!i)taken.push([letters(f),0,1]);
+      taken.push([outline(u,f),i?0:5,1]);title[1]=3;title[2]=1.2;
     });
     // The fighters go with them, one after the other.
     w.fleets[0].wings.forEach((u,i)=>u.depart=leaving+1+i%24*.13);
