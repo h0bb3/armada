@@ -210,7 +210,7 @@ export function show(el,g,ui,peek=false,look=false){
     for(const b of list){const c=b.querySelector('.chance');if(c&&!pending&&!known.has(key(M.guardOf(g,+b.dataset.i)))){c.textContent='…';delete c.dataset.mood;}}
     const next=()=>{
       const b=list.shift();if(!b||run!==round||el.hidden)return;
-      setTimeout(()=>{if(run!==round||el.hidden||g.map.cells!==drawn)return;
+      setTimeout(()=>{if(run!==round||el.hidden||!b.isConnected||g.map.cells!==drawn)return;
         chance(M.guardOf(g,+b.dataset.i),p=>{const c=b.querySelector('.chance');if(c){c.textContent=p<0?'!':percent(p);c.dataset.mood=mood(p);}marks();next();});},0);
     };
     if(!pending)next();marks();
