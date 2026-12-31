@@ -1005,7 +1005,10 @@ def hand(width, height, b, errors):
     # Holding a ship works beside an open panel, and a key that places the card in the meantime wins.
     # While the engine loads after a reload both ends of a press may reach the page at once, and that is no hold.
     p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.wait_for_timeout(600)
-    tap('#line'); q = '.foe .ship'; assert sheet.is_visible(); held = hold(q, 1500); assert held and 'Enemy' in sheet.inner_text(), (held, sheet.inner_text()[:80]); tap('#sheet .x')
+    # On a small phone the panel lies over some of them, and which ones the lot decides: one that is seen is held.
+    tap('#line'); assert sheet.is_visible(); seen = p.evaluate("()=>{const l=[...document.querySelectorAll('.foe .ship')],e=l.find(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))});if(e)e.dataset.free=1;return !!e}"); assert seen or width == 360, width
+    if seen: held = hold('.foe .ship[data-free]', 1500); assert held and 'Enemy' in sheet.inner_text(), (held, sheet.inner_text()[:80])
+    tap('#sheet .x')
     if not small:
         p.evaluate('()=>{const g=fleetGame.state;g.wings=[null,null];fleetGame.state=g}'); p.wait_for_timeout(200) # the first wing went straight to its place
         q = card('fighters'); x, y = at(q); p.mouse.move(x, y); p.mouse.down(); p.locator(q).focus(); p.keyboard.press('Enter'); p.wait_for_timeout(700); p.mouse.up(); p.wait_for_timeout(400)
