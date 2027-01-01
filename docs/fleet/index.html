@@ -756,9 +756,14 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 @media(min-width:800px) and (min-height:600px){#build.open .tiles.as-cards{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:11px}#build.open .as-cards .tile{height:186px;padding:0 7px 7px}#build.open .as-cards .tile .card{margin:0 -7px}#build.open .as-cards .tile .name{font-size:14px;padding-left:9px}}
 /* The shuffle. */
 .shuffling{position:absolute;inset:0;z-index:60;overflow:hidden;outline:0;cursor:pointer}.shuffling .dim{position:absolute;inset:0;background:radial-gradient(#0a1534f2,#02050ffa);animation:in .28s;transition:opacity .28s}.shuffling.lands .dim{opacity:0}
-.shuffling small{animation:in .3s .45s backwards;position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));text-align:center;color:#a9b6d2;font-size:14px}.shuffling.lands small{opacity:0}
+.shuffling small{z-index:400;text-shadow:0 0 4px #02050f,0 0 8px #02050f;animation:in .3s .45s backwards;position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));text-align:center;color:#a9b6d2;font-size:14px}.shuffling.lands small{opacity:0}
 .flyer{position:absolute;left:0;top:0;width:88px;height:122px;transform-style:preserve-3d;will-change:transform}.flyer>*{position:absolute!important;inset:0;width:100%!important;height:100%!important;backface-visibility:hidden;-webkit-backface-visibility:hidden}.flyer .name{font-size:12px!important;letter-spacing:-.2px;padding-inline:6px!important}
 .flyer .back{transform:rotateY(180deg);border-radius:11px;background:var(--back) center/100% 100%;box-shadow:0 0 0 1px #050a1c,0 2px 7px #0009}
+.flyer.short{height:78px}.flyer.short .back{background-image:var(--back-short)}.flyer.blind{transform-style:flat}.flyer.blind .back{transform:none}.flyer.short .pic{inset:0 0 21px;background-position:center;background-size:cover}.flyer.short .marks{display:none}.flyer.short .cost.mod{gap:1px;padding:0 4px 0 6px}.flyer.short .cost.mod~.lv{top:29px}.flyer.short .glyph{height:24px;min-width:24px;font-size:18px}
+.shuffling .whose{position:absolute;left:0;right:0;text-align:center;font-size:15px;line-height:20px;color:#dbe6fb;animation:in .25s backwards;transition:opacity .2s}.shuffling.lands .whose{opacity:0}
+/* The modules of the hand lie under its ships on the map. */
+.bits{display:flex;justify-content:center;gap:5px;height:20px;padding:0 4px 3px;border-radius:0 0 13px 13px;background:#0b1530b8}.bits s{display:flex;align-items:center;gap:2px;padding:0 5px;border-radius:6px;box-shadow:inset 0 0 0 1px #6d86b3;background:#101b38;color:#dcebff;font-size:14px;text-decoration:none}.bits s.r2{box-shadow:inset 0 0 0 1px #a689f5}.bits s.r3{box-shadow:inset 0 0 0 1px var(--gold)}.bits u{text-decoration:none;font-size:11px;font-weight:700;color:#ffd27a}
+.choice .held:has(+.bits){border-radius:13px 13px 0 0;padding:3px 4px 5px}.choice .held:has(+.bits) .vessel{height:30px}.choice .held:has(+.bits) .lv{top:auto;right:-2px;bottom:-3px;padding:0 3px;font-size:10.5px;line-height:13px;border-radius:5px}
 /* Where the prizes are short of room the picture of the ship gives way. */
 @media(max-height:760px) and (orientation:portrait){.gifts .card.big:has(.withs){height:254px}.gifts .panel:has(.pass) .cmdline{display:none}.gifts .later{margin-top:8px!important}.gifts .ahead{margin-top:12px;padding-top:8px}}
 @media(max-height:660px) and (orientation:portrait){.gifts .card.big:has(.withs){height:240px}#fleet .gifts .census{margin-top:6px}#fleet .gifts .other button{margin-top:7px}}
@@ -1188,6 +1193,6 @@ header{grid-column:1/-1}#board{grid-row:2/4;display:grid;grid-template:auto minm
 </head>
 <body>
 <div id="fleet"><section id="front" aria-label="Title"><picture><source media="(max-aspect-ratio:19/20)" srcset="./art/title-tall.webp"><img src="./art/title-wide.webp" alt="Armada Fleet" fetchpriority="high" draggable="false"></picture></section></div>
-<script type="module" src="./fleet.js?v=6d86aa57e0"></script>
+<script type="module" src="./fleet.js?v=a1f3582432"></script>
 </body>
 </html>
