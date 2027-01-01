@@ -284,7 +284,10 @@ def first(b, errors):
         tap('#go'); p.wait_for_function('fleetGame.live&&fleetGame.theatre.t>1', timeout=60000); was = p.evaluate(film); assert was[2] == 0, (width, was)
         # Loaded again in the middle of it, it is the same battle.
         p.reload(); p.wait_for_function('window.fleetGame?.live&&fleetGame.theatre.t>1', timeout=60000); assert p.evaluate(film) == was, (width, was, p.evaluate(film))
-        p.wait_for_selector('#skip:not([hidden])', timeout=60000); p.wait_for_timeout(1500); tap('#skip'); p.wait_for_selector('#result.won', timeout=60000); text = p.locator('#result').inner_text(); assert 'mended for free' in text and 'damaged' not in text and 'Fell in battle' not in text, (width, text); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-first-{width}-won.png')
+        p.wait_for_selector('#skip:not([hidden])', timeout=60000); p.wait_for_timeout(1500)
+        # Now and then nobody is hurt, and then there is nothing to mend.
+        hurt = p.evaluate("()=>{const {R,state}=fleetGame,g=structuredClone(state);return R.fallen(g,fleetGame.live.record.units).free}")
+        tap('#skip'); p.wait_for_selector('#result.won', timeout=60000); text = p.locator('#result').inner_text(); assert ('mended for free' in text) == hurt and 'damaged' not in text and 'Fell in battle' not in text, (width, text); p.wait_for_timeout(700); p.screenshot(path=f'review/fleet-first-{width}-won.png')
         now = p.evaluate("()=>{const g=fleetGame.state;return [g.cards.filter(c=>c.down||c.hurt).length,g.flag.hurt??0,g.battle]}"); assert now == [0, 0, 1], (width, now)
         # The same game again, from before it.
         p.add_init_script("(()=>{const k=sessionStorage.k;if(k){localStorage.setItem('armada-fleet-deck-1',k);delete sessionStorage.k}})()"); p.evaluate("k=>{sessionStorage.k=k}", kept); p.reload(); p.wait_for_function('window.fleetGame?.theatre'); p.wait_for_timeout(600)
