@@ -68,7 +68,7 @@ Går före allt nedan som talar om fyra kartor, sex sektorer eller att varje sla
 - Skepp som kommer senare har `u.from`. Ingen siktar på dem före det och de skjuter inte. I filmen är det deras `arrive`.
 - **Tio sektorer** i `career.js`, `cards.js` (`foes`), `bosses.js` och `systems.js`, i samma ordning. `acts` säger vilka som hör till vilken akt. En ny sektor behöver alla fyra, en stillbild av himlen (`tools/skies.py`) och nya tal från `tools/foes.mjs`, `tools/bosses.mjs` och `tools/threats.mjs`.
 - **System som ger något medan man håller dem** är `perks` i `realm.js`. Försvinner systemet försvinner det de gav, även mitt i en akt.
-- **Terrängens utseende** är `src/fleet/terrain.js` och `rocks.js`, anropade från `src/effects.js` genom `w.terrain`. Stenar nära kameran glesas ut, annars täckte de skeppen. Inga nya ljud har lagts till.
+- **Terrängens utseende** är `src/fleet/terrain.js`, `field.js` och `rocks.js`, anropade från `src/effects.js` och `theatre.js` genom `w.terrain`. Om stenarna, se Stenarna. Inga nya ljud har lagts till.
 - Bara den första kartan i kriget är snäll: en sak i taget nära Home, och första slaget är alltid öppen rymd och går att vinna.
 - **Proven:** `test/sites.test.js` spelar varje terräng, uppdrag och slut. `campaign` i `tools/fleet_check.py` går igenom kartor ur alla akter, trycker på varje system och kontrollerar att panelen aldrig flyttar kartan. De äldre proven får de fyra gamla kartorna genom `handMade`, eftersom de behöver veta vad som ligger var. `freshMaps=true` ger spelets egna.
 - `node tools/variety.mjs 50` mäter variationen, även i en annan kopia av spelet.
@@ -116,6 +116,20 @@ Tobias den 31 december 2026, från ett slag på telefonen: ”Fraktskeppet ser u
 - På en smal skärm stod fraktskeppet utanför översiktsvyn hela slaget, alltså just det man skulle vakta. Därför backar kameran och går åt sidan när ett eget fraktskepp är med (`aside`). Med fiendens transporter backar den bara. `test/hauler.test.js` mäter det i fyra format. Mät skrovets hörn och inte bara mitten: med den räknad var en tredjedel av skeppet utanför på 390 px (Codex).
 - **Täckningen gäller inte en gäst** (`link` i `combat.js`). Fraktskeppet har inga vapen, ändå stod det ”+25% damage” på det. 600 slag med samma frön gav exakt samma resultat före och efter, så `rules` är oförändrad.
 - **Nyheterna i slaget ligger i flödet under nedräkningen när man flyger själv eller följer ett skepp** (`#hud.free #news`). De hade en fast höjd och hamnade under rutan. Ge dem ingen fast höjd igen, inte heller i reprisen (`#hud.replay:not(.free)`). `freight` i `tools/fleet_check.py` mäter att inget i slagets gränssnitt ligger på något annat eller utanför skärmen, i fyra format och i varje läge. Knappraden var 41 px för bred på Tobias telefon (411 px) när man följde ett skepp.
+
+## Stenarna (t1580)
+
+Tobias den 1 januari 2027, från ett slag på telefonen: ”I really like the idea of different level-types. But this one looks a bit lame, asteroids looks unnatturally lined up of the same size, not rotating etc.” Banan på bilden var The narrows. Asteroid belt använde samma sten och är också omgjord. Inga regler, odds eller `even` har ändrats.
+
+- **Orsaken:** det fanns en enda stenform. Stenarna i The narrows låg på `i%8*72`, alltså med jämna steg i två räta rader, och snurrade högst 0,7 grader i sekunden.
+- `src/fleet/field.js` bestämmer var stenarna ligger, hur stora de är och hur de rör sig. `rocks.js` har de fem formerna och ritar dem. `terrain.js` kopplar ihop dem. Allt är en funktion av tiden (`where`).
+- **Stenarna väjer för slaget, inte tvärtom.** När fältet läggs ut följer `lanes` varje skepp, varje skottlinje mellan skepp och kamerans väg genom hela slaget, både på stående och liggande skärm. En sten i vägen knuffas undan eller utgår (`free`). Därför går ingen sten genom ett skepp, kameran är aldrig inne i en sten och hela flottan syns i översiktsvyn. I den gamla banan var kameran inne i en sten i 2,3 % av tiden på telefon. Det gäller inte fri flygning: där tonas en sten nära linsen bort (`veil`). Jaktplan och bombare räknas inte.
+- Kluster: en stor sten med en svärm av mindre och grus omkring sig, som sakta går runt den. Ett kluster har en färg, för det var en sten en gång. Storlekarna följer en potenslag (`broken`), så att få är stora.
+- **Kostnad:** fem former gånger fyra finheter efter storlek på skärmen, alltså högst 20 ritanrop och i praktiken ungefär 15. På en processor bromsad sex gånger kostar stenarna ungefär 1,3 ms per bild och fältet en halv sekund när slaget laddas. De grövre formernas hörn är hörn i den finaste och har samma ljus, så bytet syns inte.
+- Stenarna ritas efter att effekterna har räknats (`draw` i `terrain.js`, anropad från `theatre.js`), eftersom explosionerna lyser på dem.
+- `uv run --with playwright python tools/grounds.py URL OUT [banor] [tider] --seed 7 --film 8,14` tar bilder eller film av samma slag på varje bana i telefonformat.
+- `test/field.test.js` provar storlekar, former, att ingen rad finns, rotation, skepp och kamera.
+- **De andra banorna** är inte stela, men flera syns knappt i översiktsvyn på telefon: Nebula och Dust cloud ser nästan ut som öppen rymd, minorna är några få bildpunkter och Solar fire märks först i närbild. Ion storm blixtrar sällan i bild. Det svarta klotet i Heavy gravity saknar kant och ser platt ut. Inget av det är åtgärdat.
 
 ## Första slaget (t1558)
 
