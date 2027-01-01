@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Color} from 'three';
+import {Color,Ray} from 'three';
 import {random,vec,onHull,course} from '../src/world.js';
 import {design} from '../src/hulls.js';
 import {transform} from '../src/fireControl.js';
 import {looks,enemyFleet,dentOf} from '../src/fleet/cards.js';
-import {blown,bursts,holes,lostWith,opening,pack,spotsOf,sputter,wearAt,wearing,woundFragment} from '../src/wounds.js';
+import {blown,burnt,bursts,holes,lostWith,opening,pack,spotsOf,sputter,wearAt,wearing,woundFragment} from '../src/wounds.js';
 import {fouls} from '../src/nozzles.js';
 import {lay} from '../src/fleet/yard.js';
 import {vessel} from '../src/fleet/vessels.js';
@@ -58,6 +58,11 @@ test('a whole ship shows nothing of them, and the worse it is the more there are
       const s=m.sites[Math.floor(code/holes)][code%holes];assert.ok(vec().fromBufferAttribute(at,i).distanceTo(s.p)<s.r*2.3,name);assert.ok(vec().fromBufferAttribute(tear,i).length()<s.r*2.2,name);}
     // Not through a gun, however far the hole is open.
     for(let i=from;i<m.scarred;i++)assert.ok(!fouls(m.mounts,vec().fromBufferAttribute(tear,i).multiplyScalar(1.48).add(vec().fromBufferAttribute(at,i)),.0015),`${name}: a torn plate by a gun`);
+    // Nor through the axis of a flame.
+    const ray=new Ray(),corner=(i,open)=>vec().fromBufferAttribute(tear,i).multiplyScalar(open).add(vec().fromBufferAttribute(at,i));
+    for(let i=from;i<m.scarred;i+=3)for(const open of [.8,1.1,1.48]){const t=[0,1,2].map(k=>corner(i+k,open));
+      for(const c of t)assert.ok(!burnt(m,c),`${name}: a torn plate in a flame`);
+      for(const j of m.thrusters){if(t[0].distanceTo(j)>.25)continue;ray.origin.copy(j);ray.direction.set(j.dx,j.dy,j.dz);const x=ray.intersectTriangle(...t,false,vec());assert.ok(!x||x.distanceTo(j)>j.size*11,`${name}: a torn plate across a flame`);}}
     for(let i=from;i<m.scarred;i+=3)for(const k of [1,2])assert.ok(vec().fromBufferAttribute(at,i).distanceTo(vec().fromBufferAttribute(at,i+k))<1e-6,name);
     // What goes with a hole is small, and never a part of the hull that others hang on.
     let lost=0;for(const x of m.solids){const y=nozzle.getY(x.start);if(nozzle.getX(x.start)>=2&&y>=5&&y<7.5){lost++;const size=x.box.max.clone().sub(x.box.min);assert.ok(Math.max(size.x,size.y,size.z)<=.111,name);}}
@@ -127,6 +132,8 @@ test('the shader and the page reckon alike',()=>{
 
 test('the holes of a ship are in battle where the board has them',()=>{
   const g=R.fresh();g.best=g.battle=9;for(let i=0;i<3;i++)R.place(g,R.give(g,['battleship','cruiser','medic'][i],2).id,'front',i);
+  // The search went another way on the finer model of this destroyer (Codex).
+  R.place(g,2,'front',3);
   for(const n of [3,8]){
     const w=stage(fight(R.fleet(g),enemyFleet(n),{log:true}),`5-${n}`),f=w.fleets[0];f.color=new Color(f.light);
     for(const u of f.ships){

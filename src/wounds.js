@@ -184,6 +184,11 @@ function strip(yard,solids,sites){
     for(let i=x.start;i<x.end;i++)if(yard.nozzle[i*2]>=2)yard.nozzle[i*2+1]=lostWith(near);
   }
 }
+// Would a point be in the flame of a thruster or of an engine?
+export function burnt(yard,p){
+  const inside=(x,y,z,dx,dy,dz,far,wide,lean)=>{const a=p.x-x,b=p.y-y,c=p.z-z,along=a*dx+b*dy+c*dz;return along>-wide*.5&&along<far&&Math.hypot(a-along*dx,b-along*dy,c-along*dz)<wide+max(0,along)*lean;};
+  return (yard.thrusters??[]).some(j=>inside(j.x,j.y,j.z,j.dx,j.dy,j.dz,j.size*12,j.size*1.3,.13))||yard.engines.some(e=>inside(e.x,e.y,e.z,-1,0,0,e.size*5,e.size*.9,0));
+}
 // The torn edge of a hole: plates that were bent out by the blast. Each corner lies at
 // the root of its plate, so that nothing shows while the hole is closed, and tear says
 // how far from there it is when it is open. nozzle.x is how far out it is, from 4 to 5.
@@ -204,8 +209,10 @@ function plates(yard,site,code,list,meet,r){
       const tip=q===1?notch*long*.5:0;
       return [-1,1].map(s=>at.clone().addScaledVector(along,s*half*wideAt*Math.cos(t)).addScaledVector(n,s*half*wideAt*Math.sin(t)).addScaledVector(out,s*tip));
     });
-    // None stands where a gun is trained. One that would is torn off shorter, or off.
-    const free=k=>rows.every(row=>row.every(x=>!fouls(yard.mounts,top.copy(root).addScaledVector(x,k*widest),.002)));
+    // None stands where a gun is trained or in a flame. One that would is torn off shorter,
+    // or off.
+    const grid=[0,.5,1].flatMap(s=>[rows[0],[0,1].map(j=>v().lerpVectors(rows[0][j],rows[1][j],.5)),rows[1],[0,1].map(j=>v().lerpVectors(rows[1][j],rows[2][j],.5)),rows[2]].map(([a,b])=>v().lerpVectors(a,b,s)));
+    const free=k=>[.5,.75,1].every(open=>grid.every(x=>{top.copy(root).addScaledVector(x,k*widest*open);return !fouls(yard.mounts,top,.002)&&!burnt(yard,top);}));
     const keep=[1,.6,.35].find(free);if(!keep)continue;
     if(keep<1)for(const x of rows.flat())x.multiplyScalar(keep);
     for(let j=0;j<2;j++){
