@@ -832,7 +832,8 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
         }
       }
     }
-    if(impact<0) {
+    // The rest of a salvo that is stopped on its way gets there too.
+    if(impact<(e.paced?(burstCount(e)-1)*burstSpacing(e)*dur:0)) {
       if(laser){
         muzzle(e,t,start,e.side);
         const power=Math.min(1,age*14,-impact*14)*(.86+.14*Math.sin(age*87));
@@ -869,7 +870,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
         const count=burstCount(e);
         for(let i=0;i<count;i++){
           const frac=q-i*burstSpacing(e);
-          if(frac<0)continue;
+          if(frac<0||frac>1)continue;
           const barrel=prev.copy(e.hit.launch).addScaledVector(e.hit.twin,barrelSide(e,i));
           a.lerpVectors(barrel,end,frac);b.lerpVectors(barrel,end,Math.max(0,frac-(rail?.154:bolt?.047:.039)));
           line(a,b,(rail?.42:.31)*scale,rail?white:c,rail?5.4:4.7,1);

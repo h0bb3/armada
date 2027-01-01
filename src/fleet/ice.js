@@ -2,6 +2,7 @@ import * as T from 'three';
 import {random,vec,stepWorld} from '../world.js';
 import {noiseCode} from '../sky.js';
 import {where,free} from './field.js';
+import {stones} from './rocks.js';
 import {stopAt} from '../fireControl.js';
 
 // The ice among the stones (field.js lays them out, rocks.js draws the rest). Light goes
@@ -128,53 +129,66 @@ export function freeze(all,w){
   for(const p of all.puffs)if(icy.has(p.cluster))p.ice=true;
   return all;
 }
+// Where a shot at the middle of a stone or a block meets it, as it lies at that moment.
+const turned=new T.Quaternion();
+export function surface(s,t,from){
+  const at=where(s,t),o=from.clone().sub(at).applyQuaternion(turned.setFromAxisAngle(s.axis,s.k+t*s.spin).invert()).divide(s.size),d=o.clone().negate();
+  const g=s.ice?blocks()[s.ice-1].levels[0]:stones()[s.shape].levels[1],u=vec(),v=vec(),c=vec(),h=vec(),e=vec(),n=(g.index??g.position).length/(g.index?1:3);let least=Infinity;
+  const corner=(i,out)=>out.fromArray(g.position,(g.index?g.index[i]:i)*3);
+  for(let i=0;i<n;i+=3){
+    corner(i,c);corner(i+1,u).sub(c);corner(i+2,v).sub(c);h.crossVectors(d,v);const k=u.dot(h);if(abs(k)<1e-12)continue;
+    e.subVectors(o,c);const a=e.dot(h)/k;if(a<0||a>1)continue;e.cross(u);const b=d.dot(e)/k;if(b<0||a+b>1)continue;
+    const x=v.dot(e)/k;if(x>0&&x<least)least=x;
+  }
+  return least<1?from.clone().lerp(at,least):null;
+}
 // A shell that the rules let a rock stop (e.rock in combat.js) flies to one that lies on
 // its way, stone or ice, and bursts on it. Nothing of the battle changes by that.
 const nobody=new Set(['driver','vortex','shard','prism','swarm','arc']);
-export function stopped(all,w){
-  const solid=all.stones.filter(s=>s.r>=1.6),p=vec(),gun=vec(),line=vec(),hits=[];
+function aimed(all,w,gone){
+  const solid=all.stones.filter(s=>s.r>=1.6),p=vec(),gun=vec(),line=vec(),shots=[];
   for(const e of w.events??[]){
     if(!e.source?.rock||!e.miss||!e.gun?.rank||!e.target?.rank||nobody.has(e.kind))continue;
     stepWorld(w,e.end);line.copy(e.target.pos);stepWorld(w,e.t);gun.copy(e.gun.pos);line.sub(gun);
-    const long=line.length(),middle=(e.t+e.end)/2;let best=null,least=Infinity;line.divideScalar(long);
+    const long=line.length(),middle=(e.t+e.end)/2,there=k=>e.t+(e.end-e.t)*min(.95,k/long);let best=null,least=Infinity;line.divideScalar(long);
     for(const s of solid){
-      if(s.broke!==undefined)continue;
-      where(s,middle,p).sub(gun);const k=p.dot(line);if(k<e.gun.length*.9+s.reach||k>long-e.target.length*.8-s.reach)continue;
+      where(s,middle,p).sub(gun);const k=p.dot(line);if(k<e.gun.length*.9+s.reach||k>long-e.target.length*.8-s.reach||there(k)>=(gone.get(s)??Infinity))continue;
       // About as far beside the line as a gunner is off the mark, and sooner ice than stone.
-      const off=max(0,p.addScaledVector(line,-k).length()-s.reach*.7),far=off/(s.ice?1.6:1)+k*.01;if(off<(s.ice?8:5)+k*.07&&far<least){least=far;best={s,k};}
+      const off=max(0,p.addScaledVector(line,-k).length()-s.reach*.7),far=off/(s.ice?1.6:1)+k*.01;if(off<(s.ice?8:5)+k*.07&&far<least){least=far;best={e,s,t:there(k),from:gun.clone()};}
     }
-    if(!best)continue;
-    const {s,k}=best,t=e.t+(e.end-e.t)*min(.95,k/long),at=where(s,t),side=gun.clone().sub(at).normalize();
-    if(!stopAt(e,at.addScaledVector(side,s.r*.8)))continue;
-    e.end=t;hits.push({t,s,from:gun.clone()});
-    // A small one goes to pieces, a larger one takes a few.
-    if(s.ice){s.hits=(s.hits??0)+1;if(s.hits>=(s.r<3.4?1:s.r<6?2:s.r<11?4:Infinity)&&s.room)s.broke=t;}
+    if(best)shots.push(best);
   }
-  stepWorld(w,0);return hits;
+  return shots.sort((a,b)=>a.t-b.t);
 }
-// When a block goes to pieces, and when a large one only sheds its frost, in order.
+// When a block goes to pieces, and when a large one only sheds its frost. All of it in the
+// order in which it happens: nothing hits a block that is no longer there.
 export function breaks(all,w,lanes,small){
-  const ice=all.stones.filter(s=>s.ice&&s.r>=1.6),p=vec(),q=vec(),events=[];
+  const ice=all.stones.filter(s=>s.ice&&s.r>=1.6),p=vec(),q=vec(),events=[],blasts=[],gone=new Map(),hits=new Map();
   // The pieces stay close together, but need some room that no ship comes through.
-  for(const s of ice)s.room=s.r<15&&free({...s,reach:s.reach*2.3},lanes,1);
-  const shed=(s,t,from,force)=>{if(!events.some(e=>e.s===s&&abs(e.t-t)<.6))events.push({t,s,from:from.clone(),force});};
-  for(const h of stopped(all,w))if(h.s.ice){if(h.s.broke===h.t)events.push({...h,all:true,force:.9});else shed(h.s,h.t,h.from,.5);}
+  const room=new Set(ice.filter(s=>s.r<15&&free({...s,reach:s.reach*2.3},lanes,1)));
   for(const u of w.kills){
     if(!(u.die<w.end))continue;
     stepWorld(w,u.die);const far=u.length*.95+34;q.copy(u.pos);
     for(const {s,d} of ice.map(s=>({s,d:where(s,u.die,p).distanceTo(q)-s.reach})).filter(x=>x.d<far&&x.s.r>=2.2).sort((a,b)=>a.d-b.d).slice(0,small?6:9)){
-      const t=u.die+.12+max(0,d)/150;if(s.broke<=t)continue;
-      if(s.room&&s.broke===undefined){s.broke=t;events.push({t,s,from:q.clone(),all:true,force:1});}else shed(s,t,q,.6);
+      const t=u.die+.12+max(0,d)/150;blasts.push({t,s,from:q.clone(),force:1});if(room.has(s))gone.set(s,min(t,gone.get(s)??Infinity));
     }
   }
-  stepWorld(w,0);
+  const shots=aimed(all,w,gone);stepWorld(w,0);
+  for(const h of [...blasts,...shots].sort((a,b)=>a.t-b.t)){
+    const {s,t,e,from,force}=h;if(s.broke!==undefined)continue;
+    if(e){const at=surface(s,t,from);if(!at||!stopAt(e,at,t)||!s.ice)continue;}
+    // A small one goes to pieces, a larger one takes a few, and the largest only lose some.
+    const n=e?(hits.get(s)??0)+1:Infinity;hits.set(s,n);
+    if(room.has(s)&&n>=(s.r<3.4?1:s.r<6?2:s.r<11?4:Infinity)){s.broke=t;events.push({t,s,from,all:true,force:force??.9});}
+    else if(!events.some(o=>o.s===s&&abs(o.t-t)<.6))events.push({t,s,from,force:force?.6:.5});
+  }
   // What is left of each, thrown away from where the blow came, and splinters that are
   // soon too far apart to be seen.
   for(const e of events)if(e.all){
     const r=random(`${w.seed}/broken/${e.s.seed}`),away=where(e.s,e.t).sub(e.from).normalize();
     e.s.pieces=some(6+floor(r()*5),()=>{const out=way(r);return {out:out.clone().multiplyScalar(r.range(.25,.5)),go:out.addScaledVector(away,.4).multiplyScalar(r.range(.35,1)),size:r.range(.24,.56),kind:r()<.25?1:chip,axis:way(r),k:r()*6.28,spin:r.range(-2.2,2.2)};}).concat(some(small?9:14,()=>{const out=way(r);return {out:out.clone().multiplyScalar(.5),go:out.addScaledVector(away,.5).multiplyScalar(r.range(1,2.9)),size:r.range(.05,.15),kind:r()<.5?1:chip,axis:way(r),k:r()*6.28,spin:r.range(-9,9),gone:r.range(3.5,8)};}));
   }
-  return events.sort((a,b)=>a.t-b.t);
+  return events;
 }
 // How far they have flown, in radii of the block: fast at first and then hardly.
 const flown=x=>.9*(1-exp(-x*1.3))+.012*x;
@@ -227,15 +241,16 @@ void main(){
 const fragment=noiseCode+`uniform vec3 sun,glow,air,bounce,planet;
 varying vec3 n,nl,q,world,into,light,boom;varying vec3 girth;varying vec2 edge;varying vec4 mark,make;varying float deep;
 // mark: where in the noise it lies, how near it is drawn (0 to 1), from where it thins out
-// before the lens, how much it soaks up. make: cracks, milk, grains across.
+// before the lens, how much it soaks up. make: cracks, milk, grains across, and what a pixel
+// is in the measure of the block.
 const mat3 tilt=mat3(.8,.36,-.48,-.6,.48,-.64,0.,.8,.6);
 float grain(vec3 p,float much,float step){return mix(.5,noise3(p*much),1.-smoothstep(.34,.85,step*much));}
 void main(){
-  if(deep<mark.z&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(mark.z*.35,mark.z,deep))discard;
   vec3 m=normalize(n),l=normalize(nl),see=normalize(world-cameraPosition),d=normalize(into),sl=normalize(light);
   float seed=mark.x,near=mark.y,broad=.5,grit=.5,fine=.5;
   #ifdef NEAR
-  float step_=max(length(dFdx(q)),length(dFdy(q)));
+  // How much of it a pixel covers. Not from its slopes: there are slopes of what comes of it.
+  float step_=make.w/max(.25,abs(dot(m,see)));
   broad=noise3(q*1.9+seed);grit=grain(q+seed,6.7,step_);fine=grain(tilt*q-seed,9.+make.z*.11,step_)*.6+grain(tilt*q.yzx+seed,17.+make.z*.23,step_)*.4;
   // No break is quite flat: it goes in shallow waves.
   vec3 wave=(vec3(broad,grit,noise3(q.zxy*3.1+seed+40.))-.5)*.22*near;
@@ -252,7 +267,7 @@ void main(){
   // What the body gives back is blue where it is thick, and what comes through it from the
   // other side is turquoise where it is thin.
   vec3 body=mix(vec3(.002,.022,.078),vec3(.018,.155,.2),thin.g*thin.g);
-  vec3 c=glow*(thin*vec3(.3,.8,.88)*(.12*back+.8*along*along*along*along)+body*(.07+.8*half_*half_))+body*(air*3.+bounce*1.3)+boom*(thin*.6+body);
+  vec3 c=glow*(thin*vec3(.33,.76,.83)*(.12*back+.62*along*along*along*along)+body*(.07+.8*half_*half_))+body*(air*3.+bounce*1.3)+boom*(thin*.6+body);
   float white=0.,split=0.,lip=0.;
   #ifdef NEAR
   // Clouds of bubbles at two depths.
@@ -278,7 +293,7 @@ void main(){
   frost=clamp(max(frost*(.5+.6*broad),max(lip*.45*fine*2.,smoothstep(.55,.66,broad*.8+grit*.2+(fine-.5)*.16)*(.35+.5*make.x)*(.5+fine))),0.,1.)*(1.-.9*split);
   #ifdef NEAR
   // Snow is rough: the light finds its grain, as it does on the stones.
-  float h_=(grit*.5+fine*.36)*frost*near*make.w;
+  float h_=(grit*.5+fine*.36)*frost*near*min(1.6,.1+.0115*(make.z-26.));
   vec3 dx=dFdx(world),dy=dFdy(world),ca=cross(dy,m),cb=cross(m,dx);float det=dot(dx,ca);
   vec3 rough=normalize(abs(det)*m-sign(det)*(dFdx(h_)*ca+dFdy(h_)*cb)+m*1e-7);front=max(0.,dot(rough,sun));
   #endif
@@ -297,6 +312,8 @@ void main(){
   float through=dot(thin,vec3(.2,.5,.3))*(1.-clamp(frost*1.2+white+split,0.,1.))*(1.-f)*.94;
   float dim=smoothstep(420.,1500.,deep)*.6;
   gl_FragColor=vec4(mix(c,air*.34,dim),1.-through*(1.-dim));
+  // Thins out before the lens. Last, for no slope can be asked for after it.
+  if(deep<mark.z&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(mark.z*.35,mark.z,deep))discard;
 }`;
 
 // Draws the ice of a field, as quarry() draws the stones. uniforms are those of the
@@ -337,11 +354,11 @@ export function floes(scene,all,uniforms,small){
       for(const q of order){
         const o=meshes[q.kind][q.px>from?0:1],i=o.count++,{look,trait}=o.geometry.attributes;
         turn.setFromAxisAngle(q.axis,q.k);m.compose(q.p,turn,q.size);o.setMatrixAt(i,m);
-        look.setXYZW(i,q.s.seed,min(1,max(0,q.px/from-1)*1.2),q.s.veil,q.s.dense);trait.setXYZW(i,shapes[q.kind].cracks,q.s.milk,min(190,26+q.r*2.6),min(1.6,.1+q.r*.03));
+        look.setXYZW(i,q.s.seed,min(1,max(0,q.px/from-1)*1.2),q.s.veil,q.s.dense);trait.setXYZW(i,shapes[q.kind].cracks,q.s.milk,min(190,26+q.r*2.6),q.r/(q.px*q.size.x));
       }
-      // One of each without any size in the first picture, or the battle stops for the shader
+      // One of each far out of sight in the first picture, or the battle stops for the shader
       // when a block first comes near.
-      if(first){first=false;for(const level of [0,1]){const o=meshes.find(l=>l)[level];if(!o.count)o.setMatrixAt(o.count++,m.makeScale(0,0,0));}}
+      if(first){first=false;for(const level of [0,1]){const o=meshes.find(l=>l)[level];if(!o.count)o.setMatrixAt(o.count++,m.makeTranslation(0,-9e4,0));}}
       for(const o of drawn){o.visible=o.count>0;if(!o.count)continue;for(const b of [o.instanceMatrix,o.geometry.attributes.look,o.geometry.attributes.trait]){b.clearUpdateRanges();b.addUpdateRange(0,o.count*b.itemSize);b.needsUpdate=true;}}
     },
     list:drawn,

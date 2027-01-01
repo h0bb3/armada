@@ -16,7 +16,8 @@ export const missileSpacing=.043;
 // Alternate barrels within a burst. Tracers share one impact flash,
 // whereas each missile has its own arrival.
 export const burstCount=e=>e.kind==='bolt'||e.kind==='cannon'?4:1;
-export const burstSpacing=e=>e.kind==='bolt'?.115:.077;
+// paced: a salvo whose way became shorter is still fired as fast as it was (stopAt).
+export const burstSpacing=e=>(e.kind==='bolt'?.115:.077)*(e.paced??1);
 export const barrelSide=(e,i)=>i%2&&burstCount(e)>1?-e.side:e.side;
 const vertical=vec(),dive=vec();
 // The rendered trail and the moving audio source use the same path.
@@ -236,7 +237,7 @@ function resolve(e){
     for(const [i,base] of model.pivots.entries()){
       if(removed(from,base,e.t))continue;
       if(from.breach?.guns?.[i]&&e.end>from.breach.time-1.6)continue;
-      if(e.overlap.some(other=>other.hit?.mount===i))continue;
+      if(e.held===undefined?e.overlap.some(other=>other.hit?.mount===i):e.held!==i)continue;
       sight.subVectors(relative,base).normalize();
       const {yaw,pitch}=angles(base,sight);
       const match=model.turrets?.[i]===e.kind?6:0;
@@ -264,7 +265,7 @@ function resolve(e){
     }
     // Every shot in the game counts, so one with no clear line still leaves
     // from the best gun.
-    if(mount<0&&e.source)mount=candidates[0]?.i??e.overlap.find(o=>o.hit?.mount>=0)?.hit.mount??-1;
+    if(mount<0&&e.source&&e.held===undefined)mount=candidates[0]?.i??e.overlap.find(o=>o.hit?.mount>=0)?.hit.mount??-1;
     if(mount<0){e.blocked=true;return;}
     transform(from,model.pivots[mount],pivot);
     const barrel=model.barrels?.[mount]??model.barrel;
@@ -279,13 +280,15 @@ function resolve(e){
   }
   e.hit={local,normal,localB,normalB,end,launch,mount,twin};
 }
-// A shot of the game that something stops on its way (src/fleet/ice.js): it is laid on that
-// instead. False if no gun can do it, and then it flies as it did.
-export function stopAt(e,point){
-  const {hit,blocked,interceptPos}=e;
-  e.hit=null;e.blocked=false;e.interceptPos=point.clone();resolve(e);
-  if(e.hit&&!e.blocked)return true;
-  Object.assign(e,{hit,blocked,interceptPos});return false;
+// A shot of the game that something stops on its way at that time (src/fleet/ice.js) is laid
+// on that instead, by the same gun: the others are at work, or will be. It leaves when it
+// did, and so does the rest of its salvo. False if the gun can not, and then it flies as
+// it did.
+export function stopAt(e,point,end){
+  const {hit,blocked,interceptPos,end:was}=e;if(!(hit?.mount>=0))return false;
+  e.held=hit.mount;e.hit=null;e.blocked=false;e.interceptPos=point.clone();e.end=end;resolve(e);delete e.held;
+  if(e.hit&&!e.blocked){e.paced=(was-e.t)/(end-e.t);return true;}
+  Object.assign(e,{hit,blocked,interceptPos,end:was});return false;
 }
 function reserve(w){
   const log=new Map();

@@ -81,8 +81,6 @@ varying vec3 n,q,world,paint,boom;varying vec3 mark;varying float deep,hollow;
 // Grain finer than a pixel is only noise: it goes grey before that.
 float grain(vec3 p,float much,float step){return mix(.5,noise3(p*much),1.-smoothstep(.34,.85,step*much));}
 void main(){
-  // A stone in front of the lens thins out, or nothing of the battle is seen.
-  if(deep<mark.y&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(mark.y*.35,mark.y,deep))discard;
   vec3 m=normalize(n);
   float step=max(length(dFdx(q)),length(dFdy(q))),broad=noise3(q*.9),grit=grain(q+9.,3.7,step)*.6+grain(q,9.1,step)*.4;
   #ifdef NEAR
@@ -100,6 +98,9 @@ void main(){
   vec3 c=s*(glow*1.8*lit+boom+air*(1.1+.5*m.y)+bounce*max(0.,.25+.75*dot(m,planet)));
   // What is far off goes a little towards the colour of the sky, and lies behind.
   gl_FragColor=vec4(mix(c,air*.34,smoothstep(420.,1500.,deep)*.6),1.);
+  // A stone in front of the lens thins out, or nothing of the battle is seen. Last, for no
+  // slope can be asked for after it.
+  if(deep<mark.y&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(mark.y*.35,mark.y,deep))discard;
 }`;
 
 // Draws a field. Each stone is a copy of one of the five, in one of four finenesses by

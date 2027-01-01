@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Color,PerspectiveCamera,Scene,Texture,Vector3} from 'three';
+import {Color,Matrix4,PerspectiveCamera,Quaternion,Scene,Texture,Triangle,Vector3} from 'three';
 import {fight,dice} from '../src/fleet/combat.js';
 import {enemyFleet} from '../src/fleet/cards.js';
 import {stage} from '../src/fleet/stage.js';
@@ -11,7 +11,8 @@ import {bindGuns} from '../src/turretDamage.js';
 import {prepareFire} from '../src/fireControl.js';
 import {viewBounds} from '../src/instances.js';
 import {field,where} from '../src/fleet/field.js';
-import {quarry} from '../src/fleet/rocks.js';
+import {quarry,stones as shapes} from '../src/fleet/rocks.js';
+import {battleEvents} from '../src/eclipse.js';
 import {astray,blocks,breaks,floe,floes,freeze,glitter,kinds} from '../src/fleet/ice.js';
 
 // The ice among the stones. Tobias, 1 January 2027: «ice blocks could be pretty cool to mix
@@ -21,10 +22,10 @@ const mine={name:'You',light:'#fff',family:0,flag:s('flagship',['armour'],6),fro
 const play=(key,k)=>{
   const record=fight(mine,enemyFleet(9,3,{n:9,kind:'fight',of:k%4,pic:1,ground:key}),{rng:dice(k),log:true}),w=stage(record,'5-field'+k);
   for(const f of w.fleets){f.color=new Color(f.light);const guns=cannon(f);for(const u of f.ships){const m=u.model=design(w,f,u.rank,false,false,'small',u.medic,u.load);m.pivots=m.mounts.map(a=>vec(...a));m.barrel=guns.barrel;u.orders=[];u.strikes=[];bindGuns(u,guns);}for(const u of f.wings)u.orders=[],u.strikes=[];}
-  prepareFire(w,0);const before=new Map(w.events.map(e=>[e,{end:e.end,hit:e.hit}])),all=field(key,w,random(w.seed+'/ground'),k%2,director(w)),reach=all.stones.map(s=>s.reach);freeze(all,w);
-  return {key,k,w,all,reach,before,blows:breaks(all,w,all.lanes,k%2)};
+  prepareFire(w,0);const before=new Map(w.events.map(e=>[e,{end:e.end,hit:e.hit}])),heard=battleEvents(w).map(c=>[c.kind,c.t]),all=field(key,w,random(w.seed+'/ground'),k%2,director(w)),reach=all.stones.map(s=>s.reach);freeze(all,w);
+  return {key,k,w,all,reach,before,heard,blows:breaks(all,w,all.lanes,k%2)};
 };
-const battles=[['belt',0],['belt',1],['belt',2],['narrow',0],['narrow',2]].map(a=>play(...a)),name=b=>`${b.key} ${b.k}`;
+const battles=[['belt',0],['belt',1],['belt',2],['belt',13],['narrow',0],['narrow',2]].map(a=>play(...a)),name=b=>`${b.key} ${b.k}`;
 
 test('every body of ice is closed, with its faces outwards, near and far',()=>{
   for(const [kind,b] of blocks().entries())for(const [level,g] of b.levels.entries()){
@@ -46,23 +47,31 @@ test('ice and stone lie among each other, and no block reaches farther than the 
   }
   assert.equal(seen.size,kinds);assert.ok(battles.some(b=>b.all.stones.some(s=>s.ice===floe+1&&s.r>15)),'a large floe');
 });
-test('a shell that the rules let a rock stop bursts on one, and nothing else of the battle changes',()=>{
+// How far a point is from the plating of a stone or a block, as it lies then.
+const from=(s,t,point)=>{
+  const g=s.ice?blocks()[s.ice-1].levels[0]:shapes()[s.shape].levels[1],m=new Matrix4().compose(where(s,t),new Quaternion().setFromAxisAngle(s.axis,s.k+t*s.spin),s.size),l=[];for(let i=0;i<g.position.length;i+=3)l.push(new Vector3().fromArray(g.position,i).applyMatrix4(m));
+  const index=g.index??l.map((_,i)=>i),f=new Triangle(),p=vec();let least=Infinity;for(let i=0;i<index.length;i+=3){f.set(l[index[i]],l[index[i+1]],l[index[i+2]]);least=Math.min(least,f.closestPointToPoint(point,p).distanceTo(point));}return least;
+};
+test('a shell that the rules let a rock stop bursts on the face of one, and nothing else of the battle changes',()=>{
   let on=0,ice=0;
   for(const b of battles){
     const {w,all,before}=b,solid=all.stones.filter(s=>s.r>=1.6);
     for(const e of w.events){
-      const was=before.get(e);if(!e.interceptPos){assert.equal(e.end,was.end);assert.equal(e.hit,was.hit);continue;}
-      on++;assert.ok(e.source.rock&&e.miss,name(b));assert.ok(e.end>e.t&&e.end<was.end,`${name(b)}: it gets there sooner than to the ship`);
-      const at=solid.filter(s=>where(s,e.end).distanceTo(e.hit.end)<=s.reach);assert.ok(at.length,`${name(b)}: no stone where the shell bursts`);if(at.some(s=>s.ice))ice++;
+      const was=before.get(e);if(!e.interceptPos){assert.equal(e.end,was.end);assert.equal(e.hit,was.hit);assert.equal(e.paced,undefined);continue;}
+      on++;assert.ok(e.source.rock&&e.miss,name(b));assert.ok(e.end>e.t&&e.end<was.end,`${name(b)}: it gets there sooner than to the ship`);assert.equal(e.hit.mount,was.hit.mount,`${name(b)}: another gun at ${e.t}`);
+      // On something that is still there.
+      const at=solid.filter(s=>!(s.broke<e.end)&&where(s,e.end).distanceTo(e.hit.end)<=s.reach*1.001&&from(s,e.end,e.hit.end)<s.r*.01);assert.ok(at.length,`${name(b)}: nothing where the shell bursts at ${e.end}`);if(at.some(s=>s.ice))ice++;
     }
     if(b.key==='narrow')assert.ok(!w.events.some(e=>e.interceptPos),'only a belt stops shells');
+    // Every gun is heard when it was.
+    const now=battleEvents(w);assert.equal(now.length,b.heard.length);now.forEach((c,i)=>{assert.equal(c.kind,b.heard[i][0]);assert.ok(Math.abs(c.t-b.heard[i][1])<1e-9,`${name(b)}: ${c.kind} at ${c.t}, was ${b.heard[i][1]}`);});
   }
   assert.ok(on>30,`${on} on a rock`);assert.ok(ice>3,`${ice} on ice`);
 });
 test('ice breaks beside a blast or a hit, and no piece of it goes through a ship',()=>{
   const p=vec();let broken=0;
   for(const b of battles){
-    const {w,all,blows}=b;blows.forEach((e,i)=>{assert.ok(!i||e.t>=blows[i-1].t);assert.ok(e.s.ice&&e.t>0&&e.t<w.end+2);assert.equal(!!e.all,e.s.broke===e.t);});
+    const {w,all,blows}=b;blows.forEach((e,i)=>{assert.ok(!i||e.t>=blows[i-1].t);assert.ok(e.s.ice&&e.t>0&&e.t<w.end+2);assert.equal(!!e.all,e.s.broke===e.t);assert.ok(!(e.s.broke<e.t),`${name(b)}: hit at ${e.t}, broken at ${e.s.broke}`);});
     for(const s of all.stones)assert.equal(s.broke!==undefined,!!s.pieces,name(b));
     for(const {s,t:from} of blows.filter(e=>e.all)){
       broken++;const large=s.pieces.filter(c=>!c.gone);assert.ok(large.length>=6);assert.ok(large.reduce((v,c)=>v+c.size**3,0)<1,'no more of it than there was');
@@ -80,7 +89,7 @@ test('the ice is drawn from the back, its pieces only once it has broken, and th
   eye.position.copy(where(block,t)).add(vec(-60,70,20));eye.lookAt(where(block,t));eye.updateMatrixWorld();bounds.update(eye,1300);
   const before=see(t-.01),after=see(t+.3);assert.ok(after>=before+5,`${before}, then ${after}`);assert.equal(see(t-.01),before);
   eye.position.set(-595,610,0);eye.lookAt(-180,-30,0);eye.updateMatrixWorld();bounds.update(eye,1300);assert.ok(see(t)>20);
-  const m=ice.list.reduce((a,b)=>b.count>a.count?b:a),e=m.instanceMatrix.array,far=i=>bounds.depth(new Vector3(e[i*16+12],e[i*16+13],e[i*16+14]));assert.ok(m.count>8);for(let i=1;i<m.count;i++)assert.ok(far(i)<=far(i-1)+1e-3);
+  let compared=0;for(const m of ice.list){const e=m.instanceMatrix.array,far=i=>bounds.depth(new Vector3(e[i*16+12],e[i*16+13],e[i*16+14]));for(let i=1;i<m.count;i++){assert.ok(far(i)<=far(i-1)+1e-3);compared++;}}assert.ok(compared>12);
   // Stones and ice are each drawn once.
   const stone=all.stones.filter(s=>!s.ice).length;stones.draw(t,[],eye,1300,bounds);assert.ok(stones.drawn.reduce((a,b)=>a+b)<=stone);
   const shown=[];glitter(b.blows,all,true)(t+.2,{dot:(p,r,c,power)=>shown.push(p.x,r,power),line:(p,q,wide,c,power)=>shown.push(p.x,q.y,wide,power)});assert.ok(shown.length>60&&shown.every(Number.isFinite));
