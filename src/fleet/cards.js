@@ -156,14 +156,14 @@ export const finders=['arc','swarm'];
 export const flakOf=[0,1,2,8,4],hunt=2;
 // Seconds before a wing is out there and opens fire.
 export const scramble=3.5;
-// A ship that went down comes back a wreck, one that barely made it damaged.
-// It is the share of the hull that is gone, and the weapons lose half as much.
-// How a damaged ship is drawn, in three grades, and in how many ways it breaks
-// (rend.js). Here, since the page needs them before any of the 3D has come.
-export const looks=4,gradeOf=hurt=>!hurt?0:hurt<.2?1:hurt<wrecked?2:3;
-// Which way each class gives when it is hurt (strain.js).
-export const dents={destroyer:5,cruiser:8,battleship:3,carrier:6,medic:2,flagship:3};
-export const wrecked=.5,damaged=.25,weak=hurt=>1-(hurt??0)/2;
+// How many ways there are for a ship of a class to be damaged (wounds.js) and to
+// break (rend.js), and which of them one has. Here, since the page needs them before
+// any of the 3D has come.
+export const looks=4;
+const dents={destroyer:5,cruiser:8,battleship:3,carrier:6,medic:2,flagship:3};
+export const dentOf=(kind,id)=>((dents[kind]??0)+(id??0)%looks*5)%16;
+// hurt is the share of the hull that is gone, and the weapons lose half as much.
+export const weak=hurt=>1-(hurt??0)/2;
 export const shared=(kind,level=1)=>Math.round(amount(kind,level)*share[kind]);
 // Ion burns shields four times as fast, unless a star says otherwise.
 export const ionTold=(text,n=4)=>text.replace(/([Ff])our times that/,(m,f)=>{const w=`${({3.5:'Three and a half',4:'Four',5:'Five'})[n]??n} times that`;return f==='f'?w[0].toLowerCase()+w.slice(1):w;});

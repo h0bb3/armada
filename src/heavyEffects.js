@@ -1,6 +1,6 @@
 import {Color,Quaternion} from 'three';
 import {vec,clamp,smoothstep} from './world.js';
-import {transform,onField,fired,strikePoint} from './fireControl.js';
+import {transform,fired,strikePoint} from './fireControl.js';
 import {muted} from './realism.js';
 import {mountPoint,chargeTime,dronePosition,droneLost,droneTime,strafing,strafes,packSize,vortexPosition,vortexRadius,
   needles,needleHit,needleBlast,needlePosition,needlePoint,needleDive,needleBorn,prismStations,prismFocus} from './arsenal.js';
@@ -163,7 +163,7 @@ export function heavyEffects({line,dot,flash,fragment,shards,rings,w,real=false}
       bolt(forks[i],next,seed+i*17+3,t,width*.4,c,power*.6,low,1);
     }
   }
-  const node=(e,out)=>e.shield?.deflect?onField(e.target,e.shield.local,out):transform(e.target,e.hit.localB,out);
+  const node=(e,out)=>e.shield?.deflect?transform(e.target,e.shield.local,out):transform(e.target,e.hit.localB,out);
   const from=vec(),to=vec();
   function arc(e,t,low){
     const left=e.until-t;

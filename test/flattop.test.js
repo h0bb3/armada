@@ -7,8 +7,9 @@ import {dronePosition,droneTime,needleBorn,needlePosition,needles,packSize} from
 import {bindGuns} from '../src/turretDamage.js';
 import {sweep} from '../src/nozzles.js';
 import {slip,styleOf} from '../src/styles.js';
-import {fired,missileCount,missilePosition,onField,prepareFire,strikePoint} from '../src/fireControl.js';
-import {strained} from '../src/strain.js';
+import {fired,missileCount,missilePosition,prepareFire,transform,strikePoint} from '../src/fireControl.js';
+import {looks} from '../src/fleet/cards.js';
+import {holes,opening} from '../src/wounds.js';
 import {clearance} from '../src/traffic.js';
 import {fight} from '../src/fleet/combat.js';
 import {stage} from '../src/fleet/stage.js';
@@ -57,10 +58,15 @@ const battle=({hurt=0,at=2,mods=['shield'],seed=1,field=seed}={})=>{
   const w=stage(fight(mine,theirs,{log:true,seed}),'5-flattop'+field);w.host=w.ships.find(u=>u.medic==='carrier');return w;
 };
 const still=u=>({...u,pos:vec(),rot:new Quaternion(),vel:vec()});
-// The plating of the ship as it stands, bent or not, in lengths of the ship.
+// The plating of the ship as it stands, with the torn plates of its holes, in lengths
+// of the ship.
 const plating=(m,u)=>{
   const at=m.geo.attributes.position,out=[];
-  for(let i=0;i<m.solids.at(-1).end;i+=3)out.push([0,1,2].map(k=>{const p=vec().fromBufferAttribute(at,i+k);return strained(u,p.x,p.y,p.z,vec());}));
+  const {tear,nozzle}=m.geo.attributes,whole=m.solids.at(-1).end;
+  for(let i=0;i<(u.wear?m.scarred:whole);i+=3){
+    const code=i<whole?-1:nozzle.getY(i)-8;if(i>=whole&&Math.floor(code/holes)!==u.dent%looks)continue;
+    out.push([0,1,2].map(k=>{const p=vec().fromBufferAttribute(at,i+k);if(i>=whole)p.addScaledVector(vec().fromBufferAttribute(tear,i+k),opening(code%holes,u.wear));return p;}));
+  }
   return out;
 };
 const line=new Ray(),met=vec();
@@ -70,12 +76,11 @@ const through=(faces,a,b)=>{
 };
 const inside=(place,p)=>p.sub(place.pos).applyQuaternion(place.rot.clone().invert()).divideScalar(place.length);
 
-test('its wings fly out between the hangars and touch nothing, also when it is bent',()=>{
-  let bent=0;const ways=new Set();
+test('its wings fly out between the hangars and touch nothing, also when it is torn open',()=>{
+  let worn=0;const ways=new Set();
   for(const [hurt,ids] of [[0,1],[.5,8]])for(let i=0;i<ids;i++){
-    // Every battle bends its hull in a way of its own.
-    const w=battle({hurt,field:i+1}),m=hull(3,'carrier','5-flattop'+(i+1)),place=still(w.host);let seen=0;if(hurt)ways.add(w.host.dent);
-    assert.equal(w.fleets[0].squadrons.length,2);course(place,w.fleets[0].squadrons[0].launch);bent=Math.max(bent,place.strain??0);
+    const w=battle({hurt,field:i+1}),m=hull(3,'carrier','5-flattop'+(i+1)),place=still(w.host);let seen=0;
+    assert.equal(w.fleets[0].squadrons.length,2);place.dent=hurt?i:0;ways.add(place.dent%looks);course(place,w.fleets[0].squadrons[0].launch);worn=Math.max(worn,place.wear);
     const faces=plating(m,place);
     for(const row of w.fleets[0].squadrons){
       assert.equal(row.home,w.host);
@@ -97,7 +102,7 @@ test('its wings fly out between the hangars and touch nothing, also when it is b
     }
     assert.ok(seen>=12,'left the slip: '+seen);
   }
-  assert.ok(bent>.05&&ways.size>3,`bent ${bent} in ${ways.size} ways`);
+  assert.ok(worn>.4&&ways.size===looks,`worn ${worn} in ${ways.size} ways`);
 });
 const equip=w=>{
   for(const f of w.fleets){
@@ -146,11 +151,11 @@ test('its drones and needles rise clear of its plating',()=>{
   }
   assert.ok(seen.swarm&&seen.shard,JSON.stringify(seen));
 });
-test('its shield closes round all of it, and a hit lies on the shield of a bent ship',()=>{
+test('its shield closes round all of it, and a hit lies on the shield of a damaged ship',()=>{
   const w=battle(),{host}=w;equip(w);prepareFire(w,0);
   const far=Math.max(...corners(hull(3,'carrier')).map(p=>p.clone().divide(host.fieldSize).length()));
   assert.ok(far<=1,'reaches '+far);
-  const u={...host,strain:.3,dent:2},p=vec(0,.1,.2),out=inside(u,onField(u,p,vec()));
+  const u={...host,wear:.7,dent:2},p=vec(0,.1,.2),out=inside(u,transform(u,p,vec()));
   assert.ok(out.distanceTo(p)<1e-6);
 });
 test('two of them side by side keep clear of each other by their real beam',()=>{

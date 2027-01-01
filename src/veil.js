@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {vec} from './world.js';
 import {noiseCode} from './sky.js';
-import {strainCode} from './strain.js';
 
 // A cloaked ship. Its own plates dissolve (hullMaterial), and what is left is
 // drawn here into a picture of its own: how far it bends the light behind it,
@@ -17,20 +16,13 @@ export function veiled(u,t){
 }
 const vertexShader=`
 attribute float zone;
-uniform vec2 worn;
 varying vec3 vLocal,vNormal,vWorld;
-${strainCode}
 void main(){
   float area=zone;
   if(abs(zone)>4095.){float code=zone<0.?-zone-1.:zone;code=mod(code,4096.);area=zone<0.?-1.-code:code;}
   // Decks and cuts inside the hull are never seen on a living ship.
   if(area<0.||area>31.5){gl_Position=vec4(0.,0.,2.,1.);return;}
   vec3 p=position,n=normal;vLocal=p;
-  if(worn.x>0.){
-    vec3 s=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.))),q=cross(n,s);
-    p=strained(position,worn.x,worn.y);
-    n=normalize(cross(strained(position+s*.002,worn.x,worn.y)-p,strained(position+q*.002,worn.x,worn.y)-p));
-  }
   vec4 world=modelMatrix*vec4(p,1.);
   vNormal=mat3(modelMatrix)*n;vWorld=world.xyz;
   gl_Position=projectionMatrix*viewMatrix*world;
@@ -57,7 +49,7 @@ export function veils(noise){
   const scene=new T.Scene(),list=[],shared={randomMap:{value:noise},time:{value:0},size:{value:new T.Vector2()},sceneDepth:{value:null}},away=vec();
   return {scene,shared,any:false,
     add(u,geo){
-      const uniforms={...shared,hidden:{value:0},reach:{value:0},side:{value:u.f.side},worn:{value:new T.Vector2()},cut:{value:new T.Vector4()},bow:{value:0}};
+      const uniforms={...shared,hidden:{value:0},reach:{value:0},side:{value:u.f.side},cut:{value:new T.Vector4()},bow:{value:0}};
       const mesh=new T.Mesh(geo,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms}));
       mesh.frustumCulled=false;scene.add(mesh);list.push({u,mesh,uniforms});
     },
@@ -70,8 +62,6 @@ export function veils(noise){
         mesh.quaternion.copy(u.rot);mesh.scale.setScalar(u.length);
         const far=Math.max(1,away.subVectors(mesh.position,eye.position).length());
         uniforms.hidden.value=c;uniforms.reach.value=Math.min(.05,.07*u.length*eye.projectionMatrix.elements[5]/far);
-        // The same steps as the hull has (pack in strain.js).
-        uniforms.worn.value.set(Math.round(Math.min(1,u.strain??0)*255)/255,(u.dent??0)%16);
       }
       return list;
     },

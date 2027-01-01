@@ -26,24 +26,27 @@ export function fouls(mounts,p,room){
 const a=v(),b=v(),c=v(),hit=v(),n=v(),pitch=.012,wide=128,axes=[['x',1,2],['y',2,0],['z',0,1]];
 const slot=x=>Math.max(0,Math.min(wide-1,Math.floor(x/pitch)+wide/2));
 export function hullOf({p,zone,color,solids}){
-  const grids=axes.map(()=>[]),owner=new Int32Array(p.length/9);
-  solids.forEach(({start,end},id)=>{
-    for(let i=start/3;i<end/3;i++){
-      const o=i*9;owner[i]=id;if(zone[i*3]>31||zone[i*3]<0)continue;
-      axes.forEach(([,u,w],k)=>{
-        const a0=slot(Math.min(p[o+u],p[o+u+3],p[o+u+6])),a1=slot(Math.max(p[o+u],p[o+u+3],p[o+u+6]));
-        const b0=slot(Math.min(p[o+w],p[o+w+3],p[o+w+6])),b1=slot(Math.max(p[o+w],p[o+w+3],p[o+w+6]));
-        for(let x=a0;x<=a1;x++)for(let y=b0;y<=b1;y++)(grids[k][x*wide+y]??=[]).push(i);
-      });
+  const grids=axes.map(()=>Array(wide*wide)),owner=new Int32Array(p.length/9),lo=[0,0,0],hi=[0,0,0];
+  for(const [id,{start,end}] of solids.entries())for(let i=start/3;i<end/3;i++){
+    const o=i*9;owner[i]=id;if(zone[i*3]>31||zone[i*3]<0)continue;
+    for(let j=0;j<3;j++){const x=p[o+j],y=p[o+j+3],z=p[o+j+6];lo[j]=slot(x<y?x<z?x:z:y<z?y:z);hi[j]=slot(x>y?x>z?x:z:y>z?y:z);}
+    for(let k=0;k<3;k++){
+      const u=(k+1)%3,w=(k+2)%3,grid=grids[k];
+      for(let x=lo[u];x<=hi[u];x++)for(let y=lo[w];y<=hi[w];y++){const cell=x*wide+y;if(grid[cell])grid[cell].push(i);else grid[cell]=[i];}
     }
-  });
+  }
   return {p,zone,color,solids,grids,owner};
 }
 export function probe({p,color,grids,owner},from,dir){
   const k=dir.x?0:dir.y?1:2,[name,u,w]=axes[k],sign=dir[name],marks=[];
-  const F=[from.x,from.y,from.z],y=F[u],z=F[w];
-  for(const i of grids[k][slot(y)*wide+slot(z)]??[]){
-    const o=i*9,ay=p[o+u]-y,az=p[o+w]-z,by=p[o+u+3]-y,bz=p[o+w+3]-z,cy=p[o+u+6]-y,cz=p[o+w+6]-z;
+  const F=[from.x,from.y,from.z],y=F[u],z=F[w],near=grids[k][slot(y)*wide+slot(z)];
+  if(!near)return null;
+  for(let q=0;q<near.length;q++){
+    const i=near[q],o=i*9,ay=p[o+u]-y,by=p[o+u+3]-y,cy=p[o+u+6]-y;
+    // Most of them lie wholly to one side.
+    if(ay>0&&by>0&&cy>0||ay<0&&by<0&&cy<0)continue;
+    const az=p[o+w]-z,bz=p[o+w+3]-z,cz=p[o+w+6]-z;
+    if(az>0&&bz>0&&cz>0||az<0&&bz<0&&cz<0)continue;
     const f=by*cz-bz*cy,g=cy*az-cz*ay,h=ay*bz-az*by,sum=f+g+h;
     if(!sum||(sum>0?f<0||g<0||h<0:f>0||g>0||h>0))continue;
     const d=((p[o+k]*f+p[o+k+3]*g+p[o+k+6]*h)/sum-F[k])*sign;
@@ -75,10 +78,10 @@ const ringOf=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math
 const frameOf=dir=>{const f=dir.x?v(0,1,0):v(1,0,0);return [f,dir.clone().cross(f)];};
 // The least plating behind a jet, and how uneven the seat may be, in radii.
 export const seat={thick:2.6,foot:2.15,rise:.7,tries:[[1,.95],[1,1.7],[.72,1.3],[.72,2.3],[.52,1.6],[.52,2.6],[.4,1.6],[.4,3]]};
-function settle(hull,mounts,at,dir,size,fall){
-  const from=at.clone().addScaledVector(dir,.8),back=dir.clone().negate(),mid=probe(hull,from,back);
+const under=(hull,at,dir)=>probe(hull,at.clone().addScaledVector(dir,.8),dir.clone().negate());
+function settle(hull,mounts,at,dir,size,fall,mid=under(hull,at,dir)){
   if(!mid||mid.d>.795||mid.lamp||mid.thick<seat.thick*size)return null;
-  const p=from.clone().addScaledVector(dir,-mid.d),[f,s]=frameOf(dir);
+  const from=at.clone().addScaledVector(dir,.8),back=dir.clone().negate(),p=from.clone().addScaledVector(dir,-mid.d),[f,s]=frameOf(dir);
   if(!clear(mounts,p,dir,size))return null;
   let drop=0,floor=mid.d+mid.thick;
   for(const r of [seat.foot,seat.foot*.9])for(const [x,y] of ringOf){
@@ -122,10 +125,13 @@ export function fitJets(yard,f,rank,color,fine=true){
   };
   // Port and starboard take the same place, so that the pair balances.
   const pair=(dir,places)=>{
-    for(const [part,fall] of seat.tries)for(const [x,y,z] of places){
+    // What lies under a place is the same however small the jet.
+    const plating=new Map();
+    for(const [part,fall] of seat.tries)for(const [k,[x,y,z]] of places.entries()){
       const found=[];size=sizes[rank]*part;
       for(const s of [1,-1]){
-        const d=v(dir[0],dir[1],dir[2]*s),p=settle(hull,mounts,v(x,y,z*s),d,size,fall);
+        const d=v(dir[0],dir[1],dir[2]*s),at=v(x,y,z*s),key=k*s||s/2;if(!plating.has(key))plating.set(key,under(hull,at,d));
+        const p=settle(hull,mounts,at,d,size,fall,plating.get(key));
         if(!p||!free(p)||!open(hull,p.clone().addScaledVector(d,height*size),d,size))break;
         found.push([p,d]);
       }

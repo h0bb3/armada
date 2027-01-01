@@ -11,14 +11,13 @@ import {shade,soften,makes,seams,muted} from './realism.js';
 import {bindGuns,looseGun} from './turretDamage.js';
 import {carried,refine} from './bend.js';
 import {tatter,hearth,bandLayer} from './tatters.js';
-import {pack,bowed} from './strain.js';
-import {tearable,wear,scraps,scrapMaterial} from './rend.js';
+import {pack} from './wounds.js';
 import {veils,veiled} from './veil.js';
 
 export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
   const {visible}=bounds,layers=[],cloaks=veils(noise);
   const batches=[],guns=[],matrix=new T.Matrix4(),scale=vec(),p=vec(),rot=new T.Quaternion(),offset=vec();
-  const racePoint=vec(),raceQ=new T.Quaternion(),offQ=new T.Quaternion(),raceBack=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
+  const racePoint=vec(),raceQ=new T.Quaternion(),flip=new T.Quaternion().setFromAxisAngle(vec(1,0,0),Math.PI);
   function wreckVisible(u){
     return u.breakup.parts.some(g=>shows(g,u))||!!u.breakup.loose?.some(g=>shows(g,u));
   }
@@ -47,7 +46,7 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
   const common={bends:{value:null},pieces:{value:real?null:table(w.ships.length)},key:{value:key},burstA:{value:vec()},burstB:{value:vec()},wattA:{value:0},wattB:{value:0},
     starColor:{value:starColor},nebula:{value:ambient},planetLight:{value:bounce},
     planetDir:{value:planet},planetLimb:{value:limb},reflections:{value:true},
-    screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},
+    screenOutput:{value:false},atlas:{value:atlas},randomMap:{value:noise},clock:{value:0},
     ...real&&{relief:{value:real.relief},stock:{value:real.stock},around:{value:w.light.around}}};
   function batch(f,model,capacity,shadow,small,look=real&&{make:makes[f.family],seam:seams[f.family],shade:shadow&&shade(renderer,model,real.small)}){
     const attrs={};
@@ -57,7 +56,7 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
       const a=new T.InstancedBufferAttribute(new Float32Array(capacity*stride),stride);
       a.setUsage(T.DynamicDrawUsage);model.geo.setAttribute(key,a);attrs[key]=a;
     }
-    const mat=hullMaterial(common,shadow,small,f.color,f.family===2,look);
+    const mat=hullMaterial(common,shadow,small,f.color,f.family===2,look,model.holes);
     const mesh=new T.InstancedMesh(model.geo,mat,capacity);
     mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(mesh);
@@ -107,17 +106,6 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
         }
       }
       batches.push({...batch(f,model,units.length+(real?2:1),shadow,false),units,distant:false});
-      // A damaged ship on show, alone in its class (rend.js).
-      const hurt=real&&units.find(u=>u.rend);
-      if(hurt){
-        wear(tearable(batches.at(-1).mesh.material),hurt.rend);
-        const geo=scraps(hurt.rend,model.edges,(p,out)=>bowed(hurt,p.x,p.y,p.z,out));
-        if(geo){
-          const mat=scrapMaterial(common),mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;scene.add(mesh);
-          layers.push({update(t){mesh.matrix.compose(hurt.pos,hurt.rot,scale.setScalar(hurt.length));mesh.matrixWorldNeedsUpdate=true;mat.uniforms.time.value=t;mat.uniforms.ember.value=hurt.rend.ember;},
-            dispose(){scene.remove(mesh);geo.dispose();mat.dispose();}});
-        }
-      }
       for(const u of units)if(u.veils?.length)cloaks.add(u,model.geo);
       if(real&&units.some(u=>u.breakup||u.breach)){
         const cut=units.find(u=>u.breach),welded=weld(model,bulkheads(f,rank),cut?.breach);
@@ -190,7 +178,7 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
   return {cloaks,
     update(t,xr,flashes,eye,height,low){
       common.screenOutput.value=xr;
-      common.reflections.value=!low;
+      common.reflections.value=!low;common.clock.value=t%600;
       for(const u of w.kills){
         if(t<=u.die)break;
         const {cells,core,open,host}=u.breakup;
@@ -230,7 +218,7 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
       const detailRange=height/(low?29:15);
       for(const b of batches){
         b.mesh.count=0;
-        let damaged=false;
+        let damaged=false,worn=false;
         for(const u of b.units){
           const age=Math.max(0,t-u.die),free=u.loose&&t>=u.loose.from?u.loose:null;
           const row=real?free?u.looseRow:-1:u.slot;
@@ -255,11 +243,12 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
           if(real&&u.breakup?.bent&&age>0!==!!b.wrecks)continue;
           const gone=age===0?veiled(u,t):0;
           if(gone<1)submit(b,u,p,u.rot,age-gone,t,severed?-1:0,real&&age>0?u.row:row);
-          if(age>0||cut&&t>=cut.time||u.rend)damaged=true;
+          if(age>0||cut&&t>=cut.time)damaged=true;else if(u.wear>0)worn=true;
         }
-        // Bent plates and cavity walls follow the last solid. An intact
-        // batch can omit the whole tail before the vertex shader runs.
-        if(b.shadow)b.mesh.geometry.setDrawRange(0,damaged?Infinity:b.model.solids.at(-1).end);
+        // Torn plates, bent plates and cavity walls follow the last solid. An intact
+        // batch can omit the whole tail before the vertex shader runs, and one that
+        // still fights all but the first of them.
+        if(b.shadow)b.mesh.geometry.setDrawRange(0,damaged?Infinity:worn&&b.model.scarred||b.model.solids.at(-1).end);
         // Send the finer hull to the graphics card before it is needed.
         if(b.wrecks&&!b.sent){
           b.sent=true;
@@ -299,11 +288,6 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
             }else{
               transform(u,u.model.pivots[i],racePoint);
               layGun(u,i,t,p,rot,raceQ);
-              if(u.rend){
-                const base=u.model.pivots[i];
-                offQ.copy(u.rot).multiply(u.rend.q[u.rend.zone(base.x,base.y,base.z)]).multiply(raceBack.copy(u.rot).invert());
-                p.sub(racePoint).applyQuaternion(offQ).add(racePoint);rot.premultiply(offQ);raceQ.premultiply(offQ);
-              }
             }
             if(!plate&&(t<u.arrive||t>u.depart)){
               offset.set(warpOffset(u,t),0,0).applyQuaternion(u.rot);

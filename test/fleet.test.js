@@ -1,6 +1,5 @@
-import {rend,between} from '../src/rend.js';
-import {gradeOf,looks} from '../src/fleet/cards.js';
-import {strained} from '../src/strain.js';
+import {rend} from '../src/rend.js';
+import {looks} from '../src/fleet/cards.js';
 import {Vector3} from 'three';
 import {idle,most} from '../src/fleet/idle.js';
 import test from 'node:test';
@@ -22,7 +21,7 @@ import {lessons,movesOf,turns} from '../src/fleet/lesson.js';
 import {demo} from '../src/fleet/demo.js';
 import {catalogue,collection,facts,specimen} from '../src/fleet/codex.js';
 import {kinds} from '../src/fleet/workshop.js';
-import {strainAt,bending} from '../src/strain.js';
+import {blown,bursts,holes as count,wearAt,wearing} from '../src/wounds.js';
 import {sectors,sector,acts,plain,legs,isBoss,ranks,rankOf,sizeAt,fame,earned,log,summary} from '../src/fleet/career.js';
 import {recordsSheet} from '../src/fleet/journey.js';
 
@@ -472,16 +471,16 @@ test('the replay finds where a large ship first comes apart',()=>{
   }
   assert.equal(firstTear({kills:[]}),null);
 });
-test('no hull gives way before the hit lands, and a black hole bends it slowly',()=>{
+test('no hole opens before the hit lands, and a black hole tears a ship open slowly',()=>{
   const hits=[{t:3.04,hp:80},{t:9.17,hp:55},{t:15.099,hp:30,pull:25},{t:24.33,hp:12},{t:27.5,hp:40}];
-  const with_=n=>bending(hits.slice(0,n),100,100,40);
+  const with_=n=>wearing(hits.slice(0,n),100,100,40);
   for(const [i,h] of hits.entries()){
     const before=with_(i),after=with_(i+1);
-    for(let t=0;t<h.t;t+=.007)assert.ok(Math.abs(strainAt(before,t)-strainAt(after,t))<1e-3,`hit ${i} shows ${h.t-t} s early`);
-    assert.ok(Math.abs(strainAt(before,h.t)-strainAt(after,h.t))<1e-9,'nothing yet as it lands');
-    if(i)assert.ok(Math.abs(strainAt(before,h.t+2)-strainAt(after,h.t+2))>.05,'but it does show');
+    for(let t=0;t<h.t;t+=.007)assert.ok(Math.abs(wearAt(before,t)-wearAt(after,t))<1e-3,`hit ${i} shows ${h.t-t} s early`);
+    assert.ok(Math.abs(wearAt(before,h.t)-wearAt(after,h.t))<1e-9,'nothing yet as it lands');
+    if(i)assert.ok(Math.abs(wearAt(before,h.t+2)-wearAt(after,h.t+2))>.05,'but it does show');
   }
-  const hole=t=>strainAt(with_(3),15.099+t),all=hole(4)-hole(0);
+  const hole=t=>wearAt(with_(3),15.099+t),all=hole(4)-hole(0);
   assert.ok(hole(.35)-hole(0)<.15*all,'the hole has hardly opened yet');
   assert.ok(hole(1.2)-hole(0)>.2*all&&hole(1.2)-hole(0)<.7*all,'it goes on while the hole pulls');
   // The battle hands over its black hole, and the ship is whole when it opens.
@@ -489,10 +488,14 @@ test('no hull gives way before the hit lands, and a black hole bends it slowly',
   for(let n=0;n<8;n++){
     const g=R.fresh();g.best=g.battle=9;R.place(g,R.give(g,'battleship',2).id,'front',1);R.fit(g,R.give(g,'gravity',2).id,g.front[1]);
     const w=stage(fight(R.fleet(g),enemyFleet(4+n%8),{log:true}));
-    for(const f of w.wells){const at=t=>strainAt(f.source.strains,t);if(!f.weapon||f.source.die<f.t+3)continue;
+    for(const f of w.wells){const at=t=>wearAt(f.source.wears,t);if(!f.weapon||f.source.die<f.t+3)continue;
       assert.ok(at(f.t+.35)-at(f.t)<.12,'gives way before the hole is there');if(at(f.t+3)>at(f.t)+.1)holes++;}
   }
   assert.ok(holes>1,`${holes}`);
+  // It settles at what is left of the hull, and every hole is blown as that is passed.
+  const all_=with_(5);assert.ok(Math.abs(wearAt(all_,40)-.6)<.01);assert.ok(Math.abs(wearAt(all_,27.4)-.88)<.02);
+  const open=blown(all_);assert.ok(open.every((b,i)=>b.i>=0&&b.i<count&&Math.abs(wearAt(all_,b.t)-bursts(b.i))<.02&&(!i||b.t>=open[i-1].t)));
+  assert.deepEqual(open.map(b=>b.i),Array.from({length:count},(_,i)=>i));
 });
 test('the codex includes every class once, at the best level in the deck',()=>{
   const g=R.fresh(),ship=R.give(g,'cruiser',6),mod=R.give(g,'armour',4);
@@ -624,25 +627,14 @@ test('a ship at rest keeps its heading, corrects it now and then, and never keep
   assert.ok(Math.max(...apart)>most.lift*.6);
 });
 
-test('damage parts a hull more the worse it is, and mending puts every part back',()=>{
-  assert.deepEqual([0,undefined,.125,.25,.35,.5].map(gradeOf),[0,0,1,2,2,3]);
-  const nose=[.3,.02,0],p=new Vector3();
-  for(const rank of [1,2,3])for(const family of [0,1,2])for(let nr=0;nr<looks;nr++){
-    const [light,cracked,wreck]=[1,2,3].map(grade=>rend({rank,family,grade,nr,dent:nr}));
-    const parts=k=>new Set(k.cells).size,opened=k=>[0,1,2,3].filter(i=>k.open.some((bits,z)=>z%4===0&&bits>>i&1)).length;
-    assert.equal(parts(light),1);assert.ok(light.open.every(bits=>!bits));
-    assert.ok(opened(cracked)>=1&&opened(cracked)<=2,'two or three sections');assert.ok(opened(wreck)>=3);
-    assert.ok(wreck.longer>cracked.longer*2&&wreck.longer<.4,'in a cluster');
-    // Bent a little, never like a banana, and the stern looks straight aft.
-    for(const k of [light,cracked,wreck]){
-      assert.ok(k.strain<.35);assert.ok(Math.abs(k.q[0].w)>.9999);
-      for(const [x,y,z] of [nose,[-.48,0,.05],[0,.05,-.06]]){strained({strain:k.strain,dent:k.dent,rend:k},x,y,z,p);assert.ok(p.distanceTo(new Vector3(x,y,z))<.3);}
-      // Parts on both sides of an open cut know of it.
-      for(let i=0;i<16;i++)if(k.cells[i]!==k.cells[i+4])assert.ok(k.open[i]&k.open[i+4]&1<<(i>>2));
-      const home=between(k,rend({rank,family,grade:0,dent:k.dent}),1);
-      assert.ok(home.strain===0&&home.char===0&&home.ember===0&&home.apart===0&&home.open.every(bits=>!bits)&&home.at.every(a=>a.length()<1e-9)&&home.q.every(q=>Math.abs(q.w)>.999999));
-    }
-  }
+test('a ship that fell is shown blown apart, in a way of its own, with its stern still straight',()=>{
+  for(const rank of [1,2,3])for(const family of [0,1,2]){const seen=new Set();for(let nr=0;nr<looks;nr++){
+    const k=rend({rank,family,nr}),opened=[0,1,2,3].filter(i=>k.open.some((bits,z)=>z%4===0&&bits>>i&1)).length;
+    assert.ok(new Set(k.cells).size>=4&&opened>=3);assert.ok(k.longer>.05&&k.longer<.4,'in a cluster');
+    assert.ok(Math.abs(k.q[0].w)>.9999);seen.add(k.cells.join());
+    // Parts on both sides of an open cut know of it.
+    for(let i=0;i<16;i++)if(k.cells[i]!==k.cells[i+4])assert.ok(k.open[i]&k.open[i+4]&1<<(i>>2));
+  }assert.ok(seen.size>2);}
 });
 
 test('the first screen comes without the 3D engine',async()=>{

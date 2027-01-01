@@ -436,10 +436,12 @@ export const realBody=`
     }else if(shaded){
       // Portholes. Warm, few, and what gives away how large the ship is.
       float night=stock1.b*exp(-damage*6.)*(faults>1.5||blackout>0.?.05:1.)*step(absN.y,.86);
+      if(worn.x>0.&&night>0.)night*=current(worn.x,worn.y);
       color+=mix(vec3(1.,.72,.42),vec3(.62,.8,1.),step(.62,weather))*night*night*3.2;
     }
     if(lamps>0.){
       float on=exp(-damage*6.)*(faults>1.5||blackout>0.?.05:1.);
+      if(worn.x>0.)on*=current(worn.x,worn.y);
       color+=mix(sideColor/max(.3,max(sideColor.r,max(sideColor.g,sideColor.b))),vec3(1.),.28)*lamps*on*(refit>2.5?2.:1.5);
     }
     color+=(fire(burstA,wattA,n)+fire(burstB,wattB,n))*(matte+f0*.6+.02)*1.15;

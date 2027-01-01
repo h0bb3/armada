@@ -4,10 +4,9 @@ import {heavy} from '../arsenal.js';
 import {aftermath} from '../aftermath.js';
 import {breach} from '../breach.js';
 import {fieldDuration} from '../gravity.js';
-import {cards,dents,gradeOf,looks,refit} from './cards.js';
+import {cards,dentOf,refit} from './cards.js';
 import {rows,spot} from './combat.js';
-import {bending} from '../strain.js';
-import {rend} from '../rend.js';
+import {blown,wearing} from '../wounds.js';
 import {isFlattop} from '../styles.js';
 
 // Turns a battle that has been fought in numbers into a battle that can be
@@ -43,7 +42,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     const rank=u.guest?1:u.rank,length=lengths[u.rank]*(u.guest?.86:1)*(u.row==='flag'?record.fleets[u.side].big??1:r.range(.97,1.03)),back=u.row==='flag'?Math.max(0,length-lengths[4])/2:0;
     const ship=u.ship={id:uid++,f,rank,origin:vec((u.x-back+r.range(-16,16))*s,y+r.range(-8,8),z*s),
       length,die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
-      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.guest?'freighter':u.kind==='medic'||(u.kind==='carrier'&&'carrier'),load:u.spec?.load,strain:0,refit:refit(u.level),dent:Math.floor(r()*16),
+      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.guest?'freighter':u.kind==='medic'||(u.kind==='carrier'&&'carrier'),load:u.spec?.load,wear:0,refit:refit(u.level),dent:Math.floor(r()*16),
       link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
     ship.maneuver={wing:0,flank:1,approach:record.approach??approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
     ship.arrive=u.from>0?time(u.from)-.4:wave[u.side]+(u.row==='flag'?0:r.range(...after));
@@ -148,19 +147,14 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   aftermath(w,random(seed+'/aftermath'));
   const tracks=new Map();
   for(const m of record.marks)if(m.u.ship){if(!tracks.has(m.u.ship))tracks.set(m.u.ship,[]);tracks.get(m.u.ship).push(m);}
-  // The hull bends with what it has lost, and a wreck keeps the shape it had.
-  // Straightening takes longer than giving way. All of it is known before the
-  // shots are laid, so that they land on the plate as it stands by then, and
-  // before the wings are, that fly out along a hull that may be bent.
+  // A hull is torn open as it is lost, and closed again more slowly (wounds.js). Own
+  // ships have their holes where the board shows them.
   for(const ship of w.ships){
     const u=ship.unit,holes=record.events.filter(e=>e.kind==='gravity'&&e.to===u&&e.dealt);
     const hits=(tracks.get(ship)??[]).map(m=>({t:time(m.t),hp:m.hp,pull:holes.find(e=>e.end===m.t&&m.dmg)?.dealt})).filter(h=>h.t<ship.die-.01);
-    // On show it lies as it does on the board.
-    if(record.shown===u){
-      const dent=((dents[u.kind]??0)+(u.spec?.id??0)%looks*5)%16,k=u.hurt?rend({rank:u.rank,family:ship.f.family,grade:gradeOf(u.hurt),nr:(u.spec?.id??0)%looks,dent}):null;
-      ship.dent=dent;ship.rend=k;ship.strain=k?.strain??0;continue;
-    }
-    ship.strains=bending(hits,u.hp0,u.max,Math.min(ship.die,w.end));
+    if(record.shown===u||!u.side&&!u.guest)ship.dent=dentOf(u.kind,u.spec?.id);
+    if(record.shown===u){ship.wear=u.hurt??0;continue;}
+    ship.wears=wearing(hits,u.hp0,u.max,Math.min(ship.die,w.end));ship.blown=blown(ship.wears);
   }
   planFlights(w);
   w.wells.sort((a,b)=>a.t-b.t);

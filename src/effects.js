@@ -2,7 +2,7 @@ import {carried} from './bend.js';
 import * as T from 'three';
 import {instanceUpload} from './instances.js';
 import {vec,fireballOrigin,fireballCount,fly,onHull,clamp,smoothstep,eventIndex,warpOffset,warpDuration,rackDelays} from './world.js';
-import {muzzle,aimAt,transform,onField,fired,missileCount,missileSpacing,missilePosition,
+import {muzzle,aimAt,transform,fired,missileCount,missileSpacing,missilePosition,
   burstCount,burstSpacing,barrelSide} from './fireControl.js';
 import {fragmentDrift,fragmentPosition,fieldDuration,fieldStrength} from './gravity.js';
 import {noiseCode} from './sky.js';
@@ -12,6 +12,8 @@ import {contact,shieldSurface,shieldLife,rebootTime} from './shields.js';
 import {heavyEffects} from './heavyEffects.js';
 import {heavy,needles,needleHit,needlePoint,prismFocus} from './arsenal.js';
 import {veiled} from './veil.js';
+import {holes,opening,sputter} from './wounds.js';
+import {looks} from './fleet/cards.js';
 import {helm,demand,burn,burns,jetPoint,severed} from './helm.js';
 import {ringLayers} from './rings.js';
 import {muted} from './realism.js';
@@ -666,7 +668,7 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       contact(u,start,end,fieldPoint,fieldNormal);
     }
     // Keep the point on the moving skin even after the projectile is gone.
-    onField(u,fieldPoint,anchor);
+    transform(u,fieldPoint,anchor);
     fieldNormal.applyQuaternion(u.rot);
     if(hit.deflect)end.copy(anchor);
     if(dt<0||dt>shieldLife(hit))return;
@@ -970,6 +972,74 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       line(a,b,.085*size,i%3?gold:white,heat*2.7*(1-age/1.92),1);
     }
   }
+  // ---- the holes in a hull that still fights (wounds.js) -------------------------
+  // The newest burn the most: a short flame, smoke that drifts aft and now and then a
+  // spray of sparks. Older ones only glow. A phone draws fewer.
+  const fume=new T.Color(.1,.1,.108),lit=new T.Color(.42,.15,.05),puff=new T.Color(),tongue=new T.Color(1,.62,.3);
+  function seat(u,site,lift=0){
+    normal.copy(site.n).applyQuaternion(u.rot);
+    return anchor.copy(site.p).addScaledVector(site.n,lift).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  }
+  function ablaze(u,t,low){
+    const list=u.model?.sites?.[(u.dent??0)%looks];
+    if(!list||!bounds.visible(u.pos,u.length*.8))return;
+    axis.set(-1,0,0).applyQuaternion(u.rot);
+    // The worse it is, the more of them burn.
+    const most=(low?2:3)+(u.wear>.45)+(u.wear>.7);let left=most;
+    for(let i=holes-1;i>=0&&left;i--){
+      const site=list[i],R=site.r*opening(i,u.wear)*u.length;
+      if(R<u.length*.006||removed(u,site.p,t))continue;
+      const seed=u.id*7+i*13,fierce=left--===most?1.15:.72,own=shards[seed%shards.length];
+      seat(u,site,site.r*.1);
+      const flick=.8+.2*Math.sin(t*9.1+seed)*Math.sin(t*5.3+seed*2);
+      dot(anchor,R*1.5,ember,.34*flick*fierce,3,0,own.spin);
+      for(let j=0;j<(low?2:3);j++){
+        const d=shards[(seed+j*5)%shards.length],q=(t*(.72+.3*d.delay)+j/3+d.delay)%1;
+        a.copy(anchor).addScaledVector(normal,R*(.05+1.15*q)*fierce).addScaledVector(axis,R*.7*q*q).addScaledVector(d.dir,R*.3*q);
+        dot(a,R*(.5+.45*q)*fierce,tongue,.95*(1-q)*Math.min(1,q*6),1,q,d.spin);
+      }
+      for(let j=0;j<(low?3:5);j++){
+        const d=shards[(seed+31+j*3)%shards.length],q=(t*.21+j/(low?3:5)+own.delay)%1;
+        a.copy(anchor).addScaledVector(normal,R*(.6+2.2*q)).addScaledVector(axis,R*5.5*q*(.3+q)).addScaledVector(d.dir,R*.7*q);
+        dot(a,R*(.5+1.9*q)*(.6+.4*fierce),puff.copy(lit).lerp(fume,Math.min(1,q*3.2)),1,7,1-(1-q)*Math.min(1,q*7),d.spin);
+      }
+      // A spray of sparks, every few seconds and at a time of its own.
+      const beat=3.1+own.delay*2.3,since=(t+own.spin)%beat,sway=Math.floor((t+own.spin)/beat);
+      if(since<.75)for(let j=0;j<(low?3:6);j++){
+        const d=shards[(seed+sway*17+j)%shards.length],q=since/.75;
+        v.copy(d.dir);if(v.dot(normal)<0)v.reflect(normal);v.addScaledVector(normal,.5);
+        a.copy(anchor).addScaledVector(v,R*3.4*d.power*Math.sqrt(q));b.copy(a).addScaledVector(v,-R*.5*(1-q));
+        line(a,b,Math.max(.05,R*.035),j%3?gold:white,2.6*(1-q)**2,1);
+      }
+    }
+  }
+  // The moment a hole is blown: a blast from inside, sparks, and the plating that was
+  // there tumbles away from the ship.
+  const aloft=5.5;
+  function blast(u,{t:at,i},t,low){
+    const site=u.model?.sites?.[(u.dent??0)%looks][i],age=t-at;
+    if(!site?.r||removed(u,site.p,t))return;
+    const R=site.r*u.length;seat(u,site,site.r*.3);
+    if(age<1.3){
+      const q=age/1.3,power=(1-q)**2;
+      dot(anchor,R*(.8+1.9*Math.sqrt(q)),white,2.1*power,1,q,u.id+i);
+      dot(anchor,R*3.4*(1-q*.5),gold,1.5*Math.exp(-age*7),6);
+      flash(anchor,R*R*9*power);
+      for(let j=0;j<(low?6:12);j++){
+        const d=shards[(u.id*5+i*11+j)%shards.length];
+        v.copy(d.dir);if(v.dot(normal)<0)v.reflect(normal);v.addScaledVector(normal,.45);
+        a.copy(anchor).addScaledVector(v,R*5.5*d.power*Math.sqrt(q));b.copy(a).addScaledVector(v,-R*(.25+.7*power));
+        line(a,b,Math.max(.06,R*.04),j%3?gold:white,4*power,1);
+      }
+    }
+    for(let j=0;j<(low?4:7);j++){
+      const d=shards[(u.id*5+i*19+j+40)%shards.length];
+      v.copy(d.dir).multiplyScalar(.6).addScaledVector(normal,.9);
+      a.copy(anchor).addScaledVector(v,R*(.3+2.1*d.power*age));
+      fragment(a,d,age*3,R*.085*(.6+d.power)*(1-smoothstep(age,aloft*.6,aloft)),true);
+      if(age<1.6)dot(a,R*.13,ember,1.8*(1-age/1.6));
+    }
+  }
   const kit={dot,line,fragment,flash,onHull};
   function arrival(u,t){
     const leaving=t>u.depart-1.15;
@@ -1188,16 +1258,19 @@ export function effects(scene,w,randomMap,small,bounds,real=false) {
       if(u.systems)failures(u,t,low);
       const gone=veiled(u,t);
       for(const at of u.reboots??[])if(t>=at&&t<at+rebootTime)field.reboot(u,t-at);
+      const drive=u.wear>.5?sputter(u.wear,u.dent??0,t%600):1;
       if(!u.systems||t<u.systems.drive.down)for(const nozzle of u.engines){
         const {x,y,z,size}=nozzle;
         onHull(u,x,y,z,a);onHull(u,x-size*.71,y,z,b);
         const radius=u.length*size;
-        if(gone<1){dot(a,radius*.6,u.f.color,.21*(1-gone));line(a,b,radius*.285,u.f.color,.45*(1-gone),1);}
+        if(gone<1){dot(a,radius*.6,u.f.color,.21*(1-gone)*drive);line(a,b,radius*.285,u.f.color,.45*(1-gone)*drive,1);}
       }
       // Nothing gives a cloaked ship away.
       if(gone>.5)continue;
       steering(u,t,camera,low);
       for(const e of u.strikes)scorch(e,t);
+      if(u.wear>0)ablaze(u,t,low);
+      for(const b of u.blown??[]){if(b.t>t)break;if(t<b.t+aloft)blast(u,b,t,low);}
       if(age> -5.3){
         const heat=1+age/5.3;
         for(let i=0;i<5;i++){

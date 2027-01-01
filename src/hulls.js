@@ -10,6 +10,7 @@ import {flattop} from './flattop.js';
 import {hauler} from './hauler.js';
 import {fitThrusters} from './helm.js';
 import {fitJets} from './nozzles.js';
+import {scar,spotsOf} from './wounds.js';
 
 const palette=new Map();
 export const pigment=hex=>{
@@ -96,7 +97,7 @@ class Yard{
     geo.setAttribute('nozzle',new T.Float32BufferAttribute(this.nozzle,2));
     geo.setAttribute('zone',new T.Float32BufferAttribute(this.zone,1));
     geo.setAttribute('tear',new T.Float32BufferAttribute(this.tear,4));
-    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp,prow:this.prow&&vec(...this.prow),thrusters:this.thrusters??[]};
+    return {geo,engines:this.engines,mounts:this.mounts,solids:this.solids,edges:this.edges,rim:this.rim,ramp:this.ramp,prow:this.prow&&vec(...this.prow),thrusters:this.thrusters??[],...this.sites&&{sites:this.sites,holes:spotsOf(this.sites),scarred:this.scarred}};
   }
 }
 // A dart of three loose stones. The bomber carries a fourth, charged one.
@@ -156,6 +157,12 @@ export function design(w,f,rank,distant=false,bomber=false,real=false,medic=fals
   else [kinetic,organic,lithic][f.family](yard,f,rank,r,medic===true);
   // Links that open in the old look keep its plain housings.
   if(rank)real?fitJets(yard,f,rank,f.color,real!=='small'):fitThrusters(yard,f,rank);
+  // Where it is torn open as it loses hull. The old look never is.
+  // A hull is built while somebody waits for it, so only for the ships there are.
+  if(rank&&real){
+    const own=f.ships.filter(u=>u.rank===rank&&(u.medic||false)===medic).map(u=>u.dent??0);
+    yard.sites=scar(yard,rank,`${w.seed}/wounds/${f.side}/${rank}/${medic}/${load}`,own.length?own:undefined);yard.scarred=yard.p.length/3;
+  }
   if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));
   if(yard.cut)yard.rim=lineCavity(yard,yard.cut);
   return yard.finish();

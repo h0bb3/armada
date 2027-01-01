@@ -3,7 +3,7 @@ import {vec,random} from './world.js';
 import {noiseCode} from './sky.js';
 import {openingTime} from './breach.js';
 import {bendCode} from './bend.js';
-import {strainCode} from './strain.js';
+import {woundVertex,woundPlace,woundFragment} from './wounds.js';
 import {heatCode,glowCode} from './tatters.js';
 import {realHead,realBody,realLamp,realVertex} from './realism.js';
 
@@ -72,8 +72,8 @@ varying vec4 cut;
 varying vec3 breachInfo;
 varying float internalFace,lip;
 ${bendCode}
-${strainCode}
 varying vec2 worn;
+${woundVertex}
 varying float hidden,refit;
 ${heatCode}
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
@@ -85,9 +85,8 @@ void main(){
   vec3 p=position,n=normal;
   // Below zero it is a living ship that is on its way out of sight.
   damage=max(0.,wreck);hidden=max(0.,-wreck);blackout=mod(state.x,4.);faults=mod(floor(state.x*.25),4.);
-  // How far a hull has given way, and which way.
+  // How much hull a ship has lost, and which one it is (wounds.js).
   float load=floor(state.x/16.+.0001);worn=vec2(mod(load,256.)/255.,mod(floor(load/256.),16.));refit=floor(load/4096.);
-  bool bent=worn.x>0.;
   float rowId=state.w;
   internalFace=step(31.5,zone);lip=0.;
   cut=cavity;
@@ -106,13 +105,7 @@ void main(){
   }else if(wall&&state.y<${openingTime}){gl_Position=vec4(0.,0.,2.,1.);return;}
   breachInfo=vec3(state.yz,wall?1.:0.);
   scarsA=hitA;scarsB=hitB;
-  vec3 side0=vec3(0.),up0=vec3(0.);
-  if(bent&&zone> -90.){
-    // Three points of the surface give its new slope.
-    side0=normalize(cross(n,abs(n.x)<.8?vec3(1.,0.,0.):vec3(0.,1.,0.)));up0=cross(n,side0);
-    p=strained(position,worn.x,worn.y);
-    n=normalize(cross(strained(position+side0*.002,worn.x,worn.y)-p,strained(position+up0*.002,worn.x,worn.y)-p));
-  }
+  ${woundPlace}
   if(wreck>0.){
     ivec2 tile=ivec2(int(wall?-zone-1.:mod(zone,32.))*2,int(rowId));
     vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
@@ -153,6 +146,7 @@ void main(){
     }
     p=rotateChunk(p,quat)+shift.xyz;
     n=rotateChunk(n,quat);
+    vEye=rotateChunk(vEye-shift.xyz,vec4(-quat.xyz,quat.w));
   }else if(internalFace>.5){gl_Position=vec4(0.,0.,2.,1.);return;}
   vec4 world=instanceMatrix*vec4(p,1.);
   vNormal=normalize(mat3(instanceMatrix)*n);
@@ -191,6 +185,7 @@ vec3 fire(vec3 p,float w,vec3 n){
   vec3 dir=p-vWorld;
   return vec3(1.,.36,.1)*w*(.06+.94*max(dot(normalize(dir),n),0.))/(64.+dot(dir,dir));
 }
+${woundFragment}
 vec3 wound(vec3 color,vec4 mark,vec4 plate){
   if(mark.w<0.)return color;
   float r=distance(mark.xyz,vLocal);
@@ -201,6 +196,8 @@ vec3 wound(vec3 color,vec4 mark,vec4 plate){
   return color+vec3(2.7,.42,.049)*heat*mark.w*(.14+plate.r*2.3);
 }
 void main(){
+  float sooted=0.;
+  vec4 plate=vec4(0.),fine=vec4(0.);
   // A cloak takes the plates away in flakes with a bright edge.
   float flake=1.;
   if(hidden>0.){
@@ -214,13 +211,6 @@ void main(){
   if(cut.w>0.){
     if(!wall&&cutDist<0.)discard;
     if((vLocal.x-cut.x)*breachInfo.y<0.)discard;
-  }
-  // Plates have gone where the hull gave way. What is under them shows.
-  float torn=0.;
-  if(worn.x>.12&&!wall&&internalFace<.5){
-    float gash=noise3(vLocal*vec3(11.,25.,25.)+worn.y*3.7)+.35*noise3(vLocal*vec3(43.,79.,79.)+worn.y);
-    torn=gash-(1.13-.42*worn.x);
-    if(torn>.07)discard;
   }
   vec3 n=normalize(vNormal);
   vec3 v=cameraPosition-vWorld;
@@ -237,6 +227,7 @@ void main(){
     glow+=casing*(.82*exp(-abs(r-.74)*8.)+.22*exp(-abs(r-.92)*22.));
     float ready=(1.-smoothstep(.85,1.,r))*exp(-damage*5.);
     if(blackout>0.)ready*=.038;
+    if(worn.x>.5)ready*=sputter(worn.x,worn.y);
     if(mod(faults,2.)>.5)ready=0.;
     vec3 ionHue=sideColor.r>sideColor.b?vec3(1.,.165,.026):vec3(.023,.361,1.);
     if(gem)ionHue=pow(sideColor/max(sideColor.r,max(sideColor.g,sideColor.b)),vec3(1.7));
@@ -247,8 +238,8 @@ void main(){
     vec3 absN=abs(rawNormal);
     vec2 uv=absN.x>max(absN.y,absN.z)?vLocal.zy:absN.y>absN.z?vLocal.xz:vLocal.xy;
     uv*=small?.61:3.47;
-    vec4 plate=texture2D(atlas,uv);
-    vec4 fine=texture2D(atlas,uv.yx*3.1);
+    plate=texture2D(atlas,uv);
+    fine=texture2D(atlas,uv.yx*3.1);
     vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
     if(lip>0.||internalFace>.5)n=normalize(cross(dp1,dp2));
     vec3 p1=cross(dp2,n),p2=cross(n,dp1);
@@ -322,11 +313,9 @@ void main(){
     if(faults>1.5)color*=.045;
     if(damage>0.)color*=exp(-damage*5.);
   }
-  if(worn.x>.12&&torn> -.2){
-    color*=1.-.9*smoothstep(-.2,.02,torn);
-    // Only here and there does a lip of the gash still glow.
-    float ember=smoothstep(.62,.95,noise3(vLocal*vec3(9.,17.,17.)+worn.y*1.3+4.));
-    color+=vec3(1.35,.2,.024)*smoothstep(.03,.068,torn)*(.05+.95*ember)*(.3+.7*noise3(vLocal*vec3(31.,53.,53.)))*exp(-damage*.5);
+  if(worn.x>0.&&!wall&&internalFace<.5&&vent.x>=2.){
+    if(lamp>.5)color*=current(worn.x,worn.y);
+    color=wounded(color,min(base,vec3(.5)),worn.x,worn.y,lamp>.5?.5:plate.g,max(0.,dot(normalize(vNormal),key)),damage,sooted);
   }
   if(cut.w>0.&&cutDist<.071){
     float age=max(0.,breachInfo.x);
@@ -417,13 +406,14 @@ function realistic(){
   let s=swap(fragmentShader,'  }else if(lamp<.5){','    if(damage>0.){\n      // MSAA',realBody);
   s=swap(s,'  }else{\n    if(blackout>0.)color*=.014','    if(blackout>0.)color*=.014',realLamp);
   for(const [from,part] of [
-    ['void main(){','void main(){\n  vec4 plate=vec4(0.),fine=vec4(0.);vec3 even0=normalize(rawNormal);'],
+    ['void main(){','void main(){\n  vec3 even0=normalize(rawNormal);'],
     ['vec3 fire(vec3 p',realHead+'vec3 fire(vec3 p'],['exp(-dist*.00056)','exp(-dist*.0002)']])s=put(s,from,part);
   return realShader=s;
 }
-export function hullMaterial(common,shadow,small,sideColor,gem=false,real=null){
+const none=new Float32Array(36*4);
+export function hullMaterial(common,shadow,small,sideColor,gem=false,real=null,holes=none){
   return new T.ShaderMaterial({vertexShader:real?realHull??=pieced():vertexShader,fragmentShader:real?realistic():fragmentShader,vertexColors:true,
-    uniforms:{...common,small:{value:small},sideColor:{value:sideColor},gem:{value:gem},
+    uniforms:{...common,small:{value:small},sideColor:{value:sideColor},gem:{value:gem},holes:{value:holes},
       shadowed:{value:!!shadow},shadow:{value:shadow?.projection||new T.Matrix4()},
       depthMap:{value:shadow?.target.depthTexture||null},
       ...real&&{make:{value:real.make},seam:{value:real.seam},shaded:{value:!!real.shade},shadeMap:{value:real.shade?.target.texture??null},

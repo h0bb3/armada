@@ -1,4 +1,4 @@
-import {strained,strainAt} from './strain.js';
+import {wearAt} from './wounds.js';
 import {makeFracture,moveParts} from './fracture.js';
 import {styles,styleOf,isFlattop,slip} from './styles.js';
 import {breach,moveBow,moveLoose} from './breach.js';
@@ -267,7 +267,7 @@ export function makeWorld(seed) {
 const orientation = new Euler(0,0,0,'YXZ');
 const drift=vec();
 export function course(ship,t,p=ship.pos) {
-  if(ship.strains)ship.strain=strainAt(ship.strains,t);
+  if(ship.wears)ship.wear=wearAt(ship.wears,t);
   const {f,phase,origin,rank,yaw}=ship, s=f.sign;
   const rate = [0,1.03,.82,.58,.47][rank];
   const at=Math.min(t,ship.systems?.drive.down??Infinity),a=phase+at*.038;
@@ -1018,7 +1018,7 @@ function emitGravity(w){
   w.events.sort((a,b)=>a.t-b.t);w.wells.sort((a,b)=>a.t-b.t);
 }
 export function onHull(u,x,y,z,out=vec()){
-  return strained(u,x,y,z,out).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
+  return out.set(x,y,z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos);
 }
 export function eventIndex(list,start){
   let a=0,b=list.length;

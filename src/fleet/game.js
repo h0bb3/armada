@@ -555,7 +555,7 @@ $('#undo').onclick=()=>{
 };
 // ---- the deck -------------------------------------------------------------
 const modsOf=c=>(c.modules??[]).map(id=>R.card(g,id));
-const deckFace=c=>cardFace(c.kind,c.level,{id:c.id,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin,hurt:c.hurt});
+const deckFace=c=>cardFace(c.kind,c.level,{id:c.id,mods:modsOf(c),lent:c.lent,pinned:c.id===g.pin,hurt:c.hurt,lost:c.down});
 // The page beneath must not take a tap that was meant for what lies over it.
 function cover(from){opened();opener=from;$('#yard').inert=$('#pages').inert=true;}
 // The yard lies under the other two pages, and under what comes after a battle.
@@ -691,12 +691,12 @@ function stacks(){
   const spot=s=>Math.min(...s.map(c=>lieAt.get(c.id)??99));
   return [...out.values()].sort((a,b)=>lieAt.size?spot(a)-spot(b):idle(a)-idle(b)||Math.min(...a.map(order))-Math.min(...b.map(order)));
 }
-function cardPicture(kind,level,id=0,hurt=0){
-  return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level,hurt})}</span>`;
+function cardPicture(kind,level,id=0,hurt=0,lost=false){
+  return cards[kind].type==='module'?`<span class="pic" style="background-image:url(${art(`m-${kind}`)})"></span>`:`<span class="pic berth">${vessel(kind,{view:'card',id,level,hurt,lost})}</span>`;
 }
-function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false,hand=false,hurt=0,own=false}={}){
+function cardFace(kind,level,{n=1,isNew=false,big=false,id=0,mods=[],slots=0,lent=false,pinned=false,hand=false,hurt=0,lost=false,own=false}={}){
   const c=cards[kind],s=c.type==='module'?null:mine(kind,level,hurt),whole=!s?0:own?hullOf(kind,level,mods,hullMine(kind)):s.hp,cost=c.cost===undefined?0:R.costIn(g,kind),less=mods.reduce((n,m)=>n+(m.kind==='brain'?amount('brain',m.level):0),0);
-  return `${cardPicture(kind,level,id,hurt)}${plate({hurt})}
+  return `${cardPicture(kind,level,id,hurt,lost)}${plate({hurt})}
     ${kind==='flagship'?'':c.cost!==undefined?`<span class="cost ${less||cost<c.cost?'less':''}">${star}${Math.max(0,cost-less)}</span>`:`<span class="glyph">${icon(kind)}</span><span class="cost mod ${kind==='brain'?'less':''}">${kind==='brain'?`−${amount(kind,level)}`:R.modCost(kind)}${star}</span>`}
     ${big?builds.gains(g,[kind,...mods.map(m=>m.kind)]):builds.marks(g,[kind,...mods.map(m=>m.kind)],hand)}${levelMark(level)}${n>1?`<span class="n">×${n}</span>`:''}${lent?'<span class="new lent">reserve</span>':isNew?'<span class="new">new</span>':''}${pinned?`<span class="pinned">${icon('pin')}</span>`:''}
     ${!big&&s&&slots!==null&&(slots||kind!=='flagship')?`<span class="aboard">${mods.map(m=>`<s class="r${cards[m.kind].rarity}">${icon(m.kind)}</s>`).join('')}${'<s class="empty"></s>'.repeat(Math.max(0,slots-mods.length))}</span>`:''}<span class="name">${c.name}</span>${big&&s?`<span class="tag">${icon('heart')}${Math.round(whole*(1-hurt))} ${s.mend?`${icon('wrench')}${s.mend}`:`${icon('hit')}${s.dps}`}/s</span>`:''}
@@ -3016,7 +3016,7 @@ function shipReport(record){
 }
 // Who did not come home, and who only just did.
 function homecoming({gone,saved,all=[],hurt=0,one,flag=0,cover,free}){
-  const most=5,pic=c=>`<span>${vessel(c.kind,{id:c.id,level:c.level,hurt:.6})}<b>${cards[c.kind].name}</b></span>`;
+  const most=5,pic=c=>`<span>${vessel(c.kind,{id:c.id,level:c.level,lost:true})}<b>${cards[c.kind].name}</b></span>`;
   return (cover?`<div class="home"><small>Covered the retreat, and is lost</small><div>${pic(cover)}</div></div>`:'')+(gone.length?`<div class="home"><small>Fell in battle</small><div>${gone.slice(0,most).map(pic).join('')}${gone.length>most?`<span class="more">+${gone.length-most}</span>`:''}</div></div>`:'')+
     (free?`<p class="eased">${icon('wrench')}This first time your ships are mended for free.</p>`:'')+
     (saved?`<p class="eased">${icon('wrench')}Your repair ship saved the ${cards[saved.kind].name.toLowerCase()}.</p>`:'')+
