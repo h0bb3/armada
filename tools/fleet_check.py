@@ -2063,7 +2063,7 @@ def freight(width, height, b, errors):
     for i in range(2):
         b = p.locator('#board .guest').nth(i); own = b.locator('.vessel').get_attribute('data-load'); (b.tap if small else b.click)(); p.wait_for_timeout(800); assert p.locator('#sheet .laden .vessel').get_attribute('data-load') == own, (width, i, own); tap('#sheet .x', 900)
     p.evaluate("()=>{const s=fleetGame.state;s.extra=30;for(const c of [s.flag,...s.cards])c.level=9;fleetGame.state=s}"); p.wait_for_timeout(300); tap('#go', 100); p.wait_for_function('fleetGame.live&&document.querySelector("#jump").hidden', timeout=60000)
-    assert p.evaluate("fleetGame.live.record.units.filter(u=>u.guest).map(u=>u.ship.load).sort().join()") == loads, width
+    fought = p.evaluate("(()=>{const l=fleetGame.live;return [l.record.units.filter(u=>u.guest).map(u=>u.ship.load).sort().join(),l.e.name,JSON.stringify(l.record.at)]})()"); assert fought[0] == loads, (width, loads, fought)
     p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(300)
     # Read on the map it has been told as well.
     place('escort'); tap('#map .site', 800); assert told('escort') == [0, True]; tap('#sheet .x', 700); assert told('escort') == [1, False]; tap('#map .both .fleet', 1300); assert told('escort') == [1, False], (width, 'told twice')
