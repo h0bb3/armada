@@ -1909,55 +1909,73 @@ def lens(width, height, b, errors):
 
 
 def visits(width, height, b, errors):
-    """The places without a battle: the button that leads on is as wide as its page and holds its words, and one tap on it is enough, wherever on it and however busy the page is."""
+    """The places without a battle: the button that leads on is as wide as its page and holds its words, and when it is awake one tap on it is enough, whatever was tapped before. The second of two taps never takes a page away."""
     small = min(width, height) < 700
     p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e)))
     shot = lambda name: p.screenshot(path=f'review/fleet-visits-{width}-{name}.png')
     p.route('**/*goatcounter*/**', lambda r: r.abort()); p.route('**/gc.zgo.at/**', lambda r: r.abort())
     p.goto(GAME); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(JOURNEY, [9, 600, 5])
-    # Every event, both ways and with both kinds of luck, and the other places.
-    p.evaluate("""()=>{const f=fleetGame,el=document.querySelector('#result');window.snap=JSON.stringify({...f.state,spent:undefined});
-      window.at=(kind,k)=>{const g=JSON.parse(snap);g.scrap=300;g.seen.events=k===undefined?[]:[...Array(99).keys()].filter(i=>i!==k);document.querySelector('#map').hidden=document.querySelector('#build').hidden=true;f.state=g;f.to(kind);return f.state.map.stop?.event;};
-      window.gone=()=>el.hidden||!el.classList.contains('visit');
-      window.wrong=what=>{const panel=el.querySelector('.panel'),b=el.querySelector('.next'),bad=[];for(const a of panel.getAnimations())a.finish();if(!b)return [what+': no button'];
-        const r=b.getBoundingClientRect(),q=panel.getBoundingClientRect(),say=x=>bad.push(`${what}: ${x}`),t=document.createRange();t.selectNodeContents(b);const w=t.getBoundingClientRect();
+    # A fleet that every event has something for, and a deck that can spare a ship.
+    p.evaluate("""()=>{const f=fleetGame,el=document.querySelector('#result'),rich=f.state;let id=rich.uid;const c=(kind,more)=>rich.cards.push({id:++id,kind,level:3,...more});
+      for(const k of ['cruiser','cruiser','destroyer','destroyer','destroyer','medic','battleship','cruiser','destroyer'])c(k,{modules:[],hurt:.3});for(const k of ['fighters','bombers'])c(k,{modules:[]});for(const k of ['armour','shield','rail','flak','driver'])c(k);rich.uid=id;rich.scrap=300;f.state=rich;const snap=JSON.stringify({...f.state,spent:undefined});
+      window.at=(kind,k,pic)=>{const g=JSON.parse(snap);if(pic){g.route=g.route.map(()=>pic);delete g.map;}g.seen.events=k===undefined?[]:[...Array(99).keys()].filter(i=>i!==k);document.querySelector('#map').hidden=document.querySelector('#build').hidden=true;f.state=g;f.to(kind);return f.state.map.stop?.event;};
+      // Six of them belong to one sector each.
+      window.pics={};for(let k=0;k<60;k++)for(const pic of [0,1,2,3,4,5,6,7,8,9])if(at('event',k,pic)===k){pics[k]={pic,title:el.querySelector('h1').textContent,n:el.querySelectorAll('.deals button').length};break;}
+      window.ev=title=>{const k=+Object.keys(pics).find(k=>pics[k].title===title);at('event',k,pics[k].pic);};
+      window.still=()=>{for(const a of el.querySelector('.panel').getAnimations())a.finish();};window.gone=()=>el.hidden||!el.classList.contains('visit');
+      window.luck=Math.random;window.roll=x=>{Math.random=x===undefined?luck:()=>x;};
+      window.wrong=what=>{const panel=el.querySelector('.panel'),b=el.querySelector('.next'),bad=[];still();if(!b)return [what+': no button'];
+        const r=b.getBoundingClientRect(),q=panel.getBoundingClientRect(),say=x=>bad.push(`${what}: ${x}`),t=document.createRange();t.selectNodeContents(b);const w=t.getBoundingClientRect(),over=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
         if(Math.abs(r.left+r.right-q.left-q.right)>2)say(`not in the middle, ${Math.round(r.left-q.left)} px from the left and ${Math.round(q.right-r.right)} from the right`);if(r.width<q.width*.8)say(`${Math.round(r.width)} px wide of ${Math.round(q.width)}`);
-        if(w.left<r.left+8||w.right>r.right-8||w.top<r.top||w.bottom>r.bottom||t.getClientRects().length>1)say('the words do not fit');const card=what.startsWith('wreck')?null:panel.querySelector('.three .card')?.getBoundingClientRect();if(card&&Math.min(card.right,r.right)>Math.max(card.left,r.left)&&card.bottom>r.top+1)say(`over ${Math.round(card.bottom-r.top)} px of the card`);if(r.top<0||r.left<0||r.right>innerWidth||r.bottom>innerHeight)say('outside the screen');
+        if(w.left<r.left+8||w.right>r.right-8||w.top<r.top||w.bottom>r.bottom||t.getClientRects().length>1)say('the words do not fit');if(r.top<0||r.left<0||r.right>innerWidth||r.bottom>innerHeight)say('outside the screen');
+        for(const e of panel.querySelectorAll('.three .card,.stock .buy'))if(over(e.getBoundingClientRect(),r))say('over '+e.className);
+        for(const c of panel.querySelectorAll('.three .card')){const a=c.querySelector('.plate'),d=c.querySelector('.gains');if(a&&d&&over(a.getBoundingClientRect(),d.getBoundingClientRect()))say('the hull is over a mark');const i=c.querySelector('.pic')?.getBoundingClientRect();if(!i||i.height<30)say(`a picture of ${Math.round(i?.height)} px`);}
         for(const [x,y] of [[.5,.5],[.03,.5],[.97,.5]]){const on=document.elementFromPoint(r.left+r.width*x,r.top+r.height*y);if(!b.contains(on))say(`covered by ${on?.className}`);}return bad;};}""")
-    got = p.evaluate("""async()=>{const el=document.querySelector('#result'),luck=Math.random,bad=[],seen=new Set();let pages=0;const look=what=>{pages++;bad.push(...wrong(what));},press=q=>{const b=el.querySelector(q);if(b){b.disabled=false;b.click();}};
-      for(let k=0;k<60;k++){if(at('event',k)!==k)continue;seen.add(el.querySelector('h1').textContent);const n=el.querySelectorAll('.deals button').length;
-        for(let i=0;i<n;i++)for(const roll of [0,.999]){at('event',k);const o=el.querySelectorAll('.deals button')[i],title=el.querySelector('h1').textContent+' '+i+(roll?' lost':' won');Math.random=()=>roll;o.disabled=false;o.click();Math.random=luck;if(!gone()&&el.querySelector('.next'))look(title);}}
-      const many=pages;for(const kind of ['trade','wreck']){at(kind);look(kind);}
-      at('wreck');Math.random=()=>0;press('.search');Math.random=luck;look('wreck, found');Math.random=()=>.999;press('.search');Math.random=luck;look('wreck, trap');
-      at('yard');press('.improve');look('yard, improve');at('yard');press('.retire');if(el.querySelector('.shelf'))look('yard, retire');
-      return {bad:[...new Set(bad)],events:seen.size,many,pages};}""")
-    assert got['events'] > 16 and got['many'] > 30 and got['pages'] >= got['many']+6, (width, got); assert not got['bad'], (width, len(got['bad']), got['bad'][:8])
-    # Deserters, paid for: the page that was 62 px wide at the left.
-    deserters = p.evaluate("()=>{for(let k=0;k<60;k++)if(at('event',k)===k&&document.querySelector('#result h1').textContent==='Deserters')return k}"); assert deserters is not None
+    # Every event, both ways and with both kinds of luck, and the other places.
+    got = p.evaluate("""()=>{const el=document.querySelector('#result'),bad=[];let pages=0;const look=what=>{pages++;bad.push(...wrong(what));},press=q=>{const b=el.querySelector(q);if(b.matches('.deals .improve,.deals .retire')&&!b.textContent.includes('for free'))bad.push(q+' is not offered');b.disabled=false;b.click();};
+      for(const [k,{pic,title,n}] of Object.entries(pics))for(let i=0;i<n;i++)for(const x of [0,.999]){at('event',+k,pic);const o=el.querySelectorAll('.deals button')[i];roll(x);o.disabled=false;o.click();roll();if(!gone()&&el.querySelector('.next'))look(`${title} ${i} ${x?'lost':'won'}`);}
+      at('trade');look('trade');at('wreck');look('wreck');roll(0);press('.search');look('wreck, one door');press('.search');look('wreck, two doors');press('.search');look('wreck, the last door');at('wreck');press('.search');roll(.999);press('.search');roll();look('wreck, trap');
+      at('yard');press('.improve');look('yard, improve');at('yard');press('.retire');look('yard, retire');
+      at('dock');still();for(const b of el.querySelectorAll('.deals button')){const r=b.getBoundingClientRect();if(r.bottom>innerHeight||r.width<120)bad.push('dock: a choice is out of sight');}
+      return {bad:[...new Set(bad)],events:Object.keys(pics).length,pages};}""")
+    assert got['events'] == 25 and got['pages'] > 40, (width, got); assert not got['bad'], (width, len(got['bad']), got['bad'][:8])
     p.evaluate("()=>{window.log=[];for(const t of ['pointerdown','click'])addEventListener(t,e=>log.push([t,e.timeStamp]),true)}")
     press = lambda x, y: (p.touchscreen.tap if small else p.mouse.click)(x, y)
-    def paid(i=0):
-        p.evaluate("k=>{at('event',k);log.length=0}", deserters); p.wait_for_function("!document.querySelector('.deals button').disabled"); p.evaluate("()=>{for(const a of document.querySelector('#result .panel').getAnimations())a.finish()}")
-        r = p.locator('.deals button').nth(i).bounding_box(); x, y = r['x']+r['width']/2, r['y']+r['height']/2; press(x, y); p.wait_for_selector('#result .next'); return x, y
-    def button(): return p.evaluate("()=>{for(const a of document.querySelector('#result .panel').getAnimations())a.finish();const r=document.querySelector('#result .next').getBoundingClientRect();return [r.left,r.top,r.width,r.height]}")
-    first = paid(); p.wait_for_timeout(500); x, y, w, h = button(); shot('deserters')
+    awake = "()=>{const b=document.querySelector('#result .next');return b&&!b.disabled}"
+    def box(q, i=0): p.evaluate('still()'); r = p.locator(q).nth(i).bounding_box(); return r['x'], r['y'], r['width'], r['height']
+    def opened(title, luck=None):
+        """The choices, awake, and how the gamble will go."""
+        p.evaluate("([t,x])=>{t==='wreck'?at('wreck'):ev(t);still();log.length=0;roll(x??undefined)}", [title, luck]); p.wait_for_function("!document.querySelector('.deals button').disabled")
+    def paid(): opened('Deserters'); x, y, w, h = box('.deals button'); press(x+w/2, y+h/2); p.wait_for_selector('#result .next'); return x+w/2, y+h/2
+    first = paid(); p.wait_for_timeout(500); x, y, w, h = box('#result .next'); shot('deserters')
     # Anywhere on it, and just under it, where a browser takes a finger for the button.
     for what, px, py in (('middle', x+w/2, y+h/2), ('left end', x+12, y+h/2), ('right end', x+w-12, y+h/2), ('upper edge', x+w/2, y+3), *((('just under', x+w/2, y+h+2),) if small else ())):
-        paid(); p.wait_for_timeout(500); button(); p.evaluate('log.length=0'); press(px, py); p.wait_for_timeout(450)
+        paid(); p.wait_for_function(awake); p.evaluate('still(),log.length=0'); press(px, py); p.wait_for_timeout(300)
         assert p.evaluate('gone()'), (width, 'one tap is not enough', what); assert p.evaluate("log.filter(l=>l[0]==='pointerdown').length") == 1; assert p.evaluate('!fleetGame.state.map.stop')
-    # As soon as the page is up, far from the tap that brought it.
-    paid(); button(); press(x+w/2, y+h/2); p.wait_for_timeout(450); assert p.evaluate('gone()'), (width, 'a tap on the page that just came up is lost')
-    # Nor is one that waits behind a page that hangs just when its buttons wake.
-    p.evaluate("k=>{at('event',k);setTimeout(()=>{const t=performance.now();while(performance.now()-t<1000);},100)}", deserters)
+    # Nor is one lost that waits behind a page that hangs just when its buttons wake.
+    p.evaluate("()=>{ev('Deserters');setTimeout(()=>{const t=performance.now();while(performance.now()-t<1000);},100)}")
     p.wait_for_timeout(600); press(*first); p.wait_for_timeout(900); assert p.locator('#result .next').count() == 1, (width, 'a busy page loses the tap')
-    # The second of two taps on a choice does not take away what came of it.
-    for i in (0, 1):
-        for _ in range(6):
-            p.evaluate("k=>{at('event',k);log.length=0}", deserters); p.wait_for_function("!document.querySelector('.deals button').disabled"); p.evaluate("()=>{for(const a of document.querySelector('#result .panel').getAnimations())a.finish()}"); r = p.locator('.deals button').nth(i).bounding_box(); q = r['x']+r['width']/2, r['y']+r['height']/2
-            press(*q); press(*q); t = p.evaluate("log.filter(l=>l[0]==='pointerdown').map(l=>l[1])"); p.wait_for_timeout(450)
-            if len(t) == 2 and t[1]-t[0] < 300: break
-        else: raise AssertionError((width, 'the two taps never came soon enough', t))
-        assert p.locator('#result.visit .next').is_visible(), (width, i, 'a double tap went past what came of it')
+    # Where the choice was the button may lie now. Two fast taps leave the page that came, also when the
+    # second goes up to 70 px aside. As soon as the button is seen to be awake one tap at the very same place leads on.
+    over = aside = 0
+    for title, luck, q, i in (('Deserters', None, '.deals button', 0), ('Deserters', .999, '.deals button', 1), ('The gambler', .999, '.deals button', 0), ('The duel', .999, '.deals button', 0), ('wreck', .999, '.search', 0)):
+        opened(title, luck); old = box(q, i); p.evaluate("([q,i])=>document.querySelectorAll('#result '+q)[i].click()", [q, i]); new = box('#result .next')
+        # A place in the old button and one in the new: the same, and about 65 px from each other.
+        cx, cy = new[0]+new[2]/2, new[1]+new[3]/2; pairs = []
+        top, low = max(old[1], new[1]), min(old[1]+old[3], new[1]+new[3])
+        if low-top > 8: pairs.append(((cx, (top+low)/2), (cx, (top+low)/2))); pairs.append(((cx-32, (top+low)/2), (cx+33, (top+low)/2)))
+        else:
+            gap = (old[1]+old[3]-4)-(new[1]+4) if old[1] < new[1] else (new[1]+new[3]-4)-(old[1]+4)
+            if abs(gap) < 65: d = (65**2-gap**2)**.5; pairs.append(((cx-d/2, old[1]+old[3]-4 if old[1] < new[1] else old[1]+4), (cx+d/2, new[1]+4 if old[1] < new[1] else new[1]+new[3]-4)))
+        for one, two in pairs:
+            for wait in (0, 180):
+                for _ in range(6):
+                    opened(title, luck); press(*one); p.wait_for_timeout(wait); p.evaluate('still()') if wait else None; press(*two); t = p.evaluate("log.filter(l=>l[0]==='pointerdown').map(l=>l[1])"); p.wait_for_timeout(450)
+                    if len(t) == 2 and t[1]-t[0] < 340: break
+                else: raise AssertionError((width, title, 'the two taps never came soon enough', t))
+                assert p.evaluate('!gone()&&!!fleetGame.state.map.stop'), (width, title, i, one, two, t[1]-t[0], 'a double tap went past what came of it'); aside += one != two
+            opened(title, luck); press(*one); p.wait_for_function(awake); p.evaluate('still()'); press(*two); p.wait_for_timeout(300); assert p.evaluate('gone()'), (width, title, one, two, 'awake, and a tap does nothing'); over += one == two
+    p.evaluate('roll()'); assert aside > 1 and over, (width, aside, over, 'nothing was tried')
 
 
 def freight(width, height, b, errors):
@@ -2039,7 +2057,10 @@ def freight(width, height, b, errors):
     assert told('escort') == [0, True] and text('#sheet .next') == 'Got it', (width, told('escort')); tap('#sheet .next', 700); assert told('escort') == [1, False] and p.locator('#map').is_hidden() and not p.evaluate('!!fleetGame.live')
     # The menu of the ships closes onto the board as well.
     place('escort'); p.evaluate("()=>{const g=fleetGame.state;g.extra=30;fleetGame.state=g;fleetGame.map()}"); p.wait_for_timeout(400); tap(f"#map .hex[data-i=\"{p.evaluate('there')}\"]", 300)
-    tap('#pages [data-p="0"]', 1200); tap('#build .menu', 900); assert p.locator('#sheet .panel').is_visible() and not told('escort')[1]; tap('#sheet .x', 900); assert told('escort') == [0, True], (width, told('escort')); p.wait_for_timeout(500); tap('#sheet .next', 700)
+    tap('#pages [data-p="0"]', 1200); tap('#build .menu', 900); assert p.locator('#sheet .panel').is_visible() and not told('escort')[1]; tap('#sheet .x', 900); assert told('escort') == [0, True], (width, told('escort')); p.wait_for_timeout(500)
+    # Attack lies where Got it was. A double tap that goes aside starts no battle, and a moment later one tap does.
+    r = p.locator('#sheet .next').bounding_box(); p.evaluate("()=>{window.went=[];addEventListener('pointerdown',e=>went.push(e.timeStamp),true)}"); press = lambda x: (p.touchscreen.tap if small else p.mouse.click)(x, r['y']+r['height']/2); press(r['x']+r['width']/2); press(r['x']+r['width']/2+45); p.wait_for_timeout(700)
+    t = p.evaluate('went'); assert t[1]-t[0] > 430 or not p.evaluate('!!fleetGame.live||!!fleetGame.state.fight'), (width, t, 'a double tap on Got it began the battle'); assert p.evaluate("!document.querySelector('#go').disabled")
     # The other one, straight from the map: the page comes first, and its button goes on.
     place('hunt'); p.wait_for_function("/\\d%$/.test(document.querySelector('#map .choice .chance')?.textContent)", timeout=60000); tap('#map .both .next', 1300)
     if not p.locator('#sheet.ferry').is_visible() and p.locator('#map').is_visible(): tap('#map .both .next', 1300)
@@ -4975,7 +4996,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(visits=[partial(visits, *size) for size in (phone_, (360, 640), (844, 390), desk_)], freight=[partial(freight, *size) for size in (phone_, (360, 640), (844, 390), desk_)], count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(visits=[partial(visits, *size) for size in (phone_, (360, 640), (411, 923), (844, 390), desk_)], freight=[partial(freight, *size) for size in (phone_, (360, 640), (844, 390), desk_)], count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  modules=[partial(modules, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],

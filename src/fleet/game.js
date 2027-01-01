@@ -1187,6 +1187,7 @@ function skipRepeat(e){
   // It counts when the finger came down, however long it stayed and however late
   // the page hears of it. A key has no finger.
   if((e.type==='click'&&e.detail?pressOf(e).t:tapTime(e,tapped.down))>=tapped.until)return;
+  if(lone(e.target.closest?.('button')))return;
   // Closing what a hold opened is never by mistake, and after that nothing lies there.
   if(tapped.opened&&(e.target.closest('.x')||tapped.sheet&&!e.target.closest('#sheet')))return;
   const point=e.changedTouches?.[0]??e;
@@ -1218,7 +1219,7 @@ root.addEventListener('click',e=>{
   // One card after another is taken from the same spot of the hand, as long as
   // this only takes it: the first wing flies at one tap, and a swap is no taking.
   const hand=!!on.closest('#hand')&&!rolling,c=hand&&R.card(g,+on.dataset.id),next=c&&last.hand&&chosen?.card?.id!==c.id&&!flies(c);
-  if(pressOf(e).t<last.until&&Math.hypot(x-last.x,y-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')&&!next){
+  if(pressOf(e).t<last.until&&Math.hypot(x-last.x,y-last.y)<20&&on!==last.on&&key!==last.key&&!on.matches('.x')&&!next&&!lone(on)){
     const r=on.getBoundingClientRect();
     if(!last.beside.some(b=>b.key===key&&Math.hypot(b.x-r.x,b.y-r.y)<3)){e.stopImmediatePropagation();e.preventDefault();return;}
   }
@@ -1235,9 +1236,10 @@ const dear='#result button,.visit button,#sheet button:not(.x,.frame),#build but
 // What has just come up takes nothing for a moment. The finger counts when it came
 // down: on a busy page the button was awake again before the page heard of the tap.
 const wakes=new WeakMap(),asleep=new WeakSet(),rouse=b=>{if(asleep.delete(b))b.disabled=false;};
-// The only button of a page without a battle. It leads on and costs nothing, and
-// a finger on its edge or just beside it can have meant nothing else.
-const lone=b=>b.closest('.visit .panel')?.querySelectorAll('button').length===1;
+// The only button of a page without a battle. It leads on and costs nothing. It
+// sleeps, and is seen to sleep, as long as a double tap takes. After that one tap
+// is enough, also on its edge or just beside it, whatever was tapped before.
+const lone=b=>b?.closest?.('.visit .panel')?.querySelectorAll('button').length===1;
 function doze(list,ms,then){
   const l=[...list],at=performance.now()+ms;for(const b of l){b.disabled=true;asleep.add(b);wakes.set(b,at);}
   setTimeout(()=>{l.forEach(rouse);then?.();},ms);
@@ -1245,9 +1247,7 @@ function doze(list,ms,then){
 root.addEventListener('pointerdown',e=>{
   // The timer that wakes a button is late on a busy page, and the click of a mouse comes before it.
   const it=e.target.closest?.('button');if(wakes.get(it)<=e.timeStamp)rouse(it);
-  const b=e.target.closest?.(dear);if(!b)return;
-  // It sleeps for the second of two taps at one place, not for a finger from elsewhere.
-  if(lone(b)){if(Math.hypot(e.clientX-last.x,e.clientY-last.y)>60){rouse(b);wakes.delete(b);}return;}
+  const b=e.target.closest?.(dear);if(!b||lone(b))return;
   // What stands out over its edge, as a price in the tech tree, is a part of it.
   const x=e.clientX,y=e.clientY;for(let n=e.target;;n=n.parentNode){const r=n.getBoundingClientRect();if(x>=r.left-1&&x<=r.right+1&&y>=r.top-1&&y<=r.bottom+1)return;if(n===b)break;}
   pressOf(e).missed=b;
@@ -2334,7 +2334,9 @@ function openBrief(f,from,back,first){
     ${bring.length&&!first?`<p class="weakto"><span>Bring</span>${bring.map(sign).join('')}</p>`:''}${leave.length&&!first?`<p class="weakto less"><span>Worth less here</span>${leave.map(sign).join('')}</p>`:''}</div>${first?.go?'<div class="both"><button class="mine">My hand</button><button class="next">Attack</button></div>':first?'<button class="next">Got it</button>':''}</div>`;
   const read=e=>{if(ship)told(ship.key);if(e?.detail)once(e,650,true);};
   const x=el.querySelector('.x');x.onclick=()=>{read();back?back():uncover(from?.isConnected?from:$('#go'));};cover(from);
-  const on=el.querySelectorAll('.next,.mine');if(on.length){doze(on,650);for(const b of on)b.onclick=e=>{read(e);uncover($('#go'));if(b.matches('.next'))first.go?.();};}
+  const on=el.querySelectorAll('.next,.mine');if(on.length){doze(on,650);for(const b of on)b.onclick=e=>{read(e);uncover($('#go'));if(first.go&&b.matches('.next'))first.go();
+    // Attack lies where this was, and is as wide.
+    else if(e.detail)doze([$('#go')],450);};}
 }
 // ---- one hint at a time ---------------------------------------------------
 function advice(){
