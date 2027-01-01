@@ -279,6 +279,14 @@ function resolve(e){
   }
   e.hit={local,normal,localB,normalB,end,launch,mount,twin};
 }
+// A shot of the game that something stops on its way (src/fleet/ice.js): it is laid on that
+// instead. False if no gun can do it, and then it flies as it did.
+export function stopAt(e,point){
+  const {hit,blocked,interceptPos}=e;
+  e.hit=null;e.blocked=false;e.interceptPos=point.clone();resolve(e);
+  if(e.hit&&!e.blocked)return true;
+  Object.assign(e,{hit,blocked,interceptPos});return false;
+}
 function reserve(w){
   const log=new Map();
   for(const e of w.events){

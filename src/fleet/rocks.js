@@ -106,7 +106,7 @@ void main(){
 // how large it is on the screen, and what is outside the picture is left out. The grain
 // of the finest comes little by little, so that nobody sees it change.
 export function quarry(scene,w,field,randomMap,small){
-  const all=field.stones,light=w.light,up=x=>({value:x}),hue=light?.starColor??light?.sun,bare=c=>c??new T.Color(0);
+  const all=field.stones.filter(s=>!s.ice),light=w.light,up=x=>({value:x}),hue=light?.starColor??light?.sun,bare=c=>c??new T.Color(0);
   const uniforms={randomMap:up(randomMap),sun:up((w.sun??vec(.4,.6,.2)).clone().normalize()),glow:up((hue?new T.Color(hue.r??hue.x,hue.g??hue.y,hue.b??hue.z):new T.Color(1,.92,.82))),
     air:up(new T.Color(.045,.05,.06).add(bare(light?.ambient))),bounce:up(bare(light?.bounce).clone()),planet:up(light?.planet??vec(0,1,0)),burstA:up(vec()),burstB:up(vec()),wattA:up(0),wattB:up(0)};
   const plain=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment}),near=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines:{NEAR:''}});
@@ -118,6 +118,7 @@ export function quarry(scene,w,field,randomMap,small){
   }));
   const list=meshes.flat().filter(Boolean),p=vec(),turn=new T.Quaternion(),scale=vec(),m=new T.Matrix4(),finest=small?[48,18,6]:[40,15,5];
   return {
+    uniforms,
     draw(t,flashes,eye,height,bounds){
       for(const a of list)a.count=0;
       const wide=height*eye.projectionMatrix.elements[5]/2;

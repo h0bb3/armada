@@ -2,11 +2,12 @@ import * as T from 'three';
 import {random,vec,smoothstep} from '../world.js';
 import {quarry} from './rocks.js';
 import {field,where} from './field.js';
+import {breaks,floes,freeze,glitter} from './ice.js';
 
 // What the ground of a battle looks like (sites.js says what it does). Everything is
 // a function of the time, so a pause, a replay and a leap in it show the same. Light
 // and smoke come from the sparks of the battle (kit, from effects.js), and only the
-// rocks are things of their own (field.js, rocks.js).
+// rocks are things of their own (field.js, rocks.js), and the ice among them (ice.js).
 const hot=new T.Color(1,.42,.12),blue=new T.Color(.5,.72,1),red=new T.Color(1,.16,.08),white=new T.Color(1,.95,.86);
 const dusty=new T.Color(.5,.36,.2),violet=new T.Color(.42,.2,.62),teal=new T.Color(.16,.3,.62),pale=new T.Color(.56,.62,1),dark=new T.Color(.09,.08,.075);
 const turn=(p,a)=>{const x=p.x*Math.cos(a)-p.z*Math.sin(a);p.z=p.x*Math.sin(a)+p.z*Math.cos(a);p.x=x;return p;};
@@ -14,11 +15,15 @@ const turn=(p,a)=>{const x=p.x*Math.cos(a)-p.z*Math.sin(a);p.z=p.x*Math.sin(a)+p
 export function terrain(scene,w,small,noise,dir){
   const g=w.ground;if(!g)return null;
   const r=random(w.seed+'/ground'),a=vec(),b=vec(),c=vec(),few=small?.6:1,many=n=>Math.round(n*few),list=(n,f)=>Array.from({length:many(n)},(_,i)=>f(i));
-  const haze=new T.Color();let rocks=null;
+  const haze=new T.Color();let rocks=null,ice=null,lie=null;
   // Stones in clusters, each with its own drift and turn, and the dust they shed.
   function stones(){
-    const all=field(g.key,w,r,small,dir);rocks=quarry(scene,w,all,noise,small);
-    return (t,{dot})=>{for(const m of all.puffs){where(m,t,a);haze.setRGB(...m.tint);dot(a,m.size,haze,.34*(1+.2*Math.sin(t*.13+m.k)),7,.5,m.k+t*.008);}};
+    const all=lie=freeze(field(g.key,w,r,small,dir),w),blows=all.blows=breaks(all,w,all.lanes,small),shine=glitter(blows,all,small);
+    rocks=quarry(scene,w,all,noise,small);ice=floes(scene,all,rocks.uniforms,small);
+    return (t,kit)=>{
+      for(const m of all.puffs){where(m,t,a);if(m.ice)haze.setRGB(.17,.28,.32);else haze.setRGB(...m.tint);kit.dot(a,m.size,haze,.34*(1+.2*Math.sin(t*.13+m.k)),7,.5,m.k+t*.008);}
+      shine(t,kit);
+    };
   }
   const draw={
     belt:stones,
@@ -96,8 +101,10 @@ export function terrain(scene,w,small,noise,dir){
       }
     },
     // Once the view and the blasts of this moment are known.
-    draw(t,flashes,eye,height,bounds){rocks?.draw(t,flashes,eye,height,bounds);},
+    draw(t,flashes,eye,height,bounds){rocks?.draw(t,flashes,eye,height,bounds);ice?.draw(t,eye,height,bounds);},
     get rocks(){return rocks;},
-    dispose(){rocks?.dispose();for(const m of extra){scene.remove(m);m.geometry.dispose();m.material.dispose();}}
+    get ice(){return ice;},
+    get field(){return lie;},
+    dispose(){rocks?.dispose();ice?.dispose();for(const m of extra){scene.remove(m);m.geometry.dispose();m.material.dispose();}}
   };
 }

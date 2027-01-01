@@ -154,6 +154,20 @@ Tobias den 1 januari 2027, från ett slag på telefonen: ”I really like the id
 - `test/field.test.js` provar storlekar, former, att ingen rad finns, rotation, skepp och kamera.
 - **De andra banorna** är inte stela, men flera syns knappt i översiktsvyn på telefon: Nebula och Dust cloud ser nästan ut som öppen rymd, minorna är några få bildpunkter och Solar fire märks först i närbild. Ion storm blixtrar sällan i bild. Det svarta klotet i Heavy gravity saknar kant och ser platt ut. Inget av det är åtgärdat.
 
+## Isen (t1596)
+
+Tobias den 1 januari 2027: ”Fleet: ice blocks could be pretty cool to mix in with the asteroids”. Isen ligger bland stenarna i Asteroid belt och The narrows (`src/fleet/ice.js`). Det är bara utseende: inga regler, odds eller `even` har ändrats, och det finns ingen egen isbana.
+
+- **Isblocken är stenar som bytt skepnad.** `field.js` lägger ut allt som förut, och `freeze` gör sedan en del av dem till is. Ett block når aldrig längre än stenen det ersätter, så alla löften om skepp, kamera och skottlinjer i Stenarna gäller även isen. Ett kluster var en kropp en gång och är därför is eller sten, med några främmande bitar i. Hur mycket is det är varierar från slag till slag, men något av de stora klustren nära slaget är alltid is.
+- Fem former (`makes`): berg, skärva, flak av hopskjutna skollor, kristaller och flisa. Varje kropp är vad ett antal plan lämnar kvar, med nötta kanter och avslagna hörn. Planen måste sluta om kroppen (`around`), annars når den ut till kuben man började med.
+- **Ljuset går igenom.** Shadern räknar hur långt ljuset går i blocket, som om det vore en ellipsoid. Tunt blir turkost, tjockt blir djupblått, och det som ligger bakom syns. Sprickorna är plan genom hela blocket: mörkblå där de når ytan, ljusa slöjor inuti. Frosten ligger längs kanterna och i fläckar med klar is emellan. Med jämn frost såg isen ut som mjölkig plast.
+- Isen ritas efter allt fast och före gnistorna (`renderOrder` 1), bakifrån och framåt. Två finheter per form, och den grova har inget brus alls. Båda shaderna är med i första bildrutan, osynliga, annars stannar slaget när ett block kommer nära. Ordet `cast` är reserverat i GLSL.
+- **Granater som en sten stoppar träffar nu en sten.** Regeln i Asteroid belt (55 %) fanns redan (`e.rock`), men skottet ritades som en miss intill skeppet. `stopped` väljer en sten eller ett isblock på vägen och `stopAt` i `fireControl.js` lägger om skottet dit. Siffrorna är uträknade långt innan och ändras inte. Finns inget på vägen ritas det som förut. Därför skapas banan före ljudlistan i `theatre.js`.
+- Små block går sönder direkt, större efter två eller fyra träffar, och block med radie över 11 tappar bara frost. Även ett skepp som exploderar bredvid spräcker is. Ett block går bara sönder om bitarna har plats utan att något skepp kommer dit (`room`). Allt är en funktion av tiden, så paus, repris och spolning stämmer.
+- Det finns inget nytt ljud. En granat mot en sten är tyst, precis som en miss alltid har varit. Nya ljud ska Tobias höra först.
+- **Kostnad** (samma slag med och utan is, 411 × 923 på en Intel Arc): 0,1–0,6 ms mer per bild i 2055 × 4615, högst 0,7 ms mer skript med processorn bromsad sex gånger, och lika lång laddning. Två körningar av samma bygge skiljer sig lika mycket. En riktig telefon är inte mätt.
+- `test/ice.test.js` provar att kropparna är slutna, att is och sten är blandade, att bara stoppade granater läggs om, att inga bitar går genom skepp och att ordningen stämmer.
+
 ## Första slaget (t1558)
 
 Tobias den 31 december 2026, efter Reset all: ”Första battlet ger 99 vid typ första placeringen vilket ju är ganska tråkigt...” Siffran var inskriven i koden: ett enda skepp på brädet gav alltid 99 %. Och den gamla fienden, en ensam jagare, föll ändå för vad som helst.
