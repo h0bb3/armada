@@ -909,14 +909,18 @@ def follow(width, height, b, errors):
     p.wait_for_function(em+".endsWith(' s')", timeout=8000); a = p.evaluate(em); p.wait_for_function(f"a=>{em}!==a", arg=a, timeout=3000)
     # A tap beside the ship, or Auto, and the camera goes on by itself.
     p.evaluate(keep); p.wait_for_timeout(1100)
-    # A long hull can fill a narrow screen. Then the camera backs away first.
-    for _ in range(12):
-        spot = p.evaluate(f"""()=>{{const n=({box})();for(const y of [.2,.3,.5,.62])for(const x of [.06,.94,.5]){{const X=x*innerWidth,Y=y*innerHeight;if(document.elementFromPoint(X,Y)?.id==='space'&&(X<n.hull[0]-60||X>n.hull[2]+60||Y<n.hull[1]-60||Y>n.hull[3]+60))return [X,Y]}}}}""")
-        if spot: break
-        p.evaluate("document.querySelector('#space').dispatchEvent(new WheelEvent('wheel',{deltaY:100,bubbles:true,cancelable:true}))"); p.wait_for_timeout(200)
-    for _ in range(4):
-        tap(*spot); p.wait_for_timeout(100)
-        if look(p)['ship'] is None: break  # another ship may lie under the first tap
+    # A long hull can fill a narrow screen. Then the camera backs away first. Another ship
+    # may lie where it is tapped, so every tap looks for a place clear of them all.
+    def beside():
+        for _ in range(12):
+            spot = p.evaluate(f"""()=>{{const n=({box})(),s=fleetGame.theatre;if(!n)return;const others=s.world.ships.filter(u=>u.die>s.t&&u.arrive<s.t).map(u=>u.pos.clone().project(s.eye)).filter(q=>q.z<1).map(q=>[(q.x+1)/2*innerWidth,(1-q.y)/2*innerHeight]);
+              for(const wide of [110,60,0])for(const y of [.2,.3,.4,.5,.62])for(const x of [.06,.94,.3,.7,.5]){{const X=x*innerWidth,Y=y*innerHeight;if(others.every(([a,b])=>Math.hypot(a-X,b-Y)>wide)&&document.elementFromPoint(X,Y)?.id==='space'&&(X<n.hull[0]-60||X>n.hull[2]+60||Y<n.hull[1]-60||Y>n.hull[3]+60))return [X,Y]}}}}""")
+            if spot: return spot
+            p.evaluate("document.querySelector('#space').dispatchEvent(new WheelEvent('wheel',{deltaY:100,bubbles:true,cancelable:true}))"); p.wait_for_timeout(200)
+    for _ in range(8):
+        tap(*beside()); p.wait_for_timeout(100)
+        if look(p)['ship'] is None: break
+        p.wait_for_timeout(900)
     a = look(p); assert not a['free'] and a['ship'] is None and panel.is_hidden(), a
     p.evaluate("()=>{const s=fleetGame.theatre;s.pilot.focus(s.world.ships.find(u=>u.die===Infinity))}"); assert panel.is_visible(); p.locator('#fly').click(); assert panel.is_hidden() and not look(p)['free']
     # A ship that falls lets go of the camera, and so does Skip.
