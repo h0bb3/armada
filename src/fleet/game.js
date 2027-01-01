@@ -241,7 +241,7 @@ function arrives(b,u){b.querySelector('.later')?.remove();if(u?.from>0&&!u.wing)
 // A ship that is nobody's card: the one to bring through, or one of those to sink.
 function freighter(u){
   const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?`Transport. Sink it${u.from?`. It comes after ${u.from} s`:''}`:`Freighter. Keep it alive for ${taskIn(e).until} s`}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light,load:u.spec.load})}${numbers(u.hp,u.shield)}<span class="sink ${u.side?'low':''}">${u.side?`Sink${u.from?` ·&nbsp;${u.from}&nbsp;s`:''}`:`Protect ${taskIn(e).until}&nbsp;s`}</span></button>`);
-  b.dataset.side=u.side;b.onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openBrief(null,b);};return b;
+  b.dataset.side=u.side;b.onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openBrief(null,b,null,null,u.spec.load);};return b;
 }
 // What it takes of the command, green when a battle brain makes that less.
 function price(seat){
@@ -2328,16 +2328,17 @@ function meet(go){
 }
 const told=k=>{if(!g.seen[k]||!campaign.seen[k]){g.seen[k]=campaign.seen[k]=1;if(g.daily)saveOwn();save();}};
 // The ship itself, why it is here, and one thing at a time about it.
-function stranger(ship,rest,enemy){
+function stranger(ship,rest,enemy,load){
   const mine=ship.key==='escort',fact=([sign,head,text])=>`<li>${icon(sign)}<span><b>${head}</b><small>${text}</small></span></li>`;
-  return `<div class="laden ${mine?'':'foe'}">${vessel('freighter',{side:mine?0:1,family:mine?0:enemy.family,light:mine?R.me.light:enemy.light,load:guestsOf(enemy,mine?0:1)[0].load,view:'card'})}<p>${ship.why(ship)}</p></div>
+  return `<div class="laden ${mine?'':'foe'}">${vessel('freighter',{side:mine?0:1,family:mine?0:enemy.family,light:mine?R.me.light:enemy.light,load:load??guestsOf(enemy,mine?0:1)[0].load,view:'card'})}<p>${ship.why(ship)}</p></div>
     <ul class="deeds">${ship.facts(ship).map(fact).join('')}${rest.map(x=>fact([x.icon,x.name,`${x.say(x)}. ${x.tip}.`])).join('')}</ul>`;
 }
-function openBrief(f,from,back,first){
+// load: which of two transports was asked about. Otherwise it is the one that comes first.
+function openBrief(f,from,back,first,load){
   const el=$('#sheet'),e=f?null:R.enemy(g),of=f??M.target(g),l=(f?[taskOf(f),groundOf(f)]:[taskIn(e),groundIn(e)]).filter(x=>x.key),{bring,leave}=answers(of,g.records),sign=k=>`<i>${chief.sign(k)}<b>${cards[k].name}</b></i>`;
   if(!l.length)return;closeSheet();const ship=l.find(x=>x.facts),enemy=e??R.met(of);el.className=`pack orders briefing ${ship?'ferry':''}`;el.style.setProperty('--foe',enemy.light);
   el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="top"><h2 id="brief-title">${ship?goalOf(ship):l.length>1?'This battle':l[0].name}</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
-    <div class="pages" tabindex="0">${ship?stranger(ship,l.filter(x=>x!==ship),enemy):`<ul class="deeds">${l.map(x=>`<li class="${x.won?'task':'land'}">${icon(x.icon)}<span><b>${l.length>1?x.name:x.won??'For both fleets'}</b><small>${x.say(x)}.</small><small class="answer">${x.tip}.</small></span></li>`).join('')}</ul>
+    <div class="pages" tabindex="0">${ship?stranger(ship,l.filter(x=>x!==ship),enemy,load):`<ul class="deeds">${l.map(x=>`<li class="${x.won?'task':'land'}">${icon(x.icon)}<span><b>${l.length>1?x.name:x.won??'For both fleets'}</b><small>${x.say(x)}.</small><small class="answer">${x.tip}.</small></span></li>`).join('')}</ul>
     ${spared(of)?`<p class="spare">${icon('heart')}<span>If you fail but your flagship lives, you lose the battle and not the game.</span></p>`:''}`}
     ${bring.length&&!first?`<p class="weakto"><span>Bring</span>${bring.map(sign).join('')}</p>`:''}${leave.length&&!first?`<p class="weakto less"><span>Worth less here</span>${leave.map(sign).join('')}</p>`:''}</div>${first?.go?'<div class="both"><button class="mine">My hand</button><button class="next">Attack</button></div>':first?'<button class="next">Got it</button>':''}</div>`;
   const read=e=>{if(ship)told(ship.key);if(e?.detail)once(e,650,true);};

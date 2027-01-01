@@ -849,7 +849,7 @@ export function director(w) {
     }else if(shot==='cargo'&&!kill&&!anomaly){
       // From ahead and over its outer side, where no other ship stands, so that the
       // whole load is seen.
-      const k=1+.62*narrow;
+      const k=(1+.62*narrow)*(1+.22*u*narrow);
       onHull(seg.ship,(.86-.34*u)*k,(.56-.04*u)*k,(.82+.16*u)*k,p);
       onHull(seg.ship,.03,.02-.12*narrow,0,look);
       fov=46+14*narrow;roll=.04*(.5-u);mode='cargo';

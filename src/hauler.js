@@ -116,7 +116,7 @@ function ear(yard,f,r,load){
 
   // A husk lies along the ship and leans outwards, its point ahead.
   both(s=>{for(let i=0;i<n;i++){
-    const u=(i+.5+(s>0?0:lag))/(n+lag),x=from+(to-from)*u,k=1-.5*(u-fat)**2-.06*(i%2),R=.0735*k,l=step*1.5*(.9+.1*k);
+    const u=(i+.5+(s>0?0:lag))/(n+lag),x=from+(to-from)*u,k=1-.5*(u-fat)**2-.06*(i%2),R=.0735*k,l=Math.max(step*1.3,R*1.72);
     const z=.027+R*.93,y=-.006+.012*cos(i*2.1+turn),c=load[(i*2+(s>0?0:1)+turn)%load.length],lean=.018;
     const at=(v,g=1)=>[x-l/2+l*v,y-.01*v,s*(z+lean*(v-.5)),2*R*g*.96,2*R*g,s*.5],grow=v=>sin(PI*min(1,.07+.93*v**.86))**.62;
     const arm=(up,mat)=>loft([[x-l*.42,yAt(x)+up*.006,s*.016,.014,.02],[x-l*.2,y+up*R*.98,s*(z-R*.3),.012,.02],[x+l*.02,y+up*R*.9,s*(z+R*.52),.011,.018],[x+l*.2,y+up*R*.42,s*(z+R*.985),.007,.01]],mat,.5,6);

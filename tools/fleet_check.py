@@ -2055,6 +2055,9 @@ def freight(width, height, b, errors):
     p.wait_for_function("document.querySelectorAll('#board .guest .vessel[data-on]').length===2", timeout=60000); p.wait_for_timeout(400)
     apart = p.evaluate("""()=>{const [a,b]=[...document.querySelectorAll('#board .guest .vessel')].map(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data);let n=0,d=0;for(let i=0;i<a.length;i+=4)if(a[i+3]>200||b[i+3]>200){n++;if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>40)d++;}return a.length===b.length?d/n:1}"""); assert apart > .15, (width, 'the same transport twice', apart)
     loads = p.evaluate("[...document.querySelectorAll('#board .guest .vessel')].map(c=>+(c.dataset.load??0)).sort().join()"); shot('two')
+    # The page that opens from one of them shows that one, not the other (Codex).
+    for i in range(2):
+        b = p.locator('#board .guest').nth(i); own = b.locator('.vessel').get_attribute('data-load'); (b.tap if small else b.click)(); p.wait_for_timeout(800); assert p.locator('#sheet .laden .vessel').get_attribute('data-load') == own, (width, i, own); tap('#sheet .x', 900)
     p.evaluate("()=>{const s=fleetGame.state;s.extra=30;for(const c of [s.flag,...s.cards])c.level=9;fleetGame.state=s}"); p.wait_for_timeout(300); tap('#go', 100); p.wait_for_function('fleetGame.live&&document.querySelector("#jump").hidden', timeout=60000)
     assert p.evaluate("fleetGame.live.record.units.filter(u=>u.guest).map(u=>u.ship.load).sort().join()") == loads, width
     p.evaluate('fleetGame.skip()'); p.wait_for_selector('#result .next:not([disabled])', timeout=60000); p.wait_for_timeout(300)
