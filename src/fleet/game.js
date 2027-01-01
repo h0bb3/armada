@@ -1234,13 +1234,20 @@ root.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.close
 const dear='#result button,.visit button,#sheet button:not(.x,.frame),#build button.star,button.next,button.quick,#go';
 // What has just come up takes nothing for a moment. The finger counts when it came
 // down: on a busy page the button was awake again before the page heard of the tap.
-const wakes=new WeakMap();
+const wakes=new WeakMap(),asleep=new WeakSet(),rouse=b=>{if(asleep.delete(b))b.disabled=false;};
+// The only button of a page without a battle. It leads on and costs nothing, and
+// a finger on its edge or just beside it can have meant nothing else.
+const lone=b=>b.closest('.visit .panel')?.querySelectorAll('button').length===1;
 function doze(list,ms,then){
-  const l=[...list],at=performance.now()+ms;for(const b of l){b.disabled=true;wakes.set(b,at);}
-  setTimeout(()=>{for(const b of l)b.disabled=false;then?.();},ms);
+  const l=[...list],at=performance.now()+ms;for(const b of l){b.disabled=true;asleep.add(b);wakes.set(b,at);}
+  setTimeout(()=>{l.forEach(rouse);then?.();},ms);
 }
 root.addEventListener('pointerdown',e=>{
+  // The timer that wakes a button is late on a busy page, and the click of a mouse comes before it.
+  const it=e.target.closest?.('button');if(wakes.get(it)<=e.timeStamp)rouse(it);
   const b=e.target.closest?.(dear);if(!b)return;
+  // It sleeps for the second of two taps at one place, not for a finger from elsewhere.
+  if(lone(b)){if(Math.hypot(e.clientX-last.x,e.clientY-last.y)>60){rouse(b);wakes.delete(b);}return;}
   // What stands out over its edge, as a price in the tech tree, is a part of it.
   const x=e.clientX,y=e.clientY;for(let n=e.target;;n=n.parentNode){const r=n.getBoundingClientRect();if(x>=r.left-1&&x<=r.right+1&&y>=r.top-1&&y<=r.bottom+1)return;if(n===b)break;}
   pressOf(e).missed=b;
@@ -2320,7 +2327,7 @@ function stranger(ship,rest,enemy){
 }
 function openBrief(f,from,back,first){
   const el=$('#sheet'),e=f?null:R.enemy(g),of=f??M.target(g),l=(f?[taskOf(f),groundOf(f)]:[taskIn(e),groundIn(e)]).filter(x=>x.key),{bring,leave}=answers(of,g.records),sign=k=>`<i>${chief.sign(k)}<b>${cards[k].name}</b></i>`;
-  if(!l.length)return;closeSheet();const ship=l.find(x=>x.facts),enemy=e??R.met(of);el.className=`pack orders briefing ${ship?'event':''}`;el.style.setProperty('--foe',enemy.light);
+  if(!l.length)return;closeSheet();const ship=l.find(x=>x.facts),enemy=e??R.met(of);el.className=`pack orders briefing ${ship?'ferry':''}`;el.style.setProperty('--foe',enemy.light);
   el.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="brief-title"><div class="top"><h2 id="brief-title">${ship?goalOf(ship):l.length>1?'This battle':l[0].name}</h2><button class="x round" aria-label="Close">${icon('close')}</button></div>
     <div class="pages" tabindex="0">${ship?stranger(ship,l.filter(x=>x!==ship),enemy):`<ul class="deeds">${l.map(x=>`<li class="${x.won?'task':'land'}">${icon(x.icon)}<span><b>${l.length>1?x.name:x.won??'For both fleets'}</b><small>${x.say(x)}.</small><small class="answer">${x.tip}.</small></span></li>`).join('')}</ul>
     ${spared(of)?`<p class="spare">${icon('heart')}<span>If you fail but your flagship lives, you lose the battle and not the game.</span></p>`:''}`}

@@ -117,6 +117,17 @@ Tobias den 31 december 2026, från ett slag på telefonen: ”Fraktskeppet ser u
 - **Täckningen gäller inte en gäst** (`link` i `combat.js`). Fraktskeppet har inga vapen, ändå stod det ”+25% damage” på det. 600 slag med samma frön gav exakt samma resultat före och efter, så `rules` är oförändrad.
 - **Nyheterna i slaget ligger i flödet under nedräkningen när man flyger själv eller följer ett skepp** (`#hud.free #news`). De hade en fast höjd och hamnade under rutan. Ge dem ingen fast höjd igen, inte heller i reprisen (`#hud.replay:not(.free)`). `freight` i `tools/fleet_check.py` mäter att inget i slagets gränssnitt ligger på något annat eller utanför skärmen, i fyra format och i varje läge. Knappraden var 41 px för bred på Tobias telefon (411 px) när man följde ett skepp.
 
+## Händelsesidorna (t1579)
+
+Tobias den 1 januari 2027, om Deserters på telefonen: ”This dialog looks a bit wonky with the button in the corner. It also seemed that it needed several clicks to go away...”
+
+- **Orsaken var ett klassnamn.** Sidan om fraktskeppet (t1562) fick klassen `event`, som alla händelser redan hade. Dess regel för knappen gjorde ”Fly on” 62 px bred i vänstra hörnet på varje händelse. Sidan heter nu `ferry`. Platserna utan slag sätter sin sort som klass på `#result`: `yard`, `dock`, `trade`, `wreck`, `event` och `visit`. Använd inget av de namnen till något annat.
+- **Klicken försvann på två sätt.** Chrome ger ett finger strax bredvid en knapp till knappen, som då ser tryckt ut, men `dear` i `game.js` kastade trycket. Och knappen sov 350 ms när sidan kom upp, var fingret än landade. Är knappen den enda på en plats utan slag (`lone`) räknas nu trycket strax intill, och den sover bara för ett finger inom 60 px från förra trycket, alltså ett dubbeltryck. Den kostar inget. Knappar som köper eller väljer har kvar de gamla reglerna.
+- **Med mus tappade en upptagen sida klicket.** Timern som väcker en knapp är sen när sidan hänger sig, och musens klick kommer före den: 25 av 25 klick försvann. Med finger kom 23 av 23 fram. Därför väcks knappen även av trycket självt när tiden är ute (`rouse`), men aldrig en knapp som är avstängd av ett annat skäl (`asleep`). Det gäller allt som går genom `doze`.
+- I ett prov av tryck måste knappens plats mätas när sidan har glidit klart (0,22 s). Annars hamnar trycket bredvid och ser ut som ett fel i spelet.
+- På en liggande telefon står orden bredvid kortet, annars låg kortet halvt bakom knappen.
+- `visits` i `tools/fleet_check.py` går igenom alla händelser med båda valen och båda utfallen samt de andra platserna, och kräver att ett enda riktigt tryck räcker var på knappen det än hamnar.
+
 ## Första slaget (t1558)
 
 Tobias den 31 december 2026, efter Reset all: ”Första battlet ger 99 vid typ första placeringen vilket ju är ganska tråkigt...” Siffran var inskriven i koden: ett enda skepp på brädet gav alltid 99 %. Och den gamla fienden, en ensam jagare, föll ändå för vad som helst.
