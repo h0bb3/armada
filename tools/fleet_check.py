@@ -3198,14 +3198,14 @@ def lay(width, height, b, errors, calm=False):
     was = ids(); p.reload(); p.wait_for_selector('#build.open .tiles.as-list'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); assert ids() == was; p.wait_for_timeout(700)
     game("R.give(g,'destroyer',1)"); p.evaluate('fleetGame.home();fleetGame.build()'); p.wait_for_timeout(600); assert ids()[:-1] == was and len(ids()) == len(was)+1, 'a new ship comes last'
     # Every card shows its back, then the hand is held up and lies on the page that comes.
-    tap('[data-view=cards]'); n = game('R.deck(g).length')
+    tap('[data-view=cards]'); n = game('R.deck(g).length+R.modules(g).length')
     p.evaluate("""()=>{const $=q=>document.querySelector(q),shown=q=>!!$(q)?.offsetWidth,begin=()=>{const l=document.querySelectorAll('.flyer .back').length;if(!l)return requestAnimationFrame(begin);window.backs=[l,shown('#build'),!fleetGame.state.spent];};begin();
       // How long the hand is held up, from when it says so until it comes down.
       window.held=new Promise(ok=>{let from=0;const o=new MutationObserver(()=>{const e=$('.shuffling');if(!from&&e?.querySelector('small')?.textContent==='Tap to go on')from=performance.now();if(from&&(!e||e.matches('.lands'))){o.disconnect();ok([shown('#map'),performance.now()-from]);}});
         o.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class']});setTimeout(()=>ok([false,0]),30000);});}"""); tap('#build .next', 60)
     if calm: assert p.locator('.shuffling').count() == 0 and p.locator('#map').is_visible() and not game('g.spent')
     else:
-        p.wait_for_function('window.backs'); assert p.evaluate('window.backs') == [n, True, True]; there, long = p.evaluate('window.held'); assert there and long >= 1500, ('the hand stays up to be read', there, long); dealt(p); assert p.locator('#map .choice .held > span:not(.lead)').count() == game('g.hand.length')
+        p.wait_for_function('window.backs'); assert p.evaluate('window.backs') == [n, True, True]; there, long = p.evaluate('window.held'); assert there and long >= 1500, ('the hand stays up to be read', there, long); dealt(p); assert p.locator('#map .choice .held > span:not(.lead)').count() == game('g.hand.length') and p.locator('#map .choice .bits s').evaluate_all('l=>l.map(e=>+e.dataset.gear)') == game('g.kit')
         # The page hangs before the first picture. It says that the hand is there when the last card has come to rest, not before.
         p.evaluate(fleet); p.wait_for_timeout(900)
         p.evaluate("""()=>{window.turning=null;let hung=false;const o=new MutationObserver(()=>{const e=document.querySelector('.shuffling');if(!e)return;if(!hung){hung=true;requestAnimationFrame(()=>{const t=performance.now();while(performance.now()-t<1300);});}
@@ -3228,6 +3228,50 @@ def lay(width, height, b, errors, calm=False):
         # Pictures take a while, so they have a shuffle of their own each.
         p.evaluate(fleet); p.wait_for_timeout(900); hit(); p.wait_for_timeout(700); shot('backs'); dealt(p)
         p.evaluate(fleet); p.wait_for_timeout(900); hit(); p.wait_for_function("document.querySelector('.shuffling small')?.textContent==='Tap to go on'"); shot('hand'); dealt(p)
+    p.close()
+
+
+def hands(width, height, b, errors):
+    """Two decks are shuffled, the ships and the modules, and dealt as two hands. Each card is whole and seen, and comes to lie where it belongs."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small); p.on('pageerror', lambda e: errors.append(str(e))); game = lambda js: p.evaluate(f'((g,R)=>{js})(fleetGame.state,fleetGame.R)'); tap = lambda q, ms=450: ((p.locator(q).first.tap if small else p.locator(q).first.click)(), p.wait_for_timeout(ms))
+    p.goto(GAME); p.wait_for_function('window.fleetGame?.theatre', timeout=90000)
+    def refit(mods, maps=2, rack=False, view='cards', wish=False):
+        p.evaluate("""([mods,maps,view])=>{const {R}=fleetGame,g=R.fresh();Object.assign(g,{battle:maps?18:4,best:maps?18:4,maps,xp:3100,scrap:200,view});g.seen={install:1,shop:1,upgrade:1,hold:1,map:2,refit:5};R.give(g,'battleship',4,[]);R.give(g,'bombers',2);for(const [i,k] of mods.entries())R.give(g,k,1+i%4);R.deal(g);g.spent=true;g.news=[];
+          // What is new is dealt first, so these are the ones that come.
+          g.fresh=g.cards.filter(c=>mods.slice(0,6).includes(c.kind)).map(c=>c.id);fleetGame.state=g;fleetGame.build()}""", [mods, maps, view]); p.wait_for_timeout(950)
+        if rack: tap('#pages [data-p="3"]', 700); assert p.locator('#build .tile.gear').count() == len(mods)
+    def begin(): tap('#build .next', 60); p.wait_for_selector('.shuffling')
+    def held(): p.wait_for_function("document.querySelector('.shuffling small')?.textContent==='Tap to go on'")
+    names = re.findall(r"^  (\w+):\{[^\n]*?type:'module'", (Path(__file__).parent.parent/'src/fleet/cards.js').read_text(), re.M); assert len(names) > 15, names
+    for k in range(0, len(names), 6):
+        batch = names[k:k+6]; refit(batch+[x for x in names if x not in batch][:3], rack=k % 12 > 0, view='list' if k % 18 == 6 else 'cards'); begin(); held()
+        # Both hands are up: all of it on the screen, nothing over anything, and no name cut.
+        bad = p.evaluate("""()=>{const box=e=>e.getBoundingClientRect(),g=fleetGame.state,all=[...document.querySelectorAll('.flyer')].filter(f=>f.querySelector('.card')&&+getComputedStyle(f).zIndex>=200),out=[],mods=all.filter(f=>f.matches('.short')),ships=all.filter(f=>!f.matches('.short'));
+          if(ships.length!==g.hand.length||mods.length!==g.kit.length)out.push(['dealt',ships.length,mods.length]);
+          const l=[...all.map(f=>[f.innerText.replace(/\\s+/g,' '),box(f)]),...[...document.querySelectorAll('.whose,.shuffling small')].map(e=>{const r=document.createRange();r.selectNodeContents(e);return [e.textContent,r.getBoundingClientRect()];})];
+          for(const [i,[a,q]] of l.entries()){if(q.left<0||q.top<0||q.right>innerWidth||q.bottom>innerHeight)out.push([a,'outside']);for(const [b,r] of l.slice(i+1))if(Math.min(q.right,r.right)-Math.max(q.left,r.left)>1&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>1)out.push([a,'on',b]);}
+          for(const f of all){const n=f.querySelector('.name');if(n.scrollWidth>n.clientWidth+1)out.push([n.textContent,'is cut']);if(box(n).height<9)out.push([n.textContent,'is small']);}
+          if(Math.max(...ships.map(f=>box(f).bottom))>Math.min(...mods.map(f=>box(f).top)))out.push('the ships lie over the modules');
+          if([...document.querySelectorAll('.whose')].map(e=>e.textContent).join()!=='Ships,Modules')out.push('no names');return out;}"""); assert not bad, (width, batch, bad)
+        if not k: p.screenshot(path=f'review/fleet-hands-{width}.png')
+        # They come down to where they lie: on the map, each on its own.
+        tap('.shuffling', 0); far = p.evaluate("""()=>new Promise(ok=>{const look=()=>{const e=document.querySelector('.shuffling.lands');if(!e)return requestAnimationFrame(look);const mid=e=>{const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];},g=fleetGame.state,out=[];
+          const up=[...e.querySelectorAll('.flyer')].map(f=>[f,f.getAnimations().at(-1)]).filter(([,a])=>a.effect.getTiming().duration<400);for(const [,a] of up){a.pause();a.currentTime=289;}
+          const at=[...document.querySelectorAll('#map .choice .held>span:not(.lead)'),...document.querySelectorAll('#map .choice .bits s')].map(mid),lie=up.map(([f])=>mid(f));for(const q of at)if(!lie.some(c=>Math.hypot(c[0]-q[0],c[1]-q[1])<6))out.push(q);ok([up.length,at.length,out]);for(const [,a] of up)a.play();};look();})"""); assert far[0] == far[1] == game('g.hand.length+g.kit.length') and not far[2], (width, far); dealt(p)
+        assert p.evaluate("[...document.querySelectorAll('#map .choice .bits s')].map(e=>+e.dataset.gear)") == game('g.kit')
+    # The modules on the map take no room from it.
+    tall = p.evaluate("()=>{const e=document.querySelector('#map .choice'),b=e.querySelector('.bits'),a=e.offsetHeight;b.remove();const n=e.offsetHeight;return [a,n]}"); assert tall[0]-tall[1] <= 1, (width, 'the map gives way', tall)
+    # After the modules the ships come first again, and one tap goes past both decks.
+    tap('#pages [data-p="0"]', 900); assert p.locator('#build .tile[data-id="0"]').count() == 1 and p.locator('#build .gear').count() == 0
+    refit(names[:5], maps=0, rack=True); begin(); p.wait_for_timeout(600); skips(p, lambda: (p.locator('.shuffling').tap if small else p.locator('.shuffling').click)()); assert p.locator('#map').is_visible() and len(game('g.kit')) == 4 and not p.evaluate("document.querySelector('#pages').inert||document.querySelector('#build').inert")
+    # Without modules there is one deck, and it has no name. With a single one there are two all the same.
+    for mods in ([], names[:1]):
+        refit(mods, maps=0); begin(); held(); assert p.locator('.whose').count() == (2 if mods else 0) and p.locator('.flyer.short').count() == len(mods) and p.locator('.flyer').count() == game('R.deck(g).length')+len(mods), (width, mods); dealt(p); assert p.locator('#map .choice .bits').count() == len(mods)
+    # When the map has a system to tell about, both hands go to the page they lie on.
+    refit(names[:5], maps=0); p.evaluate("()=>{const {M}=fleetGame,g=fleetGame.state,m=M.realm(g);g.map.wish=[m.turn??0,M.open(m)[0]];fleetGame.state=g;fleetGame.build()}"); p.wait_for_timeout(950); begin(); held(); tap('.shuffling', 0)
+    far = p.evaluate("""()=>new Promise(ok=>{const look=()=>{const e=document.querySelector('.shuffling.lands');if(!e)return requestAnimationFrame(look);const mid=e=>{const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];},to=mid(document.querySelector('#pages [data-p="2"]')),up=[...e.querySelectorAll('.flyer')].map(f=>[f,f.getAnimations().at(-1)]).filter(([,a])=>a.effect.getTiming().duration<400);
+      for(const [,a] of up){a.pause();a.currentTime=289;}ok([document.querySelectorAll('#map .choice .held').length,up.length,Math.max(...up.map(([f])=>Math.hypot(mid(f)[0]-to[0],mid(f)[1]-to[1])))]);for(const [,a] of up)a.play();};look();})"""); assert far[0] == 0 and far[1] == game('g.hand.length+g.kit.length') and far[2] < 6, (width, far); dealt(p); assert p.locator('#map').is_visible()
     p.close()
 
 
@@ -5004,7 +5048,7 @@ def run(part):
 if __name__ == '__main__':
     Path('review').mkdir(exist_ok=True)
     phone_, desk_ = (390, 844), (1440, 900)
-    parts = dict(visits=[partial(visits, *size) for size in (phone_, (360, 640), (411, 923), (844, 390), desk_)], freight=[partial(freight, *size) for size in (phone_, (360, 640), (844, 390), desk_)], count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
+    parts = dict(hands=[partial(hands, *size) for size in (phone_, (360, 640), (411, 857), (844, 390), desk_)], visits=[partial(visits, *size) for size in (phone_, (360, 640), (411, 923), (844, 390), desk_)], freight=[partial(freight, *size) for size in (phone_, (360, 640), (844, 390), desk_)], count=[partial(count, *size) for size in (phone_, desk_)], over=[partial(over, *size) for size in (phone_, (360, 640), (844, 390), desk_)], first=[first], tree=[partial(techtree, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('pages', 'forge', 'over', 'daily')], daily=[partial(daily, *size, part) for size in (phone_, (360, 640), (844, 390), desk_) for part in ('begin', 'end', 'days', 'swap', 'broken')], point=[partial(point, *size) for size in (phone_, (360, 640), (844, 390), desk_)], finds=[partial(finds, *size) for size in (phone_, (360, 640), (844, 390), desk_)], admirals=[partial(admirals, *size) for size in (phone_, (360, 640), (844, 390), desk_)], wear=[partial(wear, *size) for size in (phone_, (360, 640), (844, 390), desk_)], combos=[partial(combos, *size) for size in (phone_, (360, 640), (844, 390), desk_)], rows=[partial(rows, *size) for size in (phone_, (360, 640), (844, 390), desk_)], roll=[partial(roll, *size) for size in (phone_, (360, 640), (844, 390), desk_)], haul=[partial(haul, *size) for size in (phone_, (360, 640), (844, 390), desk_)], lay=[partial(lay, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(lay, *phone_, calm=True)], chance=[partial(chance, *size) for size in (phone_, (360, 640), (844, 390), desk_)], fair=[partial(fair, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(fair, *phone_, way='alone')], undo=[partial(undo, *size) for size in (phone_, (360, 640), desk_)], app=[partial(app, *size) for size in (phone_, desk_)],
                  modules=[partial(modules, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  deck=[partial(deck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  refit=[partial(refit, *size) for size in (phone_, (360, 640), (844, 390), desk_)]+[partial(refit, 391, 844, calm=True)],

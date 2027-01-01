@@ -1335,25 +1335,31 @@ function shifted(was){const now=tops();return [...was].some(([id,y])=>now.has(id
 function rebuilt(was=tops()){save();drawPages();drawBuild();if(shifted(was))moved=performance.now()+650;}
 // After a battle the deck is open, until it is shuffled.
 function overhaul(){g.seen.refit=(g.seen.refit??0)+1;home();openBuild();save();}
-// The cards turn over, are shuffled, and a hand of them comes back (shuffle.js).
-// The page that comes next is in place behind before the hand lies on it.
+// The cards turn over, are shuffled, and come back as two hands: the ships and the
+// modules (shuffle.js). The page that comes next is in place behind before they lie on it.
 // g.unplayed: the last hand was for nothing, as after a flight or a visit. Then this one comes sooner.
 async function shuffle(asked){
-  // It is the ships that turn over.
-  if(rack){rack=false;drawBuild();}
-  const el=$('#build'),cardsOf=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),deck=R.deck(g);
-  const flat=deck.map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,...cardsOf.get(c.id)}));
+  // The cards on the page turn over where they lie. Those of the page beside it
+  // come in from there: the modules from the right, or the ships from the left.
+  const el=$('#build'),wide=root.getBoundingClientRect().width,lies=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),spots=[...lies].filter(([id])=>id).map(([,s])=>s.from);
+  const beside=(i,way)=>{const s=spots[i%spots.length];return {left:s.left+way*wide,top:s.top,width:s.width,height:s.height};};
+  const face=c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`}),ships=R.deck(g),mods=R.modules(g);
+  // Faces first: the cards turn over as they lay, before the hands are dealt.
+  const shown=new Map((rack?mods:ships).map(c=>[c.id,face(c)]));
   eyed=null;for(const id of g.fresh??[])fresh.add(id);R.deal(g);g.known=R.command(g);marks=null;kept();save();
-  const next=()=>{home();begins(true);};
-  if(still||flat.some(c=>!c.from)){sound('deal');return next();}
+  const next=()=>{rack=false;home();begins(true);};
+  if(still||!spots.length){sound('deal');return next();}
+  const lay=(l,hand,way)=>l.map((c,i)=>{const at=lies.get(c.id);return at?{...shown.get(c.id)??face(c),...at}:{...(hand.includes(c.id)?face(c):{id:c.id}),from:beside(i,way),off:true};});
   // A reserve is no part of the deck. It comes with the hand.
-  const from=flat[0]?.from??$('#build footer .next').getBoundingClientRect(),lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent).map(c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`,i:0,from}));
+  const all=lay(ships,g.hand,rack?-1:0),from=all[0]?.from??beside(0,rack?-1:0),lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent).map(c=>({...face(c),i:0,from,off:rack}));
   el.inert=true;$('#pages').inert=true;
-  await riffle(root,{cards:[...flat,...lent],hand:[...g.hand],asked,
+  await riffle(root,{decks:[{name:'Ships',cards:[...all,...lent],hand:[...g.hand]},{name:'Modules',short:true,cards:lay(mods,g.kit,rack?0:1),hand:[...g.kit]}],asked,
     quick:!!g.unplayed,ready(){el.inert=false;$('#pages').inert=false;next();},
     land(id){
-      const i=g.hand.indexOf(id),b=$('#map').hidden?onTop(R.card(g,id))&&$(`#hand [data-id="${onTop(R.card(g,id)).id}"]`):$('#map').querySelectorAll('.choice .held > span:not(.lead)')[i];
-      return b?.getBoundingClientRect();
+      const c=R.card(g,id),map=!$('#map').hidden,i=g.hand.indexOf(id);
+      const b=i<0?$(map?`#map .choice .bits [data-gear="${id}"]`:`#kit [data-kit="${id}"]`):map?$('#map').querySelectorAll('.choice .held > span:not(.lead)')[i]:onTop(c)&&$(`#hand [data-id="${onTop(c).id}"]`);
+      // Where the map has something else to tell, they go to the page they lie on.
+      return (b??$('#pages [data-p="2"]'))?.getBoundingClientRect();
     },
     sound:ticks=>g.sound?stage3d?.sounds.make((ctx,to)=>rustle(ctx,to,ticks)):null});
 }
