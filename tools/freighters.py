@@ -1,7 +1,7 @@
 """The freighter of every fleet style on a phone, in battle and close up, beside the warships of its fleet.
 
 uv run --with playwright --with pillow python tools/freighters.py URL OUT [0,1,2] [--seed 7,8] [--views game,close,pair,ships] [--size 411x923]
-Writes OUT/<style>-<seed>-<view>.png. game: as the battle shows it. close: from the bow, the stern, the side and above. pair: both transports.
+Writes OUT/<style>-<seed>-<view>.png. The seed is also the place on the map, which says how the ship is loaded. game: as the battle shows it. close: from the bow, the stern, the side and above. pair: both transports.
 """
 import argparse, io
 from pathlib import Path
@@ -15,7 +15,7 @@ LUCK = "{let s=%d;Math.random=()=>{s=(s*1103515245+12345)%%2147483648;return s/2
 FLEETS = {'0': (1, 0, 'escort'), '1': (0, 3, 'hunt'), '2': (3, 5, 'hunt')}
 BATTLE = """([pic,of,task,seed])=>{const stage=fleetGame.theatre,load=stage.load;stage.load=(record,step,own,single)=>load(record,step,own??(single?own:"5-"+seed),single);
   const {M,R}=fleetGame,g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null,extra:30});for(const k of ['over','map','spent','fight'])delete g[k];g.seen={...g.seen,escort:1,hunt:1};for(const c of [g.flag,...g.cards]){c.level=6;delete c.hurt;}fleetGame.state=g;
-  const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];c.kind='fight';c.n=9;delete c.ground;c.guard={n:9,kind:'fight',of,pic,place:1,task,level:3};
+  const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];c.kind='fight';c.n=9;delete c.ground;c.guard={n:9,kind:'fight',of,pic,place:seed%24,task,level:3};
   const q=fleetGame.state;M.aim(q,i);R.deal(q);R.auto(q);fleetGame.state=q;fleetGame.attack()}"""
 PIN = """([x,y,z,fov,t,rank])=>{const s=fleetGame.theatre,w=s.world,u=rank<0?w.fleets[1].ships.filter(u=>u.medic==='freighter')[-1-rank]:rank?w.fleets[w.cargo.f.side].ships.find(u=>u.rank===rank&&!u.medic):w.cargo;if(!u)return false;const V=u.pos.constructor;
   s.pin=eye=>{eye.position.copy(new V(x,y,z).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos));eye.up.set(0,1,0).applyQuaternion(u.rot);eye.lookAt(u.pos);eye.fov=fov;eye.updateProjectionMatrix();};s.show(t);return true}"""
