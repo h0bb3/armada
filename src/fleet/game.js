@@ -2335,8 +2335,8 @@ function openBrief(f,from,back,first){
   const read=e=>{if(ship)told(ship.key);if(e?.detail)once(e,650,true);};
   const x=el.querySelector('.x');x.onclick=()=>{read();back?back():uncover(from?.isConnected?from:$('#go'));};cover(from);
   const on=el.querySelectorAll('.next,.mine');if(on.length){doze(on,650);for(const b of on)b.onclick=e=>{read(e);uncover($('#go'));if(first.go&&b.matches('.next'))first.go();
-    // Attack lies where this was, and is as wide.
-    else if(e.detail)doze([$('#go')],450);};}
+    // Attack lies where this was, and is as wide. It is seen to sleep as long as once() holds.
+    else if(e.detail)doze([$('#go')],650);};}
 }
 // ---- one hint at a time ---------------------------------------------------
 function advice(){

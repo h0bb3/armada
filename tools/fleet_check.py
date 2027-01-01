@@ -2083,6 +2083,12 @@ def freight(width, height, b, errors):
             bad = p.evaluate("""async()=>{const {M}=fleetGame,bad=[];for(const ground of ['','nebula','belt','mines','storm','narrow','well','heat','dust']){const g=fleetGame.state;Object.assign(g,{battle:9,best:9,maps:1,gifts:null});Object.assign(g.seen,{escort:1,hunt:1});for(const k of ['over','map','spent','fight'])delete g[k];fleetGame.state=g;const m=M.realm(fleetGame.state),i=M.open(m).find(i=>m.cells[i].guard?.kind==='fight')??M.open(m)[0],c=m.cells[i];
               c.kind='fight';c.n=9;delete c.ground;if(ground)c.ground=ground;c.guard={n:9,kind:'fight',of:5,pic:2,place:1,task:'hunt',level:3,...(ground?{ground}:{})};const s=fleetGame.state;M.aim(s,i);fleetGame.state=s;await new Promise(r=>setTimeout(r,250));
               const all=[...document.querySelectorAll('.zone.foe .sink')],a=document.querySelector('#site').getBoundingClientRect();if(all.length!==2)bad.push(ground+' '+all.length);for(const e of all){const b=e.getBoundingClientRect(),w=Math.min(a.right,b.right)-Math.max(a.left,b.left),h=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(w>.5&&h>.5)bad.push(`${ground}: ${e.textContent} by ${Math.round(w)} x ${Math.round(h)}`);if(b.left<0||b.right>innerWidth||e.scrollWidth>e.clientWidth+1)bad.push(`${ground}: ${e.textContent} is cut`);}}return bad}"""); assert not bad, (size, bad); p.screenshot(path=f'review/fleet-freight-{size[0]}x{size[1]}-five.png')
+    # After Got it one tap on Attack begins the battle, at the same place too, as soon as Attack looks awake.
+    p.set_viewport_size({'width': width, 'height': height}); place('escort'); tap('#map .both .mine' if p.locator('#map .both .mine').is_visible() else '#map .both .fleet', 1300)
+    if not p.locator('#sheet.ferry').is_visible(): p.evaluate("fleetGame.home()"); p.wait_for_timeout(500)
+    p.wait_for_function("document.querySelector('#sheet .next')&&!document.querySelector('#sheet .next').disabled"); r = p.locator('#sheet .next').bounding_box(); g = p.locator('#go').bounding_box(); x = r['x']+r['width']/2; y = (max(r['y'], g['y'])+min(r['y']+r['height'], g['y']+g['height']))/2
+    hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(x, y)
+    hit(); p.wait_for_function("document.querySelector('#sheet').hidden&&!document.querySelector('#go').disabled", polling=10); hit(); p.wait_for_timeout(700); assert p.evaluate("!!fleetGame.live||!!fleetGame.state.fight"), (width, 'Attack looks awake, and a tap does nothing')
     p.close()
 
 
