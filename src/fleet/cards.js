@@ -125,6 +125,8 @@ export const cards={
     text:'The guns the ship is built with hit {n}% harder.',
     gives:'Own guns',tip:'Best on a battleship or the flagship. A Repair ship has no guns of its own.'}
 };
+// How many ways a fleet loads its freighters. Each is a hull of its own (hauler.js).
+export const loads=24;
 // A ship of nobody's deck, that some battles are about (sites.js). It is no card, so
 // whoever goes through the cards never meets it.
 Object.defineProperty(cards,'freighter',{value:{type:'ship',guest:true,rank:3,pic:'freighter',frame:1,name:'Freighter',cost:0,hp:100,dmg:0,every:1,slots:0,rarity:1,text:'It has no guns. Keep it alive.'}});

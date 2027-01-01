@@ -7,8 +7,8 @@ import {zoneAt,bulkheads} from '../src/fracture.js';
 
 const most=6,coarse=2,worlds=[makeWorld('vesper'),makeWorld('3-0004'),makeWorld('3-0005'),makeWorld('3-0007')];
 const rows=[],shapes=[];
-// Last come the grey carrier of Fleet, which is as large as a battleship, and the freighter.
-for(const [family,rank,medic] of [...[0,1,2].flatMap(k=>[1,2,3,4].map(n=>[k,n])),[0,3,'carrier'],[0,1,'freighter']]){
+// Last come the grey carrier of Fleet, which is as large as a battleship, and the freighter of each style.
+for(const [family,rank,medic] of [...[0,1,2].flatMap(k=>[1,2,3,4].map(n=>[k,n])),[0,3,'carrier'],...[0,1,2].map(k=>[k,1,'freighter'])]){
   const w=worlds.find(w=>w.fleets.some(f=>f.family===family)),f=w.fleets.find(f=>f.family===family),full=voxels(w,f,rank,medic);
   // How far every filled cell is from the outside.
   const points=[...full.values()].map(([i,j,k])=>{

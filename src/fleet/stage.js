@@ -43,7 +43,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
     const rank=u.guest?1:u.rank,length=lengths[u.rank]*(u.guest?.86:1)*(u.row==='flag'?record.fleets[u.side].big??1:r.range(.97,1.03)),back=u.row==='flag'?Math.max(0,length-lengths[4])/2:0;
     const ship=u.ship={id:uid++,f,rank,origin:vec((u.x-back+r.range(-16,16))*s,y+r.range(-8,8),z*s),
       length,die:u.die<Infinity?time(u.die):Infinity,depart:Infinity,
-      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.guest?'freighter':u.kind==='medic'||(u.kind==='carrier'&&'carrier'),strain:0,refit:refit(u.level),dent:Math.floor(r()*16),
+      phase:r()*TAU,yaw:r.range(.04,.16),pos:vec(),rot:new Quaternion(),vel:vec(),spin:r.range(.6,1.4),medic:u.guest?'freighter':u.kind==='medic'||(u.kind==='carrier'&&'carrier'),load:u.spec?.load,strain:0,refit:refit(u.level),dent:Math.floor(r()*16),
       link:{down:Infinity},lane:new Float32Array(178*3),unit:u};
     ship.maneuver={wing:0,flank:1,approach:record.approach??approach,start:r.range(5,13),turn:r.range(0,3),retreat:Infinity,dodges:[]};
     ship.arrive=u.from>0?time(u.from)-.4:wave[u.side]+(u.row==='flag'?0:r.range(...after));

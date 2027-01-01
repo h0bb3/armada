@@ -1,18 +1,12 @@
 import * as T from 'three';
 import {TAU} from './world.js';
 
-// The third fleet grows its ships out of slate and light. Loose blades hang
-// around a burning core. Nothing but the light between them holds them.
-//   destroyer  a single splinter, cloven lengthwise
-//   cruiser    two tall tines of unequal length
-//   battleship three blades around a crown
-//   carrier    a keel blade through a wide halo of standing stones
-export function lithic(yard,f,rank,r){
-  const loft=yard.loft.bind(yard),box=yard.box.bind(yard);
+// How they cut: the stones, the light that shows between two of them, and a drive.
+export function mason(yard,f,r){
+  const loft=yard.loft.bind(yard);
   const slate=r.pick([0x353446,0x2c3644,0x33304a]),pale=r.pick([0x5d5a78,0x506678,0x5a5c74]);
   const deep=0x16151d,vein=r.pick([0x9a94b8,0x86a6aa]);
   const light=f.color.clone().multiplyScalar(1.9),dim=f.color.clone().lerp(new T.Color(.02,.02,.05),.55);
-  const both=fn=>{fn(-1);fn(1);};
   // An irregular facetted blade. Its edge catches the light, and a thin seam
   // of the core shows where two stones meet.
   function stone(x0,x1,y,z,h,w,{belly=.38,lift=0,sweep=0,bank=0,mat=slate,sides=6,tip=.05}={}){
@@ -37,6 +31,17 @@ export function lithic(yard,f,rank,r){
     }
     yard.engine(x+size*.3,y,z,size*.8,f.color,true);
   }
+  return {slate,pale,deep,vein,light,dim,stone,seam,drive};
+}
+// The third fleet grows its ships out of slate and light. Loose blades hang
+// around a burning core. Nothing but the light between them holds them.
+//   destroyer  a single splinter, cloven lengthwise
+//   cruiser    two tall tines of unequal length
+//   battleship three blades around a crown
+//   carrier    a keel blade through a wide halo of standing stones
+export function lithic(yard,f,rank,r){
+  const loft=yard.loft.bind(yard),box=yard.box.bind(yard),both=fn=>{fn(-1);fn(1);};
+  const {slate,pale,deep,light,dim,stone,seam,drive}=mason(yard,f,r);
   if(rank===1){
     // Upper and lower half slide past each other over a lit cleft.
     stone(-.47,.5,.034,0,.075,.082,{belly:.34,lift:-.02});

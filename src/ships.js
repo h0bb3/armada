@@ -86,10 +86,13 @@ export function armada(scene,w,renderer,noise,atlas,bounds,real=null){
     }
     // The repair ship is as large as an escort but has a hull of its own, and so
     // has a freighter. A carrier in Fleet is as large as a battleship.
-    for(const [rank,medic] of [[1,false],[1,true],[1,'freighter'],[2,false],[3,false],[3,'carrier'],[4,false]]){
+    // Two freighters are not loaded alike, so each has a hull to itself.
+    const classes=[[1,false],[1,true],[1,'freighter'],[2,false],[3,false],[3,'carrier'],[4,false]].flatMap(([rank,medic])=>{
       const units=f.ships.filter(s=>s.rank===rank&&(s.medic||false)===medic);
-      if(!units.length)continue;
-      const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'),medic);
+      return medic==='freighter'?units.map(u=>[rank,medic,[u]]):units.length?[[rank,medic,units]]:[];
+    });
+    for(const [rank,medic,units] of classes){
+      const model=design(w,f,rank,false,false,real&&(real.small?'small':'full'),medic,units[0].load);
       model.pivots=model.mounts.map(a=>vec(...a));
       model.turrets=mountKinds;
       model.barrels=mountModels.map(m=>m.barrel);

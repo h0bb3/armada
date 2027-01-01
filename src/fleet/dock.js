@@ -45,10 +45,10 @@ export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
   const calls=new Map(),asked=new Map();let nr=0;
   function alone(){worker?.terminate();worker=null;for(const ok of calls.values())ok(null);calls.clear();}
   if(worker){worker.onmessage=({data:{id,hull}})=>{calls.get(id)?.(hull);calls.delete(id);};worker.onerror=alone;}
-  const nameOf=d=>[d.kind,d.side,d.family,d.light].join();
+  const nameOf=d=>[d.kind,d.side,d.family,d.light,d.load??0].join();
   function lay(d){
     const name=nameOf(d);if(asked.has(name))return asked.get(name);
-    const order={kind:d.kind,side:+d.side,family:+d.family,light:d.light};
+    const order={kind:d.kind,side:+d.side,family:+d.family,light:d.light,load:+(d.load??0)};
     const hull=new Promise(ok=>{if(!worker)return ok(null);calls.set(++nr,ok);try{worker.postMessage({id:nr,...order});}catch{alone();}})
       .then(h=>h||import('./yard.js').then(m=>m.lay(order)));
     hull.catch(()=>asked.delete(name));
@@ -82,9 +82,9 @@ export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
   scene.matrixWorldAutoUpdate=false;
 
   // ---- building -------------------------------------------------------------
-  async function build(kind,side,family,light){
-    const {position,normal,color,nozzle,zone,tear,skin,edges,low,high,engines,mounts,jets,length}=await lay({kind,side,family,light});
-    asked.delete(nameOf({kind,side,family,light}));
+  async function build(kind,side,family,light,load){
+    const {position,normal,color,nozzle,zone,tear,skin,edges,low,high,engines,mounts,jets,length}=await lay({kind,side,family,light,load});
+    asked.delete(nameOf({kind,side,family,light,load}));
     const rank=cards[kind].rank??0,tint=muted(new T.Color(light)),geo=new T.BufferGeometry();let shadow=null,open=null;
     geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3,true));
     geo.setAttribute('color',new T.BufferAttribute(color,3));geo.setAttribute('nozzle',new T.BufferAttribute(nozzle,2));
@@ -244,12 +244,13 @@ export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
   const seen=new IntersectionObserver(list=>{for(const e of list){const k=known.get(e.target);if(k){k.seen=e.isIntersecting;if(still&&k.seen)paint([e.target]);}}},{rootMargin:'40px'});
   const queue=[];let building=false,clock=0,prev=0,last=0,drawn=0;
   const has=d=>ships.get(idOf(d))?.ready;
-  // Every battle brings an enemy of its own. Those that nobody sees any more go.
+  // Every battle brings an enemy of its own, and another freighter. Those that nobody
+  // sees any more go.
   function tidy(){
     if(hulls.size<14)return;
     const used=new Set([...known.keys()].map(el=>nameOf(el.dataset)));
     for(const [name,h] of hulls){
-      if(used.has(name)||name.split(',')[1]==='0')continue;
+      if(used.has(name)||name.split(',')[1]==='0'&&!name.startsWith('freighter'))continue;
       for(const [id,s] of ships)if(s.name===name){scene.remove(s.mesh);for(const part of s.mesh.children)part.geometry.dispose();s.mesh.geometry.dispose();s.mesh.dispose();ships.delete(id);for(const k of frames.keys())if(k.startsWith(id+','))frames.delete(k);}
       h.geo.dispose();h.mat.dispose();h.shadow?.target.dispose();h.open?.target.dispose();hulls.delete(name);
     }
@@ -270,7 +271,7 @@ export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
       try{
         tidy();
         if(!hulls.has(name)){
-          const hull=build(d.kind,+d.side,+d.family,d.light),then=queue.find(q=>nameOf(q)!==name&&!hulls.has(nameOf(q)));
+          const hull=build(d.kind,+d.side,+d.family,d.light,d.load),then=queue.find(q=>nameOf(q)!==name&&!hulls.has(nameOf(q)));
           if(then)lay(then);
           hulls.set(name,await hull);
         }
@@ -293,7 +294,7 @@ export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
       const k=known.get(el),d=el.dataset;if(!k?.w||!k.seen||!el.isConnected)continue;
       if(!has(d)){want(el,d);continue;}
       // The part of the box that object-fit leaves for it.
-      const aspect=k.aspect,big=+(d.big??1),h=max(8,ceil(min(k.h,k.w/aspect)*dots*max(1,big))),w=ceil(h*aspect),id=[d.kind,d.side,d.family,d.light,d.refit,d.hurt,d.nr,d.was,d.view,k.pace.id,w].join();
+      const aspect=k.aspect,big=+(d.big??1),h=max(8,ceil(min(k.h,k.w/aspect)*dots*max(1,big))),w=ceil(h*aspect),id=[d.kind,d.side,d.family,d.light,d.load,d.refit,d.hurt,d.nr,d.was,d.view,k.pace.id,w].join();
       if(!cells.has(id))cells.set(id,{d,w,h,pace:k.pace,t0:k.t0??=performance.now(),to:[]});cells.get(id).to.push(el);
     }
     if(queue.length&&!building)next();

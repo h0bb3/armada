@@ -12,11 +12,15 @@ export const styles=[
 // wings leave through the slip between its hangars: from where on the keel, how
 // high, how far to each side of it and for how long they keep straight on.
 const flattop={half:.25,core:.27,bay:.25,ramp:.2,wide:3.6};
-// The freighter (hauler.js) is the same broad stack of cargo in every fleet.
-const hauler={half:.18,core:.2,bay:.18,ramp:.18,wide:2.4};
+// The freighters (hauler.js): a stack of containers, an ear of husks, a string of blocks.
+const haulers=[
+  {half:.18,core:.2,bay:.18,ramp:.18,wide:2.4},
+  {half:.205,core:.2,bay:.2,ramp:.2,wide:2.5},
+  {half:.19,core:.18,bay:.19,ramp:.19,wide:2.4}
+];
 export const slip={x:.04,y:-.004,z:.03,speed:27,until:1.9};
 export const isFlattop=u=>u.medic==='carrier'&&!u.f.family;
 export const isHauler=u=>u.medic==='freighter';
-export const styleOf=u=>isFlattop(u)?flattop:isHauler(u)?hauler:styles[u.f.family];
+export const styleOf=u=>isFlattop(u)?flattop:isHauler(u)?haulers[u.f.family]:styles[u.f.family];
 // Which row of the measured tables (girth.js, ballast.js) a ship has.
-export const rowOf=u=>isFlattop(u)?12:isHauler(u)?13:u.f.family*4+u.rank-1;
+export const rowOf=u=>isFlattop(u)?12:isHauler(u)?13+u.f.family:u.f.family*4+u.rank-1;

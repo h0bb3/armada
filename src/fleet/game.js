@@ -1,7 +1,7 @@
 import {goesOn,cards,finders,grow,amount,fill,ionTold,shipStats,done,weak,refit,refits} from './cards.js';
 import {course,charge,deserted,hindsight,leaveAt,stand} from './hindsight.js';
 import {lessons,turnName,turns} from './lesson.js';
-import {fight,surely,eased,odds,wins,muster,drawn,strength,matchups,slow,spots,doomed,catches,rules,place as berthOf} from './combat.js';
+import {fight,surely,eased,odds,wins,muster,drawn,guestsOf,strength,matchups,slow,spots,doomed,catches,rules,place as berthOf} from './combat.js';
 import * as R from './rules.js';
 import {watch} from './watch.js';
 import {icon,scrap,star} from './icons.js';
@@ -240,7 +240,7 @@ function drawFoes(){
 function arrives(b,u){b.querySelector('.later')?.remove();if(u?.from>0&&!u.wing)b.insertAdjacentHTML('beforeend',`<span class="later">${Math.round(u.from)} s</span>`);}
 // A ship that is nobody's card: the one to bring through, or one of those to sink.
 function freighter(u){
-  const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?`Transport. Sink it${u.from?`. It comes after ${u.from} s`:''}`:`Freighter. Keep it alive for ${taskIn(e).until} s`}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light})}${numbers(u.hp,u.shield)}<span class="sink ${u.side?'low':''}">${u.side?`Sink${u.from?` ·&nbsp;${u.from}&nbsp;s`:''}`:`Protect ${taskIn(e).until}&nbsp;s`}</span></button>`);
+  const e=R.enemy(g),b=make(`<button class="ship guest" aria-label="${u.side?`Transport. Sink it${u.from?`. It comes after ${u.from} s`:''}`:`Freighter. Keep it alive for ${taskIn(e).until} s`}">${vessel('freighter',{side:u.side,family:u.side?e.family:0,light:u.side?e.light:R.me.light,load:u.spec.load})}${numbers(u.hp,u.shield)}<span class="sink ${u.side?'low':''}">${u.side?`Sink${u.from?` ·&nbsp;${u.from}&nbsp;s`:''}`:`Protect ${taskIn(e).until}&nbsp;s`}</span></button>`);
   b.dataset.side=u.side;b.onclick=e=>{if(busy)return;if(e.detail)once(e,650,true);openBrief(null,b);};return b;
 }
 // What it takes of the command, green when a battle brain makes that less.
@@ -2330,7 +2330,7 @@ const told=k=>{if(!g.seen[k]||!campaign.seen[k]){g.seen[k]=campaign.seen[k]=1;if
 // The ship itself, why it is here, and one thing at a time about it.
 function stranger(ship,rest,enemy){
   const mine=ship.key==='escort',fact=([sign,head,text])=>`<li>${icon(sign)}<span><b>${head}</b><small>${text}</small></span></li>`;
-  return `<div class="laden ${mine?'':'foe'}">${vessel('freighter',{side:mine?0:1,family:mine?0:enemy.family,light:mine?R.me.light:enemy.light,view:'card'})}<p>${ship.why(ship)}</p></div>
+  return `<div class="laden ${mine?'':'foe'}">${vessel('freighter',{side:mine?0:1,family:mine?0:enemy.family,light:mine?R.me.light:enemy.light,load:guestsOf(enemy,mine?0:1)[0].load,view:'card'})}<p>${ship.why(ship)}</p></div>
     <ul class="deeds">${ship.facts(ship).map(fact).join('')}${rest.map(x=>fact([x.icon,x.name,`${x.say(x)}. ${x.tip}.`])).join('')}</ul>`;
 }
 function openBrief(f,from,back,first){

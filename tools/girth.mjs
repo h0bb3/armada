@@ -6,6 +6,7 @@ import {Color,Ray,Vector3} from 'three';
 import {makeWorld} from '../src/world.js';
 import {design} from '../src/hulls.js';
 import {rowOf} from '../src/styles.js';
+import {loads} from '../src/fleet/cards.js';
 const stations=13,turns=9,seen=new Map(),ray=new Ray(),hit=new Vector3(),[a,b,c]=[0,1,2].map(()=>new Vector3());
 // From well outside straight in towards the keel.
 function reach(model,x,angle){
@@ -23,15 +24,19 @@ function reach(model,x,angle){
 }
 for(const seed of ['vesper','2-0002','2-0003','2-0011']){
   const w=makeWorld(seed);
-  // Last come the grey carrier of Fleet, which is as large as a battleship, and the freighter.
+  // Last come the grey carrier of Fleet, which is as large as a battleship, and the
+  // freighter of each style: the most that any of its loads reaches, since no two are alike.
   for(const f of w.fleets)for(const [rank,medic] of [[1],[2],[3],[4],[3,'carrier'],[1,'freighter']]){
     const key=rowOf({f,rank,medic});
-    if(seen.has(key)||medic&&f.family)continue;
+    if(seen.has(key)||medic==='carrier'&&f.family)continue;
     f.color=new Color(f.light);
-    const model=design(w,f,rank,false,false,false,medic),row=[];
-    for(let i=0;i<stations;i++)for(let j=0;j<turns;j++){
-      const x=-.45+i*.075,angle=j*Math.PI/(turns-1);
-      row.push(Math.round(1000*Math.max(...[[0,0],[.018,0],[-.018,0],[0,.1],[0,-.1]].map(([d,e])=>reach(model,x+d,angle+e)))));
+    const row=[];
+    for(let load=0;load<(medic==='freighter'?loads:1);load++){
+      const model=design(w,f,rank,false,false,false,medic,load);let at=0;
+      for(let i=0;i<stations;i++)for(let j=0;j<turns;j++,at++){
+        const x=-.45+i*.075,angle=j*Math.PI/(turns-1);
+        row[at]=Math.max(row[at]??0,Math.round(1000*Math.max(...[[0,0],[.018,0],[-.018,0],[0,.1],[0,-.1]].map(([d,e])=>reach(model,x+d,angle+e)))));
+      }
     }
     seen.set(key,row);
   }
