@@ -1342,13 +1342,15 @@ async function shuffle(asked){
   // The cards on the page turn over where they lie. Those of the page beside it
   // come in from there: the modules from the right, or the ships from the left.
   const el=$('#build'),wide=root.getBoundingClientRect().width,lies=new Map([...el.querySelectorAll('.tile .card')].map((b,i)=>[+b.dataset.id,{i,from:(b.closest('.as-cards')?b.closest('.tile'):b).getBoundingClientRect()}])),spots=[...lies].filter(([id])=>id).map(([,s])=>s.from);
+  // With no ship left but the flagship the reserves come from the button.
+  if(!spots.length)spots.push($('#build footer .next').getBoundingClientRect());
   const beside=(i,way)=>{const s=spots[i%spots.length];return {left:s.left+way*wide,top:s.top,width:s.width,height:s.height};};
   const face=c=>({id:c.id,html:deckFace(c),shape:`r${cards[c.kind].rarity} t-${cards[c.kind].type}`}),ships=R.deck(g),mods=R.modules(g);
   // Faces first: the cards turn over as they lay, before the hands are dealt.
   const shown=new Map((rack?mods:ships).map(c=>[c.id,face(c)]));
   eyed=null;for(const id of g.fresh??[])fresh.add(id);R.deal(g);g.known=R.command(g);marks=null;kept();save();
   const next=()=>{rack=false;home();begins(true);};
-  if(still||!spots.length){sound('deal');return next();}
+  if(still){sound('deal');return next();}
   const lay=(l,hand,way)=>l.map((c,i)=>{const at=lies.get(c.id);return at?{...shown.get(c.id)??face(c),...at}:{...(hand.includes(c.id)?face(c):{id:c.id}),from:beside(i,way),off:true};});
   // A reserve is no part of the deck. It comes with the hand.
   const all=lay(ships,g.hand,rack?-1:0),from=all[0]?.from??beside(0,rack?-1:0),lent=g.hand.map(id=>R.card(g,id)).filter(c=>c.lent).map(c=>({...face(c),i:0,from,off:rack}));

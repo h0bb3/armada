@@ -21,16 +21,21 @@ const backShort=sketch(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 
 // asked is when the button was tapped.
 // quick: the packs are not riffled, and the hands are held up for a shorter time.
 export function shuffle(root,{decks:all,ready,land,sound,asked,quick=false}){
-  const decks=all.filter(d=>d.cards.length),two=decks.length>1,box=root.getBoundingClientRect(),cx=box.width/2,narrow=box.width<560,P=box.width>=800&&box.height>=600?1.35:1;
+  const decks=all.filter(d=>d.cards.length),two=decks.length>1,box=root.getBoundingClientRect(),cx=box.width/2,P=box.width>=800&&box.height>=600?1.35:1;
   const el=document.createElement('div');el.className='shuffling';el.tabIndex=-1;el.setAttribute('role','button');el.setAttribute('aria-label','Shuffling. Skip');
   el.style.setProperty('--back',back);el.style.setProperty('--back-short',backShort);el.innerHTML='<i class="dim"></i><small>Tap to skip</small>';
+  root.append(el);
   // The hands are held up one over the other, and each pack is shuffled where its
-  // hand will be. Four short cards find room beside each other on a phone.
-  const title=two?26:0;
-  for(const d of decks){const n=d.hand.length;d.h=d.short?SHORT:H;d.across=!narrow?8:d.short&&n===4?4:3;d.rows=Math.max(1,Math.ceil(n/d.across));d.big=Math.min(1.06*P,((box.width-28)/Math.max(1,Math.min(n,d.across))-8)/W);}
-  const high=()=>decks.reduce((n,d)=>n+title+d.rows*(d.h*d.big+10),0),most=box.height*(two?.8:.66),fit=Math.min(1,most/high());
-  for(const d of decks)d.big*=fit;
-  {let y=box.height*(two?.47:.46)-high()/2;for(const d of decks){d.top=y;d.cy=y+title+d.rows*(d.h*d.big+10)/2;y+=title+d.rows*(d.h*d.big+10);}}
+  // hand will be. They share what is left above the line at the bottom, in the rows
+  // that make the cards largest. One row more has to be worth it.
+  const title=two?26:0,top=8,low=el.querySelector('small').offsetTop-10,room=Math.min(box.height*(two?.84:.66),low-top);
+  for(const d of decks)d.h=d.short?SHORT:H;
+  const tries=decks.reduce((l,d)=>l.flatMap(t=>[1,2,3].map(r=>{const n=Math.max(1,d.hand.length),across=Math.ceil(n/r);return [...t,{rows:Math.ceil(n/across),across}];})),[[]]).map(t=>{
+    const big=t.map(x=>Math.min(1.06*P,((box.width-28)/x.across-8)/W)),bare=t.reduce((n,x)=>n+title+x.rows*10,0),fit=Math.min(1,(room-bare)/t.reduce((n,x,i)=>n+x.rows*decks[i].h*big[i],0));
+    return {t,big:big.map(b=>b*fit),worth:t.reduce((n,x,i)=>n+big[i]*fit-.15*x.rows*P,0)};
+  }),best=tries.reduce((a,b)=>b.worth>a.worth?b:a);
+  const tall=(d,i)=>title+best.t[i].rows*(d.h*best.big[i]+10),high=decks.reduce((n,d,i)=>n+tall(d,i),0);
+  {let y=Math.max(top,Math.min(low-high,box.height*(two?.47:.46)-high/2));for(const [i,d] of decks.entries()){Object.assign(d,best.t[i],{big:best.big[i],top:y,cy:y+title+(tall(d,i)-title)/2});d.pack=Math.min(.92*P,d.big);y+=tall(d,i);}}
   const held=(d,i)=>{const row=Math.floor(i/d.across),many=row<d.rows-1?d.across:d.hand.length-row*d.across;return {x:cx+(i%d.across-(many-1)/2)*(W*d.big+8),y:d.cy+(row-(d.rows-1)/2)*(d.h*d.big+10)};};
   const jit=(i,k)=>Math.sin(i*12.9898+k*78.233)*43758.5453%1,ticks=[],moves=[],flyers=new Map();
   // One clock for both. The second pack is riffled a beat after the first.
@@ -40,35 +45,35 @@ export function shuffle(root,{decks:all,ready,land,sound,asked,quick=false}){
   const deal=split+whole,out=Math.max(...decks.map(d=>d.out)),rest=out+(quick?GLANCE:READ),end=rest+300;
   for(const [k,d] of decks.entries()){
     // The hand lies on top of the pack at the end of the last riffle.
-    const n=d.cards.length,low=c=>{const h=d.hand.indexOf(c.id);return h<0?-99:-h;},step=[7,5,11].find(k=>n%k)??13,pack=[...d.cards].sort((a,b)=>low(a)-low(b)),{h:tall,cy,big,each,meet}=d;
+    const n=d.cards.length,under=c=>{const h=d.hand.indexOf(c.id);return h<0?-99:-h;},step=[7,5,11].find(k=>n%k)??13,order=[...d.cards].sort((a,b)=>under(a)-under(b)),{h:tall,cy,big,each,meet,pack:S}=d,p=S/.92;
     const at=(x,y,s,r,turn,lift=0)=>`translate(${x-W/2}px,${y-tall/2-lift}px) rotate(${r}deg) scale(${s}) perspective(600px) rotateY(${turn}deg)`;
     d.at=at;
     if(two){const t=document.createElement('b');t.className='whose';t.textContent=d.name;t.style.top=d.top+'px';t.style.animationDelay=meet+'ms';el.append(t);}
-    for(const [i,c] of pack.entries()){
+    for(const [i,c] of order.entries()){
       const f=document.createElement('div'),r=c.from,x=r.left-box.left+r.width/2,s=Math.min(r.width/W,1.5),deep=Math.min(.9,16/n);
       // A card that only shows its back needs no other side.
-      const over=c.html?180:0;f.className=`flyer${d.short?' short':''}${c.html?'':' blind'}`;f.innerHTML=`${c.html?`<span class="card ${c.shape}">${c.html}</span>`:''}<span class="back"></span>`;el.append(f);flyers.set(c.id,f);
-      // A short card lies where the picture of the card on the page is.
-      const y=Math.max(-tall,Math.min(box.height+tall,r.top-box.top+(d.short?tall*s/2:r.height/2)));
+      const over=c.html?180:0;f.className=`flyer${d.short?' short':''}${c.html?'':' blind'}`;f.dataset.flyer=c.id;f.innerHTML=`${c.html?`<span class="card ${c.shape}">${c.html}</span>`:''}<span class="back"></span>`;el.append(f);flyers.set(c.id,f);
+      // It begins on the picture of its card on the page, which is taller.
+      const y=Math.max(-tall,Math.min(box.height+tall,r.top-box.top+tall*s/2));
       const turnAt=(c.i??i)*each*.5,px=cx+jit(i,1)*3-i*deep*.3,py=cy+jit(i,2)*2-i*deep,tilt=jit(i,3)*4,away=c.off?60+(n-1-i)*each*.8:meet+(n-1-i)*each*.35;
-      const key=c.off?[[0,at(x,y,s,jit(i,5)*14,over)],[away,at(x,y,s,jit(i,5)*14,over),'cubic-bezier(.25,.6,.3,1)'],[away+420,at(px,py,.92*P,tilt,over)]]
-        :[[0,at(x,y,s,0,0)],[turnAt,at(x,y,s,0,0),'ease-in-out'],[turnAt+210,at(x,y,s*1.04,0,180,6)],[away,at(x,y,s,0,180),'cubic-bezier(.4,0,.2,1)'],[away+270,at(px,py,.92*P,tilt,180)]];
+      const key=c.off?[[0,at(x,y,s,jit(i,5)*14,over)],[away,at(x,y,s,jit(i,5)*14,over),'cubic-bezier(.25,.6,.3,1)'],[away+420,at(px,py,S,tilt,over)]]
+        :[[0,at(x,y,s,0,0)],[turnAt,at(x,y,s,0,0),'ease-in-out'],[turnAt+210,at(x,y,s*1.04,0,180,6)],[away,at(x,y,s,0,180),'cubic-bezier(.4,0,.2,1)'],[away+270,at(px,py,S,tilt,180)]];
       const z=[[0,i+1]];
       // Two halves, and a card from each in turn. The order they fall in is new
       // for the first riffle and the pack's own for the last.
       for(const [q,rif] of d.rifs.entries()){
-        const order=q?i:(i*step+3)%n,left=order%2?1:-1,down=rif.at+rif.long*.3+order*rif.fall;
-        key.push([rif.at,at(px,py,.92*P,tilt,over),'ease-out'],[rif.at+rif.long*.24,at(cx+left*W*.66*P,cy-order*deep*.6+4,.92*P,left*-9,over)],[down,at(cx+left*W*.66*P,cy-order*deep*.6+4,.92*P,left*-9,over),'ease-in'],[down+rif.long*.08,at(cx+left*W*.26*P,cy-order*deep-14*P,.92*P,left*-5,over),'ease-out'],[Math.min(rif.at+rif.long,down+rif.long*.16),at(px,py,.92*P,tilt*.6,over)]);
-        z.push([rif.at+10,order+1]);
+        const nth=q?i:(i*step+3)%n,left=nth%2?1:-1,down=rif.at+rif.long*.3+nth*rif.fall;
+        key.push([rif.at,at(px,py,S,tilt,over),'ease-out'],[rif.at+rif.long*.24,at(cx+left*W*.66*p,cy-nth*deep*.6+4,S,left*-9,over)],[down,at(cx+left*W*.66*p,cy-nth*deep*.6+4,S,left*-9,over),'ease-in'],[down+rif.long*.08,at(cx+left*W*.26*p,cy-nth*deep-14*p,S,left*-5,over),'ease-out'],[Math.min(rif.at+rif.long,down+rif.long*.16),at(px,py,S,tilt*.6,over)]);
+        z.push([rif.at+10,nth+1]);
       }
       const h=d.hand.indexOf(c.id);
       if(h>=0){
-        const t=d.deal+h*d.gap,to=held(d,h);key.push([t,at(px,py,.92*P,tilt*.6,180),'cubic-bezier(.2,.7,.3,1)'],[t+115,at((px+to.x)/2,(py+to.y)/2,(big+.92*P)/2*1.08,jit(i,4)*8,262,16),'ease-out'],[t+230,at(to.x,to.y,big,0,360)],[end,at(to.x,to.y,big,0,360)]);
+        const t=d.deal+h*d.gap,to=held(d,h);key.push([t,at(px,py,S,tilt*.6,180),'cubic-bezier(.2,.7,.3,1)'],[t+115,at((px+to.x)/2,(py+to.y)/2,(big+S)/2*1.08,jit(i,4)*8,262,16),'ease-out'],[t+230,at(to.x,to.y,big,0,360)],[end,at(to.x,to.y,big,0,360)]);
         z.push([t,200+100*k+h]);ticks.push(['snap',t+20]);
       }else{
         // What is left of two packs goes to the page it is from, to either side. One falls.
         const gone=two?[k?box.width+W*P:-W*P,py]:[px,box.height+tall*P];
-        key.push([d.out-170,at(px,py,.92*P,tilt*.6,over),'ease-in'],[d.out+150,at(...gone,.9*P,tilt,over)],[end,at(...gone,.9*P,tilt,over)]);
+        key.push([d.out-170,at(px,py,S,tilt*.6,over),'ease-in'],[d.out+150,at(...gone,.9*P,tilt,over)],[end,at(...gone,.9*P,tilt,over)]);
       }
       // A key never comes before the last one.
       let last=0;for(const k of key){k[0]=last=Math.max(last,Math.min(k[0],end));}
@@ -79,27 +84,31 @@ export function shuffle(root,{decks:all,ready,land,sound,asked,quick=false}){
     ticks.push(['slide',d.cards[0].off?120:meet+60]);
     for(const r of d.rifs){const m=Math.max(n,k?10:16);for(let i=0;i<m;i++)ticks.push(['tick',r.at+r.long*.36+i*r.long*.62/m,i/m]);ticks.push(['pat',r.at+r.long]);}
   }
-  root.append(el);el.focus({preventScroll:true});
+  el.focus({preventScroll:true});
   const hush=sound?.(ticks),timers=[];let began=performance.now(),behind=false,over=false,down=false;
   return new Promise(done=>{
     const show=()=>{if(!behind){behind=true;ready();}};
     const finish=()=>{
-      if(over)return;over=true;for(const t of timers)clearTimeout(t);removeEventListener('keydown',key,true);
+      if(over)return;over=true;for(const t of timers)clearTimeout(t);removeEventListener('keydown',key,true);removeEventListener('resize',turned);
       show();if(performance.now()-began<out)hush?.();
       // It takes the second tap of a double tap before it is gone.
       el.animate([{},{opacity:0}],{duration:120,fill:'forwards'});setTimeout(()=>el.remove(),300);done();
     };
     // The second tap of a double tap on the button is no wish to skip it. When
     // the finger was there counts: a slow phone hands it over late.
-    const skip=e=>{if(e.timeStamp-began>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(e.timeStamp-asked>450)finish();},key=e=>{if(root.inert)return;if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}};
-    addEventListener('keydown',key,true);el.onclick=e=>{e.stopPropagation();skip(e);};
+    const skip=e=>{if(e.timeStamp-began>out&&!down){lay();timers.push(setTimeout(finish,end-rest));}else if(e.timeStamp-asked>450)finish();},key=e=>{if(root.inert)return;if(e.repeat){e.preventDefault();e.stopPropagation();return;}if(e.key==='Tab'||['Escape','Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();skip(e);}
+      // No other key turns the page behind it.
+      else if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^F\d/.test(e.key)){e.preventDefault();e.stopPropagation();}};
+    // Every card has its way for this screen. On one that is turned they lie on the page at once.
+    const turned=()=>{if(Math.abs(root.getBoundingClientRect().width-box.width)>1)finish();};
+    addEventListener('keydown',key,true);addEventListener('resize',turned);el.onclick=e=>{e.stopPropagation();skip(e);};
     // From where they are held up to where they lie on the page behind.
     const lay=()=>{
       if(down)return;down=true;
       el.classList.add('lands');
       for(const d of decks)for(const [i,id] of d.hand.entries()){
         const f=flyers.get(id),r=land(id),h=held(d,i),from=d.at(h.x,h.y,d.big,0,360);if(!f)continue;
-        const to=r?.width&&d.at(r.left-box.left+r.width/2,r.top-box.top+r.height/2,Math.max(d.short?.2:.3,Math.min(r.width/W,d.short?r.height/d.h:9)),0,360);
+        const to=r?.width&&d.at(r.left-box.left+r.width/2,r.top-box.top+r.height/2,Math.max(.2,Math.min(r.width/W,r.height/d.h)),0,360);
         f.animate(to?[{transform:from},{transform:to,opacity:1,offset:.8},{transform:to,opacity:0}]:[{transform:from},{transform:from,opacity:0}],{duration:290,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
       }
     };
