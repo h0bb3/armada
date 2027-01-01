@@ -41,7 +41,7 @@ test('no stone goes through a ship or hides one, and the camera is never inside 
       for(const x of l){where(x,t,p);for(const u of ships)for(const end of [-.5,-.25,0,.25,.5]){on.set(u.length*end,0,0).applyQuaternion(u.rot).add(u.pos);assert.ok(on.distanceTo(p)>x.reach,`${key} ${k}: a stone of ${x.r.toFixed(1)} is in a ship at ${t}`);}}
       for(const aspect of [.47,1.78]){eye.aspect=aspect;const home=dir.update(eye,t)==='line';for(const x of solid){assert.ok(where(x,t,p).distanceTo(eye.position)>x.reach*.95,`${key} ${k}: the camera is in a stone at ${t}`);
         // In the view of the whole battle every ship is seen past the stones.
-        if(home)for(const u of ships){const line=on.subVectors(u.pos,eye.position),far=line.length(),along=p.sub(eye.position).dot(line)/far;if(along<far)assert.ok(Math.sqrt(Math.max(0,p.lengthSq()-along*along))>x.reach,`${key} ${k}: a stone of ${x.r.toFixed(1)} hides a ${u.cls??u.rank} at ${t}`);}}}
+        if(home)for(const u of ships){const line=on.subVectors(u.pos,eye.position),far=line.length(),to=where(x,t,p).sub(eye.position),along=to.dot(line)/far;if(along>0&&along<far)assert.ok(Math.sqrt(Math.max(0,to.lengthSq()-along*along))>x.reach,`${key} ${k}: a stone of ${x.r.toFixed(1)} hides a ${u.cls??u.rank} at ${t}`);}}}
     }
   }
 });
@@ -50,6 +50,7 @@ test('the large stones keep clear of each other, and the same battle has the sam
     const l=all.stones.filter(s=>s.r>9);
     for(const t of [0,w.end/2,w.end])for(let i=0;i<l.length;i++)for(let j=0;j<i;j++)assert.ok(where(l[i],t).distanceTo(where(l[j],t))>(l[i].reach+l[j].reach)*.8,`${key} ${k}`);
   }
+  for(const {key,k,all} of battles){const big=all.stones.filter(s=>s.r>=1.6);for(const g of all.stones)if(g.r<1.6)assert.ok(big.every(s=>where(s,0).distanceTo(where(g,0))>s.reach*.99),`${key} ${k}: grit in a stone`);}
   const a=play('narrow',2).all.stones,b=battles.find(b=>b.key==='narrow'&&b.k===2).all.stones;
   assert.equal(a.length,b.length);a.forEach((s,i)=>assert.ok(where(s,9).distanceTo(where(b[i],9))<1e-9));
 });

@@ -78,13 +78,15 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*p;deep=gl_Position.w;}`;
 const fragment=noiseCode+`uniform vec3 sun,glow,air,bounce,planet;
 varying vec3 n,q,world,paint,boom;varying vec3 mark;varying float deep,hollow;
+// Grain finer than a pixel is only noise: it goes grey before that.
+float grain(vec3 p,float much,float step){return mix(.5,noise3(p*much),1.-smoothstep(.34,.85,step*much));}
 void main(){
   // A stone in front of the lens thins out, or nothing of the battle is seen.
   if(deep<mark.y&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(mark.y*.35,mark.y,deep))discard;
   vec3 m=normalize(n);
-  float broad=noise3(q*.9),grit=noise3(q*3.7+9.)*.6+noise3(q*9.1)*.4;
+  float step=max(length(dFdx(q)),length(dFdy(q))),broad=noise3(q*.9),grit=grain(q+9.,3.7,step)*.6+grain(q,9.1,step)*.4;
   #ifdef NEAR
-  float fine=noise3(q*23.)*.55+noise3(q*51.)*.45;
+  float fine=grain(q,23.,step)*.55+grain(q,51.,step)*.45;
   // The light finds every bump: the slope of the grain, from one pixel to the next.
   float h=(grit*.9+fine*.34)*mark.x;
   vec3 dx=dFdx(world),dy=dFdy(world),a=cross(dy,m),b=cross(m,dx);float det=dot(dx,a);

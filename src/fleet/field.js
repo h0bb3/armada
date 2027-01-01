@@ -113,5 +113,7 @@ export function field(key,w,r,small,dir){
     stray(some(26),()=>[r.range(-320,320),r.range(-60,50),s*r.range(70,260)],1.5,9);stray(some(60),()=>[r.range(-360,360),r.range(-60,50),s*r.range(20,260)],.5,1.6);
   }
   if(key==='narrow')deep(4);
-  return {stones:list,puffs};
+  // The grit that a later stone came to lie on is under it.
+  const bare=s=>{const at=moments.map(t=>where(s,t));return !taken.some(({o,spots})=>at.some((p,i)=>p.distanceToSquared(spots[i])<o.reach*o.reach));};
+  return {stones:list.filter(s=>s.r>=1.6||bare(s)),puffs};
 }

@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     try:
         for ground in a.grounds.split(','):
             p = b.new_page(viewport={'width': w, 'height': h}, device_scale_factor=2, has_touch=min(w, h) < 600, is_mobile=min(w, h) < 600); handle(p); p.add_init_script(LUCK % a.seed)
-            p.goto(a.url+'?play'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(LUCK % a.seed); p.evaluate(BATTLE, [ground, a.seed])
+            p.goto(a.url+'?play'); p.wait_for_function('window.fleetGame?.theatre', timeout=60000); p.evaluate(BATTLE.replace('{', '{'+LUCK % a.seed+';', 1), [ground, a.seed])
             p.wait_for_function('fleetGame.live&&fleetGame.theatre.world&&fleetGame.theatre.t>.2&&document.querySelector("#jump").hidden', timeout=90000); p.evaluate('fleetGame.theatre.hold(true)')
             if not a.hud: p.add_style_tag(content='#hud{opacity:0!important}')
             for t in map(float, a.times.split(',')): p.evaluate('t=>fleetGame.theatre.show(t)', t); p.screenshot(path=str(out/f'{ground}-{t:g}.png'))
