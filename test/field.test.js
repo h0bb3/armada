@@ -32,14 +32,16 @@ test('stones are of every size and shape, in clusters, and none of them stands s
       assert.ok(wall.length>=3,`${where_}: a wall of ${wall.length}`);assert.ok(spread(wall.map(p=>p.z))>.12,`${where_}: ${wall.map(p=>Math.round(p.z))}`);const ys=wall.map(p=>p.y);assert.ok(Math.max(...ys)-Math.min(...ys)>18,where_);}
   }
 });
-test('no stone goes through a ship, and the camera is never inside one',()=>{
+test('no stone goes through a ship or hides one, and the camera is never inside one',()=>{
   const eye=new PerspectiveCamera(49,.47,.16,9000),p=vec(),on=vec();
   for(const {key,k,w,dir,all:{stones:l}} of battles){
-    const solid=l.filter(s=>s.r>2);
+    const solid=l.filter(s=>s.r>1.6);
     for(let t=.25;t<w.end-1;t+=.75){
       stepWorld(w,t);const ships=w.ships.filter(u=>t>u.arrive&&t<Math.min(u.die,u.depart));
-      for(const x of solid){where(x,t,p);for(const u of ships)for(const end of [-.5,-.25,0,.25,.5]){on.set(u.length*end,0,0).applyQuaternion(u.rot).add(u.pos);assert.ok(on.distanceTo(p)>x.reach,`${key} ${k}: a stone of ${x.r.toFixed(1)} is in a ship at ${t}`);}}
-      for(const aspect of [.47,1.78]){eye.aspect=aspect;dir.update(eye,t);for(const x of solid)assert.ok(where(x,t,p).distanceTo(eye.position)>x.reach*.95,`${key} ${k}: the camera is in a stone at ${t}`);}
+      for(const x of l){where(x,t,p);for(const u of ships)for(const end of [-.5,-.25,0,.25,.5]){on.set(u.length*end,0,0).applyQuaternion(u.rot).add(u.pos);assert.ok(on.distanceTo(p)>x.reach,`${key} ${k}: a stone of ${x.r.toFixed(1)} is in a ship at ${t}`);}}
+      for(const aspect of [.47,1.78]){eye.aspect=aspect;const home=dir.update(eye,t)==='line';for(const x of solid){assert.ok(where(x,t,p).distanceTo(eye.position)>x.reach*.95,`${key} ${k}: the camera is in a stone at ${t}`);
+        // In the view of the whole battle every ship is seen past the stones.
+        if(home)for(const u of ships){const line=on.subVectors(u.pos,eye.position),far=line.length(),along=p.sub(eye.position).dot(line)/far;if(along<far)assert.ok(Math.sqrt(Math.max(0,p.lengthSq()-along*along))>x.reach,`${key} ${k}: a stone of ${x.r.toFixed(1)} hides a ${u.cls??u.rank} at ${t}`);}}}
     }
   }
 });
@@ -55,7 +57,7 @@ test('a stone far away is drawn with fewer faces, and one outside the picture no
   const {w,all}=battles[0],scene=new Scene(),q=quarry(scene,w,all,new Texture(),true),eye=new PerspectiveCamera(49,.47,.16,9000),bounds=viewBounds(),faces=()=>scene.children.reduce((n,m)=>n+m.count*m.geometry.index.count/3,0),drawn=()=>q.drawn.reduce((a,b)=>a+b,0);
   const see=(from,to)=>{eye.position.copy(from);eye.lookAt(to);eye.updateMatrixWorld();bounds.update(eye,1300);q.draw(10,[{power:3,p:vec(1,2,3)}],eye,1300,bounds);return [drawn(),faces()];};
   const [home,cost]=see(vec(-595,610,0),vec(-180,-30,0));assert.ok(home>60&&home<=all.stones.length);assert.ok(cost<100000,`${cost} triangles`);
-  const big=all.stones.find(s=>s.r>8&&s.r<16),at=where(big,10),one=new Scene(),alone=quarry(one,w,{stones:[big]},new Texture(),true),cuts=[3,30,90,300].map(k=>{eye.position.copy(at).add(vec(0,big.r*k,.1));eye.lookAt(at);eye.updateMatrixWorld();bounds.update(eye,1300);alone.draw(10,[],eye,1300,bounds);return alone.drawn.indexOf(1);});
+  const big=all.stones.find(s=>s.r>8&&s.r<16),at=where(big,10),one=new Scene(),alone=quarry(one,w,{stones:[big]},new Texture(),true),cuts=[3,45,110,400].map(k=>{eye.position.copy(at).add(vec(0,big.r*k,.1));eye.lookAt(at);eye.updateMatrixWorld();bounds.update(eye,1300);alone.draw(10,[],eye,1300,bounds);return alone.drawn.indexOf(1);});
   assert.deepEqual(cuts,[0,1,2,3]);alone.dispose();
   assert.equal(see(vec(0,9000,0),vec(0,20000,1))[0],0);assert.ok(scene.children.every(m=>!m.visible));
   for(const s of stones()){assert.ok(s.reach>.9&&s.reach<1.6);for(const [i,g] of s.levels.entries()){assert.ok(!i||g.index.length<s.levels[i-1].index.length);assert.ok(g.normal.every(Number.isFinite)&&g.position.every(Number.isFinite));

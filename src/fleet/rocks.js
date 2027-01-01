@@ -68,16 +68,16 @@ export const stones=()=>hewn??=makes.map(hew);
 
 const vertex=`attribute vec3 tint;attribute vec4 look;attribute float pit;
 uniform vec3 burstA,burstB;uniform float wattA,wattB;
-varying vec3 n,q,world,paint,boom;varying vec2 mark;varying float deep,hollow;
+varying vec3 n,q,world,paint,boom;varying vec3 mark;varying float deep,hollow;
 vec3 fire(vec3 p,float w,vec3 at,vec3 m){vec3 d=p-at;float s=dot(d,d)+60.;return vec3(1.,.62,.34)*(.5*w*max(0.,dot(d,m)/sqrt(s)+.1)/s);}
 void main(){
   mat3 m=mat3(instanceMatrix);vec4 p=instanceMatrix*vec4(position,1.);
   n=normalize(m*(normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))));
-  q=position*look.x+look.z;world=p.xyz;paint=tint;mark=look.yw;hollow=pit;
+  q=position*look.x+look.z;world=p.xyz;paint=tint;mark=vec3(look.y*min(.5,length(m[0])*.05),look.w,look.y);hollow=pit;
   boom=min(fire(burstA,wattA,world,n)+fire(burstB,wattB,world,n),vec3(2.2));
   gl_Position=projectionMatrix*viewMatrix*p;deep=gl_Position.w;}`;
 const fragment=noiseCode+`uniform vec3 sun,glow,air,bounce,planet;
-varying vec3 n,q,world,paint,boom;varying vec2 mark;varying float deep,hollow;
+varying vec3 n,q,world,paint,boom;varying vec3 mark;varying float deep,hollow;
 void main(){
   // A stone in front of the lens thins out, or nothing of the battle is seen.
   if(deep<mark.y&&fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(mark.y*.35,mark.y,deep))discard;
@@ -89,7 +89,7 @@ void main(){
   float h=(grit*.9+fine*.34)*mark.x;
   vec3 dx=dFdx(world),dy=dFdy(world),a=cross(dy,m),b=cross(m,dx);float det=dot(dx,a);
   m=normalize(abs(det)*m-sign(det)*(dFdx(h)*a+dFdy(h)*b)+m*1e-7);
-  grit=mix(grit,fine,.4);
+  grit=mix(grit,fine,.4*mark.z);
   #endif
   float lit=max(0.,dot(m,sun)+.04);lit=mix(lit,sqrt(lit),.35)*smoothstep(-.12,.1,dot(normalize(n),sun));
   // Dust lies pale on the heights, and the floors of the pits are in the dark.
@@ -101,7 +101,8 @@ void main(){
 }`;
 
 // Draws a field. Each stone is a copy of one of the five, in one of four finenesses by
-// how large it is on the screen, and what is outside the picture is left out.
+// how large it is on the screen, and what is outside the picture is left out. The grain
+// of the finest comes little by little, so that nobody sees it change.
 export function quarry(scene,w,field,randomMap,small){
   const all=field.stones,light=w.light,up=x=>({value:x}),hue=light?.starColor??light?.sun,bare=c=>c??new T.Color(0);
   const uniforms={randomMap:up(randomMap),sun:up((w.sun??vec(.4,.6,.2)).clone().normalize()),glow:up((hue?new T.Color(hue.r??hue.x,hue.g??hue.y,hue.b??hue.z):new T.Color(1,.92,.82))),
@@ -113,7 +114,7 @@ export function quarry(scene,w,field,randomMap,small){
     for(const [k,n] of [['tint',3],['look',4]]){const a=new T.InstancedBufferAttribute(new Float32Array(most*n),n);a.setUsage(T.DynamicDrawUsage);geo.setAttribute(k,a);}
     const mesh=new T.InstancedMesh(geo,level?plain:near,most);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.count=0;scene.add(mesh);return mesh;
   }));
-  const list=meshes.flat().filter(Boolean),p=vec(),turn=new T.Quaternion(),scale=vec(),m=new T.Matrix4(),finest=small?[74,20,6]:[46,15,5];
+  const list=meshes.flat().filter(Boolean),p=vec(),turn=new T.Quaternion(),scale=vec(),m=new T.Matrix4(),finest=small?[48,18,6]:[40,15,5];
   return {
     draw(t,flashes,eye,height,bounds){
       for(const a of list)a.count=0;
@@ -123,7 +124,7 @@ export function quarry(scene,w,field,randomMap,small){
         const px=s.r*wide/Math.max(1,bounds.depth(p)-reach*.6);if(px<.35)continue;
         const mesh=meshes[s.shape][px>finest[0]?0:px>finest[1]?1:px>finest[2]?2:3],i=mesh.count++,{tint,look}=mesh.geometry.attributes;
         turn.setFromAxisAngle(s.axis,s.k+t*s.spin);m.compose(p,turn,scale.copy(s.size));mesh.setMatrixAt(i,m);
-        tint.setXYZ(i,...s.tint);look.setXYZW(i,s.grain,Math.min(.5,s.r*.05),s.seed,s.veil);
+        tint.setXYZ(i,...s.tint);look.setXYZW(i,s.grain,Math.min(1,Math.max(0,px/finest[0]-1)*.8),s.seed,s.veil);
       }
       for(const a of list){a.visible=a.count>0;if(!a.count)continue;for(const b of [a.instanceMatrix,a.geometry.attributes.tint,a.geometry.attributes.look]){b.clearUpdateRanges();b.addUpdateRange(0,a.count*b.itemSize);b.needsUpdate=true;}}
       for(const [i,k] of ['A','B'].entries()){uniforms['watt'+k].value=flashes?.[i]?.power||0;if(flashes?.[i])uniforms['burst'+k].value.copy(flashes[i].p);}
