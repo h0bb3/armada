@@ -132,16 +132,18 @@ test('the holes of a ship are in battle where the board has them',()=>{
     for(const u of f.ships){
       const m=design(w,f,u.rank,false,false,'small',u.medic),board=lay({kind:u.unit.kind,side:0,family:0,light:f.light}),look=u.dent%looks;
       const own=x=>[...x.slice(look*holes*4,(look+1)*holes*4)];assert.equal(u.dent,dentOf(u.unit.kind,u.unit.spec.id));
-      assert.ok(own(m.holes).every(Number.isFinite)&&own(m.holes)[3]>0);assert.deepEqual(own(m.holes),own(board.holes));
       // And what is lost beside them.
       const lost=(x,nozzle,zone)=>{let n=0;for(let i=0;i<nozzle.length;i+=2)if(zone[i/2]>=0&&nozzle[i]>=2&&nozzle[i+1]>=5&&nozzle[i+1]<7.5&&Math.floor(Math.floor((nozzle[i+1]-5)*5000+.5)/10**look+1e-3)%10)n++;return n;};
+      assert.ok(own(m.holes).every(Number.isFinite)&&own(m.holes)[3]>0);assert.deepEqual(own(m.holes),own(board.holes));
+      // A computer draws the finer model.
+      const fine=design(w,f,u.rank,false,false,'full',u.medic);assert.deepEqual(own(fine.holes),own(board.holes));assert.equal(lost(fine,fine.geo.attributes.nozzle.array,fine.geo.attributes.zone.array),lost(board,board.nozzle,board.zone));
       assert.equal(lost(m,m.geo.attributes.nozzle.array,m.geo.attributes.zone.array),lost(board,board.nozzle,board.zone));
     }
   }
   // One that a black hole has taken a part of is torn open in the same places.
-  const w=stage(fight(R.fleet(g),enemyFleet(3),{log:true}),'5-3'),f=w.fleets[0],u=f.ships[0];f.color=new Color(f.light);const before=design(w,f,u.rank,false,false,'small',u.medic).holes;
+  const w=stage(fight(R.fleet(g),enemyFleet(3),{log:true}),'5-3'),f=w.fleets[0],u=f.ships[0];f.color=new Color(f.light);const build=size=>design(w,f,u.rank,false,false,size,u.medic),before=build('small'),pale=x=>x.geo.attributes.zone.array.filter(z=>z<0).length;
   u.breach={time:9,center:{x:.3,y:.02,z:.1},radius:.09};
-  const cut=design(w,f,u.rank,false,false,'small',u.medic);assert.ok(cut.geo.attributes.position.count!==before.length);assert.deepEqual([...cut.holes],[...before]);
+  for(const size of ['small','full']){const cut=build(size);assert.ok(pale(cut)>pale(before)+100,`${pale(cut)}`);assert.deepEqual([...cut.holes],[...before.holes]);}
 });
 
 test('two black holes at once each tear off what they took',()=>{

@@ -22,7 +22,7 @@ BATTLE = """([pic,of])=>{const stage=fleetGame.theatre,load=stage.load;stage.loa
 # So much hull left, for all ships and at any time.
 HURT = "([left,all])=>{for(const u of fleetGame.theatre.world.ships){if(all)u.die=1e6;u.wears=[[0,1-left],[999,1-left]];u.blown=[]}}"
 # The panel would say what the ship has left in the battle itself.
-METER = "l=>{const m=document.querySelector('#focus .hu');if(m){m.style.setProperty('--v',l/100);m.querySelector('b').textContent=l+'%'}document.querySelectorAll('#focus .care span').forEach(e=>e.textContent='')}"
+METER = "l=>{document.querySelector('#meter')?.remove();document.head.insertAdjacentHTML('beforeend',`<style id=meter>#focus .hu{--v:${l/100}!important}#focus .care{visibility:hidden}</style>`);const b=document.querySelector('#focus .hu b');if(b)b.textContent=l+'%'}"
 PIN = """([side,nr,x,y,z,fov,t])=>{const s=fleetGame.theatre,u=s.world.fleets[side].ships[nr],V=u.pos.constructor;s.pin=eye=>{const k=Math.max(1,.62/eye.aspect);eye.position.copy(new V(x*k,y*k,z*k).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos));eye.up.set(0,1,0).applyQuaternion(u.rot);eye.lookAt(u.pos);eye.fov=fov;eye.updateProjectionMatrix()};s.show(t)}"""
 HOLE = """([side,nr,i,t])=>{const s=fleetGame.theatre,u=s.world.fleets[side].ships[nr],V=u.pos.constructor;s.show(t);const h=u.model.sites[u.dent%4][i];s.pin=eye=>{const to=(v,k)=>v.multiplyScalar(k).applyQuaternion(u.rot);const at=to(h.p.clone(),u.length).add(u.pos);eye.position.copy(at).add(to(h.n.clone().add(new V(-.45,.25,.3)).normalize(),u.length*.2));eye.up.set(0,1,.01).applyQuaternion(u.rot);eye.lookAt(at);eye.fov=46;eye.updateProjectionMatrix()};s.show(t)}"""
 def row(shots, name, size):

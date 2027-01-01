@@ -67,8 +67,7 @@ export const pack=u=>16*((u.wear>0?round(min(1,u.wear)*255)+256*((u.dent??0)%16)
 // where one who looks down on the ship can see them.
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 const base=[0,.034,.034,.034,.031],sizes=[1.05,.8,1.15,.84,1.05,.78,1.2,.86,1.1];
-// known: where they are already, for a hull that has lost a part since.
-export function scar(yard,rank,seed,wanted=[0,1,2,3],known){
+export function scar(yard,rank,seed,wanted=[0,1,2,3]){
   const rolls=Array.from({length:looks},(_,look)=>random(`${seed}/${look}`)),enough=holes*2.4;
   // A hull has to be ready before its battle is, so the sums are written out.
   const P=yard.p,Z=yard.zone,a=v(),b=v(),c=v(),n=v(),e1=v();
@@ -87,7 +86,9 @@ export function scar(yard,rank,seed,wanted=[0,1,2,3],known){
     }
     return at<0?null:{t:best,i:at};
   }
-  const solids=yard.solids.map(x=>{const {min:lo,max:hi}=x.box;return {...x,skin:null,lo:[lo.x,lo.y,lo.z],hi:[hi.x,hi.y,hi.z],long:max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)};});
+  // The housings of the thrusters are finer in some models than in others. They keep clear
+  // of the holes anyway, and every model is to have the same ones.
+  const solids=yard.solids.filter(x=>!x.jet).map(x=>{const {min:lo,max:hi}=x.box;return {...x,skin:null,lo:[lo.x,lo.y,lo.z],hi:[hi.x,hi.y,hi.z],long:max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)};});
   const skinOf=x=>{if(!x.skin){x.skin=[];for(let i=x.start;i<x.end;i+=3)if(Z[i]<32)x.skin.push(i);}return x.skin;};
   function around(p,far){
     const out=[],[x0,y0,z0]=[p.x-far,p.y-far,p.z-far],[x1,y1,z1]=[p.x+far,p.y+far,p.z+far];
@@ -111,7 +112,7 @@ export function scar(yard,rank,seed,wanted=[0,1,2,3],known){
   // Points on the plating, every square as likely as the next.
   const faces=[],sums=[];let total=0;
   for(const x of solids){
-    if(x.long<.1||x.jet)continue;
+    if(x.long<.1)continue;
     for(let i=x.start;i<x.end;i+=3){
       if(Z[i]>31||yard.nozzle[i*2]<2)continue;
       const k=i*3,ux=P[k+3]-P[k],uy=P[k+4]-P[k+1],uz=P[k+5]-P[k+2],wx=P[k+6]-P[k],wy=P[k+7]-P[k+1],wz=P[k+8]-P[k+2];
@@ -124,7 +125,7 @@ export function scar(yard,rank,seed,wanted=[0,1,2,3],known){
   const clear=p=>yard.mounts.every(([x,y,z])=>Math.hypot(p.x-x,p.y-y,p.z-z)>size+.046)&&yard.engines.every(e=>Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)>size+e.size*.75)&&
     (yard.thrusters??[]).every(j=>Math.hypot(p.x-j.x,p.y-j.y,p.z-j.z)>size*1.2)&&(!yard.ramp||Math.hypot(p.x-yard.ramp[0],p.y-yard.ramp[1],abs(p.z)-yard.ramp[2])>size*1.3);
   const none=()=>({p:v(),n:v(0,1,0),r:0});
-  const sites=known??Array.from({length:looks},(_,look)=>{
+  const sites=Array.from({length:looks},(_,look)=>{
     if(!wanted.some(d=>d%looks===look))return Array.from({length:holes},none);
     const r=rolls[look],spots=[],list=[];
     // Strict at first. A hull of slender parts has to do with less.
@@ -176,7 +177,7 @@ function strip(yard,solids,sites){
   if(yard.ramp)for(const s of [-1,1])needed.push([v(yard.ramp[0],yard.ramp[1],s*yard.ramp[2]),.03]);
   const mid=v();
   for(const x of solids){
-    if(x.long>.11||x.jet||needed.some(([p,far])=>x.box.distanceToPoint(p)<far))continue;
+    if(x.long>.11||needed.some(([p,far])=>x.box.distanceToPoint(p)<far))continue;
     x.box.getCenter(mid);
     const near=sites.map(list=>{let best=0,far=Infinity;for(const [i,s] of list.entries())if(s.r&&x.box.distanceToPoint(s.p)<s.r*.9&&s.p.distanceTo(mid)<far){best=i+1;far=s.p.distanceTo(mid);}return best;});
     if(!near.some(Boolean)||solids.some(y=>meets(x,y)&&(y.long<x.long||!solids.some(z=>z!==x&&meets(y,z)))))continue;

@@ -162,9 +162,8 @@ export function design(w,f,rank,distant=false,bomber=false,real=false,medic=fals
   // A hull is built while somebody waits for it, so only for the ships there are.
   if(rank&&real){
     const own=f.ships.filter(u=>u.rank===rank&&(u.medic||false)===medic).map(u=>u.dent??0);
-    // A black hole takes a part of the hull. The rest is torn open where it would have been.
-    const whole=yard.cut&&f.yard?design(w,{...f,ships:own.map(dent=>({rank,medic,dent}))},rank,distant,bomber,real,medic,load).sites:undefined;
-    yard.sites=scar(yard,rank,`${seed}/wounds/${f.side}/${rank}/${medic}/${load}`,own.length?own:undefined,whole);yard.scarred=yard.p.length/3;
+    // What a black hole takes is cut out further down, so that the holes are where they were.
+    yard.sites=scar(yard,rank,`${seed}/wounds/${f.side}/${rank}/${medic}/${load}`,own.length?own:undefined);yard.scarred=yard.p.length/3;
   }
   if(rank)peelPlates(yard,random(seed+'/peel/'+f.side+'/'+rank));
   if(yard.cut)yard.rim=lineCavity(yard,yard.cut);
