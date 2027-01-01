@@ -1,6 +1,7 @@
 import {Vector3} from 'three';
 import {looks} from './fleet/cards.js';
 import {random} from './world.js';
+import {fouls} from './nozzles.js';
 
 // What a ship that is still in the fight has lost. The hull keeps its shape for as
 // long as it lives (Tobias, 1 January 2027: bending all of it looked like a graphics
@@ -16,7 +17,7 @@ export const holes=9;
 // open hole grows with every further loss. The shader has the same sums.
 const first=.06,every=.08,wide=.08,small=.68,more=.8;
 const smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x);};
-export const opening=(i,wear)=>smooth((wear-first-every*i)/wide)*(small+more*wear);
+export const opening=(i,wear)=>smooth((wear-first-every*i)/wide)*(small+more*wear),widest=small+more;
 export const bursts=i=>first+every*i+wide/2;
 
 // ---- over time -------------------------------------------------------------------
@@ -66,7 +67,8 @@ export const pack=u=>16*((u.wear>0?round(min(1,u.wear)*255)+256*((u.dent??0)%16)
 // where one who looks down on the ship can see them.
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 const base=[0,.034,.034,.034,.031],sizes=[1.05,.8,1.15,.84,1.05,.78,1.2,.86,1.1];
-export function scar(yard,rank,seed,wanted=[0,1,2,3]){
+// known: where they are already, for a hull that has lost a part since.
+export function scar(yard,rank,seed,wanted=[0,1,2,3],known){
   const rolls=Array.from({length:looks},(_,look)=>random(`${seed}/${look}`)),enough=holes*2.4;
   // A hull has to be ready before its battle is, so the sums are written out.
   const P=yard.p,Z=yard.zone,a=v(),b=v(),c=v(),n=v(),e1=v();
@@ -122,7 +124,7 @@ export function scar(yard,rank,seed,wanted=[0,1,2,3]){
   const clear=p=>yard.mounts.every(([x,y,z])=>Math.hypot(p.x-x,p.y-y,p.z-z)>size+.046)&&yard.engines.every(e=>Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z)>size+e.size*.75)&&
     (yard.thrusters??[]).every(j=>Math.hypot(p.x-j.x,p.y-j.y,p.z-j.z)>size*1.2)&&(!yard.ramp||Math.hypot(p.x-yard.ramp[0],p.y-yard.ramp[1],abs(p.z)-yard.ramp[2])>size*1.3);
   const none=()=>({p:v(),n:v(0,1,0),r:0});
-  const sites=Array.from({length:looks},(_,look)=>{
+  const sites=known??Array.from({length:looks},(_,look)=>{
     if(!wanted.some(d=>d%looks===look))return Array.from({length:holes},none);
     const r=rolls[look],spots=[],list=[];
     // Strict at first. A hull of slender parts has to do with less.
@@ -159,23 +161,26 @@ export function scar(yard,rank,seed,wanted=[0,1,2,3]){
     return list;
   });
   strip(yard,solids,sites);
-  for(const [look,list] of sites.entries())list.forEach((site,i)=>{if(site.r)plates(yard,site,look*holes+i,around(site.p,site.r*1.9),meet,rolls[look]);});
+  for(const [look,list] of sites.entries())list.forEach((site,i)=>{if(site.r)plates(yard,site,look*holes+i,around(site.p,site.r*1.9),meet,random(`${seed}/${look}/${i}`));});
   return sites;
 }
 // Small fittings beside a hole go with it. They hang on one thing only, and nothing
 // hangs on them. For the shader it stands in nozzle.y: 5 to 7 with which hole a corner
-// is lost, from 8 on of which hole it is a torn plate. Engines have nozzle.x under 2.
+// is lost, a digit for each look (1 to 9, 0 for none) so that no look depends on which
+// others there are. From 8 on it says of which hole it is a torn plate. Engines have
+// nozzle.x under 2.
+export const lostWith=near=>5+near.reduce((sum,i,look)=>sum+i*10**look,0)/5000;
 function strip(yard,solids,sites){
   const g=.0015,meets=(x,y)=>x!==y&&x.lo[0]-g<=y.hi[0]&&x.hi[0]+g>=y.lo[0]&&x.lo[1]-g<=y.hi[1]&&x.hi[1]+g>=y.lo[1]&&x.lo[2]-g<=y.hi[2]&&x.hi[2]+g>=y.lo[2];
   const needed=[...yard.mounts.map(([x,y,z])=>[v(x,y,z),.05]),...yard.engines.map(e=>[v(e.x,e.y,e.z),e.size*.8]),...(yard.thrusters??[]).map(j=>[v(j.x,j.y,j.z),.016])];
   if(yard.ramp)for(const s of [-1,1])needed.push([v(yard.ramp[0],yard.ramp[1],s*yard.ramp[2]),.03]);
-  const all=sites.flatMap((list,look)=>list.map((s,i)=>({...s,code:look*holes+i}))).filter(s=>s.r),mid=v();
+  const mid=v();
   for(const x of solids){
     if(x.long>.11||x.jet||needed.some(([p,far])=>x.box.distanceToPoint(p)<far))continue;
     x.box.getCenter(mid);
-    const near=all.filter(s=>x.box.distanceToPoint(s.p)<s.r*.9).sort((a,b)=>a.p.distanceTo(mid)-b.p.distanceTo(mid))[0];
-    if(!near||solids.some(y=>meets(x,y)&&(y.long<x.long||!solids.some(z=>z!==x&&meets(y,z)))))continue;
-    for(let i=x.start;i<x.end;i++)if(yard.nozzle[i*2]>=2)yard.nozzle[i*2+1]=5+near.code/18;
+    const near=sites.map(list=>{let best=0,far=Infinity;for(const [i,s] of list.entries())if(s.r&&x.box.distanceToPoint(s.p)<s.r*.9&&s.p.distanceTo(mid)<far){best=i+1;far=s.p.distanceTo(mid);}return best;});
+    if(!near.some(Boolean)||solids.some(y=>meets(x,y)&&(y.long<x.long||!solids.some(z=>z!==x&&meets(y,z)))))continue;
+    for(let i=x.start;i<x.end;i++)if(yard.nozzle[i*2]>=2)yard.nozzle[i*2+1]=lostWith(near);
   }
 }
 // The torn edge of a hole: plates that were bent out by the blast. Each corner lies at
@@ -189,7 +194,7 @@ function plates(yard,site,code,list,meet,r){
     const w=turn+(k+r.range(-.2,.2))*Math.PI*2/count,out=v().addScaledVector(side,Math.cos(w)).addScaledVector(up,Math.sin(w)),along=v().crossVectors(n,out);
     const top=v().copy(p).addScaledVector(n,R).addScaledVector(out,R*r.range(.84,1)),hit=meet(list,top,down,R*1.9);
     if(!hit)continue;
-    const root=top.addScaledVector(down,hit.t+.0006),C=yard.c,tone=[0,1,2].map(j=>C[hit.i*3+j]),zone=yard.zone[hit.i]%32;
+    const root=top.clone().addScaledVector(down,hit.t+.0006),C=yard.c,tone=[0,1,2].map(j=>C[hit.i*3+j]),zone=yard.zone[hit.i]%32;
     // Bright paint and lamps would shine in the edge.
     const light=max(...tone);if(light>.5)for(let j=0;j<3;j++)tone[j]*=.5/light;
     const long=R*r.range(.3,1)*(r()<.25?1.35:1),half=Math.PI*R/count*r.range(.62,1.05),rise=r.range(.25,.9),curl=r.range(.5,1.7),twist=r.range(-.7,.7),notch=r.range(-.4,.4);
@@ -198,6 +203,10 @@ function plates(yard,site,code,list,meet,r){
       const tip=q===1?notch*long*.5:0;
       return [-1,1].map(s=>at.clone().addScaledVector(along,s*half*wideAt*Math.cos(t)).addScaledVector(n,s*half*wideAt*Math.sin(t)).addScaledVector(out,s*tip));
     });
+    // None stands where a gun is trained. One that would is torn off shorter, or off.
+    const free=k=>rows.every(row=>row.every(x=>!fouls(yard.mounts,top.copy(root).addScaledVector(x,k*widest),.002)));
+    const keep=[1,.6,.35].find(free);if(!keep)continue;
+    if(keep<1)for(const x of rows.flat())x.multiplyScalar(keep);
     for(let j=0;j<2;j++){
       const [A,B]=rows[j],[D,E]=rows[j+1],near=[0,.45][j],far=[.45,1][j];
       for(const face of [[[A,near],[B,near],[E,far]],[[A,near],[E,far],[D,far]],[[A,near],[E,far],[B,near]],[[A,near],[D,far],[E,far]]]){
@@ -224,11 +233,13 @@ float opened(int i,float wear){return smoothstep(0.,1.,(wear-${first}-${every}*f
 export const woundVertex=`${shared}
 varying vec3 vEye;`;
 export const woundPlace=`
-  vEye=(cameraPosition-instanceMatrix[3].xyz)*mat3(instanceMatrix)/dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz);
+  // An empty place in the layer has no size at all.
+  vEye=(cameraPosition-instanceMatrix[3].xyz)*mat3(instanceMatrix)/max(1e-6,dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz));
   if(nozzle.x>3.&&nozzle.y>4.5){
     bool plate=nozzle.y>7.5;
-    int of=int(plate?nozzle.y-7.5:(nozzle.y-5.)*18.+.5),look=int(mod(worn.y+.5,${looks}.));
-    float open=worn.x>0.&&of/${holes}==look?opened(of-look*${holes},worn.x):0.;
+    int look=int(mod(worn.y+.5,${looks}.)),of=plate?int(nozzle.y-7.5)-look*${holes}:-1;
+    if(!plate){float n=floor((nozzle.y-5.)*5000.+.5);for(int k=0;k<look;k++)n=floor(n/10.+.01);of=int(mod(n,10.)+.5)-1;}
+    float open=worn.x>0.&&of>=0&&of<${holes}?opened(of,worn.x):0.;
     if(plate?open<=0.:open>.5){gl_Position=vec4(0.,0.,2.,1.);return;}
     if(plate){p+=tear.xyz*open;vLocal=p;}
   }`;
@@ -268,10 +279,12 @@ vec3 wounded(vec3 color,vec3 base,float wear,float kind,float panel,float lit,fl
   float smudge=noise3(vLocal*vec3(9.,21.,21.)+kind*2.7);
   float grime=smoothstep(1.02-.5*wear,1.3-.5*wear,smudge+.55*(panel-.3));
   float black=max(grime*.75,0.);
+  // How fine it is drawn. Asked for here, where every pixel comes by.
+  float soft=max(fwidth(near)*1.1,.02);
   if(smear>4.5&&!torn){sooted=black;return color*(1.-.85*black);}
   vec3 s=(vLocal-at)/R;
   float ragged=noise3(s*1.9+kind+nr*3.1),fray=noise3(s*6.3+nr);
-  black=max(black,smoothstep(3.1,1.25,smear+1.5*(ragged-.5)+.7*(smudge-.5)));
+  black=max(black,1.-smoothstep(1.25,3.1,smear+1.5*(ragged-.5)+.7*(smudge-.5)));
   sooted=black;
   color*=1.-.9*black;
   // Each fire burns in its own time.
@@ -287,7 +300,6 @@ vec3 wounded(vec3 color,vec3 base,float wear,float kind,float panel,float lit,fl
   // No hole is round: it is longer one way, and that way is its own.
   float along=dot(normalize(vec3(sin(nr*2.4+kind),cos(nr*3.7),sin(nr*5.1+kind*2.)+.01)),s);
   float edge=near*(.72+.66*ragged)+.22*along*along+.26*(fray-.5)+.3*(panel-.35);
-  float soft=max(fwidth(near)*1.1,.02);
   float inside=1.-smoothstep(1.-soft,1.+soft,edge);
   // Torn metal round the opening: a bare lip, hot here and there.
   float lips=exp(-abs(edge-1.03)*17.),fine=1.-.65*smoothstep(.07,.3,soft);

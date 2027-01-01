@@ -147,7 +147,8 @@ function fighter(yard,f,distant,bomber=false){
   if(!distant)loft([[-.154,.071,0,.047,.089],[.025,.086,0,.115,.126],[.258,.037,0,.034,.054]],shadow,.52);
 }
 export function design(w,f,rank,distant=false,bomber=false,real=false,medic=false,load=0){
-  const yard=new Yard(rank?bulkheads(f,rank):null,rank>=3?.009:.016),r=random(medic==='freighter'?`haul/${f.family}/${load}`:w.seed+'/yard/'+f.side+'/'+rank);
+  // The player's ships come from the same yard as on the board (f.yard).
+  const seed=f.yard??w.seed,yard=new Yard(rank?bulkheads(f,rank):null,rank>=3?.009:.016),r=random(medic==='freighter'?`haul/${f.family}/${load}`:seed+'/yard/'+f.side+'/'+rank);
   yard.cut=f.ships.find(u=>u.rank===rank&&u.breach)?.breach;
   yard.sections=[];
   if(!rank)fighter(yard,f,distant,bomber);
@@ -161,9 +162,11 @@ export function design(w,f,rank,distant=false,bomber=false,real=false,medic=fals
   // A hull is built while somebody waits for it, so only for the ships there are.
   if(rank&&real){
     const own=f.ships.filter(u=>u.rank===rank&&(u.medic||false)===medic).map(u=>u.dent??0);
-    yard.sites=scar(yard,rank,`${w.seed}/wounds/${f.side}/${rank}/${medic}/${load}`,own.length?own:undefined);yard.scarred=yard.p.length/3;
+    // A black hole takes a part of the hull. The rest is torn open where it would have been.
+    const whole=yard.cut&&f.yard?design(w,{...f,ships:own.map(dent=>({rank,medic,dent}))},rank,distant,bomber,real,medic,load).sites:undefined;
+    yard.sites=scar(yard,rank,`${seed}/wounds/${f.side}/${rank}/${medic}/${load}`,own.length?own:undefined,whole);yard.scarred=yard.p.length/3;
   }
-  if(rank)peelPlates(yard,random(w.seed+'/peel/'+f.side+'/'+rank));
+  if(rank)peelPlates(yard,random(seed+'/peel/'+f.side+'/'+rank));
   if(yard.cut)yard.rim=lineCavity(yard,yard.cut);
   return yard.finish();
 }

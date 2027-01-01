@@ -1,4 +1,4 @@
-import{i as Ee,j as G,k as Ge,l as Ke,s as Je}from"./chunk-J3CBKCQZ.js";import{B as O,Fa as he,Ha as ie,Hb as le,K as We,Ka as $e,L as De,O as Pe,P as re,Q as Ie,R as Ne,T as He,X as je,b as ae,ba as ne,ea as Ue,fa as Oe,g as Be,i as me,j as Ce,k as Le,kb as f,m as Fe,pa as _e,qa as Re,qb as Ye,ra as Qe,s as Ae,t as oe,tb as Ze,v as qe,wa as E,xa as Xe,z as Ve}from"./chunk-JTTFJJL7.js";function Ft(){let t=new He,e=new O,i=new De,a,n;function o(c,p){a=c?.matrixWorldInverse.elements,a&&(t.setFromProjectionMatrix(e.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)),n=2/(p*c.projectionMatrix.elements[5]))}function d(c,p){return a?(i.center.copy(c),i.radius=p,t.intersectsSphere(i)):!0}let l=c=>-(a[2]*c.x+a[6]*c.y+a[10]*c.z+a[14]);function s(c,p){return!a||d(c,Math.SQRT2*Math.max(p,2*n*l(c))+.001)}function u(c,p,v){if(!a)return!0;let y=Math.max(v,1.35*n*Math.max(l(c),l(p)))+.001;for(let h of t.planes)if(h.distanceToPoint(c)<-y&&h.distanceToPoint(p)<-y)return!1;return!0}return{update:o,visible:d,depth:c=>a?l(c):1/0,sprite:s,ribbon:u}}function et(t,e){let i=!0;return a=>{if(t.visible=i||a>0,i=!1,!!a)for(let n of e)n.clearUpdateRanges(),n.addUpdateRange(0,a*n.itemSize),n.needsUpdate=!0}}var{exp:Y,sin:b,cos:xe,abs:ot,min:H,max:q,hypot:jt}=Math,rt=t=>H(1,q(0,t)),pt=(t,e)=>e.set(.34-t*.171,.058,t%2?.055:-.055),K=f();function vt(t,e){let i=t.breakup,a=e.fire??e.center;if(t.failure==="magazine"&&!t.breach?.bow){for(let o=0;o<Ze.length;o++)if(pt(o,K),K.x>e.center.x-e.half&&K.x<e.center.x+e.half&&ot(K.z-e.center.z)<(e.wide??.1)+.03)return[...K.toArray(),1]}let n=e.breaches?.some(o=>o.seed%3)??e.n>90;return[a.x,a.y,a.z,n?.8:0]}function ut(t,e,[i,a,n,o]){let d=e.distanceToSquared(t),l=(e.x-i)**2+(e.y-a)**2+(e.z-n)**2;return H(1,1.15*Y(-d/.036)+o*Y(-l/.0075))}var mt=t=>1.5*Y(-.62*q(0,t)-.13*q(0,t)**2),nt=`
+import{i as Ee,j as G,k as Ge,l as Ke,s as Je}from"./chunk-KGST362Z.js";import{B as O,Fa as Re,Ga as Qe,Ha as Xe,Ia as ie,Ib as le,K as We,L as De,La as $e,O as Pe,P as re,Q as Ie,R as Ne,T as He,X as je,b as ae,ba as ne,ea as Ue,fa as Oe,g as Be,i as me,j as Ce,k as Le,la as E,lb as f,m as Fe,ma as _e,rb as Ye,s as Ae,t as oe,ua as he,ub as Ze,v as qe,z as Ve}from"./chunk-VDJRKMYC.js";function Ft(){let t=new He,e=new O,i=new De,a,n;function o(c,p){a=c?.matrixWorldInverse.elements,a&&(t.setFromProjectionMatrix(e.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)),n=2/(p*c.projectionMatrix.elements[5]))}function d(c,p){return a?(i.center.copy(c),i.radius=p,t.intersectsSphere(i)):!0}let l=c=>-(a[2]*c.x+a[6]*c.y+a[10]*c.z+a[14]);function s(c,p){return!a||d(c,Math.SQRT2*Math.max(p,2*n*l(c))+.001)}function u(c,p,v){if(!a)return!0;let y=Math.max(v,1.35*n*Math.max(l(c),l(p)))+.001;for(let h of t.planes)if(h.distanceToPoint(c)<-y&&h.distanceToPoint(p)<-y)return!1;return!0}return{update:o,visible:d,depth:c=>a?l(c):1/0,sprite:s,ribbon:u}}function et(t,e){let i=!0;return a=>{if(t.visible=i||a>0,i=!1,!!a)for(let n of e)n.clearUpdateRanges(),n.addUpdateRange(0,a*n.itemSize),n.needsUpdate=!0}}var{exp:Y,sin:b,cos:xe,abs:ot,min:H,max:q,hypot:jt}=Math,rt=t=>H(1,q(0,t)),pt=(t,e)=>e.set(.34-t*.171,.058,t%2?.055:-.055),K=f();function vt(t,e){let i=t.breakup,a=e.fire??e.center;if(t.failure==="magazine"&&!t.breach?.bow){for(let o=0;o<Ze.length;o++)if(pt(o,K),K.x>e.center.x-e.half&&K.x<e.center.x+e.half&&ot(K.z-e.center.z)<(e.wide??.1)+.03)return[...K.toArray(),1]}let n=e.breaches?.some(o=>o.seed%3)??e.n>90;return[a.x,a.y,a.z,n?.8:0]}function ut(t,e,[i,a,n,o]){let d=e.distanceToSquared(t),l=(e.x-i)**2+(e.y-a)**2+(e.z-n)**2;return H(1,1.15*Y(-d/.036)+o*Y(-l/.0075))}var mt=t=>1.5*Y(-.62*q(0,t)-.13*q(0,t)**2),nt=`
 float burnt(vec3 p,vec3 source,vec4 hearth){
   vec3 d=p-source,f=p-hearth.xyz;
   return min(1.,1.15*exp(-dot(d,d)/.036)+hearth.w*exp(-dot(f,f)/.0075));
@@ -79,9 +79,9 @@ varying vec4 scarsA,scarsB;
 varying vec4 cut;
 varying vec3 breachInfo;
 varying float internalFace,lip;
-${Xe}
-varying vec2 worn;
 ${_e}
+varying vec2 worn;
+${Re}
 varying float hidden,refit;
 ${nt}
 vec3 rotateChunk(vec3 p,vec4 q){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
@@ -113,7 +113,7 @@ void main(){
   }else if(wall&&state.y<${ie}){gl_Position=vec4(0.,0.,2.,1.);return;}
   breachInfo=vec3(state.yz,wall?1.:0.);
   scarsA=hitA;scarsB=hitB;
-  ${Re}
+  ${Qe}
   if(wreck>0.){
     ivec2 tile=ivec2(int(wall?-zone-1.:mod(zone,32.))*2,int(rowId));
     vec4 quat=texelFetch(pieces,tile,0),shift=texelFetch(pieces,tile+ivec2(1,0),0);
@@ -192,7 +192,7 @@ vec3 fire(vec3 p,float w,vec3 n){
   vec3 dir=p-vWorld;
   return vec3(1.,.36,.1)*w*(.06+.94*max(dot(normalize(dir),n),0.))/(64.+dot(dir,dir));
 }
-${Qe}
+${Xe}
 vec3 wound(vec3 color,vec4 mark,vec4 plate){
   if(mark.w<0.)return color;
   float r=distance(mark.xyz,vLocal);

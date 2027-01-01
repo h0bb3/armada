@@ -92,7 +92,7 @@ export function theatre(canvas,{stick,up,down}){
     const craft=u.wing?u.squad.members[0]:u.ship;
     shown={craft,own:new Set(u.wing?u.squad.members:[craft]),still:true};
     t=(u.wing?craft.arrive:craft.arrive)+5;pilot.time(t);
-    const reach=()=>craft.length*(u.wing?3.4:1.25*(1+(craft.rend?.longer??0)))/(.35+.65*Math.min(1,eye.aspect))+(u.wing?2:6);
+    const reach=()=>craft.length*(u.wing?3.4:1.25)/(.35+.65*Math.min(1,eye.aspect))+(u.wing?2:6);
     pilot.room={left:0,right:0,top:0,bottom:0};
     pilot.orbit(craft,fitTo(reach),u.wing?.7:u.side?-2.2:.95,.42);
   }

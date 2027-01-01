@@ -21,6 +21,8 @@ BATTLE = """([pic,of])=>{const stage=fleetGame.theatre,load=stage.load;stage.loa
   const q=fleetGame.state;M.aim(q,i);R.deal(q);q.hand=[...ids];q.front=[null,null,null,null];q.back=[null,null,null];[['front',1],['front',0],['front',3],['front',2],['back',1],['back',2]].forEach(([r,i],n)=>R.place(q,ids[n],r,i));fleetGame.state=q;fleetGame.attack()}"""
 # So much hull left, for all ships and at any time.
 HURT = "([left,all])=>{for(const u of fleetGame.theatre.world.ships){if(all)u.die=1e6;u.wears=[[0,1-left],[999,1-left]];u.blown=[]}}"
+# The panel would say what the ship has left in the battle itself.
+METER = "l=>{const m=document.querySelector('#focus .hu');if(m){m.style.setProperty('--v',l/100);m.querySelector('b').textContent=l+'%'}document.querySelectorAll('#focus .care span').forEach(e=>e.textContent='')}"
 PIN = """([side,nr,x,y,z,fov,t])=>{const s=fleetGame.theatre,u=s.world.fleets[side].ships[nr],V=u.pos.constructor;s.pin=eye=>{const k=Math.max(1,.62/eye.aspect);eye.position.copy(new V(x*k,y*k,z*k).multiplyScalar(u.length).applyQuaternion(u.rot).add(u.pos));eye.up.set(0,1,0).applyQuaternion(u.rot);eye.lookAt(u.pos);eye.fov=fov;eye.updateProjectionMatrix()};s.show(t)}"""
 HOLE = """([side,nr,i,t])=>{const s=fleetGame.theatre,u=s.world.fleets[side].ships[nr],V=u.pos.constructor;s.show(t);const h=u.model.sites[u.dent%4][i];s.pin=eye=>{const to=(v,k)=>v.multiplyScalar(k).applyQuaternion(u.rot);const at=to(h.p.clone(),u.length).add(u.pos);eye.position.copy(at).add(to(h.n.clone().add(new V(-.45,.25,.3)).normalize(),u.length*.2));eye.up.set(0,1,.01).applyQuaternion(u.rot);eye.lookAt(at);eye.fov=46;eye.updateProjectionMatrix()};s.show(t)}"""
 def row(shots, name, size):
@@ -38,7 +40,7 @@ with sync_playwright() as pw:
                     for view in ('top', 'card'):
                         p.evaluate("""([family,view,left])=>{document.querySelector('#wounds')?.remove();const kinds=['flagship','battleship','carrier','cruiser','medic','destroyer','freighter'],lights=['#86c5f5','#ff9d5c','#c79bff'];const e=document.createElement('div');e.id='wounds';
                           e.style.cssText=`position:fixed;inset:0;z-index:99;background:#0b1224;display:grid;grid-template-columns:repeat(${left.length},1fr);gap:2px;align-content:start`;
-                          e.innerHTML=kinds.map(k=>left.map((l,i)=>`<canvas class="vessel" style="width:78px;height:112px;object-fit:contain" width="100" height="144" data-kind="${k}" data-side="${family?1:0}" data-family="${family}" data-light="${lights[family]}" data-hurt="${l<0?'lost':1-l/100}" data-nr="${i%4}" data-refit="0" data-view="${view}"></canvas>`).join('')).join('');document.querySelector('#fleet').append(e)}""", [family, view, left])
+                          e.innerHTML=kinds.map((k,n)=>left.map((l,i)=>`<canvas class="vessel" style="width:78px;height:112px;object-fit:contain" width="100" height="144" data-kind="${k}" data-side="${family?1:0}" data-family="${family}" data-light="${lights[family]}" data-hurt="${l<0?'lost':1-l/100}" data-nr="${n%4}" data-refit="0" data-view="${view}"></canvas>`).join('')).join('');document.querySelector('#fleet').append(e)}""", [family, view, left])
                         p.wait_for_function("[...document.querySelectorAll('#wounds .vessel')].every(e=>e.dataset.on)", timeout=90000); p.wait_for_timeout(200); p.screenshot(path=str(out/f'board-{family}-{view}.png'))
                 p.evaluate("document.querySelector('#wounds').remove()")
             if not set(views) & {'follow', 'near', 'line', 'hole'}: p.close(); continue
@@ -52,7 +54,7 @@ with sync_playwright() as pw:
             if 'follow' in views and foe == a.foes[0]:
                 got = []
                 for l in left:
-                    p.evaluate(HURT, [l/100, False]); p.evaluate("t=>{const s=fleetGame.theatre;s.pin=null;s.show(t);s.pilot.focus(s.world.fleets[0].ships.find(u=>u.unit.kind==='battleship'));for(let i=0;i<40;i++)s.show(t+i*.02)}", a.time); p.wait_for_timeout(500); got.append(shot()); p.evaluate('fleetGame.theatre.fly(false)')
+                    p.evaluate(HURT, [l/100, False]); p.evaluate("t=>{const s=fleetGame.theatre;s.pin=null;s.show(t);s.pilot.focus(s.world.fleets[0].ships.find(u=>u.unit.kind==='battleship'));for(let i=0;i<40;i++)s.show(t+i*.02)}", a.time); p.wait_for_timeout(500); p.evaluate(METER, l); p.wait_for_timeout(400); got.append(shot()); p.evaluate('fleetGame.theatre.fly(false)')
                 row(got, 'follow-battleship', (w, h))
             if 'hole' in views:
                 p.add_style_tag(content='#hud{opacity:0!important}'); p.set_viewport_size({'width': 800, 'height': 700}); p.evaluate(HURT, [left[-1]/100, True])

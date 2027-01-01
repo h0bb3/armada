@@ -8,6 +8,7 @@ import {cards,dentOf,refit} from './cards.js';
 import {rows,spot} from './combat.js';
 import {blown,wearing} from '../wounds.js';
 import {isFlattop} from '../styles.js';
+import {seed as docked,shapes} from './yard.js';
 
 // Turns a battle that has been fought in numbers into a battle that can be
 // flown. Every shot, miss and loss in the record becomes one on screen.
@@ -30,7 +31,7 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   w.ground=record.fleets[1].ground;
   w.fleets=record.fleets.map((f,side)=>({side,sign:1-side*2,name:f.name,light:f.light,family:f.family,
     sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25),plan:'game',arrival:'echelon',blackout:Infinity,
-    ships:[],wings:[],squadrons:[],heavy:[]}));
+    ships:[],wings:[],squadrons:[],heavy:[],...(side?{}:{...shapes[0],yard:docked})}));
   let uid=0;const time=t=>t+openAt;
   for(const u of record.units){
     const f=w.fleets[u.side],s=f.sign;
@@ -151,7 +152,9 @@ export function stage(record,seed='5-'+Math.random().toString(16).slice(2,10)){
   // ships have their holes where the board shows them.
   for(const ship of w.ships){
     const u=ship.unit,holes=record.events.filter(e=>e.kind==='gravity'&&e.to===u&&e.dealt);
-    const hits=(tracks.get(ship)??[]).map(m=>({t:time(m.t),hp:m.hp,pull:holes.find(e=>e.end===m.t&&m.dmg)?.dealt})).filter(h=>h.t<ship.die-.01);
+    // Two can land at once. Each is counted for its own loss.
+    const pull=m=>{if(m.kind!=='gravity'||!m.dmg)return;let k=-1;holes.forEach((e,i)=>{if(e.end===m.t&&!(k>=0&&Math.abs(holes[k].dealt-m.dmg)<=Math.abs(e.dealt-m.dmg)))k=i;});return k<0?undefined:holes.splice(k,1)[0].dealt;};
+    const hits=(tracks.get(ship)??[]).map(m=>({t:time(m.t),hp:m.hp,pull:pull(m)})).filter(h=>h.t<ship.die-.01);
     if(record.shown===u||!u.side&&!u.guest)ship.dent=dentOf(u.kind,u.spec?.id);
     if(record.shown===u){ship.wear=u.hurt??0;continue;}
     ship.wears=wearing(hits,u.hp0,u.max,Math.min(ship.die,w.end));ship.blown=blown(ship.wears);

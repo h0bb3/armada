@@ -1392,7 +1392,7 @@ function fly(c,from,target){
   sound('place');
   if(!from||!target||still)return;
   const to=target.getBoundingClientRect();
-  const ghost=make(`<div class="ghost">${vessel(c.kind,{id:c.id,level:c.level})}</div>`);
+  const ghost=make(`<div class="ghost">${vessel(c.kind,{id:c.id,level:c.level,hurt:c.hurt})}</div>`);
   root.append(ghost);
   const x=from.left+from.width/2,y=from.top+from.height/2,X=to.left+to.width/2,Y=to.top+to.height/2;
   ghost.animate([{transform:`translate(${x}px,${y}px) scale(.8)`,opacity:.9},{transform:`translate(${X}px,${Y}px) scale(1)`,opacity:1,offset:.85},{transform:`translate(${X}px,${Y}px) scale(1.15)`,opacity:0}],
@@ -1545,7 +1545,7 @@ function drag(el,taken,open){
         closeSheet();picked=null;showPick();chosen=what;mark();$('#coach').hidden=true;root.classList.add('carrying');
         const c=what.mod??what.card??R.card(g,who);
         if(what.mod){if(sign)$(`#kit [data-kit="${c.id}"]`)?.classList.add('gone');ghost=make(`<div class="ghost haul"><b class="r${cards[c.kind].rarity}">${icon(c.kind)}</b><em></em></div>`);root.append(ghost);el.classList.add('gone');return ghost;}
-        ghost=make(`<div class="ghost held">${vessel(c.kind,{id:c.id,level:c.level})}</div>`);root.append(ghost);el.classList.add('gone');return ghost;
+        ghost=make(`<div class="ghost held">${vessel(c.kind,{id:c.id,level:c.level,hurt:c.hurt})}</div>`);root.append(ghost);el.classList.add('gone');return ghost;
       },
       // The finger itself says which place, not the picture above it.
       over(at){

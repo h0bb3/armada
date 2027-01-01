@@ -32,10 +32,11 @@ function whole(parts){
   return {position:new Float32Array(out.position),normal:Int8Array.from(out.normal,v=>Math.round(v*127)),color:new Float32Array(out.color),nozzle:new Float32Array(out.nozzle),zone:Float32Array.from(out.zone),tear:new Float32Array(out.tear),skin:ends[0],scarred:ends[1]};
 }
 
-// The hulls of the detail view, which stage.js makes from this seed.
-const seed='5-dock',r=random(seed),shape=[0,1].map(()=>({sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25)}));
+// The hulls of the detail view, which stage.js makes from this seed. The player's own
+// ships have them in battle too, or the holes in one would move between the two.
+export const seed='5-dock',r=random(seed),shapes=[0,1].map(()=>({sweep:r.range(.8,1.2),arm:r.range(.88,1.08),fin:r.range(.9,1.25)}));
 export function lay({kind,side,family,light,load}){
-  const c=cards[kind],rank=c.rank??0,layout=rank&&bulkheads({family},rank),f={...shape[side],side,sign:1-side*2,family,light,color:muted(new T.Color(light)),ships:[],wings:[]},w={seed};
+  const c=cards[kind],rank=c.rank??0,layout=rank&&bulkheads({family},rank),f={...shapes[side],side,sign:1-side*2,family,light,color:muted(new T.Color(light)),ships:[],wings:[]},w={seed};
   const hull=design(w,f,rank,false,kind==='bombers',rank&&'small',c.pic==='m'||(c.pic??false),load),parts=[{geo:hull.geo,end:hull.solids.at(-1).end,scarred:hull.scarred}],box=new T.Box3();
   if(rank){
     const guns=turretKinds(f),rest={rot:new T.Quaternion()},made=Object.fromEntries([...new Set(guns)].map(k=>[k,cannon(f,k)]));

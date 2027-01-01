@@ -5,10 +5,12 @@ import {random,vec,onHull,course} from '../src/world.js';
 import {design} from '../src/hulls.js';
 import {transform} from '../src/fireControl.js';
 import {looks,enemyFleet,dentOf} from '../src/fleet/cards.js';
-import {blown,bursts,holes,opening,pack,spotsOf,wearing,woundFragment} from '../src/wounds.js';
+import {blown,bursts,holes,lostWith,opening,pack,spotsOf,sputter,wearAt,wearing,woundFragment} from '../src/wounds.js';
+import {fouls} from '../src/nozzles.js';
+import {lay} from '../src/fleet/yard.js';
 import {vessel} from '../src/fleet/vessels.js';
 import {stage} from '../src/fleet/stage.js';
-import {fight} from '../src/fleet/combat.js';
+import {dice,fight} from '../src/fleet/combat.js';
 import * as R from '../src/fleet/rules.js';
 
 // What a damaged ship looks like. Tobias on 1 January 2027, of hulls that were bent in
@@ -54,6 +56,8 @@ test('a whole ship shows nothing of them, and the worse it is the more there are
     const {position:at,nozzle,tear}=m.geo.attributes,from=m.solids.at(-1).end;assert.ok(m.scarred>from+600,name);assert.ok(m.scarred-from<7500,`${name}: ${m.scarred-from}`);
     for(let i=from;i<m.scarred;i++){const code=nozzle.getY(i)-8;assert.ok(nozzle.getX(i)>=4&&code>=0&&code<looks*holes);
       const s=m.sites[Math.floor(code/holes)][code%holes];assert.ok(vec().fromBufferAttribute(at,i).distanceTo(s.p)<s.r*2.3,name);assert.ok(vec().fromBufferAttribute(tear,i).length()<s.r*2.2,name);}
+    // Not through a gun, however far the hole is open.
+    for(let i=from;i<m.scarred;i++)assert.ok(!fouls(m.mounts,vec().fromBufferAttribute(tear,i).multiplyScalar(1.48).add(vec().fromBufferAttribute(at,i)),.0015),`${name}: a torn plate by a gun`);
     for(let i=from;i<m.scarred;i+=3)for(const k of [1,2])assert.ok(vec().fromBufferAttribute(at,i).distanceTo(vec().fromBufferAttribute(at,i+k))<1e-6,name);
     // What goes with a hole is small, and never a part of the hull that others hang on.
     let lost=0;for(const x of m.solids){const y=nozzle.getY(x.start);if(nozzle.getX(x.start)>=2&&y>=5&&y<7.5){lost++;const size=x.box.max.clone().sub(x.box.min);assert.ok(Math.max(size.x,size.y,size.z)<=.111,name);}}
@@ -65,7 +69,7 @@ test('a ship that lives keeps its shape, whatever it has lost',()=>{
   const p=vec(),q=vec();let hurt=0;
   for(let n=0;n<6;n++){
     const g=R.fresh();g.best=g.battle=9;for(let i=0;i<3;i++)R.place(g,R.give(g,['battleship','cruiser','medic'][i],2).id,'front',i);
-    const w=stage(fight(R.fleet(g),enemyFleet(4+n),{log:true}));
+    const w=stage(fight(R.fleet(g),enemyFleet(4+n),{log:true,rng:dice(n+1)}),`5-${n}`);
     for(const u of w.ships){
       assert.ok(u.wears&&!('strains' in u));
       for(let t=u.arrive+4;t<Math.min(u.die,70);t+=3){
@@ -85,7 +89,11 @@ test('a ship that lives keeps its shape, whatever it has lost',()=>{
 test('the curve never opens a hole twice without a repair between',()=>{
   const list=wearing([{t:2,hp:60},{t:6,hp:20},{t:12,hp:90},{t:20,hp:10}],100,100,30),out=blown(list),last=new Map();
   for(const b of out){if(last.has(b.i))assert.ok(b.t>12&&last.get(b.i)<12);last.set(b.i,b.t);}
-  assert.ok(out.length>holes);assert.deepEqual(blown([[0,.6],[9,.6]]),[],'it came like that');
+  assert.ok(out.length>holes);
+  // Each of them once as the ship goes down, and just then.
+  const down=wearing([{t:2,hp:70},{t:6,hp:4}],100,100,30),all=blown(down);
+  assert.deepEqual(all.map(b=>b.i),Array.from({length:holes},(_,i)=>i));for(const b of all)assert.ok(Math.abs(wearAt(down,b.t)-bursts(b.i))<1e-9);
+  assert.deepEqual(blown([[0,.6],[9,.6]]),[],'it came like that');
 });
 
 test('what the shader is told can be told apart, and the page knows a loss from damage',()=>{
@@ -100,4 +108,53 @@ test('what the shader is told can be told apart, and the page knows a loss from 
   assert.equal(hurt(vessel('cruiser',{})),'0');assert.equal(hurt(vessel('cruiser',{hurt:.38})),'0.4');assert.equal(hurt(vessel('cruiser',{hurt:.5,lost:true})),'lost');assert.equal(hurt(vessel('fighters',{hurt:.5,lost:true})),'0');
   // Two of a kind are not torn open in the same places.
   for(const kind of ['cruiser','battleship','flagship'])assert.equal(new Set([0,1,2,3].map(id=>dentOf(kind,id)%looks)).size,looks);
+});
+
+test('the shader and the page reckon alike',()=>{
+  // The sums of the shader, read as JavaScript.
+  const sum=name=>{const [,args,body]=new RegExp(`float ${name}\\(([^)]*)\\)\\{([^}]*)\\}`).exec(woundFragment);
+    return new Function('smoothstep','sin','clock',...args.split(',').map(x=>x.trim().split(' ')[1]),body.replace(/float\(/g,'('));};
+  const smoothstep=(a,b,x)=>{const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k);},open=sum('opened'),miss=sum('sputter');let missed=0;
+  for(let wear=0;wear<=1;wear+=.037){
+    for(let i=0;i<holes;i++)assert.ok(Math.abs(open(smoothstep,Math.sin,0,i,wear)-opening(i,wear))<1e-9);
+    for(let clock=0;clock<9;clock+=.31)for(const kind of [0,5,15]){const x=sputter(wear,kind,clock);if(x<.9)missed++;assert.ok(Math.abs(miss(smoothstep,Math.sin,clock,wear,kind)-x)<1e-9);}
+  }
+  assert.ok(missed>50);
+  // Which hole a fitting goes with, in each of the looks, out of one float.
+  for(let n=0;n<10000;n+=7){const near=[n%10,Math.floor(n/10)%10,Math.floor(n/100)%10,Math.floor(n/1000)],x=Math.fround(lostWith(near));
+    assert.ok(x>=5&&x<7.01);near.forEach((i,look)=>{let d=Math.floor((x-5)*5000+.5);for(let k=0;k<look;k++)d=Math.floor(d/10+.01);assert.equal(d%10,i);});}
+});
+
+test('the holes of a ship are in battle where the board has them',()=>{
+  const g=R.fresh();g.best=g.battle=9;for(let i=0;i<3;i++)R.place(g,R.give(g,['battleship','cruiser','medic'][i],2).id,'front',i);
+  for(const n of [3,8]){
+    const w=stage(fight(R.fleet(g),enemyFleet(n),{log:true}),`5-${n}`),f=w.fleets[0];f.color=new Color(f.light);
+    for(const u of f.ships){
+      const m=design(w,f,u.rank,false,false,'small',u.medic),board=lay({kind:u.unit.kind,side:0,family:0,light:f.light}),look=u.dent%looks;
+      const own=x=>[...x.slice(look*holes*4,(look+1)*holes*4)];assert.equal(u.dent,dentOf(u.unit.kind,u.unit.spec.id));
+      assert.ok(own(m.holes).every(Number.isFinite)&&own(m.holes)[3]>0);assert.deepEqual(own(m.holes),own(board.holes));
+      // And what is lost beside them.
+      const lost=(x,nozzle,zone)=>{let n=0;for(let i=0;i<nozzle.length;i+=2)if(zone[i/2]>=0&&nozzle[i]>=2&&nozzle[i+1]>=5&&nozzle[i+1]<7.5&&Math.floor(Math.floor((nozzle[i+1]-5)*5000+.5)/10**look+1e-3)%10)n++;return n;};
+      assert.equal(lost(m,m.geo.attributes.nozzle.array,m.geo.attributes.zone.array),lost(board,board.nozzle,board.zone));
+    }
+  }
+  // One that a black hole has taken a part of is torn open in the same places.
+  const w=stage(fight(R.fleet(g),enemyFleet(3),{log:true}),'5-3'),f=w.fleets[0],u=f.ships[0];f.color=new Color(f.light);const before=design(w,f,u.rank,false,false,'small',u.medic).holes;
+  u.breach={time:9,center:{x:.3,y:.02,z:.1},radius:.09};
+  const cut=design(w,f,u.rank,false,false,'small',u.medic);assert.ok(cut.geo.attributes.position.count!==before.length);assert.deepEqual([...cut.holes],[...before]);
+});
+
+test('two black holes at once each tear off what they took',()=>{
+  let found=0;
+  for(let n=1;n<200&&found<3;n++){
+    const g=R.fresh();g.best=g.battle=30;g.extra=60;g.flag.level=6;for(const [i,k] of ['battleship','battleship'].entries()){const c=R.give(g,k,6);R.place(g,c.id,'front',i);R.seatFor?.(g,c.id);}
+    const fleet=R.fleet(g);for(const u of fleet.front.filter(Boolean))u.modules=[{kind:'gravity',level:4}];
+    const record=fight(fleet,enemyFleet(12),{log:true,rng:dice(n)}),hits=record.events.filter(e=>e.kind==='gravity'&&e.dealt&&e.to.side===1);
+    const pair=hits.filter((e,i)=>hits.some((o,j)=>j!==i&&o.to===e.to&&o.end===e.end&&o.dealt!==e.dealt));if(pair.length<2)continue;found++;
+    const u=stage(record).ships.find(x=>x.unit===pair[0].to),at=m=>m.t+7.5;
+    const hits2=record.marks.filter(m=>m.u===u.unit).map(m=>({t:at(m),hp:m.hp,pull:m.kind==='gravity'&&m.dmg||undefined})).filter(h=>h.t<u.die-.01);
+    const due=wearing(hits2,u.unit.hp0,u.unit.max,u.wears.at(-1)[0]);
+    for(let t=pair[0].end+7;t<pair[0].end+12;t+=.1)assert.ok(Math.abs(wearAt(due,t)-wearAt(u.wears,t))<2e-3,`${t}`);
+  }
+  assert.equal(found,3);
 });

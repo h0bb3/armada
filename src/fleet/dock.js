@@ -4,7 +4,7 @@ import {noiseMap} from '../sky.js';
 import {shadowAtlas,hullMaterial} from '../armour.js';
 import {plating,mirror,shade,makes,seams,muted,filmed} from '../realism.js';
 import {lightFor} from './heavens.js';
-import {pack} from '../wounds.js';
+import {pack,sputter} from '../wounds.js';
 import {rend,tearable,wear,scraps,scrapMaterial} from '../rend.js';
 import {cards,dentOf} from './cards.js';
 import {idle,rest,most} from './idle.js';
@@ -168,8 +168,9 @@ export function dock(root,{still=false,worker=null,sky=null,onlost=()=>{}}={}){
   // The craft of a wing hold their places a little loosely.
   const loose=new T.Matrix4(),spot=vec();
   function live(s,move,own,t){
+    const {wear:worn,dent}=s.load,miss=sputter(worn,dent,common.clock.value);
     const power=s.glow.geometry.attributes.power;
-    s.lit.forEach((e,i)=>power.setX(i,e.jet?-(Math.abs(e.jet.dz)>.9&&move.turn?max(0,(e.jet.x*e.jet.dz)*sign(move.turn)>0?1:0)*abs(move.turn)*e.fade:0):move.glow));
+    s.lit.forEach((e,i)=>power.setX(i,e.jet?-(Math.abs(e.jet.dz)>.9&&move.turn?max(0,(e.jet.x*e.jet.dz)*sign(move.turn)>0?1:0)*abs(move.turn)*e.fade:0):move.glow*miss));
     power.needsUpdate=true;s.mat.uniforms.guns.value=move.guns;s.mat.uniformsNeedUpdate=true;
     if(!s.wing)return;
     const at=s.glow.geometry.attributes.position,each=s.lit.length/3;
