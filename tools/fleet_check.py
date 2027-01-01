@@ -2086,9 +2086,11 @@ def freight(width, height, b, errors):
     # After Got it one tap on Attack begins the battle, at the same place too, as soon as Attack looks awake.
     p.set_viewport_size({'width': width, 'height': height}); place('escort'); tap('#map .both .mine' if p.locator('#map .both .mine').is_visible() else '#map .both .fleet', 1300)
     if not p.locator('#sheet.ferry').is_visible(): p.evaluate("fleetGame.home()"); p.wait_for_timeout(500)
-    p.wait_for_function("document.querySelector('#sheet .next')&&!document.querySelector('#sheet .next').disabled"); r = p.locator('#sheet .next').bounding_box(); g = p.locator('#go').bounding_box(); x = r['x']+r['width']/2; y = (max(r['y'], g['y'])+min(r['y']+r['height'], g['y']+g['height']))/2
-    hit = lambda: (p.touchscreen.tap if small else p.mouse.click)(x, y)
-    hit(); p.wait_for_function("document.querySelector('#sheet').hidden&&!document.querySelector('#go').disabled", polling=10); hit(); p.wait_for_timeout(700); assert p.evaluate("!!fleetGame.live||!!fleetGame.state.fight"), (width, 'Attack looks awake, and a tap does nothing')
+    p.wait_for_function("document.querySelector('#sheet .next')&&!document.querySelector('#sheet .next').disabled"); r = p.locator('#sheet .next').bounding_box(); g = p.locator('#go').bounding_box()
+    # On a standing phone the two lie over each other. Elsewhere each is hit in its own middle.
+    both = [(max(r[k], g[k]), min(r[k]+r[n], g[k]+g[n])) for k, n in (('x', 'width'), ('y', 'height'))]; same = all(hi-lo > 12 for lo, hi in both); assert same or width > height, (width, r, g)
+    def hit(q): (p.touchscreen.tap if small else p.mouse.click)(*([(lo+hi)/2 for lo, hi in both] if same else (q['x']+q['width']/2, q['y']+q['height']/2)))
+    hit(r); p.wait_for_function("document.querySelector('#sheet').hidden&&!document.querySelector('#go').disabled", polling=10); hit(g); p.wait_for_timeout(700); assert p.evaluate("!!fleetGame.live||!!fleetGame.state.fight"), (width, 'Attack looks awake, and a tap does nothing')
     p.close()
 
 
