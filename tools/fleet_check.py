@@ -1,5 +1,5 @@
 """Pause and fly in a battle of Armada Fleet, with mouse and keys and with fingers.
-   python tools/fleet_check.py [address of the game] [title count first daily tree point combos admirals deck chance fair undo app codex records backup erase history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase lens stuck atlas pages dock sky music]
+   python tools/fleet_check.py [address of the game] [title count first daily tree point combos admirals deck chance fair undo app codex records backup erase history ships replay report fly follow swap brain hand shop cloak wings module ahead journey chase lens edges stuck atlas pages dock sky music]
    Without names everything runs. The parts do not depend on each other. follow:390 runs it in that width only.
    BROWSERS=1 runs one browser at a time (four without it)."""
 import json, math
@@ -1790,6 +1790,70 @@ def campaign(width, height, b, errors):
     p.close()
 
 
+def edges(width, height, b, errors):
+    """Ember Gate from Refit. The field extends to the words, and a drag can bring every hexagon fully into view."""
+    small = min(width, height) < 700
+    p = b.new_page(viewport={'width': width, 'height': height}, has_touch=small, is_mobile=small)
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(GAME); p.wait_for_function('window.fleetGame?.theatre', timeout=60000)
+    # Seven rows, a battle on the last one and the Eclipse five turns away.
+    p.evaluate("""()=>{const {M,R}=fleetGame,g=R.fresh();let n=66;
+      Object.assign(g,{battle:1,best:1,route:[1,3,4,5],scrap:20,spent:true,map:M.makeMap(0,1,()=>(n=n*16807%2147483647)/2147483647)});
+      const m=g.map,i=M.open(m).find(i=>m.cells[i].kind==='fight'),c=m.cells[i];c.own=c.used=c.taken=true;delete c.guard;
+      m.at=i;m.turn=1;m.chief.rest=0;m.news=['The Eclipse sets out'];fleetGame.state=g;fleetGame.build()}""")
+    def press(q):
+        (p.tap if small else p.click)(q); p.wait_for_timeout(550)
+        p.wait_for_function("!document.querySelector('#map .cells').style.transform&&!document.querySelector('#map .zooming')")
+    press('#build .glance')
+    assert p.locator('#map.look .ask b').inner_text() == 'The Eclipse sets out'
+    def view():
+        s = p.evaluate("""()=>{const f=document.querySelector('#map .field'),r=f.getBoundingClientRect(),a=document.querySelector('#map .ask').getBoundingClientRect();
+          const all=[...f.querySelectorAll('.hex')],visible=all.filter(e=>{const h=e.getBoundingClientRect();
+            return h.left>=r.left-1&&h.top>=r.top-1&&h.right<=r.right+1&&h.bottom<=r.bottom+1&&e.contains(document.elementFromPoint(h.x+h.width/2,h.y+h.height/2));});
+          return {gap:Math.round(a.left>=r.right?a.left-r.right:a.top-r.bottom),mask:getComputedStyle(f).maskImage,
+            room:[r.x,r.y,r.width,r.height],all:all.length,visible:visible.map(e=>e.dataset.i),on:f.querySelector('.on')?.dataset.i??null,
+            scope:document.querySelector('#map .scope').dataset.what}}""")
+        # The footer itself always touched the field. Its first visible line was 174 px farther down.
+        assert 0 <= s['gap'] <= (16 if width > height and height <= 520 else 8) and s['mask'] == 'none', (width, s)
+        return s
+    s = view(); assert len(s['visible']) == s['all'] and s['scope'] == 'zoomin', s
+    press('#map .scope'); s = view(); assert s['scope'] == 'fit', s
+    # Sweep the map with real drags. Locator.tap() alone would scroll the target into view for us.
+    x, y, w, h = s['room']; seen = set(s['visible'])
+    def drag(dx, dy):
+        a = (x+w/2-dx/2, y+h/2-dy/2); z = (x+w/2+dx/2, y+h/2+dy/2)
+        if small: stroke(p, a, z, 0, stall=0)
+        else: p.mouse.move(*a); p.mouse.down(); p.mouse.move(*z, steps=8); p.mouse.up()
+        s = view(); assert s['on'] is None, s
+        seen.update(s['visible'])
+    for _ in range(2): drag(.7*w, .7*h)
+    for k in range(3):
+        for _ in range(2): drag((1 if k%2 else -1)*.52*w, 0)
+        if k < 2: drag(0, -.52*h)
+    assert len(seen) == s['all'], (width, seen, s)
+    press('#map .scope'); s = view(); assert len(s['visible']) == s['all'], s
+    # The taller fleet description must not cover the system just chosen.
+    last = '#map .hex.held:not(.boss) >> nth=-1'
+    press(last)
+    p.wait_for_function("/%$/.test(document.querySelector('#map .ask .chance').textContent)", timeout=30000)
+    s = view(); assert s['on'] in s['visible'] and len(s['visible']) == s['all'] and s['scope'] == 'zoomin', s
+    # Comparing it with a much shorter description does not move the map back and forth.
+    home = p.locator('#map .hex.base'); was = home.bounding_box()
+    for q in ('#map .hex.base', last):
+        press(q); now = home.bounding_box()
+        assert abs(was['y']-now['y']) < 2 and abs(was['width']-now['width']) < 1, (width, was, now)
+    # And with a hand dealt, the same bottom row must clear the panel even up close.
+    p.keyboard.press('Escape'); p.wait_for_timeout(350)
+    p.evaluate("()=>{const {state:g,R}=fleetGame;R.deal(g);fleetGame.state=g;fleetGame.map()}")
+    p.wait_for_timeout(700)
+    # On a short phone the button would first zoom out to show the whole map.
+    if p.locator('#map .scope').get_attribute('data-what') == 'fit': p.keyboard.press('+')
+    else: press('#map .scope')
+    p.wait_for_selector('#map .field.closer:not(.zooming)'); press(last)
+    s = view(); assert s['on'] in s['visible'] and s['scope'] == 'fit', (width, s)
+    p.close()
+
+
 def lens(width, height, b, errors):
     """The map under the fingers: it starts whole, two fingers or the wheel come closer and a drag moves it, a drag chooses nothing, one button shows all of it again, and the small arrows say where the boss is going and when."""
     small = min(width, height) < 700
@@ -1840,6 +1904,7 @@ def lens(width, height, b, errors):
     grew = s['z']; edge = lambda: p.evaluate("(()=>{const f=document.querySelector('#map .field');return [f.scrollLeft,f.scrollTop,f.scrollWidth-f.clientWidth,f.scrollHeight-f.clientHeight]})()"); e = edge()
     if whole and 2 < e[1] < e[3]-2 and (2 < e[0] < e[2]-2): still(now, [fx+(was[0]-fx)*grew, fy+(was[1]-fy)*grew], 4)
     shot('closer'); assert p.evaluate("(()=>{const n=[...document.querySelectorAll('.hex .name')].map(e=>parseFloat(getComputedStyle(e).fontSize));return Math.min(...n)})()") >= 9.5*min(grew, 1.3), 'the names grow'
+    if height > 520: assert 0 <= p.locator('#map .ask').bounding_box()['y']-s['room'][3] <= 8, (width, 'space above the hand', s)
     # A drag moves it as far as the hand goes, and chooses nothing. The press right after it does, and moves nothing.
     e = edge(); dx = 60 if e[0] >= 62 else -60 if e[2]-e[0] >= 62 else 0; dy = 50 if e[1] >= 52 else -50; was = mid(at); drag(mx, my, dx, dy); now = mid(at); still(now, [was[0]+dx, was[1]+dy], 12); assert abs(now[1]-was[1]) > 35, (width, was, now)
     inside = lambda: p.evaluate("(()=>{const f=document.querySelector('#map .field').getBoundingClientRect();return [...document.querySelectorAll('#map .hex')].filter(e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return x>f.left+20&&x<f.right-20&&y>f.top+20&&y<f.bottom-20}).map(e=>+e.dataset.i)})()")
@@ -5101,6 +5166,7 @@ if __name__ == '__main__':
                  chase=[partial(chase, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  campaign=[partial(campaign, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  lens=[partial(lens, *size) for size in (phone_, (411, 857), (360, 640), (844, 390), desk_)],
+                 edges=[partial(edges, *size) for size in (phone_, (360, 800), (360, 640), (411, 834), (844, 390), (800, 360), desk_)],
                  stuck=[partial(stuck, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  choice=[partial(choice, *size) for size in (phone_, (360, 640), (844, 390), desk_)],
                  leaving=[partial(leaving, *size) for size in (phone_, (360, 640), (844, 390), desk_)],

@@ -99,7 +99,8 @@ export function show(el,g,ui,peek=false,look=false){
     const all=view.whole();field.classList.toggle('more',view.z<=1.001&&field.scrollTop>14);field.classList.toggle('loose',!all);
     const what=all?'zoomin':'fit';if(scope.dataset.what!==what){scope.dataset.what=what;scope.innerHTML=icon(what);scope.setAttribute('aria-label',scope.title=all?'Zoom in':'Show the whole map');}
   };
-  const view=lens(field,cells,{across,down,busy:()=>playing,told});field.onscroll=told;
+  const chosen=()=>cells.querySelector('.hex.on');
+  const view=lens(field,cells,{across,down,busy:()=>playing,told,chosen});field.onscroll=told;
   // It does what it shows, also while the map glides, or when the panel below has grown over its last row.
   // Two presses in a row are one, or the second would undo the first.
   let pressed=-1e3;
@@ -151,7 +152,7 @@ export function show(el,g,ui,peek=false,look=false){
       return `<span class="arrow" style="--x:${a[0]+x*.58-x0};--y:${a[1]+(b[1]-a[1])*.58};--turn:${Math.atan2(y,x).toFixed(3)}rad"><svg viewBox="0 0 60 44" aria-hidden="true"><path d="M3 14h29V3l25 19-25 19V30H3z"/></svg></span>`;
     }).join('')+`<span class="trace"></span><span class="token chief" style="${place(at(seen()?last.chief:boss))};--side:0">${face(m.chief.guard)}</span><span class="token now" style="${place(at(seen()?last.at:m.at))};--side:0">${vessel('flagship')}</span>`;
     for(const b of cells.querySelectorAll('.hex'))b.onclick=()=>{if(pending||playing)return;const i=+b.dataset.i;sel=sel===i?null:i;ui.sound('place');
-      panel();};
+      panel(look&&view.z===1&&view.whole());};
     fly();if(!playing)ask();
   }
   // From where they stood to where they stand: your fleet first, and then the boss
@@ -256,7 +257,7 @@ export function show(el,g,ui,peek=false,look=false){
   // What a trader sells and for how much, so that nobody flies there in vain.
   // Dim is what you can not pay for: after a flight you have what that turn pays as well.
   const sells=(i,flown=false)=>{const l=goods(g,i),h=l&&flown?structuredClone(g):g;if(h!==g)M.land(h,i);return l?`<p class="goods" aria-label="On sale: ${l.map(x=>`${cards[x.kind].name} for ${priced(x)}`).join(', ')} scrap">${l.map(x=>`<span class="${priced(x)>h.scrap?'poor':''}" title="${[cards[x.kind].name,...(x.mods??[]).map(nameOf)].join(', ')}">${cards[x.kind].type==='module'?icon(x.kind):vessel(x.kind,{level:x.level})}<b>${priced(x)}</b></span>`).join('')}</p>`:'';};
-  function panel(){
+  function panel(overview=false){
     if(playing)return;
     let html,go=null,act,extra='';const order=f=>()=>{f();ui.sound('power');ui.turned();play(()=>ui.rest());},deal=()=>{M.trade(g,sel);ui.save();ui.visit();};
     for(const b of cells.querySelectorAll('.hex'))b.classList.toggle('on',+b.dataset.i===sel);
@@ -359,8 +360,13 @@ export function show(el,g,ui,peek=false,look=false){
     // Always there, so that the map keeps its size when something is tapped.
     const note=el.querySelector('.basis');note.classList.toggle('pointed',pending||sel!==null);note.hidden=!pending&&!cells.querySelector('.hex.open .chance');note.innerHTML=`${icon('hit')}<span><b>%</b> ${look?'is an average. The hand you get changes it':`Chance ${basis()}`}</span>`;
     top();marks();
+    // Keep an overview whole while comparing targets in Refit. Up close, only move
+    // as far as needed to clear the information that has appeared under the finger.
+    if(overview)view.fix(sel!==null);
+    if(sel!==null&&(look||view.z>1&&chosen()?.getBoundingClientRect().bottom>field.getBoundingClientRect().bottom))
+      chosen()?.scrollIntoView({block:'nearest',inline:'nearest'});
     // What was tapped may be gone. The keys still belong to the map.
-    if(!el.contains(document.activeElement))(cells.querySelector('.hex.on')??el).focus({preventScroll:true});
+    if(!el.contains(document.activeElement))(chosen()??el).focus({preventScroll:true});
   }
   function top(){
     const bar=el.querySelector('.chief');
