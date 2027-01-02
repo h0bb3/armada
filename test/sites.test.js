@@ -9,8 +9,10 @@ import {sectors,acts as drafted,legs} from '../src/fleet/career.js';
 import {icon} from '../src/fleet/icons.js';
 import {shapes,chart,acts,strew} from '../src/fleet/charts.js';
 import {stage,openAt} from '../src/fleet/stage.js';
-import {PerspectiveCamera} from 'three';
-import {stepWorld} from '../src/world.js';
+import {PerspectiveCamera,Scene} from 'three';
+import {onHull,stepWorld,vec} from '../src/world.js';
+import {terrain} from '../src/fleet/terrain.js';
+import {viewBounds} from '../src/instances.js';
 import {director} from '../src/cinema.js';
 import * as M from '../src/fleet/realm.js';
 import * as R from '../src/fleet/rules.js';
@@ -64,6 +66,59 @@ test('a ground does to both fleets what it says',()=>{
     for(const u of late){assert.equal(u.from,grounds.narrow.late);assert.ok(r.events.every(e=>e.to!==u&&e.u!==u||e.t>=u.from-1e-6));}
   }
 });
+test('a mine rises to a recorded hit and is gone at the blast, even when seeking backwards',()=>{
+  const r=fight(wall(),{...wall(),...sited({ground:'mines'})},{rng:dice(7),log:true}),w=stage(r,'5-mines');
+  const scene=new Scene(),bounds=viewBounds(),eye=new PerspectiveCamera(60,.46,.16,9000),dir=director(w);
+  const field=terrain(scene,w,true,null,dir,{bounds,eye}),[mesh]=scene.children;
+  assert.equal(scene.children.length,1);assert.ok(mesh.isInstancedMesh);
+  const draw=t=>{
+    stepWorld(w,t);dir.update(eye,t);eye.updateMatrixWorld();bounds.update(eye,1266);
+    const lights=[],flashes=[];
+    field.update(t,{onHull,dot:p=>lights.push(p.clone()),line(){},flash:p=>flashes.push(p.clone())});
+    return {lights,flashes,count:mesh.count,positions:[...mesh.instanceMatrix.array.slice(0,mesh.count*16)]};
+  };
+  const h=w.struck[0],before=draw(h.t-.001),hit=draw(h.t);
+  assert.ok(before.lights[0].distanceTo(hit.flashes[0])<.1);
+  assert.equal(before.count-hit.count,w.struck.filter(k=>k.t===h.t).length);
+  assert.ok(draw(h.t+4).count>=12,'mines remain below the fleets');
+  assert.deepEqual(draw(h.t-.001),before);
+  field.dispose();assert.equal(scene.children.length,0);
+});
+test('lightning in the clouds stays visible between hits and leaves space around hulls in the overview',()=>{
+  const r=fight(wall(),{...wall(),...sited({ground:'storm'})},{rng:dice(7),log:true}),w=stage(r,'5-storm');
+  const scene=new Scene(),dir=director(w),eye=new PerspectiveCamera(60,.46,.16,9000);
+  // Only baking the cloud texture needs a renderer.
+  const renderer={xr:{},getRenderTarget(){},setRenderTarget(){},render(){}};
+  const field=terrain(scene,w,true,null,dir,{renderer,eye});
+  stepWorld(w,8);dir.update(eye,8);eye.updateMatrixWorld();
+  // Hold the overview, but let the ships move through it. Compare in screen
+  // space, since a bolt can be well behind a hull and still look like a hit.
+  const p=vec(),scale=eye.projectionMatrix.elements[5];
+  let last=0;
+  for(let t=0;t<45;t+=.25){
+    stepWorld(w,t);
+    const hulls=w.ships.filter(u=>t>=u.arrive&&t<Math.min(u.die,u.depart)).flatMap(u=>
+      [-.33,0,.33].map(x=>{
+        const centre=onHull(u,x,0,0),radius=scale*u.length*.18/(-p.copy(centre).applyMatrix4(eye.matrixWorldInverse).z);
+        return {centre:centre.project(eye),radius};
+      }));
+    let lit=0,hits=0;
+    field.update(t,{onHull,dot(){},flash(){hits++;},line(a,b,width,c,light){
+      assert.ok(Number.isFinite(light)&&light>=0);
+      if(light<=.1||a.y>=-120)return;
+      p.lerpVectors(a,b,.5).project(eye);
+      if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>=1)return;
+      lit++;
+      for(const {centre,radius} of hulls)
+        assert.ok(((p.x-centre.x)*eye.aspect)**2+(p.y-centre.y)**2>radius**2,`cloud bolt on a ship at ${t}`);
+    }});
+    if(hits||lit>5)last=t;
+    assert.ok(t-last<1,`lightning in the phone overview at ${t}`);
+    assert.equal(hits,w.struck.filter(h=>t-h.t>-.1&&t-h.t<.5).length);
+  }
+  field.dispose();assert.equal(scene.children.length,0);
+});
+
 test('a task ends the battle when it says, and not every defeat ends the game',()=>{
   for(const r of all(tough,foe('','hold',9,16))){if(!r.why)continue;assert.equal(r.why,'time');assert.equal(r.winner,0);assert.ok(Math.abs(r.t-tasks.hold.until)<.11);}
   const end={safe:0,lost:0},slow=fleet([s('medic',['armour'],6),s('medic',['armour'],6)],[s('medic',[],6)],[],['armour']);

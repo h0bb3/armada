@@ -76,7 +76,7 @@ export function theatre(canvas,{stick,up,down}){
     ships=armada(scene,world,renderer,noise,atlas,bounds,plates);step(.7);await pause();if(mine!==loads)return;
     fx=effects(scene,world,noise,small,bounds,true);
     prepareFire(world,0);step(.85);await pause();if(mine!==loads)return;
-    if(!single){dir=director(world);audio.battle(world);world.terrain=terrain(scene,world,small,noise,dir);}
+    if(!single){dir=director(world);audio.battle(world);world.terrain=terrain(scene,world,small,noise,dir,{renderer,bounds,eye});}
     w=world;t=0;warm=4;paused=false;pilot.battle(world);fly(false);timing=frames=0;resize();
     if(single)(single.record?perform:present)(single);
     draw(0,0);step(1);

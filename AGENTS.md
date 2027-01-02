@@ -152,7 +152,7 @@ Tobias den 1 januari 2027, från ett slag på telefonen: ”I really like the id
 - Stenarna ritas efter att effekterna har räknats (`draw` i `terrain.js`, anropad från `theatre.js`), eftersom explosionerna lyser på dem.
 - `uv run --with playwright python tools/grounds.py URL OUT [banor] [tider] --seed 7 --film 8,14` tar bilder eller film av samma slag på varje bana i telefonformat. Samma `--seed` ger samma slag varje gång.
 - `test/field.test.js` provar storlekar, former, att ingen rad finns, rotation, skepp och kamera.
-- **De andra banorna** är inte stela, men flera syns knappt i översiktsvyn på telefon: Nebula och Dust cloud ser nästan ut som öppen rymd, minorna är några få bildpunkter och Solar fire märks först i närbild. Ion storm blixtrar sällan i bild. Det svarta klotet i Heavy gravity saknar kant och ser platt ut. Inget av det är åtgärdat.
+- Genomgången av de andra banorna blev uppgiften om sikt på telefon (t1583), se nedan.
 
 ## Isen (t1596)
 
@@ -167,6 +167,18 @@ Tobias den 1 januari 2027: ”Fleet: ice blocks could be pretty cool to mix in w
 - Det finns inget nytt ljud. En granat mot en sten är tyst, precis som en miss alltid har varit. Nya ljud ska Tobias höra först.
 - **Kostnad** (samma slag med och utan is, 411 × 923 på en Intel Arc): 0,1–0,6 ms mer per bild i 2055 × 4615, högst 0,7 ms mer skript med processorn bromsad sex gånger, och lika lång laddning. Två körningar av samma bygge skiljer sig lika mycket. En riktig telefon är inte mätt.
 - `test/ice.test.js` provar att kropparna är slutna, att is och sten är blandade, att bara stoppade granater läggs om och träffar en yta, att ljudlistan och tornen är desamma som utan is, att inga bitar går genom skepp och att ordningen stämmer.
+
+## Terrängen i stående telefon (t1583)
+
+Vid genomgången efter t1580 syntes sex av åtta terränger dåligt i översikten på telefon. Ändringarna gäller bara hur slaget ritas. Siffrorna, oddsen, ljudet, stenarna och isen är som förut.
+
+- Jämför samma slag vid 8 s på 390 × 844 med `tools/grounds.py` och flaggorna `--seed 7 --size 390x844 --hud`. Senare klipper kameran vid olika tider på olika banor. Prova även närbilder, fri flygning och ett hopp bakåt i reprisen. All rörelse går efter slagets tid.
+- `weather.js` bakar gasens veck och korn en gång per slag. Vinden går i texturens längdriktning, som är sömlös. Den täta gasen ligger under slaget, lutad mot hemmavyn. Runt den finns tunnare gas åt alla håll, annars blev en närbild åter öppen rymd. Solkanten räknas ur blickriktningen, annars syntes en platt skiva från sidan.
+- Bara blixtar i `w.struck` får träffa skepp. Molnblixtarna måste lämna luft runt skroven även i bilden. En blixt långt bakom en jagare såg ut som en träff vid 12,85 s (Opus). De tonas också ned runt riktiga nedslag och släcks när man flyger under molnet.
+- Minor som ska träffa kommer ur samma protokoll. Minan och smällen måste dela träffpunkt (`contact` i `mines.js`). Elden behöver en minsta storlek, annars doldes smällen på en liten jagare vid 8,7 s. De övriga minorna driver under skeppens banor.
+- Det svarta hålet i Heavy gravity ligger mellan flottorna sett från hemmavyn. Det är ingen post i `w.wells`, där spelets vapen ligger. `tools/black_check.py --fleet` spelar alla åtta terränger på dator. Vid 28,5 s hamnar skuggan så nära kameran att provet såg 67 svarta rutor. Därför räknar det bort just skuggans vinkel från kameran. Namnet på objektet och skalan (skuggans radie) i `horizon.js` används av provet.
+- I fri flygning syntes raka strimmor när man tittade längs gasens plan. Därför blandar `around` tre riktningar. Ser man skivan kring det svarta hålet nästan rakt uppifrån måste fram- och baksidan gå ihop runt hela varvet, annars syns ett hack (Opus).
+- I Chrome vid 390 × 844 (585 × 1266 i WebGL) tog terrängens `update` och `draw` tillsammans högst 0,40 ms i snitt per bild med processorn bromsad sex gånger (100 bilder per bana, frö 7). Det egna ritanropet tog högst 0,19 ms i snitt på Intel Arc (50 bilder per bana). Partiklarna delar ritanrop med slagets övriga effekter. En fysisk Androidtelefon är inte mätt.
 
 ## Första slaget (t1558)
 
