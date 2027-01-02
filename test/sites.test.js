@@ -89,8 +89,8 @@ test('lightning in the clouds stays visible between hits and leaves space around
   const scene=new Scene(),dir=director(w),eye=new PerspectiveCamera(60,.46,.16,9000);
   // Only baking the cloud texture needs a renderer.
   const renderer={xr:{},getRenderTarget(){},setRenderTarget(){},render(){}};
-  const field=terrain(scene,w,true,null,dir,{renderer,eye});
-  stepWorld(w,8);dir.update(eye,8);eye.updateMatrixWorld();
+  const bounds=viewBounds(),field=terrain(scene,w,true,null,dir,{renderer,bounds,eye});
+  stepWorld(w,8);dir.update(eye,8);eye.updateMatrixWorld();bounds.update(eye,1266);
   // Hold the overview, but let the ships move through it. Compare in screen
   // space, since a bolt can be well behind a hull and still look like a hit.
   const p=vec(),scale=eye.projectionMatrix.elements[5];
@@ -116,6 +116,23 @@ test('lightning in the clouds stays visible between hits and leaves space around
     assert.ok(t-last<1,`lightning in the phone overview at ${t}`);
     assert.equal(hits,w.struck.filter(h=>t-h.t>-.1&&t-h.t<.5).length);
   }
+  // Follow a real discharge right up to its source. Its glow used to
+  // cover the whole frame when a close camera passed it at 12.55 s.
+  const t=w.struck[0].t;
+  stepWorld(w,t);
+  const sources=[];
+  field.update(t,{onHull,flash(){},line(){},dot(p,r,c,light){if(light>.5)sources.push(p.clone());}});
+  assert.ok(sources.length>=2);
+  eye.position.copy(sources[0]);eye.position.y+=15;eye.lookAt(sources[0]);eye.updateMatrixWorld();bounds.update(eye,1266);
+  let close=false;
+  field.update(t,{onHull,flash(){},dot(p,r,c,light){
+    if(light<=.5)return;
+    if(p.distanceTo(sources[0])<.01)close=true;
+    assert.ok(r<=.23*bounds.depth(p));
+  },line(a,b,width,c,light){
+    if(light>1&&a.y>-120)assert.ok(width<=.008*Math.min(bounds.depth(a),bounds.depth(b)));
+  }});
+  assert.ok(close);
   field.dispose();assert.equal(scene.children.length,0);
 });
 

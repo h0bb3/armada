@@ -74,7 +74,12 @@ export function terrain(scene,w,small,noise,dir,{renderer,bounds,eye}){
       const bolt=(kit,from,to,t,wide,power,seed)=>{
         const n=9,flick=Math.floor(t*22);let last=c.copy(from);
         for(let i=1;i<=n;i++){const s=random(`${seed}/${flick}/${i}`),k=i/n,out=(1-Math.abs(2*k-1))*from.distanceTo(to)*.11;
-          a.copy(from).lerp(to,k);if(i<n)a.add(b.set(s.range(-out,out),s.range(-out,out)*.5,s.range(-out,out)));kit.line(last,a,wide,blue,power);last=c.copy(a);}
+          a.copy(from).lerp(to,k);if(i<n)a.add(b.set(s.range(-out,out),s.range(-out,out)*.5,s.range(-out,out)));
+          // Don't let a fork passing the lens become a bright bar across it.
+          const d=Math.min(bounds.depth(last),bounds.depth(a));
+          if(d>0)kit.line(last,a,wide*Math.min(1,d/420),blue,power*smoothstep(d,6,36));
+          last=c.copy(a);
+        }
       };
       const top=vec(),at=vec(),fork=vec();
       return (t,kit)=>{
@@ -85,11 +90,15 @@ export function terrain(scene,w,small,noise,dir,{renderer,bounds,eye}){
           const e=1-Math.max(0,x)/.5,side=h.ship.id%2?1:-1;
           top.copy(h.ship.pos);top.y+=132;top.x+=46*Math.sin(h.t);top.z+=side*116;
           kit.onHull(h.ship,.05,.04,0,at);
-          kit.dot(top,78,blue,1.3*e);
+          // The source can be closer than the ship, even beside the camera.
+          const near=bounds.depth(top);
+          if(near>0)kit.dot(top,Math.min(78,near*.1),blue,.92*e);
           fork.copy(top);fork.x+=53;fork.y-=29;fork.z+=side*42;
           bolt(kit,top,fork,t,1.6,1.8*e,h.t+2);
           bolt(kit,top,at,t,3.2,4.4*e,h.t);bolt(kit,top,at,t+9,1.7,3*e,h.t+1);
-          kit.dot(at,Math.max(34,h.ship.length*.47),blue,2.6*e);kit.flash(at,56*e);}}
+          const depth=bounds.depth(at);
+          if(depth>0)kit.dot(at,Math.min(Math.max(34,h.ship.length*.47),depth*.22),blue,2.6*e);
+          kit.flash(at,56*e);}}
       };
     },
     well(){sky=horizon(scene,noise);}
